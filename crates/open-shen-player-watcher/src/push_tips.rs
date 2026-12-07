@@ -52,7 +52,7 @@ impl PushTips {
     }
 }
 
-/// Official `internalAddPushTips` for each, then one `PushTipsChangeNotify` naming them all.
+/// Adds each, then sends one `PushTipsChangeNotify` naming them all.
 pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -81,7 +81,7 @@ pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
     }
 }
 
-/// Official `onGetPushTipsRewardReq`: the response echoes the request's list whatever happens.
+/// The response echoes the request's list whatever happens.
 pub(crate) fn on_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -96,7 +96,7 @@ pub(crate) fn on_get_reward(
     }
 }
 
-/// Official `onPushTipsReadFinishReq`: the response echoes the tip and follows the change notify.
+/// The response echoes the tip and follows the change notify.
 pub(crate) fn on_read_finish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -111,7 +111,7 @@ pub(crate) fn on_read_finish(
     }
 }
 
-/// Official `onPushTipsReadFinish`: a started tip becomes read and is notified.
+/// A started tip becomes read and is notified.
 pub fn read_finish(world: &mut World, player: Entity, tip: u32) -> Result<(), Retcode> {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Err(Retcode::PUSH_TIPS_NOT_FOUND);
@@ -138,7 +138,7 @@ pub fn read_finish(world: &mut World, player: Entity, tip: u32) -> Result<(), Re
     Ok(())
 }
 
-/// Official `takePushTipsReward`: all or nothing; a tip listed twice pays its reward twice.
+/// All or nothing; a tip listed twice pays its reward twice.
 pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let held = world.get::<PushTips>(player);

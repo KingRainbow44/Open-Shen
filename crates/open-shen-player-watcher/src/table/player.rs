@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `LoginWatcher` and `AccumulateDailyLoginWatcher`, but only a later reset day counts.
+/// But only a later reset day counts.
 pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::LoggedIn { last, now } = *event else {
         return None;
@@ -33,7 +33,7 @@ pub(super) fn login_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     (cx.cur == 0).then_some(Step::Add(1))
 }
 
-/// Official `WorldLevelUpWatcher`: p0 the world level limit to reach.
+/// P0 the world level limit to reach.
 pub(super) fn world_level_up(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldLevelLimitChanged { old, new } = *event else {
         return None;

@@ -1,14 +1,14 @@
-//! Official `PlayerItemComp`'s level-up and `PlayerSceneComp`'s interact counts, for refreshes.
+//! Weapon and artifact level-up counts and gadget interact counts, for refreshes.
 
 use std::collections::BTreeMap;
 
-/// Official `addWeaponLevelupNum` drops a level past this.
+/// A level past this is dropped.
 const MAX_WEAPON_LEVEL: u32 = 100;
-/// Official `addWeaponPromoteLevelupNum` drops a promote level past this.
+/// A promote level past this is dropped.
 const MAX_WEAPON_PROMOTE_LEVEL: u32 = 10;
-/// Official `addReliquaryLevelupNum` drops a rank past this.
+/// A rank past this is dropped.
 const MAX_RELIC_RANK: u32 = 10;
-/// Official `addReliquaryLevelupNum` drops a level past this.
+/// A level past this is dropped.
 const MAX_RELIC_LEVEL: u32 = 100;
 
 /// Level to how many times one of the player's items reached it.
@@ -20,7 +20,7 @@ pub(crate) struct UpgradeCounters {
     pub(crate) weapon_promote_levels: LevelCounts,
     /// Artifact rank to its level counts.
     pub(crate) relic_levels: BTreeMap<u32, LevelCounts>,
-    /// Gadget id to its finished interacts, official `gadget_interact_num_map_`.
+    /// Gadget id to its finished interacts.
     pub(crate) gadget_interacts: BTreeMap<u32, u32>,
 }
 
@@ -71,7 +71,7 @@ impl UpgradeCounters {
             .unwrap_or(0)
     }
 
-    /// Every rank from `lowest` up; official walks to the highest rank, none above has counts.
+    /// Every rank from `lowest` up to the highest; none above has counts.
     pub(crate) fn relic_levelups_from(&self, lowest: u32, level: u32) -> u32 {
         self.relic_levels
             .range(lowest..)

@@ -40,7 +40,6 @@ pub enum WatcherEvent {
         item_id: ItemId,
         count: u32,
     },
-    /// Official `UseElementEnergyItemEvent`.
     ElementEnergyItemUsed,
     LevelUp {
         old: u32,
@@ -50,72 +49,69 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
     },
-    /// Official `AvatarPromoteEvent`; `element` is the energy skill's, `None` for the main character.
+    /// `element` is the energy skill's, `None` for the main character.
     AvatarPromoted {
         old: u32,
         new: u32,
         element: Option<u32>,
     },
-    /// Official `ObtainAvatarEvent`, with what `getAvatarFilterParam` reads off the new avatar.
+    /// With what `getAvatarFilterParam` reads off the new avatar.
     AvatarObtained {
         avatar_id: AvatarId,
         weapon_type: u32,
         element: u32,
     },
-    /// Official `ElementTypeChangeEvent`: the new element's code.
+    /// The new element's code.
     ElementTypeChanged {
         element: u32,
     },
-    /// Official `AvatarExpeditionStartEvent`.
     ExpeditionStarted,
-    /// Official `AvatarExpeditionFinishEvent`; `city_id` is the expedition row's, 0 without one.
+    /// `city_id` is the expedition row's, 0 without one.
     ExpeditionFinished {
         city_id: u32,
     },
-    /// Official `AvatarSkillOrProudSkillLevelupEvent`.
     SkillUpgraded,
-    /// Official `FetterLevelUpdateEvent`.
     FetterLevelUpdated,
-    /// Official `KillMonsterEvent`, raised for the killer only.
+    /// Raised for the killer only.
     MonsterKilled {
         group_id: GroupId,
         config_id: ConfigId,
     },
-    /// Official `KilledByCertainMonsterEvent`: the killer's describe id, not its monster id.
+    /// The killer's describe id, not its monster id.
     AvatarKilled {
         describe_id: u32,
     },
-    /// Official `MonsterBeKilledByHateListEvent`, raised for each player on the hate list.
+    /// Raised for each player on the hate list.
     BossKilledByHate {
         monster_id: MonsterId,
     },
     SceneEntered {
         scene: SceneClass,
     },
-    /// Official `UnlockTransPointEvent`, raised once per fresh unlock.
+    /// Raised once per fresh unlock.
     PointUnlocked {
         scene_id: SceneId,
         point_id: PointId,
     },
-    /// Official `GalleryTimeUpEvent`, raised for the gallery's players in its scene.
+    /// Raised for the gallery's players in its scene.
     GalleryTimeUp {
         gallery_id: u32,
     },
-    /// Official `ScenePlayBattleSettleEvent`, to each world player; `values` its battle uid values.
+    /// To each world player; `values` its battle uid values.
     ScenePlayBattleSettled {
         play_id: u32,
         play_type: u32,
         is_win: bool,
         values: BTreeMap<String, i64>,
     },
-    /// Official `ScenePlayBattleSettleResultEvent`, to each world player of a won battle.
+    /// To each world player of a won battle.
     ScenePlayBattleSettleResult {
         is_win: bool,
         score: u32,
         battle_world_level: u32,
         finished_watchers: BTreeSet<u32>,
     },
-    /// Official `MpPlayBattleSettleEvent`, to each world player; `score` the player's own.
+    /// To each world player; `score` the player's own.
     MpPlayBattleSettled {
         play_type: u32,
         is_win: bool,
@@ -123,21 +119,20 @@ pub enum WatcherEvent {
         team_score: u32,
         battle_world_level: u32,
     },
-    /// Official `CrucibleMaxElementScore`, to the battle's top element scorer.
+    /// To the battle's top element scorer.
     CrucibleMaxScore,
-    /// Official `CrucibleSubmitMaxBall`, to the player who submitted the most balls.
+    /// To the player who submitted the most balls.
     CrucibleMaxBall,
-    /// Official `CrucibleSubmitBall`: `num` balls of one element type, `ElementType`'s code.
+    /// `num` balls of one element type, `ElementType`'s code.
     CrucibleBallSubmitted {
         element_type: u32,
         num: u32,
     },
-    /// Official `UnlockAreaEvent` plus the scene, which only the 7.2 kinds read.
+    /// Plus the scene, which only the 7.2 kinds read.
     AreaUnlocked {
         scene_id: SceneId,
         area_id: u32,
     },
-    /// Official `WeaponLevelupEvent`.
     WeaponUpgraded {
         weapon_id: ItemId,
         old: u32,
@@ -147,136 +142,133 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
     },
-    /// Official `WeaponAwakenEvent`: `refinement` is the 0-based awaken level.
+    /// `refinement` is the 0-based awaken level.
     WeaponRefined {
         weapon_id: ItemId,
         refinement: u32,
     },
-    /// Official `WearOrTakeOffEquipEvent` for a formal avatar's artifact; `relics` are worn after.
+    /// A formal avatar's artifact; `relics` are worn after.
     RelicChanged {
         item_id: ItemId,
         change: EquipChange,
         relics: Vec<ItemId>,
     },
-    /// Official `ReliquaryLevelupEvent`; levels start at 1, shown as +0.
+    /// Levels start at 1, shown as +0.
     RelicUpgraded {
         rank: u32,
         old: u32,
         new: u32,
     },
     ChallengeSucceeded(ChallengeSuccess),
-    /// Official `ChestOpenEvent`; `area_id` is the chest's group script entry's, 0 outside one.
+    /// `area_id` is the chest's group script entry's, 0 outside one.
     ChestOpened {
         scene_id: SceneId,
         gadget_id: GadgetId,
         area_id: u32,
-        /// The block's area for the chest's group, official `deprecated_group_area_id`.
+        /// The block's area for the chest's group.
         group_area_id: u32,
     },
-    /// Official `InteractConsumeGadgetEvent`; `area_id` is the gadget's script entry's, else 0.
+    /// `area_id` is the gadget's script entry's, else 0.
     GadgetInteractConsumed {
         gadget_id: GadgetId,
         area_id: u32,
         interact_id: u32,
     },
-    /// Official `GadgetInteractableEvent`: a script turned the gadget interactable.
+    /// A script turned the gadget interactable.
     GadgetInteractable {
         gadget_id: GadgetId,
     },
-    /// Official `KillGadgetsBySpecificSkillEvent`: the killing change carried this ability.
+    /// The killing change carried this ability.
     GadgetKilledByAbility {
         ability: String,
         gadget_id: GadgetId,
         group_id: GroupId,
     },
-    /// Official `TakeGeneralRewardEvent`, to the taker once the reward is paid.
+    /// To the taker once the reward is paid.
     GeneralRewardTaken {
         gadget_id: GadgetId,
     },
-    /// Official `GroupVariableSetValueToEvent`: every script set, changed or not, to the owner.
+    /// Every script set, changed or not, to the owner.
     GroupVariableSet {
         group_id: GroupId,
         name: String,
         value: i64,
     },
-    /// Official `WorldGatherEvent`, raised for the scene's own player.
+    /// Raised for the scene's own player.
     WorldGathered {
         group_id: GroupId,
         point_type: u32,
     },
-    /// Official `PlatformStartMoveEvent`: a `StartPlatform` call, for the scene's own player.
+    /// A `StartPlatform` call, for the scene's own player.
     PlatformStarted {
         gadget_id: GadgetId,
     },
-    /// Official `CompleteTalkEvent`.
     TalkCompleted,
-    /// Official `EnterClimateAreaEvent`: the area's climate type changed to this nonzero one.
+    /// The area's climate type changed to this nonzero one.
     ClimateAreaEntered {
         climate_type: u32,
     },
-    /// Official `EnvAnimalEvent`: a caught env animal's gadget or monster id.
+    /// A caught env animal's gadget or monster id.
     EnvAnimalCaught {
         animal_id: u32,
     },
-    /// Official `CaptureSuccEvent`; `match_tags` are the widget's tags the monster also has.
+    /// `match_tags` are the widget's tags the monster also has.
     AnimalCaptured {
         material_id: ItemId,
         monster_id: MonsterId,
         describe_id: Option<u32>,
         match_tags: BTreeSet<u32>,
     },
-    /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
+    /// `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
     },
-    /// Official `ExitVehicleEvent`.
     VehicleExited {
         vehicle_type: u32,
         seated_s: u32,
     },
-    /// Official `VehicleFriendsEvent`: two players each boarded a vehicle the other owns.
+    /// Two players each boarded a vehicle the other owns.
     VehicleFriends {
         vehicle_type: u32,
     },
-    /// Official `VehicleDashEvent`: the rider's avatar or vehicle left a skiff dash held `dash_s`.
+    /// The rider's avatar or vehicle left a skiff dash held `dash_s`.
     VehicleDashed {
         vehicle_type: u32,
         dash_s: u32,
     },
-    /// Official `VehicleKilledEvent`, to the vehicle's owner; `by_monster` is its attacker type 2.
+    /// To the vehicle's owner; `by_monster` is its attacker type 2.
     VehicleKilled {
         vehicle_type: u32,
         by_monster: bool,
     },
-    /// Official `GroupMarkPlayerActionEvent`; `area_id` is the group's, 0 without one.
+    /// `area_id` is the group's, 0 without one.
     GroupActionMarked {
         area_id: u32,
         params: [u32; 3],
     },
-    /// Official `FinishDungeonEvent`; a `Multi` run is also official `MpDungeonSucceedEvent`.
+    /// A `Multi` run is also.
     DungeonFinished {
         dungeon_id: DungeonId,
         first_pass: FirstPass,
         mode: RunMode,
     },
-    /// Official `DoneDungeonWithSameElementAvatarsEvent`: the most team avatars of one element.
+    /// The most team avatars of one element.
     DungeonTeamDone {
         most_of_one_element: u32,
     },
-    /// Official `DungeonEntryChangeToBeExploredEvent`: the entrance's scene point.
+    /// The entrance's scene point.
     DungeonEntryToBeExplored {
         point_id: PointId,
     },
-    /// Official `TeleportWithCertainPortalEvent`: a transfer to a scene point started.
+    /// A transfer to a scene point started.
     PointJumped {
         scene_id: SceneId,
         point_id: PointId,
     },
-    /// Official `DailyTaskRewardEvent`.
     DailyTaskFinished,
-    /// Official `RandTaskFinishEvent`, to each player a finished random task paid.
+    /// To each player a finished random task paid.
     RandTaskFinished,
-    /// Official `RoundMonsterDieEvent`; `mode` is the world's, `Multi` in co-op.
+    /// `mode` is the world's, `Multi` in co-op.
     MonsterDied {
         monster_id: MonsterId,
         mode: RunMode,
@@ -284,54 +276,52 @@ pub enum WatcherEvent {
         area_id: Option<u32>,
         describe_id: u32,
     },
-    /// Official `MpAreaGatherTimesEvent`: a gather in another player's world or scene.
+    /// A gather in another player's world or scene.
     MpAreaGathered {
         area_id: u32,
     },
-    /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
+    /// Raised only for a monster several players fought.
     MpMonsterKilled {
         describe_id: u32,
         monster_id: MonsterId,
     },
-    /// Official `KillMonstersWithoutVehicleEvent`, to each hater riding no vehicle.
+    /// To each hater riding no vehicle.
     KilledWithoutVehicle {
         group_id: GroupId,
         monster_id: MonsterId,
     },
-    /// Official `WeeklyBossKillEvent`.
     WeeklyBossKilled(WeeklyBoss),
-    /// Official `BossChestTakeEvent`, once per open-world boss chest take.
+    /// Once per open-world boss chest take.
     BossChestTaken,
-    /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
+    /// `last` is 0 before the first login.
     LoggedIn {
         last: UnixMillis,
         now: UnixMillis,
     },
-    /// Official `PlayerWorldLevelLimitUpEvent`.
     WorldLevelLimitChanged {
         old: u32,
         new: u32,
     },
-    /// Official `TimeIntervalFlyEvent` and its dash, climb and hurt siblings.
+    /// Also its dash, climb and hurt siblings.
     Interval(Activity),
-    /// Official `TimeIntervalAbilityStateEvent`: the 3.4 state bits added to an avatar.
+    /// The 3.4 state bits added to an avatar.
     IntervalAbilityStates {
         codes: Vec<u32>,
     },
-    /// Official `TimeIntervalHurtByAbilityEvent`, once per ability name kept in the interval.
+    /// Once per ability name kept in the interval.
     IntervalHurtByAbility(&'static str),
-    /// Official `AbilityStatePassTimeEvent`: a 3.4 state bit a monster held that long.
+    /// A 3.4 state bit a monster held that long.
     AbilityStatePassed {
         state: u32,
         pass_time_ms: u64,
     },
-    /// Official `KilledBySpecificAbilityEvent`: the ability behind the avatar's death.
+    /// The ability behind the avatar's death.
     KilledByAbility {
         ability: String,
     },
-    /// Official `RecordMaxDashTimeUpdateEvent` and its fly siblings.
+    /// Also its fly siblings.
     RecordRaised(Record),
-    /// Official `ShieldSourceNumUpdateEvent`: the shield abilities one avatar holds after an add.
+    /// The shield abilities one avatar holds after an add.
     ShieldSourceNumUpdated {
         source_num: u32,
     },
@@ -339,7 +329,7 @@ pub enum WatcherEvent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WeeklyBoss {
-    /// A weekly boss domain run, official `is_dungeon`.
+    /// A weekly boss domain run.
     Dungeon,
     /// A monster's death, for each player on its hate list.
     World {
@@ -348,7 +338,7 @@ pub enum WeeklyBoss {
     },
 }
 
-/// Official `DungeonChallengeSuccessEvent` and a successful `ChallengeFinishEvent` in one.
+/// A dungeon challenge success and a successful challenge finish in one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChallengeSuccess {
     /// The dungeon of the challenge's scene, `None` outside a dungeon.
@@ -524,7 +514,7 @@ impl WatcherEvent {
     }
 }
 
-/// Official `onBaseEvent`: every live watcher listening to the event steps, finished or not.
+/// Every live watcher listening to the event steps, finished or not.
 pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent) {
     if let WatcherEvent::QuestFinished { quest_id } = event {
         global::on_quest_finished(world, player, *quest_id);
@@ -569,7 +559,7 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
     steps
 }
 
-/// Official raises `PlayerLoginEvent` before later comps' logins add watchers, so those miss it.
+/// The login event is raised before later comps' logins add watchers, so those miss it.
 fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
     let WatcherEvent::LoggedIn { now, .. } = *event else {
         return false;
@@ -577,7 +567,7 @@ fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
     state.added_at.is_some_and(|added_at| added_at >= now)
 }
 
-/// Official fire sites skip forge returns and costs and furniture make; so does this.
+/// Forge returns and costs and furniture make are skipped; so is it here.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
@@ -596,7 +586,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `countPlayerAvatarsByElementType` over the player's own field avatars.
+/// Counts the player's own field avatars.
 fn dungeon_team_done(world: &World, player: Entity) -> WatcherEvent {
     let mut elements: BTreeMap<u32, u32> = BTreeMap::new();
     let field = world.get_resource::<FieldAvatars>();
@@ -611,7 +601,7 @@ fn dungeon_team_done(world: &World, player: Entity) -> WatcherEvent {
     }
 }
 
-/// Official `onDungeonSucceed` raises `WeeklyBossKillEvent` for a weekly boss domain.
+/// A weekly boss domain raises `WeeklyBossKillEvent`.
 fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
     let WatcherEvent::DungeonFinished { dungeon_id, .. } = *input else {
         return false;
@@ -620,7 +610,7 @@ fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
     rules.dungeons.contains(&dungeon_id)
 }
 
-/// Official `PlayerItemComp` and `GadgetInteractComp` count before their events reach watchers.
+/// Counted before the events reach the watchers.
 fn count(world: &mut World, player: Entity, input: &WatcherEvent) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
@@ -770,7 +760,7 @@ fn promoted_element(world: &World, guid: Guid) -> Option<u32> {
     non_main_element(world, entity)
 }
 
-/// Official reads 0 for an avatar it cannot find or a row it lacks.
+/// 0 for an avatar it cannot find or a row it lacks.
 fn obtained_avatar(world: &World, guid: Guid, avatar_id: AvatarId) -> WatcherEvent {
     let data = world.resource::<GameData>().0.clone();
     let row = data.avatar().avatars.get(avatar_id);
@@ -784,7 +774,7 @@ fn obtained_avatar(world: &World, guid: Guid, avatar_id: AvatarId) -> WatcherEve
     }
 }
 
-/// Official reads the row's `city_id` into a 0, so an unknown expedition counts as city 0.
+/// The row's `city_id` reads into a 0, so an unknown expedition counts as city 0.
 fn expedition_city(world: &World, expedition_id: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().expeditions.get(expedition_id);

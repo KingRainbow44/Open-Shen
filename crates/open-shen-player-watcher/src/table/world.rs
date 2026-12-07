@@ -11,7 +11,7 @@ use crate::state::WatcherConfig;
 /// The only `MONSTER_DIE` p1 the 7.2 data fills; it lets a co-op kill count.
 const ALLOW_MP: &str = "可联机";
 
-/// Official `GroupNotifyWatcher`: p0 `a,b,c;...` actions, p1 a city (0 any), p2 the areas.
+/// P0 `a,b,c;...` actions, p1 a city (0 any), p2 the areas.
 pub(super) fn group_notify(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::GroupActionMarked { area_id, params } = *event else {
         return None;
@@ -39,7 +39,7 @@ fn action_set(config: &WatcherConfig) -> Vec<[u32; 3]> {
     actions
 }
 
-/// Official p1 city (0 any) and p2 areas (empty any), the city read off the area.
+/// P1 city (0 any) and p2 areas (empty any), the city read off the area.
 fn in_city_and_areas(cx: &Cx, config: &WatcherConfig, area_id: u32) -> bool {
     let data = &cx.world.resource::<GameData>().0;
     let city = config.param(1).unwrap_or(0);
@@ -49,7 +49,7 @@ fn in_city_and_areas(cx: &Cx, config: &WatcherConfig, area_id: u32) -> bool {
     in_city && (areas.is_empty() || areas.contains(&area_id))
 }
 
-/// Official `OpenChestWithGadgetIdWatcher`: p0 the gadgets, p1 the group's city, p2 its areas.
+/// P0 the gadgets, p1 the group's city, p2 its areas.
 pub(super) fn open_chest_with_gadget_id(
     cx: &Cx,
     config: &WatcherConfig,
@@ -63,7 +63,7 @@ pub(super) fn open_chest_with_gadget_id(
     (listed && in_city_and_areas(cx, config, group_area_id)).then_some(Step::Add(1))
 }
 
-/// Official `MonsterDieWatcher`: p0 the monsters, p1 whether a co-op kill counts.
+/// P0 the monsters, p1 whether a co-op kill counts.
 pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::MonsterDied { monster_id, mode, .. } = *event else {
         return None;
@@ -77,7 +77,7 @@ pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
     (listed && (allow_mp || mode == RunMode::Single)).then_some(Step::Add(1))
 }
 
-/// Official `MonsterCategoryDieWatcher`: p0 the category code, p1 whether a co-op kill counts.
+/// P0 the category code, p1 whether a co-op kill counts.
 pub(super) fn monster_category_die(
     cx: &Cx,
     config: &WatcherConfig,
@@ -97,7 +97,7 @@ pub(super) fn monster_category_die(
     counts.then_some(Step::Add(1))
 }
 
-/// Official `MpAreaGatherTimesWatcher`: p0 the areas.
+/// P0 the areas.
 pub(super) fn steal_food_times(
     _: &Cx,
     config: &WatcherConfig,
@@ -109,7 +109,7 @@ pub(super) fn steal_food_times(
     id_set(config, 0).contains(&area_id).then_some(Step::Add(1))
 }
 
-/// Official `MpKillMonsterNumWatcher`: p0 the monsters' describe ids.
+/// P0 the monsters' describe ids.
 pub(super) fn mp_kill_monster_num(
     _: &Cx,
     config: &WatcherConfig,
@@ -123,12 +123,12 @@ pub(super) fn mp_kill_monster_num(
         .then_some(Step::Add(1))
 }
 
-/// Official `ElementBallWatcher`: every energy item use.
+/// Every energy item use.
 pub(super) fn element_ball(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::ElementEnergyItemUsed).then_some(Step::Add(1))
 }
 
-/// Official `UnlockGateTempleWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas.
+/// P0 the gadgets, p1 a city (0 any), p2 the areas.
 pub(super) fn unlock_gate_temple(
     cx: &Cx,
     config: &WatcherConfig,
@@ -142,7 +142,7 @@ pub(super) fn unlock_gate_temple(
     (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
 }
 
-/// Official raises progress to the listed gadgets' interact counts, only with p1 at 0.
+/// Raises progress to the listed gadgets' interact counts, only with p1 at 0.
 pub(super) fn unlock_gate_temple_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if config.param(1).unwrap_or(0) != 0 {
         return None;
@@ -156,7 +156,7 @@ pub(super) fn unlock_gate_temple_refresh(cx: &Cx, config: &WatcherConfig) -> Opt
     raise_to(cx, total)
 }
 
-/// Official `InteractGadgetWithInteractIdWatcher`: p0 the interact ids.
+/// P0 the interact ids.
 pub(super) fn interact_gadget_with_interact_id(
     _: &Cx,
     config: &WatcherConfig,
@@ -170,7 +170,7 @@ pub(super) fn interact_gadget_with_interact_id(
         .then_some(Step::Add(1))
 }
 
-/// Official `GadgetInteractableWatcher`: p0 the gadget.
+/// P0 the gadget.
 pub(super) fn gadget_interactable(
     _: &Cx,
     config: &WatcherConfig,
@@ -182,7 +182,7 @@ pub(super) fn gadget_interactable(
     (config.param(0)? == gadget_id.0).then_some(Step::Add(1))
 }
 
-/// Official `KillGadgetsBySpecificSkillWatcher`: p0 the abilities, p1 the gadgets, p2 the groups.
+/// P0 the abilities, p1 the gadgets, p2 the groups.
 pub(super) fn kill_gadgets_by_specific_skill(
     _: &Cx,
     config: &WatcherConfig,
@@ -206,7 +206,7 @@ pub(super) fn kill_gadgets_by_specific_skill(
     (named && gadget && group).then_some(Step::Add(1))
 }
 
-/// Official `TakeGeneralRewardWatcher`: p0 the gadgets.
+/// P0 the gadgets.
 pub(super) fn take_general_reward(
     _: &Cx,
     config: &WatcherConfig,
@@ -220,7 +220,7 @@ pub(super) fn take_general_reward(
         .then_some(Step::Add(1))
 }
 
-/// Official `GroupVariableSetValueToWatcher`: p0 the groups, p1 the variable, p2 its value.
+/// P0 the groups, p1 the variable, p2 its value.
 pub(super) fn group_variable_set_value_to(
     _: &Cx,
     config: &WatcherConfig,
@@ -236,7 +236,7 @@ pub(super) fn group_variable_set_value_to(
     (listed && named && *value == wanted).then_some(Step::Add(1))
 }
 
-/// Official `WorldGatherWatcher`: p0 the groups, p1 the point types; both filled never counts.
+/// P0 the groups, p1 the point types; both filled never counts.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldGathered { group_id, point_type } = *event else {
         return None;
@@ -253,7 +253,7 @@ pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent)
     counts.then_some(Step::Add(1))
 }
 
-/// Official `PlatformStartMoveWatcher`: p0 the gadgets.
+/// P0 the gadgets.
 pub(super) fn platform_start_move(
     _: &Cx,
     config: &WatcherConfig,
@@ -267,12 +267,12 @@ pub(super) fn platform_start_move(
         .then_some(Step::Add(1))
 }
 
-/// Official `TalkNumWatcher`: every finished talk.
+/// Every finished talk.
 pub(super) fn talk_num(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::TalkCompleted).then_some(Step::Add(1))
 }
 
-/// Official `EnterClimateAreaWatcher`: p0 the climate types.
+/// P0 the climate types.
 pub(super) fn enter_climate_area(
     _: &Cx,
     config: &WatcherConfig,
@@ -286,7 +286,7 @@ pub(super) fn enter_climate_area(
         .then_some(Step::Add(1))
 }
 
-/// Official `CaptureEnvAnimalReachNumWatcher`: p0 the gadget or monster ids.
+/// P0 the gadget or monster ids.
 pub(super) fn capture_env_animal_reach_num(
     _: &Cx,
     config: &WatcherConfig,
@@ -300,7 +300,7 @@ pub(super) fn capture_env_animal_reach_num(
         .then_some(Step::Add(1))
 }
 
-/// Official `CaptureAnimalWatcher`: p0 material, p2 tags, p3 monsters, p1 describe ids (assumed).
+/// P0 material, p2 tags, p3 monsters, p1 describe ids (assumed).
 pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AnimalCaptured { material_id, monster_id, describe_id, match_tags } = event
     else {
@@ -326,7 +326,7 @@ pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEven
     described.then_some(Step::Add(1))
 }
 
-/// Official `KillMonsterByTagWatcher`: p0 the areas, p1 the describe ids.
+/// P0 the areas, p1 the describe ids.
 pub(super) fn kill_monster_in_area(
     _: &Cx,
     config: &WatcherConfig,
@@ -340,7 +340,7 @@ pub(super) fn kill_monster_in_area(
     listed.then_some(Step::Add(1))
 }
 
-/// Official `MpKillMonsterIdNumWatcher`: p0 the monster ids.
+/// P0 the monster ids.
 pub(super) fn mp_kill_monster_id_num(
     _: &Cx,
     config: &WatcherConfig,
@@ -354,7 +354,7 @@ pub(super) fn mp_kill_monster_id_num(
         .then_some(Step::Add(1))
 }
 
-/// Official `KillMonstersWithoutVehicleWatcher`: p0 the monsters, p1 the groups, empty any.
+/// P0 the monsters, p1 the groups, empty any.
 pub(super) fn kill_monsters_without_vehicle(
     _: &Cx,
     config: &WatcherConfig,

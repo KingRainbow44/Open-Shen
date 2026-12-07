@@ -75,7 +75,7 @@ pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     /// `paramList`, empty strings for unused slots.
     pub params: [Box<str>; TRIGGER_PARAM_COUNT],
-    /// The target; 0, as official, is finished the moment it is added.
+    /// The target; 0, is finished the moment it is added.
     pub progress: u32,
 }
 
@@ -107,10 +107,10 @@ pub struct WatcherProgress {
     pub status: WatcherStatus,
 }
 
-/// Official `var_map_`, saved with the progress; the AND boss watcher keeps its kills here.
+/// Saved with the progress; the AND boss watcher keeps its kills here.
 pub type Vars = BTreeMap<u32, i32>;
 
-/// Official `isFinished` has no stored flag: a watcher is done while `cur` reaches its target.
+/// No stored flag: a watcher is done while `cur` reaches its target.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WatcherState {
     pub config: Arc<WatcherConfig>,

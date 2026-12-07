@@ -10,7 +10,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `PlayerLevelWatcher`: p0 the adventure rank to reach.
+/// P0 the adventure rank to reach.
 pub(super) fn player_level(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::LevelUp { old, new } = *event else {
         return None;
@@ -23,7 +23,7 @@ pub(super) fn player_level_refresh(cx: &Cx, config: &WatcherConfig) -> Option<St
     (cx.cur == 0 && level >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `AvatarUpgradeWatcher`: p0 an avatar level; its refresh counts avatars at it.
+/// P0 an avatar level; its refresh counts avatars at it.
 pub(super) fn avatar_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarLevelUp { old, new } = *event else {
         return None;
@@ -49,7 +49,7 @@ pub(super) fn any_avatar_upgrade_level(
     (gained > 0).then_some(Step::Add(gained))
 }
 
-/// Official `AvatarPromoteWatcher`: p0 a promote level, the main character counted too.
+/// P0 a promote level, the main character counted too.
 pub(super) fn avatar_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarPromoted { old, new, .. } = *event else {
         return None;
@@ -63,7 +63,7 @@ pub(super) fn avatar_promote_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
     Some(Step::Max(count))
 }
 
-/// Official `AvatarPromoteExcludingPlayerWatcher`: p0 a promote level, p1 an element code.
+/// P0 a promote level, p1 an element code.
 pub(super) fn avatar_promote_excluding_player(
     _: &Cx,
     config: &WatcherConfig,
@@ -76,7 +76,7 @@ pub(super) fn avatar_promote_excluding_player(
     counts.then_some(Step::Add(1))
 }
 
-/// Official `tryCorrectProgress` to the non-main formal avatars of p1 at p0 or above.
+/// Corrects progress to the non-main formal avatars of p1 at p0 or above.
 pub(super) fn avatar_promote_excluding_player_refresh(
     cx: &Cx,
     config: &WatcherConfig,
@@ -88,7 +88,7 @@ pub(super) fn avatar_promote_excluding_player_refresh(
     Some(Step::Set(count))
 }
 
-/// Official `Avatar::getElemType`, the energy skill's element; `None` for the main character.
+/// The energy skill's element; `None` for the main character.
 pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
     let tables = world.resource::<GameData>().0.clone();
     let tables = tables.avatar();
@@ -100,7 +100,7 @@ pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
     Some(cur_element(world, avatar))
 }
 
-/// Official `Avatar::getCurElementType`: the current depot's energy skill element, else 0.
+/// The current depot's energy skill element, else 0.
 pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
     let tables = world.resource::<GameData>().0.clone();
     let tables = tables.avatar();
@@ -112,7 +112,7 @@ pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
     element.code()
 }
 
-/// Official `AvatarFilterType` codes, read from an `OBTAIN_AVATAR` watcher's p0.
+/// Filter type codes, read from an `OBTAIN_AVATAR` watcher's p0.
 const AVATAR_FILTER_AVATAR_ID: u32 = 1;
 const AVATAR_FILTER_WEAPON_TYPE: u32 = 2;
 const AVATAR_FILTER_ELEMENT_TYPE: u32 = 3;
@@ -122,7 +122,7 @@ pub(crate) const AVATAR_FILTER_TYPES: [u32; 3] = [
     AVATAR_FILTER_ELEMENT_TYPE,
 ];
 
-/// Official `getAvatarFilterParam`: 0 for an avatar id the player has no formal avatar of.
+/// 0 for an avatar id the player has no formal avatar of.
 pub(crate) fn avatar_filter_param(
     world: &World,
     player: Entity,
@@ -142,12 +142,12 @@ pub(crate) fn avatar_filter_param(
     }
 }
 
-/// Official `ObtainAvatarWatcher`: p0 the filter type, p1 the value; p0 first is an assumption.
+/// P0 the filter type, p1 the value; p0 first is an assumption.
 pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarObtained { avatar_id, weapon_type, element } = *event else {
         return None;
     };
-    // Official `getAvatarFilterParam` reads 0 for a filter type it does not know.
+    // A filter type it does not know reads 0.
     let filter_param = match config.param(0)? {
         AVATAR_FILTER_AVATAR_ID => avatar_id.0,
         AVATAR_FILTER_WEAPON_TYPE => weapon_type,
@@ -157,7 +157,7 @@ pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
     (filter_param == config.param(1)?).then_some(Step::Add(1))
 }
 
-/// Official `ElementTypeChangeWatcher`: p0 the element to change to.
+/// P0 the element to change to.
 pub(super) fn element_type_change(
     _: &Cx,
     config: &WatcherConfig,
@@ -169,7 +169,7 @@ pub(super) fn element_type_change(
     (element == config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `AvatarExpeditionWatcher`: p0 the cities, empty any.
+/// P0 the cities, empty any.
 pub(super) fn avatar_expedition(
     _: &Cx,
     config: &WatcherConfig,
@@ -182,7 +182,7 @@ pub(super) fn avatar_expedition(
     (cities.is_empty() || cities.contains(&city_id)).then_some(Step::Add(1))
 }
 
-/// Official `StartAvatarExpeditionWatcher`: every avatar sent out.
+/// Every avatar sent out.
 pub(super) fn start_avatar_expedition(
     _: &Cx,
     _: &WatcherConfig,
@@ -191,10 +191,10 @@ pub(super) fn start_avatar_expedition(
     matches!(event, WatcherEvent::ExpeditionStarted).then_some(Step::Add(1))
 }
 
-/// Official `triggerShieldSourceUpdate` raises nothing for two sources or fewer.
+/// Two sources or fewer raise nothing.
 const SHIELD_SOURCE_FLOOR: u32 = 2;
 
-/// Official `ShieldSourceNumWatcher`: p0 the fewest shield abilities one avatar holds at once.
+/// P0 the fewest shield abilities one avatar holds at once.
 pub(super) fn shield_source_num(
     _: &Cx,
     config: &WatcherConfig,
@@ -207,7 +207,7 @@ pub(super) fn shield_source_num(
     counts.then_some(Step::Add(1))
 }
 
-/// Official `FetterMaxLevelAvatarNumWatcher`: a level-up reruns the refresh.
+/// A level-up reruns the refresh.
 pub(super) fn fetter_level_avatar_num(
     cx: &Cx,
     config: &WatcherConfig,
@@ -219,7 +219,7 @@ pub(super) fn fetter_level_avatar_num(
     fetter_level_avatar_num_refresh(cx, config)
 }
 
-/// Official `getFetterLevelGreaterAvatarNum`: the formal avatars at friendship p0 or above.
+/// The formal avatars at friendship p0 or above.
 pub(super) fn fetter_level_avatar_num_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let level = config.param(0)?;
     let count = count_avatars(cx, |entity, _| {
@@ -229,7 +229,7 @@ pub(super) fn fetter_level_avatar_num_refresh(cx: &Cx, config: &WatcherConfig) -
     Some(Step::Set(count))
 }
 
-/// Official `UpgradeTalentWatcher`: each skill or proud skill level-up.
+/// Each skill or proud skill level-up.
 pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
 }
@@ -249,7 +249,7 @@ pub(super) fn upgrade_talent_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step>
     raise_to(cx, total)
 }
 
-/// Official `SkillComp` and `SkillDepot` totals; the core proud skill's level is the talent count.
+/// The skill and depot totals; the core proud skill's level is the talent count.
 fn levels_past_first(depot: &DepotState) -> u32 {
     let talents = u32::try_from(depot.talents.len()).unwrap_or(u32::MAX);
     let skills = depot

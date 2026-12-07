@@ -26,7 +26,7 @@ struct CombatGrant {
     feature_tag: Option<u32>,
 }
 
-/// Official `onWatcherEventNotify`: trusted, as 3.4 trusted it; server watchers ignore it.
+/// Trusted, as 3.4 trusted it; server watchers ignore it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
     let ids = client_watchers(world, ctx.player, |id, _| id.id == notify.watcher_id);
     if ids.is_empty() {
@@ -41,7 +41,7 @@ pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: Watch
     }
 }
 
-/// Official `onWatcherEventTypeNotify`: each client watcher of the type whose params match.
+/// Each client watcher of the type whose params match.
 pub(crate) fn on_event_type_notify(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -137,7 +137,7 @@ pub(crate) fn holding_grants(world: &mut World, player: Entity, body: impl FnOnc
     }
 }
 
-/// Official `processAbilityGroupOnAddWatcher` and `OnDelWatcher`, redone from the live watchers.
+/// Redone from the live watchers.
 pub(crate) fn refresh_ability_groups(world: &mut World, player: Entity) {
     if let Some(mut held) = world.get_mut::<GrantsHeld>(player) {
         held.stale = true;
@@ -194,7 +194,7 @@ fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     grants
 }
 
-/// Each group's target abilities once, in grant order; official skips a group the pack lacks.
+/// Each group's target abilities once, in grant order; a group the pack lacks is skipped.
 fn granted_to(
     data: &ResourcePack,
     avatar_id: Option<AvatarId>,
@@ -240,7 +240,7 @@ pub(crate) fn announce_removed(world: &mut World, player: Entity, id: WatcherId)
     announce(world, player, &[id.id]);
 }
 
-/// Official `notifyWatcherChange`: an id still live under any kind is new, else removed.
+/// An id still live under any kind is new, else removed.
 pub(crate) fn announce(world: &mut World, player: Entity, raw: &[u32]) {
     if raw.is_empty() || !is_announced(world, player) {
         return;
@@ -260,7 +260,7 @@ pub(crate) fn announce(world: &mut World, player: Entity, raw: &[u32]) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyAllData` lists every live watcher, server ones too.
+/// Every live watcher is listed, server ones too.
 pub(crate) fn all_data(world: &World, player: Entity) -> WatcherAllDataNotify {
     WatcherAllDataNotify {
         watcher_list: live_ids(world, player).into_iter().collect(),

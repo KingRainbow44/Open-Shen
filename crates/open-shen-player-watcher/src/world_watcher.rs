@@ -93,7 +93,7 @@ pub(crate) fn on_take(
     }
 }
 
-/// Official `onActivityTakeWatcherRewardBatchReq`: a row that fails is skipped, not the batch.
+/// A row that fails is skipped, not the batch.
 pub(crate) fn on_take_batch(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -129,7 +129,7 @@ pub(crate) fn on_take_batch(
     }
 }
 
-/// The row is marked taken before its reward is granted, as official `takeWatcherReward`.
+/// The row is marked taken before its reward is granted.
 fn take(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.watcher().worlds.get(id).filter(|row| !row.is_disuse) else {

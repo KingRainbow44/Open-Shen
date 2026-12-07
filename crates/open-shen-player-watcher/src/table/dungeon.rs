@@ -9,7 +9,7 @@ use crate::api::Step;
 use crate::input::{WatcherEvent, WeeklyBoss};
 use crate::state::WatcherConfig;
 
-/// Official `FinishDungeonWatcher`: p0 the dungeons, empty for any.
+/// P0 the dungeons, empty for any.
 pub(super) fn finish_dungeon(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::DungeonFinished { dungeon_id, .. } = *event else {
         return None;
@@ -19,7 +19,7 @@ pub(super) fn finish_dungeon(_: &Cx, config: &WatcherConfig, event: &WatcherEven
     (dungeons.is_empty() || dungeons.contains(&dungeon_id.0)).then_some(Step::Add(1))
 }
 
-/// Official `TakeDungeonFirstPassRewardWatcher`: a listed first pass rechecks every p0 dungeon.
+/// A listed first pass rechecks every p0 dungeon.
 pub(super) fn take_dungeon_first_pass_reward(
     cx: &Cx,
     config: &WatcherConfig,
@@ -36,7 +36,7 @@ pub(super) fn take_dungeon_first_pass_reward(
     take_dungeon_first_pass_reward_refresh(cx, config)
 }
 
-/// Raises to 1, not official's add of 1, so the re-add at each login cannot count twice.
+/// Raises to 1 instead of adding 1, so the re-add at each login cannot count twice.
 pub(super) fn take_dungeon_first_pass_reward_refresh(
     cx: &Cx,
     config: &WatcherConfig,
@@ -49,7 +49,7 @@ pub(super) fn take_dungeon_first_pass_reward_refresh(
     all_passed.then_some(Step::Max(1))
 }
 
-/// Official `MpDungeonSucceedWatcher`: p0 the dungeon, 0 for any; co-op runs only.
+/// P0 the dungeon, 0 for any; co-op runs only.
 pub(super) fn mp_dungeon_times(
     _: &Cx,
     config: &WatcherConfig,
@@ -63,7 +63,7 @@ pub(super) fn mp_dungeon_times(
     (dungeon == 0 || dungeon == dungeon_id.0).then_some(Step::Add(1))
 }
 
-/// Official `WeeklyBossKillWatcher`: any weekly boss domain run, or a listed `group:config` kill.
+/// Any weekly boss domain run, or a listed `group:config` kill.
 pub(super) fn weekly_boss_kill(
     _: &Cx,
     config: &WatcherConfig,
@@ -85,12 +85,12 @@ pub(super) fn weekly_boss_kill(
     listed.then_some(Step::Add(1))
 }
 
-/// Official `WorldBossRewardWatcher`: each open-world boss chest take.
+/// Each open-world boss chest take.
 pub(super) fn world_boss_reward(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     (*event == WatcherEvent::BossChestTaken).then_some(Step::Add(1))
 }
 
-/// With p0 `is_trace_back`, the lifetime takes; official adds `progress - total`, which wraps.
+/// With p0 `is_trace_back`, the lifetime takes; adding `progress - total` would wrap.
 pub(super) fn world_boss_reward_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if config.param(0).unwrap_or(0) == 0 {
         return None;
@@ -100,7 +100,7 @@ pub(super) fn world_boss_reward_refresh(cx: &Cx, config: &WatcherConfig) -> Opti
     Some(Step::Max(records.boss_chests.total))
 }
 
-/// Official `DoneDungeonWithSameElementAvatarsWatcher`: p0 the avatars of one element.
+/// P0 the avatars of one element.
 pub(super) fn done_dungeon_with_same_element_avatars(
     _: &Cx,
     config: &WatcherConfig,
@@ -112,7 +112,7 @@ pub(super) fn done_dungeon_with_same_element_avatars(
     (most_of_one_element >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `LevelAvatarFinishDungeonCountWatcher`; assumed p0 level, p1 avatars, p2 dungeons.
+/// Assumed p0 level, p1 avatars, p2 dungeons.
 pub(super) fn level_avatar_finish_dungeon_count(
     cx: &Cx,
     config: &WatcherConfig,
@@ -144,7 +144,7 @@ pub(super) fn level_avatar_finish_dungeon_count(
     satisfied.then_some(Step::Add(1))
 }
 
-/// Official `DungeonEntryToBeExploredWatcher`: p0 the entrance's scene point.
+/// P0 the entrance's scene point.
 pub(super) fn dungeon_entry_to_be_explored(
     _: &Cx,
     config: &WatcherConfig,

@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `ObtainMaterialNumWatcher` and `ObtainItemNumWatcher`: p0 lists the ids counted.
+/// P0 lists the ids counted.
 pub(super) fn obtain_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
@@ -15,7 +15,6 @@ pub(super) fn obtain_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
     listed_count(config, items)
 }
 
-/// Official `CostMaterialWatcher`.
 pub(super) fn cost_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsLost { items } = event else {
         return None;
@@ -36,7 +35,6 @@ pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> 
     (spent > 0).then_some(Step::Add(spent))
 }
 
-/// Official `UseItemWatcher`.
 pub(super) fn use_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemUsed { item_id, count } = *event else {
         return None;
@@ -56,7 +54,7 @@ fn listed_count(config: &WatcherConfig, items: &[ItemCount]) -> Option<Step> {
     (count > 0).then_some(Step::Add(count))
 }
 
-/// Official `PossessMaterialNumWatcher`: an obtain of p0 raises progress to the held count.
+/// An obtain of p0 raises progress to the held count.
 pub(super) fn possess_material(
     cx: &Cx,
     config: &WatcherConfig,
@@ -78,7 +76,7 @@ pub(super) fn possess_material_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     (held > 0).then_some(Step::Set(held))
 }
 
-/// Official `ObtainReliquaryNumWatcher`: p0 a rank, p1 "1" for that rank only, else at least it.
+/// P0 a rank, p1 "1" for that rank only, else at least it.
 pub(super) fn obtain_reliquary(
     cx: &Cx,
     config: &WatcherConfig,
@@ -107,7 +105,7 @@ pub(super) fn obtain_reliquary(
     (count > 0).then_some(Step::Add(count))
 }
 
-/// Official `CollectSetOfReadingsWatcher`: an obtained book of set p0 checks the whole set.
+/// An obtained book of set p0 checks the whole set.
 pub(super) fn collect_set_of_readings(
     cx: &Cx,
     config: &WatcherConfig,
@@ -130,7 +128,7 @@ pub(super) fn collect_set_of_readings(
     collect_set_of_readings_refresh(cx, config)
 }
 
-/// Official `isOnceGotAllItemsInSet`; a set with no book never holds.
+/// A set with no book never holds.
 pub(super) fn collect_set_of_readings_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let set_id = config.param(0)?;
     let history = cx.world.get::<ItemHistory>(cx.player);

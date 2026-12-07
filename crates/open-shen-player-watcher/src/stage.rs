@@ -13,11 +13,11 @@ use crate::table::{TriggerMode, handler, id_set};
 const STAGES_SLOT: usize = 1;
 const LOGIC_SLOT: usize = 2;
 
-/// Official `LogicType` codes.
+/// Logic type codes.
 const LOGIC_AND: u32 = 1;
 const LOGIC_OR: u32 = 2;
 
-/// Official `CombatMulticondConfigCommonWatcher::tryUpdateProgressImpl`; `None` drops the report.
+/// `None` drops the report.
 pub(crate) fn stage_step(
     config: &WatcherConfig,
     vars: &Vars,
@@ -53,7 +53,7 @@ pub(crate) fn stage_step(
     Some(Step::Var { key: stage, value: key_value, then: Some(progress) })
 }
 
-/// Official `onWatcherEventStageNotify`: the watcher of that id, if it is a stage watcher.
+/// The watcher of that id, if it is a stage watcher.
 pub(crate) fn on_event_stage_notify(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -4,22 +4,18 @@ use crate::input::WatcherEvent;
 use crate::state::{WatcherConfig, Watchers};
 use crate::stats::{Activity, Record};
 
-/// Official `FlyWatcher`.
 pub(super) fn fly(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Fly)
 }
 
-/// Official `DashWatcher`.
 pub(super) fn dash(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Dash)
 }
 
-/// Official `ClimbWatcher`.
 pub(super) fn climb(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Climb)
 }
 
-/// Official `CurAvatarHurtWatcher`.
 pub(super) fn cur_avatar_hurt(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Hurt)
 }
@@ -28,7 +24,7 @@ fn interval(event: &WatcherEvent, activity: Activity) -> Option<Step> {
     (*event == WatcherEvent::Interval(activity)).then_some(Step::Add(1))
 }
 
-/// Official `CurAvatarAbilityStateWatcher`: p0 a 3.4 `AbilityState` bit.
+/// P0 a 3.4 `AbilityState` bit.
 pub(super) fn cur_avatar_ability_state(
     _: &Cx,
     config: &WatcherConfig,
@@ -41,7 +37,7 @@ pub(super) fn cur_avatar_ability_state(
     codes.contains(&state).then_some(Step::Add(1))
 }
 
-/// Official `CurAvatarHurtBySpecificAbilityWatcher`: p0 the ability names.
+/// P0 the ability names.
 pub(super) fn cur_avatar_hurt_by_specific_ability(
     _: &Cx,
     config: &WatcherConfig,
@@ -53,7 +49,7 @@ pub(super) fn cur_avatar_hurt_by_specific_ability(
     lists(config, ability).then_some(Step::Add(1))
 }
 
-/// Official `KilledBySpecificAbilityWatcher`: p0 the ability names.
+/// P0 the ability names.
 pub(super) fn killed_by_specific_ability(
     _: &Cx,
     config: &WatcherConfig,
@@ -72,7 +68,7 @@ fn lists(config: &WatcherConfig, ability: &str) -> bool {
         .any(|name| name.trim() == ability)
 }
 
-/// Official `MaxDashTimeWatcher`: progress follows the record, on its event and on add.
+/// Progress follows the record, on its event and on add.
 pub(super) fn max_dash_time(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     raised(event, Record::DashTime)?;
     max_dash_time_refresh(cx, config)
@@ -82,7 +78,6 @@ pub(super) fn max_dash_time_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> 
     follow(cx, Record::DashTime)
 }
 
-/// Official `MaxFlyTimeWatcher`.
 pub(super) fn max_fly_time(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     raised(event, Record::FlyTime)?;
     max_fly_time_refresh(cx, config)
@@ -92,7 +87,7 @@ pub(super) fn max_fly_time_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     follow(cx, Record::FlyTime)
 }
 
-/// Official `MaxFlyMapDistanceWatcher`: as the others, but only once the record is above 0.
+/// As the others, but only once the record is above 0.
 pub(super) fn max_fly_map_distance(
     cx: &Cx,
     config: &WatcherConfig,
@@ -110,8 +105,8 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
     follow(cx, Record::FlyDistance)
 }
 
-/// Official `MaxCriticalDamageWatcher`: as the fly distance, once the record is above 0.
-/// Official `AbilityStatePassTimeWatcher`: p0 the 3.4 state bit, p1 the least hold in ms.
+/// As the fly distance, once the record is above 0.
+/// P0 the 3.4 state bit, p1 the least hold in ms.
 pub(super) fn ability_state_pass_time(
     _: &Cx,
     config: &WatcherConfig,
@@ -146,7 +141,7 @@ fn raised(event: &WatcherEvent, record: Record) -> Option<()> {
     (*event == WatcherEvent::RecordRaised(record)).then_some(())
 }
 
-/// Official `tryCorrectProgress`: the record's whole part, which may also lower progress.
+/// The record's whole part, which may also lower progress.
 fn follow(cx: &Cx, record: Record) -> Option<Step> {
     let value = cx.world.get::<Watchers>(cx.player)?.records.get(record);
     Some(Step::Set(value as u32))

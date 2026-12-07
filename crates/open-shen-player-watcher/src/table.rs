@@ -33,7 +33,7 @@ pub type StepFn = fn(&Cx, &WatcherConfig, &WatcherEvent) -> Option<Step>;
 /// Also a leaf's refresh, which its owner installs with `set_leaf_refresh`.
 pub type RefreshFn = fn(&Cx, &WatcherConfig) -> Option<Step>;
 
-/// Official: transcribed from the 3.4 class. Recovered: a post-3.4 type, read off the 7.2 client.
+/// Transcribed from the 3.4 class, or recovered: a post-3.4 type read off the 7.2 client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provenance {
     Official,
@@ -41,17 +41,17 @@ pub enum Provenance {
 }
 
 pub enum TriggerMode {
-    /// Official `ServerWatcher`; a `RefreshableServerWatcher` also recomputes on add.
+    /// A `RefreshableServerWatcher` also recomputes on add.
     Server {
         on: EventKind,
         step: StepFn,
         refresh: Option<RefreshFn>,
     },
-    /// Official `ClientWatcher`: only `WatcherEventNotify` moves it.
+    /// Only `WatcherEventNotify` moves it.
     Client,
     /// A leaf crate moves it through `report` or `report_with`, and may install a refresh.
     Leaf,
-    /// Official `CombatMulticondConfigCommonWatcher`: only `WatcherEventStageNotify` moves it.
+    /// Only `WatcherEventStageNotify` moves it.
     Stage,
 }
 
@@ -1005,7 +1005,7 @@ pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
         .collect()
 }
 
-/// Official crossing checks: the event moved the value from below `target` to at least it.
+/// Crossing checks: the event moved the value from below `target` to at least it.
 pub(crate) fn crossed(old: u32, new: u32, target: u32) -> bool {
     old < target && target <= new
 }

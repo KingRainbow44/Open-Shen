@@ -19,20 +19,20 @@ use crate::state::{
 };
 use crate::table::{Cx, RefreshFn, TriggerMode, handler};
 
-/// `Add` saturates at `u32::MAX`, not the target: official progress runs past it.
+/// `Add` saturates at `u32::MAX`, not the target: progress runs past it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Add(u32),
-    /// Official `subProgress`, floored at 0.
+    /// Floored at 0.
     Sub(u32),
     Set(u32),
     Max(u32),
-    /// Official `var_map_.emplace(key, 0)`, then `cur` set to `then` when given.
+    /// Then `cur` set to `then` when given.
     Mark {
         key: u32,
         then: Option<u32>,
     },
-    /// Official `var_map_[key] = value`, then `cur` set to `then` when given.
+    /// Then `cur` set to `then` when given.
     Var {
         key: u32,
         value: i32,
@@ -56,7 +56,7 @@ impl Step {
 #[derive(Resource, Default)]
 struct LeafRefreshes(BTreeMap<WatcherTriggerType, RefreshFn>);
 
-/// Official `RefreshableServerWatcher` for a `Leaf` kind, run on add while unfinished.
+/// Sets the refresh of a `Leaf` kind, run on add while unfinished.
 pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: RefreshFn) {
     let mut refreshes = world.get_resource_or_init::<LeafRefreshes>();
     refreshes.0.insert(kind, refresh);
@@ -69,7 +69,7 @@ pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherCon
     }
 }
 
-/// Official `addWatcher` with `initial_progress`: one not live starts at `cur`, not its save.
+/// Adds with `initial_progress`: one not live starts at `cur`, not its save.
 pub fn add_from(
     world: &mut World,
     player: Entity,
@@ -95,7 +95,7 @@ pub fn add_all(
     });
 }
 
-/// Official `addWatcher` minus the notify; true when new, and a finished one fires at once.
+/// Adds without the notify; true when new, and a finished one fires at once.
 pub(crate) fn insert(
     world: &mut World,
     player: Entity,
@@ -141,7 +141,7 @@ pub(crate) fn insert(
     true
 }
 
-/// Official `refreshProgress`, run on add while the watcher is unfinished.
+/// Run on add while the watcher is unfinished.
 pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
     let Some(state) = live(world, player, id) else {
         return;
@@ -169,14 +169,14 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
     }
 }
 
-/// Official `delWatcherAndNotify`; the progress goes with it.
+/// The progress goes with it.
 pub fn remove(world: &mut World, player: Entity, id: WatcherId) {
     if take(world, player, id).is_some() {
         client::announce_removed(world, player, id);
     }
 }
 
-/// Official `delWatcher`: gone with no `WatcherChangeNotify`, and a dormant save with it.
+/// Gone with no `WatcherChangeNotify`, and a dormant save with it.
 pub fn delete(world: &mut World, player: Entity, id: WatcherId) {
     take(world, player, id);
     if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
@@ -298,7 +298,7 @@ fn report_matched(
     }
 }
 
-/// Official `ServerFinishWatcher`: a live watcher jumps to its target; unknown ids are ignored.
+/// A live watcher jumps to its target; unknown ids are ignored.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     let Some(total) = live(world, player, id).map(|state| state.config.progress) else {
         debug!("finish of watcher {id:?}, which is not live, ignored");
@@ -307,7 +307,7 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     apply(world, player, id, Step::Max(total));
 }
 
-/// Official `tryAddWatcherProgress` for a bare row id: every live watcher with that id steps.
+/// Adds to a bare row id: every live watcher with that id steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
     let ids = live_with_raw_id(world, player, id);
     if ids.is_empty() {
@@ -356,7 +356,7 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
     progressed(world, player, id);
 }
 
-/// Official `fireWatcherProgressUpdateEvent` and its handler, which retires a finished global.
+/// Fires the update event and its handler, which retires a finished global.
 fn progressed(world: &mut World, player: Entity, id: WatcherId) {
     let Some(progress) = live(world, player, id).map(|state| state.progress()) else {
         return;
@@ -682,7 +682,7 @@ mod tests {
         assert_eq!(harness.progress(other).unwrap().cur, 0);
     }
 
-    /// Official `CityLevelUpWatcher::refreshProgressImpl`, with city 1 reading level 3.
+    /// With city 1 reading level 3.
     fn city_1_at_level_3(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
         let reached = cx.cur == 0 && config.param(0) == Some(1) && config.param(1) <= Some(3);
         reached.then_some(Step::Add(1))

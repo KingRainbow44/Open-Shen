@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::{ChallengeSuccess, WatcherEvent};
 use crate::state::WatcherConfig;
 
-/// Official `FinishChallengeWatcher`: p0 `dungeon,group,challenge id`, p1 the scene, p2 the index.
+/// P0 `dungeon,group,challenge id`, p1 the scene, p2 the index.
 pub(super) fn finish_challenge(
     _: &Cx,
     config: &WatcherConfig,
@@ -30,7 +30,7 @@ pub(super) fn finish_challenge(
     counts.then_some(Step::Add(1))
 }
 
-/// Official `FinishChallengeInDurationWatcher`: p0 the group, p1 the id, p2 the index, p3 seconds.
+/// P0 the group, p1 the id, p2 the index, p3 seconds.
 pub(super) fn finish_challenge_in_duration(
     _: &Cx,
     config: &WatcherConfig,
@@ -43,7 +43,7 @@ pub(super) fn finish_challenge_in_duration(
     (in_time && is_group_challenge(success, config)).then_some(Step::Add(1))
 }
 
-/// Official `FinishChallengeLeftTimeWatcher`: as above, p3 the fewest seconds left.
+/// As above, p3 the fewest seconds left.
 pub(super) fn finish_challenge_left_time(
     _: &Cx,
     config: &WatcherConfig,
@@ -63,7 +63,7 @@ fn is_group_challenge(success: &ChallengeSuccess, config: &WatcherConfig) -> boo
     config.param(0) == Some(success.group_id.0) && is_challenge(success, challenge_id, index)
 }
 
-/// Official matches the challenge id when given, else the index.
+/// Matches the challenge id when given, else the index.
 fn is_challenge(success: &ChallengeSuccess, challenge_id: u32, index: u32) -> bool {
     if challenge_id == 0 {
         success.index == index
