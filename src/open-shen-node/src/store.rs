@@ -378,7 +378,7 @@ impl NodeStore {
     }
 }
 
-/// Higher epoch wins.
+/// Whether the held entry beats the announced one: the higher epoch wins.
 ///
 /// On a tie the entry already held stays, unless the announcer holds it.
 fn keeps_existing<E: Ord>(holder: ServerId, held: E, announcer: ServerId, announced: E) -> bool {
