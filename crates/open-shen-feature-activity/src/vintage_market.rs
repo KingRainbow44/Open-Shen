@@ -13,7 +13,8 @@ use open_shen_proto::game::{
     VintageMarketDeliverItemRsp, VintageMarketInfo, VintageMarketTraderInfo,
 };
 use open_shen_resources::{
-    ActivityCondItem, NewActivityType, ResourcePack, WatcherTriggerType, reward,
+    ActivityCondItem, NewActivityType, ResourcePack, VintageMarketConstRow, WatcherTriggerType,
+    reward,
 };
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Uid};
 use tracing::{debug, warn};
@@ -22,7 +23,7 @@ use crate::cond::{Notify, update_record_conds};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::{send_coin_info, send_info};
-use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin};
+use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin, VintageMarketBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::vintage_store::{self, check_market, open_market};
 
@@ -351,7 +352,6 @@ pub(crate) fn send_dividend(
 
 /// A friend's settle with this player's help pays coin A, to a limit.
 pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_id: u32) {
-    // Step 1: Check the vintage activity, the schedule and the market.
     let Some(activity) = crate::vintage::opening_vintage(world, player) else {
         debug!("vintage dividend from {from} dropped: no vintage is open");
         return;
@@ -384,38 +384,11 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         return;
     }
 
-    // Step 2: Work out the dividend result and its pay.
-    let mut paid = None;
-    let result = if market.store_content_finished {
-        DIVIDEND_STORE_FINISHED
-    } else if market.dividend_reward_count < consts.help_reward_count_limit {
-        let Some(total) = held.checked_add(consts.help_reward) else {
-            warn!("vintage dividend from {from} dropped, coin A would overflow");
-            return;
-        };
-
-        market.dividend_reward_count += 1;
-        paid = Some(total);
-
-        DIVIDEND_PAID
-    } else {
-        DIVIDEND_OVER_LIMIT
+    let Some((result, paid)) = dividend_result(market, consts, held, from) else {
+        return;
     };
 
-    // Step 3: Record the dividend, dropping the oldest past the limit.
-    market.dividend_id = id;
-    let dividend = VintageDividendBin {
-        uid: from.0,
-        result,
-        ..VintageDividendBin::default()
-    };
-
-    market.dividends.insert(id, dividend);
-    let limit = consts.help_display_count_limit as usize;
-    while market.dividends.len() > limit {
-        market.dividends.pop_first();
-    }
-
+    record_dividend(market, consts, id, from, result);
     if let Some(total) = paid {
         detail.coins.insert(COIN_A, total);
     }
@@ -430,6 +403,55 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
 
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
+}
+
+/// The dividend's result and, when it pays, the new coin A.
+///
+/// `None` when the pay would overflow coin A.
+fn dividend_result(
+    market: &mut VintageMarketBin,
+    consts: &VintageMarketConstRow,
+    held: u32,
+    from: Uid,
+) -> Option<(u32, Option<u32>)> {
+    if market.store_content_finished {
+        return Some((DIVIDEND_STORE_FINISHED, None));
+    }
+
+    if market.dividend_reward_count >= consts.help_reward_count_limit {
+        return Some((DIVIDEND_OVER_LIMIT, None));
+    }
+
+    let Some(total) = held.checked_add(consts.help_reward) else {
+        warn!("vintage dividend from {from} dropped, coin A would overflow");
+        return None;
+    };
+
+    market.dividend_reward_count += 1;
+
+    Some((DIVIDEND_PAID, Some(total)))
+}
+
+/// Records the dividend, dropping the oldest past the display limit.
+fn record_dividend(
+    market: &mut VintageMarketBin,
+    consts: &VintageMarketConstRow,
+    id: u32,
+    from: Uid,
+    result: u32,
+) {
+    market.dividend_id = id;
+    let dividend = VintageDividendBin {
+        uid: from.0,
+        result,
+        ..VintageDividendBin::default()
+    };
+
+    market.dividends.insert(id, dividend);
+    let limit = consts.help_display_count_limit as usize;
+    while market.dividends.len() > limit {
+        market.dividends.pop_first();
+    }
 }
 
 pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {

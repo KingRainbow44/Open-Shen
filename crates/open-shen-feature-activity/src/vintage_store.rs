@@ -14,7 +14,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ActivityCondItem, VintageEventKind, VintageMarketEffect, VintageMarketTables,
-    WatcherTriggerType, reward,
+    VintageRoundStore, VintageStoreRow, WatcherTriggerType, reward,
 };
 use open_shen_types::Uid;
 use tracing::{debug, warn};
@@ -661,7 +661,6 @@ fn settle_store(
     roll: &mut dyn FnMut(u32) -> bool,
     returned: &mut ReturnCoinB,
 ) -> Result<Option<StoreSettle>, Retcode> {
-    // Step 1: Check the op against the store and its round.
     let store = market.stores.get(&op.store_id).ok_or(Retcode::FAIL)?;
     let row = tables.stores.get(op.store_id).ok_or(Retcode::FAIL)?;
     let round = tables.round_store(market.round, op.store_id);
@@ -677,16 +676,8 @@ fn settle_store(
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: Pay for the raised attrs.
-    let mut attrs = Vec::with_capacity(count);
-    let mut costs = Vec::with_capacity(count);
-    for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
-        let level = attr.checked_add(add).ok_or(Retcode::FAIL)?;
-        costs.push(level_cost(tables, op.store_id, index, attr, level)?);
-        attrs.push(Buffed { base: level, buff: 0 });
-    }
+    let (mut attrs, costs) = raised_attrs(tables, store, op)?;
 
-    // Step 3: Apply the help skill, strategies and env events to the attrs and aims.
     let help_skill = if op.help_uid == 0 {
         0
     } else {
@@ -702,26 +693,10 @@ fn settle_store(
         .collect();
     effect::on_aims(&effects, op.store_id, &mut aims)?;
 
-    // Step 4: Find the attrs that reach their aim.
-    let mut actual = Vec::with_capacity(count);
-    let mut finished = Vec::new();
-    for (index, (aim, attr)) in aims.iter().zip(&attrs).enumerate() {
-        let aim = total(*aim).ok_or(Retcode::FAIL)?;
-        let attr = total(*attr).ok_or(Retcode::VINTAGE_STORE_ATTR_LESS_THAN_ZERO)?;
-        let least = (aim as f32 * round.attr_low_limit_factors[index]).floor() as u32;
-        if attr < least {
-            return Ok(None);
-        }
+    let Some((actual, finished)) = reached_aims(row, round, &store.aims, &aims, &attrs)? else {
+        return Ok(None);
+    };
 
-        let attr = attr.min(row.attr_list[index].max_value);
-        if store.aims[index] <= attr {
-            finished.push(index);
-        }
-
-        actual.push(attr);
-    }
-
-    // Step 5: Work out the returned coin B and the income.
     effect::on_return_coin_b(&effects, &finished, &costs, roll, returned)?;
     let mut income = Income::default();
     effect::on_income(&effects, &finished, coin_a, &market.env_events, &mut income)?;
@@ -746,6 +721,53 @@ fn settle_store(
         reward_factor,
         fixed_income: income.fixed,
     }))
+}
+
+/// Each attr raised by the op, with the cost of its raise.
+fn raised_attrs(
+    tables: &VintageMarketTables,
+    store: &VintageStoreBin,
+    op: &VintageMarketStoreOpInfo,
+) -> Result<(Vec<Buffed>, Vec<u32>), Retcode> {
+    let count = op.add_attr_list.len();
+    let mut attrs = Vec::with_capacity(count);
+    let mut costs = Vec::with_capacity(count);
+    for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
+        let level = attr.checked_add(add).ok_or(Retcode::FAIL)?;
+        costs.push(level_cost(tables, op.store_id, index, attr, level)?);
+        attrs.push(Buffed { base: level, buff: 0 });
+    }
+
+    Ok((attrs, costs))
+}
+
+/// The attrs clamped to their max with the indexes that reach their aim, `None` under a low limit.
+fn reached_aims(
+    row: &VintageStoreRow,
+    round: &VintageRoundStore,
+    store_aims: &[u32],
+    aims: &[Buffed],
+    attrs: &[Buffed],
+) -> Result<Option<(Vec<u32>, Vec<usize>)>, Retcode> {
+    let mut actual = Vec::with_capacity(attrs.len());
+    let mut finished = Vec::new();
+    for (index, (aim, attr)) in aims.iter().zip(attrs).enumerate() {
+        let aim = total(*aim).ok_or(Retcode::FAIL)?;
+        let attr = total(*attr).ok_or(Retcode::VINTAGE_STORE_ATTR_LESS_THAN_ZERO)?;
+        let least = (aim as f32 * round.attr_low_limit_factors[index]).floor() as u32;
+        if attr < least {
+            return Ok(None);
+        }
+
+        let attr = attr.min(row.attr_list[index].max_value);
+        if store_aims[index] <= attr {
+            finished.push(index);
+        }
+
+        actual.push(attr);
+    }
+
+    Ok(Some((actual, finished)))
 }
 
 /// The cost of an attr's raise: the cumulative cost difference, both levels in the table.
