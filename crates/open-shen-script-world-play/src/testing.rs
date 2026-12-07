@@ -85,7 +85,9 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record, a battle interrupt fails it.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record.
+///
+/// A battle interrupt fails it.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },

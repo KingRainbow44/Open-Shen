@@ -50,7 +50,9 @@ struct Found {
     group: Entity,
 }
 
-/// `{ group_id, progress_stage, duration, start_cd, mode }`, a first threshold above 0 gets a 0.
+/// `{ group_id, progress_stage, duration, start_cd, mode }`.
+///
+/// A first threshold above 0 gets a 0.
 fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let found = find(cx, params.get("group_id").unwrap_or_default())?;
     let duration = whole_number(&params, "duration")?;
@@ -119,7 +121,9 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Each world player's column at its own world level, where a player past the columns gets none.
+/// Each world player's column at its own world level.
+///
+/// A player past the columns gets none.
 fn player_drops(
     world: &World,
     column_drop: impl Fn(u32) -> Option<DropId>,
