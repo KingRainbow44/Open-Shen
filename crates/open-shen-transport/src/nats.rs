@@ -53,6 +53,7 @@ impl NatsBackend {
             identity.kind.label(),
             identity.id.get()
         );
+
         let mut options = ConnectOptions::new()
             .name(name)
             .max_reconnects(None)
@@ -63,6 +64,7 @@ impl NatsBackend {
                 let log = log.clone();
                 async move { log.record(event) }
             });
+
         if let Some(path) = &config.credentials_file {
             let loaded = options.credentials_file(path).await;
             options = loaded.map_err(|error| {

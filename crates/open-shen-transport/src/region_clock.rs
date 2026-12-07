@@ -61,8 +61,10 @@ pub async fn follow_clock(
 
     let mut reload = tokio::time::interval(RELOAD_INTERVAL);
     reload.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
     let mut held = SettingStamp::default();
     let mut feed = true;
+
     loop {
         tokio::select! {
             () = stop.cancelled() => return,

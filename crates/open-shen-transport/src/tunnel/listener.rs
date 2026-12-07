@@ -312,6 +312,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
             id: sender.id,
             incarnation: sender.incarnation,
         };
+
         TunnelOpenRsp {
             retcode: Retcode::SUCC.0,
             endpoint: offer.endpoint.clone(),

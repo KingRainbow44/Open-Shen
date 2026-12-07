@@ -156,6 +156,7 @@ pub fn required_nodes(
     };
 
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
+
     let untargeted = matches!(
         op,
         admin_op::Op::OnlineCount(_)
@@ -165,6 +166,7 @@ pub fn required_nodes(
     );
     let command = node.starts_with("command.");
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
+
     let mut nodes = vec![node.clone()];
     if command && target.is_some() && !own && !untargeted {
         let others = format!("{}.others", node.as_str());

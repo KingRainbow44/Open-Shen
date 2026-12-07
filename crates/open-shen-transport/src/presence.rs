@@ -152,10 +152,12 @@ impl Client {
         };
 
         self.emit(PresenceEvent::Registered { node });
+
         let mut ticker = tokio::time::interval_at(Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // Set by `Unknown` until a register reply or a `Known` heartbeat shows node has us again.
         let mut forgotten = false;
+
         loop {
             tokio::select! {
                 // The tick goes last: when heartbeats time out it is due on every pass.

@@ -111,6 +111,7 @@ impl TunnelConnector {
         let inner = &self.inner;
         let negotiated = negotiate(&inner.broker, game, &inner.config).await;
         let mut slot = entry.slot();
+
         match negotiated {
             Ok(tunnel) => {
                 let tx = tunnel.tx.clone();
@@ -118,6 +119,7 @@ impl TunnelConnector {
                 slot.failures = 0;
                 let events = inner.events.clone();
                 tokio::spawn(forward(Arc::downgrade(inner), events, game, tunnel));
+
                 Ok(tx)
             }
             Err(error) => {
@@ -126,6 +128,7 @@ impl TunnelConnector {
                 counter!("tunnel_negotiation_failures_total", "reason" => failure_label(&error))
                     .increment(1);
                 debug!("tunnel to game {} failed: {error}", game.get());
+
                 Err(error)
             }
         }

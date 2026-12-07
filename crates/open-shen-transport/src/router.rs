@@ -217,6 +217,7 @@ impl Router {
         let keys = self.pick_keys(&subject);
         let mut outcome = PublishOutcome::default();
         let mut closed = Vec::new();
+
         for key in &keys {
             let delivery = Delivery::Message {
                 sid: key.sid,
@@ -224,6 +225,7 @@ impl Router {
                 reply: reply.clone(),
                 payload: payload.clone(),
             };
+
             match self.send(key.conn, delivery) {
                 SendResult::Sent => outcome.delivered += 1,
                 SendResult::Full => {
