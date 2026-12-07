@@ -147,7 +147,7 @@ fn cond_holds(cond: &RecommendCond, level: u32, now: UnixMillis) -> bool {
     }
 }
 
-/// A refusal echoes the shop type and count.
+/// Buys the goods, echoing the shop type and count even on a refusal.
 pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq) -> BuyGoodsRsp {
     let goods = req.goods.unwrap_or_default();
     let goods_list = buying_shop(world, req.shop_type, goods.goods_id)
