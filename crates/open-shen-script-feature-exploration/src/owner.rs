@@ -194,6 +194,7 @@ mod tests {
              Record(context, ScriptLib.GetAranaraCollectableCountByTypeAndState(context, 5, 1))",
         );
         put_collections(&mut harness);
+
         assert_eq!(harness.call(), ["2", "1", "1", "0"]);
     }
 

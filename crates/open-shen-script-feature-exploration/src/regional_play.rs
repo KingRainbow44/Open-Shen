@@ -218,6 +218,7 @@ mod tests {
              Record(context, ScriptLib.GetDeathZoneStatus(context, 1))",
         );
         harness.put_death_zones();
+
         assert_eq!(harness.call(), ["1", "1", "0", "-1"]);
     }
 
@@ -273,6 +274,7 @@ mod tests {
         );
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         harness.world.entity_mut(owner).remove::<PlayerUid>();
+
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 
