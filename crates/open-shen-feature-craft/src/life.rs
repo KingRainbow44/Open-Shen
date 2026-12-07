@@ -331,6 +331,7 @@ mod tests {
             },
             extra_ratio: 1.0,
         };
+
         assert_eq!(parse(&row), Some(expected));
     }
 
@@ -357,6 +358,7 @@ mod tests {
             qualities: vec![3],
             extra_quality: 1,
         };
+
         assert_eq!(parse(&row), Some(expected));
     }
 
@@ -383,6 +385,7 @@ mod tests {
             },
             target: EffectTarget::Team,
         };
+
         assert_eq!(parse(&row), Some(expected));
     }
 

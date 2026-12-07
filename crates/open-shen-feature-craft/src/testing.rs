@@ -202,6 +202,7 @@ fn item_tables() -> ItemTables {
         name: name.to_owned(),
         value: vec![value.to_string()],
     };
+
     let constants = vec![
         constant("CONST_VALUE_COMPOUND_QUEUE_MAX_COUNT", 999),
         constant("CONST_VALUE_COMPOUND_BOOST_ITEM_ID", BOOST_KEY.0),
@@ -310,6 +311,7 @@ fn craft_tables() -> CraftTables {
         param_vec: vec![SPECIALTY.0],
         complex_param_vec: vec![100, 100, 100],
     };
+
     let boost = CompoundBoostRow { id: BOOST_MATERIAL, boost_time_secs: BOOST_SECS };
     let updates = vec![
         ForgeUpdateRow { player_level: 1, forge_queue_num: 1 },
@@ -386,6 +388,7 @@ fn drop_tables() -> DropTables {
         count: CountRange::Fixed(1),
         weight: 10_000,
     };
+
     let row = DropRow {
         id: DISH_DROP,
         random_type: 1,

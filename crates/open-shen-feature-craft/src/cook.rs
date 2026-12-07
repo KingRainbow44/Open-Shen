@@ -985,6 +985,7 @@ mod tests {
             complex_param_vec: vec![100, 100, 100],
             ..CookBonusRow::default()
         };
+
         let mut rng = WorldRng::from_seed(1);
 
         let result = replace_with_bonus(
@@ -1094,6 +1095,7 @@ mod tests {
             assist_avatar: COOK.0,
             ..PlayerCookArgsReq::default()
         };
+
         let missing = PlayerCookArgsReq { recipe_id: 42, ..args.clone() };
 
         assert_eq!(
