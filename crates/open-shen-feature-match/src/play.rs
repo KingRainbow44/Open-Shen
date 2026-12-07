@@ -375,6 +375,7 @@ mod tests {
             phase: phase.code(),
             ..PlayRecord::default()
         };
+
         let closed = PlayRecord { closed: true, ..in_phase(PlayPhase::Open) };
         let scene_plays = BTreeMap::from([
             (7, in_phase(PlayPhase::Activated)),
@@ -399,6 +400,7 @@ mod tests {
             is_open,
             ..ScenePlayInfo::default()
         };
+
         let sent = harness.sent_of::<ScenePlayInfoListNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].play_info_list, [listed(7, false), listed(9, true)]);

@@ -314,7 +314,6 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
             }
 
             let twice = row(world, draft_id).is_some_and(|row| row.need_twice_confirm);
-
             match (is_all_agree, twice) {
                 (true, true) => twice_confirm(world, owner, draft_id, invite.flow),
                 (true, false) => run_exec(world, draft_id, owner_uid, guests),

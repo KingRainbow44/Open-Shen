@@ -162,7 +162,6 @@ fn start_hosting(
         guests: Default::default(),
     };
     world.entity_mut(player).insert(hosting);
-
     match_state::broadcast_info(world, player);
     join::on_host(world, uid, target);
 }
@@ -843,6 +842,7 @@ mod tests {
             match_names: names.to_vec(),
             ..GcgTables::default()
         });
+
         harness.set_state(queued_for(gcg()));
 
         let (nickname, avatar_id) = ai_seat_of(&mut harness);

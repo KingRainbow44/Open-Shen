@@ -516,7 +516,6 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
     };
 
     let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
-
     match (state, reply) {
         (MatchState::Starting { target, params }, MultiReply::Started { estimate }) => {
             let begin = world.resource::<WallClock>().now();
