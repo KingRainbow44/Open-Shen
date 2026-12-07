@@ -156,7 +156,7 @@ impl Run {
         true
     }
 
-    /// Official follows the last win's `WaitAllFinish` with `AllFinish`; Open Shen does on leaving.
+    /// The last win's `WaitAllFinish` is followed by `AllFinish`, sent on leaving.
     pub(crate) fn finish_waiting(&mut self) -> bool {
         if self.state != RunState::WaitAllFinish {
             return false;

@@ -61,7 +61,7 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official opens a run with an `INIT` coin whose amount is server data; a run starts at 0.
+/// A run starts at 0: the opening `INIT` coin amount is server data.
 fn notify_init_coin(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -289,7 +289,7 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// For the game's seam on entering the lounge, where official drops a finished run, then sends 163.
+/// For the game's seam on entering the lounge: drops a finished run, then sends 163.
 pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
     if !run(world, player).is_some_and(Run::is_finished) {
         return false;
