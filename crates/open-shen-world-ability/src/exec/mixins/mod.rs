@@ -253,6 +253,7 @@ fn modifier_hooks(world: &mut World, holder: Entity, modifier: &AppliedModifier,
         modifier.parent_ability,
         Some(modifier.key()),
     );
+
     for local_id in config.sites.modifier_mixins(modifier.config_index) {
         let slot = MixinSlot {
             source: MixinSource::Modifier(modifier.key()),
@@ -479,6 +480,7 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
         let Some(recovered) = recover_data(kind, &state) else {
             continue;
         };
+
         let (source, is_serverbuff_modifier) = match slot.source {
             MixinSource::Ability(id) => (
                 ability_mixin_recover_info::Source::InstancedAbilityId(id.0),
@@ -489,6 +491,7 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
                 scope.into(),
             ),
         };
+
         infos.push(AbilityMixinRecoverInfo {
             source: Some(source),
             local_id: slot.local_id as u32,

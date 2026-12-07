@@ -40,6 +40,7 @@ pub(super) fn cost_stamina(
     let kind = &mixin.type_name;
     let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
     let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
+
     let is_swim = match ctx.payload {
         AbilityData::AbilityMixinCostStamina(payload) => payload.is_swim,
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {

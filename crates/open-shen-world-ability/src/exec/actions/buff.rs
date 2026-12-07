@@ -72,6 +72,7 @@ pub(super) fn remove_server_buff(
 
     let target = ctx.target;
     let buff = BuffId(params.buff_id);
+
     match buff_holder(world, target) {
         BuffHolder::Avatar => {}
         // No team holds a creature's buffs, so `is_team_buff` changes nothing here.

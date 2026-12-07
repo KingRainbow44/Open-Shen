@@ -300,11 +300,13 @@ pub(crate) fn run_lose_hp(
         applied.parent_ability,
         applied.parent_name,
     );
+
     let caster = parent.unwrap_or(entity);
     let held = parent
         .and_then(|parent| world.get::<Abilities>(parent))
         .and_then(|abilities| abilities.get(ability))
         .map(|instance| instance.config.clone());
+
     let config = match held {
         Some(config) => config,
         None => {

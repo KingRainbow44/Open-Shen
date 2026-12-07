@@ -171,6 +171,7 @@ pub fn apply_modifier(
         .into_mut()
         .0
         .insert(key, modifier);
+
     if let Some(ratio) = ratio {
         add_threshold(world, target, key, ratio);
     }

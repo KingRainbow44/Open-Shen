@@ -36,8 +36,10 @@ pub(super) fn equip_affix_start(
     let now = world
         .get::<PausableClock>(player)
         .map_or(0, PausableClock::now_ms);
+
     let mut cooldowns = world.entity_mut(avatar);
     let mut cooldowns = cooldowns.entry::<AffixCooldowns>().or_default().into_mut();
+
     if cooldowns
         .0
         .get(&affix)
