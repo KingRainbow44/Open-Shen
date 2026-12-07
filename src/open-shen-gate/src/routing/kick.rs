@@ -295,12 +295,14 @@ mod tests {
         let table = Arc::new(SessionTable::default());
         let (driver, _commands) = mpsc::channel(4);
         let (session, on_game) = session(&table, Some(GAME));
+
         let route = deps.broker.topic(&node::SERVER_CHANGED);
         let changes = deps
             .broker
             .subscribe(&route, Delivery::Fanout)
             .await
             .unwrap();
+
         let stop = CancellationToken::new();
         let watcher = tokio::spawn(watch_node_downs(
             changes,
@@ -309,6 +311,7 @@ mod tests {
             driver,
             stop.clone(),
         ));
+
         Watched {
             deps,
             tunnel,

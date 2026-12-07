@@ -407,25 +407,30 @@ mod tests {
         let (shared, mut commands) = shared(LimitsConfig::default());
         let table = Arc::new(SessionTable::default());
         let mut core = core_on(&table, &shared);
+
         let (id, conv) = (core.handle.id, core.handle.conv);
         let filler = || DriverCmd::Send { conv, message: Vec::new(), flush: Flush::Now };
         while shared.driver.try_send(filler()).is_ok() {}
         core.queued.push(filler());
+
         let (inbox, receiver) = mpsc::channel(8);
         let task = tokio::spawn(
             SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
         );
+
         inbox.send(SessionInput::Client(vec![0; 4])).await.unwrap();
         tokio::task::yield_now().await;
         inbox
             .send(SessionInput::Client(token_request_frame()))
             .await
             .unwrap();
+
         tokio::time::advance(Duration::from_millis(30_000)).await;
         while commands.try_recv().is_ok() {}
         for _ in 0..4 {
             tokio::task::yield_now().await;
         }
+
         assert!(!task.is_finished());
         assert_refused_and_open(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));

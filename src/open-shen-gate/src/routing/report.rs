@@ -185,6 +185,7 @@ mod tests {
     async fn drain_marks_draining_and_closes_every_session_with_server_shutdown() {
         let (shared, mut commands) = shared(LimitsConfig::default());
         let table = Arc::new(SessionTable::default());
+
         let (sender, accepted) = mpsc::unbounded_channel();
         for conv in [5, 6] {
             let (inbox, receiver) = mpsc::channel(8);
@@ -193,8 +194,10 @@ mod tests {
             let session = NewSession { handle, inbox: receiver };
             sender.send(session).unwrap();
         }
+
         let shutdown = CancellationToken::new();
         let (mut report, _stop) = follow(&table, &shutdown);
+
         let stop_udp = CancellationToken::new();
         let udp = tokio::spawn(stop_udp.clone().cancelled_owned());
         let bus = InProcessBus::new();
@@ -207,18 +210,22 @@ mod tests {
             shutdown.clone(),
             std::future::ready(()),
         ));
+
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();
+
         while report.borrow_and_update().state != ServerState::Draining {
             changed(&mut report).await;
         }
+
         let mut closed = Vec::new();
         while let Ok(command) = commands.try_recv() {
             if let DriverCmd::Close { conv, reason } = command {
                 closed.push((conv.get(), reason));
             }
         }
+
         closed.sort_by_key(|(conv, _)| *conv);
         let shutdown = CloseReason::ServerShutdown;
         assert_eq!(closed, [(5, shutdown), (6, shutdown)]);
