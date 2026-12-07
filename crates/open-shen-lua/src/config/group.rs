@@ -213,7 +213,7 @@ pub struct TriggerScript {
     pub source: String,
     pub condition: Option<String>, // "" is None
     pub action: Option<String>,    // "" is None
-    /// Absent is 1; 0 means unlimited; -1 wraps to `u32::MAX`, as the client's Lua casts it.
+    /// Absent is 1; 0 means unlimited; -1 wraps to `u32::MAX`.
     pub trigger_count: u32,
     pub forbid_guest: bool,
     pub tag: Option<String>,
