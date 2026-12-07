@@ -694,14 +694,12 @@ mod tests {
     #[test]
     fn pool_candidates_leave_the_pool_rows_guest_ban_off() {
         let banned = MonsterScript { guest_ban_drop: 63, ..monster(1, 0) };
-
         let candidates = pool_candidates(
             &[banned],
             &[point(10, 0)],
             &BTreeSet::new(),
             &spec(PointFilter::Any, false, &[]),
         );
-
         assert_eq!(candidates[0].guest_ban_drop, 0);
     }
 

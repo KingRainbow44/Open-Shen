@@ -2055,7 +2055,6 @@ function action_tagged(context, evt) return 0 end
     fn a_settle_hook_fills_each_viewers_own_finish_notify() {
         let mut sent = finish_with_guest(guest_detail);
         sent.sort_by_key(|(to, _)| format!("{to:?}"));
-
         let expected = [
             (Recipient::Player(OWNER), false),
             (Recipient::Player(GUEST), true),

@@ -446,9 +446,7 @@ function action_notified(context, evt) Record(context, "notified") end
     #[test]
     fn a_second_lua_refresh_in_the_same_call_switches_again() {
         let (mut harness, group) = harness();
-
         timer(&mut harness, group, "twice");
-
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 3);
         assert!(harness.member(group, MemberKind::Gadget, 2).is_some());
     }

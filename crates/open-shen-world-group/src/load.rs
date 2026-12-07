@@ -1920,7 +1920,6 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     #[test]
     fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default() {
         let expected = [(2, 1), (7001, 1)].into_iter().collect();
-
         assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
     }
 
@@ -1931,7 +1930,6 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             ..GroupLoadConfig::default()
         };
         let expected = [(2, 1)].into_iter().collect();
-
         assert_eq!(enter_done_suites(config), expected);
     }
 
@@ -2685,9 +2683,7 @@ function action_ping(context, evt) Record(context, "ping") end
             ],
             ..ActivityCondRow::default()
         };
-
         let forbidding = forbidding_conds(&[row]);
-
         let expected: HashMap<GroupId, Vec<u32>> = [(GroupId(5), vec![6])].into();
         assert_eq!(forbidding, expected);
     }

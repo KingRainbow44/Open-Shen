@@ -914,7 +914,6 @@ mod tests {
     #[test]
     fn the_normal_cell_of_a_position_is_its_mesh_square_and_none_off_the_map() {
         let mesh = mesh(Vec::new(), &MemberLevels::default());
-
         let cell = MeshCell {
             low: Vec2::new(100.0, 200.0),
             high: Vec2::new(200.0, 300.0),
