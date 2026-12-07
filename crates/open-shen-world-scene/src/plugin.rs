@@ -206,10 +206,12 @@ mod tests {
             name: DEFAULT_WORLD_ID.to_owned(),
             value: vec![id.to_owned()],
         });
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", rows.into_iter().collect()).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_scene(SceneTables {
             worlds: Table::from_rows("worlds", worlds).unwrap(),
             ..SceneTables::default()

@@ -364,6 +364,7 @@ mod tests {
                 .collect();
             let team = team_entity(&harness.world, harness.owner, scene).unwrap();
             ids.push(harness.world.get::<InScene>(team).unwrap().id.raw());
+
             ids
         };
 

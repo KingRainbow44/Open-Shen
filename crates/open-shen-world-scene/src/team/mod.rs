@@ -1291,6 +1291,7 @@ mod tests {
             let Some(scene_entity_info::Entity::Avatar(avatar)) = entity else {
                 panic!("no avatar member");
             };
+
             avatar.team_resonance_list
         };
 

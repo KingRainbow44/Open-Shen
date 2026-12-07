@@ -1126,10 +1126,12 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let msg = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(testing::OWNER, msg);
     }
 
@@ -1845,10 +1847,12 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let msg = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(harness.owner, msg);
     }
 
@@ -2166,10 +2170,12 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let msg = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(testing::OWNER, msg);
     }
 

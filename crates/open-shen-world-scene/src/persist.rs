@@ -340,6 +340,7 @@ mod tests {
             weather_lock: WeatherLock::Locked,
             ..OwnedWorld::default()
         };
+
         owned.level_tags.extend([LevelTagId(12), LevelTagId(4)]);
         owned.scenes.insert(
             SceneId(1001),

@@ -549,6 +549,7 @@ mod tests {
             state: MotionState::STANDBY,
             ..InterpolateMoveInfo::default()
         };
+
         assert_eq!(motion, expected);
     }
 

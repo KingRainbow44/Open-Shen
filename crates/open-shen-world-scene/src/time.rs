@@ -738,6 +738,7 @@ mod tests {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let req = ClientSetGameTimeReq {
             client_game_time: 7,
             game_time,
