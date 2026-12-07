@@ -3,7 +3,7 @@ package open_shen.feature_gacha;
 
 import "open_shen/common.proto";
 
-// The `feature-gacha/gacha` part; modelled on the official `PlayerGachaCompBin`.
+// The `feature-gacha/gacha` part.
 message GachaCompBin {
   uint32 random = 1;
   // Ascending pity key.
@@ -31,10 +31,10 @@ message GachaRecordBin {
   uint32 wish_item_id = 10;
   uint32 wish_progress = 11;
   bool new_wish = 12;
-  // No official counterpart: lost 50/50s since the last Capturing Radiance.
+  // Lost 50/50s since the last Capturing Radiance.
   uint32 radiance_streak = 13;
-  // Guarantee rule ids spent until the schedule changes: official `is_cur_schedule_triggered`.
+  // Guarantee rule ids spent until the schedule changes.
   repeated uint32 triggered_guarantees = 14;
-  // Official `cur_schedule_daily_gacha_times`.
+  // Daily pulls on the current schedule.
   uint32 schedule_daily_times = 15;
 }
