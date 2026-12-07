@@ -453,7 +453,9 @@ fn pair_fields(
     wires
 }
 
-/// A kept payload needs its selector; a mapped message the version lacks decodes as `Raw`.
+/// A kept payload needs its selector.
+///
+/// A mapped message the version lacks decodes as `Raw`.
 fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostics) {
     for (message_index, message) in base.messages.iter().enumerate() {
         let id = MessageId(message_index);
@@ -490,7 +492,9 @@ fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostic
     }
 }
 
-/// Fills `numbering.cmd_ids`; returns the version-only commands, which only warn.
+/// Fills `numbering.cmd_ids`.
+///
+/// Returns the version-only commands, which only warn.
 fn assign_cmd_ids(
     base: &BaseView,
     version_messages: &[MessageDescriptor],

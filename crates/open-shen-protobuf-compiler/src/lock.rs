@@ -239,7 +239,9 @@ fn oneof_moved(old: &MessageLock, new: &MessageLock, number: u32) -> bool {
         .any(|other| shares(old, *other) != shares(new, *other))
 }
 
-/// Frees `<package>.<Message>.<number>` in `old`; never free a number a removed field wrote.
+/// Frees `<package>.<Message>.<number>` in `old`.
+///
+/// Never frees a number a removed field wrote.
 pub(crate) fn unreserve(old: &str, target: &str) -> String {
     let parsed = target
         .rsplit_once('.')

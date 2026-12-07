@@ -291,7 +291,9 @@ pub(crate) fn option_strings(options: &DynamicMessage, ext: &ExtensionDescriptor
         .collect()
 }
 
-/// `Starlight-Protocol` names for fields whose type was never recovered; they are not emitted.
+/// `Starlight-Protocol` names for fields whose type was never recovered.
+///
+/// They are not emitted.
 fn is_placeholder(name: &str) -> bool {
     matches!(strip_marker(name), "UnknownMessage" | "UnknownType")
 }
@@ -601,7 +603,9 @@ impl Builder<'_> {
         }
     }
 
-    /// None for a placeholder field, which is left out; Err names a referent outside the IR.
+    /// None for a placeholder field, which is left out.
+    ///
+    /// Err names a referent outside the IR.
     fn field_type(&self, field: &FieldDescriptor) -> Result<Option<FieldType>, String> {
         if field.is_map() {
             let Kind::Message(entry) = field.kind() else {
@@ -644,13 +648,13 @@ impl Builder<'_> {
         options: &DynamicMessage,
         diags: &mut Diagnostics,
     ) {
-        let o = self.options;
+        let extensions = self.options;
         let banned: &[(&ExtensionDescriptor, &str)] = match role {
-            Role::Base => &[(&o.cmd_id, "cmd_id")],
+            Role::Base => &[(&extensions.cmd_id, "cmd_id")],
             Role::Shared | Role::Internal => &[
-                (&o.command, "command"),
-                (&o.cmd_id, "cmd_id"),
-                (&o.standalone, "standalone"),
+                (&extensions.command, "command"),
+                (&extensions.cmd_id, "cmd_id"),
+                (&extensions.standalone, "standalone"),
             ],
             Role::Common => &[],
         };
@@ -670,8 +674,8 @@ impl Builder<'_> {
         options: &DynamicMessage,
         diags: &mut Diagnostics,
     ) {
-        let o = self.options;
-        if matches!(role, Role::Base | Role::Shared) && options.has_extension(&o.mask) {
+        let extensions = self.options;
+        if matches!(role, Role::Base | Role::Shared) && options.has_extension(&extensions.mask) {
             let text = "masks belong in version files".to_owned();
             diags.error(DiagnosticKind::MaskOutsideVersion, location, text);
         }
@@ -679,14 +683,14 @@ impl Builder<'_> {
         let banned: &[(&ExtensionDescriptor, &str)] = match role {
             Role::Base => &[],
             Role::Shared => &[
-                (&o.alts, "alts"),
-                (&o.payload_by, "payload_by"),
-                (&o.entity_id, "entity_id"),
+                (&extensions.alts, "alts"),
+                (&extensions.payload_by, "payload_by"),
+                (&extensions.entity_id, "entity_id"),
             ],
             Role::Internal => &[
-                (&o.mask, "mask"),
-                (&o.payload_by, "payload_by"),
-                (&o.entity_id, "entity_id"),
+                (&extensions.mask, "mask"),
+                (&extensions.payload_by, "payload_by"),
+                (&extensions.entity_id, "entity_id"),
             ],
             Role::Common => &[],
         };

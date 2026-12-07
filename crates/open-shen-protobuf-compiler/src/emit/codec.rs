@@ -183,7 +183,9 @@ impl Codec<'_> {
         self.wire(id, index)?.mask
     }
 
-    /// The neutral id an absent masked entity id field reads as; None fails the decode.
+    /// The neutral id an absent masked entity id field reads as.
+    ///
+    /// None fails the decode.
     fn unmasked_zero_id(&self, id: MessageId, index: usize) -> Option<Option<u32>> {
         let field = &self.schema.message(id).fields[index];
         let (mask, shift) = (self.masked_default(id, index)?, self.shift?);
@@ -1253,7 +1255,9 @@ impl Codec<'_> {
         }
     }
 
-    /// Builds the payload from what `merge_` read; a version without the payload field reads none.
+    /// Builds the payload from what `merge_` read.
+    ///
+    /// A version without the payload field reads none.
     fn payload_resolution(&self, w: &mut Writer, id: MessageId) {
         let message = self.schema.message(id);
         let Some((index, payload)) = message.payload_fields().next() else {

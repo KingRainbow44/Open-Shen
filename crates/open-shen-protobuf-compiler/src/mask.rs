@@ -1,6 +1,8 @@
 use open_shen_protobuf::MaskStep;
 
-/// `(value - 7) ^ 555` to `[Sub(7), Xor(555)]`; left-deep chains of `+`, `-`, `^` only.
+/// `(value - 7) ^ 555` to `[Sub(7), Xor(555)]`.
+///
+/// Left-deep chains of `+`, `-`, `^` only.
 pub(crate) fn parse_mask(text: &str) -> Result<Vec<MaskStep>, String> {
     let tokens = tokenize(text)?;
     let mut parser = Parser { tokens: &tokens, position: 0, steps: Vec::new() };

@@ -6,7 +6,9 @@ use crate::names::snake_ident;
 
 const V: &str = "::open_shen_protobuf::reflect::Value";
 
-/// The descriptor set as a `static`; `numbering` gives a version's numbers, 0 where absent.
+/// The descriptor set as a `static`.
+///
+/// `numbering` gives a version's numbers, 0 where absent.
 pub(crate) fn emit_descriptor_set(
     w: &mut Writer,
     schema: &Schema,

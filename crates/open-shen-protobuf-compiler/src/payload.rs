@@ -90,7 +90,9 @@ fn selector(
     }
 }
 
-/// One variant per mapped number; None once a mapping is invalid.
+/// One variant per mapped number.
+///
+/// None once a mapping is invalid.
 fn variants(
     schema: &Schema,
     argument: EnumId,

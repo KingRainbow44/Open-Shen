@@ -1,6 +1,8 @@
 use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
 
-/// `_AkaFesDetailInfo` is `AkaFesDetailInfo`; only one leading `_` is a marker.
+/// `_AkaFesDetailInfo` is `AkaFesDetailInfo`.
+///
+/// Only one leading `_` is a marker.
 pub(crate) fn strip_marker(name: &str) -> &str {
     name.strip_prefix('_').unwrap_or(name)
 }

@@ -55,7 +55,9 @@ pub struct CompiledVersion<'a> {
     pub first_packets: &'a [(u16, u16)],
 }
 
-/// Pairs `version_dir` with `base` by the build's rules; `shared_files` is base's `SHARED_FILES`.
+/// Pairs `version_dir` with `base` by the build's rules.
+///
+/// `shared_files` is base's `SHARED_FILES`.
 pub fn load_version_schema(
     base: &DescriptorSet,
     shared_files: &[(&str, &str)],
@@ -167,7 +169,9 @@ fn simple_name(dotted: &str) -> &str {
     dotted.rsplit('.').next().unwrap_or(dotted)
 }
 
-/// The view `correlate` reads; shared messages are those the shared files define.
+/// The view `correlate` reads.
+///
+/// Shared messages are those the shared files define.
 fn view_of_set(base: &DescriptorSet, shared_names: &HashSet<String>) -> BaseView {
     let index_of: HashMap<&str, usize> = base
         .messages

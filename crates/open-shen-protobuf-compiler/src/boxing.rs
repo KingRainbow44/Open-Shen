@@ -16,7 +16,9 @@ pub(crate) fn mark_boxed(schema: &mut Schema) {
     }
 }
 
-/// Tarjan's algorithm with an explicit stack; component index per message.
+/// Tarjan's algorithm with an explicit stack.
+///
+/// Returns the component index per message.
 fn components(schema: &Schema) -> Vec<usize> {
     const UNVISITED: usize = usize::MAX;
     let count = schema.messages.len();

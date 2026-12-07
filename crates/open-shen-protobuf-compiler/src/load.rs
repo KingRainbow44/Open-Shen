@@ -68,7 +68,9 @@ impl FileResolver for MemoryResolver {
     }
 }
 
-/// Compiles `open` with `available` importable beside it; None once a Parse error is reported.
+/// Compiles `open` with `available` importable beside it.
+///
+/// None once a Parse error is reported.
 pub(crate) fn compile(
     open: &[SourceFile],
     available: &[SourceFile],
