@@ -34,9 +34,11 @@ impl ChestDrops {
             let level = lowest.entry(&chest.drop_tag).or_insert(chest.min_level);
             *level = (*level).min(chest.min_level);
         }
+
         let late_start = rows.iter().position(|chest| {
             chest.min_level != 1 && lowest[chest.drop_tag.as_str()] == chest.min_level
         });
+
         if let Some(row) = late_start {
             let chest = &rows[row];
             return Err(PackError::Invalid {
@@ -48,6 +50,7 @@ impl ChestDrops {
                 ),
             });
         }
+
         let mut by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>> = HashMap::new();
         for (row, chest) in rows.into_iter().enumerate() {
             let levels = by_tag.entry(chest.drop_tag.clone()).or_default();
@@ -60,6 +63,7 @@ impl ChestDrops {
             }
             levels.insert(chest.min_level, chest);
         }
+
         Ok(Self { by_tag })
     }
 
@@ -99,12 +103,14 @@ mod tests {
         .unwrap();
 
         assert_eq!(drops.len(), 3);
+
         let at = |level| drops.find("chest", level).map(|row| row.drop_id);
         assert_eq!(at(1), Some(DropId(1001)));
         assert_eq!(at(29), Some(DropId(1001)));
         assert_eq!(at(30), Some(DropId(1030)));
         assert_eq!(at(90), Some(DropId(1030)));
         assert_eq!(at(0), None);
+
         let low = drops.find("chest", 5).unwrap();
         assert_eq!((low.drop_count, low.source_type), (2, 24));
         assert_eq!(drops.find("missing", 30), None);

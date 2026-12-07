@@ -85,6 +85,7 @@ impl ElectroherculesTables {
         let stage = self.stages.get(stage_id)?;
         let levels = stage.level_id_list.iter();
         let mut levels = levels.filter_map(|&level_id| self.levels.get(level_id));
+
         levels.find(|level| level.difficulty() == Some(difficulty))
     }
 }
@@ -120,6 +121,7 @@ mod tests {
             let level = tables.level_of(stage, difficulty);
             level.map(|level| level.gallery_id)
         };
+
         assert_eq!(gallery(2, 1), Some(71_022));
         assert_eq!(gallery(2, 2), Some(71_023));
         assert_eq!(gallery(2, 3), None);

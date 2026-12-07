@@ -167,6 +167,7 @@ impl DailyTaskTables {
     pub fn reward_drop(&self, reward: u32, level: u32) -> Option<DailyTaskDrop> {
         let drops = &self.rewards.get(reward)?.drop_vec;
         let band = (level.max(1) - 1) / 5;
+
         drops.get(band as usize).or(drops.last()).copied()
     }
 
@@ -174,13 +175,16 @@ impl DailyTaskTables {
     pub fn score_level(&self, level: u32) -> Option<&DailyTaskLevelRow> {
         let mut rows: Vec<&DailyTaskLevelRow> = self.levels.iter().collect();
         rows.sort_by_key(|row| row.min_player_level);
+
         let first = rows.first()?;
         if level < first.min_player_level {
             return None;
         }
+
         let band = rows
             .iter()
             .find(|row| (row.min_player_level..=row.max_player_level).contains(&level));
+
         band.or(rows.last()).copied()
     }
 
@@ -207,14 +211,17 @@ mod tests {
             task_reward_id: 2,
             ..DailyTaskRow::default()
         };
+
         let drop = |id| DailyTaskDrop {
             drop_id: DropId(id),
             preview_reward_id: RewardId(id + 1),
         };
+
         let reward = DailyTaskRewardRow {
             id: 2,
             drop_vec: vec![drop(10), drop(20), drop(30)],
         };
+
         let level = |id, min, max| DailyTaskLevelRow {
             id,
             min_player_level: min,
@@ -223,6 +230,7 @@ mod tests {
             group_revise_level: id,
             ..DailyTaskLevelRow::default()
         };
+
         DailyTaskTables {
             tasks: Table::from_rows("tasks", vec![task]).unwrap(),
             levels: Table::from_rows("levels", vec![level(2, 6, 10), level(1, 1, 5)]).unwrap(),

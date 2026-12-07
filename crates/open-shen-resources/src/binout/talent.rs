@@ -93,10 +93,12 @@ impl TalentArg {
             Self::Number(value) => return *value,
             Self::Param(text) => text,
         };
+
         let (sign, index) = match text.strip_prefix('-') {
             Some(rest) => (-1.0, rest),
             None => (1.0, text.as_str()),
         };
+
         let Some(Ok(number)) = index.strip_prefix('%').map(str::parse::<usize>) else {
             return 0.0;
         };
@@ -164,6 +166,7 @@ impl OpenConfigTable {
             debug!("{TALENT_DIR}: not in the pack, no open configs");
             return Ok(Self::default());
         }
+
         let mut names = pack
             .list(TALENT_DIR, ".json", Depth::All)
             .map_err(|error| vec![error])?;
@@ -177,6 +180,7 @@ impl OpenConfigTable {
                 Err(error) => errors.push(error),
             }
         }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -225,6 +229,7 @@ mod tests {
             table.get("Valeriy_Constellation_1"),
             [TalentMixin::Other, add]
         );
+
         let point = TalentMixin::ModifySkillPoint { skill_id: SkillId(10372), point_delta: 1 };
         assert_eq!(table.get("Ganyu_Constellation_2"), [point]);
     }
@@ -238,6 +243,7 @@ mod tests {
             ability_name: gadget.to_owned(),
             talent_param: "Unlock_AttackUp".to_owned(),
         };
+
         let percent = TalentMixin::ModifyAbility {
             ability_name: gadget.to_owned(),
             condition: None,
@@ -245,6 +251,7 @@ mod tests {
             param_delta: "%1".into(),
             param_ratio: TalentArg::default(),
         };
+
         let number = TalentMixin::ModifyAbility {
             ability_name: "Barbara_Eff_WetShiled".to_owned(),
             condition: None,
@@ -252,6 +259,7 @@ mod tests {
             param_delta: 5.0.into(),
             param_ratio: "-%2".into(),
         };
+
         assert_eq!(
             table.get("Bennett_Constellation_1"),
             [unlock, percent, number]
@@ -271,11 +279,13 @@ mod tests {
             cd_delta: 0.0,
             cd_ratio: -0.1,
         };
+
         let delta = TalentMixin::ModifySkillCd {
             skill_id: SkillId(10322),
             cd_delta: -1.0,
             cd_ratio: 0.0,
         };
+
         assert_eq!(table.get("Kazuha_Constellation_1"), [ratio, delta]);
     }
 
@@ -331,7 +341,9 @@ mod tests {
             talent_index: 1,
             extra_level: 3,
         };
+
         assert_eq!(third, [expected]);
+
         assert!(table.get("Valeriy_Constellation_9").is_empty());
     }
 

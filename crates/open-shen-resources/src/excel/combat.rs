@@ -36,6 +36,7 @@ impl LevelSuppress {
             }
             by_level.insert(suppress.level, suppress);
         }
+
         Ok(Self(by_level))
     }
 
@@ -79,6 +80,7 @@ impl AttackAttenuations {
             }
             groups.insert(attenuation.group, attenuation.damage_sequence);
         }
+
         Ok(Self(groups))
     }
 
@@ -139,6 +141,7 @@ impl ElementCoeffs {
             }
             by_level.insert(coeff.level, coeff);
         }
+
         Ok(Self(by_level))
     }
 
@@ -164,6 +167,7 @@ mod tests {
         assert_eq!(table.get(0).unwrap().element_level_co, 17.165606);
         assert_eq!(table.get(90).unwrap().player_element_level_co, 1446.85);
         assert!(table.get(91).is_none());
+
         let twice = serde_json::from_str(r#"[{ "level": 2 }, { "level": 2 }]"#).unwrap();
         assert!(ElementCoeffs::from_rows("coeff.json", twice).is_err());
     }
@@ -190,6 +194,7 @@ mod tests {
             row.system_value(SystemValueType::PlayerShieldLevelCo, 0.5),
             1851.0
         );
+
         let mastery = SystemValueType::PlayerElementLevelCoWithMastery;
         assert_eq!(row.system_value(mastery, 0.5), 2169.0);
     }
@@ -204,6 +209,7 @@ mod tests {
         let table = LevelSuppress::from_rows("suppress.json", rows).unwrap();
 
         assert_eq!(table.get(0).unwrap().level_suppress_damage_co, 1.0);
+
         let low = table.get(-10).unwrap();
         assert!(low.is_attacker_player && !low.is_defenser_player);
         assert!(table.get(3).is_none());

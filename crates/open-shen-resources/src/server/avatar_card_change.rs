@@ -33,6 +33,7 @@ impl AvatarCardChangeRow {
         let mut ranges = self.repeat_transfer_list.iter();
         let range = ranges
             .find(|range| (range.repeat_count_min..=range.repeat_count_max).contains(&repeat))?;
+
         Some(&range.transfer_items)
     }
 }
@@ -70,6 +71,7 @@ mod tests {
 
         assert_eq!(row.avatar_id, AvatarId(10000002));
         assert_eq!(row.repeat_transfer_list.len(), 3);
+
         let first = &row.repeat_transfer_list[0].transfer_items[0];
         assert_eq!((first.item, first.count), (ItemId(1102), 1));
     }

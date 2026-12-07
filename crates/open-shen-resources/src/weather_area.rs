@@ -27,6 +27,7 @@ impl WeatherAreaShape {
         let points = &self.polygon.road_points;
         let corner = |x: f32, z: f32| Vec2::new(x, z);
         let diagonals = [(low, high), (corner(low.x, high.y), corner(high.x, low.y))];
+
         (0..points.len()).any(|index| {
             let a = points[index];
             let b = points[(index + 1) % points.len()];
@@ -37,6 +38,7 @@ impl WeatherAreaShape {
                 || a.x.min(b.x) > high.x
                 || a.y.max(b.y) < low.y
                 || a.y.min(b.y) > high.y;
+
             !apart
                 && (in_box(low, high, a)
                     || in_box(low, high, b)
@@ -80,6 +82,7 @@ fn segments_meet(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2) -> bool {
 fn straddles(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2) -> bool {
     let cross = |from: Vec2| (p1.x - from.x) * (p2.y - from.y) - (p1.y - from.y) * (p2.x - from.x);
     let (side1, side2) = (sign(cross(q1)), sign(cross(q2)));
+
     side1 == 0 || side2 == 0 || side1 != side2
 }
 
@@ -120,6 +123,7 @@ impl TryFrom<Vec<WeatherAreaEntry>> for WeatherAreaShapes {
                 return Err(format!("weather area {} twice", entry.area_id));
             }
         }
+
         Ok(Self { areas })
     }
 }
@@ -145,10 +149,12 @@ mod tests {
         let shapes: WeatherAreaShapes = serde_json::from_str(AREAS).unwrap();
 
         assert_eq!(shapes.areas.keys().copied().collect::<Vec<_>>(), [7, 1001]);
+
         let square = &shapes.areas[&1001];
         assert_eq!(square.polygon.road_points.len(), 4);
         assert_eq!(square.polygon.road_points[2], Vec3::new(100.0, 0.0, 100.0));
         assert!(!square.is_accurate_border && !square.is_use_height_border);
+
         let tall = &shapes.areas[&7];
         assert_eq!(tall.polygon.road_points, [Vec3::new(-5.0, 0.0, 1.5)]);
         assert!(tall.is_accurate_border && tall.is_use_height_border);
@@ -171,12 +177,16 @@ mod tests {
 
         let (low, high) = cell(90.0, 40.0);
         assert!(square.touches_cell(low, high));
+
         let (low, high) = cell(100.0, 40.0);
         assert!(square.touches_cell(low, high));
+
         let (low, high) = cell(-10.0, -10.0);
         assert!(square.touches_cell(low, high));
+
         let (low, high) = cell(40.0, 40.0);
         assert!(!square.touches_cell(low, high));
+
         let (low, high) = cell(140.0, 40.0);
         assert!(!square.touches_cell(low, high));
     }

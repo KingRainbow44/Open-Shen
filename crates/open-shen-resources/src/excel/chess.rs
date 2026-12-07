@@ -424,10 +424,12 @@ mod tests {
             dungeon_id,
             ..ChessMapRow::default()
         };
+
         let maps = vec![map(9999, 7400), map(1, 7401), map(2, 7402)];
         let levels = [3, 10, 1].map(|level| ChessLevelRow { level, ..ChessLevelRow::default() });
         let schedules =
             [14, 1, 7].map(|day| ChessScheduleRow { day, ..ChessScheduleRow::default() });
+
         ChessTables {
             maps: Table::from_rows(MAP_EXCEL, maps).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),
@@ -485,8 +487,10 @@ mod tests {
                 map.entry_point_id,
             )
         };
+
         assert_eq!(read(&teach), (9999, 7400, 1, true, 0, 376));
         assert_eq!(read(&later), (2, 7402, 3, false, 1, 0));
+
         let level = (
             level.level,
             level.exp_to_next,
@@ -559,11 +563,13 @@ mod tests {
             ChessCardEffectType::None
         );
         assert_eq!(mechanism.card_quality_type, ChessCardQuality::Perfect);
+
         let main = &mechanism.effect;
         assert_eq!(
             (main.begin_round, main.active_rounds, main.effect_param1),
             (1, 1, -1000000)
         );
+
         let extra = &mechanism.extra_effect_list[0];
         assert_eq!(extra.effect_type, ChessCardEffectType::RandomRemove);
         assert_eq!((extra.effect_param1, extra.effect_param2), (3, 1));
@@ -593,10 +599,12 @@ mod tests {
             low,
             BTreeMap::from([(ChessCardQuality::Normal, vec![1, 1])])
         );
+
         let good = high.get(&ChessCardQuality::Good);
         assert_eq!(good, Some(&vec![2]));
         assert_eq!(tables.curse_weights(1), BTreeMap::from([(7, 70)]));
         assert_eq!(tables.curse_weights(3), BTreeMap::from([(7, 70), (8, 80)]));
+
         let weights = BTreeMap::from([
             (ChessCardQuality::Normal, 88),
             (ChessCardQuality::Good, 10),
@@ -615,6 +623,7 @@ mod tests {
         assert_eq!(map(7402), Some(2));
         assert_eq!(map(7403), None);
         assert_eq!((tables.max_level(), tables.max_day()), (10, 14));
+
         let empty = ChessTables::default();
         assert_eq!((empty.max_level(), empty.max_day()), (0, 0));
     }

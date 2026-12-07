@@ -266,6 +266,7 @@ fn slotted_counts<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Item
     }
 
     let slots = Vec::<Slot>::deserialize(deserializer)?;
+
     Ok(slots
         .into_iter()
         .map(|slot| ItemCount { item: slot.id, count: slot.count })
@@ -453,6 +454,7 @@ mod tests {
 
         assert_eq!(rows[0].unlock_method, Some(CombineUnlockMethod::Quest));
         assert_eq!(rows[0].unlock_param, ["101210", "101215"]);
+
         let activity = Some(CombineUnlockMethod::ActivityCondMeet);
         assert_eq!(rows[1].unlock_method, activity);
     }

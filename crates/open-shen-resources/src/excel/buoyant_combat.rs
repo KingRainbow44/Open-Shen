@@ -87,6 +87,7 @@ impl BuoyantCombatTables {
                 levels.push(level);
             }
         }
+
         levels.sort_by_key(|level| level.day_index);
 
         levels
@@ -148,6 +149,7 @@ mod tests {
             watcher_score: vec![500, 1000, 2000],
             ..BuoyantCombatLevelRow::default()
         };
+
         let unordered = BuoyantCombatLevelRow {
             watcher_score: vec![500, 2000, 1000],
             ..BuoyantCombatLevelRow::default()

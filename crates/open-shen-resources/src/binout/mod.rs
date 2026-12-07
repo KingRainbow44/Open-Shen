@@ -23,6 +23,7 @@ pub(crate) mod world_area;
 pub(crate) fn scene_of_file(name: &str, suffix: &str) -> Option<SceneId> {
     let digits = name.strip_prefix("scene")?.strip_suffix(suffix)?;
     let scene: u32 = digits.parse().ok()?;
+
     (scene.to_string() == digits).then_some(SceneId(scene))
 }
 

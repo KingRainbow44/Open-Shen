@@ -126,6 +126,7 @@ impl DeliveryTables {
 
         let listing = day.delivery_quest_config.iter();
         let listing = listing.filter(|quest| quest.watcher_id.contains(&watcher));
+
         listing.map(|quest| quest.delivery_quest_id).collect()
     }
 }
@@ -162,6 +163,7 @@ mod tests {
                 delivery_quest_config: vec![quest(4114302, &[5006002])],
             },
         ];
+
         DeliveryTables {
             schedules: Table::from_rows(DELIVERY_EXCEL, vec![schedule]).unwrap(),
             days: Table::from_rows(DAILY_EXCEL, days).unwrap(),
@@ -186,6 +188,7 @@ mod tests {
 
         assert_eq!(schedule.schedule_id, 5006001);
         assert_eq!(schedule.daily_config_id_list, [1, 2, 3]);
+
         let quest = &day.delivery_quest_config[0];
         assert_eq!(quest.delivery_quest_id, QuestId(4112102));
         assert_eq!(quest.parent_quest_id, MainQuestId(41121));
@@ -211,6 +214,7 @@ mod tests {
         assert!(tables.day(5006001, 0).is_none());
         assert!(tables.day(5006001, 3).is_none());
         assert!(tables.day(5006999, 1).is_none());
+
         let listed: Vec<u32> = tables
             .days_of(5006001)
             .map(|day| day.daily_config_id)

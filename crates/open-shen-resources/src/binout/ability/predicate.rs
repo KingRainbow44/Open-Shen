@@ -331,6 +331,7 @@ pub(crate) fn parse_predicates(
         let Some(object) = value.as_object() else {
             continue;
         };
+
         let name = object.get("$type").and_then(Value::as_str).unwrap_or("");
         let kind = PredicateKind::from_type(name);
         let params = match kind {
@@ -343,6 +344,7 @@ pub(crate) fn parse_predicates(
             }
             _ => PredicateParams::parse(kind, value),
         };
+
         predicates.push(ConfigPredicate {
             kind,
             type_name: intern(name),
@@ -350,6 +352,7 @@ pub(crate) fn parse_predicates(
             params,
         });
     }
+
     predicates
 }
 
@@ -475,6 +478,7 @@ impl PredicateParams {
                 return Self::None;
             }
         };
+
         parsed.unwrap_or(Self::Invalid)
     }
 }
@@ -511,6 +515,7 @@ mod tests {
             tags.params,
             PredicateParams::Names(vec!["Normal".to_owned(), "Extra".to_owned()])
         );
+
         let read = |json: &str| one(json).params;
         assert_eq!(
             read(r#"{ "$type": "ByAttackType", "attackType": "Melee" }"#),
@@ -537,9 +542,11 @@ mod tests {
                 { "$type": "ByHasModifier", "modifierName": "X" } ] }"#);
         assert_eq!(any.kind, PredicateKind::Any);
         assert_eq!(any.target, ActionTarget::SelfEntity);
+
         let PredicateParams::Nested(children) = &any.params else {
             panic!("{any:?}");
         };
+
         assert_eq!(children[0].params, PredicateParams::Is(false));
         assert_eq!(children[0].target, ActionTarget::Target);
         assert_eq!(children[1].kind, PredicateKind::Other);
@@ -550,9 +557,11 @@ mod tests {
                  "maxValue": 2.5, "target": "MPLevel", "value": -2.5, "ratio": 1 }"#,
         );
         assert_eq!(value.target, ActionTarget::MpLevel);
+
         let PredicateParams::GlobalValue(params) = &value.params else {
             panic!("{value:?}");
         };
+
         assert_eq!(params.compare_type, RelationType::Between);
         assert_eq!(params.max_value, DynamicFloat::Const(2.5));
 
@@ -578,22 +587,28 @@ mod tests {
             shield.params,
             PredicateParams::Shield(HasShieldType::Unknown)
         );
+
         let caster = one(r#"{ "$type": "ByTargetIsCaster" }"#);
         assert_eq!(caster.params, PredicateParams::Is(true));
+
         let state = one(r#"{ "$type": "ByHasAbilityState", "abilityState": "ElementFrozen" }"#);
         assert_eq!(
             state.params,
             PredicateParams::AbilityState(AbilityState::ElementFrozen)
         );
+
         let element = one(r#"{ "$type": "ByHasElement", "element": "Overdose" }"#);
         assert_eq!(
             element.params,
             PredicateParams::Element(AbilityHash::of("Overdose"))
         );
+
         let tags = one(r#"{ "$type": "ByHasFeatureTag", "featureTagIDs": [1051, 1100] }"#);
         assert_eq!(tags.params, PredicateParams::FeatureTags(vec![1051, 1100]));
+
         let talent = one(r#"{ "$type": "ByUnlockTalentParam", "talentParam": "C4" }"#);
         assert_eq!(talent.params, PredicateParams::TalentParam("C4".to_owned()));
+
         let area = one(r#"{ "$type": "ByTargetLayoutArea", "areaID": 1, "climateType": "Cold" }"#);
         assert_eq!(
             area.params,
@@ -602,6 +617,7 @@ mod tests {
                 area_id: 1,
             })
         );
+
         let types =
             one(r#"{ "$type": "ByEntityTypes", "entityTypes": ["Monster"], "reject": true }"#);
         assert_eq!(
@@ -611,6 +627,7 @@ mod tests {
                 reject: true,
             })
         );
+
         let forward = one(
             r#"{ "$type": "ByTargetForwardAndSelfPosition", "PHIEPIGPOGA": false,
                  "logic": "LesserOrEqual", "value": 90.0 }"#,
@@ -622,10 +639,12 @@ mod tests {
                 value: DynamicFloat::Const(90.0),
             })
         );
+
         let compare = one(r#"{ "$type": "ByCompareWithTarget", "logic": "LesserOrEqual" }"#);
         let PredicateParams::CompareWithTarget(compare) = compare.params else {
             panic!("{compare:?}");
         };
+
         assert_eq!(compare.property, "HPRatio");
     }
 
@@ -638,11 +657,13 @@ mod tests {
             hidden.params,
             PredicateParams::Names(vec!["Clorinde_ElementalArt_Heal".to_owned()])
         );
+
         let named = one(r#"{ "$type": "EKFEGIIACOL", "healTags": ["Furina_GoddessStatue"] }"#);
         assert_eq!(
             named.params,
             PredicateParams::Names(vec!["Furina_GoddessStatue".to_owned()])
         );
+
         let bare = one(r#"{ "$type": "EKFEGIIACOL" }"#);
         assert_eq!(bare.params, PredicateParams::Names(Vec::new()));
     }
@@ -670,6 +691,7 @@ mod tests {
         for kind in PredicateKind::SERVER {
             assert_eq!(PredicateKind::from_type(kind.type_name()), kind);
         }
+
         assert_eq!(PredicateKind::SERVER.len() + 1, PredicateKind::COUNT);
         assert_eq!(
             ActionTarget::from_name("ApplierOriginOnwer"),

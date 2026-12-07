@@ -137,6 +137,7 @@ pub enum CoopCgType {
 fn conds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<CoopCond>, D::Error> {
     let mut conds = Vec::<CoopCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != CoopCondType::None);
+
     Ok(conds)
 }
 
@@ -209,6 +210,7 @@ impl CoopTables {
     pub fn start_point(&self, chapter: u32) -> Option<u32> {
         let mut points = self.chapter_points(chapter);
         let start = points.find(|point| point.point_type == CoopPointType::Start);
+
         start.map(|point| point.id)
     }
 
@@ -222,6 +224,7 @@ impl CoopTables {
     pub fn point_of_end_quest(&self, quest: QuestId) -> Option<u32> {
         let mut points = self.points.iter();
         let point = points.find(|point| point.end_quest_list.contains(&quest));
+
         point.map(|point| point.id)
     }
 
@@ -230,8 +233,10 @@ impl CoopTables {
         if quest.0 == 0 {
             return None;
         }
+
         let mut points = self.points.iter();
         let point = points.find(|point| point.accept_quest == quest);
+
         point.map(|point| point.id)
     }
 
@@ -239,6 +244,7 @@ impl CoopTables {
     pub fn quests_of_point(&self, point: u32) -> Vec<QuestId> {
         let quests = self.quest_points.iter();
         let quests = quests.filter(|(_, points)| points.contains(&point));
+
         quests.map(|(&quest, _)| quest).collect()
     }
 
@@ -246,6 +252,7 @@ impl CoopTables {
     pub fn end_point(&self, main: u32, ending: u32) -> Option<u32> {
         let mut points = self.points.iter();
         let point = points.find(|point| point.end_main_coop == [main, ending]);
+
         point.map(|point| point.id)
     }
 
@@ -290,6 +297,7 @@ mod tests {
             (row.open_material_id, row.open_material_num),
             (ItemId(107), 2)
         );
+
         let kinds: Vec<_> = row.unlock_cond.iter().map(|cond| cond.cond_type).collect();
         assert_eq!(
             kinds,
@@ -316,6 +324,7 @@ mod tests {
         assert_eq!(cg.cg_type, CoopCgType::Female);
         assert_eq!(cg.unlock_cond.len(), 1);
         assert_eq!(cg.unlock_cond[0].args, [10140103, 0]);
+
         let ids = |cgs: Vec<&CoopCgRow>| cgs.iter().map(|cg| cg.id).collect::<Vec<_>>();
         assert_eq!(
             ids(tables.chapter_cgs(101401).collect()),
@@ -347,11 +356,14 @@ mod tests {
             post_point_list: post.to_vec(),
             ..CoopPointRow::default()
         };
+
         let mut middle = point(702, CoopPointType::Middle, &[791]);
         middle.accept_quest = QuestId(70201);
         middle.end_quest_list = vec![QuestId(70201), QuestId(70202)];
+
         let mut end = point(791, CoopPointType::End, &[]);
         end.end_main_coop = vec![7, 101];
+
         let points = vec![point(701, CoopPointType::Start, &[702]), middle, end];
 
         let quest_points = BTreeMap::from([

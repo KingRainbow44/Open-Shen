@@ -53,6 +53,7 @@ impl TeamAbilityZones {
             if zone.ability_name.trim().is_empty() {
                 return Err(invalid("blank ability name".to_owned()));
             }
+
             if zone.bottom > zone.top {
                 let (bottom, top) = (zone.bottom, zone.top);
                 return Err(invalid(format!("bottom {bottom} is above top {top}")));

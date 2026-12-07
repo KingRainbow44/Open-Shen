@@ -36,6 +36,7 @@ impl ChestDropFixes {
                     message: "neither chestDropId nor dropTag".to_owned(),
                 });
             }
+
             let key = (fix.scene_id, fix.group_id, fix.config_id);
             if by_chest.insert(key, fix).is_some() {
                 return Err(PackError::DuplicateKey {
@@ -45,6 +46,7 @@ impl ChestDropFixes {
                 });
             }
         }
+
         Ok(Self { by_chest })
     }
 
@@ -87,16 +89,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(fixes.len(), 3);
+
         let tagged = fixes
             .get(SceneId(3), GroupId(133004176), ConfigId(176010))
             .unwrap();
         assert_eq!(tagged.drop_tag.as_deref(), Some("chest"));
         assert_eq!(tagged.chest_drop_id, None);
+
         let both = fixes
             .get(SceneId(3), GroupId(133009360), ConfigId(360001))
             .unwrap();
         assert_eq!(both.chest_drop_id, Some(DropId(21920001)));
         assert_eq!(both.drop_tag.as_deref(), Some("spincrystal"));
+
         assert!(
             fixes
                 .get(SceneId(4), GroupId(133004176), ConfigId(176010))

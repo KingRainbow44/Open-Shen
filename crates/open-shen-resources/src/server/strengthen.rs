@@ -88,6 +88,7 @@ mod tests {
         let row: StrengthenBasePointRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.dungeon_id, DungeonId(103));
+
         let scores: Vec<(u32, u32)> = row
             .base_scores
             .iter()
@@ -128,6 +129,7 @@ mod tests {
             level,
             point,
         };
+
         let tables = DungeonTables {
             strengthen_points: Table::from_rows("points", vec![row(1, 1000), row(2, 1605)])
                 .unwrap(),

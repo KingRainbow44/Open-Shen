@@ -374,6 +374,7 @@ impl RogueGadgetRow {
     pub fn state(&self, state: RogueGadgetState) -> u32 {
         let mut states = self.states.iter();
         let found = states.find(|entry| entry.state == state);
+
         found.map_or(0, |entry| entry.value)
     }
 }
@@ -643,6 +644,7 @@ impl RoguelikeEffect {
         let (name, weight) = self.effect_param.split_once(',')?;
         let card_type = RoguelikeCardType::from_name(name.trim());
         let weight = weight.trim().parse().ok()?;
+
         (card_type != RoguelikeCardType::None).then_some((card_type, weight))
     }
 }
@@ -910,6 +912,7 @@ impl RoguelikeTables {
         let [x, y] = row.map_coordinate[..] else {
             return None;
         };
+
         let side = |adj: &RogueDungeonCellRow| {
             let [adj_x, adj_y] = adj.map_coordinate[..] else {
                 return None;
@@ -922,11 +925,13 @@ impl RoguelikeTables {
                 _ => None,
             }
         };
+
         let mut adjacent = row.adjacency_cell_list.iter();
         let adj = adjacent.find(|&&adj_id| {
             let adj = self.cell(row.dungeon_id, adj_id);
             adj.and_then(side) == Some(dir)
         });
+
         adj.copied()
     }
 
@@ -953,6 +958,7 @@ impl RoguelikeTables {
         let rows = self.sequences.iter();
         let mut sequences: Vec<_> = rows.filter(|row| row.dungeon_id == dungeon_id).collect();
         sequences.sort_by_key(|row| (row.sequence_id, row.id));
+
         sequences
     }
 
@@ -960,6 +966,7 @@ impl RoguelikeTables {
     pub fn monster_pools(&self, dungeon_id: u32, difficulty: RogueMonsterDifficulty) -> &[u32] {
         let mut rows = self.monster_pools.iter();
         let row = rows.find(|row| row.dungeon_id == dungeon_id && row.difficulty == difficulty);
+
         row.map_or(&[], |row| row.pool_list.as_slice())
     }
 
@@ -993,6 +1000,7 @@ impl RoguelikeTables {
     pub fn level_weights(&self, stage_id: u32, level: u32) -> Vec<(u32, u32)> {
         let rows = self.weights.iter();
         let of_level = rows.filter(|row| row.stage == stage_id && row.level == level);
+
         of_level.map(|row| (row.id, row.weight)).collect()
     }
 
@@ -1050,6 +1058,7 @@ impl RoguelikeTables {
     pub fn card_type_odds(&self, depot_id: u32) -> BTreeMap<RoguelikeCardType, u32> {
         let rows = self.card_pools.iter();
         let of_depot = rows.filter(|row| row.card_pool_id == depot_id);
+
         of_depot.map(|row| (row.card_type, row.prob)).collect()
     }
 
@@ -1064,22 +1073,26 @@ impl RoguelikeTables {
         let plain = |card: &RoguelikeCardRow| {
             card.related_rune_list.is_empty() && card.related_element_list.is_empty()
         };
+
         let mut depot = CardDepot::new();
         let plain_rows = rows.iter().filter(|(_, card)| plain(card));
         plain_rows.for_each(|(row, _)| add_card(&mut depot, row));
         if depot.is_empty() {
             return depot;
         }
+
         for rune in runes {
             let of_rune = rows
                 .iter()
                 .filter(|(_, card)| card.related_rune_list.contains(rune));
             of_rune.for_each(|(row, _)| add_card(&mut depot, row));
         }
+
         let of_team = rows.iter().filter(|(_, card)| {
             let mask = card.element_mask();
             card.related_rune_list.is_empty() && mask != 0 && element_mask & mask == mask
         });
+
         of_team.for_each(|(row, _)| add_card(&mut depot, row));
 
         depot
@@ -1089,6 +1102,7 @@ impl RoguelikeTables {
     pub fn curse_weights(&self, pool_id: u32) -> Vec<(u32, u32)> {
         let rows = self.curse_pools.iter();
         let of_pool = rows.filter(|row| row.pool_id == pool_id);
+
         of_pool.map(|row| (row.group_id, row.weight)).collect()
     }
 
@@ -1101,8 +1115,10 @@ impl RoguelikeTables {
                 effect.effect_type,
                 RoguelikeEffectType::StaticCombat | RoguelikeEffectType::DynamicCombat
             );
+
             is_combat && effect.effect_key == sgv_key
         });
+
         card.map_or(0, |card| card.id)
     }
 
@@ -1114,6 +1130,7 @@ impl RoguelikeTables {
         let free =
             effects.find(|effect| effect.effect_type == RoguelikeEffectType::ProbFreeRefreshCard);
         let numbers = free.and_then(RoguelikeEffect::numbers).unwrap_or_default();
+
         numbers.get(1).copied().unwrap_or(0)
     }
 }
@@ -1205,8 +1222,10 @@ mod tests {
 
         assert_eq!(tables.shikigami_max_level(1), 7);
         assert_eq!(tables.shikigami_max_level(2), 0);
+
         let level = tables.shikigami_level(1, 7).unwrap();
         assert_eq!((level.cost_item_id, level.cost_item_count), (133, 400));
+
         let types: Vec<_> = level
             .unlock_cond
             .iter()
@@ -1214,10 +1233,13 @@ mod tests {
             .collect();
         let stage = ShikigamiUnlockType::RoguelikeStage;
         assert_eq!(types, [ShikigamiUnlockType::ActivityDay, stage]);
+
         let cond = &tables.shikigami_level(1, 1).unwrap().unlock_cond[0];
         assert_eq!(cond.cond_type, ShikigamiUnlockType::Shikigami);
+
         let padding = &tables.shikigami_level(1, 0).unwrap().unlock_cond[1];
         assert_eq!(padding.cond_type, ShikigamiUnlockType::None);
+
         assert!(tables.shikigami_level(1, 2).is_none());
     }
 
@@ -1254,15 +1276,18 @@ mod tests {
         assert_eq!(tables.neighbour(first, RogueGadgetDir::Right), Some(2));
         assert_eq!(tables.neighbour(first, RogueGadgetDir::Up), Some(3));
         assert_eq!(tables.neighbour(first, RogueGadgetDir::Left), None);
+
         let door = tables.gadget(RogueGadgetType::Door).unwrap();
         assert_eq!(door.gadget_id, 70310125);
         assert_eq!(door.state(RogueGadgetState::DoorOpen), 201);
         assert_eq!(door.state(RogueGadgetState::DoorClose), 0);
         assert_eq!(door.state(RogueGadgetState::OperatorForbid), 0);
+
         let switch = tables
             .gadget(RogueGadgetType::SpringOperatorSwitch)
             .unwrap();
         assert_eq!(switch.gadget_id, 70310124);
+
         assert!(tables.gadget(RogueGadgetType::Guard).is_none());
         assert_eq!(tables.gadget_rot(RogueGadgetDir::Up), 90.0);
         assert_eq!(tables.gadget_rot(RogueGadgetDir::Down), 270.0);
@@ -1310,24 +1335,28 @@ mod tests {
         assert_eq!(first.adjacency_cell_list, [13, 2]);
         assert_eq!(first.special_type, RogueCellType::None);
         assert_eq!(tables.cell_of_group(247001033).unwrap().cell_id, 12);
+
         let init = tables.cell(3020, 1).unwrap();
         assert_eq!(
             (init.special_type, init.is_init_cell),
             (RogueCellType::Init, true)
         );
         assert!(!first.is_init_cell);
+
         assert_eq!(RogueCellType::Boss.code(), 6);
         assert_eq!(RogueCellType::from_code(5), Some(RogueCellType::Spring));
 
         let sequences = tables.dungeon_sequences(3017);
         let ids: Vec<u32> = sequences.iter().map(|row| row.sequence_id).collect();
         assert_eq!(ids, [1, 3]);
+
         let elite = &sequences[1].cells[0];
         assert_eq!(
             (elite.cell_type, elite.range.clone()),
             (RogueCellType::Elite, vec![3, 4])
         );
         assert_eq!(sequences[1].cell_list, [2, 3, 5]);
+
         let weight = tables.cell_weights.get(1).unwrap();
         assert_eq!(weight.weight(RogueCellType::Store), 11);
         assert_eq!(weight.weight(RogueCellType::Normal), 0);
@@ -1345,6 +1374,7 @@ mod tests {
                 .monster_pools(3017, RogueMonsterDifficulty::EliteHard)
                 .is_empty()
         );
+
         let normal = tables.token(1, 1, RogueMonsterDifficulty::Normal).unwrap();
         assert_eq!(
             (normal.coin_a_num.clone(), normal.coin_c_num.clone()),
@@ -1442,14 +1472,19 @@ mod tests {
             let cards = depot.get(&card_type).into_iter().flatten();
             cards.map(|(&card, &weight)| (card, weight)).collect()
         };
+
         assert_eq!(cards(&plain, ssr), [(1, 30), (2, 20)]);
         assert_eq!(cards(&plain, sr), []);
+
         let picked = tables.depot_cards(1, &[102], electric);
         assert_eq!(cards(&picked, ssr), [(1, 30), (2, 20), (74, 9)]);
         assert_eq!(cards(&picked, sr), [(23, 5)]);
+
         let both = tables.depot_cards(1, &[], electric | ice);
         assert_eq!(cards(&both, sr), [(73, 7)]);
+
         assert!(tables.depot_cards(9, &[101], 0).is_empty());
+
         let odds: Vec<_> = tables.card_type_odds(1).into_iter().collect();
         assert_eq!(odds, [(ssr, 6), (sr, 20), (RoguelikeCardType::R, 74)]);
     }
@@ -1460,11 +1495,13 @@ mod tests {
 
         assert_eq!(tables.cards.get(15).unwrap().stack_limit(), 3);
         assert_eq!(tables.cards.get(2).unwrap().stack_limit(), 1);
+
         let related = tables.cards.get(2).unwrap();
         assert_eq!(
             (related.related_group_id, related.related_add_weight),
             (11, 20)
         );
+
         let effect = &tables.cards.get(15).unwrap().effect_config;
         assert_eq!(effect.effect_type, RoguelikeEffectType::DynamicCombat);
         assert_eq!(effect.float(), Some(2.0));
@@ -1477,12 +1514,15 @@ mod tests {
         assert_eq!(tables.max_free_refreshes(), 3);
         assert_eq!(tables.curse_weights(1), [(1, 10), (2, 5)]);
         assert_eq!(tables.curse_weights(2), [(1, 0)]);
+
         let curse = tables.curses.get(3).unwrap();
         assert_eq!((curse.level, curse.is_clear_at_next_level), (5, true));
+
         let weight = RoguelikeEffect {
             effect_param: "ROGUELIKE_CARD_TPYE_SR,15".into(),
             ..RoguelikeEffect::default()
         };
+
         assert_eq!(weight.card_type_weight(), Some((RoguelikeCardType::Sr, 15)));
     }
 

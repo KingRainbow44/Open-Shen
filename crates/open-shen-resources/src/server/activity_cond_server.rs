@@ -59,6 +59,7 @@ pub(crate) fn apply_cond_server_rows(
         let Some(&slot) = slots.get(&server.cond_id) else {
             return Err(invalid(format!("cond {} has no excel row", server.cond_id)));
         };
+
         if std::mem::replace(&mut written[slot], true) {
             return Err(invalid(format!("cond {} is given twice", server.cond_id)));
         }
@@ -100,6 +101,7 @@ mod tests {
         apply_cond_server_rows(PATH, &mut conds, server).unwrap();
 
         assert_eq!(conds[0].default_state, None);
+
         let written = &conds[1];
         assert_eq!(
             written.default_state,

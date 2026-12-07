@@ -290,7 +290,9 @@ pub(crate) fn check_day_execs(
         } else {
             continue;
         };
+
         let path = path.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -306,6 +308,7 @@ mod tests {
     fn execs(json: &str) -> Result<MultiTable<ActivityDayExec>, PackError> {
         let activity = NewActivityRow { activity_id: 2003, ..NewActivityRow::default() };
         let activities = Table::from_rows("activities", vec![activity]).unwrap();
+
         check_day_execs(PATH, &activities, serde_json::from_str(json).unwrap())
     }
 
@@ -325,6 +328,7 @@ mod tests {
             exec_type: TypeName::Known(NewActivityActionType::FleurFairOpenDungeonSection),
             param: vec!["2".to_owned()],
         };
+
         let rows = execs.get(2003);
         assert_eq!(rows.len(), 2);
         assert_eq!(
@@ -560,6 +564,7 @@ mod tests {
                 "type": "NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON"}}"#
             )
         };
+
         let unknown = format!("[{}]", row(2004, 1));
         let day_0 = format!("[{}]", row(2003, 0));
         let repeated = format!("[{}, {}]", row(2003, 1), row(2003, 1));

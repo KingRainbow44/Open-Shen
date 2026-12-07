@@ -585,6 +585,7 @@ pub enum ItemUseOp {
 fn item_uses<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ItemUse>, D::Error> {
     let mut uses = Vec::<ItemUse>::deserialize(deserializer)?;
     uses.retain(|item_use| item_use.use_op != ItemUseOp::None);
+
     Ok(uses)
 }
 
@@ -903,6 +904,7 @@ impl ConstValues {
             }
             by_name.insert(name, value);
         }
+
         Ok(Self { by_name })
     }
 
@@ -933,6 +935,7 @@ impl ConstValues {
         for (limit, slot) in limits.iter_mut().zip(slots.get(1..6)?) {
             *limit = slot.parse().ok()?;
         }
+
         Some(SpeedLimits {
             min_window_ms: self.u32(MOVE_SPEED_CHECK_PARAM)?,
             limits,
@@ -1239,6 +1242,7 @@ mod tests {
                 row.append_prop_num,
             )
         };
+
         assert_eq!(read(&rows[0]), (ItemId(81544), 4000, 501, 4));
         assert_eq!(read(&rows[1]), (ItemId(20002), 2000, 101, 0));
         assert_eq!(rows[0].gadget_id, GadgetId(70600043));
@@ -1283,6 +1287,7 @@ mod tests {
             (main.key(), main.prop_depot_id, main.prop_type, main.weight),
             (10002, 1000, FightProp::HpPercent, 0)
         );
+
         let affix: Vec<ReliquaryAffixRow> = serde_json::from_str(
             r#"[{"id": 501024, "depotId": 501, "groupId": 2, "propType": "FIGHT_PROP_HP",
                  "propValue": 298.75}]"#,
@@ -1429,6 +1434,7 @@ mod tests {
                     "useParam": ["1", "", "", "", ""]}}]}}"#
             );
             let row: MaterialRow = serde_json::from_str(&json).unwrap();
+
             row.item_use[0].use_op
         };
 
@@ -1672,8 +1678,10 @@ mod tests {
         assert!(row.is_use_real_time);
         assert_eq!(row.max_charge_num, 1);
         assert_eq!(row.cool_down_list[1].cool_down_time_s, 300.0);
+
         assert!(!bare.is_use_real_time);
         assert_eq!(bare.max_charge_num, 0);
+
         let times: Vec<f32> = bare
             .cool_down_list
             .iter()

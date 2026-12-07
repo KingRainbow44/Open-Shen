@@ -494,6 +494,7 @@ mod tests {
         let row: GachaBannerRow = serde_json::from_str(&json).unwrap();
 
         assert_eq!(row.permanent_schedule_id, Some(803));
+
         let newbie = row.newbie.unwrap();
         assert_eq!(
             (newbie.first_ten_cost_item_num, newbie.gacha_times_limit),
@@ -586,6 +587,7 @@ mod tests {
         assert_eq!(pool.item_type.rarity(), GachaItemParentType::S5);
         assert_eq!(pool.flash_card_prob, 0);
         assert_eq!(token.outcome, None);
+
         let stardust = ItemCount { item: ItemId(222), count: 15 };
         assert_eq!(token.items, [stardust]);
     }

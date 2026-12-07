@@ -56,6 +56,7 @@ mod tests {
         )
         .unwrap();
         mark_auto_enter_bag(PATH, &mut materials, rows).unwrap();
+
         let marked: Vec<_> = materials
             .iter()
             .map(|row| (row.id.0, row.auto_enter_bag))
@@ -67,11 +68,13 @@ mod tests {
     fn a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread() {
         let mut materials = materials();
         materials[0].auto_enter_bag = Some(false);
+
         let rows = serde_json::from_str(
             r#"[{"itemId": 101001, "autoPick": true}, {"itemId": 221001, "autoPick": true}]"#,
         )
         .unwrap();
         mark_auto_enter_bag(PATH, &mut materials, rows).unwrap();
+
         let marked: Vec<_> = materials.iter().map(|row| row.auto_enter_bag).collect();
         assert_eq!(marked, [Some(false), None]);
     }

@@ -128,14 +128,17 @@ mod tests {
             schedule_id,
             ..CrystalLinkLevelRow::default()
         };
+
         let difficulty = |schedule_id, difficulty_id, dungeon_level| CrystalLinkDifficultyRow {
             schedule_id,
             difficulty_id,
             dungeon_level,
             score_ratio: 1.0,
         };
+
         let levels = vec![level(7, 5123001), level(1, 5067001), level(2, 5067001)];
         let difficulties = vec![difficulty(5067001, 1, 39), difficulty(5189001, 1, 40)];
+
         CrystalLinkTables {
             levels: Table::from_rows(LEVEL_EXCEL, levels).unwrap(),
             difficulties: Table::from_rows(DIFFICULTY_EXCEL, difficulties).unwrap(),

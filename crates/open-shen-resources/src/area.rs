@@ -1161,14 +1161,19 @@ impl AvatarTables {
         let mut load = AreaLoad::new(pack);
         let avatars: Vec<AvatarRow> = load.rows(AVATAR_EXCEL);
         warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN);
+
         let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
         warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
+
         let open_states: Vec<OpenStateRow> = load.rows(OPEN_STATE_EXCEL);
         warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN);
+
         let skills: Vec<AvatarSkillRow> = load.rows(AVATAR_SKILL_EXCEL);
         warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN);
+
         let proud_skills: Vec<ProudSkillRow> = load.rows(PROUD_SKILL_EXCEL);
         warn_unknown(PROUD_SKILL_EXCEL, &proud_skills, PROUD_SKILL_UNKNOWN);
+
         let fetters: Vec<FetterRow> = FETTER_EXCELS
             .iter()
             .flat_map(|path| load.rows::<FetterRow>(path))
@@ -1217,6 +1222,7 @@ impl AvatarTables {
             recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
             card_changes: load.optional_table(AVATAR_CARD_CHANGE_OVERLAY),
         };
+
         load.finish(tables)
     }
 
@@ -1294,14 +1300,17 @@ impl WeaponTables {
         let mut load = AreaLoad::new(pack);
         let weapons: Vec<WeaponRow> = load.rows(WEAPON_EXCEL);
         warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN);
+
         let promotes: Vec<WeaponPromoteRow> = load.rows(WEAPON_PROMOTE_EXCEL);
         warn_unknown(WEAPON_PROMOTE_EXCEL, &promotes, WEAPON_PROMOTE_UNKNOWN);
+
         let tables = Self {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
             levels: load.read_table(WEAPON_LEVEL_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1324,51 +1333,67 @@ impl ItemTables {
                 load.errors.push(error);
                 ConstValues::default()
             });
+
         let mut materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
         warn_unknown(MATERIAL_EXCEL, &materials, MATERIAL_UNKNOWN);
+
         let marked = read_rows(pack, DROP_MATERIAL_OVERLAY, Presence::Optional)
             .and_then(|rows| mark_auto_enter_bag(DROP_MATERIAL_OVERLAY, &mut materials, rows));
         load.errors.extend(marked.err());
+
         let mut main_props: Vec<ReliquaryMainPropRow> = load.rows(RELIQUARY_MAIN_PROP_EXCEL);
         warn_unknown(RELIQUARY_MAIN_PROP_EXCEL, &main_props, MAIN_PROP_UNKNOWN);
+
         let weighed =
             read_rows(pack, MAIN_STAT_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
                 weigh_main_props(MAIN_STAT_WEIGHT_OVERLAY, &mut main_props, weights)
             });
+
         load.errors.extend(weighed.err());
+
         let main_prop_guarantees = read_rows(pack, MAIN_PROP_GUARANTEE_OVERLAY, Presence::Optional)
             .and_then(|rows| main_prop_guarantees(MAIN_PROP_GUARANTEE_OVERLAY, &main_props, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let mut affixes: Vec<ReliquaryAffixRow> = load.rows(RELIQUARY_AFFIX_EXCEL);
         warn_unknown(RELIQUARY_AFFIX_EXCEL, &affixes, AFFIX_UNKNOWN);
+
         let weighed = read_rows(pack, SUB_STAT_WEIGHT_OVERLAY, Presence::Optional)
             .and_then(|weights| weigh_affixes(SUB_STAT_WEIGHT_OVERLAY, &mut affixes, weights));
         load.errors.extend(weighed.err());
+
         let reliquaries: Vec<ReliquaryRow> = load.rows(RELIQUARY_EXCEL);
         warn_unknown(RELIQUARY_EXCEL, &reliquaries, RELIQUARY_UNKNOWN);
+
         let levels: Vec<ReliquaryLevelRow> = load.rows(RELIQUARY_LEVEL_EXCEL);
         warn_unknown(RELIQUARY_LEVEL_EXCEL, &levels, RELIQUARY_LEVEL_UNKNOWN);
+
         let equip_affixes: Vec<EquipAffixRow> = load.rows(EQUIP_AFFIX_EXCEL);
         warn_unknown(EQUIP_AFFIX_EXCEL, &equip_affixes, EQUIP_AFFIX_UNKNOWN);
+
         let mut reliquary_powerups: Vec<ReliquaryPowerupRow> = load.rows(RELIQUARY_POWERUP_EXCEL);
         let weighed =
             read_rows(pack, POWERUP_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
                 weigh_powerups(POWERUP_WEIGHT_OVERLAY, &mut reliquary_powerups, weights)
             });
+
         load.errors.extend(weighed.err());
+
         let material_deletes = read_rows(pack, MATERIAL_DELETE_OVERLAY, Presence::Optional)
             .and_then(|rows| material_deletes(MATERIAL_DELETE_OVERLAY, &materials, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let item_limits = load_item_limits(pack).unwrap_or_else(|error| {
             load.errors.push(error);
             ItemLimits::default()
         });
+
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -1388,6 +1413,7 @@ impl ItemTables {
             miracle_rings: load.optional_table(MIRACLE_RING_EXCEL),
             miracle_ring_drops: load.optional_table(MIRACLE_RING_DROP_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1412,6 +1438,7 @@ impl ItemTables {
 fn load_item_limits(pack: &PackDir) -> Result<ItemLimits, PackError> {
     let caps = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)?;
     let controls = read_rows(pack, OUTPUT_CONTROL_LIMIT_OVERLAY, Presence::Optional)?;
+
     item_limits(
         ITEM_LIMIT_OVERLAY,
         caps,
@@ -1430,28 +1457,33 @@ impl DropTables {
                 Err(error) => load.errors.push(error),
             }
         }
+
         let drops = drop_table(files).unwrap_or_else(|error| {
             load.errors.push(error);
             Table::default()
         });
+
         let chest_drops = read_rows(pack, CHEST_DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDrops::from_rows(CHEST_DROP_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDrops::default()
             });
+
         let chest_drop_fixes = read_rows(pack, CHEST_DROP_FIX_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDropFixes::from_rows(CHEST_DROP_FIX_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDropFixes::default()
             });
+
         let monster_drop_tags = read_rows(pack, MONSTER_DROP_TAG_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDrops::from_rows(MONSTER_DROP_TAG_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDrops::default()
             });
+
         let subfields = read_rows(pack, DROP_SUBFIELD_OVERLAY, Presence::Optional)
             .and_then(|drops| {
                 let entities = read_rows(pack, ENTITY_SUBFIELD_OVERLAY, Presence::Optional)?;
@@ -1461,10 +1493,12 @@ impl DropTables {
                 load.errors.push(error);
                 SubfieldDrops::default()
             });
+
         let rewards = load.read_table(REWARD_EXCEL);
         let reward_controls = load.optional_table(REWARD_CONTROL_OVERLAY);
         let mails = load.read_table(MAIL_EXCEL);
         let birthday_mails = load.optional_table(BIRTHDAY_MAIL_EXCEL);
+
         load.finish(Self {
             drops,
             rewards,
@@ -1500,6 +1534,7 @@ impl GadgetTables {
             load.errors.append(&mut errors);
             GadgetConfigs::default()
         });
+
         let fish = load.optional_table(FISH_EXCEL);
         let fish_drops = read_rows(pack, FISH_DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| check_fish_drops(FISH_DROP_OVERLAY, rows, &fish))
@@ -1507,6 +1542,7 @@ impl GadgetTables {
                 load.errors.push(error);
                 Table::default()
             });
+
         let train_paths = load.optional_rows(TRAIN_PATH_BINOUT);
         let train_paths = load.table(
             TRAIN_PATH_BINOUT,
@@ -1541,6 +1577,7 @@ impl GadgetTables {
                 paths: train_paths,
             },
         };
+
         load.finish(tables)
     }
 
@@ -1575,6 +1612,7 @@ impl MonsterTables {
         let mut load = AreaLoad::new(pack);
         let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
+
         let relationships: Vec<MonsterRelationshipRow> = load.rows(MONSTER_RELATIONSHIP_EXCEL);
         let overloads: Vec<MonsterRelOverloadRow> = load.optional_rows(MONSTER_REL_OVERLOAD_EXCEL);
         let checked = MonsterPolyDrops::check_overloads(
@@ -1585,21 +1623,25 @@ impl MonsterTables {
         if let Err(error) = checked {
             load.errors.push(error);
         }
+
         let poly_drops =
             MonsterPolyDrops::from_rows(MONSTER_RELATIONSHIP_EXCEL, &relationships, &overloads)
                 .unwrap_or_else(|error| {
                     load.errors.push(error);
                     MonsterPolyDrops::default()
                 });
+
         let mut drop_tag_limits =
             MonsterDropTagLimits::from_rows(MONSTER_RELATIONSHIP_EXCEL, relationships)
                 .unwrap_or_else(|error| {
                     load.errors.push(error);
                     MonsterDropTagLimits::default()
                 });
+
         if let Err(error) = drop_tag_limits.add_overloads(MONSTER_REL_OVERLOAD_EXCEL, &overloads) {
             load.errors.push(error);
         }
+
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
@@ -1618,6 +1660,7 @@ impl MonsterTables {
             drop_tag_limits,
             poly_drops,
         };
+
         load.finish(tables)
     }
 
@@ -1654,6 +1697,7 @@ impl MonsterTables {
             return BTreeSet::new();
         };
         let types = row.tags.iter().map(|tag| tag.capture_type);
+
         types.filter(|&capture_type| capture_type != 0).collect()
     }
 
@@ -1687,7 +1731,9 @@ impl NpcTables {
         if let Err(error) = check_first_mets(NPC_EXCEL, &npcs, &first_mets) {
             load.errors.push(error);
         }
+
         let tables = Self { npcs: load.table(NPC_EXCEL, npcs) };
+
         load.finish(tables)
     }
 
@@ -1709,6 +1755,7 @@ impl CraftTables {
             combines: load.read_table(COMBINE_EXCEL),
             reliquary_decomposes: load.read_table(RELIQUARY_DECOMPOSE_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1730,6 +1777,7 @@ impl WorldSpawnTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let tables = Self { spawns: load.read_table(WORLD_SPAWNS_OVERLAY) };
+
         load.finish(tables)
     }
 
@@ -1747,6 +1795,7 @@ impl WatcherTables {
             catalogs: load.read_table(CATALOG_EXCEL),
             worlds: load.read_table(WORLD_WATCHER_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1775,6 +1824,7 @@ impl AchievementTables {
             books_codex: load.read_table(BOOKS_CODEX_EXCEL),
             reliquary_codex: load.read_table(RELIQUARY_CODEX_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1814,6 +1864,7 @@ impl GachaTables {
             token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
             restricts: load.optional_table(GACHA_RESTRICT_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1840,6 +1891,7 @@ impl TowerTables {
                 load.errors.push(error);
                 Table::default()
             });
+
         let tables = Self {
             schedules,
             floors: load.read_table(TOWER_FLOOR_EXCEL),
@@ -1849,6 +1901,7 @@ impl TowerTables {
             skip_floors: load.read_table(TOWER_SKIP_FLOOR_EXCEL),
             overrides,
         };
+
         load.finish(tables)
     }
 
@@ -1911,6 +1964,7 @@ fn unique_act_levels(
         if row.key() == Default::default() {
             continue;
         }
+
         let key = (row.key(), row.level_id);
         if !seen.insert(key) {
             return Err(PackError::DuplicateKey {
@@ -1931,12 +1985,14 @@ impl ExplorationTables {
         let defaulted = read_rows(pack, GROUP_LINK_DEFAULT_OVERLAY, Presence::Optional)
             .and_then(|rows| set_default_activate(GROUP_LINK_DEFAULT_OVERLAY, &mut bundles, rows));
         load.errors.extend(defaulted.err());
+
         let death_zones = read_rows(pack, DEATH_ZONE_OVERLAY, Presence::Optional)
             .and_then(|rows| check_death_zones(DEATH_ZONE_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let regional_plays = read_regional_plays(pack).unwrap_or_else(|error| {
             load.errors.push(error);
             RegionalPlayConfigs::default()
@@ -2061,6 +2117,7 @@ impl ExplorationTables {
     pub fn monster_category(&self, monster_id: MonsterId) -> Option<MonsterCategory> {
         let mut enemies = self.investigation_monsters.iter();
         let enemy = enemies.find(|enemy| enemy.monster_id_list.contains(&monster_id))?;
+
         Some(enemy.monster_category)
     }
 }
@@ -2078,7 +2135,9 @@ fn check_overrides(
         } else {
             continue;
         };
+
         let path = TOWER_SCHEDULE_OVERLAY.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -2093,14 +2152,17 @@ impl DungeonTables {
             load.errors.push(error);
             Table::default()
         });
+
         let mut scores: Vec<MpPlayScoreRow> = load.optional_rows(MP_PLAY_SCORE_EXCEL);
         scores.retain(MpPlayScoreRow::has_known_type);
+
         let count_rows = load.optional_rows(CHALLENGE_COUNT_OVERLAY);
         let challenge_counts = challenge_counts(CHALLENGE_COUNT_OVERLAY, count_rows)
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             challenge_counts,
@@ -2129,6 +2191,7 @@ impl DungeonTables {
             strengthen_bases: load.optional_table(STRENGTHEN_BASE_POINT_OVERLAY),
             strengthen_points: load.optional_table(STRENGTHEN_POINT_OVERLAY),
         };
+
         load.finish(tables)
     }
 
@@ -2219,9 +2282,11 @@ impl SceneTables {
         let mut load = AreaLoad::new(pack);
         let scene_rows: Vec<SceneRow> = load.rows(SCENE_EXCEL);
         warn_unknown(SCENE_EXCEL, &scene_rows, SCENE_UNKNOWN);
+
         let scenes = load.table(SCENE_EXCEL, scene_rows);
         let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
         warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
+
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let worlds = load.optional_table(WORLD_EXCEL);
         let trans_point_rewards = load.optional_table(TRANS_POINT_REWARD_EXCEL);
@@ -2246,22 +2311,26 @@ impl SceneTables {
                 load.errors.push(error);
                 VisionRows::default()
             });
+
         let viewpoint_oneoffs = read_rows(pack, VIEWPOINT_ONEOFF_OVERLAY, Presence::Optional)
             .and_then(|rows| ViewpointOneoffs::from_rows(VIEWPOINT_ONEOFF_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ViewpointOneoffs::default()
             });
+
         let team_ability_zones = read_rows(pack, TEAM_ABILITY_ZONE_OVERLAY, Presence::Optional)
             .and_then(|rows| TeamAbilityZones::from_rows(TEAM_ABILITY_ZONE_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 TeamAbilityZones::default()
             });
+
         let files = read_dir::<ScenePointFile>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
         });
+
         let mut points = HashMap::with_capacity(files.len());
         let mut fishpond_points = HashMap::new();
         let mut other = 0;
@@ -2272,10 +2341,12 @@ impl SceneTables {
                 skipped += 1;
                 continue;
             };
+
             let (file, ponds) = file.split();
             for (local_id, pond) in ponds {
                 fishpond_points.insert((scene, local_id), pond);
             }
+
             other += file
                 .points
                 .values()
@@ -2283,10 +2354,13 @@ impl SceneTables {
                 .count();
             points.insert(scene, file);
         }
+
         if skipped > 0 {
             warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
         }
+
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+
         let world_area_shapes = world_area_shapes(&mut load);
         let level_layouts = level_layouts(&mut load);
         let point_arrays = point_arrays(&mut load);
@@ -2300,6 +2374,7 @@ impl SceneTables {
                 zones.retag_animal_areas(shapes);
             }
         }
+
         let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         let common_polygons = scene_files(&mut load, COMMON_POLYGON_SUFFIX);
         let open_areas = scene_files(&mut load, OPEN_AREA_SUFFIX);
@@ -2307,12 +2382,14 @@ impl SceneTables {
             load.errors.push(error);
             ClimateConfig::default()
         });
+
         let server_message_rows: Vec<ServerMessageRow> = load.optional_rows(SERVER_MESSAGE_EXCEL);
         let server_messages = ServerMessages::from_rows(SERVER_MESSAGE_EXCEL, &server_message_rows)
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ServerMessages::default()
             });
+
         load.finish(Self {
             scenes,
             dungeon_entrances: dungeon_entrances(&points),
@@ -2381,6 +2458,7 @@ impl SceneTables {
             .values()
             .map(|file| file.polygons.len())
             .sum();
+
         vec![
             self.scenes.len(),
             points,
@@ -2440,6 +2518,7 @@ impl SceneTables {
             .level_tag_group_list
             .iter()
             .position(|group| group.level_tag_id_list.contains(&tag))?;
+
         Some((row.id, index))
     }
 
@@ -2502,10 +2581,12 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         debug!("{WORLD_AREA_DIR}: not in the pack, no area polygons");
         return HashMap::new();
     }
+
     let files = read_dir::<WorldAreaShapes>(load.pack, WORLD_AREA_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut shapes = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, WORLD_AREA_SUFFIX) {
@@ -2515,6 +2596,7 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
             None => warn!("{WORLD_AREA_DIR}/{name}: not scene<N>_worldArea.json, skipped"),
         }
     }
+
     shapes
 }
 
@@ -2523,10 +2605,12 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
         debug!("{LEVEL_LAYOUT_DIR}: not in the pack, no area levels");
         return HashMap::new();
     }
+
     let files = read_dir::<LevelLayout>(load.pack, LEVEL_LAYOUT_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut layouts = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, LEVEL_LAYOUT_SUFFIX) {
@@ -2536,6 +2620,7 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
             None => warn!("{LEVEL_LAYOUT_DIR}/{name}: not scene<N>_levelLayout.json, skipped"),
         }
     }
+
     layouts
 }
 
@@ -2556,12 +2641,14 @@ fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMa
             load.errors.push(error);
             Vec::new()
         });
+
     for name in names {
         let file = name.rsplit('/').next().unwrap_or(&name);
         let Some(scene) = scene_of_file(file, suffix) else {
             warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
             continue;
         };
+
         match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
             Ok(parsed) => {
                 files.insert(scene, parsed);
@@ -2578,10 +2665,12 @@ fn npc_born(load: &mut AreaLoad) -> HashMap<SceneId, NpcBornGroups> {
         debug!("{NPC_BORN_DIR}: not in the pack, no NPCs of script-less groups");
         return HashMap::new();
     }
+
     let files = read_dir::<NpcBornGroups>(load.pack, NPC_BORN_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut born = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, NPC_BORN_SUFFIX) {
@@ -2591,6 +2680,7 @@ fn npc_born(load: &mut AreaLoad) -> HashMap<SceneId, NpcBornGroups> {
             None => warn!("{NPC_BORN_DIR}/{name}: not scene<N>_npcborn.json, skipped"),
         }
     }
+
     born
 }
 
@@ -2600,20 +2690,24 @@ fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
         debug!("{POINT_ARRAY_DIR}: not in the pack, no point array routes");
         return arrays;
     }
+
     let files = read_dir::<Vec<PointArray>>(load.pack, POINT_ARRAY_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     for (name, file) in files {
         let Some(scene) = scene_of_file(&name, POINT_ARRAY_SUFFIX) else {
             warn!("{POINT_ARRAY_DIR}/{name}: not scene<N>_point_array.json, skipped");
             continue;
         };
+
         let path = format!("{POINT_ARRAY_DIR}/{name}");
         if let Err(error) = arrays.insert(&path, scene, file) {
             load.errors.push(error);
         }
     }
+
     arrays
 }
 
@@ -2622,10 +2716,12 @@ fn routes(load: &mut AreaLoad) -> SceneRoutes {
         warn!("{ROUTE_DIR}: not in the pack (format 2.1 adds it), platforms on routes won't move");
         return SceneRoutes::default();
     }
+
     let files = read_dir::<RouteFile>(load.pack, ROUTE_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     SceneRoutes::from_files(ROUTE_DIR, files).unwrap_or_else(|error| {
         load.errors.push(error);
         SceneRoutes::default()
@@ -2659,6 +2755,7 @@ mod tests {
             .unwrap(),
             ..DungeonTables::default()
         };
+
         let indices = |play_id| {
             let rows = tables.mp_play_ability_groups_of(play_id);
             rows.iter().map(|row| row.index).collect::<Vec<_>>()
@@ -2685,6 +2782,7 @@ mod tests {
             .unwrap(),
             ..DungeonTables::default()
         };
+
         let ids = |play_id| {
             let rows = tables.mp_play_watchers_of(play_id);
             rows.iter().map(|row| row.id).collect::<Vec<_>>()
@@ -2709,11 +2807,13 @@ mod tests {
             .unwrap(),
             ..ExplorationTables::default()
         };
+
         let category = |id| tables.monster_category(MonsterId(id));
 
         assert_eq!(category(23040101), Some(MonsterCategory::Elite));
         assert_eq!(category(21010101), Some(MonsterCategory::Common));
         assert_eq!(category(20010101), None);
+
         let codes = [
             MonsterCategory::Common,
             MonsterCategory::Elite,
@@ -2787,6 +2887,7 @@ mod tests {
             .unwrap(),
             ..SceneTables::default()
         };
+
         let scene = |layer| tables.map_layer_scene(layer);
 
         assert_eq!(scene(3701), Some(SceneId(3)));
@@ -2812,6 +2913,7 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         };
+
         let level = |trial| {
             tables
                 .trial_template(trial)
@@ -2840,6 +2942,7 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         };
+
         let glider = |id, platform| {
             tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, id, platform)
         };
@@ -2882,6 +2985,7 @@ mod tests {
             animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
             ..MonsterTables::default()
         };
+
         let describe = |id| tables.creature_describe_id(MonsterId(id));
 
         assert_eq!(describe(28020307), Some(28020307));
@@ -2898,6 +3002,7 @@ mod tests {
             animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
             ..MonsterTables::default()
         };
+
         let title = |id| tables.type_describe(MonsterId(id)).map(|row| row.title_id);
 
         assert_eq!(title(20020101), Some(1201));
@@ -2921,6 +3026,7 @@ mod tests {
             poly_drops: MonsterPolyDrops::from_rows("rel", &relationships, &overloads).unwrap(),
             ..MonsterTables::default()
         };
+
         let tag = |id| tables.poly_drop_tag(MonsterId(id), |_| Some(1.0));
 
         assert_eq!(tag(26090101), Some("异化蕈兽"));
@@ -2976,6 +3082,7 @@ mod tests {
                 ("propGrowCurves.type", 1)
             ]
         );
+
         let skills: Vec<AvatarSkillRow> = parse(
             r#"[{"id": 1, "costElemType": "Ice"}, {"id": 2}, {"id": 3, "costElemType": "Plasma"}]"#,
         );
@@ -2983,6 +3090,7 @@ mod tests {
             warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN),
             [("costElemType", 1)]
         );
+
         let proud_skills: Vec<ProudSkillRow> = parse(
             r#"[{"proudSkillId": 1, "addProps": [{"propType": "FIGHT_PROP_NEW"}, {}]},
                 {"proudSkillId": 2, "addProps": [{"propType": "FIGHT_PROP_HP"}, {}]}]"#,
@@ -3000,6 +3108,7 @@ mod tests {
             ),
             [("addProps.propType", 2)]
         );
+
         let open_states: Vec<OpenStateRow> = parse(
             r#"[{"id": 1, "cond": [{"condType": "OPEN_STATE_COND_NEW"}, {},
                                    {"condType": "OPEN_STATE_COND_QUEST"}]},
@@ -3009,12 +3118,14 @@ mod tests {
             warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN),
             [("cond.condType", 2)]
         );
+
         let scenes: Vec<SceneRow> =
             parse(r#"[{"id": 3, "type": "SCENE_WORLD"}, {"id": 7, "type": "SCENE_HALL_WORLD"}]"#);
         assert_eq!(
             warn_unknown(SCENE_EXCEL, &scenes, SCENE_UNKNOWN),
             [("type", 1)]
         );
+
         let world_areas: Vec<WorldAreaRow> = parse(
             r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}, {"id": 3}]"#,
         );

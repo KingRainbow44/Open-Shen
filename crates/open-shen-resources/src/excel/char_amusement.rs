@@ -134,6 +134,7 @@ mod tests {
         assert_eq!(level.trial_avatar_list, [6003, 6044]);
         assert_eq!((random.stage_id, random.day_index), (5, 5));
         assert!(random.level_list.is_empty());
+
         assert_eq!(overall.schedule_id, 5099001);
     }
 

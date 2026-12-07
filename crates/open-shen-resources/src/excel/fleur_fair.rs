@@ -140,6 +140,7 @@ pub(crate) fn check_fleur_fair_dungeons(
         if dungeon.ability_groups.is_empty() {
             continue;
         }
+
         let (grades, pools) = (
             dungeon.energy_grade_list.len(),
             dungeon.ability_groups.len(),
@@ -151,7 +152,9 @@ pub(crate) fn check_fleur_fair_dungeons(
         } else {
             continue;
         };
+
         let path = path.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -220,12 +223,14 @@ mod tests {
         let preview: FleurFairPreviewRow = serde_json::from_str(preview).unwrap();
 
         assert_eq!((chapter.chapter_id, chapter.open_day), (2, 4));
+
         let expected = FleurFairMiniGameRow {
             id: 1002,
             mini_game_type: "FLEUR_FAIR_MINI_GAME_BALLOON".to_owned(),
             config_id: 1003,
             open_day: 4,
         };
+
         assert_eq!(minigame, expected);
         assert_eq!(
             (preview.activity_id, preview.activity_stay_time),
@@ -249,6 +254,7 @@ mod tests {
             music_level: 2,
             score_level_list: vec![1685, 2022, 3033, 3370],
         };
+
         assert_eq!(basic, expected);
         assert_eq!((info.music_id, info.level_id), (1, vec![1, 2, 3, 0]));
         assert_eq!(info.watcher_list, [15_072_001, 15_072_002, 15_072_003]);

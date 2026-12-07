@@ -84,6 +84,7 @@ impl TrialAvatarActivityTables {
         if index == 0 {
             return None;
         }
+
         let schedule = self.schedules.get(schedule_id)?;
         let place = schedule
             .avatar_index_id_list
@@ -115,6 +116,7 @@ mod tests {
             dungeon_id: DungeonId(dungeon),
             ..TrialAvatarActivityDataRow::default()
         };
+
         let trials = vec![trial(4, 6004), trial(5, 6005)];
 
         TrialAvatarActivityTables {

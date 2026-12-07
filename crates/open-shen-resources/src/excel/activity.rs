@@ -1652,6 +1652,7 @@ impl ActivityTables {
     pub fn mechanicus_difficult_level(&self, dungeon_id: u32) -> u32 {
         let mut levels = self.mechanicus_difficulties.iter();
         let row = levels.find(|row| row.dungeon_list.contains(&dungeon_id));
+
         row.map_or(0, |row| row.level)
     }
 
@@ -1664,30 +1665,35 @@ impl ActivityTables {
                 errors.push(error);
                 MultiTable::default()
             });
+
         let fleur_fair_dungeons = read_rows(pack, FLEUR_FAIR_DUNGEON_EXCEL, Presence::Optional)
             .and_then(|rows| check_fleur_fair_dungeons(FLEUR_FAIR_DUNGEON_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let sales = read_rows(pack, SALE_EXCEL, Presence::Optional)
             .and_then(|rows| check_sales(SALE_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let time_groups = read_rows(pack, TIME_GROUP_EXCEL, Presence::Optional)
             .and_then(|rows| check_time_groups(TIME_GROUP_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let item_limits = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)
             .and_then(|rows| activity_item_limits(ITEM_LIMIT_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 ActivityItemLimits::default()
             });
+
         let drops = read_rows(pack, DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| activity_drops(DROP_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1803,6 +1809,7 @@ impl ActivityTables {
             beyond_handbook_watchers: table(pack, HANDBOOK_WATCHER_EXCEL, &mut errors),
             ranked_match: RankedMatchTables::load(pack, &mut errors),
         };
+
         if errors.is_empty() {
             Ok(tables)
         } else {
@@ -1917,6 +1924,7 @@ impl ActivityTables {
         counts.extend(self.h5.row_counts());
         counts.push(self.beyond_handbook_watchers.len());
         counts.extend(self.ranked_match.row_counts());
+
         counts
     }
 }
@@ -1926,6 +1934,7 @@ fn conds(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<ActivityCondRow> 
     let merged = read_rows(pack, COND_EXCEL, Presence::Optional).and_then(|mut conds| {
         let server = read_rows(pack, COND_SERVER_OVERLAY, Presence::Optional)?;
         apply_cond_server_rows(COND_SERVER_OVERLAY, &mut conds, server)?;
+
         Table::from_rows(COND_EXCEL, conds)
     });
 
@@ -1944,6 +1953,7 @@ pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(
         errors.push(error);
         Vec::new()
     });
+
     Table::from_rows(path, rows).unwrap_or_else(|error| {
         errors.push(error);
         Table::default()
@@ -2043,8 +2053,10 @@ mod tests {
             (path.id, path.difficulty_id, path.super_element),
             (1, 1, vec![1, 4])
         );
+
         let rewards = [3007101, 3007201, 3007301].map(RewardId);
         assert_eq!(path.level_reward_list, rewards);
+
         let team = (difficulty.min_player, difficulty.max_player);
         assert_eq!(
             (difficulty.need_hours, team, difficulty.refresh_count),
@@ -2088,6 +2100,7 @@ mod tests {
         let row: VintageDealRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.item_id, ItemId(100016));
+
         let demand = VintageTraderDemand { id: 30236, num: 5, price: 140 };
         assert_eq!(row.trader_config, [demand]);
     }
@@ -2193,6 +2206,7 @@ mod tests {
         let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
+
         let chests = [72017, 72028, 72034].map(ConfigId);
         assert_eq!(row.chest_config_id_list, chests);
         assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
@@ -2532,6 +2546,7 @@ mod tests {
 
         assert!(themes.get(1).is_some());
         assert!(themes.get(72687).is_none());
+
         let theme = themes.get(1).unwrap();
         assert_eq!(
             (theme.gadget_id, theme.unlock_day, theme.group_id()),
@@ -2554,6 +2569,7 @@ mod tests {
         assert_eq!(group.flower_list[1].slot_identifier, "VitalFlower1");
         assert_eq!(group.flower_list[1].config_id, 10021);
         assert!(stripped.flower_list.is_empty());
+
         assert_eq!(master.id, 2);
         assert_eq!(
             (master.scene_id, master.group_id),
@@ -2576,6 +2592,7 @@ mod tests {
         for (kind, code) in codes {
             assert_eq!(NewActivityType::from_code(code), Some(kind));
         }
+
         let conds = [
             (NewActivityCondType::QuestFinish, 4),
             (NewActivityCondType::PlayerLevelGreatEqual, 14),

@@ -76,6 +76,7 @@ impl RandTaskTables {
         let Some(first) = self.levels.first() else {
             return 0;
         };
+
         if zone_level < first.min_zone_level {
             return 0;
         }
@@ -102,9 +103,11 @@ impl RandTaskTables {
             .map(|task| task.id)
             .collect();
         ids.sort_unstable();
+
         let count = u32::try_from(ids.len()).ok().filter(|&count| count > 0)?;
 
         let index = pick(count) as usize;
+
         ids.get(index).or(ids.first()).copied()
     }
 
@@ -112,6 +115,7 @@ impl RandTaskTables {
     pub fn drop_id(&self, reward: u32, zone_level: u32) -> Option<DropId> {
         let drops = &self.rewards.get(reward)?.drop_vec;
         let band = zone_level.div_ceil(5) as usize;
+
         drops.get(band).or(drops.last()).copied()
     }
 }
@@ -143,6 +147,7 @@ mod tests {
             content_type: content_type.into(),
             ..RandTaskRow::default()
         };
+
         let rows = vec![row(3, "TALL"), row(1, "TALL"), row(2, "CLEANUP")];
         let tables = RandTaskTables {
             tasks: Table::from_rows("tasks", rows).unwrap(),
@@ -154,6 +159,7 @@ mod tests {
             counted = count;
             count - 1
         });
+
         assert_eq!((last, counted), (Some(3), 2));
         assert_eq!(tables.task_of_content("TALL", |_| 0), Some(1));
         assert_eq!(tables.task_of_content("NONE", |_| 0), None);

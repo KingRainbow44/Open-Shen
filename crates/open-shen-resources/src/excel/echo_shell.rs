@@ -165,6 +165,7 @@ mod tests {
             related_dungeon_id,
             ..EchoShellRow::default()
         };
+
         let tables = EchoShellTables {
             shells: Table::from_rows(SHELL_EXCEL, vec![shell(1, 0), shell(2, 1137)]).unwrap(),
             ..EchoShellTables::default()

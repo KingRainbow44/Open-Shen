@@ -185,6 +185,7 @@ impl LeyLineTables {
             reliquary_drops: super::activity::table(pack, RELIQUARY_DROP_OVERLAY, errors),
         };
         tables.warn_missing_columns();
+
         tables
     }
 

@@ -42,6 +42,7 @@ impl ActivityItemLimits {
             return None;
         }
         let mut columns = self.rewards.iter().chain(&self.drops).chain(&self.avatars);
+
         columns.find_map(|(activity_type, &named)| (named == limit).then_some(activity_type))
     }
 }
@@ -80,14 +81,18 @@ pub(crate) fn activity_item_limits(
         if let Some(twice) = set_here.find(|&column| !named.insert(column)) {
             let path = path.to_owned();
             let key = twice.0.to_string();
+
             return Err(PackError::DuplicateKey { path, row, key });
         }
+
         let key = match &limit.activity_type {
             TypeName::Known(kind) => kind.excel_name().to_owned(),
             TypeName::Unknown(name) => name.to_string(),
         };
+
         let drop = limit.drop_item_limit_type;
         limits.drops.insert(limit.activity_type.clone(), drop);
+
         let avatar = limit.avatar_limit_type;
         limits.avatars.insert(limit.activity_type.clone(), avatar);
         if limits
@@ -187,6 +192,7 @@ mod tests {
         for limit in [2402, 2403, 2404] {
             assert_eq!(limits.activity_type(ItemLimitType(limit)), Some(&sea_lamp));
         }
+
         let winter_camp = limits.activity_type(ItemLimitType(2302));
         assert_eq!(winter_camp, Some(&known(NewActivityType::WinterCamp)));
         for unlisted in [ItemLimitType::NONE, ItemLimitType(22)] {

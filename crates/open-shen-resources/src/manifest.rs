@@ -35,6 +35,7 @@ impl PackManifest {
         if found != PACK_FORMAT {
             return Err(PackError::Format { found, expected: PACK_FORMAT });
         }
+
         parse_toml(text)
     }
 }
@@ -54,6 +55,7 @@ fn toml_message(text: &str, error: &toml::de::Error) -> String {
     let Some(span) = error.span() else {
         return error.message().to_owned();
     };
+
     let before = &text[..span.start];
     let line = before.matches('\n').count() + 1;
     let column = before
@@ -63,6 +65,7 @@ fn toml_message(text: &str, error: &toml::de::Error) -> String {
         .chars()
         .count()
         + 1;
+
     format!("line {line} column {column}: {}", error.message())
 }
 

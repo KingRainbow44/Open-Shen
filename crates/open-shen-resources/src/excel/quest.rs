@@ -36,6 +36,7 @@ impl LogicType {
     pub fn eval(self, holds: &[bool]) -> bool {
         let all = |slice: &[bool]| slice.iter().all(|&held| held);
         let any = |slice: &[bool]| slice.iter().any(|&held| held);
+
         if holds.is_empty() {
             return true;
         }
@@ -250,6 +251,7 @@ fn five_params<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<i64>, D
     if params.len() < COND_PARAMS {
         params.resize(COND_PARAMS, 0);
     }
+
     Ok(params)
 }
 
@@ -270,6 +272,7 @@ where
 {
     let mut entries = Vec::<T>::deserialize(deserializer)?;
     entries.retain(|entry| !entry.is_padding());
+
     Ok(entries)
 }
 

@@ -296,11 +296,13 @@ impl BartenderTables {
         let Some(met) = self.index().orders_of.get(formula_affixes) else {
             return 0;
         };
+
         let takes_cup = |id: u32| {
             self.orders
                 .get(id)
                 .is_some_and(|row| row.takes_cup(cup_type))
         };
+
         let mut listed = order_ids.iter().copied();
 
         listed
@@ -348,6 +350,7 @@ impl BartenderTables {
                 index.default_fail.get_or_insert(formula.id);
                 continue;
             }
+
             if total < min_count || total > max_count {
                 warn!(
                     "bartender formula {}: {total} materials, outside the limits",
@@ -363,6 +366,7 @@ impl BartenderTables {
                 .formula_of
                 .entry(mix.clone())
                 .or_insert_with(|| found.clone());
+
             let left = max_count - total;
             self.add_affixed_mixes(&mut index, left, &affixes, &mut found, mix);
         }
@@ -394,9 +398,11 @@ impl BartenderTables {
         let Some((&affix_id, rest)) = affixes.split_first() else {
             return;
         };
+
         if left == 0 {
             return;
         }
+
         let affix = self.affixes.get(affix_id);
         let Some(affix) = affix.filter(|affix| affix.order_type == GREATER_OR_EQUAL) else {
             return warn!("bartender affix {affix_id}: no row taken, its formula's mixes stop");
@@ -405,6 +411,7 @@ impl BartenderTables {
         for count in affix.material_count..=left {
             let mut affixed = mix.clone();
             *affixed.entry(affix.material_id).or_default() += count;
+
             found.push(affix_id);
             index
                 .formula_of
@@ -413,6 +420,7 @@ impl BartenderTables {
             self.add_affixed_mixes(index, left - count, rest, found, affixed);
             found.pop();
         }
+
         self.add_affixed_mixes(index, left, rest, found, mix);
     }
 }

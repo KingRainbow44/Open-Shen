@@ -132,6 +132,7 @@ impl ResourcePack {
                 wants(Area::RoleCombat).then(|| scope.spawn(|| RoleCombatTables::load(pack)));
             let world_spawns =
                 wants(Area::WorldSpawns).then(|| scope.spawn(|| WorldSpawnTables::load(pack)));
+
             (
                 join(path_hashes),
                 join(avatar),
@@ -192,6 +193,7 @@ impl ResourcePack {
             world_spawns: collect(world_spawns, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
+
         if !errors.is_empty() {
             return Err(LoadError(errors));
         }
@@ -205,15 +207,18 @@ impl ResourcePack {
         if dangling > 0 {
             warn!("resources: {dangling} references to rows that do not exist");
         }
+
         let cycles = match (&resources.drop, &resources.item) {
             (Some(drop), Some(item)) => drop::cycles(&drop.drops, &item.materials).len(),
             _ => 0,
         };
+
         if cycles > 0 {
             warn!(
                 "resources: {cycles} drop or chest material ids close a cycle, which official refuses to load"
             );
         }
+
         let counts = resources.row_counts();
         info!(
             "resources {} loaded in {:?}: {} tables, {} rows",
@@ -222,6 +227,7 @@ impl ResourcePack {
             counts.len(),
             counts.iter().sum::<usize>()
         );
+
         Ok(resources)
     }
 
@@ -573,6 +579,7 @@ impl ResourcePack {
                 warn!("{what} ({total} dangling so far)");
             }
         };
+
         for row in avatar.avatars.iter() {
             let depot = row.skill_depot_id;
             if depot.0 != 0 && !avatar.skill_depots.contains(depot) {
@@ -581,6 +588,7 @@ impl ResourcePack {
                     format!("avatar {}: skill depot {depot} does not exist", row.id),
                 );
             }
+
             let weapon = row.initial_weapon;
             if let Some(weapons) = &self.weapon
                 && weapon.0 != 0
@@ -601,78 +609,103 @@ impl ResourcePack {
         if let Some(avatar) = &self.avatar {
             counts.extend(avatar.row_counts());
         }
+
         if let Some(weapon) = &self.weapon {
             counts.extend(weapon.row_counts());
         }
+
         if let Some(item) = &self.item {
             counts.extend(item.row_counts());
         }
+
         if let Some(scene) = &self.scene {
             counts.extend(scene.row_counts());
         }
+
         if let Some(gadget) = &self.gadget {
             counts.extend(gadget.row_counts());
         }
+
         if let Some(monster) = &self.monster {
             counts.extend(monster.row_counts());
         }
+
         if let Some(npc) = &self.npc {
             counts.extend(npc.row_counts());
         }
+
         if let Some(dungeon) = &self.dungeon {
             counts.extend(dungeon.row_counts());
         }
+
         if let Some(tower) = &self.tower {
             counts.extend(tower.row_counts());
         }
+
         if let Some(shop) = &self.shop {
             counts.extend(shop.row_counts());
         }
+
         if let Some(gacha) = &self.gacha {
             counts.extend(gacha.row_counts());
         }
+
         if let Some(ability) = &self.ability {
             counts.extend(ability.row_counts());
         }
+
         if let Some(drop) = &self.drop {
             counts.extend(drop.row_counts());
         }
+
         if let Some(quest) = &self.quest {
             counts.extend(quest.row_counts());
         }
+
         if let Some(names) = &self.names {
             counts.push(names.len());
         }
+
         if let Some(craft) = &self.craft {
             counts.extend(craft.row_counts());
         }
+
         if let Some(watcher) = &self.watcher {
             counts.extend(watcher.row_counts());
         }
+
         if let Some(achievement) = &self.achievement {
             counts.extend(achievement.row_counts());
         }
+
         if let Some(activity) = &self.activity {
             counts.extend(activity.row_counts());
         }
+
         if let Some(home) = &self.home {
             counts.extend(home.row_counts());
         }
+
         if let Some(gcg) = &self.gcg {
             counts.extend(gcg.row_counts());
         }
+
         if let Some(widget) = &self.widget {
             counts.extend(widget.row_counts());
         }
+
         if let Some(exploration) = &self.exploration {
             counts.extend(exploration.row_counts());
         }
+
         if let Some(role_combat) = &self.role_combat {
             counts.extend(role_combat.row_counts());
         }
+
         if let Some(world_spawns) = &self.world_spawns {
             counts.extend(world_spawns.row_counts());
         }
+
         counts
     }
 }
@@ -725,6 +758,7 @@ mod tests {
 
         assert_eq!(resources.client_version(), "7.2.0");
         assert!(resources.avatar().avatars.contains(AvatarId(10000901)));
+
         let missing = panic::catch_unwind(AssertUnwindSafe(|| resources.weapon().weapons.len()));
         let message = *missing.unwrap_err().downcast::<String>().unwrap();
         assert_eq!(message, "weapon tables requested at startup");

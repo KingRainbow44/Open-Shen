@@ -144,8 +144,11 @@ mod tests {
             (row.logic_type, row.reward_id, row.total_progress),
             (LogicType::And, RewardId(3010102), 15)
         );
+
         let types: Vec<_> = row.cond.iter().map(|cond| cond.cond_type).collect();
+
         use RegionSearchCondType as T;
+
         assert_eq!(types, [T::ActivityCond, T::FinishSearch, T::None]);
         assert_eq!(row.cond[0].param, [5020, 5020004]);
     }

@@ -108,6 +108,7 @@ mod tests {
         .unwrap();
         assert!(rows[0].cost_items.is_empty());
         assert_eq!((rows[0].coin_cost, rows[0].unlock_max_level), (0, 20));
+
         let cost = vec![
             ItemCount { item: ItemId(114001), count: 5 },
             ItemCount { item: ItemId(112011), count: 3 },

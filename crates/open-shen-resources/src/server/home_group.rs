@@ -66,6 +66,7 @@ pub(crate) fn read_home_groups(
 ) -> Result<HashMap<ItemId, HomeGroupConfig>, Vec<PackError>> {
     let mut files = Vec::new();
     let mut errors = Vec::new();
+
     for row in furniture
         .iter()
         .filter(|row| row.special_furniture_type == GROUP_FURNITURE)
@@ -77,6 +78,7 @@ pub(crate) fn read_home_groups(
             Err(error) => errors.push(error),
         }
     }
+
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -122,6 +124,7 @@ pub(crate) fn home_groups(
                 let message = format!("furniture {} is not a virtual furniture", unit.furniture_id);
                 errors.push(invalid("groupUnits", message));
             }
+
             if units
                 .insert(unit.furniture_id, unit.group_config_id)
                 .is_some()
@@ -137,6 +140,7 @@ pub(crate) fn home_groups(
             scene_groups: file.scene_group_map,
             units,
         };
+
         configs.insert(piece, config);
     }
 

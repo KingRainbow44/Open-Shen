@@ -806,10 +806,12 @@ impl HomeTables {
             errors.extend(found);
             HashMap::new()
         });
+
         let block_centers = read_block_centers(pack).unwrap_or_else(|found| {
             errors.extend(found);
             HashMap::new()
         });
+
         let extra_furniture = rows(pack, EXTRA_FURNITURE_EXCEL, &mut errors);
         let transfer_offsets = transfer_offsets(extra_furniture, &furniture);
 
@@ -843,6 +845,7 @@ impl HomeTables {
             server_gadgets: table(pack, SERVER_GADGET_EXCEL, &mut errors),
             suites: table(pack, SUITE_EXCEL, &mut errors),
         };
+
         if errors.is_empty() {
             Ok(tables)
         } else {
@@ -914,6 +917,7 @@ fn woods(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<HomeWoodRow> {
     if let Err(error) = apply_wood_server_rows(WOOD_OVERLAY, &mut woods, server) {
         errors.push(error);
     }
+
     Table::from_rows(WOOD_EXCEL, woods).unwrap_or_else(|error| {
         errors.push(error);
         Table::default()
@@ -930,6 +934,7 @@ fn default_saves(
     if !pack.exists(DEFAULT_SAVE_DIR) {
         return HashMap::new();
     }
+
     let files = match read_dir::<DefaultArrangement>(pack, DEFAULT_SAVE_DIR) {
         Ok(files) => files,
         Err(dir_errors) => {
@@ -951,6 +956,7 @@ fn default_saves(
             }),
         }
     }
+
     saves
 }
 
@@ -958,6 +964,7 @@ fn fishponds(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<ItemId, Fis
     if !pack.exists(FISHPOND_FILE) {
         return HashMap::new();
     }
+
     match read_json(pack, FISHPOND_FILE) {
         Ok(file) => fishponds_by_id(file),
         Err(error) => {
@@ -976,6 +983,7 @@ fn fishtanks(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<ItemId, Fis
     if !pack.exists(FISHTANK_FILE) {
         return HashMap::new();
     }
+
     match read_json(pack, FISHTANK_FILE) {
         Ok(file) => fishtanks_by_id(file),
         Err(error) => {
@@ -999,11 +1007,13 @@ fn transfer_offsets(
         let row = furniture.get(id);
         row.is_some_and(|row| row.special_furniture_type == "TeleportPoint")
     };
+
     let offset = |data: &[String]| {
         let numbers: Option<Vec<f32>> = data.get(..4)?.iter().map(|n| n.parse().ok()).collect();
         let [x, y, z, yaw] = numbers?[..] else {
             return None;
         };
+
         Some(TransferOffset { pos: Vec3::new(x, y, z), yaw })
     };
 
@@ -1038,6 +1048,7 @@ mod tests {
             special_furniture_type: special.to_owned(),
             ..HomeFurnitureRow::default()
         };
+
         let furniture = Table::from_rows(
             "furniture",
             vec![

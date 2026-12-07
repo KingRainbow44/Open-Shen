@@ -197,6 +197,7 @@ impl HideAndSeekTables {
                 skill.is_default && skill.skill_category == camp && skill.skill_sub_category == slot
             })
         };
+
         basic.skill_list.iter().find(is_default).copied()
     }
 
@@ -229,6 +230,7 @@ fn zero_unseeded(skills: Table<HideAndSeekSkillRow>) -> Table<HideAndSeekSkillRo
             ..skill.clone()
         })
         .collect();
+
     Table::from_rows(SKILL_EXCEL, rows).expect("the rows keep the keys of a loaded table")
 }
 
@@ -254,6 +256,7 @@ mod tests {
 
     fn tables() -> HideAndSeekTables {
         use HideAndSeekCamp::{Hunter, Prey};
+
         use HideAndSeekSlot::{Common, Skill1};
 
         let skills = vec![
@@ -269,10 +272,12 @@ mod tests {
             skill_list: skill_list.to_vec(),
             map_list: Vec::new(),
         };
+
         let basics = vec![
             basic(1, 5023, &[1, 2, 3, 7]),
             basic(2, 5111, &[2, 3, 7, 11]),
         ];
+
         HideAndSeekTables {
             skills: Table::from_rows(SKILL_EXCEL, skills).unwrap(),
             basics: Table::from_rows(BASIC_EXCEL, basics).unwrap(),
@@ -301,6 +306,7 @@ mod tests {
         );
         assert_eq!(map.duration_list, [10, 70, 40, 240, 20]);
         assert_eq!(map.transport_point_list, [118077, 118078, 118079, 118080]);
+
         let unlock = MatchCond { limit: MatchLimit::MapUnlock, param: 3 };
         assert_eq!(map.cond, [unlock, MatchCond::default()]);
         assert_eq!(
@@ -342,11 +348,14 @@ mod tests {
     #[test]
     fn once_one_skill_carries_a_gallery_index_the_unseeded_ones_read_0() {
         use HideAndSeekCamp::Hunter;
+
         use HideAndSeekSlot::Common;
+
         let seeded = HideAndSeekSkillRow {
             gallery_ability_group_index: Some(5),
             ..skill(2, Hunter, Common, false)
         };
+
         let skills = vec![skill(1, Hunter, Common, true), seeded];
         let skills = zero_unseeded(Table::from_rows(SKILL_EXCEL, skills).unwrap());
         let unseeded = vec![skill(1, Hunter, Common, true)];
@@ -355,6 +364,7 @@ mod tests {
         let index = |skills: &Table<HideAndSeekSkillRow>, id| {
             skills.get(id).unwrap().gallery_ability_group_index
         };
+
         assert_eq!(index(&skills, 1), Some(0));
         assert_eq!(index(&skills, 2), Some(5));
         assert_eq!(index(&unseeded, 1), None);
@@ -377,6 +387,7 @@ mod tests {
             (4, HideAndSeekCamp::Hunter, HideAndSeekSlot::Skill1)
         );
         assert!(hunter.is_default);
+
         assert_eq!(
             (prey.id, prey.skill_category, prey.skill_sub_category),
             (9, HideAndSeekCamp::Prey, HideAndSeekSlot::Common)
@@ -387,7 +398,9 @@ mod tests {
     #[test]
     fn a_v4_default_skill_is_the_tables_first_default_by_camp_and_slot() {
         use HideAndSeekCamp::{Hunter, Prey};
+
         use HideAndSeekSlot::{Common, Skill1, Skill2};
+
         let v4_skills = vec![
             skill(1, Hunter, Common, false),
             skill(2, Hunter, Common, true),
@@ -409,7 +422,9 @@ mod tests {
     #[test]
     fn a_default_skill_is_the_first_default_of_the_activity_list_by_camp_and_slot() {
         use HideAndSeekCamp::{Ghost, Hunter, Prey};
+
         use HideAndSeekSlot::{Common, Skill1, Skill2};
+
         let tables = tables();
 
         assert_eq!(tables.default_skill(5023, Hunter, Common), Some(1));

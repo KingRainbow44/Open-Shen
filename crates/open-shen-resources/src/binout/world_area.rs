@@ -23,6 +23,7 @@ impl AreaPolygon {
         let Some(mut previous) = points.len().checked_sub(1) else {
             return false;
         };
+
         let mut inside = false;
         for (index, a) in points.iter().enumerate() {
             let b = points[previous];
@@ -33,9 +34,12 @@ impl AreaPolygon {
             } else {
                 pos.z >= a.z && edge > offset
             };
+
             inside ^= crosses;
+
             previous = index;
         }
+
         inside
     }
 
@@ -65,6 +69,7 @@ fn segment_distance_xz(a: Vec3, b: Vec3, pos: Vec3) -> f32 {
     };
 
     let (off_x, off_z) = (to_x - along * edge_x, to_z - along * edge_z);
+
     off_x.hypot(off_z)
 }
 
@@ -99,6 +104,7 @@ impl TryFrom<WorldAreaFile> for WorldAreaShapes {
                 return Err(format!("level 1 area {} twice", area.id1));
             }
         }
+
         Ok(Self { level1 })
     }
 }
@@ -135,6 +141,7 @@ mod tests {
         let shapes: WorldAreaShapes = serde_json::from_str(SHAPES).unwrap();
 
         assert_eq!(shapes.level1.keys().copied().collect::<Vec<_>>(), [4, 6]);
+
         let points = &shapes.level1[&4].road_points;
         assert_eq!(points.len(), 4);
         assert_eq!(points[1], Vec3::new(10.0, 5.0, 0.0));

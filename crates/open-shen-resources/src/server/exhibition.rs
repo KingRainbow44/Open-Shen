@@ -239,6 +239,7 @@ impl ExhibitionTables {
         displays: Vec<ExhibitionDisplayRow>,
     ) -> Result<Self, PackError> {
         check_initial_values(&exhibitions)?;
+
         let (server_keys, reaction_sets) = server_keys(&exhibitions)?;
         let exhibitions = Table::from_rows(EXHIBITION_OVERLAY, exhibitions)?;
         let storage_keys = storage_keys(&lua_storage)?;
@@ -341,8 +342,10 @@ fn check_initial_values(rows: &[PlayerExhibitionRow]) -> Result<(), PackError> {
         let Some((field, value)) = start.into_iter().find(|(_, value)| *value != 0) else {
             continue;
         };
+
         let message = format!("exhibition {} starts at {field} {value}", exhibition.id);
         let path = EXHIBITION_OVERLAY.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -356,8 +359,10 @@ fn storage_keys(rows: &[ExhibitionLuaStorageRow]) -> Result<HashMap<String, u32>
         let Some(first) = keys.insert(storage.key.trim().to_owned(), storage.id) else {
             continue;
         };
+
         let message = format!("key {} is also storage row {first}", storage.key.trim());
         let path = LUA_STORAGE_OVERLAY.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -377,9 +382,11 @@ fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets
         else {
             continue;
         };
+
         let params = mist_trial_params(exhibition, trigger).map_err(|message| {
             let message = format!("exhibition {} {message}", exhibition.id);
             let path = EXHIBITION_OVERLAY.to_owned();
+
             PackError::Invalid { path, row, message }
         });
 
@@ -395,6 +402,7 @@ fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets
     for ids in keys.values_mut() {
         ids.sort_unstable();
     }
+
     Ok((keys, reactions))
 }
 
@@ -409,6 +417,7 @@ fn mist_trial_params(
     let Some(dungeon) = params.first().filter(|dungeon| !dungeon.is_empty()) else {
         return Err("names no dungeon".to_owned());
     };
+
     let dungeon = dungeon.trim().parse::<u32>();
     let dungeon = dungeon.map_err(|_| format!("names dungeon {}", params[0]))?;
     if trigger != ExhibitionServerTrigger::MistTrialElementReactionCount {
@@ -418,6 +427,7 @@ fn mist_trial_params(
     let Some(codes) = params.get(1).filter(|codes| !codes.is_empty()) else {
         return Err("names no reactions".to_owned());
     };
+
     let parsed = codes.split(',').map(|code| code.trim().parse::<u32>());
     let parsed = parsed.collect::<Result<BTreeSet<u32>, _>>();
     let parsed = parsed.map_err(|_| format!("names reactions {codes}"))?;
@@ -429,6 +439,7 @@ fn mist_trial_params(
 fn number_strings<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
     let tags = Vec::<String>::deserialize(deserializer)?;
     let parsed = tags.iter().map(|tag| tag.parse::<u32>());
+
     parsed
         .collect::<Result<_, _>>()
         .map_err(serde::de::Error::custom)
@@ -488,10 +499,12 @@ mod tests {
         assert_eq!(storage.scene_ids, [SceneId(3)]);
         assert_eq!(storage.group_tags, [3]);
         assert_eq!(display.cond_type, ExhibitionDisplayCond::And);
+
         let param = ExhibitionDisplayParam {
             kind: ExhibitionDisplayParamType::DisplayValue,
             param: 1_101_024,
         };
+
         assert_eq!(display.params, [param]);
     }
 
@@ -508,6 +521,7 @@ mod tests {
     fn a_lua_key_names_every_lua_row_carrying_it_and_a_server_key_none() {
         let mut server = exhibition(10_101_001, 10101, "is_hunter");
         server.key_type = ExhibitionKeyType::Server;
+
         let tables = tables(vec![
             exhibition(10_102_036, 10102, "is_hunter"),
             exhibition(10_101_036, 10101, " is_hunter "),
@@ -551,10 +565,12 @@ mod tests {
             group_ids: vec![GroupId(133_301_110)],
             ..storage(202, "level")
         };
+
         let by_tag = ExhibitionLuaStorageRow {
             group_tags: vec![3, 9],
             ..storage(3, "hunter_miss_none")
         };
+
         let rows = vec![by_group, by_tag, storage(4, "nobody")];
         let tables = ExhibitionTables::new(vec![], vec![], rows, vec![]).unwrap();
         let writable = |key, group, tags: &[u32]| tables.lua_writable(key, GroupId(group), tags);
@@ -572,6 +588,7 @@ mod tests {
     fn a_non_zero_initial_value_fails_the_load() {
         let mut replaceable = exhibition(1_001, 1, "a");
         replaceable.replaceable = 1;
+
         let mut accumulable = exhibition(1_002, 1, "b");
         accumulable.accumulable = 2;
 
@@ -621,6 +638,7 @@ mod tests {
     #[test]
     fn each_mist_trial_trigger_reads_its_excel_name_and_no_other() {
         use ExhibitionServerTrigger::*;
+
         let names = [
             ("迷城战线单次挑战最短通关时间", MistTrialShortestSuccessTime),
             ("迷城战线单次挑战最强一击", MistTrialStrongestBlow),
@@ -639,6 +657,7 @@ mod tests {
         for (name, trigger) in names {
             assert_eq!(ExhibitionServerTrigger::from_key(name), Some(trigger));
         }
+
         assert_eq!(ExhibitionServerTrigger::from_key("躲猫猫胜利"), None);
     }
 
@@ -647,8 +666,10 @@ mod tests {
         use ExhibitionServerTrigger::{
             MistTrialElementReactionCount, MistTrialShortestSuccessTime,
         };
+
         let mut lua = exhibition(10_701_009, 10701, SHORTEST);
         lua.param = vec![String::new(), "7106".to_owned()];
+
         let tables = tables(vec![
             server(10_701_001, SHORTEST, &["", "7106"]),
             server(10_701_004, REACTIONS, &["", "7106", "8"]),
@@ -666,6 +687,7 @@ mod tests {
             [10_701_028, 10_701_035]
         );
         assert!(tables.server_key_exhibitions(7107, success).is_empty());
+
         let reactions = tables.server_key_exhibitions(7108, MistTrialElementReactionCount);
         assert_eq!(reactions, [10_701_012]);
         assert_eq!(

@@ -53,6 +53,7 @@ impl SumoTables {
             .map(|row| row.id)
             .collect();
         stages.sort_unstable();
+
         stages
     }
 }

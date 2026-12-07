@@ -108,14 +108,17 @@ mod tests {
         let row: DailyTaskFinishExecRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.cycle_count), (20700, 3));
+
         let [inc, add] = &row.finish_exec[..] else {
             panic!("two actions");
         };
+
         assert_eq!(inc.action_type, DailyTaskActionType::IncVar);
         assert_eq!((inc.param(0), inc.param(1), inc.param(2)), (20700, 2, 0));
         assert_eq!(inc.cond_type, DailyTaskCondType::None);
         assert_eq!(add.action_type, DailyTaskActionType::AddPossiblePool);
         assert_eq!(add.cond_type, DailyTaskCondType::VarGt);
+
         let cond = (add.cond_param(0), add.cond_param(1), add.cond_param(2));
         assert_eq!(cond, (20700, 2, 2));
     }

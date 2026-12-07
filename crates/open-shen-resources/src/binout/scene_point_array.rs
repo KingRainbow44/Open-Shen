@@ -54,6 +54,7 @@ impl ScenePointArrays {
     ) -> Result<(), PackError> {
         let table = Table::from_rows(path, arrays)?;
         self.by_scene.insert(scene, table);
+
         Ok(())
     }
 
@@ -104,6 +105,7 @@ mod tests {
         arrays
             .insert("scene3_point_array.json", SceneId(3), rows)
             .unwrap();
+
         arrays
     }
 
@@ -118,6 +120,7 @@ mod tests {
             .map(|point| point.point_id)
             .collect();
         assert_eq!(ids, [3, 1]);
+
         assert!(!array.is_simulate_temp_route_by_time);
         assert!(arrays.get(SceneId(3), 7).is_some());
         assert!(arrays.get(SceneId(3), 8).is_none());

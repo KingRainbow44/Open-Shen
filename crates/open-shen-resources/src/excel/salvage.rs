@@ -150,6 +150,7 @@ mod tests {
             sea_group_link_list: sea.to_vec(),
             ..SalvageStageRow::default()
         };
+
         let stages = vec![stage(1, &[11, 12], &[21]), stage(2, &[13], &[])];
         let tables = SalvageTables {
             stages: Table::from_rows(STAGE_EXCEL, stages).unwrap(),

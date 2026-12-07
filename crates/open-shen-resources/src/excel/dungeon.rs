@@ -118,8 +118,10 @@ pub(crate) fn check_prev_dungeons(
         if prev == DungeonId(0) || ids.contains(&prev) {
             continue;
         }
+
         let path = path.to_owned();
         let message = format!("prevDungeonId {} has no dungeon row", prev.0);
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -410,6 +412,7 @@ mod tests {
             dungeon_type: kind.to_owned(),
             ..DungeonRow::default()
         };
+
         let story = [
             "DUNGEON_PLOT",
             "DUNGEON_SORUSH_PLOT",
@@ -428,6 +431,7 @@ mod tests {
         for kind in story {
             assert!(row(kind).is_story(), "{kind}");
         }
+
         for kind in open {
             assert!(!row(kind).is_story(), "{kind}");
         }
@@ -485,6 +489,7 @@ mod tests {
         let missing = check_prev_dungeons("dungeons", missing).unwrap_err();
 
         assert_eq!(known.len(), 2);
+
         assert!(matches!(missing, PackError::Invalid { row: 1, .. }));
     }
 
@@ -498,7 +503,9 @@ mod tests {
         let [first_pass, plain] = &rows[..] else {
             panic!("two rows");
         };
+
         assert_eq!(first_pass.day_enter_count, 1);
+
         let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(first_pass.enter_cost_items, [resin]);
         assert_eq!(first_pass.first_pass_reward_preview_id, RewardId(10311));
@@ -566,6 +573,7 @@ mod tests {
         let row = &rows[0];
 
         assert_eq!(row.cond_comb, LogicType::Or);
+
         let conds: Vec<(&str, u32)> = row
             .satisfied_cond
             .iter()
@@ -655,6 +663,7 @@ mod tests {
         for week_day in 1..=7 {
             assert_eq!(row.on(week_day), [DungeonId(week_day)]);
         }
+
         assert!(row.on(0).is_empty());
         assert!(row.on(8).is_empty());
     }

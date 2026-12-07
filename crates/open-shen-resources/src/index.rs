@@ -99,9 +99,11 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(index.path(PathHash(7)), Some("BinOutput/Gadget/A.json"));
+
         let PackError::DuplicateKey { path, row, .. } = error else {
             panic!("{error:?}");
         };
+
         assert_eq!((path.as_str(), row), (PATH_HASH_INDEX, 2));
     }
 }

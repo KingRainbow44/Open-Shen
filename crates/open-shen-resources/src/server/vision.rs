@@ -38,6 +38,7 @@ impl VisionRows {
             }
             by_level.insert(vision.level.clone(), vision);
         }
+
         Ok(Self { by_level })
     }
 
@@ -77,6 +78,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(rows.len(), 2);
+
         let remote = rows.get("VISION_LEVEL_REMOTE").unwrap();
         assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
         assert_eq!(rows.get("VISION_LEVEL_SUPER"), None);

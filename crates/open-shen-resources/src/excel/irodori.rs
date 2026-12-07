@@ -75,6 +75,7 @@ impl IrodoriPoetryRow {
             .map(|config| config.index_id_list.len())
             .sum::<usize>();
         let limit = u32::try_from(indexes).unwrap_or(u32::MAX);
+
         (MIN_INSPIRATION_3_4, limit)
     }
 }

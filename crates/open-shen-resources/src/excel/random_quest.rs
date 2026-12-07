@@ -247,6 +247,7 @@ mod tests {
 
         assert_eq!((row.key(), row.template_id, row.weight), (102, 30001, 100));
         assert_eq!(row.filter_logic_type, LogicType::And);
+
         let kinds: Vec<_> = row
             .filter_list
             .iter()
@@ -302,8 +303,10 @@ mod tests {
         assert_eq!(row.begin_exec.len(), 1);
         assert_eq!(&*row.begin_exec[0].params[0], "{PatternID}");
         assert_eq!(row.finish_cond.len(), 1);
+
         let content = &row.finish_cond[0];
         assert_eq!((&*content.param_str, &*content.count), ("30033_fail", "1"));
+
         assert!(row.finish_parent && row.fail_parent && !row.is_rewind);
     }
 
@@ -362,6 +365,7 @@ mod tests {
             (sample.key(), sample.pool_id, sample.weight),
             (300010701, 3000107, 100)
         );
+
         let kinds: Vec<&str> = sample.sample_list.iter().map(|s| &*s.kind).collect();
         assert_eq!(kinds, ["{PlayerLevel}", "{MonsterLevel}"]);
         assert_eq!(&*sample.sample_list[0].content, "1,5");

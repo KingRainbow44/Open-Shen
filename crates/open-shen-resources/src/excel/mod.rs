@@ -120,6 +120,7 @@ pub(crate) fn warn_unknown<R>(
             counts.push((field, unknown));
         }
     }
+
     counts
 }
 

@@ -40,6 +40,7 @@ impl<R: Row> Table<R> {
                 key: format!("{:?}", duplicate.key()),
             });
         }
+
         Ok(Self {
             rows: indexed.into_iter().map(|(_, row)| row).collect(),
         })
@@ -78,6 +79,7 @@ fn keeps<R: Row>(path: &str, index: usize, row: &R) -> bool {
         return true;
     }
     warn!("{path}: row {index}: key {:?} dropped", row.key());
+
     false
 }
 
@@ -97,12 +99,14 @@ impl<R: Row> MultiTable<R> {
             .map(|(_, row)| row)
             .collect();
         rows.sort_by_key(R::key);
+
         Self { rows: rows.into() }
     }
 
     pub fn get(&self, key: R::Key) -> &[R] {
         let start = self.rows.partition_point(|row| row.key() < key);
         let end = start + self.rows[start..].partition_point(|row| row.key() == key);
+
         &self.rows[start..end]
     }
 
@@ -171,7 +175,9 @@ mod tests {
             assert_eq!(table.get(id).map(|row| row.id), Some(id));
             assert!(table.contains(id));
         }
+
         assert!(table.get(4).is_none());
+
         let sorted: Vec<u32> = table.iter().map(|row| row.id).collect();
         assert_eq!(sorted, [1, 3, 5, 7, 11]);
     }

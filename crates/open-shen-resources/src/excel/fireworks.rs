@@ -96,6 +96,7 @@ mod tests {
         let row: FireworksRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.material, ItemId(223001));
+
         let params: Vec<_> = row.params().collect();
         assert_eq!(params.len(), 2);
         assert_eq!(params[0].kind, FireworksReformParam::Color);

@@ -98,6 +98,7 @@ fn check_row(
     let Some(row) = material(json.id).filter(|row| row.item_type == ItemType::Material) else {
         return Err(format!("{} is not a material", json.id));
     };
+
     if row.material_type == MaterialType::HomeSeed && !json.return_item_map.is_empty() {
         return Err(format!("seed {} returns items", json.id));
     }
@@ -108,9 +109,11 @@ fn check_row(
         if material(item).is_none() {
             return Err(format!("return item {item} is not in the material excel"));
         }
+
         if !(ratio >= 0.0 && ratio.is_finite()) {
             return Err(format!("return item {item} has ratio {ratio}"));
         }
+
         returns.push((item, ratio));
     }
 
@@ -128,6 +131,7 @@ fn expire_rule(expire_type: ExpireType, params: &[String]) -> Result<ExpireRule,
         text.parse()
             .map_err(|_| format!("time param {at} is {text:?}"))
     };
+
     match expire_type {
         ExpireType::CountDown => match number(0)? {
             0 => Err("a count down of 0".to_owned()),
@@ -138,11 +142,13 @@ fn expire_rule(expire_type: ExpireType, params: &[String]) -> Result<ExpireRule,
             if !(1..=54).contains(&weeks) {
                 return Err(format!("a delay of {weeks} weeks"));
             }
+
             Ok(ExpireRule::DelayWeekCountDown { weeks, secs })
         }
         ExpireType::DateTime => {
             let text = params.first().map_or("", String::as_str);
             let at = LocalTime::parse(text).ok_or(format!("date time {text:?}"))?;
+
             Ok(ExpireRule::DateTime { at })
         }
     }
@@ -194,10 +200,12 @@ mod tests {
         );
         assert_eq!(crystal.returns, [(ItemId(MORA), 1.5)]);
         assert_eq!(crystal.round, RoundType::Ceil);
+
         let seed = table.get(ItemId(SEED)).unwrap();
         let at = LocalTime::parse("2026-12-01 04:00:00").unwrap();
         assert_eq!(seed.rule, ExpireRule::DateTime { at });
         assert_eq!(seed.round, RoundType::Floor);
+
         let count_down =
             load(r#"[{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["60"]}]"#);
         let rule = count_down.unwrap().get(ItemId(CRYSTAL)).unwrap().rule;

@@ -76,8 +76,10 @@ mod tests {
         assert_eq!(row.avatar_id, AvatarId(10000005));
         assert_eq!(row.skills[0].skill_id_list, [10541, 10542, 10545]);
         assert!(row.reliquaries.is_empty());
+
         let share = MainPropShare { main_prop_id: 50990, permillage: 600 };
         assert_eq!(row.element_reliquaries[0].main_props, [share]);
+
         let unknown = r#"{"avatarId": 1, "sets": []}"#;
         assert!(serde_json::from_str::<GameplayRecommendationRow>(unknown).is_err());
     }

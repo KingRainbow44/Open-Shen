@@ -122,6 +122,7 @@ impl SceneRoutes {
             let table = Table::from_rows(&format!("{dir} (scene {})", scene.0), routes)?;
             by_scene.insert(scene, table);
         }
+
         Ok(Self { by_scene })
     }
 
@@ -172,12 +173,15 @@ mod tests {
         assert_eq!(seelie.route_type, SceneRouteType::OneWay);
         assert!(seelie.is_forward);
         assert!(!seelie.is_simulate_temp_route_by_time);
+
         let [first, stop, end] = seelie.points.as_slice() else {
             panic!("three points");
         };
+
         assert_eq!(first.pos, Vec3::new(-843.5, 99.5, 1887.5));
         assert_eq!((first.target_velocity, first.wait_s), (4.5, 0.0));
         assert!(!first.has_reach_event && !first.reach_stop);
+
         assert_eq!(stop.pos, Vec3::new(-843.0, 0.0, 1872.5));
         assert_eq!(stop.wait_s, 1.5);
         assert!(stop.reach_stop && !stop.has_reach_event);
@@ -211,15 +215,18 @@ mod tests {
             Vec3::new(0.0, 177.0, 0.0)
         );
         assert_eq!(seelie.points[0].rot_round_reach_dir, Vec3::ZERO);
+
         let plain = routes.get(SceneId(3), 310600153).unwrap();
         assert_eq!(plain.rot_type, RotType::None);
 
         let target = routes.get(SceneId(3), 3003233).unwrap();
         assert_eq!(target.rot_type, RotType::Angle);
         assert_eq!(target.rot_angle_type, RotAngleType::Y);
+
         let [first, second] = target.points.as_slice() else {
             panic!("two points");
         };
+
         assert_eq!(
             (first.rot_angle_wait_speed, first.rot_angle_move_speed),
             (45.0, 90.0)

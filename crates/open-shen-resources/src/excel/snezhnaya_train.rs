@@ -124,6 +124,7 @@ pub(crate) fn first_paths(
             if !first {
                 warn!("{path}: row {index}: repeated curve {} dropped", row.id);
             }
+
             first
         })
         .map(|(_, row)| row)
@@ -205,6 +206,7 @@ mod tests {
             track(2, 73144074, vec![1, 9]),
         ];
         let curves = vec![curve(1, vec![11, 12]), curve(2, vec![21])];
+
         SnezhnayaTrainTables {
             tracks: Table::from_rows(TRACK_EXCEL, tracks).unwrap(),
             curves: Table::from_rows(CURVE_EXCEL, curves).unwrap(),
@@ -258,6 +260,7 @@ mod tests {
 
         let found = tables.track_of(SceneId(3), GadgetId(73144074));
         assert_eq!(found.map(|track| track.id), Some(2));
+
         assert!(tables.track_of(SceneId(5), GadgetId(73144074)).is_none());
         assert!(tables.track_of(SceneId(3), GadgetId(73094085)).is_none());
     }
@@ -281,6 +284,7 @@ mod tests {
             scene_id: SceneId(3),
             points: vec![point(1.0), point(2.0)],
         };
+
         let tables = SnezhnayaTrainTables {
             paths: Table::from_rows("paths", vec![path]).unwrap(),
             ..SnezhnayaTrainTables::default()

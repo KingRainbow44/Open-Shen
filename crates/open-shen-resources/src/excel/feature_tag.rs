@@ -34,6 +34,7 @@ impl FeatureTagGroups {
             let tags = group.tag_ids.into_iter().filter(|tag| *tag != 0).collect();
             groups.insert(group.group_id, tags);
         }
+
         Ok(Self(groups))
     }
 

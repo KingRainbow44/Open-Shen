@@ -38,12 +38,14 @@ pub(crate) fn check_time_groups(
             let message = format!("duration {:?} is not two hours", group.duration);
             return Err(invalid(row, message));
         };
+
         if begin > 23 || end == 0 || end > 24 {
             return Err(invalid(
                 row,
                 format!("invalid duration {:?}", group.duration),
             ));
         }
+
         if let Some(twice) = group.group_id_list.iter().find(|id| !seen.insert(**id)) {
             return Err(invalid(row, format!("group {twice} is in two time groups")));
         }

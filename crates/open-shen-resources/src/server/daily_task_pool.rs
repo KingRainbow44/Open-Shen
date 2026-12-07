@@ -110,14 +110,17 @@ mod tests {
         let row: DailyTaskPoolRow = serde_json::from_str(json).unwrap();
 
         let tags: Vec<u32> = row.tag_vec.iter().map(|tag| tag.value).collect();
+
         assert_eq!((row.id, row.weight, row.related_tag), (10100, 30, 2));
         assert_eq!(tags, [3, 0, 7]);
         assert_eq!(row.satisfied_cond_comb, LogicType::And);
+
         let level = DailyTaskSatisfiedCond {
             cond_type: DailyTaskConditionType::PlayerLevelGtEq,
             param1: 20,
             ..DailyTaskSatisfiedCond::default()
         };
+
         assert_eq!(row.satisfied_cond[0], level);
         assert_eq!(
             row.satisfied_cond[1].cond_type,

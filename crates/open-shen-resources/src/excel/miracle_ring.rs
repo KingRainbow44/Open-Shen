@@ -89,6 +89,7 @@ impl MiracleRingDropRow {
 fn real_tags<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<MiracleTag>, D::Error> {
     let mut tags = Vec::<MiracleTag>::deserialize(deserializer)?;
     tags.retain(|tag| *tag != MiracleTag::None);
+
     Ok(tags)
 }
 

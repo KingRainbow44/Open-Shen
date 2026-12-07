@@ -57,6 +57,7 @@ impl From<NpcBornFile> for NpcBornGroups {
                 group.extend(entry.suite_id_list);
             }
         }
+
         Self { suites, npcs }
     }
 }
@@ -96,9 +97,11 @@ mod tests {
             room: 0,
             pos: Vec3::new(-484.4, 210.0, 364.5),
         };
+
         assert_eq!(born.npcs.len(), 4);
         assert_eq!(born.npcs[0], first);
         assert_eq!(born.npcs[3].npc, NpcId(2));
+
         let room: NpcBornGroups = serde_json::from_str(
             r#"{"bornPosList": [{"configId": 7, "roomId": 5, "pos": {"x": 1.0}}]}"#,
         )

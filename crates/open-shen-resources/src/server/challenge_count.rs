@@ -62,7 +62,9 @@ pub(crate) fn challenge_counts(
         } else {
             continue;
         };
+
         let path = path.to_owned();
+
         return Err(PackError::Invalid { path, row, message: message.to_owned() });
     }
 
@@ -102,6 +104,7 @@ mod tests {
             param_index: 2,
             other_group: None,
         };
+
         let died = ChallengeCount {
             event: ChallengeCountEvent::GadgetDie,
             param: 70220005,
@@ -109,11 +112,14 @@ mod tests {
             param_index: 2,
             other_group: None,
         };
+
         assert_eq!(table.get(202).unwrap().counts, [state, died]);
+
         let other = table.get(5005008).unwrap().counts[0];
         assert_eq!(other.event, ChallengeCountEvent::MonsterDie);
         assert_eq!(other.param_index, 1);
         assert_eq!(other.other_group, Some(GroupId(133515079)));
+
         assert!(table.get(1).is_none());
     }
 

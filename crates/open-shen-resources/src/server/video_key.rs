@@ -33,6 +33,7 @@ pub(crate) fn attach_video_keys(
         mains[slot].video_key = row.video_key;
         mains[slot].aes_key = row.aes_key;
     }
+
     Ok(())
 }
 
@@ -56,6 +57,7 @@ mod tests {
     fn keyed(json: &str) -> Result<Vec<u64>, PackError> {
         let mut mains = mains();
         attach_video_keys(PATH, &mut mains, serde_json::from_str(json).unwrap())?;
+
         Ok(mains.iter().map(|main| main.video_key).collect())
     }
 

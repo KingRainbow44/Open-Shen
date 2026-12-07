@@ -49,6 +49,7 @@ pub fn cycles(tables: &QuestTables) -> Vec<Vec<StepEvent>> {
     for set in &mut found {
         set.sort_unstable();
     }
+
     found.sort_unstable();
 
     found
@@ -66,9 +67,11 @@ fn order(tables: &QuestTables) -> Order {
         for event in accept_waits_on(tables, sub) {
             before(event, accept);
         }
+
         for event in finish_waits_on(tables, sub) {
             before(event, finish);
         }
+
         for event in fed_by(&producers, sub) {
             before(accept, event);
             before(event, finish);
@@ -103,6 +106,7 @@ fn state_event(tables: &QuestTables, params: &[i64]) -> Option<StepEvent> {
     let [quest, state, ..] = params else {
         return None;
     };
+
     let quest = QuestId(u32::try_from(*quest).ok()?);
     if !tables.subs.contains(quest) {
         return None;
@@ -125,6 +129,7 @@ fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<St
         if content.kind.known() != Some(QuestContentType::AddQuestProgress) {
             continue;
         }
+
         let Some(key) = content.params.first() else {
             continue;
         };
@@ -143,6 +148,7 @@ fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<St
             let Some(event) = producer.event else {
                 continue;
             };
+
             let short = total - u64::from(producer.count) < u64::from(content.target());
             if short && event != StepEvent::Accept(sub.id) {
                 needed.push(event);
@@ -185,6 +191,7 @@ fn progress_added(exec: &QuestExec) -> Option<(i64, u32)> {
     if exec.kind.known() != Some(QuestExecType::AddQuestProgress) {
         return None;
     }
+
     let [key, count, ..] = &exec.params[..] else {
         return None;
     };
@@ -197,6 +204,7 @@ fn required<T>(comb: LogicType, list: &[T]) -> impl Iterator<Item = &T> {
     list.iter().enumerate().filter_map(move |(index, entry)| {
         let mut holds = vec![true; list.len()];
         holds[index] = false;
+
         (!comb.eval(&holds)).then_some(entry)
     })
 }
@@ -211,6 +219,7 @@ fn strongly_connected(order: &Order) -> Vec<Vec<StepEvent>> {
         on_stack: BTreeSet::new(),
         found: Vec::new(),
     };
+
     for &root in order.keys() {
         if !tarjan.index.contains_key(&root) {
             tarjan.walk(root);
@@ -232,10 +241,13 @@ struct Tarjan<'a> {
 impl Tarjan<'_> {
     fn walk(&mut self, root: StepEvent) {
         let order = self.order;
+
         self.enter(root);
+
         let mut path = vec![(root, 0)];
         while let Some(top) = path.last_mut() {
             let (event, next) = *top;
+
             top.1 += 1;
 
             let after = order.get(&event).map_or(&[][..], Vec::as_slice);
@@ -275,6 +287,7 @@ impl Tarjan<'_> {
         if let Some(parent) = parent {
             self.lower(parent, low);
         }
+
         if low != self.index[&event] {
             return;
         }
@@ -287,6 +300,7 @@ impl Tarjan<'_> {
                 break;
             }
         }
+
         self.found.push(set);
     }
 }
@@ -329,6 +343,7 @@ mod tests {
             begin_exec: Vec::new(),
             source: OverlaySource::FanSeed,
         });
+
         sub
     }
 

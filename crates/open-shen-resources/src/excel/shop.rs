@@ -895,6 +895,7 @@ impl ShopTables {
             activity_shop_overalls: table(pack, ACTIVITY_SHOP_OVERALL_EXCEL, &mut errors),
             activity_shop_sheets: table(pack, ACTIVITY_SHOP_SHEET_EXCEL, &mut errors),
         };
+
         if errors.is_empty() {
             Ok(tables)
         } else {
@@ -927,6 +928,7 @@ impl ShopTables {
     pub fn rotate_list(&self, rotate_id: u32) -> Vec<ItemId> {
         let mut rows: Vec<&ShopRotateRow> = self.rotates.get(rotate_id).iter().collect();
         rows.sort_by_key(|row| row.rotate_order);
+
         rows.into_iter().map(|row| row.item_id).collect()
     }
 
@@ -934,6 +936,7 @@ impl ShopTables {
     pub fn product_id(&self, config_id: u32) -> Option<&str> {
         let rows = self.product_ids.get(config_id);
         let row = rows.iter().find(|row| !row.is_internal)?;
+
         Some(&row.product_id)
     }
 
@@ -941,6 +944,7 @@ impl ShopTables {
     pub fn config_id(&self, product_id: &str) -> Option<u32> {
         let mut rows = self.product_ids.iter();
         let row = rows.find(|row| row.product_id == product_id)?;
+
         Some(row.config_id)
     }
 
@@ -954,6 +958,7 @@ impl ShopTables {
     pub fn play_product(&self, play_type: ProductPlayType) -> Option<(&str, &str)> {
         let mut rows = self.play_products.iter();
         let row = rows.find(|row| row.play_type == play_type)?;
+
         Some((self.product_id(row.config_id)?, &row.price_tier))
     }
 }
@@ -1006,6 +1011,7 @@ fn shop_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     if code.is_none() {
         warn!("shop type {name} has no code in this build");
     }
+
     Ok(code.unwrap_or(0))
 }
 
@@ -1015,6 +1021,7 @@ fn open_state_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D:
     if code.is_none() {
         warn!("shop open state {name} has no code in this build; the shop reads as open");
     }
+
     Ok(code.unwrap_or(0))
 }
 
@@ -1029,6 +1036,7 @@ fn optional_time<'de, D: Deserializer<'de>>(
     let text = String::deserialize(deserializer)?;
     let time = LocalTime::parse(&text)
         .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
+
     Ok(Some(time))
 }
 
@@ -1215,10 +1223,12 @@ mod tests {
 
         assert_eq!((row.id, &row.config_id_vec[..]), (1, &[101][..]));
         assert!(row.goods_id_vec.is_empty());
+
         let level = RecommendCond {
             cond_type: RecommendCondType::PlayerLevelGe,
             param: "1".to_owned(),
         };
+
         assert_eq!(row.cond_vec, [level, RecommendCond::default()]);
     }
 
@@ -1247,6 +1257,7 @@ mod tests {
 
         assert_eq!(row.begin_time, LocalTime::parse("2020-10-01 04:00:01"));
         assert_eq!(row.end_time, LocalTime::parse("2035-01-01 00:00:00"));
+
         let cost = ItemCount { item: ItemId(221), count: 34 };
         assert_eq!(row.cost_items, [cost]);
         assert_eq!(row.precondition, ShopPrecondition::QuestFinishAny);
@@ -1287,6 +1298,7 @@ mod tests {
             limit_cond_param: 10,
             limit_num: 10,
         };
+
         assert_eq!(row.limit_strategy_list, [raised]);
         assert_eq!(
             (row.precondition, row.precondition_param),
@@ -1393,6 +1405,7 @@ mod tests {
             product_id: product_id.to_owned(),
             is_internal,
         };
+
         let ids = vec![
             id(201, "chn_bp_normal", true),
             id(201, "glb_bp_normal", false),
@@ -1411,6 +1424,7 @@ mod tests {
         assert_eq!(normal, Some(("glb_bp_normal", "Tier_10")));
         assert_eq!(upgrade, Some(("glb_bp_upgrade", "Tier_12")));
         assert_eq!(tables.play_product(ProductPlayType::BattlePassExtra), None);
+
         let discount = tables.play_products.get(204).unwrap();
         assert_eq!(
             discount.play_type,
@@ -1436,6 +1450,7 @@ mod tests {
             item_id: ItemId(item),
             rotate_order,
         };
+
         let rows = vec![row(1022, 3), row(1020, 1), row(1021, 2)];
         let tables = ShopTables {
             rotates: MultiTable::from_rows("rotates", rows),
@@ -1456,6 +1471,7 @@ mod tests {
             product_id: product_id.to_owned(),
             is_internal,
         };
+
         let rows = vec![
             row("ys_chn_primogem1ststall_tier1", true),
             row("ys_glb_primogem1ststall_tier1", false),

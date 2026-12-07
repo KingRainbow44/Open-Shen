@@ -57,6 +57,7 @@ impl ActivityDrops {
                 min_level: row.min_level,
                 drop_id: row.drop_id,
             };
+
             let activity = drops.0.entry(row.activity_id).or_default();
             activity.insert(subjects, node);
         }
@@ -147,6 +148,7 @@ pub(crate) fn activity_drops(
                     message: format!("subject param {} is not a number", json.drop_param),
                 })
             };
+
             let tag = || json.drop_param.clone();
             let subject = match json.subject_type {
                 ActivityDropType::None => continue,
@@ -157,6 +159,7 @@ pub(crate) fn activity_drops(
                 ActivityDropType::SubfieldDrop => ActivityDropSubject::SubfieldDrop(number()?),
                 ActivityDropType::ClimateArea => ActivityDropSubject::ClimateArea(number()?),
             };
+
             subjects.push(subject);
         }
 

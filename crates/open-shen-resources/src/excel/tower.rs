@@ -17,6 +17,7 @@ impl LocalTime {
         if bytes.len() != 19 || !matches!(bytes[10], b' ' | b'T') {
             return None;
         }
+
         if separators.iter().any(|&(at, byte)| bytes[at] != byte) {
             return None;
         }
@@ -24,22 +25,26 @@ impl LocalTime {
         let number = |at: usize, len: usize| -> Option<i64> {
             let digits = &bytes[at..at + len];
             digits.iter().all(u8::is_ascii_digit).then_some(())?;
+
             Some(
                 digits
                     .iter()
                     .fold(0, |sum, digit| sum * 10 + i64::from(digit - b'0')),
             )
         };
+
         let (year, month, day) = (number(0, 4)?, number(5, 2)?, number(8, 2)?);
         let (hour, minute, second) = (number(11, 2)?, number(14, 2)?, number(17, 2)?);
         if !(1..=12).contains(&month) || day < 1 || day > days_in_month(year, month) {
             return None;
         }
+
         if hour > 23 || minute > 59 || second > 59 {
             return None;
         }
 
         let secs = days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second;
+
         Some(Self(secs * 1000))
     }
 
@@ -67,6 +72,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let shifted_month = (month + 9) % 12;
     let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -132,6 +138,7 @@ fn details<'de, D: Deserializer<'de>>(
                 "schedule detail without an open time",
             ));
         };
+
         let open_time = LocalTime::parse(&text)
             .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
         details.push(TowerScheduleDetail { floor_list: slot.floor_list, open_time });

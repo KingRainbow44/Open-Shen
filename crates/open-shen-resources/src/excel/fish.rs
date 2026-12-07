@@ -206,15 +206,18 @@ mod tests {
         assert_eq!(row.stock_guarantee, BTreeMap::from([(1000043, 2)]));
         assert_eq!(row.drop_id_list, [DropId(21600001)]);
         assert_eq!(row.exclude_fish, [1019]);
+
         let day = FishStockLimit {
             stock_type: FishStockType::Day,
             min_num: 5,
             max_num: 7,
         };
+
         let night = FishStockLimit {
             stock_type: FishStockType::Night,
             ..FishStockLimit::default()
         };
+
         assert_eq!(row.stock_limit_list, [day, night]);
     }
 

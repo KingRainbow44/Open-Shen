@@ -144,6 +144,7 @@ impl NameIndex {
             if !pack.exists(&path) {
                 continue;
             }
+
             match read_json::<Vec<NameRow>>(pack, &path) {
                 Ok(rows) => {
                     let unknown = rows.iter().filter(|r| r.kind == NameKind::Unknown).count();
@@ -155,9 +156,11 @@ impl NameIndex {
                 Err(error) => errors.push(error),
             }
         }
+
         if languages.is_empty() && errors.is_empty() {
             warn!("Index/Names: no language files, every name lookup finds nothing");
         }
+
         if errors.is_empty() {
             Ok(Self::from_rows(languages))
         } else {
@@ -170,10 +173,13 @@ impl NameIndex {
         let Some(names) = self.by_lang.get(&lang) else {
             return NameMatch::None;
         };
+
         let entries = &names.entries;
+
         if key.is_empty() {
             return NameMatch::None;
         }
+
         let start = entries.partition_point(|entry| *entry.key < *key);
         let candidates = &entries[start..];
         let exact = candidates.iter().take_while(|entry| *entry.key == *key);
@@ -181,6 +187,7 @@ impl NameIndex {
         if found != NameMatch::None {
             return found;
         }
+
         fits(
             kind,
             candidates
@@ -198,6 +205,7 @@ impl NameIndex {
             .by_id
             .partition_point(|&index| names.entries[index].id_key() < (kind, id));
         let entry = &names.entries[*names.by_id.get(at)?];
+
         (entry.id_key() == (kind, id)).then_some(&*entry.name)
     }
 
@@ -227,11 +235,13 @@ impl LangNames {
             })
             .collect();
         entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
+
         let mut by_id: Vec<usize> = (0..entries.len()).collect();
         by_id.sort_by(|&a, &b| {
             let (a, b) = (&entries[a], &entries[b]);
             (a.id_key(), &a.name).cmp(&(b.id_key(), &b.name))
         });
+
         Self { entries: entries.into(), by_id: by_id.into() }
     }
 }
@@ -255,6 +265,7 @@ fn fits<'a>(kind: NameKind, entries: impl Iterator<Item = &'a NameEntry>) -> Nam
         .map(|entry| (entry.id, entry.name.to_string()))
         .collect();
     fits.sort();
+
     match fits.as_slice() {
         [] => NameMatch::None,
         [(id, _), ..] if fits.iter().all(|(other, _)| other == id) => NameMatch::One(*id),
@@ -468,9 +479,11 @@ mod tests {
                 row(NameKind::Avatar, 6, "Lumine"),
             ]
         };
+
         let forward = english(rows());
         let mut reversed = rows();
         reversed.reverse();
+
         let reversed = english(reversed);
 
         for index in [&forward, &reversed] {

@@ -116,10 +116,12 @@ impl InferenceTables {
                 .or_default()
                 .push(page.page_id);
         }
+
         let mut words_of: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         for word in words.iter() {
             words_of.entry(word.page_id).or_default().push(word.word_id);
         }
+
         let conclusion_of = conclusions
             .iter()
             .flat_map(|row| row.word_list.iter().map(|&word| (word, row.conclusion_id)))

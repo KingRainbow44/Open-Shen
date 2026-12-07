@@ -51,6 +51,7 @@ impl From<Map<String, Value>> for BulletWane {
             ratio: float(DAMAGE_WANE_KEYS[1]),
             min_ratio: float(DAMAGE_WANE_KEYS[2]),
         });
+
         let unnamed = object
             .iter()
             .filter(|(key, _)| is_unnamed(key))
@@ -83,6 +84,7 @@ impl BulletWane {
             .unnamed
             .iter()
             .any(|&value| stepped(value) || value > 1.0);
+
         (!open).then_some(1.0)
     }
 }
@@ -94,6 +96,7 @@ impl DamageWane {
         }
 
         let steps = (elapsed_s / self.interval) as i32;
+
         self.min_ratio.max(1.0 - steps as f32 * self.ratio)
     }
 }
@@ -240,6 +243,7 @@ pub enum DamageClampType {
 pub(crate) fn modify_damage(object: &Value) -> Option<ModifyDamageParams> {
     let mut params = ModifyDamageParams::deserialize(object).ok()?;
     params.unread = object.as_object().is_some_and(has_unread_key);
+
     Some(params)
 }
 
@@ -288,6 +292,7 @@ mod tests {
         assert_eq!(property.damage_percentage_ratio, DynamicFloat::Const(0.5));
         assert_eq!(property.attack_type, "Melee");
         assert!(property.true_damage && !property.ignore_level_diff);
+
         assert_eq!(info.attack_tag, "Elemental_Art");
         assert_eq!(info.attenuation_group, "Ayaka");
         assert_eq!(info.can_be_modified_by, ModifiedBy::OriginOwner);
@@ -319,6 +324,7 @@ mod tests {
         ))
         .unwrap();
         assert!(unnamed.unread);
+
         let delta = modify_damage(&object(
             r#"{ "$type": "ModifyBeHitDamageMixin", "actorElementReactionCriticalDelta": 0.2 }"#,
         ))
@@ -412,6 +418,7 @@ mod tests {
             map[&2].attack_property.damage_percentage,
             DynamicFloat::Key(key_hash("Hole_Damage"))
         );
+
         assert!(attack_target_map(&object(r#"{ "$type": "x" }"#)).is_empty());
     }
 

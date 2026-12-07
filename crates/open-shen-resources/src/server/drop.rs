@@ -66,21 +66,26 @@ impl CountRange {
         if let Some((low, high)) = text.split_once(';') {
             let (low, high): (u32, u32) = (low.parse().ok()?, high.parse().ok()?);
             high.checked_sub(low)?.checked_add(1)?;
+
             return Some(Self::Uniform(low, high));
         }
+
         let Some((floor, fraction)) = text.split_once('.') else {
             return text.parse().ok().map(Self::Fixed);
         };
+
         if fraction.is_empty()
             || fraction.len() > 4
             || !fraction.bytes().all(|b| b.is_ascii_digit())
         {
             return None;
         }
+
         let digits: u32 = fraction.parse().ok()?;
         let up_weight = digits * 10u32.pow(4 - fraction.len() as u32);
         let floor: u32 = floor.parse().ok()?;
         floor.checked_add(1)?;
+
         Some(Self::Fractional { floor, up_weight })
     }
 }
@@ -139,6 +144,7 @@ pub(crate) fn drop_table(
             rows.push(drop_row(path, row, file_row)?);
         }
     }
+
     Table::from_rows(first_path, rows)
 }
 
@@ -154,6 +160,7 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
         };
         entries.push(DropEntry { id: entry.item_id, count, weight: entry.weight });
     }
+
     Ok(DropRow {
         id: file_row.id,
         random_type: file_row.random_type,
@@ -207,6 +214,7 @@ mod tests {
             }]
         );
         assert_eq!(row.source_type, ItemLimitType(22));
+
         let sub = drops.get(DropId(500000)).unwrap();
         assert_eq!((sub.random_type, sub.min_level, sub.max_level), (0, 0, 0));
         assert!(sub.entries.is_empty());
@@ -227,12 +235,14 @@ mod tests {
             history: None,
             activity: Some(1),
         };
+
         assert_eq!(drops.get(DropId(21801001)).unwrap().count_limits, limited);
         for unlimited in [DropId(1000000), DropId(500000)] {
             let limits = drops.get(unlimited).unwrap().count_limits;
             assert_eq!(limits, DropCountLimits::default());
             assert!(limits.is_unlimited());
         }
+
         assert!(!limited.is_unlimited());
     }
 
@@ -243,10 +253,12 @@ mod tests {
             CountRange::parse("32;49"),
             Some(CountRange::Uniform(32, 49))
         );
+
         let fractional = |floor, up_weight| Some(CountRange::Fractional { floor, up_weight });
         assert_eq!(CountRange::parse("1.4"), fractional(1, 4000));
         assert_eq!(CountRange::parse("1.02"), fractional(1, 200));
         assert_eq!(CountRange::parse("2.5556"), fractional(2, 5556));
+
         let malformed_forms = [
             "",
             "a",

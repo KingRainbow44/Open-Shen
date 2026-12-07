@@ -116,6 +116,7 @@ pub(crate) fn item_limits(
             return Err(duplicate(controls_path, row, key));
         }
     }
+
     let controlled: Vec<ItemLimitType> = limits.keys().copied().collect();
 
     let mut other_sources: HashMap<ItemLimitKey, bool> = HashMap::new();
@@ -131,14 +132,17 @@ pub(crate) fn item_limits(
                 message: format!("{key:?} disagrees on isAllowUnspecifiedItemLimit"),
             });
         }
+
         let limit = limits.entry(cap.item_limit_type).or_default();
         if limit.caps.insert(key, cap.output_limit).is_some() {
             let key = format!("{} {key:?}", cap.item_limit_type);
             return Err(duplicate(caps_path, row, key));
         }
+
         if cap.is_forbid_output {
             limit.forbiddable.insert(key);
         }
+
         if cap.is_forbid_alert {
             limit.alert_free.insert(key);
         }
@@ -171,6 +175,7 @@ mod tests {
     fn load(caps: &str, controls: &str) -> Result<ItemLimits, PackError> {
         let caps = serde_json::from_str(caps).unwrap();
         let controls = serde_json::from_str(controls).unwrap();
+
         item_limits(CAPS, caps, CONTROLS, controls)
     }
 
@@ -192,11 +197,13 @@ mod tests {
 
         let investigation = limits.get(ItemLimitType(7)).unwrap();
         assert_eq!(investigation.refresh, ItemLimitRefresh::Persistent);
+
         let realm_currency = key(ItemType::Virtual, 204);
         let four_star = key(ItemType::Weapon, 4);
         let caps = HashMap::from([(realm_currency, 100), (four_star, 20)]);
         assert_eq!(investigation.caps, caps);
         assert_eq!(investigation.forbiddable, HashSet::from([realm_currency]));
+
         let daily = limits.get(ItemLimitType(22)).unwrap();
         assert_eq!(daily.refresh, ItemLimitRefresh::Daily);
         assert_eq!(daily.caps, HashMap::from([(realm_currency, 0)]));
@@ -219,6 +226,7 @@ mod tests {
         let daily = limits.get(ItemLimitType(22)).unwrap();
         assert_eq!(daily.caps, HashMap::from([(primogem, 0)]));
         assert!(daily.forbiddable.is_empty());
+
         assert_eq!(limits.get(ItemLimitType(7)).unwrap().caps[&primogem], 100);
     }
 
@@ -256,6 +264,7 @@ mod tests {
             history: None,
             activity: Some(2),
         };
+
         assert_eq!(limit.output_counts, counts);
         assert_eq!(
             limit.alert_free,

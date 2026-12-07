@@ -118,6 +118,7 @@ mod tests {
             gallery_id,
             ..BounceConjuringChapterRow::default()
         };
+
         let preview =
             BounceConjuringPreviewRow { id: 1, activity_id: 5032, activity_stay_time: 10 };
         let chapters = vec![chapter(1, 7006), chapter(2, 7013)];
@@ -129,6 +130,7 @@ mod tests {
         let found = tables.chapter_of_gallery(7013).map(|row| row.chapter_id);
 
         assert_eq!(found, Some(2));
+
         assert!(tables.chapter_of_gallery(7014).is_none());
         assert_eq!((tables.stay_days(5032), tables.stay_days(5033)), (10, 0));
     }

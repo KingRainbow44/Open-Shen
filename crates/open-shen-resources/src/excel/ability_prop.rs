@@ -32,6 +32,7 @@ impl AbilityProps {
             }
             props.insert(prop.prop_name.clone(), prop);
         }
+
         Ok(Self(props))
     }
 
@@ -82,6 +83,7 @@ mod tests {
         let PackError::DuplicateKey { row, key, .. } = error else {
             panic!("{error:?}");
         };
+
         assert_eq!((row, key.as_str()), (1, "Actor_MaxHPRatio"));
     }
 }

@@ -108,8 +108,10 @@ mod tests {
 
         assert_eq!(first.max, Vec3::new(100.0, 1000.0, 100.0));
         assert_eq!(first.level_areas.len(), 3);
+
         let unprioritised = &first.level_areas[1];
         assert_eq!((unprioritised.level, unprioritised.priority), (45, 0));
+
         let polygon = &unprioritised.polygon_data;
         assert_eq!(polygon.min_area, Vec3::new(40.0, 0.0, 0.0));
         assert_eq!(polygon.shape.road_points.len(), 4);

@@ -84,6 +84,7 @@ impl TryFrom<ClimateFile> for ClimateConfig {
         }
 
         let common = file.common;
+
         Ok(Self {
             length: common.length,
             threshold_ratio: common.threshold_ratio,

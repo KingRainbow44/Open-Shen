@@ -56,6 +56,7 @@ pub(crate) fn group_var_writers(
             _ => continue,
         };
         let path = path.to_owned();
+
         return Err(PackError::Invalid { path, row, message: message.to_owned() });
     }
 
@@ -92,11 +93,14 @@ mod tests {
             (set.var_id, set.op, set.value),
             (7006702, GroupVarOp::Set, 1)
         );
+
         let died = &table.get(GroupId(133604092))[0];
         assert_eq!(died.event, GroupVarEvent::MonsterDie);
         assert_eq!(died.config_id, ConfigId(92001));
+
         let added = &table.get(GroupId(251327003))[0];
         assert_eq!((added.var_id, added.op), (90700002, GroupVarOp::Add));
+
         assert!(table.get(GroupId(7)).is_empty());
     }
 

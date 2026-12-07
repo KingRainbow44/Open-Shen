@@ -241,6 +241,7 @@ mod tests {
     fn square(low: f32, high: f32) -> AreaPolygon {
         let corners = [(low, low), (high, low), (high, high), (low, high)];
         let road_points = corners.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect();
+
         AreaPolygon { road_points }
     }
 
@@ -288,13 +289,17 @@ mod tests {
         );
         assert!(zones.find(4, inside, ZONE_AMBUSH_MONSTER).is_none());
         assert!(zones.find(2, inside, 4).is_none());
+
         let below = Vec3::new(5.0, 0.0, 5.0);
         assert!(zones.find(2, below, ZONE_AMBUSH_MONSTER).is_none());
+
         let outside = Vec3::new(15.0, 10.0, 5.0);
         assert!(zones.find(2, outside, ZONE_AMBUSH_MONSTER).is_none());
+
         // Area 3's triangle has no height range, so any height inside it is found.
         let high = Vec3::new(8.0, 5000.0, 2.0);
         assert!(zones.find(3, high, ZONE_AMBUSH_MONSTER).is_some());
+
         let off_the_triangle = Vec3::new(2.0, 0.0, 8.0);
         assert!(
             zones

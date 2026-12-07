@@ -96,6 +96,7 @@ impl GearTables {
             return 0;
         };
         let pieces = level.gear_ids.iter().filter(|&&piece| piece == gear_id);
+
         u32::try_from(pieces.count()).unwrap_or(u32::MAX)
     }
 
@@ -136,6 +137,7 @@ mod tests {
         assert_eq!(tables.jigsaws.get(1).unwrap().main_quest_id, 70_515);
         assert_eq!(tables.quest_state_trigger_id(), 101);
         assert!(tables.gears.get(1).is_some());
+
         assert_eq!(GearTables::default().quest_state_trigger_id(), 0);
     }
 }

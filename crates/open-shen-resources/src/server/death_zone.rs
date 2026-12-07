@@ -41,8 +41,10 @@ pub(crate) fn check_death_zones(
             let Some(first) = zone_of_group.insert(group.0, zone.id) else {
                 continue;
             };
+
             let message = format!("group {} is in zones {first} and {}", group.0, zone.id);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
     }

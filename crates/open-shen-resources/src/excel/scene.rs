@@ -174,6 +174,7 @@ fn scene_tag_conds<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<SceneTagCond>, D::Error> {
     let mut conds = Vec::<SceneTagCond>::deserialize(deserializer)?;
     conds.retain(|cond| !cond.cond_type.is_empty());
+
     Ok(conds)
 }
 
@@ -407,9 +408,11 @@ fn max_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>,
     if text.is_empty() {
         return Ok(None);
     }
+
     let height = text
         .parse()
         .map_err(|error| serde::de::Error::custom(format!("maxHeightStr {text:?}: {error}")))?;
+
     Ok(Some(height))
 }
 
@@ -538,6 +541,7 @@ fn time_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D
             .map_err(|error| serde::de::Error::custom(format!("time {text:?}: {error}")))?;
         points.push(parsed);
     }
+
     points.sort_unstable();
 
     Ok(points)
@@ -944,6 +948,7 @@ mod tests {
         assert_eq!(row.default_climate, "CLIMATE_SUNNY");
         assert_eq!(row.priority, 100);
         assert!(!row.is_use_default);
+
         let fixed: WeatherRow =
             serde_json::from_str(r#"{"areaID": 2, "isUseDefault": true}"#).unwrap();
         assert!(fixed.is_use_default);
@@ -957,6 +962,7 @@ mod tests {
         let capped = row(r#"{"areaID": 2007, "maxHeightStr": "250"}"#).unwrap();
         assert_eq!(capped.max_height, Some(250.0));
         assert_eq!(row(r#"{"maxHeightStr": ""}"#).unwrap().max_height, None);
+
         let error = row(r#"{"maxHeightStr": "high"}"#).unwrap_err();
         assert!(error.to_string().contains("high"), "{error}");
     }
@@ -984,7 +990,9 @@ mod tests {
         assert_eq!(weekly.time, [14400, 360000]);
         assert_eq!(blank.refresh_type, RefreshType::None);
         assert!(blank.time.is_empty());
+
         assert_eq!(four.refresh_type, RefreshType::Unknown);
+
         let error = serde_json::from_str::<RefreshPolicyRow>(r#"{"time": "soon"}"#).unwrap_err();
         assert!(error.to_string().contains("soon"), "{error}");
     }

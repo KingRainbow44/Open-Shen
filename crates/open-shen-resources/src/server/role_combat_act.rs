@@ -132,6 +132,7 @@ mod tests {
         let row: RoleCombatActRollRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.key(), (31, 127, 2));
+
         let levels: Vec<_> = row.levels.iter().map(|l| (l.level_id, l.weight)).collect();
         assert_eq!(levels, [(902, 3), (905, 1)]);
     }

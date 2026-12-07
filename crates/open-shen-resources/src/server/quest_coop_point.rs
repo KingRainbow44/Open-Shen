@@ -29,6 +29,7 @@ pub(crate) fn index_quest_points(
     let mut index = BTreeMap::new();
     for (row, quest) in rows.into_iter().enumerate() {
         let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
+
         if let Some(&point) = quest
             .coop_point_list
             .iter()
@@ -36,6 +37,7 @@ pub(crate) fn index_quest_points(
         {
             return Err(invalid(format!("point {point} has no excel row")));
         }
+
         if index.contains_key(&quest.sub_id) {
             return Err(invalid(format!("quest {} is given twice", quest.sub_id)));
         }
@@ -80,6 +82,7 @@ pub(crate) fn keep_whole_hangouts(
     for main in &dropped {
         warn!("{QUEST_COOP_POINT_OVERLAY}: main {main} is no whole hangout, its rows are dropped");
     }
+
     index.retain(|&quest, _| main_of(quest).is_none_or(|main| !dropped.contains(&main)));
 }
 
@@ -134,6 +137,7 @@ mod tests {
             main: MainQuestId(main),
             ..SubQuestRow::default()
         };
+
         let rows = vec![
             sub(303501, 3035),
             sub(1900101, 19001),
@@ -162,6 +166,7 @@ mod tests {
             series,
             ..MainQuestRow::default()
         };
+
         let mains = vec![
             main(3035, 0),
             main(19001, 1014),

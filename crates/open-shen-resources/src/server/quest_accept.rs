@@ -120,11 +120,13 @@ mod tests {
         let [first, second] = &rows[..] else {
             panic!("two rows");
         };
+
         assert_eq!(first.finish_cond_comb, LogicType::None);
         assert_eq!(
             (second.finish_cond_comb, second.fail_cond_comb),
             (LogicType::Or, LogicType::AAndEtcOr)
         );
+
         let (id, data) = rows.into_iter().next().unwrap().into_data();
         assert_eq!(id, QuestId(7722201));
         assert_eq!(data.cond_comb, LogicType::None);
@@ -149,6 +151,7 @@ mod tests {
         let [giving, plain] = &rows[..] else {
             panic!("two rows");
         };
+
         let kinds: Vec<_> = giving.finish_exec.iter().map(|exec| &exec.kind).collect();
         assert_eq!(kinds, [&TypeName::Known(QuestExecType::ActiveItemGiving)]);
         assert_eq!(&*giving.finish_exec[0].params[0], "2402102");

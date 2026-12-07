@@ -34,6 +34,7 @@ pub fn avatar_base_props(
             .find(|grow| grow.prop_type == prop_type)?;
         Some(base * curve.value(&grow.grow_curve)? + added(&promote.add_props, prop_type))
     };
+
     Some(BaseProps {
         hp: prop(FightProp::BaseHp, row.hp_base)?,
         attack: prop(FightProp::BaseAttack, row.attack_base)?,
@@ -62,6 +63,7 @@ pub fn weapon_base_props(
             prop.init_value * curve.value(&prop.grow_curve)?,
         ));
     }
+
     for add in promote.add_props.iter().filter(|add| named(add.prop_type)) {
         match props
             .iter_mut()
@@ -72,6 +74,7 @@ pub fn weapon_base_props(
             None => {}
         }
     }
+
     Some(props)
 }
 
@@ -92,6 +95,7 @@ pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> 
             None => Some(base),
         }
     };
+
     Some(BaseProps {
         hp: prop(FightProp::BaseHp, row.hp_base)?,
         attack: prop(FightProp::BaseAttack, row.attack_base)?,
@@ -169,6 +173,7 @@ mod tests {
             90,
             &[("GROW_CURVE_HP_S5", 8.739), ("GROW_CURVE_ATTACK_S5", 8.739)],
         );
+
         AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -217,6 +222,7 @@ mod tests {
                 ("GROW_CURVE_DEFENSE", 1.0),
             ],
         );
+
         MonsterTables {
             monsters: Table::from_rows("monsters", vec![monster]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -254,6 +260,7 @@ mod tests {
             ],
             ..Default::default()
         };
+
         let mut tables = hilichurl();
         tables.monsters = Table::from_rows("monsters", vec![dvalin]).unwrap();
 
@@ -285,6 +292,7 @@ mod tests {
             ],
             ..WeaponRow::default()
         };
+
         let promote = WeaponPromoteRow {
             weapon_promote_id: 11501,
             promote_level: 1,
@@ -295,6 +303,7 @@ mod tests {
             ],
             ..WeaponPromoteRow::default()
         };
+
         let tables = WeaponTables {
             weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
             curves: Table::from_rows(

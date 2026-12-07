@@ -914,6 +914,7 @@ impl Sites {
                 _ => {}
             }
         }
+
         ability.sort_unstable();
         modifier.sort_unstable();
 
@@ -921,6 +922,7 @@ impl Sites {
         for (index, _, id) in modifier {
             modifier_mixins.entry(index).or_default().push(id);
         }
+
         Self {
             sites,
             ability_mixins: ability.into_iter().map(|(_, id)| id).collect(),
@@ -949,8 +951,10 @@ impl TypeNames {
         if let Some(interned) = self.0.get(name) {
             return interned.clone();
         }
+
         let interned = ConfigTypeName(Arc::from(name));
         self.0.insert(name.to_owned(), interned.clone());
+
         interned
     }
 }
@@ -1023,6 +1027,7 @@ pub(crate) fn number_sites<'a>(
                 LocalId::ModifierAction { modifier, config, action }
             });
         }
+
         for (value, object) in objects(list_of(lists, "modifierMixins")) {
             let this = mixin;
             numbering.mixin(value, object, &|config, action| LocalId::ModifierMixin {
@@ -1055,6 +1060,7 @@ impl Numbering<'_> {
     ) {
         for (value, object) in objects(list) {
             *counter += 1;
+
             let type_name = type_of(object);
             let kind = ActionKind::from_type(type_name);
             let action = ConfigAction {
@@ -1064,6 +1070,7 @@ impl Numbering<'_> {
                 predicates: self.predicates(object),
                 params: ActionParams::parse(kind, value),
             };
+
             self.sites
                 .insert(id(*counter).encode(), Site::Action(action));
 
@@ -1090,6 +1097,7 @@ impl Numbering<'_> {
             predicates: self.predicates(object),
             params: MixinParams::parse(kind, value),
         };
+
         self.sites.insert(id(0, 0).encode(), Site::Mixin(mixin));
 
         let mut counter = 0;
@@ -1139,6 +1147,7 @@ impl Numbering<'_> {
         let Some(keys) = self.extra_lists.0.get(type_name) else {
             return lists;
         };
+
         for (key, shape) in keys {
             let value = object.get(key).filter(|_| !aliases.contains(&key.as_str()));
             match (value, shape) {
@@ -1207,6 +1216,7 @@ impl Owner {
                 (MIXIN_NESTING, class)
             }
         };
+
         table
             .iter()
             .find(|(name, _)| *name == class)
@@ -1270,6 +1280,7 @@ fn is_action_lists(key: &str, value: &Value) -> bool {
         })
         .filter_map(Value::as_object)
         .peekable();
+
     configs.peek().is_some() && configs.all(is_action)
 }
 
@@ -1297,6 +1308,7 @@ mod tests {
             .map(|modifiers| serde_json::from_value(modifiers.clone()).unwrap())
             .unwrap_or_default();
         let mut names = TypeNames::default();
+
         number_sites(
             &ability,
             modifiers.values(),
@@ -1334,11 +1346,14 @@ mod tests {
         let names: Vec<&str> = (1..=5).map(|id| type_at(&sites, action(0, id))).collect();
         assert_eq!(names, ["A", "Predicated", "B", "C", "D"]);
         assert_eq!(type_at(&sites, action(1, 1)), "E");
+
         let Some(Site::Action(heal)) = sites.get(action(3, 1).encode()) else {
             panic!("no HealHP site");
         };
+
         assert_eq!(heal.kind, ActionKind::HealHp);
         assert!(matches!(heal.params, ActionParams::HealHp(_)));
+
         assert_eq!(sites.len(), 7);
     }
 
@@ -1356,9 +1371,11 @@ mod tests {
         assert_eq!(type_at(&sites, mixin(0, 0, 0)), "ElementShieldMixin");
         assert_eq!(type_at(&sites, mixin(0, 0, 1)), "A");
         assert_eq!(type_at(&sites, mixin(0, 1, 2)), "B");
+
         let Some(Site::Mixin(cost)) = sites.get(mixin(1, 0, 0).encode()) else {
             panic!("no CostStaminaMixin site");
         };
+
         assert_eq!(cost.kind, MixinKind::CostStamina);
     }
 
@@ -1403,6 +1420,7 @@ mod tests {
         let sword =
             |config, action| LocalId::ModifierMixin { modifier: 4, mixin: 4, config, action };
         assert_eq!(type_at(&sites, sword(0, 1)), "ReviveElemEnergy");
+
         let effects: Vec<&str> = (2..=4).map(|id| type_at(&sites, sword(1, id))).collect();
         assert_eq!(effects, ["E", "F", "I"]);
         // A sword avatar's co-op invoke the 7.2 client sent; it failed before the dict counted.
@@ -1460,6 +1478,7 @@ mod tests {
             let ability: Map<String, Value> = serde_json::from_str(json).unwrap();
             number_sites(&ability, [], &mut names, &mut extra_lists)
         };
+
         let (_, numbered) = number(
             r#"{ "abilityMixins": [{ "$type": "NewMixin",
                     "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
@@ -1627,10 +1646,12 @@ mod tests {
         let mut number = |lists: &str| {
             let json = format!(r#"{{ "abilityMixins": [{{ "$type": "NewMixin", {lists} }}] }}"#);
             let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+
             number_sites(&ability, [], &mut names, &mut extra_lists).0
         };
 
         number(r#""AAA": [[{ "$type": "A" }], [{ "$type": "B" }]], "ZZZ": [{ "$type": "Z" }]"#);
+
         let absent = number(r#""ZZZ": [{ "$type": "Z" }]"#);
         let empty = number(r#""AAA": [], "ZZZ": [{ "$type": "Z" }]"#);
         let two_empty = number(r#""AAA": [[], []], "ZZZ": [{ "$type": "Z" }]"#);
@@ -1663,6 +1684,7 @@ mod tests {
                     "{exit_key}": [{{ "$type": "X" }}], "onEnterCombat": [{{ "$type": "E" }}] }}] }}"#
             );
             let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+
             number_sites(&ability, [], &mut names, &mut extra_lists)
         };
 
@@ -1698,6 +1720,7 @@ mod tests {
             let json =
                 format!(r#"{{ "abilityMixins": [{{ "$type": "AvatarCombatMixin", {lists} }}] }}"#);
             let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+
             number_sites(&ability, [], &mut names, &mut extra_lists)
         };
 
@@ -1734,6 +1757,7 @@ mod tests {
             |modifier, mixin| LocalId::ModifierMixin { modifier, mixin, config: 0, action: 0 };
         assert_eq!(type_at(&sites, modifier_mixin(0, 0)), "X");
         assert_eq!(type_at(&sites, modifier_mixin(1, 1)), "Y");
+
         let modifier_action =
             |config, action| LocalId::ModifierAction { modifier: 1, config, action };
         assert_eq!(type_at(&sites, modifier_action(5, 1)), "Z");
@@ -1815,6 +1839,7 @@ mod tests {
             .map(|id| mixin_type(*id))
             .collect();
         assert_eq!(ability, ["DebugMixin", "AvatarCombatMixin"]);
+
         let second: Vec<String> = sites
             .modifier_mixins(1)
             .iter()
@@ -1823,9 +1848,11 @@ mod tests {
         assert_eq!(second, ["EliteShieldMixin", "GlobalSubShieldMixin"]);
         assert_eq!(sites.modifier_mixins(0).len(), 1);
         assert!(sites.modifier_mixins(7).is_empty());
+
         let Some(Site::Mixin(elite)) = sites.get(sites.modifier_mixins(1)[0]) else {
             panic!("no elite shield");
         };
+
         assert_eq!(elite.predicates.len(), 1);
     }
 
@@ -1842,18 +1869,25 @@ mod tests {
         let Some(Site::Mixin(switch)) = sites.get(sites.modifier_mixins(0)[0]) else {
             panic!("no heal switch");
         };
+
         let expected = SwitchHealParams {
             ratio: DynamicFloat::Key(key_hash("SwitchHealToHPDebtsRatio_Final")),
         };
+
         assert_eq!(switch.params, MixinParams::SwitchHeal(expected));
+
         let [not] = switch.predicates.as_slice() else {
             panic!("{:?}", switch.predicates);
         };
+
         assert_eq!(not.kind, PredicateKind::Not);
+
         let PredicateParams::Nested(children) = &not.params else {
             panic!("{:?}", not.params);
         };
+
         assert_eq!(children[0].kind, PredicateKind::HealTag);
+
         let own = vec!["Clorinde_ElementalArt_Heal".to_owned()];
         assert_eq!(children[0].params, PredicateParams::Names(own));
     }

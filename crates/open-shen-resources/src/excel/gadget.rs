@@ -203,6 +203,7 @@ fn interact_actions<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<InteractAction>, D::Error> {
     let mut actions = Vec::<InteractAction>::deserialize(deserializer)?;
     actions.retain(|action| !action.action_type.is_empty());
+
     Ok(actions)
 }
 
@@ -211,6 +212,7 @@ fn interact_conds<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<InteractCond>, D::Error> {
     let mut conds = Vec::<InteractCond>::deserialize(deserializer)?;
     conds.retain(|cond| !cond.cond_type.is_empty());
+
     Ok(conds)
 }
 
@@ -269,6 +271,7 @@ pub struct TreeDropRow {
 fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let name = String::deserialize(deserializer)?;
     let index = TREE_TYPES.iter().position(|known| *known == name);
+
     Ok(index.map_or(0, |index| index as u32 + 1))
 }
 
@@ -439,6 +442,7 @@ mod tests {
         .unwrap();
         let row = &rows[0];
         assert_eq!(row.key(), 1);
+
         let hp = row.info("GROW_CURVE_HP").unwrap();
         assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 5.367859));
         assert_eq!(row.info("GROW_CURVE_ATTACK").unwrap().arith, "ARITH_ADD");
@@ -546,6 +550,7 @@ mod tests {
             (row.key(), row.base_gadget_id),
             (150001, GadgetId(77305001))
         );
+
         let types: Vec<u32> = row.points.iter().map(|point| point.point_type).collect();
         assert_eq!(types, [7001, 7001, 0, 0]);
         assert_eq!(row.points[1].offset(), Vec3::new(0.5, -1.0, 2.0));
@@ -572,6 +577,7 @@ mod tests {
         assert_eq!(row.action_list[0].param, [201, 0]);
         assert_eq!(row.cond_list.len(), 1);
         assert_eq!(row.cond_list[0].cond_type, "INTERACT_COND_WIDGET_ON");
+
         let cost = ItemCount { item: ItemId(100001), count: 1 };
         assert_eq!(row.cost_items, [cost]);
         assert!(row.is_mp_mode_interact && !row.is_guest_interact);

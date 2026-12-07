@@ -45,6 +45,7 @@ impl ActivitySaleRow {
         if self.sale_type != TypeName::Known(NewActivitySaleType::WeaponUpgrade) {
             return None;
         }
+
         let weapon = self.sale_param.first()?.trim().parse().ok()?;
         let ratio = self.sale_param.get(1)?.trim().parse().ok()?;
 
@@ -70,6 +71,7 @@ pub(crate) fn check_sales(
         if sale.sale_type == weapon_upgrade && sale.weapon_upgrade().is_none() {
             let message = format!("unreadable weapon upgrade params {:?}", sale.sale_param);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
     }

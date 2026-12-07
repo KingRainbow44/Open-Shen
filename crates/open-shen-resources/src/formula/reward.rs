@@ -56,6 +56,7 @@ mod tests {
             rewards: Table::from_rows("rewards", rows).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

@@ -288,6 +288,7 @@ impl RogueDiaryTables {
         room: u32,
     ) -> Option<(u32, u32)> {
         let dungeon = self.dungeons.get(dungeon_id)?;
+
         if (round, room) == (0, 0) {
             return Some((1, 1));
         }
@@ -296,9 +297,11 @@ impl RogueDiaryTables {
         if room < 1 || room > room_count {
             return None;
         }
+
         if room < room_count {
             return Some((round, room + 1));
         }
+
         let is_last_round = round_count(dungeon) == round;
 
         (!is_last_round).then_some((round + 1, 1))
@@ -324,11 +327,13 @@ impl RogueDiaryTables {
         let Some(dungeon) = self.dungeons.get(dungeon_id) else {
             return 0;
         };
+
         if round == 0 || round > round_count(dungeon) {
             return 0;
         }
 
         let index = usize::try_from(round - 1).unwrap_or(usize::MAX);
+
         dungeon
             .round_list
             .get(index)
@@ -346,6 +351,7 @@ impl RogueDiaryTables {
         let Some(at) = dungeons.iter().position(|&id| id == dungeon) else {
             return 0;
         };
+
         let earlier = dungeons[..at]
             .iter()
             .filter_map(|&id| self.dungeons.get(id));
@@ -381,6 +387,7 @@ impl RogueDiaryTables {
     pub fn resource_cost(&self, resource_type: RogueDiaryResourceType) -> u32 {
         let mut rows = self.resources.iter();
         let row = rows.find(|row| row.resource_type == resource_type);
+
         row.map_or(0, |row| row.value)
     }
 }
@@ -389,6 +396,7 @@ impl RogueDiaryTables {
 fn round_count(dungeon: &RogueDiaryDungeonRow) -> u32 {
     let rounds = dungeon.round_list.iter();
     let with_rooms = rounds.take_while(|config| config.room_count > 0).count();
+
     u32::try_from(with_rooms).unwrap_or(u32::MAX)
 }
 
@@ -398,6 +406,7 @@ fn round_room_count(dungeon: &RogueDiaryDungeonRow, round: u32) -> Option<u32> {
         return None;
     }
     let index = usize::try_from(round.checked_sub(1)?).ok()?;
+
     dungeon
         .round_list
         .get(index)
@@ -445,6 +454,7 @@ mod tests {
         assert_eq!(round.rooms[0].normal_room_config_list, [33002, 33003]);
         assert_eq!(round.rooms[0].hard_room_config_list, [33001]);
         assert!(round.rooms[1].hard_room_config_list.is_empty());
+
         assert_eq!(tables.card_weights.get(4).unwrap().retry_weight, 10);
         assert_eq!(tables.sr_count_weights(), [(1, 40)]);
     }
@@ -530,12 +540,15 @@ mod tests {
         assert_eq!((room.normal_tide_id, room.hard_tide_id), (33001, 0));
         assert_eq!(room.challenge_id, 111198);
         assert_eq!(rooms.get(33002).unwrap().hard_tide_id, 33102);
+
         let buff = buffs.get(2).unwrap();
         assert_eq!(buff.effect_type, RogueDiaryBuffEffectType::Ability);
         assert_eq!(buff.ability_group, "ActivityAbility_RogueV2_ExtraAttack");
+
         let bare = buffs.get(28).unwrap();
         assert_eq!(bare.effect_type, RogueDiaryBuffEffectType::None);
         assert!(bare.ability_group.is_empty());
+
         let preview = previews.get(2013).unwrap();
         assert_eq!(preview.world_scene_id, SceneId(6));
         assert_eq!(preview.room_scene_id, SceneId(20130));

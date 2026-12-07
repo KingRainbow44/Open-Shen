@@ -1058,10 +1058,12 @@ mod tests {
         assert_eq!(row.refresh_time, 14_400);
         assert_eq!(row.refresh_type.code(), Some(1));
         assert_eq!(row.reward_type, BlossomRewardType::Default);
+
         let level = BlossomRefreshCond {
             kind: BlossomRefreshCondType::PlayerLevelEqualGreater,
             param: vec![12],
         };
+
         assert_eq!(row.refresh_cond_vec, [level]);
         assert_eq!(row.drop_vec[0].drop_id, DropId(207000400));
         assert_eq!(row.drop_vec[0].preview_reward, RewardId(4101));
@@ -1090,6 +1092,7 @@ mod tests {
             let read: BlossomRefreshType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
             assert_eq!(read, kind, "{name}");
         }
+
         assert_eq!(BlossomRefreshType::Unknown.name(), None);
     }
 
@@ -1161,6 +1164,7 @@ mod tests {
         assert_eq!(row.consume_item.item_id, ItemId(107001));
         assert_eq!(row.consume_item.item_num, 1);
         assert_eq!(row.reward_id, RewardId(210312));
+
         let kinds: Vec<_> = row.action_vec.iter().map(|action| action.kind).collect();
         assert_eq!(
             kinds,
@@ -1194,8 +1198,10 @@ mod tests {
 
         assert_eq!(first.key(), (2, 0));
         assert!(first.consume_item_config_vec.is_empty() && first.action_vec.is_empty());
+
         assert_eq!(row.key(), (3, 2));
         assert!(row.is_auto_take_reward);
+
         let cost =
             [(107016, 8), (101644, 1)].map(|(id, count)| ItemCount { item: ItemId(id), count });
         assert_eq!(row.consume_item_config_vec, cost);
@@ -1314,10 +1320,13 @@ mod tests {
         assert!(open.is_allow_host_in_mp_mode && !open.is_continuous_level_up);
         assert_eq!(open.activity_id, 2011);
         assert_eq!(open.max_level_limit_type, OfferingMaxLevelLimit::Michiae);
+
         assert!(tree.is_continuous_level_up);
         assert_eq!(tree.max_level_limit_type, OfferingMaxLevelLimit::Normal);
         assert!(tree.action_vec.is_empty());
+
         assert_eq!(shrine.scene_id, SceneId(3));
+
         let kinds: Vec<_> = shrine
             .action_vec
             .iter()
@@ -1363,6 +1372,7 @@ mod tests {
         assert_eq!(level.next_level_exp, 400);
         assert_eq!(level.reward_id, RewardId(2010001));
         assert_eq!(last.next_level_exp, 0);
+
         let requests = (
             level.request_group_id,
             level.request_num,
@@ -1428,6 +1438,7 @@ mod tests {
         assert_eq!(quest.reward_id, RewardId(2010041));
         assert_eq!(city.virtual_item_id, ItemId(317));
         assert_eq!(entrance.key(), (1, ReputationEntrance::Request));
+
         let quest_cond = EntranceCond { kind: EntranceCondType::Quest, param1: 39604 };
         assert_eq!(entrance.cond_vec[1], quest_cond);
         assert_eq!(open.key(), (1, ReputationEntrance::Explore));
@@ -1470,6 +1481,7 @@ mod tests {
         assert_eq!(&*target.trigger_config.params[1], "2");
         assert!(!target.is_disuse);
         assert!(!chapter.is_reward_empty);
+
         assert_eq!(monster.monster_id_list, [MonsterId(20040101)]);
         assert_eq!(monster.group_id_list, [GroupId(133001313)]);
         assert_eq!(monster.unlock_parent_quest_id, MainQuestId(396));
@@ -1478,10 +1490,12 @@ mod tests {
             monster.map_mark_create_type,
             MapMarkCreateType::ExtraConditions
         );
+
         let condition = MapMarkCreateCondition {
             condition_type: MapMarkConditionType::PlayerLevelAtLeast,
             condition_param: 20,
         };
+
         assert_eq!(monster.map_mark_create_condition, condition);
         assert_eq!(monster.monster_category, MonsterCategory::Boss);
         assert_eq!(monster.monster_category.code(), 3);
@@ -1513,6 +1527,7 @@ mod tests {
 
         assert_eq!(anti.get(0).unwrap().crystal_energy_max_limit, 300.0);
         assert_eq!(anti.get(1).unwrap().crystal_energy_max_limit, 320.0);
+
         assert!(areas.contains(0) && areas.contains(1));
     }
 
@@ -1546,6 +1561,7 @@ mod tests {
                 .get(level)
                 .map(|row| (row.base_erosion, row.erosion_rate))
         };
+
         assert_eq!(read(0), Some((0.0, -30.0)));
         assert_eq!(read(1), Some((20.0, 0.0)));
         assert_eq!(read(3), Some((40.0, 1.0)));

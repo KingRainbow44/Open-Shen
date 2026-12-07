@@ -247,6 +247,7 @@ impl MonsterPolyDrops {
             if !relationship.is_poly_drop {
                 continue;
             }
+
             let type_id = relationship.id;
             let Some(overload) = overloads.iter().find(|overload| overload.id == type_id) else {
                 return Err(PackError::Invalid {
@@ -255,10 +256,12 @@ impl MonsterPolyDrops {
                     message: format!("poly drop type {type_id} has no overload row"),
                 });
             };
+
             let drop = PolyDrop {
                 own_tag: relationship.tag_str.clone(),
                 overload: overload.clone(),
             };
+
             drops.insert(type_id, drop);
         }
 
@@ -314,6 +317,7 @@ impl MonsterPolyDrops {
             let mut drops = overload.drops.iter();
             drops.find(|drop| drop.params.contains(&listened))
         });
+
         Some(picked.map_or(poly.own_tag.as_str(), |drop| drop.drop_tag.as_str()))
     }
 }
@@ -496,6 +500,7 @@ fn capture_limit<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimit
 fn hp_drops<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HpDrop>, D::Error> {
     let mut drops = Vec::<HpDrop>::deserialize(deserializer)?;
     drops.retain(|drop| drop.drop_id.0 != 0);
+
     Ok(drops)
 }
 
@@ -581,6 +586,7 @@ mod tests {
         };
 
         assert_eq!(row.env_type, "ENVIRONMENT_GRASS");
+
         let firefly = &row.weights[0];
         assert_eq!(firefly.alive_hours, BTreeMap::from([(0, 6), (18, 24)]));
         assert_eq!(
@@ -588,6 +594,7 @@ mod tests {
             (AnimalEntity::Gadget, 200)
         );
         assert_eq!(row.weights[1].entity_type, AnimalEntity::Monster);
+
         let padding = &row.weights[2];
         assert_eq!((padding.animal_id, padding.weight), (0, 0));
         assert_eq!(padding.entity_type, AnimalEntity::Unknown);
@@ -604,9 +611,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(rows[0].key(), MonsterId(28030301));
+
         let types = |row: &CaptureRow| -> Vec<u32> {
             row.tags.iter().map(|tag| tag.capture_type).collect()
         };
+
         assert_eq!(types(&rows[0]), [1001, 0]);
         assert_eq!(types(&rows[1]), [1003]);
         assert_eq!(rows[0].tags[0].drop_id, DropId(21330001));
@@ -628,6 +637,7 @@ mod tests {
         assert_eq!(read(&rows[0]), (1001, ItemLimitType::CAPTURE_REWARD));
         assert_eq!(read(&rows[1]), (1002, ItemLimitType(2303)));
         assert_eq!(read(&rows[2]), (1003, ItemLimitType::NONE));
+
         let unknown = r#"[{"JKLFKOPINOA": 1, "itemLimitType": "ITEM_LIMIT_NEVER_NAMED"}]"#;
         assert!(serde_json::from_str::<Vec<CaptureTagsRow>>(unknown).is_err());
     }
@@ -667,12 +677,14 @@ mod tests {
         assert_eq!(hili.equips, [GadgetId(50004025), GadgetId(0)]);
         assert_eq!(hili.affix, [9009]);
         assert_eq!(hili.kill_drop_id, DropId(22010010));
+
         let drop = HpDrop { drop_id: DropId(22010010), hp_percent: 60.0 };
         assert_eq!(hili.hp_drops, [drop]);
         assert_eq!(hili.combat_config_hash, PathHash(4_026_676_864_005_180_208));
         assert_eq!(hili.describe_id, 10101);
         assert!(hili.is_invisible_reset);
         assert_eq!(hili.vision_level, "VISION_LEVEL_REMOTE");
+
         assert!(rows[1].hp_drops.is_empty());
         assert_eq!(rows[1].kill_drop_id, DropId(0));
         assert!(rows[1].vision_level.is_empty());
@@ -701,6 +713,7 @@ mod tests {
         .unwrap();
         let hili = &rows[0];
         assert_eq!(hili.mp_prop_id, 1);
+
         let props = hili.flat_props();
         let order: Vec<FightProp> = props.iter().map(|(prop, _)| *prop).collect();
         assert_eq!(
@@ -728,6 +741,7 @@ mod tests {
                 FightProp::PhysicalAddHurt,
             ]
         );
+
         let value = |prop| props.iter().find(|(p, _)| *p == prop).unwrap().1;
         assert_eq!(value(FightProp::Critical), 0.05);
         assert_eq!(value(FightProp::WindSubHurt), 0.2);
@@ -746,10 +760,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rows[0].key(), (AnimalEntity::Monster, 28010201));
+
         let tail = ItemCount { item: open_shen_types::ItemId(100083), count: 1 };
         assert_eq!(rows[0].gather_items, [tail]);
         assert_eq!(rows[1].key(), (AnimalEntity::Gadget, 70590006));
         assert!(rows[1].gather_items.is_empty());
+
         let butterfly = &rows[1];
         assert_eq!(
             (
@@ -778,12 +794,14 @@ mod tests {
             ),
             (101, 1002, 1001)
         );
+
         let affix: Vec<MonsterAffixRow> = serde_json::from_str(
             r#"[{"abilityName": ["MonsterAffix_Bash"], "affix": "x", "id": 1001}]"#,
         )
         .unwrap();
         assert_eq!(affix[0].key(), 1001);
         assert_eq!(affix[0].ability_name, ["MonsterAffix_Bash"]);
+
         let multi: Vec<EntityMultiPlayerRow> = serde_json::from_str(
             r#"[{"FKOIGMICJFG": [1.25], "elementShieldPerVec": [1.5], "endureNumVec": [2],
                  "id": 106, "propPerVec": [
@@ -802,6 +820,7 @@ mod tests {
             monster_rarity: rarity.to_owned(),
             ..MonsterRelationshipRow::default()
         };
+
         let rows = vec![
             row("small", "MONSTER_RARITY_SMALL_MONSTER"),
             row("elite", "MONSTER_RARITY_ELITE_MONSTER"),
@@ -866,10 +885,12 @@ mod tests {
             (60901, true)
         );
         assert!(!relationships[1].is_poly_drop);
+
         let fungus = &overloads[0];
         assert_eq!(fungus.id, 60901);
         assert_eq!(fungus.listen_type, "MONSTER_POLY_DROP_GV");
         assert_eq!(fungus.listen_key, "_MONSTER_FUNGUSSTATE_");
+
         let elite = &fungus.drops[1];
         assert_eq!(elite.drop_tag, "异化蕈兽");
         assert_eq!(elite.monster_rarity, "MONSTER_RARITY_ELITE_MONSTER");
@@ -926,8 +947,10 @@ mod tests {
         let fungus: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
         let mut stray = fungus[0].clone();
         stray.id = 60999;
+
         let mut listen = fungus[0].clone();
         listen.listen_type = "MONSTER_POLY_DROP_NONE".to_owned();
+
         let mut repeated = fungus[0].clone();
         repeated.drops[2].params = vec![2, 0];
 
@@ -954,8 +977,10 @@ mod tests {
 
         assert_eq!(limits.get("蕈兽"), ItemLimitType::SMALL_MONSTER_DIE);
         assert_eq!(limits.get("异化蕈兽"), ItemLimitType::ELITE_MONSTER_DIE);
+
         let mut clash = overloads.clone();
         clash[0].drops[0].monster_rarity = "MONSTER_RARITY_BOSS_MONSTER".to_owned();
+
         let error = limits.add_overloads("overload", &clash).unwrap_err();
         assert!(
             matches!(error, PackError::Invalid { row: 0, .. }),

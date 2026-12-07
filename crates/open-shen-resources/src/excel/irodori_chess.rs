@@ -273,6 +273,7 @@ mod tests {
             (effect.target_type, effect.target_param_list.clone()),
             (IrodoriChessCardTarget::Gadgets, vec![70350413])
         );
+
         let extra: Vec<_> = card
             .extra_effect_list
             .iter()
@@ -321,11 +322,13 @@ mod tests {
             dungeon_id,
             ..IrodoriChessMapRow::default()
         };
+
         let gear = IrodoriChessGearRow {
             gear_id: 1,
             gadget_id: 70350413,
             ..IrodoriChessGearRow::default()
         };
+
         let tables = IrodoriChessTables {
             maps: Table::from_rows(MAP_EXCEL, vec![map(1, 7500), map(5, 7504)]).unwrap(),
             gears: Table::from_rows(GEAR_EXCEL, vec![gear]).unwrap(),
@@ -348,6 +351,7 @@ mod tests {
             open_days,
             ..IrodoriChessLevelRow::default()
         };
+
         let tables = IrodoriChessTables {
             maps: Table::from_rows(MAP_EXCEL, vec![map(1), map(5)]).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, vec![level(3, 0), level(4, 2)]).unwrap(),
@@ -357,12 +361,14 @@ mod tests {
         let map_id = |level_id, hard| tables.map_of_level(level_id, hard).map(|row| row.map_id);
         assert_eq!((map_id(3, false), map_id(3, true)), (Some(1), Some(5)));
         assert_eq!(map_id(9, false), None);
+
         let open_day = |level_id| {
             tables
                 .levels
                 .get(level_id)
                 .map(IrodoriChessLevelRow::open_day)
         };
+
         assert_eq!((open_day(3), open_day(4)), (Some(3), Some(2)));
     }
 }

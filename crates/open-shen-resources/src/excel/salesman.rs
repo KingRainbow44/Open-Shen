@@ -116,6 +116,7 @@ impl SalesmanTables {
         let row = self.salesmen.get(schedule_id)?;
         let place = usize::try_from(day_index.checked_sub(1)?).ok()?;
         let daily_id = row.daily_config_id_list.get(place)?;
+
         self.dailies.get(*daily_id)
     }
 }
@@ -153,13 +154,16 @@ mod tests {
 
         assert_eq!(accumulated.daily_config_id_list, [8, 9]);
         assert_eq!(accumulated.normal_reward_id_list, [3005001, 3005002]);
+
         let special = &accumulated.special_reward;
         assert_eq!((special.id, special.preview_id), (200010001, 30400));
         assert_eq!(special.obtain_method, SalesmanObtainMethod::DayAccumulation);
         assert_eq!(special.reward_type, SalesmanRewardType::Drop);
+
         let special = &probability.special_reward;
         assert_eq!(special.obtain_method, SalesmanObtainMethod::DayProbability);
         assert_eq!(special.reward_type, SalesmanRewardType::Reward);
+
         let cost = &tables.dailies.get(9).unwrap().cost_item_list;
         assert_eq!(cost, &[ItemCount { item: ItemId(100001), count: 5 }]);
     }
@@ -171,6 +175,7 @@ mod tests {
         let second = tables.daily(5012001, 2).map(|row| row.daily_config_id);
 
         assert_eq!(second, Some(9));
+
         assert!(tables.daily(5012001, 1).is_none());
         assert!(tables.daily(5012001, 0).is_none());
         assert!(tables.daily(5012001, 3).is_none());

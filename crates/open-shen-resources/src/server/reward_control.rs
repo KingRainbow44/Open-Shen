@@ -60,6 +60,7 @@ mod tests {
 
         assert_eq!(row.reward_id, RewardId(100351));
         assert_eq!(row.source_type, ItemLimitType(3));
+
         let limits = DropCountLimits { everyday: None, history: Some(1), activity: None };
         assert_eq!(row.count_limits, limits);
     }

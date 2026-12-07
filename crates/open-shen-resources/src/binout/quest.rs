@@ -137,9 +137,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(file.id, MainQuestId(351));
+
         let [first, second] = &file.sub_quests[..] else {
             panic!("two sub quests");
         };
+
         assert_eq!(
             (first.id, first.main, first.order),
             (QuestId(35100), file.id, 2)
@@ -151,6 +153,7 @@ mod tests {
             TypeName::Known(QuestContentType::TriggerFire)
         );
         assert_eq!(first.finish_cond[0].params, [35100, 0]);
+
         assert!(second.finish_parent && second.is_mp_block);
         assert_eq!(
             second.fail_exec[0].kind,

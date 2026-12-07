@@ -53,9 +53,11 @@ pub(crate) fn apply_wood_server_rows(
         let Some(wood) = woods.iter_mut().find(|wood| wood.wood_id == wood_id) else {
             return Err(invalid(format!("wood {} has no excel row", wood_id.0)));
         };
+
         if !written.insert(wood_id) {
             return Err(invalid(format!("wood {} is given twice", wood_id.0)));
         }
+
         if server.exchange_limit == 0 {
             return Err(invalid(format!("wood {} has no exchange limit", wood_id.0)));
         }

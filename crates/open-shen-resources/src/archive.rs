@@ -44,6 +44,7 @@ impl ZipPack {
                 message: "two entries share one name".to_owned(),
             });
         }
+
         let mut names = BTreeMap::new();
         let mut refused = Vec::new();
         let mut declared = 0u64;
@@ -56,10 +57,12 @@ impl ZipPack {
             } else if entry.is_symlink() {
                 refused.push((name.clone(), "symbolic link entries are refused"));
             }
+
             if names.insert(name.clone(), index).is_some() {
                 refused.push((name, "two entries share one name"));
             }
         }
+
         let prefix = pack_prefix(&names);
         if let Some((name, message)) = refused.into_iter().next() {
             let relative = prefix
@@ -70,12 +73,14 @@ impl ZipPack {
                 message: message.to_owned(),
             });
         }
+
         if declared > MAX_PACK_BYTES {
             return Err(PackError::Zip {
                 path: path.display().to_string(),
                 message: format!("entries declare more than the {MAX_PACK_BYTES} byte pack cap"),
             });
         }
+
         let Some(prefix) = prefix else {
             return Err(PackError::Io {
                 path: MANIFEST_PATH.to_owned(),
@@ -85,6 +90,7 @@ impl ZipPack {
                 ),
             });
         };
+
         let entries = names
             .into_iter()
             .filter_map(|(name, index)| {
@@ -92,6 +98,7 @@ impl ZipPack {
                 (!relative.is_empty()).then(|| (relative.to_owned(), index))
             })
             .collect();
+
         Ok(Self { archive: Mutex::new(archive), entries })
     }
 
@@ -99,11 +106,13 @@ impl ZipPack {
         let Some(&index) = self.entries.get(relative) else {
             return Err(not_found(relative));
         };
+
         let mut archive = self.archive.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = archive
             .by_index(index)
             .map_err(|error| zip_error(relative, error))?;
         let declared = entry.size();
+
         read_capped(entry, declared, MAX_ENTRY_BYTES)
             .map_err(|source| PackError::Io { path: relative.to_owned(), source })
     }
@@ -125,22 +134,27 @@ impl ZipPack {
         } else {
             format!("{directory}/")
         };
+
         let mut found = directory.is_empty();
         let mut names = Vec::new();
         for name in self.under(&prefix) {
             found = true;
+
             let relative = &name[prefix.len()..];
             let nested = relative.contains('/');
             if name.ends_with('/') || (nested && depth == Depth::Top) {
                 continue;
             }
+
             if relative.ends_with(extension) {
                 names.push(relative.to_owned());
             }
         }
+
         if !found {
             return Err(not_found(directory));
         }
+
         Ok(names)
     }
 
@@ -168,9 +182,11 @@ fn pack_prefix(names: &BTreeMap<String, usize>) -> Option<String> {
     if names.contains_key(MANIFEST_PATH) {
         return Some(String::new());
     }
+
     let (folder, _) = names.keys().next()?.split_once('/')?;
     let prefix = format!("{folder}/");
     let inside = names.keys().all(|name| name.starts_with(&prefix));
+
     (inside && names.contains_key(&format!("{prefix}{MANIFEST_PATH}"))).then_some(prefix)
 }
 
@@ -182,6 +198,7 @@ fn read_capped(entry: impl Read, declared: u64, cap: u64) -> io::Result<Vec<u8>>
             format!("decompressed entry passes the {cap} byte cap"),
         ));
     }
+
     let mut bytes = Vec::new();
     entry.take(declared + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > declared {
@@ -190,6 +207,7 @@ fn read_capped(entry: impl Read, declared: u64, cap: u64) -> io::Result<Vec<u8>>
             format!("decompressed entry passes its declared {declared} bytes"),
         ));
     }
+
     Ok(bytes)
 }
 
@@ -231,6 +249,7 @@ pub(crate) mod tests {
             let path = std::env::temp_dir()
                 .join(format!("open-shen-resources-{}-{name}", std::process::id()));
             remove(&path);
+
             Self(path)
         }
     }
@@ -254,6 +273,7 @@ pub(crate) mod tests {
                 .unwrap();
             writer.write_all(contents).unwrap();
         }
+
         writer.finish().unwrap().into_inner()
     }
 
@@ -274,6 +294,7 @@ pub(crate) mod tests {
     /// The writer refuses what these tests need.
     fn patched(bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
         assert_eq!(from.len(), to.len());
+
         let mut bytes = bytes;
         let mut at = 0;
         while let Some(offset) = bytes[at..]
@@ -284,6 +305,7 @@ pub(crate) mod tests {
             bytes[start..start + to.len()].copy_from_slice(to);
             at = start + to.len();
         }
+
         bytes
     }
 
@@ -297,8 +319,10 @@ pub(crate) mod tests {
             if bytes[header + 46..header + 46 + name_len].starts_with(b"Scripts/") {
                 bytes[header + 24..header + 28].copy_from_slice(&size.to_le_bytes());
             }
+
             at = header + 46;
         }
+
         bytes
     }
 
@@ -353,6 +377,7 @@ pub(crate) mod tests {
         let too_large = declaring(zip_bytes(&files), entry_size);
 
         assert!(open_zip(&temp, &fits).is_ok());
+
         let error = open_zip(&temp, &too_large).err().unwrap();
         let (path, message) = zip_error(&error);
         assert_eq!(path, temp.0.display().to_string());
@@ -444,6 +469,7 @@ pub(crate) mod tests {
             writer
                 .add_symlink(format!("{folder}Scripts/link.lua"), "/etc/passwd", options)
                 .unwrap();
+
             let bytes = writer.finish().unwrap().into_inner();
 
             let error = open_zip(&temp, &bytes).err().unwrap();
@@ -502,13 +528,16 @@ pub(crate) mod tests {
         let files: Vec<(String, u32)> = read_dir(&pack, "Server/Gcg/Skill/").unwrap();
 
         assert_eq!(files, [("a.json".to_owned(), 1), ("b.json".to_owned(), 2)]);
+
         assert!(pack.exists("pack.toml") && pack.exists("./Server/Gcg"));
         assert!(pack.exists("Server/Gcg/Skill/nested/c.json"));
         assert!(!pack.exists("Server/Gc") && !pack.exists("7.2.0/pack.toml"));
+
         let errors = read_dir::<u32>(&pack, "Server/Absent").unwrap_err();
         let [PackError::Io { path, source }] = errors.as_slice() else {
             panic!("{errors:?}");
         };
+
         assert_eq!(
             (path.as_str(), source.kind()),
             ("Server/Absent", ErrorKind::NotFound)
@@ -525,7 +554,9 @@ pub(crate) mod tests {
         let PackError::Io { source, .. } = &error else {
             panic!("{error:?}");
         };
+
         assert_eq!(source.kind(), ErrorKind::InvalidInput);
+
         assert!(!pack.read("./pack.toml").unwrap().is_empty());
     }
 }

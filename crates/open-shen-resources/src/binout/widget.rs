@@ -366,6 +366,7 @@ impl WidgetTables {
             heal.extend(row.heal_materials.notice_add_hp_materials.iter().copied());
             heal.extend(row.heal_materials.other_add_hp_materials.iter().copied());
         }
+
         heal
     }
 
@@ -487,6 +488,7 @@ mod tests {
             (builder.max_count_in_scene, builder.max_count_by_player),
             (5, 1)
         );
+
         let attach = tables.widget(ItemId(220014)).unwrap();
         assert_eq!(attach.legacy_type, None);
         assert!(attach.is_team && !builder.is_team);
@@ -494,9 +496,11 @@ mod tests {
             attach.tags,
             [WidgetOccupyTag::FlyAttach, WidgetOccupyTag::Unknown]
         );
+
         let group = tables.cd_group(1).unwrap();
         assert_eq!((group.success_s, group.fail_s), (300.0, 5.0));
         assert!(group.is_under_time_scale);
+
         assert_eq!(tables.cd_group(7).unwrap().fail_s, 0.0);
         assert_eq!(tables.row_counts(), [2, 2]);
     }
@@ -521,6 +525,7 @@ mod tests {
             is_combat_destroy: true,
             combat_destroy_distance: 40.0,
         };
+
         assert_eq!(*pot, expected);
         assert_eq!(tables.gadget(GadgetId(70500014)), None);
     }
@@ -614,6 +619,7 @@ mod tests {
 
         assert_eq!(stone.level_cd_group_id_array, [25, 25, 27]);
         assert_eq!(stone.level_energy_limit_array, [1, 3, 4]);
+
         let levels = (
             stone.quick_use_open_level,
             stone.sky_crystal_detector_open_level,
@@ -705,6 +711,7 @@ mod tests {
         let camera = &actives[&ItemId(220063)];
         assert!(camera.guest_can_activate);
         assert_eq!(camera.galleries, BTreeSet::from([28019, 28023]));
+
         let regions = [
             (GroupId(133302068), ConfigId(68002)),
             (GroupId(133315035), ConfigId(35001)),

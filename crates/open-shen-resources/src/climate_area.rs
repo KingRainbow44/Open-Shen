@@ -91,8 +91,10 @@ impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
                 top: entry.top,
                 trans_points: entry.trans_points,
             };
+
             shapes.insert(entry.area_id, shape);
         }
+
         Ok(Self { areas, shapes })
     }
 }
@@ -148,6 +150,7 @@ mod tests {
 
         let error = serde_json::from_str::<ClimateAreaTypes>(unknown).unwrap_err();
         assert!(error.to_string().contains("Lukewarm"), "{error}");
+
         let error = serde_json::from_str::<ClimateAreaTypes>(twice).unwrap_err();
         assert!(error.to_string().contains("climate area 4"), "{error}");
     }

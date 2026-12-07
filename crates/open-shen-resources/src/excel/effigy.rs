@@ -688,6 +688,7 @@ mod tests {
                 .difficulty(challenge, difficulty)
                 .map(|row| row.monster_level)
         };
+
         assert_eq!(level(1, 2), Some(49));
         assert_eq!(level(2, 1), Some(31));
         assert_eq!(level(2, 2), None);
@@ -736,6 +737,7 @@ mod tests {
         };
 
         assert_eq!(tables.v2_highest_difficulty(), 4);
+
         let level = tables
             .v2_level_of_challenge_dungeon(DungeonId(4048))
             .unwrap();
@@ -775,7 +777,9 @@ mod tests {
                 .get(id)
                 .map(|row| row.skill_use_time_limit)
         };
+
         assert_eq!((limit(0), limit(4)), (Some(10), Some(3)));
+
         let ability = tables.v2_skills.get(1).map(|row| row.ability_name.as_str());
         assert_eq!(
             ability,
@@ -785,11 +789,13 @@ mod tests {
             tables.v2_t_skill_key(),
             Some("SGV_HypostasisChallenge_T_MaxTriggerCount")
         );
+
         let level = |dungeon| {
             tables
                 .v2_level_of_dungeon(DungeonId(dungeon))
                 .map(|level| level.id)
         };
+
         assert_eq!(
             (level(4048), level(4052), level(4049)),
             (Some(1), Some(1), None)
@@ -819,11 +825,14 @@ mod tests {
                 .loop_difficulty(index, difficulty)
                 .map(|row| row.dungeon_id)
         };
+
         assert_eq!(dungeon(5, 2), Some(DungeonId(7226)));
         assert_eq!(dungeon(6, 1), None);
+
         let camp = tables.camp_of_group(GroupId(133103293)).unwrap();
         assert_eq!(camp.reward_id, RewardId(3031008));
         assert_eq!((camp.stage_id, camp.wave_id), (2, 1));
+
         assert!(tables.camp_of_group(GroupId(1)).is_none());
     }
 

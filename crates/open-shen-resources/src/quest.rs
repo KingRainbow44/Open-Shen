@@ -161,12 +161,14 @@ impl QuestTables {
             global_vars,
             ..Self::default()
         };
+
         tables.index_subs();
         tables.index_entrances();
         tables.index_chapters();
         tables.index_res_collections();
         tables.index_doors();
         tables.index_occupancy();
+
         tables
     }
 
@@ -205,6 +207,7 @@ impl QuestTables {
             .collect();
         candidates.sort_unstable();
         candidates.dedup();
+
         candidates
     }
 
@@ -289,12 +292,14 @@ impl QuestTables {
                 let quests = self.exclusive_npc_quests.entry(*npc).or_default();
                 quests.insert(sub.id);
             }
+
             for npc in &sub.shared_npc_list {
                 self.shared_npc_quests
                     .entry(*npc)
                     .or_default()
                     .insert(sub.id);
             }
+
             for place in &sub.exclusive_place_list {
                 let quests = self.exclusive_place_quests.entry(*place).or_default();
                 quests.insert(sub.id);
@@ -320,13 +325,16 @@ impl QuestTables {
                     .or_default()
                     .push(sub.id);
             }
+
             let Some(accept) = &sub.accept else {
                 continue;
             };
+
             for cond in &accept.conds {
                 let Some(kind) = cond.kind.known() else {
                     continue;
                 };
+
                 let first = cond.params.first().copied().unwrap_or(0);
                 self.by_accept_cond
                     .entry((kind, first))
@@ -345,6 +353,7 @@ impl QuestTables {
                 let Ok(before) = u32::try_from(first) else {
                     continue;
                 };
+
                 if waits_on_state && cond.params.len() > 1 && self.subs.contains(QuestId(before)) {
                     self.post_quests
                         .entry(QuestId(before))
@@ -359,6 +368,7 @@ impl QuestTables {
             self.by_main
                 .insert(main, subs.into_iter().map(|(_, id)| id).collect());
         }
+
         for list in self
             .by_accept_cond
             .values_mut()
@@ -378,12 +388,14 @@ impl QuestTables {
             let Some(accept) = &sub.accept else {
                 continue;
             };
+
             let mut driven = false;
             let mut entrance = false;
             for cond in &accept.conds {
                 if !cond.kind.known().is_some_and(reads_state) {
                     continue;
                 }
+
                 driven = true;
 
                 let before = cond.params.first().copied().unwrap_or(0);
@@ -464,6 +476,7 @@ impl QuestTables {
             givings: read_table(pack, GIVING_EXCEL, &mut errors),
             groups: read_table(pack, GIVING_GROUP_EXCEL, &mut errors),
         };
+
         let bargains = read_table(pack, BARGAIN_EXCEL, &mut errors);
         let daily = DailyTaskTables {
             tasks: read_table(pack, DAILY_TASK_EXCEL, &mut errors),
@@ -483,14 +496,17 @@ impl QuestTables {
                 Table::default()
             }),
         };
+
         let mut rand_task_levels: Vec<RandTaskLevelRow> =
             read_list(pack, RAND_TASK_LEVEL_EXCEL, &mut errors);
         rand_task_levels.sort_by_key(|band| band.min_zone_level);
+
         let rand_task = RandTaskTables {
             tasks: read_table(pack, RAND_TASK_EXCEL, &mut errors),
             rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, &mut errors),
             levels: rand_task_levels,
         };
+
         let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
         let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
         let coop_points = read_points(pack, &mut errors);
@@ -503,6 +519,7 @@ impl QuestTables {
             cgs: read_table_as(pack, COOP_CG_EXCEL, Presence::Optional, &mut errors),
             configs,
         };
+
         let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
         let random_entrances = MultiTable::from_rows(
             RANDOM_ENTRANCE_EXCEL,
@@ -529,6 +546,7 @@ impl QuestTables {
                     errors.push(error);
                     None
                 });
+
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
@@ -543,6 +561,7 @@ impl QuestTables {
             Ok(files) => subs.extend(files.into_iter().flat_map(|(_, file)| file.sub_quests)),
             Err(dir_errors) => errors.extend(dir_errors),
         }
+
         match read_rows(pack, ACCEPT_OVERLAY, Presence::Optional) {
             Ok(rows) => {
                 if let Err(error) = attach_accept(&mut subs, rows) {
@@ -551,10 +570,12 @@ impl QuestTables {
             }
             Err(error) => errors.push(error),
         }
+
         let subs = Table::from_rows(QUEST_DIR, subs).unwrap_or_else(|error| {
             errors.push(error);
             Table::default()
         });
+
         let hangouts = hangout_mains(&mains, &coop.mains);
         keep_whole_hangouts(&mut coop.quest_points, &subs, &hangouts);
 
@@ -665,6 +686,7 @@ fn read_points(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<CoopPointRo
     let merged = read_rows(pack, COOP_POINT_EXCEL, Presence::Required).and_then(|mut points| {
         let ends = read_rows(pack, POINT_END_OVERLAY, Presence::Optional)?;
         apply_point_ends(POINT_END_OVERLAY, &mut points, ends)?;
+
         Table::from_rows(COOP_POINT_EXCEL, points)
     });
 
@@ -728,9 +750,11 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         let refresh_single_mode_only = accept.is_refresh_single_mode_only;
         let gain_items = accept.gain_items.iter().map(GainItem::to_count).collect();
         let finish_exec = mem::take(&mut accept.finish_exec);
+
         if let Some(&index) = by_id.get(&accept.sub_id) {
             fill_npc_lists(&mut subs[index], &accept);
         }
+
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
             return Err(PackError::DuplicateKey {
@@ -744,19 +768,23 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
             orphans += 1;
             continue;
         };
+
         let sub = &mut subs[index];
         sub.accept = Some(data);
         sub.is_refresh_single_mode_only = refresh_single_mode_only;
         if sub.gain_items.is_empty() {
             sub.gain_items = gain_items;
         }
+
         fill_comb(&mut sub.finish_cond_comb, finish_comb);
         fill_comb(&mut sub.fail_cond_comb, fail_comb);
         append_finish_execs(&mut sub.finish_exec, finish_exec);
     }
+
     if orphans > 0 {
         warn!("{ACCEPT_OVERLAY}: {orphans} rows name sub quests the binout lacks");
     }
+
     Ok(())
 }
 
@@ -872,15 +900,19 @@ mod tests {
             params: vec![7, 3],
             ..QuestContent::default()
         };
+
         let no_param = QuestContent {
             kind: TypeName::Known(QuestContentType::QuestVarLess),
             ..QuestContent::default()
         };
+
         let mut step = sub(100, 1, 1, vec![]);
         step.finish_cond = vec![state_of_7.clone()];
         step.fail_cond = vec![no_param];
+
         let mut twice = sub(101, 1, 2, vec![]);
         twice.finish_cond = vec![state_of_7.clone(), state_of_7];
+
         let tables = tables(vec![step, twice, sub(102, 1, 3, vec![])], vec![]);
 
         let state_equal = QuestContentType::QuestStateEqual;
@@ -1050,6 +1082,7 @@ mod tests {
             res_id,
             ..MainQuestRow::default()
         };
+
         let mains = vec![main(351, 1001), main(352, 1001), main(353, 0)];
         let tables = QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
@@ -1074,6 +1107,7 @@ mod tests {
             end_quest_id: QuestId(35200),
             ..ChapterRow::default()
         };
+
         let tables = tables(
             vec![sub(35104, 351, 1, vec![]), sub(35200, 352, 1, vec![])],
             vec![chapter],
@@ -1097,17 +1131,20 @@ mod tests {
             kind: TypeName::Known(kind),
             params: params.iter().map(|&param| param.into()).collect(),
         };
+
         let enter = QuestContent {
             kind: TypeName::Known(QuestContentType::EnterDungeon),
             params: vec![1116, 262],
             ..QuestContent::default()
         };
+
         let finished = SubQuestRow {
             finish_cond: vec![enter],
             finish_exec: vec![exec(QuestExecType::LockPoint, &["3", "1286,1287"])],
             fail_exec: vec![exec(QuestExecType::UnlockPoint, &["3", "113"])],
             ..sub(1012204, 10122, 1, vec![])
         };
+
         let mut begun = sub(37706, 377, 1, vec![]);
         let lock = exec(QuestExecType::LockPoint, &["9", "11"]);
         begun.accept.as_mut().unwrap().begin_exec = vec![lock];
@@ -1118,6 +1155,7 @@ mod tests {
             let locked = tables.locks_point(SceneId(scene), PointId(point));
             assert!(locked, "point {point} of scene {scene}");
         }
+
         assert!(!tables.locks_point(SceneId(3), PointId(113)));
         assert!(tables.enters_dungeon(DungeonId(1116)));
         assert!(!tables.enters_dungeon(DungeonId(262)));
@@ -1132,6 +1170,7 @@ mod tests {
             exclusive_place_list: places.to_vec(),
             ..sub(id, id / 100, 1, Vec::new())
         };
+
         let subs = vec![
             listed(37001, &[1006, 1604], &[], &[]),
             listed(37901, &[1006], &[1604], &[39]),
@@ -1167,11 +1206,13 @@ mod tests {
             exclusive_npc_priority: 1000,
             ..SubQuestRow::default()
         };
+
         let own_unranked = SubQuestRow {
             id: QuestId(4),
             exclusive_place_list: vec![9],
             ..SubQuestRow::default()
         };
+
         let mut subs = vec![
             SubQuestRow { id: QuestId(2), ..SubQuestRow::default() },
             own,
@@ -1183,6 +1224,7 @@ mod tests {
         let [seeded, kept, unranked] = &subs[..] else {
             panic!("three sub quests");
         };
+
         assert_eq!(unranked.exclusive_npc_priority, 0);
         assert_eq!(seeded.exclusive_npc_list, [NpcId(1009), NpcId(1218)]);
         assert_eq!(seeded.shared_npc_list, [NpcId(2004)]);
@@ -1193,6 +1235,7 @@ mod tests {
             ),
             (&[7][..], 1100)
         );
+
         assert!(kept.exclusive_npc_list.is_empty());
         assert_eq!(kept.shared_npc_list, [NpcId(2202)]);
         assert_eq!(kept.exclusive_npc_priority, 1000);
@@ -1217,6 +1260,7 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
+
         let mut subs = vec![SubQuestRow { id: QuestId(2), ..SubQuestRow::default() }];
 
         attach_accept(&mut subs, vec![row(2), row(3)]).unwrap();
@@ -1253,6 +1297,7 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
+
         let mut subs = vec![SubQuestRow {
             id: QuestId(2),
             gain_items: vec![own],
@@ -1283,6 +1328,7 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
+
         let mut subs = vec![SubQuestRow {
             id: QuestId(2),
             fail_cond_comb: LogicType::And,
@@ -1314,6 +1360,7 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
+
         let sub = |id| SubQuestRow { id: QuestId(id), ..SubQuestRow::default() };
         let mut subs = vec![sub(2), sub(3)];
 
@@ -1329,6 +1376,7 @@ mod tests {
             kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
             params: vec![var.into(), "1".into()],
         };
+
         let row = QuestAcceptRow {
             sub_id: QuestId(2),
             accept_cond_comb: Default::default(),
@@ -1346,6 +1394,7 @@ mod tests {
             source: OverlaySource::Inferred,
             _seeded_from: IgnoredAny,
         };
+
         let mut subs = vec![SubQuestRow {
             id: QuestId(2),
             finish_exec: vec![set("9002"), set("9001")],

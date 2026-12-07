@@ -172,6 +172,7 @@ impl RegionalPlayConfigs {
                 let path = path.to_owned();
                 return Err(PackError::Invalid { path, row, message });
             }
+
             checked.push(play);
         }
 
@@ -301,6 +302,7 @@ mod tests {
             ["DynamicAbility_MichiaeMatsuri_Pressure"]
         );
         assert!(michiae.is_team);
+
         let crystal = &michiae.var_list[1];
         assert_eq!((crystal.var_type.id(), crystal.init_value), (2501, 300.0));
         assert_eq!(plays.of_scene(SceneId(6)).unwrap().name, "LightStone");
@@ -315,6 +317,7 @@ mod tests {
         let (play, row) = plays.of_var(extra).unwrap();
 
         assert_eq!(play.name, "DeathZone");
+
         assert!(row.is_can_be_reset_after_respawn);
         assert_eq!(row.init_value, 0.0);
         assert_eq!(RegionalPlayVarType::from_id(2502), None);
@@ -367,6 +370,7 @@ mod tests {
             RegionalPlayVarType::from_id(6700),
             Some(RegionalPlayVarType::MoonFatigueValue)
         );
+
         assert!(plays.of_scene(SceneId(0)).is_none());
     }
 

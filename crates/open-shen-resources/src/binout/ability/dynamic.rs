@@ -52,9 +52,11 @@ impl DynamicFloat {
                 Token::Op(op) => {
                     let right = stack.pop()?;
                     let left = stack.pop()?;
+
                     op.apply(left, right)
                 }
             };
+
             stack.push(value);
         }
 
@@ -164,6 +166,7 @@ mod tests {
     fn a_percent_string_is_the_key_without_its_prefix() {
         let key = parse(r#""%GV_FuelSpeed""#).unwrap();
         assert_eq!(key, DynamicFloat::Key(key_hash("GV_FuelSpeed")));
+
         let expr = parse(r#"["%Ratio", 2, "MUL"]"#).unwrap();
         let ratio = key_hash("Ratio");
         assert_eq!(

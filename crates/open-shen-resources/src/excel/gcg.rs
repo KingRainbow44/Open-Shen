@@ -1620,6 +1620,7 @@ impl GcgTables {
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
+
         let matches = std::mem::take(&mut tables.matches);
         let festivals = tables.festivals.iter().map(|row| row.match_id);
         let arena = tables.arena_values.iter().map(|row| row.match_id);
@@ -1688,10 +1689,12 @@ impl GcgTables {
         for row in self.boss_levels.iter() {
             ids.extend([row.normal_level_id, row.hard_level_id]);
         }
+
         for row in self.character_levels.iter() {
             ids.extend([row.normal_level_id, row.hard_level_id]);
             ids.extend(row.normal_level_list.iter().map(|gated| gated.level_id));
         }
+
         ids.extend(self.quest_levels.iter().map(|row| row.level_id));
         ids.extend(self.other_levels.iter().map(|row| row.level_id));
         ids.retain(|id| *id != 0);
@@ -1912,6 +1915,7 @@ mod tests {
 
         assert_eq!(row.id, 1001);
         assert_eq!(row.schedule_id, 5_143_001);
+
         let levels: Vec<(u32, u32)> = row
             .level_list
             .iter()
@@ -1968,6 +1972,7 @@ mod tests {
 
         assert_eq!(festival.mode_type, GcgFestivalMode::Paimon);
         assert!(festival.is_ignore_dice_phase);
+
         assert_eq!(plain.mode_type, GcgFestivalMode::None);
         assert!(!plain.is_ignore_dice_phase);
     }
@@ -2018,6 +2023,7 @@ mod tests {
             (puzzle.id, puzzle.schedule_id, puzzle.game_id),
             (1002, 5_152_001, 60311)
         );
+
         assert!(renamed.is_err(), "{renamed:?}");
     }
 
@@ -2180,6 +2186,7 @@ mod tests {
         assert_eq!(burst.skill_tag_list, [GcgSkillTag::Burst]);
         assert_eq!(burst.energy_recharge, 0);
         assert!(burst.choose_target_list.is_empty());
+
         assert_eq!(basic.cost_list.len(), 1);
         assert_eq!(basic.energy_recharge, 1);
         assert_eq!(basic.skill_json, "Effect_Damage_Physic_2");
@@ -2224,6 +2231,7 @@ mod tests {
         assert_eq!(row.target_camp, GcgChooseCamp::Friendly);
         assert_eq!(row.card_type, GcgCardType::Character);
         assert_eq!(row.tag_list, ["GCG_TAG_WEAPON_CATALYST"]);
+
         let conds: Vec<_> = row.cond_list.iter().map(|c| (c.kind, c.value)).collect();
         assert_eq!(
             conds,
@@ -2233,6 +2241,7 @@ mod tests {
                 (Some(GcgChooseCondType::Unknown), 2),
             ]
         );
+
         let sorts: Vec<_> = row.sort_list.iter().map(|s| (s.kind, s.larger)).collect();
         assert_eq!(
             sorts,
@@ -2328,6 +2337,7 @@ mod tests {
         assert_eq!(reaction.skill_id, 101);
         assert_eq!(deck.character_list, [1301, 1303, 1203]);
         assert_eq!(deck.card_list, [311302, 311302]);
+
         let reserve: Vec<(u32, u32)> = deck
             .reserve
             .iter()
@@ -2434,6 +2444,7 @@ mod tests {
         assert_eq!(character.normal_level_list[1].level_id, 110302);
         assert_eq!(character.normal_level_list[1].gcg_level, 3);
         assert!(character.is_need_unlock);
+
         assert_eq!(proficiency.proficiency_reward_list.len(), 1);
         assert_eq!((level.exp, level.reward_id), (1300, RewardId(4201004)));
         assert_eq!(lock.key(), 2);
@@ -2468,6 +2479,7 @@ mod tests {
             ),
             (1, 4, 2)
         );
+
         let plans = &refresh.npc_refresh_list;
         assert_eq!(plans[0].character_npc_refresh_list, [1, 0, 0, 0]);
         assert_eq!((plans[0].weight, plans[1].weight), (20, 0));
@@ -2539,6 +2551,7 @@ mod tests {
                 round_limit: 15
             }
         );
+
         let empty = ConstValues::from_rows("const", Vec::new()).unwrap();
         assert!(GcgLimits::from_const_values(&empty).is_err());
     }
@@ -2595,6 +2608,7 @@ mod tests {
 
         let level_ids = tables.level_ids();
         assert!(level_ids.len() > 600);
+
         let missing: Vec<u32> = level_ids
             .into_iter()
             .filter(|id| !tables.games.contains(*id))
@@ -2617,6 +2631,7 @@ mod tests {
         let tables = GcgTables::load(&pack).unwrap();
 
         assert!(tables.festivals.len() > 30);
+
         let played = tables
             .festivals
             .iter()
@@ -2630,6 +2645,7 @@ mod tests {
                 .collect();
             assert_eq!(games.len(), 1, "{:?}: {games:?}", festival.mode_type);
         }
+
         let guide = tables.games.get(21).unwrap();
         assert_eq!(guide.mode_type, GcgFestivalMode::Paimon);
         assert!(guide.is_ignore_dice_phase);
@@ -2650,6 +2666,7 @@ mod tests {
             "Effect_Damage_Physic_2"
         );
         assert_eq!(tables.reactions.get(101).unwrap().skill_id, 101);
+
         let rule = tables.rules.get(2).unwrap();
         assert_eq!(rule.draw_card_num, 2);
         assert_eq!(
@@ -2670,12 +2687,15 @@ mod tests {
             }
         );
         assert_eq!(tables.decks.get(1).unwrap().card_list.len(), 30);
+
         let ganyu_skill = &tables.declared_values["Char_Skill_11012"];
         assert_eq!(ganyu_skill[&-2_060_930_438].number(), Some(1));
+
         let scrambled = |name: &str, key: i32| tables.declared_values[name][&key].number();
         assert_eq!(scrambled("Char_Skill_13022_Ex_1", -2_060_930_438), Some(2));
         assert_eq!(scrambled("Char_Skill_11115", -1_197_212_178), Some(1));
         assert_eq!(scrambled("Char_Skill_23027", -1_131_128_448), Some(1));
+
         assert!(tables.declared_values.len() > 900);
     }
 
@@ -2695,11 +2715,13 @@ mod tests {
         );
         assert_eq!(tables.week_refresh(10).unwrap().refresh_days, 1);
         assert_eq!(tables.week_levels.get(201).unwrap().level_at(3), 2012);
+
         let seating = tables.scene_distributions.get(1).unwrap();
         assert_eq!(
             (seating.cat_suite_index, seating.invite_scene_point),
             (1, 4)
         );
+
         let invite = tables.scene_points.get(seating.invite_scene_point).unwrap();
         assert_eq!(invite.motion_type, GcgPointMotionType::Sit);
         assert_eq!(tables.scene_const_npcs.get(1).unwrap().level_id, 40001);

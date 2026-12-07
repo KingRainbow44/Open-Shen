@@ -197,6 +197,7 @@ mod tests {
             .map(|ability| ability.light_weight_remove)
             .collect();
         assert_eq!(flags, [true, false]);
+
         assert!(config.combat.property.is_lock_hp);
         assert!(!config.combat.property.is_invincible);
         assert_eq!(config.movement.kind, "ConfigAnimatorMove");
@@ -280,13 +281,17 @@ mod tests {
             DynamicFloat::Const(0.28)
         );
         assert_eq!(atk01.attack_tag, "NormalAttack_01");
+
         assert!(!avatar.combat.anim_events.contains_key("ATK02"));
+
         let tags = |config: &ConfigEntity| -> Vec<Option<String>> {
             let tag = |action: &Option<AttackInfo>| action.as_ref().map(|i| i.attack_tag.clone());
             config.damage_actions.iter().map(tag).collect()
         };
+
         assert_eq!(tags(&bullet), [None, Some("Lazer".to_owned())]);
         assert_eq!(tags(&collided), [Some("Hit".to_owned())]);
+
         assert!(other.damage_actions.is_empty());
         assert!(avatar.damage_actions.is_empty());
     }

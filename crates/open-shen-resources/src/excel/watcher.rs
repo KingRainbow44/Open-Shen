@@ -28,10 +28,12 @@ fn params<'de, D: Deserializer<'de>>(
             &"at most 5 trigger params",
         ));
     }
+
     let mut params: [Box<str>; TRIGGER_PARAM_COUNT] = Default::default();
     for (slot, param) in params.iter_mut().zip(list) {
         *slot = param;
     }
+
     Ok(params)
 }
 

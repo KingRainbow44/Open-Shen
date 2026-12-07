@@ -138,6 +138,7 @@ impl MpPlayGroupRow {
             .collect();
         groups.sort_unstable();
         groups.dedup();
+
         groups
     }
 
@@ -204,6 +205,7 @@ const MP_PLAY_TYPES: [&str; 6] = [
 fn mp_play_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let name = String::deserialize(deserializer)?;
     let code = MP_PLAY_TYPES.iter().position(|known| *known == name);
+
     Ok(code.map_or(0, |code| code as u32))
 }
 
@@ -569,6 +571,7 @@ mod tests {
         );
         assert_eq!((row.min_player_count, row.scene_id), (2, SceneId(3)));
         assert_eq!((row.confirm_secs, row.twice_confirm_secs), (20, 15));
+
         let position = DraftPosition { group_id: GroupId(133003788), config_id: 788171 };
         assert_eq!(row.transfer_config, [position]);
         assert!(row.need_twice_confirm);

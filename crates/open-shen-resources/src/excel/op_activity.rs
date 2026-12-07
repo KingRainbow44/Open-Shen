@@ -171,6 +171,7 @@ impl OpActivityTables {
             sign_in_conds.iter().as_slice(),
             SIGN_IN_COND_UNKNOWN,
         );
+
         let op_activities = super::activity::table(pack, OP_ACTIVITY_EXCEL, errors);
         let bonus_activities = super::activity::table(pack, BONUS_ACTIVITY_EXCEL, errors);
         warn_unknown(
@@ -178,12 +179,14 @@ impl OpActivityTables {
             bonus_activities.iter().as_slice(),
             BONUS_ACTIVITY_UNKNOWN,
         );
+
         let sign_in_days = read_rows(pack, SIGN_IN_DAY_EXCEL, Presence::Optional)
             .map(|rows| MultiTable::from_rows(SIGN_IN_DAY_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 MultiTable::default()
             });
+
         let sign_in_schedules = read_rows(pack, SIGN_IN_SCHEDULE_OVERLAY, Presence::Optional)
             .and_then(|rows| {
                 check_sign_in_schedules(SIGN_IN_SCHEDULE_OVERLAY, rows, &sign_in_conds, now)
@@ -192,6 +195,7 @@ impl OpActivityTables {
                 errors.push(error);
                 Table::default()
             });
+
         let op_activity_schedules =
             read_rows(pack, OP_ACTIVITY_SCHEDULE_OVERLAY, Presence::Optional)
                 .and_then(|rows| {
@@ -206,6 +210,7 @@ impl OpActivityTables {
                     errors.push(error);
                     Table::default()
                 });
+
         let bonus_activity_schedules =
             read_rows(pack, BONUS_ACTIVITY_SCHEDULE_OVERLAY, Presence::Optional)
                 .and_then(|rows| {
@@ -257,6 +262,7 @@ fn check_sign_in_schedules(
         if now < schedule.end_time && !conds.contains(schedule.config_id) {
             let message = format!("config {} has no sign-in cond row", schedule.config_id);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
     }
@@ -280,11 +286,14 @@ fn check_op_activity_schedules(
         if schedule.end_time <= now {
             continue;
         }
+
         if !activities.contains(schedule.activity_id) {
             let message = format!("op activity {} has no excel row", schedule.activity_id);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
+
         if let Some(earlier) = rows[..row]
             .iter()
             .find(|earlier| now < earlier.end_time && overlap(earlier, schedule))
@@ -330,6 +339,7 @@ fn check_bonus_activity_schedules(
     }
 
     warn!("{path}: bonus activities {unknown:?} have no excel row; their windows are dropped");
+
     let known = current
         .iter()
         .filter(|row| !unknown.contains(&row.bonus_activity_id));
@@ -357,6 +367,7 @@ fn check_window(
         return Ok(());
     }
     let message = format!("ends at {}, not after its begin {}", end.0, begin.0);
+
     Err(PackError::Invalid { path: path.to_owned(), row, message })
 }
 
@@ -422,6 +433,7 @@ mod tests {
 
         let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
         assert_eq!(ids, [1, 2]);
+
         assert!(empty.is_empty());
     }
 
@@ -473,6 +485,7 @@ mod tests {
 
         let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
         assert_eq!(ids, [1, 2, 3]);
+
         assert!(empty.is_empty());
     }
 
@@ -571,6 +584,7 @@ mod tests {
 
         let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
         assert_eq!(ids, [3]);
+
         assert!(
             matches!(empty, PackError::Invalid { row: 3, .. }),
             "{empty}"
@@ -600,6 +614,7 @@ mod tests {
 
         let ids: Vec<u32> = table.iter().map(|row| row.bonus_activity_id).collect();
         assert_eq!(ids, [50_001, 50_002]);
+
         assert!(empty.unwrap().is_empty());
     }
 
@@ -666,12 +681,15 @@ mod tests {
             kind: TypeName::Known(SignInCondType::PlayerLevel),
             param_list: vec![10, 0],
         };
+
         let trigger = TriggerConfig {
             trigger: TypeName::Known(WatcherTriggerType::FinishTowerLevel),
             params: ["3", "3", "", "", ""].map(Box::from),
         };
+
         assert_eq!((row.id, row.cond_list), (50_001, vec![level]));
         assert_eq!((row.trigger_config, row.progress), (trigger, 1));
+
         let ticket = ItemCount { item: ItemId(1023), count: 1 };
         assert_eq!(row.reward_item_list, [ticket]);
     }
@@ -690,8 +708,11 @@ mod tests {
             kind: TypeName::Known(SignInCondType::PlayerLevel),
             param_list: vec![10, 0],
         };
+
         assert_eq!(cond.cond_list, [level]);
+
         let reward = ItemCount { item: open_shen_types::ItemId(104_012), count: 10 };
+
         assert_eq!((day.config_id, day.day_count), (1001, 2));
         assert_eq!(day.reward_item_list, [reward]);
     }

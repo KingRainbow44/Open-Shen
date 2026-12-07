@@ -25,6 +25,7 @@ pub(crate) fn set_default_activate(
     for (slot, row) in slots.into_iter().zip(rows) {
         bundles[slot].is_default_activate = row.is_default_activate;
     }
+
     Ok(())
 }
 
@@ -44,6 +45,7 @@ mod tests {
         let mut bundles = bundles();
         bundles[1].is_default_activate = true;
         set_default_activate(PATH, &mut bundles, serde_json::from_str(json).unwrap())?;
+
         Ok(bundles
             .iter()
             .map(|bundle| bundle.is_default_activate)

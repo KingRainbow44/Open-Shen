@@ -132,6 +132,7 @@ impl AvatarSkillDepotRow {
         let energy = [(self.energy_skill, ENERGY_SKILL_SLOT)];
         let skills = (1..).zip(&self.skills).map(|(slot, skill)| (*skill, slot));
         let subs = self.sub_skills.iter().map(|skill| (*skill, SUB_SKILL_SLOT));
+
         energy
             .into_iter()
             .chain(skills)
@@ -157,12 +158,14 @@ fn proud_skill_opens<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<InherentProudSkillOpen>, D::Error> {
     let mut opens = Vec::<InherentProudSkillOpen>::deserialize(deserializer)?;
     opens.retain(|open| open.proud_skill_group_id != 0);
+
     Ok(opens)
 }
 
 fn non_empty_names<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     let mut names = Vec::<String>::deserialize(deserializer)?;
     names.retain(|name| !name.is_empty());
+
     Ok(names)
 }
 
@@ -313,6 +316,7 @@ pub struct ExtraProp {
 fn extra_props<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ExtraProp>, D::Error> {
     let mut props = Vec::<ExtraProp>::deserialize(deserializer)?;
     props.retain(|prop| prop.prop_type != FightProp::None);
+
     Ok(props)
 }
 
@@ -615,6 +619,7 @@ pub struct ExpeditionTimeReward {
 fn fetter_conds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<FetterCond>, D::Error> {
     let mut conds = Vec::<FetterCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != FetterCondType::None);
+
     Ok(conds)
 }
 
@@ -623,6 +628,7 @@ fn time_rewards<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<ExpeditionTimeReward>, D::Error> {
     let mut rewards = Vec::<ExpeditionTimeReward>::deserialize(deserializer)?;
     rewards.retain(|reward| reward.htime != 0);
+
     Ok(rewards)
 }
 
@@ -632,6 +638,7 @@ pub(crate) fn add_props<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<AddProp>, D::Error> {
     let mut props = Vec::<AddProp>::deserialize(deserializer)?;
     props.retain(|prop| prop.prop_type != FightProp::None);
+
     Ok(props)
 }
 
@@ -824,6 +831,7 @@ mod tests {
         assert_eq!(row.combat_config_hash, PathHash(17_000_000_000_000_000_001));
         assert_eq!(row.defense_base, 0.0);
         assert_eq!(row.stamina_recover_speed, 0.0);
+
         let row: AvatarRow =
             serde_json::from_str(r#"{"id": 10000002, "staminaRecoverSpeed": 25.0}"#).unwrap();
         assert_eq!(row.stamina_recover_speed, 25.0);
@@ -925,6 +933,7 @@ mod tests {
                 (30504, 0)
             ]
         );
+
         assert!(bare.skill_slots().is_empty());
     }
 
@@ -979,6 +988,7 @@ mod tests {
         assert_eq!(row.talents, [0; 6]);
         assert!(row.sub_skills.is_empty());
         assert_eq!(row.extra_abilities, ["Fixture_Ability"]);
+
         let opens: Vec<(u32, u32)> = row
             .inherent_proud_skill_opens
             .iter()
@@ -1106,6 +1116,7 @@ mod tests {
         assert!(row.is_dynamic_level);
         assert_eq!(row.specified_costume_id, 201601);
         assert_eq!(row.trial_skill_depot_id, 0);
+
         let short: TrialAvatarRow = serde_json::from_str(r#"{"trialAvatarId": 2}"#).unwrap();
         assert_eq!((short.avatar_id(), short.level()), (AvatarId(0), 0));
     }
@@ -1155,16 +1166,20 @@ mod tests {
         .unwrap();
 
         assert_eq!((row.avatar_id, row.fetter_id), (AvatarId(10000005), 1002));
+
         let open = FetterCond {
             cond_type: FetterCondType::UnlockTransPoint,
             param_list: vec![3, 10],
         };
+
         assert_eq!(row.open_conds, [open]);
         assert_eq!(row.finish_conds.len(), 1);
         assert_eq!(row.finish_conds[0].cond_type, FetterCondType::NotOpen);
+
         let story: FetterRow =
             serde_json::from_str(r#"{"avatarId": 1, "fetterId": 2, "openConds": [{}]}"#).unwrap();
         assert!(story.open_conds.is_empty());
+
         let pose: FetterRow = serde_json::from_str(
             r#"{"avatarId": 10000021, "fetterId": 10304, "openConds":
                 [{"condType": "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE", "paramList": [10304]}]}"#,
@@ -1200,6 +1215,7 @@ mod tests {
                 (ExpeditionOpenCondType::Level, 0, 0),
             ]
         );
+
         let reward = ExpeditionTimeReward { htime: 4, reward_drop_id: DropId(205010100) };
         assert_eq!(row.time_reward_vec, [reward]);
         assert_eq!(row.city_id, 1);

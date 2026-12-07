@@ -348,10 +348,12 @@ mod tests {
             cond_type: HuntingRefreshCondType::Time,
             param: vec![6, 18],
         };
+
         let weather = HuntingRefreshCond {
             cond_type: HuntingRefreshCondType::Weather,
             param: vec![2],
         };
+
         assert_eq!(monster.hunting_finish_type, HuntingFinishType::All);
         assert_eq!(monster.associated_monster_group_id, 1004);
         assert_eq!(monster.refresh_cond, [time, weather]);
@@ -375,6 +377,7 @@ mod tests {
         assert_eq!(clue.monster_id, MonsterId(21010201));
         assert_eq!((clue.level, clue.revise_level_id), (1, 1000));
         assert!(clue.is_clue_monster && !plain.is_clue_monster);
+
         assert_eq!((gather.key(), gather.gather_group_id), (10000, 2001));
         assert_eq!(gather.gather_id, 9130);
         assert!(gather.is_clue_gather);

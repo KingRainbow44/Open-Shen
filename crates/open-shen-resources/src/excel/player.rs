@@ -69,6 +69,7 @@ fn open_state_conds<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<OpenStateCond>, D::Error> {
     let mut conds = Vec::<OpenStateCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != OpenStateCondType::None);
+
     Ok(conds)
 }
 
@@ -189,6 +190,7 @@ mod tests {
 
         assert!(row.allow_client_open);
         assert!(!row.default_state);
+
         let conds: Vec<_> = row
             .cond
             .iter()

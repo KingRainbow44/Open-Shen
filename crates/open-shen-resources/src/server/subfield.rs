@@ -76,6 +76,7 @@ impl SubfieldDrops {
         for drop in drops {
             bands.entry(drop.id).or_default().push(drop);
         }
+
         for rows in bands.values_mut() {
             rows.sort_by_key(|drop| drop.max_level);
         }
@@ -144,8 +145,10 @@ mod tests {
         let daily = Some((DropId(21000400), ItemLimitType(25)));
         assert_eq!(subfields.drop_id(id, 1), daily);
         assert_eq!(subfields.drop_id(id, 40), daily);
+
         let oneoff = Some((DropId(21000401), ItemLimitType(18)));
         assert_eq!(subfields.drop_id(id, 41), oneoff);
+
         let untyped = Some((DropId(21000700), ItemLimitType::NONE));
         assert_eq!(subfields.drop_id(DropSubfieldId(104), 1), untyped);
         assert_eq!(subfields.drop_id(id, 1001), None);
@@ -170,10 +173,12 @@ mod tests {
         assert_eq!(ore.max_count, 1);
         assert_eq!(ore.subfield("Ore_Dig"), Some(DropSubfieldId(101)));
         assert_eq!(ore.subfield("ore_dig"), None);
+
         let monster = subfields
             .entity(SubfieldEntityType::Monster, 70520001)
             .unwrap();
         assert_eq!(monster.subfield("MoraDrop"), Some(DropSubfieldId(140)));
+
         assert!(
             subfields
                 .entity(SubfieldEntityType::Gadget, 70520002)

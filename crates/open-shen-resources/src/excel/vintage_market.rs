@@ -457,6 +457,7 @@ impl VintageMarketTables {
         if level == 0 || !self.attr_upgrades.contains(level) {
             return None;
         }
+
         let store = usize::try_from(store.checked_sub(1)?).ok()?;
         let mut sum: u32 = 0;
         for row in self.attr_upgrades.iter().take_while(|row| row.id < level) {
@@ -471,6 +472,7 @@ impl VintageMarketTables {
     pub fn template_pool(&self, template_id: u32) -> Vec<u32> {
         let rows = self.attr_templates.iter();
         let pool = rows.filter(|row| row.template_id == template_id);
+
         pool.map(|row| row.id).collect()
     }
 
@@ -481,6 +483,7 @@ impl VintageMarketTables {
             .iter()
             .filter(|row| row.attr_value <= attr);
         let best = rows.max_by_key(|row| row.attr_value);
+
         best.map_or(1.0, |row| row.factor)
     }
 
@@ -563,24 +566,30 @@ mod tests {
             (101, &[10, 10, 5][..])
         );
         assert_eq!(factors.get(2).unwrap().attr_value, 50);
+
         let event = events.get(1006).unwrap();
         assert_eq!((event.trigger_param, event.effect_param), (12, 304));
         assert_eq!(event.effect_type.known(), Some(VintageEventKind::Npc));
+
         let round = &rounds.get(1).unwrap().store_list[0];
         assert_eq!(round.attr_low_limit_factors, [0.5, 0.5, 0.5]);
         assert_eq!((round.fixed_income, round.random_template_id), (1500, 101));
+
         let effect = &env.get(203).unwrap().effect_list;
         assert_eq!(effect.len(), 1);
+
         let aim = VintageMarketEffectType::AimAttrAddFixed;
         assert_eq!(
             (effect[0].effect_type.known(), &effect[0].params[..]),
             (Some(aim), &[2, 2, 40][..])
         );
+
         let npc = npc.get(301).unwrap();
         let branch = VintageNpcEventBranch {
             talk_id: TalkId(4_008_830),
             reward_id: RewardId(3_057_409),
         };
+
         assert_eq!(npc.branch_list, [branch]);
     }
 

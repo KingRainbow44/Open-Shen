@@ -84,6 +84,7 @@ mod tests {
 
         assert_eq!(npcs[0].first_met_id, 14);
         assert!(check_first_mets("npcs", &npcs, &both).is_ok());
+
         let error = check_first_mets("npcs", &npcs, &one).unwrap_err();
         assert!(
             matches!(&error, PackError::Entry { key, .. } if key == "503"),

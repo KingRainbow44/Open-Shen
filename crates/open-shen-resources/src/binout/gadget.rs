@@ -206,6 +206,7 @@ impl GadgetConfigs {
             return Ok(Self::default());
         }
         let files = read_dir::<HashMap<String, ConfigGadget>>(pack, GADGET_CONFIG_DIR)?;
+
         Ok(Self::from_files(files.into_iter().map(|(_, file)| file)))
     }
 
@@ -216,6 +217,7 @@ impl GadgetConfigs {
                 if config.can_remove_by_client {
                     configs.removable_by_client.insert(name.clone());
                 }
+
                 if let Some(node) = config.misc.custom_gadget_node {
                     let slots = node
                         .slot_map
@@ -224,18 +226,22 @@ impl GadgetConfigs {
                         .collect();
                     configs.custom_slots.entry(name.clone()).or_insert(slots);
                 }
+
                 if !config.equipment.attach_to.is_empty() {
                     configs
                         .attach_points
                         .entry(name.clone())
                         .or_insert(config.equipment.attach_to);
                 }
+
                 if let Some(zone) = config.fishing_zone {
                     configs.fishing_zones.entry(name.clone()).or_insert(zone);
                 }
+
                 if let Some(vehicle) = config.vehicle.as_ref().and_then(ConfigVehicle::config) {
                     configs.vehicles.entry(name.clone()).or_insert(vehicle);
                 }
+
                 if let Some(property) = config.combat.property {
                     configs.properties.entry(name).or_insert(property);
                 }
@@ -287,6 +293,7 @@ impl GadgetConfigs {
             .map(|(identifier, slot)| ((*identifier).to_owned(), *slot))
             .collect();
         self.custom_slots.insert(json_name.to_owned(), slots);
+
         self
     }
 
@@ -352,9 +359,11 @@ mod tests {
         assert_eq!((ore.hp, ore.attack, ore.defense), (99999.0, 0.0, 0.0));
         assert!(!ore.is_lock_hp && !ore.is_invincible && !ore.use_creator_property);
         assert!(configs.property("SearchPoint").unwrap().is_lock_hp);
+
         let leaves = configs.property("Leaves").unwrap();
         assert_eq!((leaves.attack, leaves.defense), (20.0, 5.0));
         assert!(leaves.is_invincible && leaves.use_creator_property);
+
         assert_eq!(configs.len(), 3);
     }
 
@@ -405,6 +414,7 @@ mod tests {
             (summon.level, summon.level_option),
             (90, LevelOption::Creator)
         );
+
         let field = configs.property("Field").unwrap();
         assert_eq!(
             (field.level, field.level_option),
@@ -470,6 +480,7 @@ mod tests {
             recover_per_s: 25.0,
             recover_wait_s: 1.5,
         };
+
         let skiff = VehicleConfig {
             vehicle_type: VehicleType::Skiff,
             default_level: 30,
@@ -477,9 +488,12 @@ mod tests {
             stamina,
             has_seats: true,
         };
+
         assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
+
         let buffless = configs.vehicle("Buffless").unwrap();
         assert_eq!(buffless.server_buff_id, None);
+
         assert!(!configs.vehicle("Seatless").unwrap().has_seats);
         assert_eq!(configs.vehicle("Untyped"), None);
         assert_eq!(configs.vehicle("Plain"), None);

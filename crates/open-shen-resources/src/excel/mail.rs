@@ -65,6 +65,7 @@ mod tests {
             {"id": 2, "mailId": 35, "rewardId": 240005, "effectiveDate": "2021-09-28 03:59:59"}
         ]"#;
         let rows: Vec<BirthdayMailRow> = serde_json::from_str(json).unwrap();
+
         Table::from_rows("BirthdayMailExcelConfigData.json", rows).unwrap()
     }
 

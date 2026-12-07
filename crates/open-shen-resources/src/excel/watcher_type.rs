@@ -819,6 +819,7 @@ mod tests {
                 assert!(codes.insert(code), "{kind:?} repeats code {code}");
             }
         }
+
         assert_eq!(codes.len(), 383);
     }
 }

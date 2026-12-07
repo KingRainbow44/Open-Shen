@@ -59,8 +59,10 @@ impl ServerMessages {
                 let Some(first) = by_lua_key.insert(key.clone(), server_message.id) else {
                     continue;
                 };
+
                 let message = format!("lua key {key} is also server message {first}");
                 let path = path.to_owned();
+
                 return Err(PackError::Invalid { path, row, message });
             }
         }

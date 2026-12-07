@@ -51,15 +51,18 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
             items.insert(ItemId(id));
             continue;
         }
+
         let Some(row) = pack.drops().drops.get(DropId(id)) else {
             continue;
         };
+
         for entry in &row.entries {
             if seen.insert(entry.id) {
                 pending.push(entry.id);
             }
         }
     }
+
     items
 }
 
@@ -70,6 +73,7 @@ pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
     }
 
     let most = max_of(pack, drop.0, &mut BTreeMap::new());
+
     most.into_iter()
         .map(|(item, count)| ItemCount { item, count })
         .collect()
@@ -84,6 +88,7 @@ fn max_of(
     if let Some(most) = memo.get(&id) {
         return most.clone();
     }
+
     // Seeded empty so a cycle the load let through ends here.
     memo.insert(id, BTreeMap::new());
 
@@ -101,6 +106,7 @@ fn max_of(
             *held = (*held).max(node_max);
             continue;
         }
+
         for (item, count) in max_of(pack, entry.id, memo) {
             let count = count.saturating_mul(node_max);
             let held = most.entry(item).or_default();
@@ -111,6 +117,7 @@ fn max_of(
             };
         }
     }
+
     memo.insert(id, most.clone());
 
     most
@@ -135,6 +142,7 @@ pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSe
                 path.pop();
                 continue;
             };
+
             *at += 1;
 
             if on_path.contains(&child) {
@@ -163,6 +171,7 @@ fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32
     let Some(row) = drops.get(DropId(id)) else {
         return Vec::new();
     };
+
     row.entries
         .iter()
         .filter(|entry| entry.weight > 0 && max_count(entry.count) > 0)
@@ -191,6 +200,7 @@ pub fn roll(
     if !(1..=MAX_ROLL_COUNT).contains(&count) {
         return Err(DropError::RootCount { drop, count });
     }
+
     let mut dropped: BTreeMap<ItemId, u32> = BTreeMap::new();
     let mut queue = VecDeque::from([(drop.0, count)]);
     let mut pops = 0;
@@ -200,23 +210,29 @@ pub fn roll(
             warn!("drop {drop}: stopped past {NODE_BUDGET} nodes, keeping what was rolled");
             break;
         }
+
         if is_item(pack, id) {
             let held = dropped.entry(ItemId(id)).or_default();
             *held = held.saturating_add(count);
             continue;
         }
+
         let Some(row) = pack.drops().drops.get(DropId(id)) else {
             return Err(DropError::Unknown { drop, id });
         };
+
         if !(1..=MAX_NODE_COUNT).contains(&count) {
             return Err(DropError::NodeCount { drop, id, count });
         }
+
         if !holds_level(row, player_level) {
             continue;
         }
+
         if count > 1 {
             queue.push_back((id, count - 1));
         }
+
         let kept: Vec<&DropEntry> = match row.random_type {
             RANDOM_BY_WEIGHT => pick_by_weight(pack, row, player_level, below)
                 .into_iter()
@@ -230,6 +246,7 @@ pub fn roll(
                 return Err(DropError::RandomType { drop, id, random_type });
             }
         };
+
         for entry in kept {
             let count = entry_count(entry.count, below);
             if count > 0 {
@@ -237,6 +254,7 @@ pub fn roll(
             }
         }
     }
+
     Ok(dropped
         .into_iter()
         .map(|(item, count)| ItemCount { item, count })
@@ -284,6 +302,7 @@ fn pick_by_weight<'a>(
     if total == 0 {
         return None;
     }
+
     let mut draw = below(total) + 1;
     for entry in live {
         if draw <= entry.weight {
@@ -291,6 +310,7 @@ fn pick_by_weight<'a>(
         }
         draw -= entry.weight;
     }
+
     None
 }
 
@@ -349,6 +369,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             materials: Table::from_rows(
@@ -372,6 +393,7 @@ mod tests {
             .unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_weapon(WeaponTables {
             weapons: Table::from_rows(
                 "WeaponExcelConfigData.json",
@@ -380,10 +402,12 @@ mod tests {
             .unwrap(),
             ..WeaponTables::default()
         });
+
         pack.set_drops(DropTables {
             drops: Table::from_rows("Server/DropTable.json", drops).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -412,8 +436,10 @@ mod tests {
                 self.asked.push(n);
                 let draw = self.draws.pop_front().expect("a scripted draw left");
                 assert!(draw < n, "draw {draw} is not below {n}");
+
                 draw
             };
+
             roll(pack, DropId(drop), count, level, &mut below)
         }
     }
@@ -436,6 +462,7 @@ mod tests {
         let mut first = Script::new(&[29]);
         assert_eq!(first.roll(&pack, 1, 1, 1), items(&[(MORA, 100)]));
         assert_eq!(first.asked, [100]);
+
         let mut second = Script::new(&[30]);
         assert_eq!(second.roll(&pack, 1, 1, 1), items(&[(ORE, 2)]));
     }
@@ -463,6 +490,7 @@ mod tests {
             min_level: 30,
             ..row(3, RANDOM_EACH, vec![fixed(FINE_ORE, 1, EACH_WEIGHT_TOTAL)])
         };
+
         let pack = pack(vec![
             row(
                 1,
@@ -475,6 +503,7 @@ mod tests {
         let mut low = Script::new(&[0]);
         assert_eq!(low.roll(&pack, 1, 1, 20), items(&[(ORE, 1)]));
         assert_eq!(low.asked, [50]);
+
         let mut at_level = Script::new(&[0, 0]);
         assert_eq!(at_level.roll(&pack, 1, 1, 30), items(&[(FINE_ORE, 1)]));
         assert_eq!(at_level.asked, [100, EACH_WEIGHT_TOTAL]);
@@ -553,6 +582,7 @@ mod tests {
         )]);
         let missing = DropError::Unknown { drop: DropId(404), id: 404 };
         assert_eq!(Script::new(&[]).roll(&pack, 404, 1, 1), Err(missing));
+
         let dangling = DropError::Unknown { drop: DropId(1), id: 9 };
         assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(dangling));
     }
@@ -651,6 +681,7 @@ mod tests {
                 vec![fixed(RELIC, 1, 0), fixed(1, 1, 1)],
             )
         };
+
         let pack = pack(vec![
             row(1, RANDOM_EACH, vec![fixed(MORA, 1, 0), fixed(2, 1, 10_000)]),
             row(
@@ -665,6 +696,7 @@ mod tests {
             reachable.into_iter().collect::<Vec<_>>(),
             [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
+
         assert!(reachable_items(&pack, DropId(404)).is_empty());
     }
 
@@ -713,6 +745,7 @@ mod tests {
     fn cycles_with(drops: Vec<DropRow>, materials: Vec<MaterialRow>) -> Vec<u32> {
         let drops = Table::from_rows("Server/DropTable.json", drops).unwrap();
         let materials = Table::from_rows("MaterialExcelConfigData.json", materials).unwrap();
+
         cycles(&drops, &materials).into_iter().collect()
     }
 

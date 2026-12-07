@@ -283,13 +283,16 @@ mod tests {
         .unwrap();
 
         assert_eq!(hunter.key(), (1, ReputationEntrance::Hunter));
+
         let level = EntranceCond {
             kind: EntranceCondType::TribalReputationLevel,
             param1: 1,
         };
+
         assert_eq!(hunter.cond_vec, [level]);
         assert_eq!(donation.key(), (1, ReputationEntrance::Donation));
         assert!(donation.cond_vec.is_empty());
+
         assert_eq!((region.key(), region.city_id), (101, 6));
         assert_eq!(region.bundle_ids, [10001]);
     }
@@ -338,6 +341,7 @@ mod tests {
         assert_eq!(bundle.affixes, [4072, 1139, 4012, 1115]);
         assert_eq!(region.group_id, GroupId(133503164));
         assert_eq!(region.center_pos_list, [-2198.2, 250.0, 7735.6]);
+
         let rewards = [2060104, 2060105, 2060106].map(RewardId);
         assert_eq!(tribe.bounty_reward_ids, rewards);
         assert_eq!(tribe.donation_reward_id, RewardId(2060107));

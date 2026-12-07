@@ -154,6 +154,7 @@ impl TalkTables {
         for talk in talks.iter().filter(|talk| talk.quest_id.0 != 0) {
             by_main.entry(talk.quest_id).or_default().push(talk.id);
         }
+
         for list in by_main.values_mut() {
             list.sort_unstable();
         }
@@ -164,6 +165,7 @@ impl TalkTables {
                 led_from.entry(next).or_default().push(talk.id);
             }
         }
+
         for list in led_from.values_mut() {
             list.sort_unstable();
         }
@@ -225,9 +227,11 @@ mod tests {
         let row: TalkRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.begin_cond_comb, LogicType::Or);
+
         let [state, giving] = &row.begin_cond[..] else {
             panic!("two conds: {:?}", row.begin_cond);
         };
+
         assert_eq!(state.kind, TypeName::Known(QuestCondType::StateEqual));
         assert_eq!(state.params, [Box::from("101404"), Box::from("2")]);
         assert_eq!(
@@ -257,6 +261,7 @@ mod tests {
             quest_id: MainQuestId(quest_id),
             ..TalkRow::default()
         };
+
         let talks = vec![talk(99813, 998), talk(99812, 998), talk(1, 0)];
 
         let tables = TalkTables::new(Table::from_rows("talks", talks).unwrap());
@@ -275,6 +280,7 @@ mod tests {
             next_talks: next_talks.iter().copied().map(TalkId).collect(),
             ..TalkRow::default()
         };
+
         let talks = vec![
             talk(401204, &[401226]),
             talk(401203, &[401225, 401226]),

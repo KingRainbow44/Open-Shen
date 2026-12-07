@@ -168,6 +168,7 @@ impl AsterTables {
             let mut all = self.littles.iter();
             all.any(|row| row.next_stage_id_vec.contains(&stage))
         };
+
         let unled = self.littles.iter().filter(|row| !led(row.stage_id));
         let unled: Vec<u32> = unled.map(|row| row.stage_id).collect();
 
@@ -197,6 +198,7 @@ impl AsterTables {
         let Some(row) = self.littles.get(stage_id) else {
             return Vec::new();
         };
+
         let missions = row.mission_vec.iter();
         let watchers = missions.filter_map(|&mission| self.missions.get(mission));
 
@@ -245,6 +247,7 @@ impl AsterTables {
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32 {
         let mut stages = self.stages.iter();
         let stage = stages.find(|row| row.activity_id == activity_id && row.chapter_id == phase);
+
         stage.map_or(0, |row| row.openday)
     }
 }
@@ -303,6 +306,7 @@ mod tests {
         assert_eq!(tables.next_little_stage(3), 0);
         assert!(!tables.is_last_little_stage(1));
         assert!(tables.is_last_little_stage(2));
+
         assert_eq!(AsterTables::default().first_little_stage(), None);
     }
 
