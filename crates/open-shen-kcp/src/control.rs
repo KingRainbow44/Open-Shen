@@ -985,8 +985,10 @@ mod tests {
         let mut server = capped_at_a_one_hundred_byte_mtu();
         server.send(b"reply").unwrap();
         flushed(&mut server);
+
         let oversized = push_with(1, 7, 1, &[2; 69]);
         let datagram = [push(0, &[1; 68]), push(2, b"ok"), oversized].concat();
+
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(0, 0), (2, 0)]);
         assert_eq!(server.take_push_too_long(), 1);
@@ -1091,8 +1093,10 @@ mod tests {
         let (_, mut server) = pair();
         server.send(b"reply").unwrap();
         flushed(&mut server);
+
         let wrong = with_wrong_check(push_with(2, 9, 1, b"bad"));
         let datagram = [push(1, b"next"), wrong, push_with(0, 7, 0, b"first")].concat();
+
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(1, 0), (0, 0)]);
         assert_eq!(server.take_check_code_mismatches(), 1);
