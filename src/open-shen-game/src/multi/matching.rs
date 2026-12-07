@@ -725,7 +725,6 @@ mod tests {
             deadline_ms: 1_700_000_030_000,
             ..MatchGuestOffered::default()
         };
-
         let expected = MatchEvent::GuestOffered {
             host: HOST,
             deadline: UnixMillis(1_700_000_030_000),
@@ -755,7 +754,6 @@ mod tests {
             param: 1_001_039,
             ..MatchTeamConfirm::default()
         };
-
         let expected = MatchEvent::TeamConfirm {
             deadline: UnixMillis(1_700_000_060_000),
             members: vec![player(HOST), player(GUEST)],
@@ -776,7 +774,6 @@ mod tests {
             ai_seat: true,
             ..MatchTeamConfirm::default()
         };
-
         let expected = MatchEvent::TeamConfirm {
             deadline: UnixMillis(1_700_000_060_000),
             members: vec![player(HOST)],
@@ -807,7 +804,6 @@ mod tests {
             requeued: true,
             ..MatchDismissed::default()
         };
-
         let expected = MatchEvent::Dismissed {
             reason: RemoveReason::Refused,
             uids: vec![GUEST],

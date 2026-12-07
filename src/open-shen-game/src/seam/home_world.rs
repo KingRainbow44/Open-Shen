@@ -1333,12 +1333,10 @@ mod tests {
             costume_id,
             ..HomeMarkPointNPCData::default()
         };
-
         let mark = HomeMarkPointFurnitureData {
             extra: Some(Extra::NpcData(npc)),
             ..HomeMarkPointFurnitureData::default()
         };
-
         let scene = HomeMarkPointSceneData {
             furniture_list: vec![mark],
             ..HomeMarkPointSceneData::default()

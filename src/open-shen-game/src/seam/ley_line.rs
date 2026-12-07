@@ -399,7 +399,6 @@ mod tests {
             dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
             ..DungeonTables::default()
         });
-
         pack.set_item(item_tables());
         let ore = DropEntry {
             id: ORE.0,
@@ -429,7 +428,6 @@ mod tests {
             stack_limit,
             ..MaterialRow::default()
         };
-
         let materials = vec![material(ORE, 9_999), material(CONDENSED_RESIN, 5)];
         let condense = ConstValueRow {
             name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),

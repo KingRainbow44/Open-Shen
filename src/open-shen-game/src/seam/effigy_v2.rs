@@ -431,13 +431,11 @@ mod tests {
             normal_skill_id_list: vec![11, NORMAL_SKILL],
             ..EffigyV2LevelRow::default()
         };
-
         let difficulty = |id, skill_use_time_limit| EffigyV2DifficultyRow {
             id,
             skill_use_time_limit,
             ..EffigyV2DifficultyRow::default()
         };
-
         let difficulties = vec![difficulty(0, 2), difficulty(2, 3), difficulty(4, 5)];
 
         EffigyTables {

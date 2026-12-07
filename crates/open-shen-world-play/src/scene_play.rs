@@ -2027,7 +2027,6 @@ mod tests {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
-
         harness.world.insert_resource(watchers);
     }
 
@@ -2202,7 +2201,6 @@ mod tests {
 
         harness.world.insert_resource(rewards);
     }
-
     fn reward_lines(harness: &mut Harness) -> Vec<(u32, Vec<(u32, u32)>)> {
         let results = harness.sent::<ScenePlayBattleResultNotify>();
         results[0]

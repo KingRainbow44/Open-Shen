@@ -278,7 +278,6 @@ mod tests {
             ])),
             ..ItemTables::default()
         });
-
         pack.set_weapon(WeaponTables::default());
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", drops).unwrap(),

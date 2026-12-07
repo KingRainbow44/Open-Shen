@@ -649,7 +649,6 @@ mod tests {
             fish_drops: Table::from_rows("Server/FishDrop.json", fish_drops).unwrap(),
             ..GadgetTables::default()
         });
-
         pack.set_drops(DropTables {
             rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
             ..DropTables::default()

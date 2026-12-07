@@ -327,7 +327,6 @@ mod tests {
             trial_avatar_list: vec![TRIAL],
             ..CharAmusementLevelRow::default()
         };
-
         let stage = CharAmusementStageRow {
             stage_id: 1,
             level_list: vec![9, 11],

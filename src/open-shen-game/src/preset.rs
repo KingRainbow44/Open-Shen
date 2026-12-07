@@ -1366,7 +1366,6 @@ mod tests {
             born_rot: Vec3::new(0.0, 307.0, 0.0),
             die_y: -1100.0,
         };
-
         assert_eq!(layouts.0.get(&SceneId(3)), Some(&expected));
         assert_eq!(layouts.0.len(), 1);
     }

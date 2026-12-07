@@ -178,7 +178,6 @@ fn galleries() -> Vec<GalleryRow> {
         duration_secs: 60,
         ..GalleryRow::default()
     };
-
     let luminance = GalleryRow {
         param: vec![
             "7:100".to_owned(),
@@ -192,7 +191,6 @@ fn galleries() -> Vec<GalleryRow> {
             BIG_WORLD,
         )
     };
-
     let general = GalleryRow {
         ability_group_list: vec![START_GROUP.to_owned()],
         team_ability_group_list: vec![TEAM_START_GROUP.to_owned()],
@@ -221,13 +219,11 @@ fn char_amusement() -> CharAmusementTables {
         mp_target: 75,
         trial_avatar_list: trials.to_vec(),
     };
-
     let stage = CharAmusementStageRow {
         stage_id: 1,
         day_index: 1,
         level_list: vec![9, 11, 13],
     };
-
     let levels = vec![
         level(9, 28009, &[6003, 6044]),
         level(11, 28011, &[6035]),
@@ -339,7 +335,6 @@ fn irodori_chess() -> IrodoriChessTables {
         init_building_points: IRODORI_POINTS,
         ..IrodoriChessMapRow::default()
     };
-
     let gear = IrodoriChessGearRow {
         gear_id: 1,
         gadget_id: 70210002,

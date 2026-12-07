@@ -898,7 +898,6 @@ mod tests {
             play_index,
             ..MultistagePlayFinishStageReq::default()
         };
-
         let rsp: MultistagePlayFinishStageRsp = harness.request(OWNER, req);
         assert_eq!((rsp.group_id, rsp.play_index), (group.0, play_index));
 

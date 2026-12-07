@@ -2373,12 +2373,10 @@ suites = {
                 client_seq: Default::default(),
                 sent_ms: None,
             };
-
             let req = GetInvestigationMonsterReq {
                 city_id_list: vec![1],
                 ..GetInvestigationMonsterReq::default()
             };
-
             let rsp = on_get_investigation_monster(&mut self.world, &ctx, req);
 
             rsp.monster_list.iter().map(|monster| monster.id).collect()

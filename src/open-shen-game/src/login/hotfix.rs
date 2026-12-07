@@ -126,7 +126,6 @@ mod tests {
             game_biz: "hk4e_global".into(),
             ..entry()
         };
-
         let refused = login_rsp(Retcode::LOGIN_INIT_FAIL.0, false, DataVersion(0));
         assert_eq!(with_versions(refused.clone(), Some(&configured)), refused);
         assert_eq!(with_versions(succeeded(), None), succeeded());

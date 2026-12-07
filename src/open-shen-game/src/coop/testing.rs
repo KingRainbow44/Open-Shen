@@ -184,7 +184,6 @@ pub(crate) fn bound_for(world: &mut World, player: Entity, dest: Destination) {
         pos: Vec3::default(),
         same_scene: SameScene::No,
     };
-
     let vision = VisionContext { kind: VisionType::TRANSPORT, param: 0 };
     let entering = Entering {
         token: EnterToken(1000),

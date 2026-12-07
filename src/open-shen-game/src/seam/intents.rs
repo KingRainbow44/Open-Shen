@@ -510,7 +510,6 @@ mod tests {
             materials: Table::from_rows("materials", vec![berry]).unwrap(),
             ..ItemTables::default()
         });
-
         pack.set_weapon(WeaponTables::default());
         let mut world = world_with_player(AuditState::Waiting);
         world.insert_resource(GameData(Arc::new(pack)));

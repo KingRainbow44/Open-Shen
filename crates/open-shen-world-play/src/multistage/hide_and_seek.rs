@@ -292,7 +292,6 @@ fn fresh_play(
         .zip(1..)
         .map(|(uid, born)| (*uid, born))
         .collect();
-
     HideAndSeekPlay {
         map_id: map.id,
         gallery_id: GalleryId(map.gallery_id),

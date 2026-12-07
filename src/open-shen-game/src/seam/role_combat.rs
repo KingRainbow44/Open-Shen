@@ -808,7 +808,6 @@ mod tests {
             arrival: None,
             players: vec![fixture.player],
         };
-
         let scene = enter(&mut fixture.world, plan).unwrap();
 
         arrive(fixture);
@@ -917,7 +916,6 @@ mod tests {
             entries: vec![RoleCombatActEntry { key: 3, coin: 120 }],
             ..act(SCHEDULE, Some(ACT))
         };
-
         let second = RoleCombatActRow {
             act_index: 2,
             level_id: 902,

@@ -920,7 +920,6 @@ mod tests {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
-
         world.resource_mut::<Outbox>().take();
         out_of_region(
             world,
@@ -1034,13 +1033,11 @@ mod tests {
             },
             ..ActivityTables::default()
         });
-
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![ore]).unwrap(),
             item_limits: ItemLimits(HashMap::from([(SOURCE_LIMIT, capped)])),
             ..ItemTables::default()
         });
-
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![drop]).unwrap(),
             ..DropTables::default()

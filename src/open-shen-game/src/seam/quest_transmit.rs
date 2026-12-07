@@ -167,7 +167,6 @@ mod tests {
             transmit_points: vec![transmit(2, 3, "Rewound")],
             ..QuestScript::default()
         };
-
         let fight = QuestScript {
             transmit_points: vec![
                 transmit(1, 3, "Q35707Player"),
@@ -175,7 +174,6 @@ mod tests {
             ],
             ..QuestScript::default()
         };
-
         let parent = ParentQuestScript {
             rewind: BTreeMap::from([(FIGHT, rewound)]),
             quest: BTreeMap::from([(FIGHT, fight), (QuestId(35723), QuestScript::default())]),

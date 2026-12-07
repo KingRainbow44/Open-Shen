@@ -656,7 +656,6 @@ mod tests {
         );
         assert!(harness.env.login.waits.is_empty());
     }
-
     #[tokio::test(start_paused = true)]
     async fn a_login_within_the_grace_rebinds_instead_of_loading() {
         let mut harness = harness(120_000).await;
@@ -1281,7 +1280,6 @@ mod tests {
 
             world.run(read).await.unwrap()
         }
-
         async fn logged_in() -> (Harness, WorldHandle) {
             let mut harness = born::stock_harness("").await;
             harness.log_in_new(7, UID).await;

@@ -879,7 +879,6 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
-
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", mains.collect()).unwrap(),
             Table::from_rows("subs", subs.collect()).unwrap(),

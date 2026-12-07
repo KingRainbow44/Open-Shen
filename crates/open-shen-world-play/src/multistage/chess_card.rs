@@ -392,7 +392,6 @@ fn attach_curse(chess: &mut ChessPlay, uid: Uid, named: u32, env: &mut CardEnv) 
         0 => draw_curse(chess, env.rng),
         curse => curse,
     };
-
     if curse != 0 {
         take(chess, uid, curse, env);
     }

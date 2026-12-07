@@ -1366,7 +1366,6 @@ mod tests {
             reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
             ..ItemTables::default()
         });
-
         pack.set_weapon(WeaponTables::default());
         let chest = DropRow {
             id: LEVEL_30_CHEST,
@@ -1501,7 +1500,6 @@ mod tests {
             blossom_chests: Table::from_rows("blossom chests", chests).unwrap(),
             ..ExplorationTables::default()
         });
-
         pack.set_avatar(AvatarTables::default());
         pack.set_activity(statue_bonus_activity());
         let mut world = World::new();

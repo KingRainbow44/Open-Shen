@@ -256,7 +256,6 @@ mod tests {
             materials: Table::from_rows("materials", vec![material]).unwrap(),
             ..ItemTables::default()
         });
-
         pack.set_widget(widgets);
         pack.set_exploration(exploration);
 

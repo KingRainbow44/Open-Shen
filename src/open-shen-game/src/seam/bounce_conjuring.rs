@@ -231,7 +231,6 @@ mod tests {
                     stored_data_version: request.message.data_version,
                     ..SavePlayerRsp::default()
                 };
-
                 request.reply(&reply).await.unwrap();
             }
 

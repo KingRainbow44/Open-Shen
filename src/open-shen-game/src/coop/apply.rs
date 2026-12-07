@@ -708,7 +708,6 @@ mod tests {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
-
         let req = PlayerApplyEnterMpResultReq {
             apply_uid: APPLICANT.0,
             is_agreed,

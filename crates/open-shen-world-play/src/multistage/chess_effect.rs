@@ -945,7 +945,6 @@ mod tests {
                 cards: ResourceTable::from_rows("cards", cards()).unwrap(),
                 ..ChessTables::default()
             };
-
             Self {
                 chess,
                 tables,

@@ -189,7 +189,6 @@ pub(crate) fn scene_three_preset(extra: &str) -> WorldPreset {
         born_rot: Vec3::new(0.0, 307.0, 0.0),
         die_y: -1100.0,
     };
-
     let layouts = SceneLayouts(Arc::new(HashMap::from([(SceneId(3), layout)])));
 
     WorldPreset::without_vision(&game, layouts)
