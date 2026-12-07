@@ -113,6 +113,7 @@ fn set_deck(
     if arena.in_challenge {
         return Err(Retcode::GCG_ARENA_IN_CHALLENGE_CANNOT_SET_DECK);
     }
+
     let Some(saved) = saved.filter(|saved| deck::is_valid(saved, tables, limits)) else {
         return Err(Retcode::GCG_ARENA_DECK_INVALID);
     };
@@ -132,6 +133,7 @@ fn start(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     if arena.deck.is_none() {
         return Err(Retcode::GCG_ARENA_DECK_NOT_SET);
     }
+
     if arena.in_challenge {
         return Err(Retcode::FAIL);
     }
@@ -149,7 +151,9 @@ fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     if !arena.in_challenge {
         return Err(Retcode::FAIL);
     }
+
     end_run(arena);
+
     Ok(())
 }
 
@@ -164,6 +168,7 @@ fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGA
     } else {
         arena.fails += 1;
     }
+
     arena.best_wins = arena.best_wins.max(arena.wins);
     if arena.wins >= limits.wins || arena.fails >= limits.fails {
         end_run(arena);
@@ -210,6 +215,7 @@ fn history(arena: &GcgArena) -> Vec<GCGArenaHistoryScheduleInfo> {
         best_win_count: past.best_wins,
         ..GCGArenaHistoryScheduleInfo::default()
     };
+
     arena.history.iter().map(schedule).collect()
 }
 
@@ -224,6 +230,7 @@ fn deck_detail(
         .iter()
         .find(|past| past.schedule_id == schedule_id)?;
     let run = past.runs.get(usize::try_from(index).ok()?)?;
+
     Some(GCGArenaHistoryDeckDetailInfo {
         card_list: card_ids(&run.deck.cards),
         character_card_list: card_ids(&run.deck.characters),
@@ -242,12 +249,14 @@ pub(crate) fn on_schedule_info(
     let open = edit(world, ctx.player, |arena| {
         (arena.schedule_id != 0).then(|| detail(arena, data.gcg(), zone))
     });
+
     let Some(detail) = open else {
         return GCGGetArenaScheduleInfoRsp {
             retcode: Retcode::GCG_ARENA_SCHEDULE_INACTIVE.0,
             ..GCGGetArenaScheduleInfoRsp::default()
         };
     };
+
     GCGGetArenaScheduleInfoRsp {
         detail_info: Some(detail),
         ..GCGGetArenaScheduleInfoRsp::default()
@@ -296,6 +305,7 @@ pub(crate) fn on_start(
         };
         (done, detail(arena, data.gcg(), zone))
     });
+
     GCGStartArenaChallengeRsp {
         schedule_detail_info: Some(info),
         retcode: done.err().unwrap_or(Retcode::SUCC).0,
@@ -315,6 +325,7 @@ pub(crate) fn on_cancel(
         let done = free.and_then(|()| cancel(arena, req.schedule_id));
         (done, detail(arena, data.gcg(), zone))
     });
+
     GCGCancelArenaChallengeRsp {
         schedule_detail_info: Some(info),
         retcode: done.err().unwrap_or(Retcode::SUCC).0,
@@ -342,11 +353,13 @@ pub(crate) fn on_history_deck(
     let found = edit(world, ctx.player, |arena| {
         deck_detail(arena, req.schedule_id, req.deck_index)
     });
+
     let retcode = if found.is_some() {
         Retcode::SUCC
     } else {
         Retcode::FAIL
     };
+
     GCGGetArenaHistoryDeckDetailInfoRsp {
         deck_detail_info: found,
         deck_index: req.deck_index,
@@ -386,6 +399,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     {
         send(world, Recipient::Player(uid), brief);
     }
+
     arm_timer(world, player);
 }
 
@@ -412,6 +426,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 pub(crate) fn on_settle(world: &mut World, player: Entity, is_win: bool) -> Option<GCGArenaSettle> {
     let data = world.resource::<GameData>().0.clone();
     let limits = ArenaLimits::of(data.gcg());
+
     edit(world, player, |arena| count(arena, is_win, limits))
 }
 
@@ -436,6 +451,7 @@ fn arm_timer(world: &mut World, player: Entity) {
         callback: timer_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ScheduleTimer(id));
@@ -462,9 +478,11 @@ fn check_no_arena_duel(world: &World, player: Entity) -> Result<(), Retcode> {
     if in_arena_duel(world, player) {
         return Err(Retcode::FAIL);
     }
+
     if queued_for_arena(world, player) {
         return Err(Retcode::GCG_IN_MATCH);
     }
+
     Ok(())
 }
 
@@ -472,6 +490,7 @@ fn queued_for_arena(world: &World, player: Entity) -> bool {
     let hook = world.get_resource::<QueuedMatch>().and_then(|hook| hook.of);
     let queued = hook.and_then(|of| of(world, player));
     let data = &world.resource::<GameData>().0;
+
     queued.is_some_and(|match_id| is_arena_match(data.gcg(), match_id))
 }
 
@@ -485,11 +504,13 @@ fn end_run(arena: &mut GcgArena) {
     if !arena.in_challenge {
         return;
     }
+
     arena.in_challenge = false;
     let run = ArenaRun {
         deck: arena.deck.clone().unwrap_or_default(),
         wins: arena.wins,
     };
+
     arena.runs.push(run);
 }
 
@@ -522,6 +543,7 @@ fn edit<T>(world: &mut World, player: Entity, change: impl FnOnce(&mut GcgArena)
     if !in_arena_duel(world, player) {
         roll_over(&mut arena, open);
     }
+
     let out = change(&mut arena);
 
     let still_unused = unused && holds_only_its_schedule(&arena);
@@ -567,6 +589,7 @@ mod tests {
             cards: ids(&[101, 102, 103, 104]),
             ..Deck::default()
         };
+
         let short = Deck { cards: ids(&[101, 102, 103]), ..valid.clone() };
         let mut sys = GcgDeckSystem::default();
         sys.decks.insert(DeckSlot(1), valid);
@@ -597,6 +620,7 @@ mod tests {
     fn running() -> GcgArena {
         let mut arena = with_deck();
         assert_eq!(start(&mut arena, ARENA_SCHEDULE), Ok(()));
+
         arena
     }
 
@@ -742,6 +766,7 @@ mod tests {
         for _ in 0..5 {
             count(&mut arena, true, LIMITS);
         }
+
         assert!(!arena.in_challenge);
         assert_eq!(arena.best_wins, 5);
 
@@ -887,6 +912,7 @@ mod tests {
             deck: Some(ArenaDeck::default()),
             ..GcgArena::default()
         };
+
         harness.world.entity_mut(harness.player).insert(stale);
 
         let notify = brief_notify(&mut harness.world, harness.player);
@@ -956,6 +982,7 @@ mod tests {
             cur_fail_count: 0,
             ..GCGArenaSettle::default()
         };
+
         let detail = Some(Detail::ArenaSettle(arena_settle));
         assert_eq!(settled_counts(&mut harness), [detail]);
         let arena = harness.world.get::<GcgArena>(player).unwrap();
@@ -975,6 +1002,7 @@ mod tests {
             schedule_id: ARENA_SCHEDULE,
             ..GCGStartArenaChallengeReq::default()
         };
+
         let cancel_req = GCGCancelArenaChallengeReq {
             schedule_id: ARENA_SCHEDULE,
             ..GCGCancelArenaChallengeReq::default()
@@ -1018,6 +1046,7 @@ mod tests {
             schedule_id: ARENA_SCHEDULE,
             ..GCGStartArenaChallengeReq::default()
         };
+
         let started = on_start(&mut harness.world, &ctx, start_req.clone());
         harness
             .world
@@ -1042,6 +1071,7 @@ mod tests {
             business: BusinessType::WorldChallenge,
             ..arena_duel()
         };
+
         let challenge_won = Settle {
             business_type: u32::try_from(GCGGameBusinessType::WORLD_CHALLENGE.0).unwrap(),
             ..arena_settle(true)
@@ -1077,6 +1107,7 @@ mod tests {
             cur_fail_count: 1,
             ..GCGArenaSettle::default()
         };
+
         let detail = Some(Detail::ArenaSettle(arena_settle));
         assert_eq!(briefs_mid_duel, 0);
         assert_eq!(settled, [detail]);

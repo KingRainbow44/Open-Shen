@@ -25,7 +25,7 @@ use crate::watchers;
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
 /// The affix type whose `param` is a skill no 7.2 table holds.
 const SKILL_AFFIX: &str = "GCG_AFFIX_SKILL";
-/// Each skill's "+N HP" from its affix text; the wiki puts it on the opponents (079).
+/// Each skill's "+N HP" from its affix text; the wiki puts it on the opponents.
 const SKILL_HP: [(u32, u32); 11] = [
     (102_001, 1),
     (102_002, 2),
@@ -137,6 +137,7 @@ pub fn plan_start(
     {
         return Err(StartError::PveGameNotOffered(game_id));
     }
+
     check_affixes(challenge, &req.affix_list)?;
     if view.creating_duel {
         return Err(StartError::InDuel);
@@ -235,6 +236,7 @@ fn check_affixes(challenge: &GcgPveChallengeRow, affixes: &[u32]) -> Result<(), 
         .iter()
         .zip(&challenge.affix_lists)
         .find(|(affix, offered)| **affix != 0 && !offered.contains(affix));
+
     match foreign {
         Some((affix, _)) => Err(StartError::AffixNotOffered(*affix)),
         None => Ok(()),
@@ -266,6 +268,7 @@ pub(crate) fn on_settle(
         debug!("PvE challenge {level_id} is gone, its win scores nothing");
         return None;
     };
+
     let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
@@ -273,6 +276,7 @@ pub(crate) fn on_settle(
     if is_new_record {
         best_kept(world, player, NewActivityType::GcgPve);
     }
+
     watchers::report_pve_best(world, player, level_id, best);
 
     Some(GCGPVEActivitySettle {
@@ -305,6 +309,7 @@ pub(crate) fn on_infinite_settle(
         if is_new_record {
             best_kept(world, player, NewActivityType::GcgPveInfinite);
         }
+
         watchers::report_pve_infinite_best(world, player, stage, best);
     }
 
@@ -321,6 +326,7 @@ pub(crate) fn on_puzzle_settle(world: &mut World, player: Entity, settle: &Settl
     let Some(stage) = take_running(world, player, settle) else {
         return;
     };
+
     if !settle.is_win {
         return;
     }
@@ -352,6 +358,7 @@ fn infinite_score(game_id: GameId, defeated: &[GcgCardId], tables: &GcgTables) -
     let score_of = |card: &GcgCardId| {
         let mut rows = tables.pve_infinite_scores.iter();
         let row = rows.find(|row| row.game_id == game_id.0 && row.card_id == card.0);
+
         row.map_or(0, |row| row.score)
     };
 
@@ -373,6 +380,7 @@ fn score_list(
             challenge.id
         );
     }
+
     let base = level.map_or(0, |level| level.base_score);
 
     let chosen = affixes.iter().filter(|affix| **affix != 0);
@@ -386,6 +394,7 @@ fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
     let Some(row) = tables.pve_affixes.get(affix) else {
         return 0;
     };
+
     let judged = tables.challenges.get(row.param);
     let met = row.affix_type != CHALLENGE_AFFIX
         || judged.is_some_and(|challenge| challenge::judge(challenge, settle));
@@ -566,6 +575,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: false,
         };
+
         let start = req(CHALLENGE, 60111, vec![0, 0]);
 
         let refused = plan_start(&view, &start, &pve_tables(), &limits());
@@ -632,6 +642,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: true,
         };
+
         let start = req(CHALLENGE, 60111, vec![0, 0]);
 
         let in_duel = plan_start(&creating, &start, &pve_tables(), &limits());
@@ -650,6 +661,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: true,
         };
+
         let creating_start =
             |start: GCGPVEStartGameReq| plan_start(&creating, &start, &pve_tables(), &limits());
 
@@ -678,6 +690,7 @@ mod tests {
                 .unwrap()
                 .challenges
         };
+
         let tables = pve_tables();
         let at_most_6_rounds = tables.challenges.get(16).unwrap();
 
@@ -759,6 +772,7 @@ mod tests {
             game_id: GameId(60112),
             affixes: vec![102, 100_121],
         };
+
         assert_eq!(pve.bests.get(&CHALLENGE), Some(&best));
         assert_eq!(pve.bests.get(&1002).map(|best| best.max_score), Some(900));
     }
@@ -789,6 +803,7 @@ mod tests {
             affix_list: vec![0, 100_121],
             ..GCGPVELevelDataInfo::default()
         };
+
         assert_eq!(levels, [challenge]);
         assert_eq!(level_data(&GcgPve::default(), SCHEDULE, &pve_tables()), []);
     }
@@ -840,6 +855,7 @@ mod tests {
             puzzles_won: [1002, 1099].into(),
             ..GcgPve::default()
         };
+
         let tables = stage_tables();
 
         let bests = infinite_bests(&pve, INFINITE_SCHEDULE, &tables);
@@ -905,6 +921,7 @@ mod tests {
             sys: &sys,
             creating_duel: true,
         };
+
         let open = Some(INFINITE_SCHEDULE);
 
         let in_duel = plan_stage(

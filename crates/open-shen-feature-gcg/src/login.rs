@@ -1,4 +1,4 @@
-//! The login data burst, in the official `PlayerGCGComp::notifyAllData` order.
+//! The login data burst, in the order the client reads it.
 
 use std::collections::BTreeSet;
 
@@ -13,10 +13,10 @@ use crate::deck::{self, DeckLimits};
 use crate::model::{GameId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
 use crate::{arena, progress, tavern, unlock};
 
-/// The official GCG component's slot, after the open state notify.
+/// The card game's slot in the login burst, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
 
-/// Id 0 is the default card back and field; official lists it after the owned ones.
+/// Id 0 is the default card back and field, listed after the owned ones.
 const DEFAULT_APPEARANCE: u32 = 0;
 
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
@@ -28,6 +28,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let entity = world.entity(player);
@@ -160,6 +161,7 @@ mod tests {
             game_id: GameId(1),
             custom_params: Vec::new(),
         };
+
         harness.world.entity_mut(player).insert(active);
 
         notify_all(&mut harness.world, player);

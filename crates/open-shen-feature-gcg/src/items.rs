@@ -54,6 +54,7 @@ pub fn gain(
             let held = sys.cards.get(&card).map_or(0, |owned| owned.count);
             let total = add_copies(held, count, limit)?;
             sys.cards.entry(card).or_default().count = total;
+
             Some(Gained::Card(card, total))
         }
         ItemUseOp::GainGcgCardFace => {
@@ -64,7 +65,9 @@ pub fn gain(
             if !owned.faces.insert(face) {
                 return None;
             }
+
             owned.face = face;
+
             Some(Gained::Face(card, face))
         }
         ItemUseOp::GainGcgCardBack => {
@@ -96,7 +99,7 @@ pub fn face_type(name: &str) -> Option<u32> {
     }
 }
 
-/// Official 3.4's row; a card newer than its table takes the rule every row follows.
+/// The 3.4 row's limit; a card newer than its table takes the rule every row follows.
 pub(crate) fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
     if let Some(row) = tables.card_limits.get(card.0) {
         return Some(row.limit);
@@ -111,7 +114,7 @@ pub(crate) fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
     }
 }
 
-/// Official `addCard`: refused at the limit (12206), else the total cut back to it.
+/// Refused at the limit (12206), else the total is cut back to it.
 fn add_copies(held: u32, count: u32, limit: Option<u32>) -> Option<u32> {
     let total = held.saturating_add(count);
     match limit {
@@ -125,10 +128,12 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemUsed { item, count } = event.kind else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
         return;
     };
+
     let uses = row
         .item_use
         .iter()
@@ -137,6 +142,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     {
         let mut entity = world.entity_mut(event.player);
         let mut sys = entity.entry::<GcgDeckSystem>().or_default().into_mut();
+
         for line in uses {
             let param = line.use_param.first().and_then(|id| id.parse().ok());
             match gain(&mut sys, data.gcg(), item, line.use_op, param, count) {
@@ -149,12 +155,14 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     for gained in &gains {
         send_gained(world, event.uid, *gained);
     }
+
     if gains
         .iter()
         .any(|gained| matches!(gained, Gained::Card(..)))
     {
         watchers::report_cards_added(world, event.player);
     }
+
     if gains
         .iter()
         .any(|gained| matches!(gained, Gained::Face(..)))
@@ -326,6 +334,7 @@ mod tests {
             cards: Table::from_rows("cards", vec![action_row]).unwrap(),
             ..limited(311101, 2)
         };
+
         let item = ItemId(330000);
         let mut add = |card| {
             gain(
@@ -393,6 +402,7 @@ mod tests {
             card_id: 101,
             ..GCGDSCardNumChangeNotify::default()
         };
+
         assert_eq!(notifies, [expected]);
         assert_eq!(deck_system(&harness).owned(GcgCardId(101)), 2);
     }
@@ -409,6 +419,7 @@ mod tests {
             face_type: GOLD_FACE,
             ..GCGDSCardFaceUnlockNotify::default()
         };
+
         assert_eq!(notifies, [expected]);
         let owned = &deck_system(&harness).cards[&GcgCardId(101)];
         assert!(owned.faces.contains(&GOLD_FACE));
@@ -428,6 +439,7 @@ mod tests {
             card_back_id: 2,
             ..GCGDSCardBackUnlockNotify::default()
         };
+
         let field = GCGDSFieldUnlockNotify { field_id: 3, ..GCGDSFieldUnlockNotify::default() };
         assert_eq!(backs, [back]);
         assert_eq!(fields, [field]);

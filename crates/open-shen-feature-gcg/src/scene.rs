@@ -26,7 +26,7 @@ use crate::week::{is_busy, take_any};
 const TAVERN_SCENE: &str = "CONST_VALUE_GCG_TAVERN_SCENE_ID";
 const TAVERN_GROUP: &str = "CONST_VALUE_GCG_TAVERN_GROUP_ID";
 const REGULAR_COUNT: &str = "CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT";
-/// Official `checkCanRefreshScene`'s fixed wait between two reseatings, in real time.
+/// The fixed wait between two reseatings, in real time.
 const REFRESH_GAP: Duration = Duration::from_secs(12);
 
 /// The tavern's scene and the group holding its cats.
@@ -64,19 +64,20 @@ pub struct SceneInputs<'a> {
 pub struct TavernEntry {
     /// Players in the tavern scene, the entering one included.
     pub players: usize,
-    /// The entering player last left the duel dungeon, official `getLastDungeonId`.
+    /// The entering player last left the duel dungeon.
     pub after_duel: bool,
     pub owner_in_duel_dungeon: bool,
 }
 
-/// Official `getRandomDistributionId`: another seating, each weighed by its own id as official.
+/// Another seating, each weighed by its own id.
 pub fn pick_distribution(tables: &GcgTables, current: u32, rng: &mut WorldRng) -> Option<u32> {
     let ids = tables.scene_distributions.iter().map(|row| row.id);
     let weighted: Vec<(u32, u32)> = ids.filter(|&id| id != current).map(|id| (id, id)).collect();
+
     rng.pick_weighted(&weighted).copied()
 }
 
-/// Official `getRandomConstNpc`: regulars past their pre quest, those not busy in a quest first.
+/// Regulars past their pre quest, those not busy in a quest first.
 pub fn pick_regulars(inputs: &SceneInputs, rng: &mut WorldRng) -> BTreeSet<u32> {
     let quests = inputs.quests;
     let mut free = BTreeSet::new();
@@ -87,6 +88,7 @@ pub fn pick_regulars(inputs: &SceneInputs, rng: &mut WorldRng) -> BTreeSet<u32> 
         if waiting {
             continue;
         }
+
         if is_busy(&row.cond_quest_list, quests) {
             busy.insert(row.id);
         } else {
@@ -104,7 +106,7 @@ pub fn pick_regulars(inputs: &SceneInputs, rng: &mut WorldRng) -> BTreeSet<u32> 
     picked
 }
 
-/// Official `fillNpcScenePoint`: standing guests take stand points, then all in list order.
+/// Standing guests take stand points, then all in list order.
 pub fn seat(
     mut points: Vec<u32>,
     seats: BTreeSet<Seat>,
@@ -123,9 +125,11 @@ pub fn seat(
         if standing.is_empty() {
             break;
         }
+
         if !is_stand_point(tables, *point) {
             continue;
         }
+
         let seat = take_any(&mut standing, rng);
         left.remove(&seat);
         placed.insert(seat, std::mem::take(point));
@@ -137,6 +141,7 @@ pub fn seat(
         }
         placed.insert(take_any(&mut left, rng), point);
     }
+
     if !left.is_empty() {
         debug!("{left:?} find no tavern scene point");
     }
@@ -144,7 +149,9 @@ pub fn seat(
     placed
 }
 
-/// Official `refreshNpcInfo` past its open state: the new seating's cat suite; `None` keeps it.
+/// Reseats the tavern past its open state.
+///
+/// Returns the new seating's cat suite; `None` keeps it.
 pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng) -> Option<u32> {
     let tables = inputs.tables;
     let id = pick_distribution(tables, tavern.scene.distribution_id, rng)?;
@@ -154,6 +161,7 @@ pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng)
     for guest in &mut tavern.week.guests {
         guest.scene_point = 0;
     }
+
     let guests = tavern.week.guests.iter().filter(|guest| guest.unlocked);
     let seats = regulars
         .into_iter()
@@ -175,7 +183,7 @@ pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng)
     Some(row.cat_suite_index)
 }
 
-/// Official `appendWeekNpcScenePointInfo`: unlocked guests without a seat take the free points.
+/// Unlocked guests without a seat take the free points.
 pub fn seat_new_guests(
     week: &mut WeekState,
     scene: &TavernScene,
@@ -185,6 +193,7 @@ pub fn seat_new_guests(
     let Some(row) = tables.scene_distributions.get(scene.distribution_id) else {
         return;
     };
+
     let waiting = week
         .guests
         .iter()
@@ -202,6 +211,7 @@ pub fn seat_new_guests(
         .into_iter()
         .filter(|point| !held.contains(point))
         .collect();
+
     for (seat, point) in seat(free, seats, tables, rng) {
         if let Seat::Guest(guest) = seat {
             place_guest(week, guest, point);
@@ -209,7 +219,7 @@ pub fn seat_new_guests(
     }
 }
 
-/// Official `fillNpcInfo` past 3309: regulars and guests not in a quest, the invited character.
+/// Regulars and guests not in a quest, and the invited character.
 pub fn npc_notify(
     tavern: &GcgTavern,
     invite: Option<&GcgTavernInvite>,
@@ -232,6 +242,7 @@ pub fn npc_notify(
         let Some(row) = tables.week_levels.get(guest.id) else {
             continue;
         };
+
         if !is_busy(&row.cond_quest_list, quests) {
             let info = npc_info(guest.id, guest.level_id.0, guest.scene_point);
             notify.week_npc_list.push(info);
@@ -241,12 +252,15 @@ pub fn npc_notify(
     let seated = invite.map_or_else(GCGTavernNpcInfo::default, |invite| {
         npc_info(invite.character_id, invite.level_id.0, invite.point_id)
     });
+
     notify.character_npc = Some(seated);
 
     notify
 }
 
-/// Official `startConstLevel`'s gate; the duel's custom params `[npc_id]` on success.
+/// Checks the gate of a const level.
+///
+/// The duel's custom params are `[npc_id]` on success.
 pub fn const_start_params(
     scene: &TavernScene,
     npc_id: u32,
@@ -258,11 +272,13 @@ pub fn const_start_params(
     if !is_open(SCENE_BUILDER_OPEN_STATE) {
         return Err(StartError::NotOpen(SCENE_BUILDER_OPEN_STATE));
     }
+
     let row = tables.scene_const_npcs.get(npc_id);
     let seated = scene.regulars.contains_key(&npc_id);
     if !seated || row.is_none_or(|row| GameId(row.level_id) != level_id) {
         return Err(StartError::RegularNotSeated(npc_id));
     }
+
     if !can_start(level_id) {
         return Err(StartError::ConstLocked(level_id));
     }
@@ -270,7 +286,7 @@ pub fn const_start_params(
     Ok(vec![npc_id])
 }
 
-/// Official `onEnterScene` in the tavern: the owner's builder may reseat, the player hears it.
+/// The owner's builder may reseat on entering the tavern; the player hears it.
 pub fn on_enter_tavern(
     world: &mut World,
     uid: Uid,
@@ -282,31 +298,34 @@ pub fn on_enter_tavern(
     if alone && !entry.after_duel && can_refresh(world, owner, entry.owner_in_duel_dungeon) {
         refresh_scene(world, owner, owner_uid);
     }
+
     let notify = notify_of(world, owner);
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onOpenStateChange` with someone in the owner's tavern: reseat it and tell them.
+/// Reseats the owner's tavern and tells whoever is in it.
 pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     refresh_scene(world, owner, owner_uid);
     broadcast(world, owner, owner_uid);
 }
 
-/// Official `broadNpcInfo`: the seam sends the owner's notify to everyone in the tavern scene.
+/// The seam sends the owner's notify to everyone in the tavern scene.
 pub(crate) fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     let notify = notify_of(world, owner);
     request(world, BroadcastTavernNpcs { uid: owner_uid, notify });
 }
 
-/// Both official `onQuestStateChangeEvent`s, the scene's and the week's, on any state change.
+/// The scene's and the week's quest state handlers, on any state change.
 pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(tavern) = world.get::<GcgTavern>(player) else {
         return;
     };
+
     let tables = data.gcg();
     let quest = event.quest_id;
 
@@ -324,7 +343,7 @@ pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     }
 }
 
-/// Official `checkCanRefreshScene` minus the game-time gate (079#gcg-tavern-refresh-interval).
+/// The reseat gate minus the game-time one, whose interval is unknown.
 fn can_refresh(world: &World, owner: Entity, in_duel_dungeon: bool) -> bool {
     let now = world.resource::<WallClock>().now();
     let owner = world.entity(owner);
@@ -339,6 +358,7 @@ fn refresh_scene(world: &mut World, owner: Entity, owner_uid: Uid) {
     if !is_open(world, owner, SCENE_BUILDER_OPEN_STATE) {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let count = data.item().const_values.u32(REGULAR_COUNT).unwrap_or(0);
     let mut tavern = world.get::<GcgTavern>(owner).cloned().unwrap_or_default();
@@ -351,8 +371,10 @@ fn refresh_scene(world: &mut World, owner: Entity, owner_uid: Uid) {
             regular_count: usize::try_from(count).unwrap_or(usize::MAX),
             quests: &quests,
         };
+
         refresh(&mut tavern, &inputs, &mut rng)
     });
+
     let Some(suite) = suite else {
         return debug!("{owner_uid}'s tavern found no other seating, kept");
     };
@@ -364,11 +386,12 @@ fn refresh_scene(world: &mut World, owner: Entity, owner_uid: Uid) {
     request(world, RefreshTavernCats { uid: owner_uid, suite });
 }
 
-/// Empty before open state 3309, as official.
+/// Empty before the scene builder's open state.
 fn notify_of(world: &World, owner: Entity) -> GCGTavernNpcInfoNotify {
     if !is_open(world, owner, SCENE_BUILDER_OPEN_STATE) {
         return GCGTavernNpcInfoNotify::default();
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(owner).cloned().unwrap_or_default();
     let invite = world.get::<GcgTavernInvite>(owner);
@@ -393,6 +416,7 @@ fn stands(tables: &GcgTables, seat: Seat) -> bool {
         return false;
     };
     let row = tables.week_levels.get(id);
+
     row.is_some_and(|row| row.is_use_stand_scene_point)
 }
 
@@ -523,10 +547,12 @@ mod tests {
         for _ in 0..20 {
             assert_eq!(pick_distribution(&tables, 1, &mut rng), Some(2));
         }
+
         let only = GcgTables {
             scene_distributions: Table::from_rows("one", vec![seating(1, &[101], &[])]).unwrap(),
             ..tables
         };
+
         assert_eq!(pick_distribution(&only, 1, &mut rng), None);
     }
 
@@ -554,6 +580,7 @@ mod tests {
                 .unwrap(),
             ..tables()
         };
+
         let mut rng = WorldRng::from_seed(1);
 
         let one = pick_regulars(&inputs(&tables, &running, 1), &mut rng);
@@ -614,6 +641,7 @@ mod tests {
             scene_distributions: Table::from_rows("one", vec![seating(1, &[101], &[])]).unwrap(),
             ..tables()
         };
+
         let mut tavern = GcgTavern::default();
         tavern.scene.distribution_id = 1;
         tavern.scene.regulars.insert(3, 101);
@@ -635,12 +663,14 @@ mod tests {
             distribution_id: 2,
             regulars: BTreeMap::from([(1, 201), (2, 111)]),
         };
+
         let mut seated = unlocked(9, 1);
         seated.scene_point = 102;
         let mut week = WeekState {
             guests: vec![seated, unlocked(SITTING, 5021), WeekGuest::new(STANDING)],
             ..WeekState::default()
         };
+
         let mut rng = WorldRng::from_seed(1);
 
         seat_new_guests(&mut week, &scene, &tables, &mut rng);
@@ -656,6 +686,7 @@ mod tests {
             guests: vec![unlocked(SITTING, 5021)],
             ..WeekState::default()
         };
+
         let mut rng = WorldRng::from_seed(1);
 
         seat_new_guests(&mut week, &TavernScene::default(), &tables, &mut rng);
@@ -670,6 +701,7 @@ mod tests {
             cond_quest_list: vec![QUEST],
             ..GcgWeekLevelRow::default()
         };
+
         let mut tables = tables();
         let mut guests: Vec<GcgWeekLevelRow> = tables.week_levels.iter().cloned().collect();
         guests.push(busy);
@@ -716,9 +748,11 @@ mod tests {
             distribution_id: 1,
             regulars: BTreeMap::from([(1, 101), (9, 102)]),
         };
+
         let start = |npc_id, level| {
             const_start_params(&scene, npc_id, GameId(level), &tables, &open, &startable)
         };
+
         let closed = |_| false;
 
         assert_eq!(start(1, 40001), Ok(vec![1]));
@@ -737,6 +771,7 @@ mod tests {
             distribution_id: 1,
             regulars: BTreeMap::from([(1, 101)]),
         };
+
         let locked = |_| false;
 
         let refused = const_start_params(&scene, 1, GameId(40001), &tables, &open, &locked);
@@ -758,6 +793,7 @@ mod tests {
         let player = harness.player;
         on_enter_tavern(&mut harness.world, UID, player, UID, entry);
         harness.settle();
+
         harness.sent_of::<GCGTavernNpcInfoNotify>()
     }
 
@@ -768,6 +804,7 @@ mod tests {
     fn tavern_harness() -> Harness {
         let mut harness = Harness::new();
         harness.open(SCENE_BUILDER_OPEN_STATE);
+
         harness
     }
 
@@ -799,10 +836,12 @@ mod tests {
             cond_quest_list: vec![COND],
             ..GcgSceneConstNpcRow::default()
         };
+
         let tables = GcgTables {
             scene_const_npcs: Table::from_rows("regulars", vec![busy]).unwrap(),
             ..testing::gcg_tables()
         };
+
         let mut tavern = GcgTavern::default();
         tavern.scene.regulars.insert(2, 101);
 
@@ -817,10 +856,12 @@ mod tests {
             cond_quest_list: vec![COND],
             ..GcgWeekLevelRow::default()
         };
+
         let tables = GcgTables {
             week_levels: Table::from_rows("week", vec![busy]).unwrap(),
             ..testing::gcg_tables()
         };
+
         let mut tavern = GcgTavern::default();
         tavern.week.guests.push(WeekGuest::new(9));
 
@@ -869,12 +910,14 @@ mod tests {
         for entry in [crowded, after_duel, in_dungeon] {
             assert_eq!(enter(&mut harness, entry).len(), 1);
         }
+
         let invite = GcgTavernInvite {
             character_id: 1,
             level_id: GameId(1),
             point_id: 0,
             ..GcgTavernInvite::default()
         };
+
         harness.world.entity_mut(harness.player).insert(invite);
         enter(&mut harness, ALONE);
         harness
@@ -888,6 +931,7 @@ mod tests {
             game_id: GameId(1),
             custom_params: Vec::new(),
         };
+
         harness.world.entity_mut(harness.player).insert(duel);
         enter(&mut harness, ALONE);
 

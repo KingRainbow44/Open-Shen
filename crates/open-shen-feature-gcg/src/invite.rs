@@ -1,4 +1,4 @@
-//! PvP guest invites inside the host's world, official `GCGBasic::invite`.
+//! PvP guest invites inside the host's world.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
@@ -17,13 +17,13 @@ use crate::intent::CreateInviteDuel;
 use crate::matching::MatchSeat;
 use crate::model::{GameId, GcgDuelLink, GcgProgress, LinkState};
 
-/// Official `OPEN_STATE_GCG_PVP`, on the host and the guest alike.
+/// Open state of PvP, on the host and the guest alike.
 pub const PVP_OPEN_STATE: OpenStateId = OpenStateId(3303);
 const INVITE_TIME_EXPIRE: &str = "CONST_VALUE_GCG_INVITE_TIME_EXPIRE";
-/// Official `checkInviteData` still takes an answer this long past the invite's expiry.
+/// An answer is still taken this long past the invite's expiry.
 const ANSWER_GRACE_SECS: u64 = 2;
 
-/// Official `invite_uid_` and `invite_time_` on the host, runtime only; a new invite overwrites it.
+/// The invite on the host, runtime only; a new invite overwrites it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgGuestInvite {
     pub guest: Uid,
@@ -42,6 +42,7 @@ pub(crate) fn on_invite_guest(
     if let Err(retcode) = invited {
         debug!("{} cannot invite {guest} to a duel: {retcode:?}", ctx.uid);
     }
+
     let banned = invited == Err(Retcode::GCG_BAN_INVITE);
     let punish_end = banned.then(|| ban_until(world, ctx.player));
 
@@ -55,7 +56,9 @@ pub(crate) fn on_invite_guest(
     }
 }
 
-/// Official order, then the festival mode (agent); answers the confirm end the notify carries.
+/// Runs the checks in the client's order, then the festival mode (a guess).
+///
+/// Answers the confirm end the notify carries.
 fn invite(
     world: &mut World,
     player: Entity,
@@ -66,13 +69,16 @@ fn invite(
     if !is_open(world, player, PVP_OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let invited_at = world.resource::<WallClock>().now();
     if invited_at < ban_until(world, player) {
         return Err(Retcode::GCG_BAN_INVITE);
     }
+
     if guest == uid {
         return Err(Retcode::GCG_INVITE_TARGET_IS_SELF);
     }
+
     let game_id = festival::invite_game(world, player, mode)?;
     multi_enter_deck(world, player).map_err(|error| error.retcode())?;
 
@@ -80,9 +86,11 @@ fn invite(
     if !is_open(world, guest_player, PVP_OPEN_STATE) {
         return Err(Retcode::GCG_INVITE_TARGET_STATE_NOT_OPEN);
     }
+
     if invited_at < ban_until(world, guest_player) {
         return Err(Retcode::GCG_TARGET_BAN_INVITE);
     }
+
     multi_enter_deck(world, guest_player).map_err(|error| target_retcode(error.retcode()))?;
 
     let confirm_end = UnixMillis(invited_at.0 + u64::from(expire_secs(world)) * 1000);
@@ -94,12 +102,15 @@ fn invite(
         festival_mode_type: mode,
         ..GCGInviteBattleNotify::default()
     };
+
     send(world, Recipient::Player(guest), notify);
 
     Ok(confirm_end)
 }
 
-/// Official `onGCGApplyInviteBattleReq`; a banned guest learns the ban's end.
+/// The guest applies to an invite.
+///
+/// A banned guest learns the ban's end.
 pub(crate) fn on_apply_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -109,6 +120,7 @@ pub(crate) fn on_apply_invite(
     if !retcode.is_success() {
         debug!("{} cannot answer a duel invite: {retcode:?}", ctx.uid);
     }
+
     let banned = retcode == Retcode::GCG_TARGET_BAN_INVITE;
     let punish_end = banned.then(|| ban_until(world, ctx.player));
 
@@ -119,19 +131,22 @@ pub(crate) fn on_apply_invite(
     }
 }
 
-/// Official `inviteApply`; the host hears the answer unless the guest's own enter checks fail.
+/// The host hears the answer unless the guest's own enter checks fail.
 fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode {
     if !is_open(world, player, PVP_OPEN_STATE) {
         return Retcode::OPEN_STATE_NOT_OPEN;
     }
+
     let now = world.resource::<WallClock>().now();
     if now < ban_until(world, player) {
         return Retcode::GCG_TARGET_BAN_INVITE;
     }
+
     let host_uid = world.resource::<WorldOwner>().uid;
     let Some(host) = world.resource::<PlayerIndex>().get(host_uid) else {
         return Retcode::FAIL;
     };
+
     let game_id = match check_invite(world, host, uid, now) {
         Ok(invite) => invite.game_id,
         Err(retcode) => return retcode,
@@ -145,6 +160,7 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
         }
         started = start_invite_duel(world, host, host_uid, uid, game_id);
     }
+
     let retcode = started.err().unwrap_or(Retcode::SUCC);
 
     let notify = GCGApplyInviteBattleNotify {
@@ -152,12 +168,13 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
         retcode: retcode.0,
         ..GCGApplyInviteBattleNotify::default()
     };
+
     send(world, Recipient::Player(host_uid), notify);
 
     retcode
 }
 
-/// Official `checkInviteData`: the host's invite names this guest and has not run out.
+/// The host's invite names this guest and has not run out.
 fn check_invite(
     world: &World,
     host: Entity,
@@ -175,7 +192,7 @@ fn check_invite(
     Ok(*invite)
 }
 
-/// Official `startInviteDuel`: both enter checks again, then `startMultiGame` seats both.
+/// Both enter checks run again, then the multi game seats both.
 fn start_invite_duel(
     world: &mut World,
     host: Entity,
@@ -202,26 +219,29 @@ fn start_invite_duel(
         guest_seat: MatchSeat::of(world, guest, guest_deck.deck),
         give_ups: give_ups.into_iter().flatten().collect(),
     };
+
     for player in [host, guest] {
         let creating = GcgDuelLink::new(LinkState::Creating, None);
         world.entity_mut(player).insert(creating);
     }
+
     request(world, create);
 
     Ok(())
 }
 
-/// The guest as a player of `host`'s own big world, as official `getMyPlayerWorld` finds them.
+/// The guest as a player of `host`'s own big world.
 fn hosted_guest(world: &World, host: Uid, guest: Uid) -> Result<Entity, Retcode> {
     let owner = world.resource::<WorldOwner>();
     let hosting = owner.uid == host && owner.kind == WorldKind::Big;
     let guest = world.resource::<PlayerIndex>().get(guest);
+
     guest
         .filter(|_| hosting)
         .ok_or(Retcode::GCG_INVITE_TARGET_NOT_IN_WORLD)
 }
 
-/// Official `ban_invite_expire_time`, set only by the `BanPlayerGCGPVPOp` offline op.
+/// The invite ban's end, set only by the `BanPlayerGCGPVPOp` offline op.
 fn ban_until(world: &World, player: Entity) -> UnixMillis {
     let progress = world.get::<GcgProgress>(player);
     progress.map_or(UnixMillis(0), |progress| progress.ban_invite_until)
@@ -230,10 +250,11 @@ fn ban_until(world: &World, player: Entity) -> UnixMillis {
 fn expire_secs(world: &World) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let expire = data.item().const_values.u32(INVITE_TIME_EXPIRE);
+
     expire.unwrap_or_default()
 }
 
-/// Official `transTargetRetcode`; its other rewordings name checks `enter_deck` never runs.
+/// Rewords a retcode; the other rewordings name checks `enter_deck` never runs.
 fn target_retcode(retcode: Retcode) -> Retcode {
     if retcode == Retcode::GCG_CUR_DECK_INVALID {
         return Retcode::GCG_INVITE_TARGET_CUR_DECK_INVALID;
@@ -278,10 +299,12 @@ mod tests {
             name: INVITE_TIME_EXPIRE.into(),
             value: vec!["30".into()],
         };
+
         let pvp_game = ConstValueRow {
             name: "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID".into(),
             value: vec!["10".into()],
         };
+
         let closed = OpenStateRow { id: PVP_OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();
         pack.set_avatar(AvatarTables {
@@ -295,6 +318,7 @@ mod tests {
         harness.world.insert_resource(GameData(Arc::new(pack)));
         harness.settle();
         harness.sent();
+
         (harness, guest)
     }
 
@@ -306,10 +330,12 @@ mod tests {
             cards: ids(&[101, 102, 103, 104]),
             ..Deck::default()
         };
+
         let mut sys = GcgDeckSystem::default();
         for card in [1, 2, 101, 102, 103, 104] {
             sys.cards.entry(GcgCardId(card)).or_default().count = 1;
         }
+
         sys.decks.insert(DeckSlot(1), deck);
         sys.current = Some(DeckSlot(1));
         harness.world.entity_mut(player).insert(sys);
@@ -323,6 +349,7 @@ mod tests {
         let rsp = on_invite_guest(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!(rsp.uid, uid.0);
+
         rsp
     }
 
@@ -337,6 +364,7 @@ mod tests {
             festival_mode_type: 1,
             ..GCGInviteGuestBattleReq::default()
         };
+
         let ctx = harness.ctx(7);
 
         let rsp = on_invite_guest(&mut harness.world, &ctx, req);
@@ -358,6 +386,7 @@ mod tests {
         ready(&mut harness, guest);
         invite(&mut harness, GUEST);
         harness.sent();
+
         (harness, guest)
     }
 
@@ -368,9 +397,11 @@ mod tests {
             client_seq: open_shen_types::ClientSeq(8),
             sent_ms: None,
         };
+
         let req = GCGApplyInviteBattleReq { is_agree, ..GCGApplyInviteBattleReq::default() };
         let rsp = on_apply_invite(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -380,6 +411,7 @@ mod tests {
         let to_host = sent
             .into_iter()
             .filter(|out| out.to == Recipient::Player(UID));
+
         to_host
             .filter_map(|out| GCGApplyInviteBattleNotify::try_from(out.packet).ok())
             .map(|notify| (notify.is_agree, Retcode(notify.retcode)))
@@ -421,6 +453,7 @@ mod tests {
                 Some((out.to, notify.confirm_end_time))
             })
             .collect();
+
         assert_eq!(notified, [(Recipient::Player(GUEST), confirm_end)]);
     }
 
@@ -657,6 +690,7 @@ mod tests {
             .map(|give_up| (give_up.uid, give_up.duel_id, give_up.verify_code))
             .collect();
         assert_eq!(given_up, [(UID, 5, 105), (GUEST, 9, 109)]);
+
         for player in [host, guest] {
             assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
             assert_eq!(link_state(&harness, player), Some(LinkState::Creating));

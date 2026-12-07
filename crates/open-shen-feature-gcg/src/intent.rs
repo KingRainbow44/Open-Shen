@@ -15,7 +15,7 @@ pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
-    /// Official `startSingleGame`'s give up; the create waits for its reply.
+    /// The give up of a single game; the create waits for its reply.
     pub give_up: Option<GiveUpDuel>,
 }
 
@@ -27,7 +27,7 @@ pub struct CreateInviteDuel {
     pub game_id: GameId,
     pub host_seat: MatchSeat,
     pub guest_seat: MatchSeat,
-    /// Official `startMultiGame`'s give ups, host first; the create waits for each reply.
+    /// The give ups of a multi game, host first; the create waits for each reply.
     pub give_ups: Vec<GiveUpDuel>,
 }
 
@@ -85,21 +85,21 @@ pub struct LeaveDungeon {
     pub uid: Uid,
 }
 
-/// Official `notifyGroupRefreshSuite`: the owner's loaded tavern group hears the cat suite.
+/// The owner's loaded tavern group hears the cat suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshTavernCats {
     pub uid: Uid,
     pub suite: u32,
 }
 
-/// Official `broadNpcInfo`: everyone in the owner's tavern scene gets the notify.
+/// Everyone in the owner's tavern scene gets the notify.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernNpcs {
     pub uid: Uid,
     pub notify: GCGTavernNpcInfoNotify,
 }
 
-/// Official `broadcastTavernInfo`: everyone in the owner's tavern scene gets the notify.
+/// Everyone in the owner's tavern scene gets the notify.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernInfo {
     pub uid: Uid,

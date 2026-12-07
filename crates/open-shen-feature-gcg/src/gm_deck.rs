@@ -101,6 +101,7 @@ pub fn build(
         cards.extend(std::iter::repeat_n(filler, copies));
         missing -= copies;
     }
+
     if missing > 0 {
         return Err(GmDeckError::NotEnoughFillers(missing));
     }
@@ -116,6 +117,7 @@ fn check_characters(
     if characters.len() != limits.characters {
         return Err(GmDeckError::CharacterCount(limits.characters));
     }
+
     for (index, id) in characters.iter().enumerate() {
         if !deck::is_character(tables, *id) {
             return Err(GmDeckError::NotCharacter(id.0));
@@ -137,15 +139,19 @@ fn check_named(
     if named.len() > limits.cards {
         return Err(GmDeckError::TooManyCards(limits.cards));
     }
+
     if let Some(id) = named.iter().find(|id| !deck::is_action_card(tables, **id)) {
         return Err(GmDeckError::NotActionCard(id.0));
     }
+
     for (id, used) in deck::uses(named) {
         let most = max_copies(tables, limits, id);
         if used > most {
             return Err(GmDeckError::TooManyCopies(id.0, most));
         }
+
         let character = talent_character(tables, id);
+
         if character != 0 && !characters.contains(&GcgCardId(character)) {
             return Err(GmDeckError::TalentWithoutCharacter(id.0, character));
         }
@@ -161,12 +167,14 @@ fn fillers(sys: &GcgDeckSystem, named: &[GcgCardId], tables: &GcgTables) -> Vec<
         let id = GcgCardId(row.id);
         let kind = tables.cards.get(row.id).map(|card| card.card_type);
         let equipment_or_support = matches!(kind, Some(GcgCardType::Modify | GcgCardType::Assist));
+
         if equipment_or_support && row.related_character_id == 0 && !named.contains(&id) {
             fillers.push(id);
         }
     }
 
     fillers.sort_by_key(|id| (sys.owned(*id) == 0, *id));
+
     fillers
 }
 
@@ -198,6 +206,7 @@ pub fn write(
     for (card, used) in deck::uses(&all) {
         let used = u32::try_from(used).unwrap_or(u32::MAX);
         let owned = sys.cards.entry(card).or_default();
+
         if owned.count < used {
             owned.count = used;
             given.push((card, used));
@@ -227,9 +236,11 @@ fn notify(
     for &(card, total) in given {
         items::send_gained(world, uid, Gained::Card(card, total));
     }
+
     if !given.is_empty() {
         watchers::report_cards_added(world, player);
     }
+
     watchers::report_deck_saved(world, player);
     crate::send_deck_data(world, player, uid);
 
@@ -239,7 +250,9 @@ fn notify(
         is_valid: valid,
         ..GCGDSDeckUpdateNotify::default()
     };
+
     send(world, to(), update);
+
     if switched {
         let current = GCGDSCurDeckChangeNotify {
             deck_id: slot.0,
@@ -289,6 +302,7 @@ mod tests {
         for &(id, count) in cards {
             sys.cards.entry(GcgCardId(id)).or_default().count = count;
         }
+
         sys
     }
 
@@ -370,6 +384,7 @@ mod tests {
             created_at: UnixMillis(5),
             ..Deck::default()
         };
+
         sys.decks.insert(DeckSlot(2), old);
         sys.current = Some(DeckSlot(1));
 
