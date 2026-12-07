@@ -16,7 +16,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{config_id, difficulty_id}`; no Aster activity check, as official.
+/// `{config_id, difficulty_id}`; no Aster activity check.
 fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let uid = cx.frame.owner_uid;
@@ -53,7 +53,7 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     }
 }
 
-/// Official `getTableValue`: a missing or non-number key fails the call.
+/// A missing or non-number key fails the call.
 fn whole_number(params: &Table, key: &'static str) -> Result<u32, ScriptError> {
     match params.get::<Option<u32>>(key) {
         Ok(Some(value)) => Ok(value),

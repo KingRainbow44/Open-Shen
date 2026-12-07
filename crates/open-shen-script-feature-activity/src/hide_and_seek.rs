@@ -1,4 +1,4 @@
-//! Official 3.4 `ScriptLib`'s hide and seek reads that need the player's activity.
+//! 3.4 `ScriptLib` hide and seek reads that need the player's activity.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
@@ -57,7 +57,6 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
         .ok_or_else(|| refused("a skill without a gallery index (079)".to_owned()))
 }
 
-/// Official `findOpenningActivity<HideAndSeekActivity>`.
 fn opening(world: &World, player: Entity) -> Result<ActivityId, ScriptError> {
     opening_hide_and_seek(world, player)
         .ok_or_else(|| refused("no opening hide and seek activity".to_owned()))

@@ -22,7 +22,6 @@ use open_shen_world_scene::scene::SceneRoot;
 
 use ExhibitionField::{Accumulable, Replaceable};
 
-/// Official `ExhibitionPlayType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PlayType {
     Challenge,
@@ -53,7 +52,7 @@ enum PlayKey {
     },
 }
 
-/// Which run of it; official keeps the writes on the play object, so every run starts empty.
+/// Which run of it; the writes live on the play object, so every run starts empty.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Run {
     Challenge { trans_no: String },
@@ -155,7 +154,7 @@ fn clear_permanent_series(
     Ok(0)
 }
 
-/// Official `getPlayerFromSceneOwnerOrThread`: any player of this world.
+/// Any player of this world.
 fn read(
     cx: &mut ScriptCx,
     (uid, id): (u32, u32),
@@ -173,7 +172,7 @@ fn read(
     Ok(OrZero(value.into()))
 }
 
-/// Official checks only the writer and the play here, never `uid` or the key's ids.
+/// Only the writer and the play are checked here, never `uid` or the key's ids.
 fn add_after_success(
     cx: &mut ScriptCx,
     (uid, key, value, play_param): (u32, String, u32, Table),
@@ -188,14 +187,14 @@ fn add_after_success(
     Ok(0)
 }
 
-/// Official `checkLuaWriteExhibition` for the frame's group id, loaded or not.
+/// The Lua write check for the frame's group id, loaded or not.
 fn may_write(cx: &ScriptCx, key: &str) -> Result<(), ScriptError> {
     let group_id = cx.frame.group_id;
     let tags = block_group_tags(cx.world, cx.frame.scene, group_id);
     exhibition::check_lua_write(cx.world, key, group_id, tags).map_err(refused)
 }
 
-/// Official `findGroupInfoConfig`'s tags: the scene's block entry; a group without one has none.
+/// The group's tags: the scene's block entry; a group without one has none.
 fn block_group_tags(world: &World, scene: Entity, group_id: GroupId) -> &[u32] {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return &[];
@@ -207,7 +206,6 @@ fn block_group_tags(world: &World, scene: Entity, group_id: GroupId) -> &[u32] {
     entry.map_or(&[], |(_, entry)| entry.group_tags.as_slice())
 }
 
-/// Official `getOrCreateExhibitionTemporaryData`.
 fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let code = play_param(param, "play_type")?;
     match PlayType::from_code(code) {
@@ -217,7 +215,7 @@ fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptErr
     }
 }
 
-/// `group_id` falls back to the frame's group; official `Scene::findGroup` never loads one.
+/// `group_id` falls back to the frame's group; a group is never loaded for it.
 fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let group = match param.get::<Option<u32>>("group_id") {
         Ok(Some(group_id)) => cx.group_in_scene(GroupId(group_id))?,
@@ -250,7 +248,7 @@ fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptEr
     Ok((play, Run::Gallery(gallery)))
 }
 
-/// Official `getTableValue`: a missing or non-number field fails the call.
+/// A missing or non-number field fails the call.
 fn play_param(param: &Table, key: &'static str) -> Result<u32, ScriptError> {
     match param.get::<Option<u32>>(key) {
         Ok(Some(value)) => Ok(value),
@@ -264,7 +262,7 @@ fn scene_player(cx: &ScriptCx, uid: u32) -> Result<Entity, ScriptError> {
     player.ok_or(ScriptError::NoPlayer(uid))
 }
 
-/// Official `getPlayerPtrByExhibitionId`: by uid for a permanent series, else the scene player.
+/// By uid for a permanent series, else the scene player.
 fn player_of_exhibition(cx: &ScriptCx, uid: u32, id: ExhibitionId) -> Result<Entity, ScriptError> {
     match exhibition::series_kind(cx.world, id) {
         None => Err(ScriptError::BadArgument {
@@ -279,7 +277,7 @@ fn player_of_exhibition(cx: &ScriptCx, uid: u32, id: ExhibitionId) -> Result<Ent
     }
 }
 
-/// 062's `ExhibitionReads`: the dungeon of the scene the player stands in.
+/// The seam's `ExhibitionReads`: the dungeon of the scene the player stands in.
 pub(crate) fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     world
@@ -287,7 +285,7 @@ pub(crate) fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
         .map(|dungeon| dungeon.def.id)
 }
 
-/// Official `onEnterScene` of a new instance: a creation or a restart, before the groups load.
+/// A new instance: a creation or a restart, before the groups load.
 pub(crate) fn on_dungeon_started(world: &mut World, started: &DungeonStarted) {
     for &uid in &started.players {
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
@@ -296,7 +294,7 @@ pub(crate) fn on_dungeon_started(world: &mut World, started: &DungeonStarted) {
     }
 }
 
-/// Also a player joining a running instance; runs after the groups load, official's before.
+/// Also a player joining a running instance; runs after the groups load.
 pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
@@ -333,7 +331,7 @@ fn forget_earlier_runs(world: &mut World, play: PlayKey, run: &Run) {
         .retain(|(held, held_run), _| *held != play || held_run == run);
 }
 
-/// Official `flushTemporaryData`: the end takes the whole run, landing it only on success.
+/// The end takes the whole run, landing it only on success.
 pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
     let play = PlayKey::Challenge {
         scene_id: finished.scene_id,
@@ -363,7 +361,7 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
     }
 }
 
-/// One per gallery player, all with one result; official flushes the gallery's players only.
+/// One per gallery player, all with one result; only the gallery's players are flushed.
 pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
     let play = PlayKey::Gallery {
         scene: settled.scene,
@@ -392,7 +390,7 @@ pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
     }
 }
 
-/// Official `Scene::findPlayer`: online, and standing where `here` says.
+/// Online, and standing where `here` says.
 fn player_standing(
     world: &World,
     uid: Uid,

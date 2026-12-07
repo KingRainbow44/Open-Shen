@@ -41,14 +41,14 @@ fn open_and_close_time(cx: &mut ScriptCx, schedule_id: u32) -> Result<Vec<u32>, 
     Ok(vec![secs(entry.begin), secs(entry.end)])
 }
 
-/// Official answers 0, never -1, for a missing schedule as for one not begun.
+/// Answers 0, never -1, for a missing schedule as for one not begun.
 fn day_index(cx: &mut ScriptCx, schedule_id: u32) -> Result<OrZero, ScriptError> {
     let day = schedule_day_index(cx.world, ActivityScheduleId(schedule_id))
         .ok_or_else(|| no_schedule(schedule_id))?;
     Ok(OrZero(day.into()))
 }
 
-/// Official `Scene::getOwnPlayer`: the tip goes on the scene owner's activity.
+/// The tip goes on the scene owner's activity.
 fn try_record_push_tips(cx: &mut ScriptCx, push_tips_id: u32) -> Result<i64, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
@@ -58,7 +58,7 @@ fn try_record_push_tips(cx: &mut ScriptCx, push_tips_id: u32) -> Result<i64, Scr
     Ok(0)
 }
 
-/// Group 0 is the frame's; official walks an unordered map, the lowest row id wins here.
+/// Group 0 is the frame's; the lowest row id wins here.
 fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group = match group_id {
         0 => cx.frame.group_id,
@@ -75,7 +75,7 @@ fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
     Ok(region.open_day.into())
 }
 
-/// Official `Group::getOwnerPlayer`: the world owner's opening summer time answers.
+/// The world owner's opening summer time answers.
 fn unlock_float_signal(
     cx: &mut ScriptCx,
     (group_id, config_id): (u32, u32),
@@ -91,7 +91,7 @@ fn unlock_float_signal(
     Ok(0)
 }
 
-/// Official `Scene::getOwnPlayer`; the notify has no command in the base schema, so none goes.
+/// The notify has no command in the base schema, so none goes.
 fn collect_orbs_notify(cx: &mut ScriptCx, (current, total): (u32, u32)) -> Result<(), ScriptError> {
     let uid = cx.frame.owner_uid;
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {

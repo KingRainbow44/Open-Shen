@@ -9,7 +9,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "FinishExpeditionChallenge", finish)
 }
 
-/// Official only logs a finished challenge or a group no row names, and answers 0.
+/// A finished challenge or a group no row names is only logged, and answers 0.
 fn enter_region(cx: &mut ScriptCx, is_puzzle_finished: bool) -> Result<i64, ScriptError> {
     let (owner, activity) = opening(cx)?;
     let group = cx.frame.group_id;
@@ -26,7 +26,7 @@ fn finish(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// The frame's group, its owner (official `Group::getOwnerPlayer`), then the owner's expedition.
+/// The frame's group, its owner, then the owner's expedition.
 fn opening(cx: &mut ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     cx.group()?;
     let uid = cx.frame.owner_uid;

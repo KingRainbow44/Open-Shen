@@ -40,7 +40,7 @@ fn set_lantern_rite_value(cx: &mut ScriptCx, value: u32) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// Official checks the group first and answers -5 without it; a refused grant is its retcode.
+/// The group is checked first and answers -5 without it; a refused grant is its retcode.
 fn vintage_finish_group(cx: &mut ScriptCx, present_id: u32) -> Result<i64, ScriptError> {
     if cx.group().is_err() {
         return Ok(-5);
@@ -53,7 +53,7 @@ fn vintage_finish_group(cx: &mut ScriptCx, present_id: u32) -> Result<i64, Scrip
     }
 }
 
-/// Official needs only the frame's group; `group_id` is a bundle lookup id, loaded or not.
+/// Only the frame's group is needed; `group_id` is a bundle lookup id, loaded or not.
 fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     cx.group()?;
     let group = if group_id == 0 {
@@ -73,12 +73,12 @@ fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, S
     Ok(0)
 }
 
-/// Official counts `LunaRiteSacrificeReq` sacrifices, which a 7.2 client cannot send (062).
+/// Counts `LunaRiteSacrificeReq` sacrifices, which a 7.2 client cannot send.
 fn luna_rite_sacrifice_num(_: &mut ScriptCx, _area_id: u32) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
 
-/// The world owner (official `Scene::getOwnPlayer`) and its opening activity of one kind.
+/// The world owner and its opening activity of one kind.
 fn opening(
     cx: &mut ScriptCx,
     find: fn(&World, Entity) -> Option<ActivityId>,

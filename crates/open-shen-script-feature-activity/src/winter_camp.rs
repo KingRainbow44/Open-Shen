@@ -52,7 +52,7 @@ fn snow_drift_interact(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptE
     Ok(if dropped.is_some() { 0 } else { 1 })
 }
 
-/// Official `Scene::getOwnPlayer` (`Group::getOwnerPlayer` for the drift), then its winter camp.
+/// The scene owner (the group owner for the drift), then its winter camp.
 fn opening(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);

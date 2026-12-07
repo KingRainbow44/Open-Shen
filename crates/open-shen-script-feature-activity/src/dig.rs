@@ -7,7 +7,7 @@ use open_shen_types::ConfigId;
 use open_shen_world_group::group::Group;
 use tracing::debug;
 
-/// Official `setSearchingTarget`'s answer for a group, gadget or hint group it cannot find.
+/// The answer for a group, gadget or hint group it cannot find.
 const TARGET_NOT_FOUND: i64 = 5;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -15,7 +15,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "DigSetSearchingTarget", set_searching_target)
 }
 
-/// Official `setSearchingTarget`: an unchanged target answers 0 too.
+/// An unchanged target answers 0 too.
 fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let owner = opening(cx)?;
     let group_id = cx.frame.group_id;
@@ -70,7 +70,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
     Ok(0)
 }
 
-/// Official `clearSearchingGadget`: no dig scanner gadget exists to destroy, and its notify has no
+/// No dig scanner gadget exists to destroy, and its notify has no
 /// command.
 fn retract_all_widgets(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     opening(cx)?;
@@ -78,7 +78,7 @@ fn retract_all_widgets(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Official `Scene::getOwnPlayer`, then its opening dig.
+/// The scene owner, then its opening dig.
 fn opening(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);

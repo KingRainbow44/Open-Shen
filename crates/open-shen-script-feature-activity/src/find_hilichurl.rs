@@ -12,7 +12,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "FinishFindHilichurlLevel", finish_hilichurl_level)
 }
 
-/// Official `tryFinishLevel` for the frame's group; the finish tip goes to the scene's players.
+/// Finishes the level for the frame's group; the finish tip goes to the scene's players.
 fn finish_hilichurl_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     cx.group()?;
     let uid = cx.frame.owner_uid;

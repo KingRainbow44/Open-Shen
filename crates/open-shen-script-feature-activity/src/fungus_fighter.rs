@@ -41,7 +41,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official's initial `{0, 0, 0}` on failure, not an empty table.
+/// The initial `{0, 0, 0}` on failure, not an empty table.
 struct TrainingParams(Vec<u32>);
 
 impl Ret for TrainingParams {
@@ -69,7 +69,7 @@ fn training_params(cx: &mut ScriptCx, (): ()) -> Result<TrainingParams, ScriptEr
     Ok(TrainingParams(params))
 }
 
-/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended as official's; both or nothing.
+/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended; both or nothing.
 fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let (_, mut context) = context(cx, TRAINING)?;
     let bad = |name, message: String| ScriptError::BadArgument { name, message };
@@ -90,14 +90,14 @@ fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// Official's running backup list, filled by the select request, its 7.2 id unrecovered.
+/// The running backup list, filled by the select request, its 7.2 id unrecovered.
 fn valid_backup_fungus(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     context(cx, TRAINING)?;
     let (owner, _) = owner(cx)?;
     Ok(fungus_training::valid_backup_fungus(cx.world, owner))
 }
 
-/// `uid` is unread: official asks the scene owner, as here.
+/// `uid` is unread: the scene owner is asked, as here.
 fn fungus_captured(cx: &mut ScriptCx, (_uid, monster_id): (u32, u32)) -> Result<i64, ScriptError> {
     let (owner, activity) = owner(cx)?;
     let captured = is_captured(cx.world, owner, activity, MonsterId(monster_id));
@@ -105,7 +105,7 @@ fn fungus_captured(cx: &mut ScriptCx, (_uid, monster_id): (u32, u32)) -> Result<
     Ok(i64::from(captured))
 }
 
-/// Official's checks in order: a dungeon, the context, then the dungeon's type.
+/// The checks in order: a dungeon, the context, then the dungeon's type.
 fn context(cx: &ScriptCx, dungeon_type: &str) -> Result<(u32, FungusFighterDungeon), ScriptError> {
     let instance = cx.world.get::<DungeonScene>(cx.frame.scene);
     let instance = instance.ok_or_else(|| refused("not a dungeon scene"))?;
@@ -119,7 +119,7 @@ fn context(cx: &ScriptCx, dungeon_type: &str) -> Result<(u32, FungusFighterDunge
     Ok((instance.def.id.0, context))
 }
 
-/// Official `Scene::getOwnPlayer`, with its opening `FUNGUS_FIGHTER`.
+/// The scene owner, with its opening `FUNGUS_FIGHTER`.
 fn owner(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);

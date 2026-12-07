@@ -20,7 +20,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetMistTrialServerGlobalValue", set_floor_level)
 }
 
-/// Official never reads `challenge_index`; 0 even when no player has the activity open.
+/// `challenge_index` is never read; 0 even when no player has the activity open.
 fn fail_dungeon_challenge(cx: &mut ScriptCx, _challenge_index: Value) -> Result<i64, ScriptError> {
     let dungeon = dungeon_of(cx)?;
     if cx.frame.group.is_none() {
@@ -82,7 +82,7 @@ fn set_floor_level(cx: &mut ScriptCx, floor_level: u32) -> Result<i64, ScriptErr
     Ok(0)
 }
 
-/// Official `dynamic_pointer_cast<DungeonScene>` on the context's scene.
+/// The dungeon scene of the context's scene.
 fn dungeon_of(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     cx.world
         .get::<DungeonScene>(cx.frame.scene)

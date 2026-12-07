@@ -65,7 +65,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `EffigyDungeonContext`'s challenge, difficulty and picks.
+/// The effigy dungeon context's challenge, difficulty and picks.
 struct EffigyPicks {
     challenge_id: u32,
     difficulty: u32,
@@ -94,7 +94,7 @@ fn effigy_monster_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(level.into())
 }
 
-/// Official answers true in a dungeon with no context, false for the other failures.
+/// True in a dungeon with no context, false for the other failures.
 fn effigy_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<bool, ScriptError> {
     dungeon_id(cx)?;
     effigy_opening(cx)?;
@@ -150,7 +150,7 @@ fn create_effigy_monsters(
     Ok(0)
 }
 
-/// No activity check, as official.
+/// No activity check.
 fn effigy_v2_difficulty(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let dungeon = dungeon_id(cx)?;
     let Some(ActivityDungeon::EffigyV2 { difficulty, .. }) =
@@ -165,7 +165,7 @@ fn effigy_v2_difficulty(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(difficulty.into())
 }
 
-/// Official `Group::getOwnerPlayer` is the scene owner here too.
+/// The scene owner is the group owner here too.
 fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let owner = owner(cx)?;
@@ -194,7 +194,7 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
     Ok(0)
 }
 
-/// No activity check, as official.
+/// No activity check.
 fn slab_loop_limit_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let conditions = slab_picks(cx)?;
     let data = cx.world.resource::<GameData>().0.clone();
@@ -209,7 +209,7 @@ fn slab_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<bool,
     Ok(conditions.contains(&condition_id))
 }
 
-/// Official's checks in order: a dungeon, the owner, an opening effigy, then the context.
+/// The checks in order: a dungeon, the owner, an opening effigy, then the context.
 fn effigy_picks(cx: &ScriptCx) -> Result<EffigyPicks, ScriptError> {
     dungeon_id(cx)?;
     effigy_opening(cx)?;
@@ -239,7 +239,6 @@ fn effigy_opening(cx: &ScriptCx) -> Result<(), ScriptError> {
     }
 }
 
-/// Official `Scene::getOwnPlayer`.
 fn owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
@@ -252,7 +251,7 @@ fn dungeon_id(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     Ok(instance.def.id)
 }
 
-/// Official `getTableValueAsVector`: an array of ids; an empty one is refused too.
+/// An array of ids; an empty one is refused too.
 fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
     let bad = |message: String| ScriptError::BadArgument { name: "pool_list", message };
     let Value::Table(pools) = pools else {
@@ -309,7 +308,7 @@ pub(crate) fn bind_to_points(
         let point = free.remove(at);
         let picked = affixes.get(&pool_id).into_iter().flatten();
         let affix: BTreeSet<u32> = monster.affix.iter().chain(picked).copied().collect();
-        // Official `MonsterParam::fromConfig` copies the drop id but not the drop tag.
+        // The monster param copies the drop id but not the drop tag.
         bound.push(MonsterScript {
             config_id: point.config_id,
             pos: point.pos,

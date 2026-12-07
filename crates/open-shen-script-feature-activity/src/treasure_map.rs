@@ -18,7 +18,7 @@ use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use tracing::{debug, warn};
 
-/// Official `CreateMonstersFromMonsterPool` answers this for every failure before the pick.
+/// Every failure before the pick answers this.
 const POOL_FAILED: i64 = -5;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -42,7 +42,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{}` for a group no solution was drawn for, as official.
+/// `{}` for a group no solution was drawn for.
 fn bonus_treasure_solution(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
     cx.group()?;
     let (owner, activity) = opening(cx)?;
@@ -54,7 +54,7 @@ fn bonus_treasure_solution(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>,
     Ok(bonus_solution(cx.world, owner, activity, group).unwrap_or_default())
 }
 
-/// A group holding no tokens still gets the gadget with none, as official.
+/// A group holding no tokens still gets the gadget with none.
 fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let (owner, activity) = opening(cx)?;
@@ -147,7 +147,7 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
     Ok(())
 }
 
-/// Official `weightSelectOne` over the pools by id; `None` when the weights sum to 0.
+/// A weighted pick over the pools by id; `None` when the weights sum to 0.
 fn pick_pool(world: &mut World, pools: &[GroupMonsterPool]) -> Option<u32> {
     let mut pools = pools.to_vec();
     pools.sort_by_key(|pool| pool.pool_id);
@@ -166,7 +166,7 @@ fn pick_pool(world: &mut World, pools: &[GroupMonsterPool]) -> Option<u32> {
     None
 }
 
-/// Official `GroupScriptConfig`'s pool binding: by config id, the first free point of the tag.
+/// The pool binding: by config id, the first free point of the tag.
 fn on_points(monsters: &[MonsterScript], points: &[PointScript]) -> Vec<MonsterScript> {
     let mut monsters = monsters.to_vec();
     monsters.sort_by_key(|monster| monster.config_id);
@@ -189,7 +189,7 @@ fn on_points(monsters: &[MonsterScript], points: &[PointScript]) -> Vec<MonsterS
     bound
 }
 
-/// A live monster of the config id, or a dead one-off (official `isOneoffMonsterDead`).
+/// A live monster of the config id, or a dead one-off.
 fn is_held(world: &World, group: Entity, config_id: ConfigId) -> bool {
     let live = member(world, group, MemberKind::Monster, config_id).is_some();
     let records = world.get::<GroupRecords>(group);
@@ -202,7 +202,7 @@ fn is_held(world: &World, group: Entity, config_id: ConfigId) -> bool {
     live || dead
 }
 
-/// Official `Group::getOwnerPlayer`, then its opening treasure map.
+/// The group owner, then its opening treasure map.
 fn opening(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);

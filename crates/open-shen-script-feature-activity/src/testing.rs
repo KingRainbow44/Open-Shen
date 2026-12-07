@@ -131,7 +131,7 @@ pub(crate) const ASTER_REWARD: u32 = 9101;
 pub(crate) const ASTER_DROP: DropId = DropId(210_010_000);
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
 
-/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+/// A `SEA_LAMP_2_4`, the Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
 pub(crate) const VINTAGE: u32 = 2016;
 /// Stage 1, open on day 1, on group 7.
@@ -266,7 +266,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
     vm.install_global("Record", Value::Function(record))
 }
 
-/// 069's seam: only the dig bundle's hint group has a place.
+/// The group link's seam: only the dig bundle's hint group has a place.
 fn hint_place(_: &World, group: GroupId) -> Option<(SceneId, Vec3)> {
     (group == DIG_HINT_GROUP).then_some((SCENE, DIG_HINT_POS))
 }
@@ -534,7 +534,7 @@ fn treasure_map_tables() -> TreasureMapTables {
     }
 }
 
-/// Official's server cond opening the winter camp's explores and battles from day 1.
+/// The server cond opening the winter camp's explores and battles from day 1.
 fn winter_open_cond() -> ActivityCondRow {
     let open = |action| ActivityCondExec {
         exec_type: TypeName::Known(action),
@@ -1026,7 +1026,7 @@ impl Harness {
         )
     }
 
-    /// Stands the owner in scene 3, as official `Scene::findPlayer` needs.
+    /// Stands the owner in scene 3, as the scene player lookup needs.
     pub fn enter_scene(&mut self) {
         let presence = ScenePresence {
             scene: self.scene,
@@ -1143,7 +1143,7 @@ impl Harness {
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
     }
 
-    /// Runs `call` as a gadget controller's `OnTimer`, a frame with no group, as official's timer.
+    /// Runs `call` as a gadget controller's `OnTimer`, a frame with no group.
     pub fn call_without_group(&mut self) -> Vec<String> {
         let gadget = self.world.spawn_empty().id();
         let call = GadgetCall {
