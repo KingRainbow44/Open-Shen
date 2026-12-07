@@ -109,7 +109,7 @@ pub(super) fn notify_healed(
     }
 }
 
-/// Starlight's 7.0 guard, which runs before any heal switch.
+/// Whether `avatar` is at full HP with no debt, checked before any heal switch.
 fn full_without_debt(world: &World, avatar: Entity) -> bool {
     world.get::<FightProps>(avatar).is_some_and(|props| {
         props.cur_hp() >= props.max_hp() && props.get(FightProp::CurHpDebts, Layer::Base) <= 0.0

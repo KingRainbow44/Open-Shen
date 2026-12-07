@@ -47,7 +47,7 @@ pub(super) fn reduce_hp_debts(
     change_debts(world, ctx, action, -1.0)
 }
 
-/// Avatar targets only, as Starlight (kitkat-multiverse) on 7.0.
+/// Changes an avatar's HP debt by `sign` times the evaluated value, ignoring other targets.
 fn change_debts(
     world: &mut World,
     ctx: &ExecCtx,

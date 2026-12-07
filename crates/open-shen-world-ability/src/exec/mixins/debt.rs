@@ -1,4 +1,4 @@
-//! The HP debt mixins, as Starlight (kitkat-multiverse) runs them on 7.0; 3.4 has neither.
+//! The HP debt mixins, absent from 3.4.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -87,7 +87,9 @@ fn switch_added(
     Ok(())
 }
 
-/// The invoke carries no dump type; Starlight reads field 1 `heal_amount`, field 2 `heal_tag`.
+/// Reads the switch invoke by field, as it carries no dump type.
+///
+/// Field 1 is `heal_amount`, field 2 `heal_tag`.
 fn switch_invoke(
     world: &mut World,
     ctx: &ExecCtx,

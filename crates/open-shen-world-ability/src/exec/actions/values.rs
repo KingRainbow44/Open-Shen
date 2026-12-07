@@ -365,7 +365,9 @@ pub(super) fn set_crash_damage(
     Ok(())
 }
 
-/// No 3.4 handler; Starlight (kitkat-multiverse) on 7.0. A source we can't resolve stays relayed.
+/// Writes a fight property of the chosen source into a global value, absent from 3.4.
+///
+/// A source we can't resolve stays relayed.
 pub(super) fn get_fight_property(
     world: &mut World,
     ctx: &ExecCtx,
@@ -410,7 +412,7 @@ pub(super) fn get_fight_property(
     Ok(())
 }
 
-/// Not in 3.4; Starlight (kitkat-multiverse) on 7.0, which sends the value to the whole scene.
+/// Sets a global value and tells the whole scene, absent from 3.4.
 pub(super) fn set_global_value_v2(
     world: &mut World,
     ctx: &ExecCtx,

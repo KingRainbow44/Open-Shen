@@ -32,12 +32,12 @@ impl Default for AbilityConfig {
     }
 }
 
-/// Switches `[game.ability]` does not carry yet; all off.
+/// Switches `[game.ability]` does not carry yet, all off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct AbilitySwitches {
     /// Hashed evals skip its unset reaction damage rule.
     pub use_server_dynamic_value: bool,
-    /// Expire a modifier `MODIFIER_GRACE` past its config `duration`.
+    /// Expire a modifier `MODIFIER_GRACE` past its config `duration`, else it lasts until removed.
     pub expire_modifiers: bool,
 }
 
