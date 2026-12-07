@@ -32,7 +32,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// The fleur fair play at `play_index` of `group_id`; another kind of play is refused.
+/// The fleur fair play at `play_index` of `group_id`, and another kind of play is refused.
 fn fleur_fair_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);

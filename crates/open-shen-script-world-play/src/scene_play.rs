@@ -316,7 +316,7 @@ fn whole_number(params: &Table, key: &'static str) -> Result<u32, ScriptError> {
     }
 }
 
-/// A table of whole numbers; anything else is `None`.
+/// A table of whole numbers, and anything else is `None`.
 fn whole_list(value: &Value) -> Option<Vec<u32>> {
     let Value::Table(table) = value else {
         return None;

@@ -106,7 +106,7 @@ fn find(cx: &ScriptCx, gallery_id: u32, kind: GalleryKind) -> Result<Entity, Scr
         })
 }
 
-/// `{x, y, z}`; a table missing an axis is refused.
+/// `{x, y, z}`, and a table missing an axis is refused.
 fn vector(name: &'static str, table: &Table) -> Result<Vec3, ScriptError> {
     let axis = |axis: &str| -> Result<f32, ScriptError> {
         let value: Option<f32> = table

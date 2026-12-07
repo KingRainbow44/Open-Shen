@@ -77,7 +77,7 @@ fn group_play(cx: &mut ScriptCx, group_id: u32, play_index: u32) -> Result<Entit
         .ok_or_else(|| no_play(group_id, play_index))
 }
 
-/// The char amusement play at the key; no group is loaded.
+/// The char amusement play at the key alone, with no group lookup.
 fn amusement_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
@@ -132,7 +132,7 @@ fn number_lists(table: &Table) -> BTreeMap<String, Vec<u32>> {
     lists
 }
 
-/// Mechanicus and chess read the param table; char amusement does not.
+/// Mechanicus and chess read the param table, but char amusement does not.
 fn init_play(
     cx: &mut ScriptCx,
     (play_index, play_type, params, uids): (u32, u32, Value, Vec<u32>),

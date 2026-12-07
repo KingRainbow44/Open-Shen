@@ -518,7 +518,7 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// The owner standing at scene 3's born point, group 9 loaded, its `action_call` running `call`.
+    /// The owner at scene 3's born point, group 9 loaded, its `action_call` running `call`.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec {

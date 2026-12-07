@@ -65,7 +65,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// The mechanicus play at the key; no group is loaded.
+/// The mechanicus play at the key alone, with no group lookup.
 fn mechanicus_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
@@ -146,7 +146,7 @@ fn create_foundation(
     Ok(0)
 }
 
-/// Spawns a foundation gadget per config at its point; one the group lacks is skipped.
+/// Spawns a foundation gadget per config at its point, and one the group lacks is skipped.
 fn create_foundations(
     cx: &mut ScriptCx,
     (config_to_point, main_group_id, play_index): (BTreeMap<u32, u32>, u32, u32),
