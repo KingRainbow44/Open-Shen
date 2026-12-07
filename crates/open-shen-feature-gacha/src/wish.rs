@@ -116,7 +116,6 @@ fn checked_times(world: &mut World, player: Entity, req: &DoGachaReq) -> Result<
     if req.gacha_random != next_random(world, player) {
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
-
     match req.gacha_times {
         SINGLE_PULL | TEN_PULL => Ok(req.gacha_times),
         _ => Err(Retcode::GACHA_INVALID_TIMES),
