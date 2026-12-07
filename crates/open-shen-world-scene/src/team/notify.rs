@@ -109,9 +109,11 @@ fn team_enter_info(world: &World, team: Option<Entity>) -> TeamEnterSceneInfo {
         ability_control_block: Some(AbilityControlBlock::default()),
         ..TeamEnterSceneInfo::default()
     };
+
     let Some(team) = team else {
         return info;
     };
+
     info.team_entity_id = entity_id_of(world, team);
     for hook in &world.resource::<InfoHooks>().team_enter {
         hook(world, team, &mut info);
@@ -124,6 +126,7 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return PlayerEnterSceneInfoNotify::default();
     };
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let team = uid.and_then(|uid| team_entity(world, uid, presence.scene));
     let field = on_field(world, player);

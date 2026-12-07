@@ -193,9 +193,11 @@ pub fn set_last_valid(
     if !inside || !valid_rot(rot) {
         return false;
     }
+
     let Some(mut location) = world.get_mut::<PlayerLocation>(player) else {
         return false;
     };
+
     location.last_valid_pos = pos;
     location.last_valid_rot = rot;
     location.last_valid_scene = Some(scene);
@@ -211,28 +213,35 @@ pub(crate) fn on_entity_move(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return InvokeVerdict::Drop;
     };
+
     let Some(motion) = info.motion_info.clone() else {
         return InvokeVerdict::Drop;
     };
+
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
     if !valid_rot(rot) {
         return InvokeVerdict::Drop;
     }
+
     let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
+
     let current = is_current_avatar(world, ctx.player, entity);
     if current && is_dead(world, entity) {
         return InvokeVerdict::Drop;
     }
+
     // The 7.2 landing carries no position, so this goes before reading one.
     if moves_nothing(motion.state) {
         hold_still(world, ctx, entity, info, motion.state);
         return InvokeVerdict::Withhold;
     }
+
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return InvokeVerdict::Drop;
     };
+
     let pos = landing_pos(world, entity, motion.state, pos);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         // An out-of-bounds avatar kills the team; `controls` passes only one's own avatar.
@@ -242,13 +251,16 @@ pub(crate) fn on_entity_move(
         report_monster_out_of_bounds(world, entity);
         return InvokeVerdict::Drop;
     }
+
     if current && check_and_drag(world, ctx, entity, &motion, pos, info.scene_time).is_err() {
         return InvokeVerdict::Drop;
     }
+
     apply_move(world, entity, info, &motion, pos, rot);
     if current {
         follow_current_avatar(world, ctx, motion.state, pos, rot);
     }
+
     match motion.state {
         // Applied, not forwarded.
         MotionState::NOTIFY => InvokeVerdict::Withhold,
@@ -302,6 +314,7 @@ fn hold_still(
         motion.last_reliable_seq = info.reliable_seq;
         world.entity_mut(entity).insert(motion);
     }
+
     if is_current_avatar(world, ctx.player, entity) {
         world
             .entity_mut(ctx.player)
@@ -333,15 +346,19 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
     let Some(motion) = info.motion_info.as_ref() else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(rider) else {
         return;
     };
+
     let Some(Peer(peer)) = world.get::<Peer>(player).copied() else {
         return;
     };
+
     let Some(avatar) = crate::team::current_avatar(world, player) else {
         return;
     };
+
     if world.get::<InScene>(avatar).map(|in_scene| in_scene.scene) != Some(scene) {
         return;
     }
@@ -355,6 +372,7 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return;
     };
+
     let pos = landing_pos(world, avatar, motion.state, pos);
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
     if check_and_drag(world, &ctx, avatar, motion, pos, info.scene_time).is_err() {
@@ -374,9 +392,11 @@ pub(crate) fn on_force_set_pos(
     let CombatData::ForceSetPosInfo(info) = &entry.combat_data else {
         return InvokeVerdict::Drop;
     };
+
     let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
+
     let target = info.target_pos.as_ref().map(from_vector);
     if is_monster(world, entity)
         && let Some(pos) = target
@@ -415,6 +435,7 @@ pub(crate) fn on_sync_transform(
     let CombatData::SyncTransform(info) = &entry.combat_data else {
         return InvokeVerdict::Drop;
     };
+
     let rot = info.entity_rot.as_ref().map(from_vector);
     let pos = info
         .entity_pos
@@ -424,13 +445,16 @@ pub(crate) fn on_sync_transform(
     let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
+
     // A bad rotation is still forwarded, it just keeps the old transform.
     if rot.is_some_and(|rot| !valid_rot(rot)) {
         return InvokeVerdict::Forward { about: Some(entity) };
     }
+
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         return InvokeVerdict::Drop;
     }
+
     let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
     transform.pos = pos;
     transform.rot = rot.unwrap_or(transform.rot);
@@ -490,6 +514,7 @@ fn force_sync(
     if !valid_rot(rot) {
         return Err("invalid rotation");
     }
+
     let avatar = world.get::<Avatar>(entity).is_some();
     if check_move(scene_layout(world, presence.scene).as_ref(), pos).is_err() {
         // A non-finite position is invalid too, so the bounds check kills.
@@ -517,6 +542,7 @@ fn force_sync(
         location.pos = pos;
         location.rot = rot;
     }
+
     if room_scene {
         move_room(world, entity, req.room_id);
     }
@@ -542,6 +568,7 @@ fn force_sync_target(
     if entity == current {
         return Ok(entity);
     }
+
     if world.get::<Avatar>(entity).is_some() {
         return Err("an avatar other than the current one");
     }
@@ -550,6 +577,7 @@ fn force_sync_target(
     if !hooks.iter().all(|movable| movable(world, entity)) {
         return Err("an entity that never moves");
     }
+
     if world.resource::<WorldSceneConfig>().strict_force_sync
         && !sender_controls(world, ctx, scene, entity)
     {
@@ -574,6 +602,7 @@ fn find_controlled(world: &World, ctx: &InvokeCtx, raw_id: u32) -> Result<Entity
         trace!("move for unknown entity {raw_id:#x} from {}", ctx.uid);
         return Err(MoveRejection::NotFound);
     };
+
     if !controls(world, ctx, entity) {
         static FOREIGN: AtomicU32 = AtomicU32::new(0);
         let count = FOREIGN.fetch_add(1, Ordering::Relaxed) + 1;
@@ -644,6 +673,7 @@ fn check_and_drag(
         }
         Ok(()) => None,
     };
+
     drag.last_move_ms = now_ms;
     world.entity_mut(ctx.player).insert(drag);
     if let Some(notify) = notify {
@@ -695,6 +725,7 @@ pub(crate) fn on_force_drag_back_transfer(
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return;
     };
+
     if !world.resource::<WorldSceneConfig>().speed_check.enforce {
         debug!(
             "{} asked to be dragged back, speed check not enforced",
@@ -702,6 +733,7 @@ pub(crate) fn on_force_drag_back_transfer(
         );
         return;
     }
+
     let Some(pos) = world
         .get::<SpeedDrag>(ctx.player)
         .and_then(|drag| drag.back_pos)
@@ -739,6 +771,8 @@ fn check_speed(
     let Some(MoveSpeedLimits(limits)) = world.get_resource::<MoveSpeedLimits>().copied() else {
         return Ok(());
     };
+
+    // Step 1: Load the limits and this scene's samples.
     let config = world.resource::<WorldSceneConfig>().speed_check;
     let now_ms = world.resource::<WallClock>().now().0;
     let kept = world
@@ -752,6 +786,7 @@ fn check_speed(
             taken_in: Some(ctx.scene),
             ..SpeedSamples::default()
         });
+
     let move_type = match speed_step(state) {
         SpeedStep::Reset => {
             world.entity_mut(ctx.player).remove::<SpeedSamples>();
@@ -759,11 +794,14 @@ fn check_speed(
         }
         SpeedStep::Check(move_type) => move_type,
     };
+
+    // Step 2: Observe the wall clock and the client's scene clock.
     let scene_ms = u64::from(scene_time);
     advance_clocks(world);
     let scene_now = world
         .get::<PausableClock>(ctx.scene)
         .map_or(0, PausableClock::now_ms);
+
     let mut over = samples.wall.observe(&limits, move_type, now_ms, pos);
     // Zero is unset; older is a reordered packet; far ahead of ours is forged.
     let scene_fresh = scene_ms != 0
@@ -775,6 +813,8 @@ fn check_speed(
             .scene
             .observe(&limits, MoveType::Normal, scene_ms, pos));
     }
+
+    // Step 3: Roll the windows over, from the kept position when the move is rejected.
     let limit = samples.wall.fastest.limit(&limits);
     let rejected = over.is_some() && config.enforce;
     let next = if rejected { kept } else { pos };
@@ -784,10 +824,13 @@ fn check_speed(
             .scene
             .roll(&limits, MoveType::Normal, scene_ms, next);
     }
+
     world.entity_mut(ctx.player).insert(samples);
     let Some(speed) = over else {
         return Ok(());
     };
+
+    // Step 4: Log, kick and reject an overspeed.
     static OVER: AtomicU32 = AtomicU32::new(0);
     let count = OVER.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
@@ -796,10 +839,12 @@ fn check_speed(
             ctx.uid
         );
     }
+
     if config.kick && world.get::<SpeedKicked>(ctx.player).is_none() {
         world.entity_mut(ctx.player).insert(SpeedKicked);
         emit(world, SpeedKick { uid: ctx.uid });
     }
+
     if rejected {
         return Err(MoveRejection::TooFast);
     }
@@ -831,6 +876,7 @@ fn follow_current_avatar(
         location.last_valid_scene = Some(ctx.scene);
         timer.0 = now_ms;
     }
+
     player.insert((location, timer));
     let scene_id = world.get::<SceneRoot>(ctx.scene).map(|root| root.id);
     if let Some(scene_id) = scene_id {

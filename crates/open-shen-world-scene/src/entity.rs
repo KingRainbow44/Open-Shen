@@ -98,6 +98,7 @@ fn spawn(
     for (scene, alloc) in allocs {
         world.entity_mut(scene).insert(alloc);
     }
+
     let mut spawned = Vec::with_capacity(specs.len());
     for ((target, spec), id) in specs.into_iter().zip(ids) {
         let base = (
@@ -120,11 +121,13 @@ fn spawn(
 
         spawned.push(entity);
     }
+
     for entity in &spawned {
         if world.get::<Avatar>(*entity).is_some() {
             run_avatar_entered_hooks(world, *entity);
         }
     }
+
     place_spawned(world, &spawned, vision, except);
     // After placing: a viewer-ruled entity goes to its seed or whoever sees it.
     seat_spawned(world, &spawned);
@@ -236,12 +239,14 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
 
         leaving.push((*entity, *in_scene));
     }
+
     add_companions(world, &mut leaving);
     for (entity, _) in &leaving {
         if world.get::<Avatar>(*entity).is_none() {
             run_leaving_hooks(world, *entity);
         }
     }
+
     leaving.retain(|(entity, _)| world.get::<InScene>(*entity).is_some());
     remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
@@ -270,6 +275,7 @@ fn add_companions(world: &World, leaving: &mut Vec<(Entity, InScene)>) {
     else {
         return;
     };
+
     if hooks.is_empty() {
         return;
     }

@@ -59,9 +59,11 @@ fn check_unexpected_pos(world: &mut World, player: Entity) {
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
+
     if presence.kind != SceneKind::BigWorld || is_entering(world, player) {
         return;
     }
+
     let Some(pos) = current_avatar(world, player)
         .and_then(|avatar| world.get::<Transform>(avatar))
         .map(|transform| transform.pos)
@@ -74,6 +76,7 @@ fn check_unexpected_pos(world: &mut World, player: Entity) {
     if in_open_area(tables, scene, pos) {
         return;
     }
+
     let Some((pos, rot)) = safe_spot(tables, scene) else {
         warn!("{player} is off scene {scene}'s open area, which has no safe point");
         return;

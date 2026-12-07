@@ -50,6 +50,7 @@ pub fn move_avatar_by_point_array(
         );
         Retcode::FAIL
     };
+
     let player = world
         .resource::<PlayerIndex>()
         .get(mv.uid)
@@ -66,6 +67,7 @@ pub fn move_avatar_by_point_array(
     ) else {
         return Err(refuse("the avatar is not placed"));
     };
+
     if mv.points.is_empty() || mv.points.len() > MAX_ROUTE_POINTS {
         return Err(refuse("no points, or too many"));
     }
@@ -104,6 +106,7 @@ pub fn move_avatar_by_point_array(
         template_id: mv.template_id,
         ..AvatarFollowRouteNotify::default()
     };
+
     let viewers = viewers_of(world, avatar);
     send(world, Recipient::Players(viewers), notify);
 

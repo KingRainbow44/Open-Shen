@@ -98,6 +98,7 @@ pub fn spring_heal(
         }
         SpringUse::Manual => max_hp * rules.recover_hp_percent / 100.0,
     };
+
     let hp = wanted.min(max_hp - cur_hp);
     if hp < EPSILON || rules.hp_per_volume < EPSILON {
         return None;
@@ -125,10 +126,12 @@ pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules
     if interval == 0 || now_ms < pool.last_recover_ms + interval {
         return false;
     }
+
     if max <= 0.0 || pool.cur >= max {
         pool.last_recover_ms = now_ms;
         return false;
     }
+
     let full = rules.full_recover.as_secs_f32();
     if full <= 0.0 {
         return false;
@@ -157,6 +160,7 @@ pub fn edit_spring_pool(
     let Some(mut owned) = owned_world_mut(world) else {
         return false;
     };
+
     let pool = &mut owned
         .bypass_change_detection()
         .scenes

@@ -61,6 +61,7 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         let locks = pending.0.iter();
         locks.map(|(scene, locked)| (scene.0, *locked)).collect()
     });
+
     let bin = ScenePresenceCompBin {
         cur_scene_id: presence.cur_scene.map_or(0, |scene| scene.0),
         prev_scene_id: presence.prev_scene.map_or(0, |scene| scene.0),
@@ -80,6 +81,7 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         last_area_play_type: root.get::<AreaPlay>().copied().unwrap_or_default().code(),
         ..ScenePresenceCompBin::default()
     };
+
     bin.encode(out);
 
     Ok(())
@@ -94,6 +96,7 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         prev_rot: vec3(bin.prev_rot),
         resume_at_prev: bin.resume_at_prev,
     };
+
     let locks = bin.pending_room_locks.into_iter();
     let pending: BTreeMap<_, _> = locks
         .map(|(scene, locked)| (SceneId(scene), locked))
@@ -110,6 +113,7 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !pending.is_empty() {
         entity.insert(PendingRoomLocks(pending));
     }
+
     if !own_tags.is_empty() {
         entity.insert(OwnWorldTags(own_tags));
     }
@@ -131,6 +135,7 @@ fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             last_valid_rot: location.last_valid_rot,
         });
     }
+
     let world = cx.world();
     for (scene_id, scene) in &mut owned.scenes {
         if is_transient_dungeon(world, *scene_id) {
@@ -150,6 +155,7 @@ fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         weather_locked: owned.weather_lock == WeatherLock::Locked,
         ..OwnedWorldCompBin::default()
     };
+
     bin.encode(out);
 
     Ok(())
@@ -192,6 +198,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
         scenes.insert(SceneId(scene.scene_id), owned_scene);
     }
+
     let owned = OwnedWorld {
         scenes,
         level_tags: bin.level_tags.into_iter().map(LevelTagId).collect(),
@@ -207,6 +214,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             WeatherLock::Free
         },
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(owned);
 

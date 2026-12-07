@@ -88,6 +88,7 @@ pub fn set_mode(world: &mut World, mode: WorldMode) {
     if state.mode == mode {
         return;
     }
+
     debug!("world of {} is now {mode:?}", state.owner);
     state.mode = mode;
     time::sync_clocks(world);

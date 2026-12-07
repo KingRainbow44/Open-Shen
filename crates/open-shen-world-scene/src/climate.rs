@@ -272,6 +272,7 @@ pub fn climate_area_type(world: &World, scene: SceneId, area: u32) -> u32 {
     if area == 0 || areas.closed_climates.contains(&area) {
         return 0;
     }
+
     if let Some(&changed) = areas.climate_types.get(&area) {
         return changed;
     }
@@ -285,6 +286,7 @@ pub fn climate_area_at(world: &World, scene: SceneId, pos: Vec3, prev_type: u32)
     let Some(file) = tables.climate_areas.get(&scene) else {
         return 0;
     };
+
     let closed = scene_weather_areas(world, scene).closed_climates;
 
     let holding: Vec<(u32, u32)> = file
@@ -319,6 +321,7 @@ pub fn modify_climate_area(
         areas.climate_types.insert(area, climate_type);
         areas.closed_climates.remove(&area);
     }
+
     store_weather_areas(world, scene, areas);
 
     if world.resource::<WorldSceneConfig>().climate_meter {
@@ -336,6 +339,7 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
     if !world.resource::<WorldSceneConfig>().climate_meter {
         return;
     }
+
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return;
     };
@@ -345,11 +349,13 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
     } else {
         ClimateTrendType::Rise
     };
+
     let query = ResistQuery {
         climate_type,
         source: ClimateSourceType::Other,
         trend,
     };
+
     let ratio = resist_ratio(world, player, query);
     let mut meter = world
         .get::<ClimateMeter>(player)
@@ -364,6 +370,7 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
     if let Some(meter_full) = meter_full {
         emit(world, meter_full);
@@ -405,6 +412,7 @@ pub(crate) fn start_climate_timer(world: &mut World, player: Entity) {
         callback: tick_climate,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("climate meter timer for {player} not scheduled: {error}");
     }
@@ -419,9 +427,11 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     if world.get::<Entering>(player).is_some() {
         return;
     }
+
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return;
     };
+
     let Some(pos) = world.get::<PlayerLocation>(player).map(|at| at.pos) else {
         return;
     };
@@ -436,6 +446,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         ClimateCause::Tick => None,
         ClimateCause::AreaChanged { meter_inherit_ratio } => Some(meter_inherit_ratio),
     };
+
     let moved = next_check(meter.check, pos);
     let mut changed = false;
     let mut new_area = false;
@@ -472,13 +483,16 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if new_area {
         emit(world, ClimateAreaChanged { uid, area_type });
     }
+
     if entered {
         let climate_type = area_type;
         emit(world, ClimateAreaEntered { uid, climate_type });
     }
+
     emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
     if let Some(meter_full) = meter_full {
         emit(world, meter_full);
@@ -491,6 +505,7 @@ fn type_moves(old_type: u32, moved_type: u32, full: bool) -> Vec<u32> {
     if moved_type != old_type {
         moves.push(moved_type);
     }
+
     if full {
         moves.push(JsonClimateType::Normal.code());
     }
@@ -519,6 +534,7 @@ fn store_meter(
     if !changed {
         return None;
     }
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0)?;
 
     emit(world, ClimateChanged { uid });

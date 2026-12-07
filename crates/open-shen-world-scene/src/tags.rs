@@ -174,6 +174,7 @@ pub fn set_scene_tag(
     if !belongs {
         return Err(SceneError::ForeignTag { scene: scene_id, tag: op.tag });
     }
+
     apply_scene_tag_ops(world, &[(scene_id, op)], None);
 
     Ok(())
@@ -247,6 +248,7 @@ pub fn change_level_tag_jumping(
     if current.contains(&tag) {
         return Err(SceneError::LevelTagActive(tag));
     }
+
     let removed: Vec<LevelTagId> = current
         .into_iter()
         .filter(|active| subgroup.is_some() && tables.level_tag_subgroup(active.0) == subgroup)
@@ -278,6 +280,7 @@ pub fn change_level_tag_jumping(
     for old in &removed {
         owned.level_tags.remove(old);
     }
+
     owned.level_tags.insert(tag);
 
     apply_scene_tag_ops(world, &ops, jump.map(|jump| (scene_id, jump)));
@@ -289,6 +292,7 @@ pub fn change_level_tag_jumping(
             .collect(),
         ..LevelTagDataNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     let changed = LevelTagChanged {
         scene_id,
@@ -296,6 +300,7 @@ pub fn change_level_tag_jumping(
         added: tag,
         load_groups: row.load_dynamic_group_list.clone(),
     };
+
     emit(world, changed);
 
     Ok(())
@@ -315,10 +320,12 @@ fn apply_scene_tag_ops(
         debug!("scene tag ops {ops:?} with the owner away, ignored");
         return;
     };
+
     for (scene_id, op) in ops {
         let scene = owned.scenes.entry(*scene_id).or_default();
         record_tag_op(&mut scene.tag_ops, *op);
     }
+
     let scenes: BTreeSet<SceneId> = ops.iter().map(|(scene_id, _)| *scene_id).collect();
     for scene_id in &scenes {
         let Some(scene) = scene_entity(world, *scene_id) else {
@@ -352,9 +359,11 @@ fn apply_scene_tag_ops(
         let row = rows.get(*scene_id);
         row.is_some_and(|row| row.scene_type == SceneType::World)
     });
+
     if world_scene && world.resource::<WorldOwner>().kind == WorldKind::Big {
         broadcast_world_scene_list(world, None);
     }
+
     for &(scene_id, op) in ops {
         let changed = SceneTagChanged { scene_id, tag: op.tag, op: op.op };
         emit(world, changed);

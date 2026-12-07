@@ -91,6 +91,7 @@ fn update(world: &mut World, player: Entity, change: impl FnOnce(&mut GroupVisio
     let Ok(mut held) = world.get_entity_mut(player) else {
         return;
     };
+
     let mut types = held.get::<GroupVisionTypes>().cloned().unwrap_or_default();
     change(&mut types);
     types.recalc();

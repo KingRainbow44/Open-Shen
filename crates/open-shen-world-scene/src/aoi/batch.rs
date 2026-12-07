@@ -46,6 +46,7 @@ pub(crate) fn appear_extras(to: Uid, entities: &[AppearFacts], vision: VisionTyp
             extras.background.extend(facts.field_mates.iter().copied());
         }
     }
+
     for facts in entities {
         let moves = matches!(
             facts.category,
@@ -64,6 +65,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
     if entities.is_empty() {
         return;
     }
+
     world.resource_mut::<AoiStats>().appears += entities.len() as u64;
     if vision.kind != VisionType::REPLACE_NO_NOTIFY {
         let notify = SceneEntityAppearNotify {
@@ -109,6 +111,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
             send(world, Recipient::Player(to), notify);
         }
     }
+
     let hooks = world.resource::<ViewHooks>().entered.clone();
     for hook in hooks {
         hook(world, to, entities);
@@ -152,6 +155,7 @@ fn appear_facts(world: &World, entity: Entity) -> Option<AppearFacts> {
         Some((_, uid)) => Some(uid),
         None => world.get::<PlayerOwned>(entity).map(|owned| owned.0),
     };
+
     let moving = world
         .get::<Motion>(entity)
         .is_some_and(|motion| motion.state != MotionState::NONE);

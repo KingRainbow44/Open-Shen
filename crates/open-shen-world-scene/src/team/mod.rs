@@ -219,12 +219,14 @@ pub fn renew_weapon_id(
     ) else {
         return Ok(None);
     };
+
     let weapon_id = reserve_weapon_ids(world, in_scene.scene, 1)?[0];
 
     // A spawned weapon holds no reservation; its id frees when it despawns.
     if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(in_scene.scene) {
         alloc.release(field.weapon_id.index());
     }
+
     world
         .entity_mut(avatar)
         .insert(OnField { weapon_id, ..field });
@@ -257,14 +259,18 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     ) else {
         return;
     };
+
     let Some(&first) = team.avatars.first() else {
         return;
     };
+
     let current = if team.avatars.contains(&team.current) {
         team.current
     } else {
         first
     };
+
+    // Step 1: Work out the field the team asks for.
     let players = field_players(world);
     let host = world_host(world, uid);
     let in_mp = field_in_mp(world, uid);
@@ -275,6 +281,8 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     if held == desired && old_current == Some(current) {
         return;
     }
+
+    // Step 2: Spawn the joining avatars where the current one stands.
     let base = old_current
         .and_then(|avatar| {
             Some((
@@ -288,10 +296,13 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         .copied()
         .filter(|avatar| !held.contains(avatar))
         .collect();
+
     if let Err(error) = field_joiners(world, presence.scene, uid, &joining, base) {
         debug!("{uid}'s team change could not place its avatars: {error}");
         return;
     }
+
+    // Step 3: Number the slots, then switch the current avatar.
     for (slot, avatar) in desired.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
             field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
@@ -307,10 +318,12 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         };
         switch_current(world, uid, old_current, current, base.0, kind);
     }
+
     if held == desired {
         return;
     }
 
+    // Step 4: Take the leaving avatars off the field and tell the team.
     let leaving: Vec<Entity> = held
         .iter()
         .copied()
@@ -346,6 +359,7 @@ pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<
     if !in_mp || presence.kind == SceneKind::Dungeon || world.get::<Entering>(player).is_some() {
         return None;
     }
+
     let current = current_avatar(world, player)?;
 
     let held = on_field(world, player);
@@ -364,6 +378,7 @@ pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<
         debug!("{uid}'s field could not grow back: {error}");
         return None;
     }
+
     for (slot, avatar) in grown.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
             field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
@@ -390,9 +405,11 @@ fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, play
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
+
     if presence.scene != scene || world.get::<Entering>(player).is_some() {
         return;
     }
+
     let Some(current) = current_avatar(world, player) else {
         return;
     };
@@ -409,6 +426,7 @@ fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, play
             field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
         }
     }
+
     let leaving: Vec<Entity> = held
         .iter()
         .copied()
@@ -433,6 +451,7 @@ fn field_joiners(
     if joining.is_empty() {
         return Ok(());
     }
+
     let weapons = reserve_weapon_ids(world, scene, joining.len())?;
     let specs = joining
         .iter()
@@ -476,11 +495,13 @@ fn switch_current(
     {
         sight.move_room(new, room);
     }
+
     if let Some(old) = old {
         world.entity_mut(old).remove::<CurrentAvatar>();
         let replace = VisionContext { kind, param: 0 };
         hide_avatar(world, old, replace);
     }
+
     world.entity_mut(new).insert((CurrentAvatar, at));
     let replace = VisionContext { kind, param: old_id.map_or(0, |id| id.raw()) };
     set_visibility(world, new, Visibility::Always, replace);

@@ -95,15 +95,19 @@ pub fn start_guard(
     let Some(root) = root.filter(|root| root.kind == SceneKind::BigWorld) else {
         return Err(GuardRefused::NotWorldScene);
     };
+
     if world.get::<TransferGuard>(scene).is_some() {
         return Err(GuardRefused::AlreadyStarted);
     }
+
     if param.points.len() > MAX_POINTS {
         return Err(GuardRefused::TooManyPoints);
     }
+
     if !param.points.contains_key(&root.owner) {
         return Err(GuardRefused::OwnerNotGuarded);
     }
+
     if !param
         .entered
         .iter()
@@ -116,6 +120,7 @@ pub fn start_guard(
         Duration::ZERO => DEFAULT_DURATION,
         duration => duration,
     };
+
     let timeout = world.resource::<WallClock>().now().saturating_add(duration);
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -125,6 +130,7 @@ pub fn start_guard(
         callback: on_guard_timer,
         payload: 0,
     };
+
     let timer = schedule(world, spec).expect("a wall timer with a non-zero period");
 
     world.entity_mut(scene).insert(TransferGuard {
@@ -154,9 +160,11 @@ pub fn stop_guard(world: &mut World, scene: Entity) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;
     };
+
     let Some(guard) = entity.take::<TransferGuard>() else {
         return;
     };
+
     cancel(world, guard.timer);
 }
 
@@ -182,6 +190,7 @@ fn refuses(world: &World, scene: Entity, player: Entity, reason: TransferReason)
     let Some(guard) = world.get::<TransferGuard>(scene) else {
         return false;
     };
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if !uid.is_some_and(|uid| guard.guards(uid)) {
         return false;
@@ -204,6 +213,7 @@ fn check_guard(world: &mut World, scene: Entity) {
     let Some(guard) = world.get::<TransferGuard>(scene) else {
         return;
     };
+
     let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
     let strangers: Vec<Uid> = players_in_scene(world, scene)
         .into_iter()
@@ -215,6 +225,7 @@ fn check_guard(world: &mut World, scene: Entity) {
     for uid in strangers {
         emit(world, TransferGuardKick { uid });
     }
+
     if expired {
         stop_guard(world, scene);
     }

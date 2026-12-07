@@ -139,6 +139,7 @@ pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
     if let Some(stored) = stored_weather_areas(world, scene) {
         return stored;
     }
+
     if scene_type(world, scene) == Some(SceneType::Room) {
         return WeatherAreas::default();
     }
@@ -208,6 +209,7 @@ pub fn close_weather_area(
     if let Some(mut forced) = world.get_resource_mut::<ForcedClimates>() {
         forced.0.remove(&area);
     }
+
     if let Some(mut ability) = world.get_resource_mut::<AbilityClimates>() {
         ability.0.remove(&area);
     }
@@ -217,6 +219,7 @@ pub fn close_weather_area(
             .get::<PlayerWeather>(player)
             .is_some_and(|weather| weather.area == area)
     });
+
     for player in standing.collect::<Vec<_>>() {
         let prev = previous_area(world, player);
         refresh_weather(world, player, prev);
@@ -289,6 +292,7 @@ pub(crate) fn store_weather_areas(world: &mut World, scene: SceneId, areas: Weat
         debug!("weather areas of scene {scene}, which is not spawned, dropped");
         return;
     };
+
     world.entity_mut(root).insert(SceneWeather(areas));
 }
 
@@ -353,6 +357,7 @@ pub fn weather_area_at<'t>(
             candidates.push((priority, area, shape, border));
         }
     }
+
     candidates.sort_by_key(|&(priority, area, ..)| Reverse((priority, area)));
 
     for (_, area, shape, border) in candidates {
@@ -531,6 +536,7 @@ fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
     let Some(row) = world.resource::<GameData>().0.scene().weathers.get(area.0) else {
         return ClimateType::NONE;
     };
+
     let areas = scene_weather_areas(world, row.scene_id);
     let forced = world.get_resource::<ForcedClimates>();
 
@@ -559,6 +565,7 @@ fn notify_weather(world: &mut World, player: Entity) {
     let (Some(uid), true) = (uid, world.get::<ScenePresence>(player).is_some()) else {
         return;
     };
+
     let notify = weather_notify(world, player);
     send(world, Recipient::Player(uid), notify);
 }

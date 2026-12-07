@@ -61,6 +61,7 @@ pub fn register_quest_scene_range(world: &mut World, uid: Uid, range: QuestScene
         );
         return;
     };
+
     let mut player = world.entity_mut(player);
     let mut ranges = player.take::<QuestSceneRanges>().unwrap_or_default();
     ranges.0.retain(|held| held.quest != range.quest);
@@ -82,18 +83,22 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
     let outside = |range: &QuestSceneRange| {
         range.scene_id != scene_id || range.center.distance(pos) > range.radius_m
     };
+
     let Some(ranges) = world.get::<QuestSceneRanges>(player) else {
         return;
     };
+
     let (left, kept): (Vec<QuestSceneRange>, Vec<QuestSceneRange>) =
         ranges.0.iter().copied().partition(|range| outside(range));
     if left.is_empty() {
         return;
     }
+
     world.entity_mut(player).insert(QuestSceneRanges(kept));
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     for range in left {
         let quest = range.quest;
         emit(world, LeftQuestSceneRange { uid, quest });
@@ -107,6 +112,7 @@ pub(crate) fn broadcast_locations(world: &mut World, _: Fired) {
     if world.resource::<PlayerIndex>().len() < 2 {
         return;
     }
+
     let notify = world_locations(world);
     send(world, Recipient::World { except: None }, notify);
     let mut scenes: Vec<(SceneId, Entity)> = placed_players(world)

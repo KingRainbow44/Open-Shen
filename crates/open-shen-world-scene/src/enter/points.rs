@@ -31,6 +31,7 @@ pub fn check_point_reach(
         debug!("{player} in {here:?} reaches for point {point_id} of scene {scene_id}");
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let data = &world.resource::<GameData>().0;
     let point = data
         .scene()
@@ -122,6 +123,7 @@ pub fn revive_destination(
             .filter(|over| over.slot == slot)
             .map(|over| TransferDest::Pos { scene_id, pos: over.pos, rot: Some(over.rot) })
     };
+
     if let Some(dest) = overridden(ReviveSlot::BeforeLastValid) {
         return Ok(dest);
     }
@@ -143,9 +145,11 @@ pub fn revive_destination(
             rot: Some(location.last_valid_rot),
         });
     }
+
     if let Some((pos, rot)) = nearest_reborn(world, presence.scene, location.pos) {
         return Ok(TransferDest::Pos { scene_id, pos, rot: Some(rot) });
     }
+
     if let Some(dest) = overridden(ReviveSlot::AfterLastValid) {
         return Ok(dest);
     }

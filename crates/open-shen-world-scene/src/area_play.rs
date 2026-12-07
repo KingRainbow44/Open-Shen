@@ -117,11 +117,13 @@ pub fn notify_area_play(world: &mut World, player: Entity) {
             .map_or(0, |read| (read.0)(world, player)),
         AreaPlay::None | AreaPlay::Climate => 0,
     };
+
     let notify = AreaPlayInfoNotify {
         area_play_type: play.wire(),
         detail_play_type: detail,
         ..AreaPlayInfoNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 

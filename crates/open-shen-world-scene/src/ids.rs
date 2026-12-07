@@ -160,9 +160,11 @@ fn index_entity(mut world: DeferredWorld, context: HookContext) {
     let Some(in_scene) = world.get::<InScene>(context.entity).copied() else {
         return;
     };
+
     let Some(mut index) = world.get_resource_mut::<EntityIndex>() else {
         return;
     };
+
     match index.0.entry((in_scene.scene, in_scene.id)) {
         Entry::Vacant(slot) => {
             slot.insert(context.entity);
@@ -187,9 +189,11 @@ fn unindex_entity(mut world: DeferredWorld, context: HookContext) {
     let Some(in_scene) = world.get::<InScene>(context.entity).copied() else {
         return;
     };
+
     let Some(mut index) = world.get_resource_mut::<EntityIndex>() else {
         return;
     };
+
     let key = (in_scene.scene, in_scene.id);
     if index.0.get(&key) == Some(&context.entity) {
         index.0.remove(&key);

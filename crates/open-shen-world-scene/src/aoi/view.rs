@@ -70,15 +70,18 @@ pub fn can_see(viewer: &Viewer, sight: &SceneSight, entity: Entity) -> bool {
     let Some(placement) = sight.placement(entity) else {
         return false;
     };
+
     let vision_type = sight.group_vision_type(entity);
     if vision_type != 0 && !viewer.holds(vision_type) {
         return false;
     }
+
     let in_range = |level| {
         viewer
             .eye
             .is_some_and(|eye| sight.in_range(&eye, placement.at, level))
     };
+
     match placement.visibility {
         Visibility::Hidden => false,
         Visibility::Always => true,

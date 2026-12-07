@@ -60,6 +60,7 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     } else {
         requested
     };
+
     let minutes = base.saturating_add(u64::from(extra_days).saturating_mul(day));
     move_game_time(world, minutes);
     notify_game_time(world);
@@ -101,6 +102,7 @@ pub fn skip_game_time(
     if minutes == 0 || minutes > MINUTES_PER_DAY {
         return Err(SceneError::GameTimeOutOfRange { game_time: minutes, extra_days: 0 });
     }
+
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
@@ -120,9 +122,11 @@ pub fn skip_game_time(
         sim_speed,
         ..PlayerGameTimeByLuaNotify::default()
     };
+
     for to in players_in_scene(world, scene) {
         send(world, Recipient::Player(to), notify.clone());
     }
+
     refresh_weather_on_time(world);
 
     Ok(())
@@ -137,6 +141,7 @@ fn move_game_time(world: &mut World, minutes: u64) {
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
     }
+
     let owner = world.resource::<WorldState>().owner;
     emit(world, GameTimeChanged { owner, minutes });
 }
@@ -147,9 +152,11 @@ pub fn lock_game_time(world: &mut World, lock: TimeLock) {
         debug!("game time lock {lock:?} with the owner away, ignored");
         return;
     };
+
     if owned.game_lock == lock {
         return;
     }
+
     owned.game_lock = lock;
     sync_clocks(world);
     notify_game_time(world);
@@ -165,6 +172,7 @@ pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock) {
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
     };
+
     match lock {
         TimeLock::Locked => {
             entity.insert(ClientTimeLocked);
@@ -192,6 +200,7 @@ pub fn set_paused(world: &mut World, uid: Uid, state: ClockState) {
         debug!("pause {state:?} from {uid} ignored");
         return;
     }
+
     world.resource_mut::<WorldState>().owner_pause = state;
     sync_clocks(world);
     notify_game_time(world);
@@ -210,6 +219,7 @@ pub(crate) fn sync_clocks(world: &mut World) {
     for mut clock in clocks.iter_mut(world) {
         set_running(&mut clock, !paused, now);
     }
+
     if let Some(mut clock) = world.get_mut::<PausableClock>(root) {
         set_running(&mut clock, game_runs, now);
     }
@@ -245,6 +255,7 @@ pub(crate) fn on_change_game_time(
             ..ChangeGameTimeRsp::default()
         };
     }
+
     if req.is_force_set {
         force_set_game_time(world, req.game_time, req.extra_days);
     } else {
@@ -274,6 +285,7 @@ pub(crate) fn on_client_set_game_time(
             ..ClientSetGameTimeRsp::default()
         };
     }
+
     if req.is_force_set {
         force_set_game_time(world, req.game_time, 0);
     } else {
@@ -314,6 +326,7 @@ fn check_time_setter(world: &mut World, ctx: &HandlerCtx) -> Result<(), SceneErr
     } else {
         world.entity_mut(ctx.player).insert(LastGameTimeSet(now_ms));
     }
+
     let scene_owner = world
         .get::<ScenePresence>(ctx.player)
         .and_then(|presence| world.get::<SceneRoot>(presence.scene))
@@ -348,6 +361,7 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let minutes = init_game_minutes(&data.item().const_values);
 
@@ -385,6 +399,7 @@ pub(crate) fn schedule_game_hour(world: &mut World) {
         callback: on_game_hour,
         payload: 0,
     };
+
     let id = schedule(world, spec).expect("the world root carries the game clock");
     let previous = world.get_resource_or_init::<GameHourTimer>().0.replace(id);
     if let Some(previous) = previous {
@@ -399,6 +414,7 @@ fn on_game_hour(world: &mut World, _: Fired) {
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
     }
+
     let hours = game_minutes(world) / 60;
     let hour = u32::try_from(hours % 24).expect("an hour of the day fits u32");
     let owner = world.resource::<WorldState>().owner;
@@ -416,6 +432,7 @@ fn set_game_clock(world: &mut World, game_ms: u64) {
     if game_clock(world).state() == ClockState::Paused {
         clock.pause(now);
     }
+
     world.entity_mut(root).insert(clock);
     schedule_game_hour(world);
 }

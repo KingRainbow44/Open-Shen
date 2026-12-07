@@ -171,6 +171,7 @@ pub fn begin_transfer(
             return Ok(TransferStart::OtherWorld);
         }
     };
+
     let hooks = &world.resource::<InfoHooks>().may_enter;
     if !hooks
         .iter()
@@ -179,9 +180,11 @@ pub fn begin_transfer(
         debug!("{player} may not enter {}", dest.scene_id);
         return Err(Retcode::FAIL);
     }
+
     if guard_refuses_entry(world, player, dest.scene_id, reason) {
         return Err(Retcode::CUR_PLAY_CANNOT_TRANSFER);
     }
+
     let presence = *world
         .get::<ScenePresence>(player)
         .expect("can_transfer checked the presence");
@@ -195,6 +198,7 @@ pub fn begin_transfer(
     } else {
         SameScene::No
     };
+
     let origin = Origin::InWorld { scene_id: presence.scene_id, pos, same_scene };
     let token = start(world, player, dest, reason, origin)?;
     if let Some(jump) = jump {
@@ -255,6 +259,7 @@ pub fn begin_login_enter(
     if login.kind == LoginEnterKind::Fresh || !is_entering(world, player) {
         return begin_entry(world, player, &TransferDest::Resume, reason, origin);
     }
+
     let heading = world
         .get::<Entering>(player)
         .map(|entering| entering.dest.scene_id);
@@ -283,10 +288,12 @@ pub fn jump_in_place(world: &mut World, player: Entity) -> Result<Option<EnterTo
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return Err(Retcode::CUR_SCENE_IS_NULL);
     };
+
     if is_entering(world, player) {
         debug!("{player} jumps in place with the last entry not finished, skipped");
         return Ok(None);
     }
+
     let location = world
         .get::<PlayerLocation>(player)
         .copied()
@@ -296,6 +303,7 @@ pub fn jump_in_place(world: &mut World, player: Entity) -> Result<Option<EnterTo
         pos: location.pos,
         rot: Some(location.rot),
     };
+
     match begin_transfer(world, player, dest, TransferReason::HostFromSingleToMp)? {
         TransferStart::Started(token) => Ok(Some(token)),
         TransferStart::OtherWorld => Ok(None),
@@ -381,6 +389,7 @@ fn start(
         debug!("{player} cannot start into {}: {error}", dest.scene_id);
         error.retcode()
     })?;
+
     let previous = world.get::<LastEnterToken>(player).map(|last| last.0);
     let token = EnterToken::generate(&mut world.resource_mut::<WorldRng>(), previous);
     let entering = Entering {
@@ -392,6 +401,7 @@ fn start(
         origin,
         vision: VisionContext { kind: reason.vision(), param: 0 },
     };
+
     let notify = player_enter_scene_notify(world, player, &entering);
     world
         .entity_mut(player)
@@ -407,6 +417,7 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     debug!(
         "{uid} leaves for the {:?} world of {}",
         dest.kind, dest.owner

@@ -75,6 +75,7 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+
     r.react(|schedule| {
         schedule.add_systems(
             (
@@ -86,6 +87,7 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
@@ -119,6 +121,7 @@ fn init(world: &mut World, init: &WorldInit) {
         root,
         owner_pause: ClockState::Running,
     });
+
     world.init_resource::<SceneIndex>();
     world.init_resource::<EntityIndex>();
     world.init_resource::<Peers>();
@@ -128,6 +131,7 @@ fn init(world: &mut World, init: &WorldInit) {
     if world.get_resource::<VisionTable>().is_none() {
         warn!("no vision table was preset, ranged entities are never seen in this world");
     }
+
     world.init_resource::<SceneLayouts>();
     world.init_resource::<SceneDummyPoints>();
     world.init_resource::<WorldSceneConfig>();
@@ -163,6 +167,7 @@ fn init(world: &mut World, init: &WorldInit) {
         };
         schedule(world, spec).expect("a wall timer with a non-zero period");
     }
+
     time::schedule_game_hour(world);
 }
 
@@ -174,10 +179,12 @@ fn on_spawned(world: &mut World, player: Entity) {
             emit(world, WorldFullKick { uid });
         }
     }
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         time::restore_game_clock(world);
     }
+
     start_climate_timer(world, player);
     drop_saved_climate(world, player);
 }

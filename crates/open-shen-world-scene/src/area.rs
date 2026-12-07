@@ -151,6 +151,7 @@ pub(crate) fn on_enter_world_area(
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return refuse(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.scene().world_areas;
     let unknown = || {
@@ -160,17 +161,21 @@ pub(crate) fn on_enter_world_area(
         );
         refuse(Retcode::FAIL)
     };
+
     let Ok(levels) = area_levels(rows, req.area_type, req.area_id) else {
         return unknown();
     };
+
     let Some((level1, level2)) = levels else {
         return echo(&req);
     };
+
     // The area clears before the level 1 lookup, so a failed lookup leaves none.
     world.entity_mut(ctx.player).remove::<CurrentArea>();
     let Some(row) = find_area(rows, WorldAreaType::Level1, level1) else {
         return unknown();
     };
+
     let in_city = data
         .scene()
         .cities
@@ -180,11 +185,13 @@ pub(crate) fn on_enter_world_area(
         debug!("{} entered area {level1}, which is in no city", ctx.uid);
         return refuse(Retcode::FAIL);
     }
+
     let area = CurrentArea {
         scene: row.scene_id,
         level1: AreaId(level1),
         level2: AreaId(level2),
     };
+
     if world.resource::<WorldSceneConfig>().area_polygon_check {
         let pos = world
             .get::<PlayerLocation>(ctx.player)
@@ -197,6 +204,7 @@ pub(crate) fn on_enter_world_area(
             return refuse(Retcode::AREA_NOT_IN_SCENE);
         }
     }
+
     world.entity_mut(ctx.player).insert(area);
     let entered = WorldAreaEntered {
         uid: ctx.uid,
@@ -204,6 +212,7 @@ pub(crate) fn on_enter_world_area(
         area_type: req.area_type,
         area_id: AreaId(req.area_id),
     };
+
     emit(world, entered);
 
     echo(&req)
@@ -242,6 +251,7 @@ pub(crate) fn login_area(
             .iter()
             .find(|&(&id, polygon)| polygon.contains(pos) && enterable(tables, scene, id))
     });
+
     let Some((&level1, _)) = around else {
         return held.filter(|area| !shaped(area.level1));
     };
@@ -357,6 +367,7 @@ pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
     let Some(root) = world.get::<SceneRoot>(scene) else {
         return BTreeSet::new();
     };
+
     if !root.kind.is_player_scene() {
         return world
             .get::<InstanceForces>(scene)
@@ -448,6 +459,7 @@ fn send_force_changes(
     for &force in after.difference(before) {
         send(world, in_scene(scene), unlock_notify(force));
     }
+
     for &force in before.difference(after) {
         send(world, in_scene(scene), lock_notify(force));
     }

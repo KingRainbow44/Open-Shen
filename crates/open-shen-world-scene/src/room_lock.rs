@@ -23,12 +23,14 @@ pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, loc
         debug!("the main scene is never locked");
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.scene().scenes.get(scene_id);
     if !row.is_some_and(|row| row.scene_type == SceneType::Room) {
         debug!("scene {scene_id} is not a room, its lock is not set");
         return false;
     }
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
         let mut entity = world.entity_mut(player);
@@ -45,10 +47,12 @@ fn lock_owned_room(world: &mut World, scene_id: SceneId, locked: bool) -> bool {
     let Some(mut owned) = owned_world_mut(world) else {
         return false;
     };
+
     let Some(scene) = owned.bypass_change_detection().scenes.get_mut(&scene_id) else {
         debug!("room {scene_id} was never entered, its lock is not set");
         return false;
     };
+
     if locked && scene.room_locked {
         debug!("room {scene_id} is already locked");
         return false;
@@ -73,6 +77,7 @@ fn apply_pending_room_locks(world: &mut World) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let pending = world.get::<PendingRoomLocks>(player);
     if pending.is_none_or(|pending| pending.0.is_empty()) || owned_world(world).is_none() {
         return;
@@ -94,15 +99,18 @@ fn expel_from_locked_room(world: &mut World) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let Some(scene_id) = world
         .get::<ScenePresence>(player)
         .map(|in_scene| in_scene.scene_id)
     else {
         return;
     };
+
     let (Some(owned), Some(main_scene)) = (owned_world(world), main_scene) else {
         return;
     };
+
     let locked = owned
         .scenes
         .get(&scene_id)
@@ -124,6 +132,7 @@ fn expel_from_locked_room(world: &mut World) {
         },
         None => TransferDest::Born { scene_id: main_scene },
     };
+
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::ForceQuitScene) {
         debug!("{owner} stays in locked room {scene_id}: {code:?}");
     }

@@ -142,6 +142,7 @@ pub(crate) fn refresh_weather_areas(
         debug!("weather refresh in scene {scene} with the owner away, skipped");
         return;
     };
+
     if lock == WeatherLock::Locked {
         return;
     }
@@ -172,6 +173,7 @@ pub(crate) fn refresh_weather_areas(
     if changed.is_empty() || !moves_animals || !big_world {
         return;
     }
+
     if let Some(scene) = scene_entity(world, scene) {
         emit(world, WeatherChanged { scene });
     }
@@ -221,6 +223,7 @@ pub(crate) fn refresh_weather_on_time(world: &mut World) {
     let Some(scene) = world.resource::<WorldState>().main_scene else {
         return;
     };
+
     if scene_entity(world, scene).is_none() {
         return;
     }
@@ -253,6 +256,7 @@ pub(crate) fn on_scene_weather_forcast(
         retcode: Retcode::FAIL.0,
         ..SceneWeatherForcastRsp::default()
     };
+
     let area = WeatherAreaId(req.weather_area_id);
     // The asker's own world is read; a guest here gets the host's.
     let Some(scene) = world.resource::<WorldState>().main_scene else {
@@ -262,6 +266,7 @@ pub(crate) fn on_scene_weather_forcast(
         );
         return failed;
     };
+
     if !scene_weather_areas(world, scene).open.contains(&area) {
         debug!(
             "{} asked the forecast of weather area {}, not open",
@@ -276,6 +281,7 @@ pub(crate) fn on_scene_weather_forcast(
     let Some(row) = data.scene().weathers.get(area.0) else {
         return failed;
     };
+
     let areas = scene_weather_areas(world, scene);
     let climate = row_climate(row, &areas, world.get_resource::<ForcedClimates>());
     let rolled = areas.forecasts.get(&area);
@@ -315,10 +321,12 @@ pub fn force_forecast(
     let Some(rolled) = areas.forecasts.get_mut(&area) else {
         return 0;
     };
+
     let overwritten = count.min(rolled.forecast.len());
     for forecast in rolled.forecast.iter_mut().take(count) {
         *forecast = climate;
     }
+
     store_weather_areas(world, scene, areas);
 
     overwritten

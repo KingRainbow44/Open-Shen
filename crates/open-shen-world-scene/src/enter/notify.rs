@@ -31,6 +31,7 @@ pub(crate) fn player_enter_scene_notify(
         WorldKind::Big => BIG_WORLD_TYPE,
         WorldKind::Home => HOME_WORLD_TYPE,
     };
+
     let dest = entering.dest;
     // Read from the scene's own instance, so a teleport inside a domain still names it.
     let dungeon = scene
@@ -60,6 +61,7 @@ pub(crate) fn player_enter_scene_notify(
         world_type,
         ..PlayerEnterSceneNotify::default()
     };
+
     if let Origin::InWorld { scene_id, pos, .. } = entering.origin {
         notify.prev_scene_id = scene_id.0;
         notify.prev_pos = Some(to_vector(pos));

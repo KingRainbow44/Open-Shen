@@ -210,6 +210,7 @@ pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Ent
             }
         }
     }
+
     for (viewer, changed) in told {
         let notify = change_notify(world, changed);
         send(world, Recipient::Player(viewer), notify);
@@ -275,6 +276,7 @@ pub fn refresh_authority(world: &mut World) {
         let member = group_root(world, *entity).is_some();
         (matches!(rule, AuthorityRule::Follow(_)), member)
     });
+
     let players = Players::read(world);
     let mut changes = Vec::new();
     for (entity, rule, held, forced, in_scene) in ruled {
@@ -301,6 +303,7 @@ pub fn refresh_authority(world: &mut World) {
 
         changes.push((in_scene.id, entity, announced));
     }
+
     announce(world, &players, changes);
 }
 
@@ -350,6 +353,7 @@ fn due_for_refresh(world: &mut World, scene: Entity) -> Vec<Uid> {
     for uid in &due {
         stamps.0.insert(*uid, now);
     }
+
     world.entity_mut(scene).insert(stamps);
 
     due
@@ -395,6 +399,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
             re_hold(world, &followers, entity, id, Some(next), &mut changed);
         }
     }
+
     for root in groups {
         refresh_sight_group(world, &players, &followers, &root_of, root, &mut changed);
     }
@@ -608,9 +613,11 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     if !viewer_ruled || world.get::<AuthorityLocked>(entity).is_some() {
         return false;
     }
+
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return false;
     };
+
     if world.get::<Authority>(entity) == Some(&Authority(peer)) {
         world.entity_mut(entity).insert(ForcedAuthority);
         return true;
@@ -717,6 +724,7 @@ fn re_pick(
     let Some(next) = successor(world, players, entity, &viewers) else {
         return;
     };
+
     if world.get::<Authority>(entity) == Some(&Authority(next)) {
         return;
     }

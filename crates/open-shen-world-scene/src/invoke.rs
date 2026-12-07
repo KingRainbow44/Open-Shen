@@ -67,6 +67,7 @@ pub(crate) fn on_combat_invocations(
         );
         return;
     };
+
     let Some(Peer(peer)) = world.get::<Peer>(ctx.player).copied() else {
         trace!(
             "combat invocations from {} without a peer, dropped",
@@ -74,12 +75,14 @@ pub(crate) fn on_combat_invocations(
         );
         return;
     };
+
     let invoke = InvokeCtx {
         uid: ctx.uid,
         player: ctx.player,
         scene: presence.scene,
         peer,
     };
+
     let mut kept = Vec::new();
     let mut items = Vec::new();
     for mut entry in msg.invoke_list {
@@ -105,6 +108,7 @@ pub(crate) fn on_combat_invocations(
         items.push(ForwardItem { forward: entry.forward_type, viewers });
         kept.push(entry);
     }
+
     for (receivers, indexes) in plan_forwards(&items, ctx.uid) {
         let notify = CombatInvocationsNotify {
             invoke_list: indexes.iter().map(|index| kept[*index].clone()).collect(),
@@ -138,9 +142,11 @@ fn route_entry(
             InvokeVerdict::Forward { about: None } => {}
         }
     }
+
     if withheld {
         return None;
     }
+
     match official_forward(argument) {
         OfficialForward::Anyone => return Some(about),
         OfficialForward::Never if !routed => {
@@ -156,6 +162,7 @@ fn route_entry(
         }
         OfficialForward::Authority => {}
     }
+
     if let Some(entity) = about
         && !controls(world, ctx, entity)
     {
@@ -313,6 +320,7 @@ pub fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
             }
         }
     }
+
     let mut groups: Vec<(Vec<Uid>, Vec<usize>)> = Vec::new();
     for (uid, indexes) in owed {
         match groups.iter_mut().find(|(_, group)| *group == indexes) {

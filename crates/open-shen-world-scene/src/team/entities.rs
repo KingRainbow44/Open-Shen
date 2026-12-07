@@ -58,6 +58,7 @@ pub(crate) fn ensure_mp_level(world: &mut World, scene: Entity) -> Result<Entity
     if let Some(held) = mp_level(world, scene) {
         return Ok(held);
     }
+
     let level = spawn_hidden(world, scene, EntityCategory::MpLevel, AuthorityRule::Host)?;
     world.entity_mut(level).insert(MpLevelEntity);
     run_spawned_hooks(world, level, ServerEntity::MpLevel);
@@ -156,6 +157,7 @@ pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity)
     let Some(id) = world.get::<InScene>(entity).map(|at| at.id.raw()) else {
         return;
     };
+
     let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
     despawn_entities(world, &[entity], remove);
@@ -164,6 +166,7 @@ pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity)
         scene_id: scene_id(world, scene),
         ..DelScenePlayTeamEntityNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 

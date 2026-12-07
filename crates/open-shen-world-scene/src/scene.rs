@@ -117,6 +117,7 @@ pub fn get_or_spawn_scene_of_kind(
     if let Some(scene) = scene_entity(world, scene_id) {
         return Ok(scene);
     }
+
     if !world
         .resource::<GameData>()
         .0
@@ -126,9 +127,11 @@ pub fn get_or_spawn_scene_of_kind(
     {
         return Err(SceneError::UnknownScene(scene_id));
     }
+
     if kind.world_kind() != world.resource::<WorldOwner>().kind {
         return Err(SceneError::OtherWorld(scene_id, kind.world_kind()));
     }
+
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
     let origin = world
@@ -143,6 +146,7 @@ pub fn get_or_spawn_scene_of_kind(
         begin: now,
         transaction: scene_transaction(scene_id, owner, now.0 / 1000, n),
     };
+
     let mut spawned = world.spawn((
         SceneRoot { id: scene_id, kind, owner },
         PausableClock::new(0, now),
@@ -156,12 +160,14 @@ pub fn get_or_spawn_scene_of_kind(
         SceneKind::Room => spawned.insert(SceneRoom),
         SceneKind::HomeWorld | SceneKind::HomeRoom => spawned.insert(SceneHome),
     };
+
     let scene = spawned.id();
     world.resource_mut::<SceneIndex>().0.insert(scene_id, scene);
     let known = owned_world(world).is_none_or(|owned| owned.scenes.contains_key(&scene_id));
     if !known && let Some(mut owned) = owned_world_mut(world) {
         owned.scenes.insert(scene_id, OwnedScene::default());
     }
+
     init_scene_weather(world, scene_id);
     time::sync_clocks(world);
     init_level_configs(world, scene);
@@ -175,10 +181,12 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if root.kind.lifetime() != SceneLifetime::WhileOccupied {
         warn!("scene {} never despawns, so it is not retired", root.id);
         return;
     }
+
     if is_retired(world, scene) {
         return;
     }
@@ -186,6 +194,7 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
     if let Some(tags) = take_instance_tags(world, root.id) {
         world.entity_mut(scene).insert(RetiredTags(tags));
     }
+
     world.resource_mut::<SceneIndex>().0.remove(&root.id);
 }
 
@@ -201,6 +210,7 @@ pub fn reinstate_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if world.resource::<SceneIndex>().0.contains_key(&root.id) {
         return;
     }
@@ -220,6 +230,7 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     for hook in hooks {
         hook(world, scene);
     }
+
     // A retired instance took its tags along when it retired; these are the fresh one's.
     if let Some(root) = world.get::<SceneRoot>(scene).copied()
         && !is_retired(world, scene)
@@ -242,12 +253,14 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
             world.despawn(entity);
         }
     }
+
     if let Some(root) = world.get::<SceneRoot>(scene).copied() {
         let mut index = world.resource_mut::<SceneIndex>();
         if index.0.get(&root.id) == Some(&scene) {
             index.0.remove(&root.id);
         }
     }
+
     world.despawn(scene);
 }
 

@@ -300,9 +300,11 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     {
         return Ok((prev, saved.prev_pos, saved.prev_rot));
     }
+
     if other_world {
         current = main_scene.ok_or(Retcode::FAIL)?;
     }
+
     let saved_at = live_last_valid(world, player, current)
         .or_else(|| {
             owned_world(world)
@@ -369,6 +371,7 @@ pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Res
             (scene_id, pos, rot, None)
         }
     };
+
     let kind = scene_kind(world, scene_id)?;
     if let Some(other) = other_world(world, player, scene_id, dest)? {
         return Ok(other);

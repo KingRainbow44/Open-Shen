@@ -32,6 +32,7 @@ pub(crate) fn init_level_configs(world: &mut World, scene: Entity) {
     let Some(name) = row_config(world, scene) else {
         return;
     };
+
     if !name.is_empty() {
         push_level_config(world, scene, &name);
     }

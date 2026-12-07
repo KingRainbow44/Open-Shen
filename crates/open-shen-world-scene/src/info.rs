@@ -94,12 +94,15 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         entity_authority_info: Some(authority_info(world, entity)),
         ..SceneEntityInfo::default()
     };
+
     if let Some(kind) = world.get::<EntityKind>(entity) {
         info.entity_type = ProtEntityType(i32::from(kind.0.code()));
     }
+
     if let Some(in_scene) = world.get::<InScene>(entity) {
         info.entity_id = in_scene.id.raw();
     }
+
     if let Some(avatar) = world.get::<AvatarSceneInfo>(entity) {
         let mut avatar = avatar.0.clone();
         let owner = owner_of(world, entity).map(|(player, _)| player);
@@ -114,6 +117,7 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
 
         info.entity = Some(scene_entity_info::Entity::Avatar(avatar));
     }
+
     for hook in &world.resource::<InfoHooks>().entity {
         hook(world, entity, &mut info);
     }
@@ -299,6 +303,7 @@ pub(crate) fn sync_team_resonance(
         world.entity_mut(avatar).insert(ShownResonances(list));
         resend |= on_field;
     }
+
     if !resend {
         return;
     }

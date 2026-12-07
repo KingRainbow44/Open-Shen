@@ -235,6 +235,7 @@ fn pack() -> ResourcePack {
         tran_rot: Vec3::new(0.0, 90.0, 0.0),
         ..ScenePoint::default()
     };
+
     let jump = ScenePoint {
         kind: ScenePointKind::PersonalSceneJumpPoint,
         pos: Vec3::new(10.0, 0.0, 10.0),
@@ -242,17 +243,20 @@ fn pack() -> ResourcePack {
         tran_scene_id: DUNGEON,
         ..ScenePoint::default()
     };
+
     let entry = ScenePoint {
         kind: ScenePointKind::DungeonEntry,
         pos: Vec3::new(40.0, 0.0, 40.0),
         ..ScenePoint::default()
     };
+
     let portal = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
         trans_type: TransPointType::Portal,
         pos: Vec3::new(5.0, 0.0, 5.0),
         ..ScenePoint::default()
     };
+
     let points = ScenePoints {
         points: [
             (WAYPOINT, waypoint),
@@ -262,14 +266,17 @@ fn pack() -> ResourcePack {
         ]
         .into(),
     };
+
     let dungeon_waypoint = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
         unlocked: true,
         ..ScenePoint::default()
     };
+
     let dungeon_points = ScenePoints {
         points: [(DUNGEON_WAYPOINT, dungeon_waypoint)].into(),
     };
+
     let tag = |id, scene_id, is_default_valid, cond: &str| SceneTagRow {
         id,
         scene_id,
@@ -284,6 +291,7 @@ fn pack() -> ResourcePack {
             .collect(),
         is_skip_loading: true,
     };
+
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
         tag(
@@ -308,6 +316,7 @@ fn pack() -> ResourcePack {
         area_id2,
         ..Default::default()
     };
+
     let areas = vec![
         area(1, SceneId(3), WorldAreaType::Level1, AREA, 0),
         area(2, SceneId(3), WorldAreaType::Level2, AREA, SUB_AREA),
@@ -326,6 +335,7 @@ fn pack() -> ResourcePack {
         let level1 = [(area, AreaPolygon { road_points })].into();
         WorldAreaShapes { level1 }
     };
+
     let level_tag = |id: LevelTagId, add: &[SceneTagId], remove: &[SceneTagId]| LevelTagRow {
         id: id.0,
         scene_id: SceneId(3),
@@ -334,6 +344,7 @@ fn pack() -> ResourcePack {
         load_dynamic_group_list: vec![GroupId(133_003_001)],
         ..LevelTagRow::default()
     };
+
     let level_tags = vec![
         level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),
         level_tag(DAY, &[], &[COND_TAG]),
@@ -349,6 +360,7 @@ fn pack() -> ResourcePack {
         initial_level_tag_id_list: vec![tags[1].0],
         ..LevelTagGroupsRow::default()
     };
+
     let level_tag_groups = vec![series(1, [NIGHT, DAY]), series(2, [RAIN, CLEAR])];
     let weather = |area: WeatherAreaId, scene_id, default_climate: &str| WeatherRow {
         area_id: area.0,
@@ -358,15 +370,18 @@ fn pack() -> ResourcePack {
         default_climate: default_climate.to_owned(),
         ..WeatherRow::default()
     };
+
     let rainy = WeatherRow {
         max_height: Some(RAINY_TOP),
         template_name: WEATHER_TEMPLATE.to_owned(),
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
+
     let rainy_above = WeatherRow {
         area_id: RAINY_ABOVE.0,
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
+
     let template = |weather_type: &str, rain_prob, snow_prob| WeatherTemplateRow {
         template_name: WEATHER_TEMPLATE.to_owned(),
         weather_type: weather_type.to_owned(),
@@ -374,6 +389,7 @@ fn pack() -> ResourcePack {
         snow_prob,
         ..WeatherTemplateRow::default()
     };
+
     let weather_templates = vec![
         template("CLIMATE_RAIN", 0.0, 1.0),
         template("CLIMATE_SNOW", 1.0, 0.0),
@@ -400,6 +416,7 @@ fn pack() -> ResourcePack {
         bottom: -100.0,
         ..WeatherAreaShape::default()
     };
+
     let rainy_areas = WeatherAreaShapes { areas: [(RAINY.0 + 100, rainy_shape)].into() };
     let mut point_arrays = ScenePointArrays::default();
     point_arrays
@@ -434,25 +451,30 @@ fn pack() -> ResourcePack {
         .into(),
         ..SceneTables::default()
     });
+
     let speed = ConstValueRow {
         name: "CONST_VALUE_MOVE_SPEED_CHECK_PARAM".to_owned(),
         value: ["1000", "40", "40", "40", "40", "40"]
             .map(str::to_owned)
             .to_vec(),
     };
+
     let init_time = ConstValueRow {
         name: "CONST_VALUE_INIT_GAME_TIME".to_owned(),
         value: ["7.31", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+
     let weather_interval = ConstValueRow {
         name: "CONST_VALUE_WEATHER_INTERVAL".to_owned(),
         value: ["8", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+
     let level = |name: &str| (name.to_owned(), LevelEntity::default());
     pack.set_ability(AbilityTables {
         level_entities: [level(DUNGEON_LEVEL), level(EXTRA_LEVEL)].into(),
         ..AbilityTables::default()
     });
+
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows(
             "ConstValueExcelConfigData.json",
@@ -508,11 +530,13 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
+
     let preset = |world: &mut World| {
         world.insert_resource(seed_table());
         let points = [(Arc::from(DUMMY_POINT), dummy_point())].into();
         world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
     };
+
     let mut parts = registry.new_world(&init, &preset);
     parts
         .world
@@ -533,6 +557,7 @@ pub(crate) fn harness() -> Harness {
         react,
         unread: Vec::new(),
     };
+
     let owner = restore_player(
         &mut harness.world,
         harness.registry.persist(),

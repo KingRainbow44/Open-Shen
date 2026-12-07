@@ -40,6 +40,7 @@ fn step(
         debug!("{:?} from {} with no transfer running", step, ctx.uid);
         return Err((EnterError::NotEntering.retcode(), token));
     };
+
     match advance(entering.state, entering.token, step, got) {
         Ok(advanced) => Ok((entering, advanced)),
         Err(error) => {
@@ -65,10 +66,12 @@ pub(crate) fn on_enter_scene_ready(
         enter_scene_token: token,
         ..EnterSceneReadyRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Ready, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     if world.get::<ScenePresence>(ctx.player).is_some() {
         match entering.origin.same_scene() {
             SameScene::Yes => {
@@ -81,6 +84,7 @@ pub(crate) fn on_enter_scene_ready(
             SameScene::No => leave_scene(world, ctx.player, entering.vision),
         }
     }
+
     set_state(world, ctx.player, EnterState::Ready);
     let notify = EnterScenePeerNotify {
         dest_scene_id: entering.dest.scene_id.0,
@@ -89,6 +93,7 @@ pub(crate) fn on_enter_scene_ready(
         host_peer_id: host_peer(world).map_or(0, |peer| peer.0),
         ..EnterScenePeerNotify::default()
     };
+
     send(world, Recipient::Player(ctx.uid), notify);
 
     rsp(Retcode::SUCC, entering.token.0)
@@ -104,10 +109,12 @@ pub(crate) fn on_scene_init_finish(
         enter_scene_token: token,
         ..SceneInitFinishRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::InitFinish, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     let scene = match join_scene(world, ctx.player) {
         Ok(scene) => scene,
         Err(error) => {
@@ -118,6 +125,7 @@ pub(crate) fn on_scene_init_finish(
             return rsp(error.retcode(), entering.token.0);
         }
     };
+
     set_state(world, ctx.player, EnterState::Initialized);
     run_team_changed(world);
     let burst = scene_init_burst(world, ctx.player, entering.origin.same_scene());
@@ -127,9 +135,11 @@ pub(crate) fn on_scene_init_finish(
     if updates_team {
         mark_resonances_shown(world);
     }
+
     for (to, packet) in burst {
         world.resource_mut::<Outbox>().send_packet(to, packet);
     }
+
     run_team_updated(world);
     cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
@@ -148,14 +158,17 @@ pub(crate) fn on_enter_scene_done(
         enter_scene_token: token,
         ..EnterSceneDoneRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Done, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     let avatar = current_avatar(world, ctx.player);
     if let Some(avatar) = avatar {
         place_at_dest(world, ctx.player, avatar, &entering.dest);
     }
+
     activate_view(
         world,
         ctx.player,
@@ -172,6 +185,7 @@ pub(crate) fn on_enter_scene_done(
             send(world, Recipient::Player(ctx.uid), locations);
         }
     }
+
     let scene_id = entering.dest.scene_id;
     emit(world, SceneEnterDone { uid: ctx.uid, scene_id });
 
@@ -186,6 +200,7 @@ fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Desti
     else {
         return;
     };
+
     let transform = Transform { pos: dest.pos, rot: dest.rot };
     world.entity_mut(avatar).insert(transform);
     place_player(world, player, scene, dest.pos, dest.rot);
@@ -201,10 +216,12 @@ pub(crate) fn on_post_enter_scene(
         enter_scene_token: token,
         ..PostEnterSceneRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Post, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     world.entity_mut(ctx.player).remove::<Entering>();
     // `sync_scene_team` skipped team changes while the entry ran.
     sync_player_team(world, ctx.player);
@@ -220,11 +237,13 @@ pub(crate) fn on_post_enter_scene(
         };
         emit(world, entered);
     }
+
     let finished = TransferFinished {
         uid: ctx.uid,
         scene_id: dest.scene_id,
         reason: entering.reason,
     };
+
     emit(world, finished);
     if ctx.uid != owner_uid {
         let notify = GuestPostEnterSceneNotify {

@@ -31,11 +31,13 @@ pub(crate) fn scene_init_burst(
     ) else {
         return Vec::new();
     };
+
     let me = Recipient::Player(uid);
     let mut burst: Vec<(Recipient, Packet)> = Vec::new();
     if same_scene == SameScene::No {
         burst.extend(world_rows(world, player, &me, presence));
     }
+
     let scene_players = players_in_scene(world, presence.scene);
     burst.push((
         Recipient::Players(scene_players.clone()),
@@ -49,6 +51,7 @@ pub(crate) fn scene_init_burst(
         let teams = sync_team_entity(world, presence.scene, receiver);
         burst.push((Recipient::Player(receiver), teams.into()));
     }
+
     let plays = play_team_entities(world, presence.scene);
     let plays = SyncScenePlayTeamEntityNotify {
         entity_info_list: plays
@@ -58,6 +61,7 @@ pub(crate) fn scene_init_burst(
         scene_id: presence.scene_id.0,
         ..SyncScenePlayTeamEntityNotify::default()
     };
+
     burst.push((Recipient::Players(scene_players), plays.into()));
 
     burst
@@ -74,10 +78,12 @@ fn world_rows(
         force_id_list: scene_forces(world, presence.scene).into_iter().collect(),
         ..SceneForceUnlockNotify::default()
     };
+
     let server_time = ServerTimeNotify {
         server_time: world.resource::<WallClock>().now().0,
         ..ServerTimeNotify::default()
     };
+
     let scene_data = SceneDataNotify {
         scene_tag_id_list: active_scene_tags(world, presence.scene_id)
             .into_iter()
@@ -86,6 +92,7 @@ fn world_rows(
         level_config_name_list: notified_level_configs(world, presence.scene),
         ..SceneDataNotify::default()
     };
+
     let mut rows: Vec<Packet> = vec![
         server_time.into(),
         world_player_info(world).into(),
@@ -104,10 +111,12 @@ fn world_rows(
         };
         rows.push(level_tags.into());
     }
+
     rows.extend([forces.into(), host_player(world).into(), scene_data.into()]);
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
         rows.push(scene_time.into());
     }
+
     rows.push(game_time_notify(world).into());
     rows.extend(entry_avatar_rows(world, player));
     rows.push(player_enter_scene_info(world, player).into());

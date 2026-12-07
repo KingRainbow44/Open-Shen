@@ -49,6 +49,7 @@ pub fn play_cut_scene(
     if world.get::<SceneRoot>(scene).is_none() {
         return Err(SceneError::UnknownEntity(scene));
     }
+
     if let Some(wait) = world.get::<CutSceneWait>(scene) {
         return Err(SceneError::CutSceneWaiting(wait.cutscene_id));
     }
@@ -60,6 +61,7 @@ pub fn play_cut_scene(
         extra_param_list: cutscene.extra_param_list,
         ..CutSceneBeginNotify::default()
     };
+
     let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
 
@@ -75,6 +77,7 @@ pub fn play_cut_scene(
         callback: on_wait_over,
         payload: 0,
     };
+
     let timer = schedule(world, spec).expect("a scene root carries its clock");
     let wait = CutSceneWait {
         cutscene_id: cutscene.cutscene_id,
@@ -83,6 +86,7 @@ pub fn play_cut_scene(
         wait: cutscene.wait,
         timer,
     };
+
     world.entity_mut(scene).insert(wait);
 
     Ok(())
@@ -119,9 +123,11 @@ pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
     let Some(wait) = world.get::<CutSceneWait>(scene) else {
         return;
     };
+
     if !wait.waiting.contains(&uid) {
         return;
     }
+
     if wait.waiting.len() > 1 {
         let cutscene_id = wait.cutscene_id;
         finish(world, scene, uid, cutscene_id);
@@ -140,6 +146,7 @@ pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
         wait: wait.wait,
         extra_param_list: Vec::new(),
     };
+
     if let Err(error) = play_cut_scene(world, scene, replay) {
         debug!(
             "{uid} entered, but cutscene {} did not replay: {error}",
@@ -154,6 +161,7 @@ fn finish(world: &mut World, scene: Entity, uid: Uid, cutscene_id: u32) {
         debug!("{uid} finished cutscene {cutscene_id}, but {scene} waits on none");
         return;
     };
+
     if wait.cutscene_id != cutscene_id || !wait.waiting.remove(&uid) {
         debug!("{uid} finished cutscene {cutscene_id}, which {scene} does not wait on for it");
         return;
@@ -173,17 +181,20 @@ fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
     let Some(wait) = world.entity_mut(scene).take::<CutSceneWait>() else {
         return;
     };
+
     cancel(world, wait.timer);
 
     let retcode = match outcome {
         CutSceneOutcome::Finished => Retcode::SUCC,
         CutSceneOutcome::TimedOut => Retcode::FAIL,
     };
+
     let notify = CutSceneEndNotify {
         cutscene_id: wait.cutscene_id,
         retcode: retcode.0,
         ..CutSceneEndNotify::default()
     };
+
     let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
     let ended = CutSceneEnded {
@@ -192,6 +203,7 @@ fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
         cutscene_id: wait.cutscene_id,
         outcome,
     };
+
     emit(world, ended);
 }
 

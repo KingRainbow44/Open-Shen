@@ -68,6 +68,7 @@ pub fn set_eye_point(
     ) else {
         return Err(SceneError::NotInScene(player));
     };
+
     if let Some(held) = eye_point(world, player)
         && held.spec.region.entity == spec.region.entity
     {
@@ -85,10 +86,12 @@ pub fn set_eye_point(
         authority: AuthorityRule::Owner(uid),
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(eye), spawn)], MEET) {
         world.despawn(eye);
         return Err(error);
     }
+
     let pos = spec.region.pos;
     debug!(
         "{uid} looks from the eye point of region {} in group {}",
@@ -110,6 +113,7 @@ pub fn clear_eye_point(world: &mut World, player: Entity, region: Entity) -> boo
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;
     };
+
     if !held {
         return false;
     }
@@ -145,6 +149,7 @@ pub(crate) fn drop_eye_point(world: &mut World, player: Entity) {
     if eye_point(world, player).is_none() {
         return;
     }
+
     drop_held(world, player);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         notify(world, player, uid);
@@ -182,6 +187,7 @@ fn eye_notify(world: &World, held: Option<&PlayerEyePoint>) -> PlayerEyePointSta
     let Some(held) = held else {
         return PlayerEyePointStateNotify::default();
     };
+
     let pos = world
         .get::<Transform>(held.entity)
         .map_or(held.spec.region.pos, |transform| transform.pos);
@@ -192,6 +198,7 @@ fn eye_notify(world: &World, held: Option<&PlayerEyePoint>) -> PlayerEyePointSta
         fix_lod_level: held.spec.fix_lod_level,
         ..PlayerEyePointStateNotify::default()
     };
+
     let region = &held.spec.region;
     if world.get::<InScene>(region.entity).is_none() {
         return notify;

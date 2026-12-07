@@ -18,6 +18,7 @@ pub fn assign_peer(world: &mut World, player: Entity) -> Result<PeerId, SceneErr
     if let Some(peer) = world.get::<Peer>(player) {
         return Ok(peer.0);
     }
+
     let uid = world
         .get::<PlayerUid>(player)
         .ok_or(SceneError::NotInScene(player))?
@@ -31,6 +32,7 @@ pub fn assign_peer(world: &mut World, player: Entity) -> Result<PeerId, SceneErr
             .find(|slot| peers.0[*slot].is_none())
             .ok_or(SceneError::WorldFull)?
     };
+
     peers.0[slot] = Some(uid);
     let peer = slot_peer(slot);
     world.entity_mut(player).insert(Peer(peer));
