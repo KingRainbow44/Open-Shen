@@ -1,6 +1,7 @@
 //! The gadgets sown sub fields show in the live scenes, their growth timer and harvest.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GadgetBornType, VisionType};
@@ -179,27 +180,7 @@ pub(crate) fn reschedule(world: &mut World) {
         .into_iter()
         .filter(|scene_id| live_scene(world, *scene_id).is_some())
         .collect();
-    let data = world.resource::<GameData>().0.clone();
-    let now = world.resource::<WallClock>().now();
-    let module_id = world
-        .get::<HomeModules>(root)
-        .and_then(|modules| modules.current);
-    let Some(fields) = world.get::<HomeFields>(root) else {
-        return;
-    };
-
-    let next = fields
-        .0
-        .iter()
-        .filter(|((module, scene, _), _)| Some(*module) == module_id && live.contains(scene))
-        .flat_map(|(_, field)| &field.subs)
-        .filter_map(|sub| {
-            let row = data.home().plants.get(sub.seed?)?;
-            next_change(sub, row, now)
-        })
-        .min();
-
-    let Some(delay) = next else {
+    let Some(delay) = earliest_change(world, root, &live) else {
         return;
     };
 
@@ -220,6 +201,27 @@ pub(crate) fn reschedule(world: &mut World) {
         }
         Err(error) => warn!("home crop timer not scheduled: {error}"),
     }
+}
+
+/// The delay to the earliest status change among the sown sub fields of the live scenes.
+fn earliest_change(world: &World, root: Entity, live: &[SceneId]) -> Option<Duration> {
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let module_id = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current);
+    let fields = world.get::<HomeFields>(root)?;
+
+    fields
+        .0
+        .iter()
+        .filter(|((module, scene, _), _)| Some(*module) == module_id && live.contains(scene))
+        .flat_map(|(_, field)| &field.subs)
+        .filter_map(|sub| {
+            let row = data.home().plants.get(sub.seed?)?;
+            next_change(sub, row, now)
+        })
+        .min()
 }
 
 /// Every sown sub field keeps the growth it had and the home is told its new end times.
