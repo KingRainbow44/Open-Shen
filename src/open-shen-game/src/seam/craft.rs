@@ -126,6 +126,7 @@ mod tests {
             children: children.iter().copied().collect::<BTreeMap<_, _>>(),
             ..ParentQuest::new(MAIN)
         };
+
         let player = world.spawn(QuestBook::with_parents([parent])).id();
 
         (world, player)

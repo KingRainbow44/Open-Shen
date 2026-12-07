@@ -374,7 +374,7 @@ mod tests {
         assert_eq!(time_up, SettleDetail::CoinCollect(result(120_000)));
     }
 
-    /// The owner chose `COIN_SKILL` for level 1, the guest a skill no row has; others hold none.
+    /// The owner chose `COIN_SKILL` for level 1 and the guest a skill no row has, others none.
     fn choices() -> CoinCollectChoice {
         CoinCollectChoice(|_, uid, level_id| match (uid, level_id) {
             (OWNER, 1) => Some(COIN_SKILL),

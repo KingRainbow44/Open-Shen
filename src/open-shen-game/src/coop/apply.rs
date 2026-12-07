@@ -232,7 +232,7 @@ fn on_apply_result(
     rsp(Retcode::SUCC)
 }
 
-/// Dropped after `apply_ttl` with a refusal; on the world root, so a host's leave can't strand it.
+/// Dropped after `apply_ttl` with a refusal, on the world root so a host's leave can't strand it.
 fn pending_expired(world: &mut World, fired: Fired) {
     let Ok(applicant) = u32::try_from(fired.payload).map(Uid) else {
         return;
@@ -428,7 +428,7 @@ async fn apply_to_host(env: &RuntimeEnv, guest: Uid, host: Uid, notify: GamePayl
     }
 }
 
-/// `None` while the host decides; the answer arrives later on `mp.apply_result`.
+/// `None` while the host decides, with the answer arriving later on `mp.apply_result`.
 async fn ask_host(
     env: &RuntimeEnv,
     guest: Uid,
@@ -485,7 +485,9 @@ async fn ask_host(
     }
 }
 
-/// The game holding `uid` online; a login node granted but no game committed counts as absent.
+/// The game holding `uid` online.
+///
+/// A login node granted but no game committed is absent.
 pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
     let req = LocatePlayersReq { uids: vec![uid.0], ..LocatePlayersReq::default() };
     let route = env.broker.route(&node::PLAYER_LOCATE);

@@ -16,14 +16,14 @@ use crate::login::LoginEpoch;
 pub struct SaveWaitEntry {
     pub epoch: LoginEpoch,
     pub version: DataVersion,
-    /// `None` when only block saves were left waiting; a relogin reads the player from dbgate.
+    /// `None` when only block saves were left waiting, as a relogin reads the player from dbgate.
     pub envelope: Option<Arc<SaveEnvelope>>,
     pub account: AccountId,
     pub created_at: UnixMillis,
     /// The owner's blocks, each acked or still saving.
     pub blocks: BTreeMap<BlockId, WaitingBlock>,
     pub coverage: BlockCoverage,
-    /// The player save at `version` is acknowledged; the entry waits on `blocks` alone.
+    /// The player save at `version` is acknowledged, so the entry waits on `blocks` alone.
     pub player_acked: bool,
 }
 
@@ -31,7 +31,7 @@ pub struct SaveWaitEntry {
 pub struct WaitingBlock {
     pub version: DataVersion,
     pub groups: Arc<BlockGroups>,
-    /// Its save at `version` landed; another game may load the row from dbgate.
+    /// Its save at `version` landed, so another game may load the row from dbgate.
     pub acked: bool,
 }
 
@@ -49,7 +49,7 @@ pub enum BlockCoverage {
 pub struct SaveWaitCache(Mutex<HashMap<Uid, SaveWaitEntry>>);
 
 impl SaveWaitCache {
-    /// Replaces the entry, unless the one already there holds a newer version; blocks merge.
+    /// Replaces the entry unless the one already there holds a newer version, and blocks merge.
     pub fn insert(&self, uid: Uid, mut entry: SaveWaitEntry) {
         let mut entries = self.entries();
         if let Some(held) = entries.get(&uid) {
@@ -100,7 +100,7 @@ impl SaveWaitCache {
         entries.remove(&uid)
     }
 
-    /// Moves the entry to `epoch`; false with no entry, which an ack may just have completed.
+    /// Moves the entry to `epoch`, or false with no entry, which an ack may just have completed.
     pub fn set_epoch(&self, uid: Uid, epoch: LoginEpoch) -> bool {
         let mut entries = self.entries();
         let Some(entry) = entries.get_mut(&uid) else {
@@ -116,7 +116,7 @@ impl SaveWaitCache {
         self.entries().remove(&uid)
     }
 
-    /// Removes the entry only while it holds `version`; a later leave's newer entry stays.
+    /// Removes the entry only while it holds `version`, and a later leave's newer entry stays.
     pub fn remove_version(&self, uid: Uid, version: DataVersion) -> Option<SaveWaitEntry> {
         let mut entries = self.entries();
         if entries.get(&uid)?.version != version {

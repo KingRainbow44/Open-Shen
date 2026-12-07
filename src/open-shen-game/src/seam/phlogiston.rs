@@ -172,6 +172,7 @@ mod tests {
                 data: Arc::new(pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let preset = scene_three_preset("");
             let parts = registry.new_world(&init, &|world| preset.insert(world));
             let mut world = parts.world;
@@ -228,10 +229,12 @@ mod tests {
                 enter_scene_token: token,
                 ..EnterSceneReadyReq::default()
             };
+
             let init = SceneInitFinishReq {
                 enter_scene_token: token,
                 ..SceneInitFinishReq::default()
             };
+
             send_request(&mut self.world, &self.registry, OWNER, ready.into());
             send_request(&mut self.world, &self.registry, OWNER, init.into());
         }
@@ -248,10 +251,12 @@ mod tests {
             name: TEAM_SGV_KEY.to_owned(),
             value: vec![KEY.to_owned()],
         };
+
         let limit = ConstValueRow {
             name: LIMIT.to_owned(),
             value: vec!["100".to_owned()],
         };
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", vec![key, limit]).unwrap(),
             ..ItemTables::default()

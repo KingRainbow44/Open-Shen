@@ -71,7 +71,7 @@ impl OfflineOpKind {
         Self::ALL.into_iter().find(|kind| *kind as u32 == raw)
     }
 
-    /// Applied by another server, so no `OfflineOpHandler`; true for `SendMail` only.
+    /// Applied by another server, so no `OfflineOpHandler`, and true for `SendMail` only.
     pub const fn is_handoff(self) -> bool {
         matches!(self, Self::SendMail)
     }
@@ -111,7 +111,9 @@ fn kind_label(raw: u32) -> &'static str {
     OfflineOpKind::from_raw(raw).map_or("unknown", OfflineOpKind::label)
 }
 
-/// The last op applied or parked; ops at or below it are never applied again.
+/// The last op applied or parked.
+///
+/// Ops at or below it are never applied again.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OfflineOpCursor(pub OfflineOpSeq);
 
@@ -140,10 +142,12 @@ pub const OFFLINE_OP_CURSOR: PersistEntry = PersistEntry {
     },
 };
 
-/// Runs inside one check-then-apply step; a rejection parks the op in the dead-letter list.
+/// Runs inside one check-then-apply step.
+///
+/// A rejection parks the op in the dead-letter list.
 pub type OfflineOpHandler = fn(&mut World, Entity, &OfflineOp) -> Result<(), OfflineOpRejected>;
 
-/// One handler per offline op kind; the login and push paths apply ops through it.
+/// One handler per offline op kind, through which the login and push paths apply ops.
 pub type OfflineOpTable = HashMap<OfflineOpKind, OfflineOpHandler>;
 
 #[derive(Debug, thiserror::Error)]
@@ -179,7 +183,7 @@ pub enum RunStop<'a> {
     Relay(&'a OfflineOpRow),
 }
 
-/// Ops past the cursor in rising seq order; a seq at or below one already yielded is skipped.
+/// Ops past the cursor in rising seq order, skipping a seq at or below one already yielded.
 pub fn pending(
     mut cursor: OfflineOpSeq,
     rows: &[OfflineOpRow],
@@ -193,7 +197,9 @@ pub fn pending(
     })
 }
 
-/// Applies ops past the cursor as it moves, until one leaves the world task; the cursor stays.
+/// Applies ops past the cursor as it moves, until one leaves the world task.
+///
+/// The cursor stays on that op.
 pub fn run<'a>(
     mut cursor: OfflineOpSeq,
     rows: &'a [OfflineOpRow],
@@ -213,7 +219,9 @@ pub fn run<'a>(
     (cursor, RunStop::Done)
 }
 
-/// One stored op through the handler of its kind; anything short of success is a rejection.
+/// One stored op through the handler of its kind.
+///
+/// Anything short of success is a rejection.
 pub fn apply(
     world: &mut World,
     player: Entity,
@@ -306,7 +314,7 @@ pub(crate) async fn list(
     }
 }
 
-/// Queues `rows` behind any backlog and applies what it can; a stop parks off the world task.
+/// Queues `rows` behind any backlog and applies what it can, and a stop parks off the world task.
 pub(crate) fn deliver(cx: &mut WorldCx<'_>, uid: Uid, rows: Vec<OfflineOpRow>) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -347,7 +355,7 @@ fn driver_mut(world: &mut World, player: Entity) -> Mut<'_, OfflineOpDriver> {
         .expect("inserted above")
 }
 
-/// Applies the backlog until it empties or an op leaves the world task; one stop at a time.
+/// Applies the backlog until it empties or an op leaves the world task, one stop at a time.
 pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -392,8 +400,13 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         .filter(|row| row.seq >= stopped.seq)
         .collect();
     driver.parking = true;
+    defer_stop(cx.world, uid, player, step, stopped);
+}
+
+/// Parks or relays `stopped` on a spawned task, after the flush.
+fn defer_stop(world: &mut World, uid: Uid, player: Entity, step: Stop, stopped: OfflineOpRow) {
     // After the flush, so a login parks or relays once it is attached and has answered.
-    defer(cx.world, move |cx| {
+    defer(world, move |cx| {
         let here = cx.env().directory.get(cx.key());
         let Some(world) = here.filter(|world| world.id() == cx.id()) else {
             return debug!("offline op stop of {uid} dropped, its world is stopping");
@@ -423,11 +436,13 @@ enum Stop {
 enum Settled {
     Parked,
     Relayed,
-    /// The named step failed; the cursor holds until a retry settles the op.
+    /// The named step failed, so the cursor holds until a retry settles the op.
     Held(&'static str),
 }
 
-/// Off the world task; the cursor moves past the op only once dbgate holds it.
+/// Parks `row` in dbgate, off the world task.
+///
+/// The cursor moves past the op only once dbgate holds it.
 async fn park(
     env: RuntimeEnv,
     world: WorldHandle,
@@ -482,7 +497,9 @@ async fn park(
     }
 }
 
-/// Off the world task; multi inserts a mail once per seq, so a resend after a lost reply is safe.
+/// Relays `row` as a mail through multi, off the world task.
+///
+/// Multi inserts a mail once per seq, so a resend after a lost reply is safe.
 async fn relay(
     env: RuntimeEnv,
     calls: ServerCalls,
@@ -515,7 +532,7 @@ async fn relay(
     }
 }
 
-/// `player` is the session that stopped; a later login of the uid runs its own stop.
+/// `player` is the session that stopped, and a later login of the uid runs its own stop.
 fn after_stop(
     cx: &mut WorldCx<'_>,
     player: Entity,
@@ -585,7 +602,7 @@ fn retry_fired(world: &mut World, fired: Fired) {
     defer(world, move |cx| resume(cx, uid));
 }
 
-/// Applies `pushed` when it is the op after the cursor; else reports the gap to list.
+/// Applies `pushed` when it is the op after the cursor, else reports the gap to list.
 pub fn apply_through(
     cx: &mut WorldCx<'_>,
     uid: Uid,
@@ -707,7 +724,7 @@ pub(crate) fn trim(env: &RuntimeEnv, uid: Uid, upto: OfflineOpSeq) {
     });
 }
 
-/// `GrantItems`: the strict bag check, then the grant; a refused check parks the op.
+/// `GrantItems`: the strict bag check, then the grant, and a refused check parks the op.
 pub(crate) fn grant_items(
     world: &mut World,
     player: Entity,
@@ -757,7 +774,7 @@ pub(crate) fn grant_items(
     Ok(())
 }
 
-/// `ChargeBack`: the currency past 0 into debt; one that carries no debt parks the op.
+/// `ChargeBack`: the currency past 0 into debt, and one that carries no debt parks the op.
 pub(crate) fn charge_back(
     world: &mut World,
     player: Entity,

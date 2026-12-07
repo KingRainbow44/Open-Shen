@@ -452,11 +452,13 @@ mod tests {
             in_own_world: true,
             has_avatar: true,
         };
+
         let nowhere = TreasureCheck {
             in_scene: false,
             in_own_world: false,
             has_avatar: false,
         };
+
         let away = TreasureCheck { in_own_world: false, has_avatar: false, ..open };
         let no_avatar = TreasureCheck { has_avatar: false, ..open };
 

@@ -11,7 +11,7 @@ use crate::gallery::{SettleDetail, StopReason};
 
 macro_rules! gallery_kinds {
     ($($variant:ident => $name:literal,)*) => {
-        /// One variant per `GALLERY_TYPE_*` of the 7.2 table; a newer name reads as `Unknown`.
+        /// One variant per `GALLERY_TYPE_*` of the 7.2 table, a newer name reading as `Unknown`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub enum GalleryKind {
             $($variant,)*
@@ -281,7 +281,9 @@ impl GalleryKind {
 
 pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retcode>;
 
-/// A kind's hooks on the base gallery; `init` inserts the kind's component or refuses the start.
+/// A kind's hooks on the base gallery.
+///
+/// `init` inserts the kind's component or refuses the start.
 #[derive(Clone, Copy)]
 pub struct GalleryKindDef {
     pub kind: GalleryKind,

@@ -1204,6 +1204,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let one_per_stack = MaterialRow {
             id: ONE_PER_STACK,
             item_type: ItemType::Material,
@@ -1211,6 +1212,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let particle = MaterialRow {
             id: PARTICLE,
             item_type: ItemType::Material,
@@ -1218,6 +1220,7 @@ mod tests {
             use_on_gain: true,
             ..MaterialRow::default()
         };
+
         let sigil = MaterialRow {
             id: SIGIL,
             item_type: ItemType::Material,
@@ -1225,6 +1228,7 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let unknown_bag_item = MaterialRow {
             id: UNKNOWN_BAG_ITEM,
             item_type: ItemType::Material,
@@ -1233,11 +1237,13 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let coin = MaterialRow {
             id: COIN,
             item_type: ItemType::Virtual,
             ..MaterialRow::default()
         };
+
         let light_stone_energy = MaterialRow {
             id: LIGHT_STONE_ENERGY,
             item_type: ItemType::Material,
@@ -1249,6 +1255,7 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let phlogiston = MaterialRow {
             id: PHLOGISTON,
             item_type: ItemType::Material,
@@ -1260,51 +1267,61 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let condensed_resin = MaterialRow {
             id: CONDENSED_RESIN,
             item_type: ItemType::Material,
             stack_limit: 5,
             ..MaterialRow::default()
         };
+
         let transient_resin = MaterialRow {
             id: TRANSIENT_RESIN,
             item_type: ItemType::Material,
             stack_limit: 2000,
             ..MaterialRow::default()
         };
+
         let condense = ConstValueRow {
             name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),
             value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let timing = ConstValueRow {
             name: "CONST_VALUE_TIMING_RESIN_PARAM".into(),
             value: ["107012", "20", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let weekly_boss = ConstValueRow {
             name: "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM".into(),
             value: ["3", "0.5", "3:133002259", "", "", ""]
                 .map(String::from)
                 .to_vec(),
         };
+
         let resin_param = ConstValueRow {
             name: "CONST_VALUE_RESIN_PARAM".into(),
             value: ["2000", "200", "8", "60", "50,100,100,150,200,200", ""]
                 .map(String::from)
                 .to_vec(),
         };
+
         let output_control = ConstValueRow {
             name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
             value: ["1", "", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let phlogiston_limit = ConstValueRow {
             name: "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT".into(),
             value: ["100", "", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
             ..ReliquaryRow::default()
         };
+
         let relics = vec![relic(RELIC, 9000), relic(UNROLLABLE_RELIC, 9001)];
         let main_prop = |id, prop_depot_id, weight| ReliquaryMainPropRow {
             id,
@@ -1312,6 +1329,7 @@ mod tests {
             prop_type: FightProp::Hp,
             weight,
         };
+
         let main_props = vec![main_prop(90001, 9000, 1), main_prop(90011, 9001, 0)];
         let chair = FurnitureRow { id: CHAIR, ..FurnitureRow::default() };
         pack.set_item(ItemTables {
@@ -1360,6 +1378,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
+
         let rarely_a_relic = DropRow {
             id: RARELY_A_RELIC,
             random_type: 0,
@@ -1377,6 +1396,7 @@ mod tests {
             ],
             ..DropRow::default()
         };
+
         let rarely_an_unrollable_relic = DropRow {
             id: RARELY_AN_UNROLLABLE_RELIC,
             entries: vec![
@@ -1394,6 +1414,7 @@ mod tests {
             random_type: 0,
             ..DropRow::default()
         };
+
         let rarely_a_chair = DropRow {
             id: RARELY_A_CHAIR,
             random_type: 1,
@@ -1411,6 +1432,7 @@ mod tests {
             ],
             ..DropRow::default()
         };
+
         let rarely = |id, item| DropRow {
             id,
             entries: vec![
@@ -1424,6 +1446,7 @@ mod tests {
             random_type: 0,
             ..DropRow::default()
         };
+
         let daily_chest = DropRow {
             id: DAILY_CHEST,
             random_type: 1,
@@ -1435,10 +1458,12 @@ mod tests {
             count_limits: DropCountLimits { everyday: Some(1), ..DropCountLimits::default() },
             ..DropRow::default()
         };
+
         let take_reward = RewardRow {
             reward_id: TAKE_REWARD,
             reward_item_list: vec![line(ORE, 3)],
         };
+
         pack.set_drops(DropTables {
             drops: Table::from_rows(
                 "drops",
@@ -1457,16 +1482,19 @@ mod tests {
             rewards: Table::from_rows("rewards", vec![take_reward]).unwrap(),
             ..DropTables::default()
         });
+
         let free_chest = BlossomChestRow {
             id: FREE_BLOSSOM_CHEST,
             ..BlossomChestRow::default()
         };
+
         let resin_chest = BlossomChestRow {
             id: RESIN_BLOSSOM_CHEST,
             resin: 20,
             refresh_type: BlossomRefreshType::Scoin,
             ..BlossomChestRow::default()
         };
+
         let chests = vec![free_chest, resin_chest];
         pack.set_exploration(ExplorationTables {
             blossom_chests: Table::from_rows("blossom chests", chests).unwrap(),
@@ -1492,17 +1520,20 @@ mod tests {
             bonus_ratio: 2,
             open_level: 1,
         };
+
         let activity = OpActivityRow {
             op_activity_id: 201,
             bonus_value: 3,
             bonus_list: vec![1005],
         };
+
         let schedule = ActivityScheduleRow {
             schedule_id: 201_001,
             activity_id: 201,
             begin_time: UnixMillis(0),
             end_time: UnixMillis(u64::MAX),
         };
+
         let op = OpActivityTables {
             op_activities: Table::from_rows("op activities", vec![activity]).unwrap(),
             op_activity_schedules: Table::from_rows("op schedules", vec![schedule]).unwrap(),
@@ -1658,6 +1689,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let trifle = world.spawn(gadget).id();
         let plan = InteractPlan {
             uid,
@@ -1695,6 +1727,7 @@ mod tests {
                     .push(event.kind.clone());
             }
         });
+
         let registry = registrar.finish().unwrap();
         let mut react = registry.build_react();
         settle(
@@ -1864,6 +1897,7 @@ mod tests {
             born: GadgetBornType::NONE,
             area_id: 0,
         };
+
         let gadget = Gadget {
             gadget_id: GadgetId(70_590_004),
             kind: GadgetType::GatherObject,
@@ -1872,6 +1906,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let point = world.spawn((gather, gadget, Transform::default())).id();
         let plan = InteractPlan {
             uid,
@@ -1921,6 +1956,7 @@ mod tests {
             born: GadgetBornType::NONE,
             area_id: 0,
         };
+
         let gadget = Gadget {
             gadget_id: GadgetId(70_540_083),
             kind: GadgetType::GatherObject,
@@ -1929,6 +1965,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let point = world.spawn((gather, gadget, Transform::default())).id();
         let plan = InteractPlan {
             uid,
@@ -1988,6 +2025,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let chest = world.spawn((gadget, state, Interactable::Enabled)).id();
         let plan = InteractPlan {
@@ -2031,6 +2069,7 @@ mod tests {
             statue_drop: LEVEL_30_CHEST,
             ..DungeonRow::default()
         };
+
         let weekly_boss = DungeonRow {
             id: WEEKLY_BOSS_DUNGEON,
             scene_id: SceneId(20_034),
@@ -2038,6 +2077,7 @@ mod tests {
             serial_id: 1003,
             ..DungeonRow::default()
         };
+
         let serial = DungeonSerialRow { id: 1003, max_take_num: 1, take_cost: 60 };
         let trial = DungeonEntryRow {
             id: 1,
@@ -2045,12 +2085,14 @@ mod tests {
             cooldown_tips_dungeon_id: vec![WEEKLY_BOSS_DUNGEON],
             ..DungeonEntryRow::default()
         };
+
         let dungeons = DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![row, weekly_boss]).unwrap(),
             serials: Table::from_rows("serials", vec![serial]).unwrap(),
             entries: Table::from_rows("entries", vec![trial]).unwrap(),
             ..DungeonTables::default()
         };
+
         let (mut world, _) = world_with_dungeons(30, dungeons);
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
@@ -2066,6 +2108,7 @@ mod tests {
             scene_id: SceneId(20_007),
             kind: SceneKind::Dungeon,
         };
+
         world.entity_mut(player).insert(presence);
         let gadget = Gadget {
             gadget_id: GadgetId(70_350_001),
@@ -2075,6 +2118,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let active = GadgetStateComp(GadgetState::STATUE_ACTIVE);
         let statue = world.spawn((gadget, active, Interactable::Enabled)).id();
 
@@ -2141,6 +2185,7 @@ mod tests {
         let [items] = shown.as_slice() else {
             panic!("one auto pick notify expected: {shown:?}");
         };
+
         let ore: Vec<_> = items
             .iter()
             .map(|item| (item.item_id, item.guid != 0))
@@ -2260,6 +2305,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let chest = BlossomChest {
             blossom_chest_id,
             drop: LEVEL_30_CHEST,
@@ -2267,6 +2313,7 @@ mod tests {
             remain: [STATUE_UID].into(),
             ..BlossomChest::default()
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let gadget = world
             .spawn((gadget, state, Interactable::Enabled, chest))
@@ -2451,6 +2498,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let gadget = world
             .spawn((gadget, state, Interactable::Enabled, reward))
@@ -2488,6 +2536,7 @@ mod tests {
             resin: 20,
             ..GeneralReward::for_players(TAKE_REWARD, [STATUE_UID].into())
         };
+
         let (mut world, player, gadget) = general_reward_world(reward);
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut world, player, &[line(RESIN, 19)], reason);
@@ -2519,6 +2568,7 @@ mod tests {
             drop_num: 1,
             ..RewardDrop::default()
         };
+
         let reward = GeneralReward::for_drop(drop.clone(), [STATUE_UID].into());
         let (mut world, player, gadget) = general_reward_world(reward);
         let plan = |auto_pick| GeneralRewardPlan {
@@ -2571,6 +2621,7 @@ mod tests {
             last_take: now,
             takes: [((GroupId(133_001_313), ConfigId(259_005)), 1)].into(),
         };
+
         records.boss_chests.scenes.insert(SceneId(3), chests);
         world.entity_mut(player).insert(records);
 
@@ -2593,6 +2644,7 @@ mod tests {
         for _ in 0..3 {
             count_weekly_discount(&mut world, player);
         }
+
         let spent = boss_chest_cost(&world, player, &weekly).unwrap();
 
         let cost = |resin, discounted| WeeklyBossCost { resin, discounted };
@@ -2611,6 +2663,7 @@ mod tests {
             dead_time: u32::MAX,
             dead_level: 30,
         };
+
         let gadget = world.spawn(chest).id();
         let claim = BossChestClaim {
             gadget,
@@ -2651,6 +2704,7 @@ mod tests {
             dungeon: None,
             ..claim
         };
+
         let reason = ActionReason::new(ActionReasonType::GM);
         let take = |world: &mut World| take_boss_chest(world, player, &claim, InteractOp::Finish);
         grant(

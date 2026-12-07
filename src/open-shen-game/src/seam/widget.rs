@@ -1351,6 +1351,7 @@ mod tests {
             rot: None,
             ..WidgetCreateLocationInfo::default()
         };
+
         let broken = WidgetCreateLocationInfo { rot: vector(f32::NAN), ..fine.clone() };
         let endless = WidgetCreateLocationInfo { pos: vector(f32::INFINITY), ..fine.clone() };
 
@@ -1402,10 +1403,12 @@ mod tests {
             fighting: vec![AVATAR + Vec3::new(30.0, 0.0, 0.0)],
             ..alone()
         };
+
         let distant = Placement {
             fighting: vec![AVATAR + Vec3::new(50.0, 0.0, 0.0)],
             ..alone()
         };
+
         let peaceful = WidgetGadgetRow { is_combat_destroy: false, ..POT };
 
         assert_eq!(
@@ -1424,6 +1427,7 @@ mod tests {
             placed: UnixMillis(placed),
             ..gadget(Source::Creator)
         };
+
         let placed = [(second, at(2_000)), (first, at(1_000)), (third, at(1_000))];
 
         assert_eq!(oldest(&placed), Some(first));
@@ -1437,6 +1441,7 @@ mod tests {
             location_info: Some(location.clone()),
             ..WidgetCreatorInfo::default()
         };
+
         let quick = |param| QuickUseWidgetReq { param, ..QuickUseWidgetReq::default() };
         let bag = |op_info| WidgetDoBagReq { op_info, ..WidgetDoBagReq::default() };
         use quick_use_widget_req::Param;

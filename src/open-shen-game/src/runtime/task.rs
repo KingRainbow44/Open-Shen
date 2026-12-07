@@ -420,7 +420,7 @@ impl WorldTask {
         }
     }
 
-    /// The input warning counts queueing too; this one is the wake's own time on the worker.
+    /// The input warning counts queueing too, and this one is the wake's own time on the worker.
     fn report_slow(&self, slow: &AtomicU32, wake: &str, elapsed: Duration, faults: Option<u64>) {
         if elapsed <= self.env.config.slow_input() {
             return;
@@ -450,7 +450,9 @@ impl WorldTask {
         self.parts.world.get_resource_mut::<Deferred>()
     }
 
-    /// False when the world stops; a queued input runs first, a later hand-out restarts the wait.
+    /// False when the world stops.
+    ///
+    /// A queued input runs first, and a later hand-out restarts the wait.
     fn on_idle(&mut self) -> bool {
         let TaskState::Sleeping { since } = self.state else {
             return true;
@@ -530,7 +532,7 @@ pub(super) fn record_settle(stats: &mut WorldStats, report: SettleReport) {
     }
 }
 
-/// Builds the world and runs it; a panic in either, outside every wake guard, is cleaned up here.
+/// Builds the world and runs it, cleaning up here a panic in either outside every wake guard.
 pub(super) async fn supervise(
     handle: WorldHandle,
     rx: mpsc::Receiver<WorldInput>,
@@ -646,7 +648,7 @@ mod tests {
             .unwrap();
     }
 
-    /// A wall timer `delay` from now, owned by a fresh entity; returns when it is due.
+    /// A wall timer `delay` from now, owned by a fresh entity, returning when it is due.
     async fn add_timer(world: &WorldHandle, delay: Duration) -> UnixMillis {
         world
             .run(move |cx| {

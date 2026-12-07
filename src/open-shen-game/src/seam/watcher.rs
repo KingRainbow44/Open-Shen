@@ -1299,6 +1299,7 @@ mod tests {
             is_disuse,
             ..MpPlayWatcherRow::default()
         };
+
         let rows = vec![
             row(3010101, 1, false),
             row(3010102, 5, false),
@@ -1309,6 +1310,7 @@ mod tests {
             mp_play_watchers: Table::from_rows("watchers", rows).unwrap(),
             ..DungeonTables::default()
         });
+
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.init_resource::<PlayerIndex>();
@@ -1339,6 +1341,7 @@ mod tests {
         use open_shen_resources::{
             DungeonTables, MpPlayGroupRow, MpPlayWatcherRow, TriggerConfig, TypeName,
         };
+
         use open_shen_types::{EntityId, Guid, UnixMillis};
         use open_shen_world_play::scene_play::{self, BattleEnd, BattleKind, ScenePlayRef};
         use open_shen_world_scene::scene::SceneRoot;
@@ -1355,6 +1358,7 @@ mod tests {
             trigger: TypeName::Known(trigger),
             params: [p0, p1, p2, "", ""].map(Box::from),
         };
+
         let statistic = MpPlayWatcherRow {
             id: STATISTIC,
             mp_play_id: PLAY,
@@ -1365,6 +1369,7 @@ mod tests {
             progress: 1,
             ..MpPlayWatcherRow::default()
         };
+
         let entry = MpPlayGroupRow {
             entry_id: PLAY,
             play_id: PLAY,
@@ -1373,6 +1378,7 @@ mod tests {
             prepare_secs: 20,
             ..MpPlayGroupRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_dungeon(DungeonTables {
             mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
@@ -1392,6 +1398,7 @@ mod tests {
             data: Arc::new(pack),
             now: UnixMillis(1_794_970_800_000),
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let (mut world, mut react) = (parts.world, parts.react);
         let player = registry
@@ -1403,6 +1410,7 @@ mod tests {
             kind: SceneKind::BigWorld,
             owner: UID,
         };
+
         let scene = world.spawn(root).id();
         let presence = ScenePresence { scene, scene_id: root.id, kind: root.kind };
         world.entity_mut(player).insert(presence);
@@ -1444,6 +1452,7 @@ mod tests {
             describes: Table::from_rows("describes", vec![describe]).unwrap(),
             ..MonsterTables::default()
         });
+
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         let monster = world
@@ -1480,6 +1489,7 @@ mod tests {
             feature_tag_group_id,
             ..MonsterRow::default()
         };
+
         pack.set_monster(MonsterTables {
             monsters: Table::from_rows("monsters", vec![row(HILICHURL, 1), row(BOAR, 2)]).unwrap(),
             ..MonsterTables::default()
@@ -1491,6 +1501,7 @@ mod tests {
             feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
             ..AbilityTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
 
         let mut monster = world.get::<Monster>(hilichurl).unwrap().clone();
@@ -1644,6 +1655,7 @@ mod tests {
             single,
             scores: BTreeMap::from([(owner, 1800), (guest, 2600)]),
         };
+
         let reached = GalleryScore { gallery_id: 1001, score: 1800 };
 
         let balloon = reached_score(&settled(owner, SettleDetail::Balloon(scores(true))));
@@ -1714,10 +1726,12 @@ mod tests {
             penalty_s,
             last_refresh_s: None,
         };
+
         let mut avatar = |owner, satiation| {
             let child = open_shen_ecs::prelude::ChildOf(owner);
             world.spawn((child, satiation)).id()
         };
+
         let field = vec![
             avatar(player, fed(100.0, 0.0)),
             avatar(player, fed(20.0, 5.0)),
@@ -1740,6 +1754,7 @@ mod tests {
             pos: Vec3::new(2317.717, 270.421, -754.95),
             rot: Vec3::ZERO,
         };
+
         let points = [(Arc::from("SitPointOnStatue_ForAchievement"), statue)].into();
         let scenes = [(SceneId(3), points)].into();
         world.insert_resource(open_shen_world_scene::scene::SceneDummyPoints(Arc::new(
@@ -1752,6 +1767,7 @@ mod tests {
             cur: 0,
             vars: &vars,
         };
+
         let kind = WatcherTriggerType::SitDownInPoint;
         let config = coop_config(kind, ["3", "SitPointOnStatue_ForAchievement", ""]);
         let unnamed = coop_config(kind, ["3", "SitPointOnBench", ""]);
@@ -1760,6 +1776,7 @@ mod tests {
             scene_id: SceneId(scene_id),
             pos,
         };
+
         let near = Vec3::new(2317.717, 276.421, -747.05);
         let above = Vec3::new(2317.717, 280.5, -754.95);
 
@@ -1785,6 +1802,7 @@ mod tests {
             cur: 0,
             vars,
         };
+
         let none = Default::default();
         let marked = [(101, 0)].into_iter().collect();
 
@@ -1843,6 +1861,7 @@ mod tests {
             params: [gallery, score, "", "", ""].map(Box::from),
             progress: 1,
         };
+
         let reached = GalleryScore { gallery_id: 1001, score: 1800 };
 
         let steps = [
@@ -1868,6 +1887,7 @@ mod tests {
             params: [level, most_ms, coins, "", ""].map(Box::from),
             progress: 1,
         };
+
         let result = CoinCollectResult {
             level_id: 1,
             coin_num: 20,
@@ -1897,6 +1917,7 @@ mod tests {
             params: [dungeon, index, seconds, "", ""].map(Box::from),
             progress: 1,
         };
+
         let left = [((GroupId(7), 999), 360), ((GroupId(8), 999), 400)];
         let won = WonDungeon {
             dungeon_id: DungeonId(7100),
@@ -1924,6 +1945,7 @@ mod tests {
             config_id: ConfigId(954),
             uids,
         };
+
         let hated = WatcherEvent::BossKilledByHate { monster_id: HILICHURL };
         let co_op = WatcherEvent::MpMonsterKilled { describe_id: 10101, monster_id: HILICHURL };
         let weekly = WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
@@ -1949,6 +1971,7 @@ mod tests {
             config_id: ConfigId(12),
             uids: vec![Uid(1), Uid(2)],
         };
+
         let mut world = World::new();
         vehicle_of(&mut world, Uid(1), Some(Uid(1)));
         vehicle_of(&mut world, Uid(2), None);
@@ -1968,11 +1991,13 @@ mod tests {
             energy_skill: SkillId(energy_skill),
             ..AvatarSkillDepotRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![depot(101, 10019), depot(102, 10029)])
                 .unwrap(),
             ..AvatarTables::default()
         };
+
         let depots = AvatarDepots {
             current: SkillDepotId(102),
             depots: Default::default(),
@@ -1995,6 +2020,7 @@ mod tests {
             left_time_s: 60,
             uids: Vec::new(),
         };
+
         let success = ChallengeSuccess {
             dungeon_id: Some(DungeonId(6131)),
             scene_id: SceneId(3),
@@ -2004,6 +2030,7 @@ mod tests {
             duration_s: 100,
             left_time_s: 60,
         };
+
         let dungeon = Some(DungeonId(6131));
 
         assert_eq!(

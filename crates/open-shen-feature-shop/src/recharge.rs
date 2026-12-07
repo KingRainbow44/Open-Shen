@@ -31,7 +31,7 @@ const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
 /// Slot of the last crystal product refresh, in unix seconds.
 const MCOIN_REFRESH_SLOT: usize = 4;
 
-/// `BattlePass` is the admin unlock; an order names its play product row as `Play`.
+/// `BattlePass` is the admin unlock, and an order names its play product row as `Play`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
     Mcoin { config_id: u32 },
@@ -50,7 +50,9 @@ pub struct Card {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,
-    /// Purchases by mcoin config id; only the first carries `mcoinFirst`.
+    /// Purchases by mcoin config id.
+    ///
+    /// Only the first carries `mcoinFirst`.
     pub mcoin_bought: BTreeMap<u32, u32>,
     /// When `mcoin_bought` was last cleared.
     pub mcoin_refreshed: UnixMillis,
@@ -218,7 +220,9 @@ fn refresh_mcoin_limits(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(state);
 }
 
-/// The const time is newer than the last clear and already passed; never without the const.
+/// Whether the const time is newer than the last clear and already passed.
+///
+/// Never due without the const.
 fn mcoin_refresh_due(state: &Recharge, data: &ResourcePack, now: UnixMillis) -> bool {
     let refresh_s = data
         .item()
@@ -472,7 +476,9 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
     }
 }
 
-/// Login burst; the 7.2 client asks the sdk for prices only after this.
+/// Sends the recharge data in the login burst.
+///
+/// The 7.2 client asks the sdk for prices only after this.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let notify = recharge_data(world, player);
     send_to(world, player, notify);
@@ -505,7 +511,9 @@ fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
     }
 }
 
-/// By product id; a row without one is skipped, and the first row wins a shared id.
+/// By product id.
+///
+/// A row without one is skipped and the first row wins a shared id.
 fn product_tiers<'a>(
     rows: impl Iterator<Item = (u32, &'a str)>,
     product_id: impl Fn(u32) -> Option<&'a str>,

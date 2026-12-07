@@ -330,6 +330,7 @@ mod tests {
             weapon_skin_id: skin.0,
             ..AvatarChangeWeaponSkinReq::default()
         };
+
         coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
 
         let gate = coop.gate(SESSION);
@@ -348,6 +349,7 @@ mod tests {
                 }
             }
         };
+
         let retcode = tokio::time::timeout(Duration::from_secs(5), response).await;
         assert_eq!(retcode.expect("no skin response"), Retcode::SUCC.0);
 

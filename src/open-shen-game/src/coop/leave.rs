@@ -60,7 +60,7 @@ fn on_change_world_to_single_mode(
     }
 }
 
-/// A guest's response goes first, its quit and leave deferred past the flush; a host's goes last.
+/// A guest's response goes first, its quit and leave deferred past the flush, and a host's last.
 fn back(world: &mut World, ctx: &HandlerCtx) -> Retcode {
     match can_back(world, ctx.player) {
         Ok(Back::Home) => {
@@ -147,7 +147,7 @@ struct QuitMpPending;
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct Dissolving(pub LeaveReason);
 
-/// Called by `leave_world` before the host is extracted; sends each guest home first.
+/// Called by `leave_world` before the host is extracted, sending each guest home first.
 pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
     let host = cx.key().owner;
     let quit = match reason {
@@ -227,7 +227,7 @@ fn quit_now(world: &mut World, host: Uid) {
     send(world, host, reconnect);
 }
 
-/// After `uid` left `key`: a guest's leave line, or an unentered one's facts; fields grown back.
+/// After `uid` left `key`: a guest's leave line, or an unentered one's facts, fields grown back.
 pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if key.kind != WorldKind::Big {
         return;
@@ -332,7 +332,7 @@ mod tests {
         (registry, world)
     }
 
-    /// Extracts `uid` as the leave does, then runs `left`; what that queued.
+    /// Extracts `uid` as the leave does, then runs `left` and returns what that queued.
     fn leave(world: &mut World, registry: &Registry, uid: Uid) -> Vec<(Recipient, Packet)> {
         let player = world.resource::<PlayerIndex>().get(uid).unwrap();
         registry.extract_player(world, uid).unwrap();

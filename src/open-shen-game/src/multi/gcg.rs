@@ -95,7 +95,9 @@ fn card_game_check(world: &World, player: Entity, match_id: u32) -> Result<(), M
     Err(MatchRefusal { retcode, punish_end })
 }
 
-/// Subscribes before returning; reads never wait on a world, as a full subscription drops pushes.
+/// Subscribes before returning.
+///
+/// Reads never wait on a world, as a full subscription drops pushes.
 pub(crate) async fn start(
     env: RuntimeEnv,
     stop: CancellationToken,
@@ -193,7 +195,9 @@ fn create_duel(world: &mut World, mut intent: CreateDuel) {
     });
 }
 
-/// Both seats play on this game; each hears the one reply. The create waits for every give up.
+/// Both seats play on this game and each hears the one reply.
+///
+/// The create waits for every give up.
 fn create_invite_duel(world: &mut World, mut intent: CreateInviteDuel) {
     if !intent.give_ups.is_empty() {
         let give_up = intent.give_ups.remove(0);
@@ -257,7 +261,7 @@ fn ask_duel(world: &mut World, intent: AskDuel) {
     );
 }
 
-/// The queued ask is always answered; only a reply for the duel still played may end it.
+/// The queued ask is always answered, and only a reply for the duel still played may end it.
 fn ask_replied(world: &mut World, intent: AskDuel, reply: Result<GcgAskDuelRsp, String>) {
     let AskDuel { uid, duel_id, verify_code } = intent;
     let (answer, retcode) = ask_answer(reply);
@@ -305,12 +309,12 @@ fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// Multi settles a duel it ends; one it no longer holds is only forgotten here.
+/// Multi settles a duel it ends, and one it no longer holds is only forgotten here.
 fn give_up_duel(world: &mut World, intent: GiveUpDuel) {
     give_up_then(world, intent, |_| {});
 }
 
-/// `then` runs on the reply or its failure; a room multi answered for is unseated by then.
+/// `then` runs on the reply or its failure, by which time a room multi answered for is unseated.
 fn give_up_then(world: &World, intent: GiveUpDuel, then: impl FnOnce(&mut World) + Send + 'static) {
     let GiveUpDuel { uid, duel_id, verify_code } = intent;
     let request = GcgGiveUpReq {
@@ -341,7 +345,9 @@ fn give_up_replied(world: &mut World, intent: GiveUpDuel, reply: Result<i32, Str
     }
 }
 
-/// A seat's call into its draft in multi; the reply answers the request it came from.
+/// A seat's call into its draft in multi.
+///
+/// The reply answers the request it came from.
 fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
     let ForwardPickCall { ctx, draft_id, call } = intent;
     let (action, list) = match &call {
@@ -374,7 +380,7 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
     );
 }
 
-/// The console's `gcg hp` and `gcg dice` on multi's room; the console has answered already.
+/// The console's `gcg hp` and `gcg dice` on multi's room, which the console has answered already.
 pub(crate) fn gm_duel(world: &World, uid: Uid, request: GcgGmReq) {
     let duel_id = request.duel_id;
 
@@ -580,7 +586,7 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
     })
 }
 
-/// A refused card game match punishes; a formed team's duel, or its pick draft, takes the player.
+/// A refused card game match punishes, and a formed team's duel or its pick draft takes the player.
 pub(super) fn on_match_result(
     world: &mut World,
     uid: Uid,
@@ -644,7 +650,7 @@ fn created(reply: Result<CreateGcgDuelRsp, String>, plan: DuelPlan) -> Created {
     }
 }
 
-/// Multi sends the whole `GCGGameBriefDataNotify`; feature-gcg builds its own around the data.
+/// Multi sends the whole `GCGGameBriefDataNotify`, and feature-gcg builds its own around the data.
 fn brief_data(payload: &GamePayload) -> Option<GCGGameBriefData> {
     let packet = payload
         .to_packet()
@@ -677,7 +683,7 @@ fn operate_notify(intent: ForwardDuelOperation, game: u32) -> GcgOperateNotify {
     }
 }
 
-/// A packet this build cannot decode is dropped alone; the rest keep their order.
+/// A packet this build cannot decode is dropped alone, and the rest keep their order.
 fn pushed(notify: GcgPushNotify) -> (Uid, Vec<Packet>, Option<OpAnswer>) {
     let uid = Uid(notify.uid);
     let mut packets = Vec::with_capacity(notify.packets.len());

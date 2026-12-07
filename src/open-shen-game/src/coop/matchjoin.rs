@@ -187,7 +187,7 @@ fn host_refusal(world: &World, req: &MpMatchJoinReq) -> Result<(), HostRefusal> 
     Ok(())
 }
 
-/// The host's answer on the guest's world, rechecked as an agreed apply is; a success moves it.
+/// The host's answer on the guest's world, rechecked as an agreed apply is, and a success moves it.
 fn answered(world: &mut World, join: JoinHostWorld, mut reason: Reason) {
     let JoinHostWorld { uid, host, .. } = join;
     let Some(guest) = world.resource::<PlayerIndex>().get(uid) else {
@@ -213,7 +213,7 @@ fn world_level(world: &World, player: Entity) -> u32 {
     u32::try_from(prop(world, player, PlayerProp::WorldLevel)).unwrap_or_default()
 }
 
-/// An `AllowedGuests` entry per guest until `until`; refused when the world cannot fit them.
+/// An `AllowedGuests` entry per guest until `until`, refused when the world cannot fit them.
 pub fn pre_approve(
     world: &mut World,
     host: Uid,

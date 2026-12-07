@@ -361,7 +361,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
     Some(notify)
 }
 
-/// The burst, `join_fail`, then `PlayerEnterSceneNotify`; only the burst without world-scene.
+/// The burst, `join_fail`, then `PlayerEnterSceneNotify`, and only the burst without world-scene.
 pub(crate) fn burst_and_enter(
     world: &mut World,
     registry: &Registry,

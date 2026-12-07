@@ -221,6 +221,7 @@ mod tests {
             pos: Vec3::new(3231.22, 483.676, 4261.957),
             rot: Vec3::new(0.0, 60.481, 0.0),
         };
+
         let mut point = ScriptPoint {
             scene_id: SceneId(3),
             name: "[3_340100040:3231.220,483.676,4261.957,0.000,60.481,0.000]".into(),
@@ -232,6 +233,7 @@ mod tests {
             pos: placement.pos,
             rot: Some(placement.rot),
         };
+
         assert_eq!(destination(&point), Some(placed));
         point.placed = None;
         assert_eq!(destination(&point), None);
@@ -259,6 +261,7 @@ mod tests {
             rot: Vec3::ZERO,
             dungeon: None,
         };
+
         let dungeon = dest(20134, SceneKind::Dungeon);
         let big_world = dest(3, SceneKind::BigWorld);
 

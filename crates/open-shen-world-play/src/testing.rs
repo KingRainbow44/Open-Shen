@@ -62,7 +62,7 @@ pub(crate) const SCENE_PLAY: u32 = 2;
 pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
 /// `SCENE_PLAY`'s reward column per world level, 0 to 2.
 pub(crate) const SCENE_PLAY_DROPS: [u32; 3] = [500, 501, 502];
-/// Entry 2's single prepare; one more than the count period, so the two never fire together.
+/// Entry 2's single prepare, one more than the count period so the two never fire together.
 pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 /// Scene play 3, entry 3: `SCENE_PLAY` with born point 902 and safe point 901 of group 9.
 pub(crate) const MOVING_PLAY: u32 = 3;
@@ -136,7 +136,7 @@ pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
 pub(crate) const FLEUR_FAIR_GALLERIES: [u32; 2] = [6006, 6003];
 /// Section 1's `successRewardId`.
 pub(crate) const FLEUR_FAIR_REWARD: u32 = 3_011_401;
-/// Ability group indexes 13 and 19, section 1's grades 100 and 200; 18 (300) has no name.
+/// Ability group indexes 13 and 19 with section 1's grades 100 and 200, while 18 (300) has no name.
 pub(crate) const FLEUR_GROUPS: [&str; 2] = [
     "ActivityAbility_FleurFair_Test0",
     "ActivityAbility_FleurFair_Test1",
@@ -152,7 +152,9 @@ pub(crate) const CHESS_CURSE: u32 = 3;
 /// The tower gadget `CHESS_CARD` strengthens.
 pub(crate) const CHESS_TOWER: u32 = 70350281;
 /// Chess gears: 1 builds `CHESS_TOWER` for 500 (400 back), 4 a rotating tower once per map for
-/// 300 (100 back), 2 is banned in `DUNGEON`; the map holds `CHESS_TOWER_LIMIT` towers.
+/// 300 (100 back).
+///
+/// 2 is banned in `DUNGEON` and the map holds `CHESS_TOWER_LIMIT` towers.
 pub(crate) const CHESS_GEARS: [u32; 3] = [1, 4, 2];
 /// A chess gear whose gadget no table knows, so it never spawns.
 pub(crate) const CHESS_UNKNOWN_GEAR: u32 = 3;
@@ -161,22 +163,22 @@ pub(crate) const CHESS_TOWER_LIMIT: u32 = 2;
 /// Group 9's foundation gadgets, outside its suite, near the points 902 to 904.
 pub(crate) const FOUNDATIONS: [ConfigId; 3] = [ConfigId(93), ConfigId(94), ConfigId(95)];
 pub(crate) const FOUNDATION_GADGET: u32 = 70350280;
-/// Irodori gear 1 costs 100 (40 back), one per map; gear 2 is not in the map's limits.
+/// Irodori gear 1 costs 100 (40 back) and is one per map, while gear 2 is not in the map's limits.
 pub(crate) const IRODORI_GEAR_COST: u32 = 100;
 /// Irodori cards: one more gear 1 tower, then a refund of 80% of the cost.
 pub(crate) const IRODORI_GEAR_NUM_CARD: u32 = 11;
 pub(crate) const IRODORI_REFUND_CARD: u32 = 12;
-/// Each chess level's offer size and refresh cost; one refresh is free.
+/// Each chess level's offer size and refresh cost, with one refresh free.
 pub(crate) const CHESS_OFFER: usize = 3;
 pub(crate) const CHESS_REFRESH_COST: u32 = 50;
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
 pub(crate) const HIDE_GALLERY: GalleryId = GalleryId(7055);
-/// Hide and seek activity 5111's default hunter and prey skills, by slot; 0 where it has none.
+/// Hide and seek activity 5111's default hunter and prey skills by slot, 0 where it has none.
 pub(crate) const HUNTER_SKILLS: [u32; 3] = [1, 2, 0];
 pub(crate) const PREY_SKILLS: [u32; 3] = [11, 0, 12];
-/// The 7.2 v4 table's defaults; its ids 1 to 11 overlap the 3.4 rows with other skills.
+/// The 7.2 v4 table's defaults, whose ids 1 to 11 overlap the 3.4 rows with other skills.
 pub(crate) const V4_HUNTER_SKILLS: [u32; 3] = [2, 4, 6];
 pub(crate) const V4_PREY_SKILLS: [u32; 3] = [8, 10, 11];
 /// Group 9's points 902 to 905, `HIDE_MAP`'s transport points.
@@ -209,9 +211,12 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
 pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records gallery, seal and multistage events with params, a seal end only while the seal
-/// is still listed; holds the seal gadget and the chess escape limit variable. Its `will_unload`
-/// trigger joins the suite only in the `dynamic_load` variants.
+/// Group 9 records gallery, seal and multistage events with params.
+///
+/// A seal end records only while the seal is still listed.
+///
+/// Holds the seal gadget and the chess escape limit variable. Its `will_unload` trigger joins the
+/// suite only in the `dynamic_load` variants.
 const CONTROL_SCRIPT: &str = r#"
 variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
 gadgets = {
@@ -578,7 +583,7 @@ fn trials() -> Vec<TrialAvatarRow> {
     ]
 }
 
-/// Stage 1 runs levels 9, 11 and 13 on galleries 28009, 28011 and 28013; stage 5 is random.
+/// Stage 1 runs levels 9, 11 and 13 on galleries 28009, 28011 and 28013, and stage 5 is random.
 pub(crate) fn char_amusement() -> CharAmusementTables {
     let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
@@ -816,7 +821,7 @@ fn chess_cards() -> Vec<ChessCardRow> {
     vec![strengthen, refresh, curse]
 }
 
-/// Section 1 plays `DUNGEON` with one gallery per room; section 2's second room weighs nothing.
+/// Section 1 plays `DUNGEON` with one gallery per room, and section 2's second room weighs nothing.
 fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     let section = FleurFairDungeonRow {
         id: 20031,
@@ -860,7 +865,7 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
     ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
 }
 
-/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gears 1 and 2 are `IRODORI_TOWERS`.
+/// `DUNGEON` plays map 1 with entrances 1 and 2 and exit 3, and gears 1 and 2 are `IRODORI_TOWERS`.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -1114,7 +1119,9 @@ fn pack() -> ResourcePack {
     pack
 }
 
-/// How block 1 lists group 9; a `dynamic_load` group loads only while registered.
+/// How block 1 lists group 9.
+///
+/// A `dynamic_load` group loads only while registered.
 #[derive(Clone, Copy)]
 enum ControlGroupEntry {
     Static,

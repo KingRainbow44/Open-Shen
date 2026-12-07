@@ -32,7 +32,7 @@ use tracing::debug;
 
 use crate::runtime::{WorldCx, WorldHandle};
 
-/// Multi calls from one world, inserted by its task; the replies come back to that world.
+/// Multi calls from one world, inserted by its task, with the replies coming back to that world.
 #[derive(Resource, Clone)]
 pub(crate) struct ServerCalls {
     broker: Broker,
@@ -179,7 +179,7 @@ impl ServerCalls {
     }
 }
 
-/// The world's `ServerCalls`; every world task inserts one before any plugin runs.
+/// The world's `ServerCalls`, which every world task inserts before any plugin runs.
 pub(crate) fn calls(world: &World) -> ServerCalls {
     world.resource::<ServerCalls>().clone()
 }

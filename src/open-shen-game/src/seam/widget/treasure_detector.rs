@@ -225,6 +225,7 @@ mod tests {
             quick_use: Some(OTHER_DETECTOR),
             ..WidgetSlots::default()
         };
+
         world.entity_mut(host).insert(slots);
 
         let changed = WidgetSlotsChanged { uid: HOST, slots: Vec::new() };

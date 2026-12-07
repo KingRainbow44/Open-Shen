@@ -351,7 +351,7 @@ async fn coop_at_camp(
     (coop, pair)
 }
 
-/// Loaded from `blob` when one is given, else born; either way open for co-op.
+/// Loaded from `blob` when one is given, else born, and either way open for co-op.
 async fn log_in(coop: &mut Coop, session: u32, uid: Uid, blob: Option<Vec<u8>>) {
     let Some(blob) = blob else {
         coop.born_as(session, uid, HERO).await;
@@ -440,7 +440,9 @@ async fn handled(world: &WorldHandle) -> u64 {
     world.run(|cx| cx.stats().inputs).await.unwrap()
 }
 
-/// Sends `inputs` in order, never more than `IN_FLIGHT` ahead; the wall time until all are handled.
+/// Sends `inputs` in order, never more than `IN_FLIGHT` ahead.
+///
+/// Returns the wall time until all are handled.
 async fn run(coop: &Coop, script: &mut Script, inputs: &[(Input, Uid)]) -> Duration {
     let world = coop.world(HOST);
     let base = handled(&world).await;
@@ -507,7 +509,9 @@ fn per_input(elapsed: Duration, count: usize) -> String {
     )
 }
 
-/// The actors once the camp's monsters have loaded; a guest owning none sends the host's.
+/// The actors once the camp's monsters have loaded.
+///
+/// A guest owning none sends the host's.
 async fn actors_at_camp(world: &WorldHandle) -> Script {
     let mut found = (Actors::default(), Actors::default());
     for _ in 0..100 {
@@ -659,7 +663,7 @@ impl Drop for Stall {
     }
 }
 
-/// The guest on `session` in the host's world goes home and is placed there; its new session.
+/// The guest on `session` in the host's world goes home and is placed there, with its new session.
 async fn leave(coop: &mut Coop, guest: Uid, session: u32) -> u32 {
     let quit = ChangeWorldToSingleModeReq::default();
     coop.gate(session).send_packet(session, quit.into(), 10);
@@ -671,7 +675,7 @@ async fn leave(coop: &mut Coop, guest: Uid, session: u32) -> u32 {
     home
 }
 
-/// The guest on `session` in its own world joins the host's; its session there.
+/// The guest on `session` in its own world joins the host's, returning its session there.
 async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
     let apply = PlayerApplyEnterMpReq {
         target_uid: pair.host.0,

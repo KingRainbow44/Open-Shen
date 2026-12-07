@@ -66,7 +66,9 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// The uid set it started for, present or not; only a home gallery drops a guest who leaves.
+    /// The uid set it started for, present or not.
+    ///
+    /// Only a home gallery drops a guest who leaves.
     pub players: Vec<Uid>,
     /// How many of `players` stood in the scene at the start.
     pub player_count: u32,
@@ -186,7 +188,7 @@ pub struct StartDetail(pub gallery_start_notify::Detail);
 pub struct GalleryResult {
     pub reason: StopReason,
     pub success: bool,
-    /// The kind's final score; 0 for a kind without one.
+    /// The kind's final score, or 0 for a kind without one.
     pub score: u32,
     pub duration: Duration,
     pub detail: SettleDetail,
@@ -414,7 +416,9 @@ const fn is_home(kind: SceneKind) -> bool {
     matches!(kind, SceneKind::HomeWorld | SceneKind::HomeRoom)
 }
 
-/// `spawn`, then `begin`; a refused start takes the gallery away again.
+/// `spawn`, then `begin`.
+///
+/// A refused start takes the gallery away again.
 fn launch(
     world: &mut World,
     scene: Entity,
@@ -504,7 +508,7 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
     };
 
     match prepare {
-        None => do_start(world, gallery),
+        None => start_now(world, gallery),
         // A zero prepare time is refused, so the start fails.
         Some(0) => return Err(refused),
         Some(secs) => pre_start(world, gallery, secs),
@@ -632,7 +636,9 @@ pub fn set_progress_score(
     change_progress(world, gallery, key, |progress| progress.set(value))
 }
 
-/// Lua `SetGalleryRevivePoint`; the point must be in the loaded group's script `points`.
+/// Lua `SetGalleryRevivePoint`.
+///
+/// The point must be in the loaded group's script `points`.
 pub fn set_revive_point(
     world: &mut World,
     gallery: Entity,
@@ -895,15 +901,12 @@ fn on_prepared(world: &mut World, fired: Fired) {
 
     held.timer = None;
     if matches!(held.stage, GalleryStage::PreStart { .. }) {
-        do_start(world, gallery);
+        start_now(world, gallery);
     }
 }
 
-fn do_start(world: &mut World, gallery: Entity) {
-    let held = world.get::<Gallery>(gallery).expect("start spawned it");
-    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
-    let (players, player_count, duration_s) =
-        (held.players.clone(), held.player_count, held.duration_s);
+/// Starts the stage now on the scene clock, with no timer for a 0 duration.
+fn mark_started(world: &mut World, gallery: Entity, scene: Entity, duration_s: u32) -> (u32, u32) {
     let start_s = scene_s(world, scene);
     let end_s = start_s.saturating_add(duration_s);
     let timer = if duration_s == 0 {
@@ -915,6 +918,17 @@ fn do_start(world: &mut World, gallery: Entity) {
     let mut held = world.get_mut::<Gallery>(gallery).expect("start spawned it");
     held.timer = timer;
     held.stage = GalleryStage::Started { start_s, end_s };
+
+    (start_s, end_s)
+}
+
+/// Starts the gallery now: marks the stage, runs the start hooks and sends the start notify.
+fn start_now(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
+    let (players, player_count, duration_s) =
+        (held.players.clone(), held.player_count, held.duration_s);
+    let (start_s, end_s) = mark_started(world, gallery, scene, duration_s);
 
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.dungeon().galleries.get(id.0) {

@@ -710,6 +710,7 @@ mod tests {
             dungeon_type: "DUNGEON_ROGUELIKE".to_owned(),
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             dungeon(LEVEL_ONE, LEVEL_ONE_SCENE),
             dungeon(LEVEL_TWO, LEVEL_TWO_SCENE),
@@ -749,6 +750,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let preset = scene_three_preset("");
         let mut world = registry
             .new_world(&init, &|world| preset.insert(world))
@@ -767,6 +769,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         world
             .entity_mut(player)
             .insert((presence, PlayerLocation::default()));
@@ -841,6 +844,7 @@ mod tests {
             client_seq: ClientSeq(2),
             sent_ms: None,
         };
+
         let registry = fixture.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);

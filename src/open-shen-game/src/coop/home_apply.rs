@@ -229,7 +229,7 @@ pub(super) struct HomeAsk {
     pub(super) notify: Option<GamePayload>,
 }
 
-/// On the home's game: the owner's game asked; `Asked` while the owner decides.
+/// On the home's game: asks the owner's game, answering `Asked` while the owner decides.
 pub(super) async fn ask_owner(
     env: &RuntimeEnv,
     home: &WorldHandle,
@@ -269,7 +269,9 @@ pub(super) async fn ask_owner(
     }
 }
 
-/// `mp.apply` to the owner's game; an owner no game holds is offline.
+/// Sends `mp.apply` to the owner's game.
+///
+/// An owner no game holds is offline.
 async fn request_owner(
     env: &RuntimeEnv,
     uid: Uid,
@@ -544,6 +546,11 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
 
     cx.world.entity_mut(player).remove::<ApplyingHome>();
 
+    answer_visitor(cx, player, result);
+}
+
+fn answer_visitor(cx: &mut WorldCx<'_>, player: Entity, result: MpApplyResultNotify) {
+    let (uid, owner) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let reason = reason_of(result.reason);
     let notify = PlayerApplyEnterHomeResultNotify {
         target_uid: owner.0,

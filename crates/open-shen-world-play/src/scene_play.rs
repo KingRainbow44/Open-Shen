@@ -132,7 +132,9 @@ impl BattleEnd {
     }
 }
 
-/// `PrestartScenePlayBattle`'s table; stage thresholds rise strictly from 0.
+/// `PrestartScenePlayBattle`'s table.
+///
+/// Stage thresholds rise strictly from 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattleParam {
     pub duration: u32,
@@ -188,7 +190,7 @@ pub struct ScenePlayBattle {
     pub state: BattleState,
     /// Unix seconds.
     pub prepare_end_s: u64,
-    /// Unix seconds; the countdown's end, set at the prestart.
+    /// Unix seconds of the countdown's end, set at the prestart.
     pub start_s: u64,
     pub progress: u32,
     pub param: BattleParam,
@@ -237,7 +239,9 @@ impl ScenePlayBattle {
     }
 }
 
-/// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`.
+/// On the owner's main world scene, keyed by play id.
+///
+/// A cleared battle stays at `None`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 
@@ -351,37 +355,8 @@ pub fn enable(
         return Err(PlayError::UnknownScenePlayEntry(play.entry_id));
     }
 
-    let count = TimerSpec {
-        clock: Clock::Wall,
-        delay: COUNT_PERIOD,
-        repeat: Repeat::Every(COUNT_PERIOD),
-        owner: scene,
-        callback: on_count_timer,
-        payload: play.play_id.into(),
-    };
-
-    let timers = BattleTimers {
-        count: schedule(world, count).ok(),
-        ..BattleTimers::default()
-    };
-
-    let battle = ScenePlayBattle {
-        play,
-        kind,
-        owner,
-        state: BattleState::Init,
-        prepare_end_s: 0,
-        start_s: 0,
-        progress: 0,
-        param: BattleParam::default(),
-        uid_values: BTreeMap::new(),
-        joined: BTreeSet::new(),
-        team_entity_gadget: GadgetId(0),
-        team_entities: BTreeMap::new(),
-        interrupting: false,
-        timers,
-    };
-
+    let timers = count_timers(world, scene, play.play_id);
+    let battle = fresh_battle(play, kind, owner, timers);
     let mut battles = world.entity_mut(scene);
     let mut battles = battles.entry::<ScenePlayBattles>().or_default();
     battles.get_mut().0.insert(play.play_id, battle);
@@ -399,6 +374,48 @@ pub fn enable(
     }
 
     Ok(())
+}
+
+/// The repeating count timer of a battle, left unset if it can't be scheduled.
+fn count_timers(world: &mut World, scene: Entity, play_id: u32) -> BattleTimers {
+    let count = TimerSpec {
+        clock: Clock::Wall,
+        delay: COUNT_PERIOD,
+        repeat: Repeat::Every(COUNT_PERIOD),
+        owner: scene,
+        callback: on_count_timer,
+        payload: play_id.into(),
+    };
+
+    BattleTimers {
+        count: schedule(world, count).ok(),
+        ..BattleTimers::default()
+    }
+}
+
+/// A battle in `Init` with nothing joined, counted or interrupted yet.
+fn fresh_battle(
+    play: ScenePlayRef,
+    kind: BattleKind,
+    owner: Uid,
+    timers: BattleTimers,
+) -> ScenePlayBattle {
+    ScenePlayBattle {
+        play,
+        kind,
+        owner,
+        state: BattleState::Init,
+        prepare_end_s: 0,
+        start_s: 0,
+        progress: 0,
+        param: BattleParam::default(),
+        uid_values: BTreeMap::new(),
+        joined: BTreeSet::new(),
+        team_entity_gadget: GadgetId(0),
+        team_entities: BTreeMap::new(),
+        interrupting: false,
+        timers,
+    }
 }
 
 /// Prestarts the battle, from Lua once it is ready.
@@ -735,25 +752,7 @@ pub fn stop(
         _ => 0,
     };
 
-    let score = score(world, held.play.play_type, is_win, cost_time);
-    let players = world_players(world)
-        .into_iter()
-        .map(|uid| SettledPlayer {
-            uid,
-            values: held.uid_values.get(&uid).cloned().unwrap_or_default(),
-        })
-        .collect();
-    let settled = ScenePlayBattleSettled {
-        owner: held.owner,
-        play_id,
-        play_type: held.play.play_type,
-        is_win,
-        cost_time,
-        score,
-        players,
-    };
-
-    emit(world, settled);
+    emit_settled(world, &held, is_win, cost_time);
 
     raise_on_groups(
         world,
@@ -781,6 +780,29 @@ pub fn stop(
     emit(world, ClearQueued { scene, play_id });
 
     Ok(())
+}
+
+/// Emits `ScenePlayBattleSettled` with the score and each world player's values.
+fn emit_settled(world: &mut World, held: &ScenePlayBattle, is_win: bool, cost_time: u32) {
+    let score = score(world, held.play.play_type, is_win, cost_time);
+    let players = world_players(world)
+        .into_iter()
+        .map(|uid| SettledPlayer {
+            uid,
+            values: held.uid_values.get(&uid).cloned().unwrap_or_default(),
+        })
+        .collect();
+    let settled = ScenePlayBattleSettled {
+        owner: held.owner,
+        play_id: held.play.play_id,
+        play_type: held.play.play_type,
+        is_win,
+        cost_time,
+        score,
+        players,
+    };
+
+    emit(world, settled);
 }
 
 /// Grants the reward per world player, and a refused roll names nobody.
@@ -2011,6 +2033,7 @@ mod tests {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
+
         harness.world.insert_resource(watchers);
     }
 
@@ -2256,7 +2279,7 @@ mod tests {
         prestart(&mut harness.world, scene, SCENE_PLAY, param(60, 3)).unwrap();
     }
 
-    /// Non-empty team entity syncs and their recipients; each entry burst sends an empty one too.
+    /// Non-empty team entity syncs and recipients, apart from the empty one each entry burst sends.
     fn team_syncs(harness: &mut Harness) -> Vec<(Recipient, Vec<(u32, u32)>)> {
         let syncs = harness.sent::<SyncScenePlayTeamEntityNotify>().into_iter();
         let lines = syncs.map(|(to, notify)| {

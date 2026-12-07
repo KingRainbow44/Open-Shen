@@ -47,7 +47,7 @@ pub enum Target {
     /// A host's big world, or one's own when the uid is the player's.
     Player(Uid),
     Home(Uid),
-    /// One's own big world, leaving a home or kicked; the own uid with the return's fields.
+    /// One's own big world, leaving a home or kicked, with the own uid and the return's fields.
     Own(Return),
 }
 
@@ -149,7 +149,7 @@ pub struct PlayerLeftWorld {
 
 impl Event for PlayerLeftWorld {}
 
-/// The co-op handlers; after world-scene and player-core, before the seam.
+/// The co-op handlers, after world-scene and player-core and before the seam.
 pub fn plugin() -> Plugin {
     Plugin { name: "game-coop", api: PLUGIN_API, build }
 }

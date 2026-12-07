@@ -49,7 +49,7 @@ use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 use crate::coop::reachable;
 
-/// The 7.2 client acks too slowly for a whole map's events at once; the gate then drops it.
+/// The 7.2 client acks too slowly for a whole map's events at once, and the gate then drops it.
 const MAP_EVENT_BATCH: usize = 10;
 const MAP_EVENT_PERIOD: Duration = Duration::from_millis(250);
 
@@ -77,7 +77,7 @@ pub enum ExecError {
     WrongServer,
     #[error("quest refused: {0}")]
     QuestRefused(String),
-    /// `spawned` came before the failure and were despawned; `error` names the cause.
+    /// `spawned` came before the failure and were despawned, and `error` names the cause.
     #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
     Spawn {
         spawned: u32,
@@ -1226,7 +1226,9 @@ mod tests {
         }
     }
 
-    /// Main 901 in two steps, the second accepted once the first is finished; 902 and 903 blocked.
+    /// Main 901 in two steps, the second accepted once the first is finished.
+    ///
+    /// 902 and 903 stay blocked.
     fn quest_pack() -> ResourcePack {
         let after_first = QuestCond {
             kind: TypeName::Known(QuestCondType::StateEqual),
@@ -1633,7 +1635,7 @@ mod tests {
         (world, player)
     }
 
-    /// Scenes 3 and 101 with a locked waypoint each and an open one in 3; one closed map area.
+    /// Scenes 3 and 101 with a locked waypoint each and an open one in 3, and one closed map area.
     fn map_pack() -> ResourcePack {
         let waypoint = |unlocked| ScenePoint {
             kind: ScenePointKind::SceneTransPoint,

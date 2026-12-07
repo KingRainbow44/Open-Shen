@@ -59,7 +59,7 @@ pub(super) async fn check(
     }
 }
 
-/// An unparsable set grants nothing; sdk validates every write, so this is a corrupt row.
+/// An unparsable set grants nothing, and as sdk validates every write this is a corrupt row.
 fn permissions(account: &AccountInfo) -> PermissionSet {
     PermissionSet::parse(&account.permissions).unwrap_or_else(|error| {
         warn!(
@@ -86,7 +86,9 @@ pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
     }
 }
 
-/// A ban or delete, or a change whose row is either, kicks; a permissions change replaces the set.
+/// A ban or delete, or a change whose row is either, kicks.
+///
+/// A permissions change replaces the set.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
     let updated_at = change.account.as_ref().map(|info| info.updated_at_ms);
     // An sdk older than the stamp sends 0, so its notify is applied unchecked.

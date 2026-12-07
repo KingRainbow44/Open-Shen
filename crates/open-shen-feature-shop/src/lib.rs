@@ -20,7 +20,7 @@ pub use shop::{HomeReads, ShopRules};
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-shop", api: 1, build };
 
-/// The game's burst ranks; a test pins them to its table.
+/// The game's burst ranks, pinned to its table by a test.
 const RANK_RECHARGE: LoginRank = LoginRank(2800);
 const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
 
@@ -54,7 +54,9 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 
-/// Keeps the game preset's `[game.shop]` rules; a world without one gets the row begin times.
+/// Keeps the game preset's `[game.shop]` rules.
+///
+/// A world without one gets the row begin times.
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<ShopRules>();
 }

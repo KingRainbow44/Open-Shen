@@ -546,11 +546,13 @@ mod tests {
             optional_parts: optional,
             ..CustomSlotRow::default()
         };
+
         let config = |config_id, gadget_id| CustomConfigRow {
             config_id,
             gadget_id: GadgetId(gadget_id),
             item_id: ItemId(config_id),
         };
+
         let home = HomeTables {
             custom_slots: Table::from_rows(
                 "slots",
@@ -564,12 +566,14 @@ mod tests {
             .unwrap(),
             ..HomeTables::default()
         };
+
         let gadget = |id, kind: &str, json_name: &str| GadgetRow {
             id: GadgetId(id),
             gadget_type: kind.to_owned(),
             json_name: json_name.to_owned(),
             ..GadgetRow::default()
         };
+
         let rows = vec![
             gadget(BOOTH.0, "CustomGadget", "Booth"),
             gadget(70_800_254, "CustomGadget", "Shed"),
@@ -627,6 +631,7 @@ mod tests {
             }),
             ..VintageDecorateBoothReq::default()
         };
+
         assert_eq!(parsed, Ok(VintageAction::Booth(expected)));
         assert!(console_arg(&args("booth 1 -1:x:Shed")).is_err());
         assert!(console_arg(&args("booth")).is_err());
@@ -643,11 +648,13 @@ mod tests {
             trial_avatar_param_list: vec![avatar_id, 80],
             ..TrialAvatarRow::default()
         };
+
         let rows = vec![trial(10_002, 10_000_005), trial(10_003, 10_000_007)];
         let avatars = AvatarTables {
             trials: Table::from_rows("trials", rows).unwrap(),
             ..AvatarTables::default()
         };
+
         let listed = [10_002, 10_003];
 
         let lumine = listed_trial(&avatars, &listed, AvatarId(10_000_007));
@@ -677,6 +684,7 @@ mod tests {
             data: Arc::new(fixture_pack()),
             now: UnixMillis(0),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
 
         let envelope = SaveEnvelope::default();
@@ -701,6 +709,7 @@ mod tests {
             stage_id: 1,
             trial: Some((TRIAL, guid)),
         };
+
         world.entity_mut(player).insert(lent);
         set_scene_team(&mut world, player, &[guid]);
 
@@ -770,10 +779,12 @@ mod tests {
             gallery_id: HUNT_GALLERY.0,
             ..VintageHuntingRow::default()
         };
+
         pack.set_activity(ActivityTables {
             vintage_hunts: Table::from_rows("hunts", vec![stage]).unwrap(),
             ..ActivityTables::default()
         });
+
         world.resource_mut::<GameData>().0 = Arc::new(pack);
         stand_in(&mut world, player, MAIN_SCENE);
         let scene = world.get::<ScenePresence>(player).unwrap().scene;
@@ -807,6 +818,7 @@ mod tests {
             group_id: irodori_master::tests::LEVEL_GROUP,
             point_id: PointId(irodori_master::tests::LEVEL_POINT),
         };
+
         let unknown = HuntingStart {
             point_id: PointId(irodori_master::tests::LEVEL_POINT + 1),
             ..start
@@ -861,6 +873,7 @@ mod tests {
             capture_no_battle_num: 1,
             capture_type_num: 2,
         };
+
         let third = HuntingSettle::Third {
             left_time_s: 30,
             boss_weak_times: 2,
@@ -873,6 +886,7 @@ mod tests {
         let Info::SecondStageInfo(info) = &second.info else {
             panic!("{second:?}");
         };
+
         assert_eq!((info.capture_animal_num, info.total_num), (4, 9));
         assert_eq!(info.animal_count_map[&28_020_310], 4);
         assert_eq!(
@@ -882,6 +896,7 @@ mod tests {
         let Info::ThirdStageInfo(info) = &third.info else {
             panic!("{third:?}");
         };
+
         assert_eq!(
             (info.left_time, info.is_success, third.boss_weak_times),
             (30, true, 2)

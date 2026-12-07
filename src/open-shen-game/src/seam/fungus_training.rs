@@ -581,6 +581,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("backup x").is_err());
     }
 
@@ -601,6 +602,7 @@ mod tests {
             is_final_settle: true,
             ..FungusFighterTrainingGallerySettleNotify::default()
         };
+
         let won = RoundSettled {
             outcome: RoundOutcome::Won(notify.clone()),
             removed: Vec::new(),

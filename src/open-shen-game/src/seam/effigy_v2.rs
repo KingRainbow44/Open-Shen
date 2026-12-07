@@ -473,6 +473,7 @@ mod tests {
             t_remain_use_time: 3,
             ..EffigyV2Gallery::default()
         };
+
         assert_eq!(state, expected);
         let normal = start(NORMAL_DUNGEON, &context(0, 0)).unwrap();
         assert_eq!((normal.t_use_time_limit, normal.t_remain_use_time), (2, 2));
@@ -541,6 +542,7 @@ mod tests {
             total_target_kill_cnt: 12,
             ..EffigyV2Gallery::default()
         };
+
         assert_eq!(state, expected);
     }
 

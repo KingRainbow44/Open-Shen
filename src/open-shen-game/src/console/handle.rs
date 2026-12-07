@@ -117,7 +117,7 @@ impl Console {
         Executed { lines, target }
     }
 
-    /// The structured answer `admin.run` replies with; `execute` renders it.
+    /// The structured answer `admin.run` replies with, which `execute` renders.
     pub(crate) async fn outcome(
         &self,
         call: LineCall<'_>,

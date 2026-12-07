@@ -8,7 +8,7 @@ use open_shen_world_scene::enter::{ReviveOverride, ReviveSlot};
 
 use crate::gallery::{Gallery, SceneGalleries};
 
-/// A `points` entry of the group's script; only a loaded group's script is at hand.
+/// A `points` entry of the group's script, available only for a loaded group's script.
 pub(crate) fn point(
     world: &World,
     scene: Entity,

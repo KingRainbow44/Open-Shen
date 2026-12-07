@@ -295,7 +295,7 @@ async fn send(
     }
 }
 
-/// Each blob is a `ShowAvatarInfo` this game's glue encoded; one that won't decode is `FAIL`.
+/// Each blob is a `ShowAvatarInfo` this game's glue encoded, and one that won't decode is `FAIL`.
 fn decode_show_avatars(blobs: &[Vec<u8>]) -> Result<Vec<ShowAvatarInfo>, Retcode> {
     let mut shown = Vec::with_capacity(blobs.len());
     for blob in blobs {
@@ -330,7 +330,7 @@ async fn briefs(calls: &ServerCalls, viewer: Uid, uids: &[Uid]) -> Result<Social
     Ok(SocialReply::Briefs(entries))
 }
 
-/// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
+/// A broker failure is `SVR_ERROR` to the client, and multi's own retcode goes through as is.
 fn answered<R>(reply: Result<R, String>, retcode: impl FnOnce(&R) -> i32) -> Result<R, Retcode> {
     let rsp = reached(reply)?;
     match Retcode(retcode(&rsp)) {

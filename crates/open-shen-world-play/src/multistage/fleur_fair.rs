@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
 use open_shen_proto::game::{FleurFairBuffEnergyNotify, InBattleFleurFairInfo, MultistagePlayInfo};
-use open_shen_resources::FleurFairDungeonRow;
+use open_shen_resources::{FleurFairDungeonRow, ResourcePack};
 use open_shen_types::{RewardId, Uid};
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
@@ -61,7 +61,7 @@ pub struct FleurFairPlay {
     pub energy_limit: u32,
     pub success_reward_id: u32,
     pub players: BTreeMap<Uid, FleurFairPlayer>,
-    /// The dungeon team; a player leaving the scene drops out.
+    /// The dungeon team, which drops a player leaving the scene.
     pub team: BTreeSet<Uid>,
     pub preview_stage_index: u32,
     pub preview_display_duration: u32,
@@ -81,9 +81,7 @@ pub(super) fn new(
 ) -> Result<FleurFairPlay, PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let present = players_in_scene(world, scene);
-    let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
-    let owner = owner.filter(|owner| present.contains(owner));
-    let Some(owner) = owner.or_else(|| present.first().copied()) else {
+    let Some(owner) = section_owner(world, scene, &present) else {
         return refused("no player in the fleur fair scene");
     };
 
@@ -96,12 +94,7 @@ pub(super) fn new(
     };
 
     let data = world.resource::<GameData>().0.clone();
-    let row = data
-        .activity()
-        .fleur_fair_dungeons
-        .iter()
-        .find(|row| row.activity_id == activity_id && row.section_id == section_id);
-    let Some(row) = row else {
+    let Some(row) = section_row(&data, activity_id, section_id) else {
         return refused("the fleur fair section has no dungeon row");
     };
 
@@ -143,6 +136,26 @@ pub(super) fn new(
         team,
         ..FleurFairPlay::default()
     })
+}
+
+/// The scene owner when present, else the first player in the scene.
+fn section_owner(world: &World, scene: Entity, present: &[Uid]) -> Option<Uid> {
+    let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
+    let owner = owner.filter(|owner| present.contains(owner));
+
+    owner.or_else(|| present.first().copied())
+}
+
+/// The dungeon row of `section_id` in `activity_id`.
+fn section_row(
+    data: &ResourcePack,
+    activity_id: u32,
+    section_id: u32,
+) -> Option<&FleurFairDungeonRow> {
+    data.activity()
+        .fleur_fair_dungeons
+        .iter()
+        .find(|row| row.activity_id == activity_id && row.section_id == section_id)
 }
 
 /// Draws a gallery per room by weight, `None` when a room has no weight.

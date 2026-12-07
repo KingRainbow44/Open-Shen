@@ -35,7 +35,7 @@ use super::irodori_chess::{self, IrodoriChessPlay};
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Foundation {
     pub point_config_id: u32,
-    /// The chess or Irodori chess play; none under a mechanicus play, which builds nothing.
+    /// The chess or Irodori chess play, none under a mechanicus play, which builds nothing.
     pub play: Option<Entity>,
     pub status: FoundationStatus,
     pub locked_by: Option<Uid>,
@@ -618,7 +618,7 @@ fn banned(world: &World, play: Entity, tower_id: u32) -> bool {
         .is_some_and(|row| row.ban_dungeon_list.contains(&dungeon_id))
 }
 
-/// Chess: the row's `buildLimit` when not 0; Irodori: the map's, 0 for a gear it does not list.
+/// Chess: the row's `buildLimit` when not 0. Irodori: the map's, 0 for a gear it does not list.
 fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear) -> bool {
     let built = count_towers(world, play, Some(gear.gadget_id));
     let data = &world.resource::<GameData>().0;
@@ -645,7 +645,9 @@ fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear)
     built >= limit
 }
 
-/// Chess `getMaxTowerNum` and Irodori `getAllTowerLimit`; a total 7.2 strips is no limit.
+/// Chess `getMaxTowerNum` and Irodori `getAllTowerLimit`.
+///
+/// A total 7.2 strips is no limit.
 fn total_limit(world: &World, play: Entity) -> u32 {
     if world.get::<ChessPlay>(play).is_some() {
         let data = &world.resource::<GameData>().0;
@@ -693,7 +695,7 @@ fn irodori_map(world: &World, play: Entity) -> Option<&IrodoriChessMapRow> {
         .get(map_id)
 }
 
-/// Chess: the uid's points; Irodori: the play's, its one player's.
+/// Chess: the uid's points. Irodori: the play's, its one player's.
 fn points(world: &World, play: Entity, uid: Uid) -> u32 {
     if world.get::<ChessPlay>(play).is_some() {
         chess::building_points(world, play, uid)

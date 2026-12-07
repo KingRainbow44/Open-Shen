@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World, WorldKind,
+    Component, Entity, HandlerCtx, PersistError, PlayerIndex, SaveEnvelope, WallClock, World,
+    WorldKind,
 };
 use open_shen_player_core::basic;
 use open_shen_proto::game::{PlayerForceExitReq, PlayerForceExitRsp, PlayerLogoutReq};
@@ -39,7 +40,7 @@ use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaveReason {
-    /// Tunnel closed or ping timeout; saved, then held for the reconnect grace.
+    /// Tunnel closed or ping timeout, saved and then held for the reconnect grace.
     Disconnect(CloseReason),
     GraceExpired,
     Logout,
@@ -79,7 +80,7 @@ enum OnAbort {
     RetryOnce,
 }
 
-/// Takes the player out of this world for `reason`; every logout, kick and disconnect ends here.
+/// Takes the player out of this world for `reason`, the end of every logout, kick and disconnect.
 pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     leave(cx, uid, reason, OnAbort::Reenter);
 }
@@ -126,20 +127,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let after_ack = offline::after_ack(cx.world, player);
     let unlisting = mp::unlisting(cx.world, player);
     let summary = row_summary(cx.world, player);
-    let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
-        // A foreign write saves nothing, so a failed snapshot changes nothing for it.
-        (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
-        // A kick (node may have handed the uid on) and a second held abort go ahead unsaved.
-        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
-            if !matches!(reason, LeaveReason::Kick(_)) && !held_again =>
-        {
-            return reenter(cx, uid, player, reason, &source);
-        }
-        (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
-            warn!("player {} could not leave, retrying once: {source}", uid.0);
-            cx.registry.extract_player(cx.world, uid)
-        }
-        (extracted, _) => extracted,
+    let Some(extracted) = extract_leaver(cx, uid, reason, on_abort, held_again) else {
+        return;
     };
 
     laps.lap("extract");
@@ -189,6 +178,46 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     laps.lap("saves");
     debug!("leave of {} took {:?}: {laps}", uid.0, laps.total());
     info!("player {} left: {reason:?}", uid.0);
+    finish_leave(cx, uid, reason, online, transferring, &versions);
+}
+
+/// The leaver's snapshot, or `None` when the leave aborted and the player stays.
+fn extract_leaver(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: LeaveReason,
+    on_abort: OnAbort,
+    held_again: bool,
+) -> Option<Result<SaveEnvelope, PersistError>> {
+    let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
+        // A foreign write saves nothing, so a failed snapshot changes nothing for it.
+        (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
+        // A kick (node may have handed the uid on) and a second held abort go ahead unsaved.
+        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
+            if !matches!(reason, LeaveReason::Kick(_)) && !held_again =>
+        {
+            reenter(cx, uid, player, reason, &source);
+            return None;
+        }
+        (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
+            warn!("player {} could not leave, retrying once: {source}", uid.0);
+            cx.registry.extract_player(cx.world, uid)
+        }
+        (extracted, _) => extracted,
+    };
+
+    Some(extracted)
+}
+
+/// Starts the transfer or enters save-wait once the leaver's saves are submitted.
+fn finish_leave(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: LeaveReason,
+    online: Option<OnlineEntry>,
+    transferring: Option<SessionRef>,
+    versions: &SaveVersions,
+) {
     let Some(online) = online else {
         if let Some(session) = transferring {
             cx.env()
@@ -200,14 +229,15 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
 
     if let (LeaveReason::Transfer(target), Some(session)) = (reason, transferring) {
         let sessions = cx.env().sessions.clone();
+        let login = cx.env().login.clone();
         login.begin_transfer(uid, PendingTransfer { session, target }, sessions);
     }
 
-    let held = owner_blocks(cx, uid, &versions);
+    let held = owner_blocks(cx, uid, versions);
     enter_save_wait(cx.env(), uid, &online, held);
 }
 
-/// The `Leaving` hooks ran but nothing was taken out; re-entered, or held again with no client.
+/// The `Leaving` hooks ran but nothing was taken out: re-entered, or held again with no client.
 fn reenter(
     cx: &mut WorldCx<'_>,
     uid: Uid,
@@ -245,7 +275,7 @@ fn reenter(
     }
 }
 
-/// Until its newest unacknowledged saves land, no other game may load the player; else `Offline`.
+/// Until its newest unacknowledged saves land, no other game may load the player, else `Offline`.
 pub(crate) fn enter_save_wait(
     env: &RuntimeEnv,
     uid: Uid,
@@ -315,7 +345,7 @@ fn wait_entry(
     })
 }
 
-/// Every block the owner's big world holds, at its version; `None` in any other world.
+/// Every block the owner's big world holds, at its version, or `None` in any other world.
 fn owner_blocks(
     cx: &WorldCx<'_>,
     uid: Uid,
@@ -341,7 +371,7 @@ fn owner_blocks(
     Some(held)
 }
 
-/// The owner's dirty blocks at their versions plus one; false when none went out.
+/// The owner's dirty blocks at their versions plus one, or false when none went out.
 fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersions) -> bool {
     if cx.key().owner != uid || !cx.world.contains_resource::<BlockStore>() {
         return false;
@@ -406,7 +436,7 @@ pub(crate) fn before_save(cx: &mut WorldCx<'_>, player: Entity) {
     }
 }
 
-/// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
+/// Saves now, whatever the cadence says, and sends nothing for a player without a restore.
 pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -468,7 +498,9 @@ fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     debug!("player {} disconnected, held for reconnect", uid.0);
 }
 
-/// Left again once the grace runs out; with no grace, present until a relogin or the world stops.
+/// Left again once the grace runs out.
+///
+/// With no grace, present until a relogin or the world stops.
 fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.detach(uid);
     mp::on_detach(cx.world, uid);

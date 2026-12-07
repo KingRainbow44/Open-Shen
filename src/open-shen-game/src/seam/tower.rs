@@ -444,21 +444,25 @@ mod tests {
             argument_list: vec![1, 90],
             argument_list_upper: vec![1, 90],
         };
+
         let level = TowerLevelRow {
             level_id: 101,
             conds: vec![left_time],
             ..TowerLevelRow::default()
         };
+
         let buff = TowerBuffRow {
             tower_buff_id: 4,
             buff_id: 701_004,
             lasting_type: "TOWER_BUFF_LASTING_LEVEL".to_owned(),
         };
+
         let schedule = TowerScheduleRow {
             schedule_id: 126,
             monthly_level_config_id: 2209,
             ..TowerScheduleRow::default()
         };
+
         let floor = TowerFloorRow {
             floor_id: 1001,
             floor_level_config_id: 1313,
@@ -500,6 +504,7 @@ mod tests {
             upper: ChallengeIndex(1),
             seconds: 90,
         };
+
         assert_eq!(plan.stars, [left_time]);
         assert_eq!((plan.attempt, plan.monster_level), (3, 24));
         assert_eq!((plan.floor_id, plan.dungeon_id), (1001, DungeonId(3310)));
@@ -566,6 +571,7 @@ mod tests {
             bursts: BTreeMap::from([(bennett, 1)]),
             ..FightStatistic::default()
         };
+
         assert_eq!(level, expected);
     }
 }

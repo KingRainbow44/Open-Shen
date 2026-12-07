@@ -28,7 +28,9 @@ use tracing::warn;
 
 use super::{avatar_pos, retcode};
 
-/// A refusal once the skill is checked, where only `KeepSkill` leaves it armed.
+/// A refusal once the skill is checked.
+///
+/// Only `KeepSkill` leaves it armed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Refusal {
     KeepSkill(Retcode),

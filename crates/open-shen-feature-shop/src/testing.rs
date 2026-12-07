@@ -84,11 +84,11 @@ pub(crate) const CARD_B: u32 = 200_002;
 /// One gem each, one and two to buy.
 pub(crate) const SELL_OUT_A: u32 = 400_001;
 pub(crate) const SELL_OUT_B: u32 = 400_002;
-/// One `REALM_CURRENCY` each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
+/// One `REALM_CURRENCY` each from trust rank 1, one a day, and three from `DEPOT_RAISED_AT`.
 pub(crate) const DEPOT_GOODS: u32 = 500_001;
 pub(crate) const REALM_CURRENCY: ItemId = ItemId(204);
 pub(crate) const DEPOT_RAISED_AT: u32 = 10;
-/// One gem each, one of the three to buy; `PICK_ONE_HIDDEN` shows from adventure rank 40.
+/// One gem each, with one of the three to buy, and `PICK_ONE_HIDDEN` shows from adventure rank 40.
 pub(crate) const PICK_ONE_SHOP: u32 = 3001;
 pub(crate) const PICK_ONE_A: u32 = 600_001;
 pub(crate) const PICK_ONE_B: u32 = 600_002;
@@ -162,7 +162,7 @@ pub(crate) const PICK_WEAPON: ItemId = ItemId(11101);
 const PICK_A_REWARD: RewardId = RewardId(50009);
 const PICK_B_REWARD: RewardId = RewardId(50010);
 
-/// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
+/// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead, 330 past it.
 pub(crate) const CARD: u32 = 101;
 pub(crate) const CARD_PRODUCT: &str = "card_product";
 pub(crate) const MCOIN: u32 = 2;
@@ -816,7 +816,9 @@ impl Harness {
         }
     }
 
-    /// Gives the pack closed rows for `ids`; a state without a row reads as open.
+    /// Gives the pack closed rows for `ids`.
+    ///
+    /// A state without a row reads as open.
     pub(crate) fn close_open_state(&mut self, id: u32) {
         self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(&[id]));
     }

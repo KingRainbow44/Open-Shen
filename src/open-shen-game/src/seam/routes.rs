@@ -162,12 +162,14 @@ mod tests {
             data: Arc::new(test_pack()),
             now: UnixMillis(1_000_000),
         };
+
         let mut parts = registry.new_world(&init, &|_| {});
         let paused = PlayerEvent {
             uid: UID,
             player: parts.world.spawn_empty().id(),
             kind: PlayerEventKind::PauseChanged { state: ClockState::Paused },
         };
+
         emit(&mut parts.world, paused);
         let limits = SettleLimits::default();
         settle(

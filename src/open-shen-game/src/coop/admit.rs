@@ -66,7 +66,7 @@ impl AllowedGuests {
         self.arriving.values().filter(|until| now < **until).count()
     }
 
-    /// Turns `uid`'s valid allowance into an arrival until `until`; false without one.
+    /// Turns `uid`'s valid allowance into an arrival until `until`, or false without one.
     pub fn reserve(&mut self, uid: Uid, now: UnixMillis, until: UnixMillis) -> bool {
         self.allowed.retain(|_, allowed| now < *allowed);
         if self.allowed.remove(&uid).is_none() {
@@ -100,7 +100,7 @@ impl AllowedGuests {
 struct Slot {
     nickname: String,
     until: UnixMillis,
-    /// The timer ran while the guest was still here; its leave ends the slot.
+    /// The timer ran while the guest was still here, so its leave ends the slot.
     timed_out: bool,
 }
 
@@ -115,7 +115,7 @@ pub(crate) fn has_pre_entered(world: &World) -> bool {
         .is_some_and(|pre_entered| pre_entered.0.values().any(|slot| !slot.timed_out))
 }
 
-/// Takes `guest`'s slot at its world enter; false without one, or once it timed out.
+/// Takes `guest`'s slot at its world enter, or false without one or once it timed out.
 fn take_slot(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
         return false;
@@ -132,7 +132,9 @@ fn take_slot(world: &mut World, guest: Uid) -> bool {
     open
 }
 
-/// Whether `guest` left without a world enter; a slot whose timer already ran ends here.
+/// Whether `guest` left without a world enter.
+///
+/// Ends a slot whose timer already ran.
 pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
         return false;
@@ -229,7 +231,9 @@ pub(crate) enum Admission {
         role: WorldRole,
         arrival: Arrival,
     },
-    /// The player's own world; the login sends `JoinPlayerFailNotify` with `retcode`.
+    /// The player's own world.
+    ///
+    /// The login sends `JoinPlayerFailNotify` with `retcode`.
     Fallback {
         world: WorldHandle,
         retcode: Retcode,
@@ -249,7 +253,7 @@ pub(crate) enum CoopReason {
     CrossWorld,
 }
 
-/// Picks the world for a login with a transfer target; the own world is started on a fallback.
+/// Picks the world for a login with a transfer target, starting the own world on a fallback.
 pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admission {
     let own = || env.directory.get_or_start(big(uid), env);
     let fallback = |retcode| Admission::Fallback { world: own(), retcode };
@@ -510,7 +514,9 @@ fn left_big_world(world: &World, host: Entity) -> Option<TransferDest> {
     })
 }
 
-/// The enter reason of a co-op move; `started` is what a cross-world move began with.
+/// The enter reason of a co-op move.
+///
+/// `started` is what a cross-world move began with.
 pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -> TransferReason {
     match reason {
         CoopReason::EnterHome => TransferReason::EnterHome,

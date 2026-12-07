@@ -985,6 +985,7 @@ mod tests {
             ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, NewActivityRow,
             NewActivityType, OutputLimit, Table, TypeName,
         };
+
         use open_shen_types::{ItemId, ItemType, UnixMillis};
 
         const SOURCE: u32 = 2_015;
@@ -998,12 +999,14 @@ mod tests {
             activity_type: activity_type.clone(),
             ..NewActivityRow::default()
         };
+
         let ore = MaterialRow {
             id: ORE,
             item_type: ItemType::Material,
             stack_limit: 10,
             ..MaterialRow::default()
         };
+
         let drop = DropRow {
             id: DROP,
             entries: vec![DropEntry {
@@ -1013,12 +1016,14 @@ mod tests {
             }],
             ..DropRow::default()
         };
+
         let key = ItemLimitKey { item_type: ItemType::Material, index: ORE.0 };
         let capped = OutputLimit {
             refresh: ItemLimitRefresh::Persistent,
             caps: HashMap::from([(key, 100)]),
             ..OutputLimit::default()
         };
+
         let mut pack = pack();
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![source]).unwrap(),
@@ -1037,6 +1042,7 @@ mod tests {
             drops: Table::from_rows("drops", vec![drop]).unwrap(),
             ..DropTables::default()
         });
+
         let (mut world, host, _) = world_with(&[open_shen_feature_activity::PLUGIN], pack);
         let entry = RawActivityEntry {
             id: SCHEDULE,
@@ -1046,6 +1052,7 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         apply_calendar(&mut world, 1, [entry]);
         let uid = world.get::<PlayerUid>(host).unwrap().0;
         let by_activity = ToggleScenePlay {
@@ -1054,6 +1061,7 @@ mod tests {
             change: ScenePlayChange::Activate,
             activity_id: SOURCE,
         };
+
         toggle_by_activity(&mut world, by_activity);
         open_by_gm(&mut world, host, BARE_PLAY).unwrap();
         let held = [ItemCount { item: ORE, count: 8 }];

@@ -22,7 +22,7 @@ use super::{GoodsRecord, HomeReads, ShopRecords, ShopRules};
 
 const SHOP: ActionReasonType = ActionReasonType::SHOP;
 
-/// A buy left every goods of the shop type at its limit; the seam hands it to the quests.
+/// A buy left every goods of the shop type at its limit, and the seam hands it to the quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShopSoldOut {
     pub uid: Uid,
@@ -31,7 +31,7 @@ pub struct ShopSoldOut {
 
 impl Event for ShopSoldOut {}
 
-/// Checked and priced; `apply_buy` runs it with no second check.
+/// Checked and priced, so `apply_buy` runs it with no second check.
 #[derive(Debug)]
 pub struct BuyPlan {
     bought: ShopBuy,
@@ -338,7 +338,7 @@ fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
     sent == price
 }
 
-/// The cost items and coin prices, Mora at `scoin`, times `count`; `None` past the u32 range.
+/// The cost items and coin prices (Mora at `scoin`) times `count`, or `None` past the u32 range.
 fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
     let coins = [
         (Currency::Mora, scoin),
@@ -362,7 +362,7 @@ fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
     Some(Cost(cost))
 }
 
-/// Every goods row of the shop type at its buy limit now; `None` for a type with no goods.
+/// Every goods row of the shop type at its buy limit now, or `None` for a type with no goods.
 pub fn is_sold_out(world: &World, player: Entity, shop_type: u32) -> Option<bool> {
     let data = world.resource::<GameData>().0.clone();
     let mut rows = data
@@ -378,7 +378,7 @@ pub fn is_sold_out(world: &World, player: Entity, shop_type: u32) -> Option<bool
     Some(rows.all(at_limit))
 }
 
-/// Pays, grants, counts the purchase and reports it; returns the goods id.
+/// Pays, grants, counts the purchase and reports it, returning the goods id.
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     let BuyPlan { bought, bought_before, cost, grant, now } = plan;
     item::pay(world, cost);

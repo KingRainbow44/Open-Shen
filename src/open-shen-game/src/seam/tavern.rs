@@ -237,6 +237,7 @@ mod tests {
             dungeon_id: DUEL_DUNGEON,
             reason: QuitReason::Client,
         };
+
         let elsewhere = EnteredScene {
             uid: UID,
             scene_id: SceneId(3),

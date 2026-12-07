@@ -416,7 +416,7 @@ async fn judge_started(
     judged.await.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// The enter option of `owner`'s stored brief; `None` without one or when multi is unreachable.
+/// The enter option of `owner`'s stored brief, or `None` without one or when multi is unreachable.
 async fn briefed_option(env: &RuntimeEnv, owner: Uid) -> Option<u32> {
     let context = Context::for_player(owner);
     let req = PeekBriefsReq { uids: vec![owner.0], ..PeekBriefsReq::default() };
@@ -443,7 +443,7 @@ async fn briefed_option(env: &RuntimeEnv, owner: Uid) -> Option<u32> {
     brief.home.map(|home| home.enter_option)
 }
 
-/// The owner's facts from the game it is online on; `None` while offline or not answering.
+/// The owner's facts from the game it is online on, or `None` while offline or not answering.
 async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     if let Some(facts) = local_facts(env, owner).await {
         return Some(facts);

@@ -46,7 +46,9 @@ pub struct CardEffect {
     pub instant: bool,
 }
 
-/// The built effect types; a type param the client enum lacks matches no card.
+/// The built effect types.
+///
+/// A type param the client enum lacks matches no card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EffectKind {
     SetSgv {
@@ -271,31 +273,7 @@ pub(super) fn take_card(
     };
 
     let round = chess.round;
-    let rows = std::iter::once(&row.effect).chain(&row.extra_effect_list);
-    let mut effects = BTreeMap::new();
-    for (index, effect_row) in (MAIN_EFFECT..).zip(rows) {
-        let Some((kind, instant)) = EffectKind::from_row(effect_row) else {
-            continue;
-        };
-
-        let begin_round = effect_row.begin_round + round;
-        let end_round = match effect_row.active_rounds {
-            0 => 0,
-            active => begin_round + active - 1,
-        };
-
-        let effect = CardEffect {
-            kind,
-            begin_round,
-            end_round,
-            started: false,
-            expired: false,
-            instant,
-        };
-
-        effects.insert(index, effect);
-    }
-
+    let effects = card_effects(row, round);
     let indices: Vec<u32> = effects.keys().copied().collect();
     let card = PickedCard {
         card_id,
@@ -322,6 +300,36 @@ pub(super) fn take_card(
     env.out.taken.push((uid, pick_index, card_id));
 
     true
+}
+
+/// The card's effects keyed by index, each begun and ended relative to `round`.
+fn card_effects(row: &ChessCardRow, round: u32) -> BTreeMap<u32, CardEffect> {
+    let rows = std::iter::once(&row.effect).chain(&row.extra_effect_list);
+    let mut effects = BTreeMap::new();
+    for (index, effect_row) in (MAIN_EFFECT..).zip(rows) {
+        let Some((kind, instant)) = EffectKind::from_row(effect_row) else {
+            continue;
+        };
+
+        let begin_round = effect_row.begin_round + round;
+        let end_round = match effect_row.active_rounds {
+            0 => 0,
+            active => begin_round + active - 1,
+        };
+
+        let effect = CardEffect {
+            kind,
+            begin_round,
+            end_round,
+            started: false,
+            expired: false,
+            instant,
+        };
+
+        effects.insert(index, effect);
+    }
+
+    effects
 }
 
 /// Acts on a newly added effect, which only the instant kinds do.

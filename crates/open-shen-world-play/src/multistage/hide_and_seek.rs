@@ -49,7 +49,7 @@ impl HideAndSeekStage {
         }
     }
 
-    /// Its `durationList` slot; `Game` has none.
+    /// Its `durationList` slot, which `Game` lacks.
     const fn duration_slot(self) -> Option<usize> {
         match self {
             Self::Prepare => Some(0),
@@ -61,7 +61,7 @@ impl HideAndSeekStage {
         }
     }
 
-    /// The 7.2 client's v4 stage type; it has no hide stage, so hide shows as the seek.
+    /// The 7.2 client's v4 stage type, which has no hide stage, so hide shows as the seek.
     const fn v4_stage_type(self) -> u32 {
         match self {
             Self::Game | Self::Prepare => 36,
@@ -90,7 +90,7 @@ pub(super) enum InfoShape {
 }
 
 impl InfoShape {
-    /// A session the gate named another version reads the 3.4 info; an unnamed one is 7.2's.
+    /// A session the gate named another version reads the 3.4 info, and an unnamed one is 7.2's.
     pub(super) fn of(world: &World, uid: Uid) -> Self {
         let player = world.resource::<PlayerIndex>().get(uid);
         let version = player.and_then(|player| world.get::<ProtocolVersion>(player));
@@ -279,6 +279,43 @@ pub fn start(
     made
 }
 
+/// The hunter's `Game` stage with every other player a hider, born in order from 1.
+fn fresh_play(
+    start: &HideAndSeekStart,
+    map: &HideAndSeekMapRow,
+    durations: [u32; 5],
+) -> HideAndSeekPlay {
+    let hiders = start
+        .players
+        .iter()
+        .filter(|uid| **uid != start.hunter)
+        .zip(1..)
+        .map(|(uid, born)| (*uid, born))
+        .collect();
+    HideAndSeekPlay {
+        map_id: map.id,
+        gallery_id: GalleryId(map.gallery_id),
+        activity_id: start.activity_id,
+        hunter: start.hunter,
+        hiders,
+        entered: BTreeSet::new(),
+        stage: HideAndSeekStage::Game,
+        ready: BTreeSet::new(),
+        skills: BTreeMap::new(),
+        match_id: start.match_id,
+        punished: BTreeSet::new(),
+        seek_start_s: 0,
+        disconnected: BTreeMap::new(),
+        away_s: BTreeMap::new(),
+        durations,
+        transport_points: map.transport_point_list.clone(),
+        owner: start.owner,
+    }
+}
+
+/// Claims the group and spawns a play on its idle stage.
+///
+/// Drops the play again if the stage refuses.
 fn spawn_play(
     world: &mut World,
     scene: Entity,
@@ -305,32 +342,9 @@ fn spawn_play(
     super::claim_key(world, scene, group, play_index, &start.players)?;
     let kind = MultistageKind::HideAndSeek;
     let play = super::spawn(world, scene, group, play_index, kind, start.players.clone());
-    let hiders = start
-        .players
-        .iter()
-        .filter(|uid| **uid != start.hunter)
-        .zip(1..)
-        .map(|(uid, born)| (*uid, born))
-        .collect();
-    world.entity_mut(play).insert(HideAndSeekPlay {
-        map_id: map.id,
-        gallery_id: GalleryId(map.gallery_id),
-        activity_id: start.activity_id,
-        hunter: start.hunter,
-        hiders,
-        entered: BTreeSet::new(),
-        stage: HideAndSeekStage::Game,
-        ready: BTreeSet::new(),
-        skills: BTreeMap::new(),
-        match_id: start.match_id,
-        punished: BTreeSet::new(),
-        seek_start_s: 0,
-        disconnected: BTreeMap::new(),
-        away_s: BTreeMap::new(),
-        durations,
-        transport_points: map.transport_point_list.clone(),
-        owner: start.owner,
-    });
+    world
+        .entity_mut(play)
+        .insert(fresh_play(start, map, durations));
 
     enter_single_avatar(world);
     let idle = char_amusement::IDLE;

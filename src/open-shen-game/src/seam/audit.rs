@@ -365,6 +365,7 @@ mod tests {
             state: AuditState::Waiting,
             ..ContentAudit::default()
         };
+
         let audits = ContentAudits { signature: waiting, ..ContentAudits::default() };
         world.entity_mut(player).insert(audits);
         let verdict = transport::AuditResult {
@@ -373,10 +374,12 @@ mod tests {
             pass: false,
             ..transport::AuditResult::default()
         };
+
         let op = OfflineOp {
             op: Some(offline_op::Op::AuditResult(verdict)),
             ..OfflineOp::default()
         };
+
         on_audit_result(&mut world, player, &op).unwrap();
         let audits = world.get::<ContentAudits>(player).unwrap();
         assert_eq!(audits.signature.state, AuditState::Failed);

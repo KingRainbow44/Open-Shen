@@ -306,12 +306,16 @@ fn on_group_removed(world: &mut World, scene: Entity, group: GroupId) {
     }
 }
 
-/// A play kept on its scene at its end; the settle takes it, as a restart in place keeps the scene.
+/// A play kept on its scene at its end.
+///
+/// The settle takes it, as a restart in place keeps the scene.
 pub(super) fn take_ended<T: Component>(world: &mut World, scene: Entity) -> Option<T> {
     world.get_entity_mut(scene).ok()?.take::<T>()
 }
 
-/// Unkeyed and despawned, its timer cancelled, no notify; hide and seek tells its owner.
+/// Unkeyed and despawned with its timer cancelled and no notify.
+///
+/// Hide and seek tells its owner.
 pub(super) fn drop_play(world: &mut World, play: Entity) {
     if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
         hide_and_seek::on_drop(world, play);
@@ -676,7 +680,7 @@ fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayI
     Some(info)
 }
 
-/// The scene's info; hide and seek's goes to each player in the shape its client reads.
+/// The scene's info, which hide and seek sends to each player in the shape its client reads.
 fn notify_stage(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;

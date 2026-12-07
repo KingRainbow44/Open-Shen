@@ -22,7 +22,7 @@ use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
 use crate::save::{LeaveReason, leave_stopping_world, leave_world};
 
-/// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
+/// The game's claim on the home its world hosts, not node's `HomeClaim` outcome.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeClaim {
     pub owner: Uid,
@@ -34,7 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_cross_world_transfer);
 }
 
-/// Only one's own big world is reachable by a transfer; the home path is not built yet.
+/// Only one's own big world is reachable by a transfer, as the home path is not built yet.
 pub(crate) fn reachable(uid: Uid, dest: &CrossWorldDest) -> bool {
     dest.kind == WorldKind::Big && dest.owner == uid
 }
@@ -63,7 +63,7 @@ fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
     world.entity_mut(player).remove::<LeavingWorld>();
 }
 
-/// Where `dest` stands, looked up in the scene point table for a point; `None` resumes.
+/// Where `dest` stands, looked up in the scene point table for a point, with `None` resuming.
 fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3, Vec3)> {
     match dest {
         TransferDest::Pos { scene_id, pos, rot } => {
@@ -141,7 +141,9 @@ fn own_return(left: WorldKey, uid: Uid, reason: TransferReason) -> Target {
     Target::Own(Return { uid, reason, from })
 }
 
-/// A home's save landed, failed or met a newer row; a stop save's ack or a newer row releases.
+/// A home's save landed, failed or met a newer row.
+///
+/// A stop save's ack or a newer row releases.
 pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent) {
     match event {
         SaveEvent::Acked { after_ack: AfterAck::ReleaseHome, .. } => {
@@ -197,7 +199,7 @@ pub(super) fn home_save_waits(env: &RuntimeEnv, owner: Uid) -> bool {
     env.saves.with_latest(owner, |jobs| jobs.iter().any(home))
 }
 
-/// Publishes `R.node.home.release` and forgets the claim; the owner's lock is the caller's.
+/// Publishes `R.node.home.release` and forgets the claim, leaving the owner's lock to the caller.
 pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
     env.homes.released(owner, epoch);
 

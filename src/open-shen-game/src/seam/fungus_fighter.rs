@@ -93,6 +93,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::FungusFighter),
             ..NewActivityRow::default()
         };
+
         let fungus = FungusRow {
             id: 4,
             camp_id: 5,
@@ -100,17 +101,20 @@ mod tests {
             config_id: 10_001_026,
             ..FungusRow::default()
         };
+
         let camp = FungusCampRow {
             camp_id: 5,
             unlock_day: 1,
             ..FungusCampRow::default()
         };
+
         let cultivate = FungusCultivateRow {
             cultivate_id: 1,
             fungus_id: 4,
             min_step: 1,
             task_id: CULTIVATE_TASK,
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             fungus: FungusTables {
@@ -140,6 +144,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let player = registry
             .restore_player(
@@ -193,6 +198,7 @@ mod tests {
             count: 1,
             ..QuestContent::default()
         };
+
         let step = SubQuestRow {
             id: CULTIVATE_STEP,
             main: MainQuestId(40_081),
@@ -200,6 +206,7 @@ mod tests {
             finish_cond: vec![content],
             ..SubQuestRow::default()
         };
+
         let main = MainQuestRow { id: MainQuestId(40_081), ..MainQuestRow::default() };
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
@@ -228,6 +235,7 @@ mod tests {
             data: Arc::new(cultivate_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let (mut world, mut react) = (parts.world, parts.react);
         let player = registry

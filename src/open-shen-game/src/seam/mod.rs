@@ -468,6 +468,7 @@ mod tests {
             owner_uid: HOST,
             enter_type: EnterType::ENTER_SELF,
         };
+
         emit(&mut world, entered);
         testing::emitted::<EnteredScene>(&mut world, &registry);
 

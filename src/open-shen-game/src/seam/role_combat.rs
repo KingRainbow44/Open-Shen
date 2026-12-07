@@ -508,6 +508,7 @@ mod tests {
             difficulty_ids: vec![DIFFICULTY],
             avatar_config_id: 1,
         };
+
         let config = RoleCombatAvatarConfigRow { avatar_config_id: 1, trial_ids: vec![GUEST.0] };
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
@@ -524,6 +525,7 @@ mod tests {
             dungeon_type: dungeon_type.to_owned(),
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             dungeon(ACT, ACT_SCENE, "DUNGEON_ROLE_COMBAT"),
             dungeon(SECOND_ACT, LOUNGE_SCENE, "DUNGEON_ROLE_COMBAT"),
@@ -585,6 +587,7 @@ mod tests {
             data: Arc::new(pack(acts)),
             now: NOW,
         };
+
         let preset = scene_three_preset("");
         let mut world = registry
             .new_world(&init, &|world| preset.insert(world))
@@ -638,11 +641,13 @@ mod tests {
             detail: Some(pick),
             ..RoleCombatAvatarPick::default()
         };
+
         let req = RoleCombatSelectAvatarReq {
             pick_list: vec![pick],
             difficulty_id: DIFFICULTY,
             ..RoleCombatSelectAvatarReq::default()
         };
+
         let ctx = HandlerCtx {
             uid: OWNER,
             player: fixture.player,
@@ -655,6 +660,7 @@ mod tests {
         else {
             panic!("no request handler for the cast pick");
         };
+
         handler(&mut fixture.world, &ctx, req.into());
 
         fixture
@@ -699,6 +705,7 @@ mod tests {
         let Some(Detail::RoleCombatSettleInfo(info)) = detail else {
             panic!("no Theater settle info: {detail:?}");
         };
+
         assert_eq!((info.difficulty_id, info.use_time), (DIFFICULTY, 95));
     }
 
@@ -751,6 +758,7 @@ mod tests {
             client_seq: ClientSeq(2),
             sent_ms: None,
         };
+
         let registry = fixture.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
@@ -769,6 +777,7 @@ mod tests {
             client_seq: ClientSeq(2),
             sent_ms: None,
         };
+
         let registry = fixture.registry.clone();
         let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
             panic!("no notify handler for {:?}", M::KIND);
@@ -961,6 +970,7 @@ mod tests {
         for (reaction, kind) in kinds {
             assert_eq!(theater_kind(reaction), Some(kind), "{reaction:?}");
         }
+
         for reaction in none {
             assert_eq!(theater_kind(reaction), None, "{reaction:?}");
         }
@@ -990,12 +1000,14 @@ mod tests {
         for &(reaction, by, by_avatar) in reactions {
             react(&mut fixture, reaction, by, by_avatar);
         }
+
         settle_signals(&mut fixture);
 
         let detail = settle(&mut fixture, ACT, DungeonOutcome::Success);
         let Some(Detail::RoleCombatSettleInfo(info)) = detail else {
             panic!("no Theater settle info: {detail:?}");
         };
+
         let [target] = info.target_list.as_slice() else {
             panic!("not one target: {:?}", info.target_list);
         };
@@ -1142,14 +1154,17 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         let done = EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
@@ -1178,6 +1193,7 @@ mod tests {
             arrival: None,
             players: vec![fixture.player],
         };
+
         enter(&mut fixture.world, plan).unwrap();
         transfer(&mut fixture);
 
@@ -1289,6 +1305,7 @@ mod tests {
             arrival: None,
             players: vec![player],
         };
+
         enter(&mut fixture.world, plan).unwrap();
         transfer(&mut fixture);
         start_fight_in(&mut fixture);
@@ -1352,6 +1369,7 @@ mod tests {
             arrival: None,
             players: vec![player],
         };
+
         enter(&mut fixture.world, plan).unwrap();
         transfer(&mut fixture);
         start_fight_in(&mut fixture);
@@ -1710,6 +1728,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let monster = spawn_entities(&mut fixture.world, vec![(None, spec)], meet).unwrap()[0];
 
@@ -1719,6 +1738,7 @@ mod tests {
             config_id: WAVE_CONFIG,
             kind: MemberKind::Monster,
         };
+
         fixture
             .world
             .entity_mut(monster)

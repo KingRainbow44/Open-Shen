@@ -5,7 +5,9 @@ use std::time::Duration;
 use open_shen_proto::MessageKind;
 use tokio::time::Instant;
 
-/// Requests the client waits on behind a loading screen; a panic in one kicks the session.
+/// Requests the client waits on behind a loading screen.
+///
+/// A panic in one kicks the session.
 const KICK_ON_PANIC: [MessageKind; 5] = [
     MessageKind::PlayerLoginReq,
     MessageKind::EnterSceneReadyReq,
@@ -28,7 +30,9 @@ pub(crate) fn panic_message(payload: &(dyn Any + Send)) -> &str {
     }
 }
 
-/// Panics inside a sliding window; the world stops once `limit` of them land in it.
+/// Panics inside a sliding window.
+///
+/// The world stops once `limit` of them land in it.
 pub(crate) struct PanicWindow {
     limit: u32,
     window: Duration,

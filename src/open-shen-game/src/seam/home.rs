@@ -633,6 +633,7 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(OWNER, online);
 
         world
@@ -654,6 +655,7 @@ mod tests {
             data: Arc::new(fixture_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let preset = |world: &mut World| world.insert_resource(HomeWeekClock::default());
         let mut world = registry.new_world(&init, &preset).world;
         let envelope = SaveEnvelope::default();
@@ -667,6 +669,7 @@ mod tests {
             room_comfort: 450,
             ..ArrangementFacts::default()
         };
+
         snapshot::on_arrangement(&mut world, player, facts);
         world.resource_mut::<Outbox>().take();
 
@@ -743,6 +746,7 @@ mod tests {
             suites: BTreeSet::from([31]),
             bgms: BTreeSet::new(),
         };
+
         big.run(move |cx| emit(cx.world, unlocks)).await.unwrap();
         drained(&big).await;
 
@@ -804,6 +808,7 @@ mod tests {
             exp: 60,
             reason: HomeExpReason::FurnitureMake,
         };
+
         big.run(move |cx| request(cx.world, exp)).await.unwrap();
         drained(&big).await;
 

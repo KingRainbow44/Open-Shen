@@ -438,6 +438,7 @@ mod tests {
         } else {
             WorldRole::Guest
         };
+
         let player = registry
             .restore_player(world, uid, &SaveEnvelope::default(), role)
             .unwrap();
@@ -451,11 +452,13 @@ mod tests {
             avatars: guids,
             ..TeamPreset::default()
         };
+
         let teams = Teams {
             presets: [(TeamId::FIRST, preset)].into(),
             current: TeamId::FIRST,
             ..Teams::default()
         };
+
         world.entity_mut(player).insert(teams);
 
         avatars

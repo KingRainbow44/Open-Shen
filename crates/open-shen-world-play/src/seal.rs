@@ -45,7 +45,7 @@ impl SealKind {
     }
 }
 
-/// `StartSealBattle`'s table, by `battle_type`; seconds and per-second rates as Lua passes them.
+/// `StartSealBattle`'s table by `battle_type`, with seconds and per-second rates as Lua gives them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SealParams {
     KeepAlive {
@@ -72,7 +72,7 @@ pub enum SealParams {
     },
 }
 
-/// One battle per seal gadget, keyed by the gadget; kept apart so a gone gadget still ends it.
+/// One battle per seal gadget, keyed by the gadget and kept apart so a gone gadget still ends it.
 #[derive(Resource, Default)]
 pub struct SealBattles(BTreeMap<Entity, SealBattle>);
 
@@ -349,7 +349,7 @@ fn now_s(world: &World) -> u64 {
     world.resource::<WallClock>().now().0 / 1000
 }
 
-/// Every running battle keeps the time it had left; its next tick sends the moved end time.
+/// Every running battle keeps the time it had left, and its next tick sends the moved end time.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let back = u64::from(rewound.back_secs());
     let mut battles = world.resource_mut::<SealBattles>();

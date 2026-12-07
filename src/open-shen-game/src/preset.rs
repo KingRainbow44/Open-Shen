@@ -49,12 +49,12 @@ use crate::login::segment_crc::SegmentTrees;
 use crate::quest_scripts::load_quest_scripts;
 use crate::seam::audit::AuditCallout;
 
-/// `Default` is what the plugins' own `init_world` would fill in; tests build worlds with it.
+/// `Default` is what the plugins' own `init_world` would fill in, and tests build worlds with it.
 #[derive(Clone, Default)]
 pub struct WorldPreset {
     scene: WorldSceneConfig,
     layouts: SceneLayouts,
-    /// `None` only in tests; a server falls back to the seed table.
+    /// `None` only in tests, as a server falls back to the seed table.
     vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
@@ -70,7 +70,7 @@ pub struct WorldPreset {
     interact_log: InteractLogLimit,
     projector: ProjectorRules,
     snezhnaya_train: SnezhnayaTrainRules,
-    /// `None` only in tests; a server compiles the pack's scripts before its first world.
+    /// `None` only in tests, as a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
     region: RegionId,
     bag: BagOverrides,
@@ -636,7 +636,7 @@ const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
     VisionSpec { grid_width_m, range_m }
 }
 
-/// The pack's overlay, or the seed when the pack has none; an empty or bad one refuses the start.
+/// The pack's overlay, or the seed when the pack has none, refusing an empty or bad one.
 pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionError> {
     if let Some(rows) = overlay {
         return overlay_table(rows);
@@ -646,7 +646,9 @@ pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionE
     Ok(VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0"))
 }
 
-/// Every overlay row by its level name; a misspelt name is refused, not left to go missing.
+/// Every overlay row by its level name.
+///
+/// A misspelt name is refused, not left to go missing.
 fn overlay_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
     let mut specs = Vec::with_capacity(rows.len());
     for row in rows.iter() {

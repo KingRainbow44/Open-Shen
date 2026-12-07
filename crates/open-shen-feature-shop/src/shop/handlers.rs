@@ -259,7 +259,7 @@ pub(crate) fn on_get_activity_shop_sheet_info(
     rsp
 }
 
-/// The goods as `GetShopReq` lists them; `None` for hidden goods.
+/// The goods as `GetShopReq` lists them, or `None` for hidden goods.
 pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> Option<ShopGoods> {
     let view = view_of(world, player, row);
     if view.visible == Visibility::Hidden {

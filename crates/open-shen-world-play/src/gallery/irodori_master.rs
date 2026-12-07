@@ -20,7 +20,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: Some(on_avatar_died),
 };
 
-/// On the gallery entity from `init`; the seam fills the level with `init_detail`.
+/// On the gallery entity from `init`, with the level filled by the seam through `init_detail`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct IrodoriMaster {
     pub level_id: u32,

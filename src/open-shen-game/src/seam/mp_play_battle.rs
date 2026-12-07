@@ -894,6 +894,7 @@ mod tests {
             team_score: 660,
             uid_scores: BTreeMap::from([(HOST, 1_200)]),
         };
+
         let settled = |score| WatcherEvent::MpPlayBattleSettled {
             play_type: 1,
             is_win: true,
@@ -981,6 +982,7 @@ mod tests {
             eye: Some(eye),
             ..PlayerView::default()
         };
+
         world.entity_mut(player).insert(view);
         let info = MpPlayRewardInfo {
             resin: 20,
@@ -988,6 +990,7 @@ mod tests {
             remain_uid_list: vec![HOST.0],
             ..MpPlayRewardInfo::default()
         };
+
         let reward = MpPlayRewardPoint { mp_play_id: 1, info: info.clone() };
         testing::sent(&mut world);
 

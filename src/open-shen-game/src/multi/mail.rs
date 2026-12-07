@@ -43,9 +43,9 @@ const APPEND_PAUSE_CAP: Duration = Duration::from_secs(30);
 pub(crate) enum Relayed {
     /// Inserted now or by an earlier relay of the same seq.
     Inserted,
-    /// Definitely not inserted; the op parks with this reason.
+    /// Definitely not inserted, so the op parks with this reason.
     Refused(String),
-    /// Maybe not inserted; the cursor holds and a retry relays it again.
+    /// Maybe not inserted, so the cursor holds and a retry relays it again.
     Held(String),
 }
 
@@ -180,7 +180,7 @@ fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
     }
 }
 
-/// Any item-less template mail takes its row's reward; a missing reward row refuses the mail.
+/// Any item-less template mail takes its row's reward, and a missing reward row refuses the mail.
 fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Result<(), RewardError> {
     let MailContent::Template { config_id, .. } = mail.content else {
         return Ok(());
@@ -328,14 +328,16 @@ pub(crate) fn refetch_here(world: &mut World, uid: Uid) {
     }
 }
 
-/// The generated enum has no lookup by name; its numbers stay below 10 000.
+/// The generated enum has no lookup by name, and its numbers stay below 10 000.
 pub(crate) fn reason_named(name: &str) -> Option<ActionReasonType> {
     (0..10_000)
         .map(ActionReasonType)
         .find(|reason| reason.name() == Some(name))
 }
 
-/// `[game.mail]` as the world resource; `load_config` already refused what this can't read.
+/// `[game.mail]` as the world resource.
+///
+/// `load_config` already refused what this can't read.
 pub(crate) fn settings(section: &MailSection) -> MailSettings {
     let defaults = MailSettings::default();
     let overflow_by_reason = section
@@ -391,7 +393,9 @@ fn template(config_id: u32) -> MailContent {
     MailContent::Template { config_id, arguments: Vec::new() }
 }
 
-/// Multi's `MailBody`; `expire_days` 0 is the template's or multi's default.
+/// Multi's `MailBody`.
+///
+/// `expire_days` 0 is the template's or multi's default.
 fn mail_body(mail: &OutgoingMail) -> MailBody {
     let content = match &mail.content {
         MailContent::Template { config_id, arguments } => {

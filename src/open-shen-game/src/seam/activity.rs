@@ -638,6 +638,7 @@ mod tests {
             client_seq: ClientSeq(3),
             sent_ms: None,
         };
+
         let fetch = FetchFriendBriefs {
             ctx,
             uids: vec![Uid(2)],

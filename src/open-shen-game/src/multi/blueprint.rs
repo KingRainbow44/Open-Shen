@@ -114,7 +114,7 @@ async fn send(
     }
 }
 
-/// A transport failure answers `FAIL`; multi's own refusal keeps its retcode.
+/// A transport failure answers `FAIL`, and multi's own refusal keeps its retcode.
 fn answered<R>(reply: Result<R, String>, retcode: impl FnOnce(&R) -> i32) -> Result<R, Retcode> {
     let rsp = reply.map_err(|error| {
         warn!("blueprint index unreachable: {error}");

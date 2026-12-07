@@ -116,7 +116,7 @@ fn whole_numbers(table: &Table) -> (BTreeMap<String, u32>, bool) {
     (numbers, all)
 }
 
-/// The string keys whose values are lists of whole numbers; other entries of a list are skipped.
+/// The string keys whose values are lists of whole numbers, skipping other entries of a list.
 fn number_lists(table: &Table) -> BTreeMap<String, Vec<u32>> {
     let mut lists = BTreeMap::new();
     for (key, value) in table.pairs::<Value, Value>().flatten() {

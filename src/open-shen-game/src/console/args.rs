@@ -53,7 +53,9 @@ pub struct Names<'a> {
     pub quests: &'a QuestTables,
 }
 
-/// Splits on ASCII whitespace; "double quotes" group, \" escapes a quote.
+/// Splits on ASCII whitespace.
+///
+/// "double quotes" group and \" escapes a quote.
 pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;

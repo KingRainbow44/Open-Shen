@@ -117,6 +117,7 @@ mod tests {
             fever_count: 1,
             gadget_counts: BTreeMap::from([(70_350_001, 2)]),
         };
+
         let settle = BounceConjuringSettle {
             total_score: 900,
             total_destroyed_machine_count: 3,
@@ -181,11 +182,13 @@ mod tests {
                 duration_secs: 180,
                 ..GalleryRow::default()
             };
+
             let bounce = MatchRow {
                 id: BOUNCE_MATCH,
                 match_sub_type: "MATCH_SUB_TYPE_BOUNCE_CONJURING".to_owned(),
                 ..MatchRow::default()
             };
+
             let punish = MatchPunishRow { times: 1, punish_secs: 60 };
             pack.set_dungeon(DungeonTables {
                 galleries: Table::from_rows("galleries", vec![gallery]).unwrap(),
@@ -193,6 +196,7 @@ mod tests {
                 match_punishes: Table::from_rows("punishes", vec![punish]).unwrap(),
                 ..DungeonTables::default()
             });
+
             let harness = stock_harness_with(pack, scene_three_preset("")).await;
 
             let mut coop = Coop::launch_on(harness, false).await;
@@ -206,6 +210,7 @@ mod tests {
                 let scene = world.get::<ScenePresence>(host).unwrap().scene;
                 gallery::start(world, scene, BOUNCE).map(|_| ())
             });
+
             started.await.unwrap();
 
             coop
@@ -234,6 +239,7 @@ mod tests {
                 let part = envelope.components.get("feature-match/match");
                 let bin = part.map(|part| MatchCompBin::decode(&part.data).unwrap());
                 let punishes = bin.map(|bin| bin.punishes).unwrap_or_default();
+
                 (uid, punishes.iter().map(|punish| punish.match_id).collect())
             };
 

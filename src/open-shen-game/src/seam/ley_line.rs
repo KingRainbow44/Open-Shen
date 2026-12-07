@@ -374,11 +374,13 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::LeyLineChallenge),
             ..NewActivityRow::default()
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             ley_line: ley_line_tables(),
             ..ActivityTables::default()
         });
+
         let dungeon = DungeonRow { id: DUNGEON, ..DungeonRow::default() };
         let domain = |id, statue_drop| DungeonRow {
             id,
@@ -387,6 +389,7 @@ mod tests {
             statue_drop,
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             dungeon,
             domain(DOMAIN, STATUE_DROP),
@@ -402,12 +405,14 @@ mod tests {
             count: CountRange::Fixed(5),
             weight: 10_000,
         };
+
         let statue_drop = DropRow {
             id: STATUE_DROP,
             random_type: 1,
             entries: vec![ore],
             ..DropRow::default()
         };
+
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![statue_drop]).unwrap(),
             ..DropTables::default()
@@ -445,11 +450,13 @@ mod tests {
             outbreak_days: 10,
             ..LeyLineScheduleRow::default()
         };
+
         let hard = LeyLineDifficultyRow {
             id: 3,
             pays_reliquary: true,
             ..LeyLineDifficultyRow::default()
         };
+
         let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
         let reliquaries = vec![
             reliquary(RELIQUARY, DOMAIN),
@@ -499,6 +506,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let owner = registry
@@ -513,6 +521,7 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         apply_calendar(&mut world, 1, [entry]);
 
         let def = DungeonDef::resolve(world.resource::<GameData>(), DUNGEON).unwrap();
@@ -555,6 +564,7 @@ mod tests {
         let row = |out: Outbound| {
             let notify = LeyLineChallengeSettleNotify::try_from(out.packet).ok()?;
             let record = notify.team_record.unwrap_or_default();
+
             Some((
                 out.to,
                 notify.is_succ,
@@ -584,6 +594,7 @@ mod tests {
             reliquary_id,
             ..LeyLineChallengeSetReliquaryReq::default()
         };
+
         let ctx = ctx(fixture);
         let registry = fixture.registry.clone();
         let Some(Handler::Request(handler)) =
@@ -591,6 +602,7 @@ mod tests {
         else {
             panic!("no request handler for the domain pick");
         };
+
         let rsp = handler(&mut fixture.world, &ctx, req.into());
 
         let rsp = LeyLineChallengeSetReliquaryRsp::try_from(rsp).unwrap();
@@ -768,6 +780,7 @@ mod tests {
             let lost = settled(&fixture, outcome, &[OWNER]);
             on_dungeon_settled(&mut fixture.world, &lost);
         }
+
         let lost = settles(&mut fixture);
         let won = settled(&fixture, DungeonOutcome::Success, &[OWNER]);
         on_dungeon_settled(&mut fixture.world, &won);

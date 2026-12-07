@@ -63,7 +63,7 @@ const COMMON_CHEST: GadgetId = GadgetId(70211101);
 /// `GadgetInteractExcelConfigData` row 1: costs one of item 100001.
 const COSTED_INTERACT: u32 = 1;
 const COST_ITEM: ItemId = ItemId(100001);
-/// `SceneObj_Gear_Gate_Temple01`, a Mondstadt Shrine of Depths; row 2 costs its key.
+/// `SceneObj_Gear_Gate_Temple01`, a Mondstadt Shrine of Depths, where row 2 costs its key.
 const SHRINE: GadgetId = GadgetId(70360041);
 const SHRINE_INTERACT: u32 = 2;
 const SHRINE_KEY: ItemId = ItemId(107006);

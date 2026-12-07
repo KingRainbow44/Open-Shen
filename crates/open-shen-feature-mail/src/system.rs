@@ -17,7 +17,9 @@ pub const MAX_ATTACHMENTS: usize = 50;
 pub struct MailSettings {
     pub first_login: Vec<OutgoingMail>,
     pub overflow: MailContent,
-    /// A `MailExcelConfigData` template per grant reason; a reason not listed uses `overflow`.
+    /// A `MailExcelConfigData` template per grant reason.
+    ///
+    /// An unlisted one uses `overflow`.
     pub overflow_by_reason: BTreeMap<ActionReasonType, MailContent>,
     pub overflow_expire_days: u32,
 }
@@ -77,7 +79,7 @@ pub(crate) fn split_items(items: &[ItemCount], max: usize) -> Vec<Vec<MailAttach
     merged.chunks(max).map(<[MailAttachment]>::to_vec).collect()
 }
 
-/// The mails a refused reward batch becomes; the game sends each like an item-carrying `SendMail`.
+/// The mails a refused reward batch becomes, each sent like an item-carrying `SendMail`.
 pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> Vec<OutgoingMail> {
     let (content, expire_days) = match overflow.mail_config_id {
         0 => {

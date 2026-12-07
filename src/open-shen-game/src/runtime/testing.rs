@@ -257,7 +257,7 @@ pub(crate) fn game_broker() -> (InProcessBus, Broker) {
     (bus, game)
 }
 
-/// Serves dbgate's player routes on `bus`; each request waits for the test to answer it.
+/// Serves dbgate's player routes on `bus`, with each request waiting for the test to answer it.
 pub(crate) struct Dbgate {
     saves: Service<SavePlayerReq, SavePlayerRsp>,
     loads: Service<LoadPlayerReq, LoadPlayerRsp>,
@@ -271,7 +271,7 @@ pub(crate) struct Dbgate {
     lists: Arc<AtomicUsize>,
     lists_open: watch::Sender<bool>,
     lister: JoinHandle<()>,
-    /// Block rows by id; saves write them at once unless held, loads page through them.
+    /// Block rows by id, which saves write at once unless held and loads page through.
     blocks: BlockRows,
     hold_blocks: Arc<AtomicBool>,
     block_loads: Arc<AtomicUsize>,
@@ -659,7 +659,9 @@ pub(crate) const HOME_EPOCH: u64 = 7;
 
 type HomeRows = Arc<Mutex<BTreeMap<u32, (u32, Vec<u8>)>>>;
 
-/// Node's home claim and release and dbgate's home rows on `bus`; saves land unless held.
+/// Node's home claim and release and dbgate's home rows on `bus`.
+///
+/// Saves land unless held.
 pub(crate) struct Homes {
     rows: HomeRows,
     /// Owners whose claim answers `HOSTED_ELSEWHERE` with this game id.
@@ -1059,7 +1061,7 @@ impl Sdk {
             .unwrap();
     }
 
-    /// Answers the next `account.get` with `account`; returns the requested account id.
+    /// Answers the next `account.get` with `account`, returning the requested account id.
     pub(crate) async fn answer(&mut self, account: AccountInfo) -> u32 {
         let reply = GetAccountRsp {
             retcode: Retcode::SUCC.0,
@@ -1075,7 +1077,7 @@ impl Sdk {
         self.reply(reply).await
     }
 
-    /// The next `account.get`, unanswered; returns it with the requested account id.
+    /// The next `account.get`, unanswered, returned with the requested account id.
     pub(crate) async fn next(&mut self) -> (Request<GetAccountReq, GetAccountRsp>, u32) {
         let request = within(self.gets.next()).await.unwrap();
         let Some(Key::AccountId(id)) = request.message.key else {
@@ -1326,7 +1328,7 @@ impl Harness {
         })
     }
 
-    /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.
+    /// Opens `session` with a `PlayerLoginReq` at client seq 1, with the epoch as the session id.
     pub(crate) fn start_login(&self, session: u32, uid: u32) {
         self.start_account_login(session, uid, uid);
     }
@@ -1402,7 +1404,7 @@ pub(crate) struct Link {
     listener: TunnelListener,
 }
 
-/// The gate end of one tunnel; `events` carries what the game sent.
+/// The gate end of one tunnel, where `events` carries what the game sent.
 pub(crate) struct Gate {
     pub id: ServerId,
     pub reader: ReaderId,

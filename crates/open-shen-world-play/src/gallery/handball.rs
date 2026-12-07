@@ -23,7 +23,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// On the gallery entity; `None` until Lua places the ball.
+/// On the gallery entity, `None` until Lua places the ball.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct HandballBall(pub Option<BallPlace>);
 

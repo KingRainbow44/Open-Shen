@@ -18,7 +18,9 @@ pub struct ScheduleWindow {
     pub end: UnixMillis,
 }
 
-/// The activity calendar's schedule windows; until the seam installs them no activity shop opens.
+/// The activity calendar's schedule windows.
+///
+/// Until the seam installs them no activity shop opens.
 #[derive(Resource, Clone, Copy)]
 pub struct ScheduleReads {
     pub window: fn(&World, u32) -> Option<ScheduleWindow>,

@@ -52,7 +52,7 @@ pub(super) const VALUE_KEYS: [&str; 6] = [
     "stage_bonus_building_points",
 ];
 
-/// Filled by the game seam; until then no player has an opening chess.
+/// Filled by the game seam, so no player has an opening chess until then.
 #[derive(Resource, Clone, Copy)]
 pub struct ChessReads {
     /// The level of the uid's opening `CHESS` activity, `None` offline or without one.
@@ -83,7 +83,7 @@ pub struct ChessPlayer {
     pub obtained_points: u32,
     pub free_refresh_limit: u32,
     pub free_refresh_count: u32,
-    /// How many offers the player has been dealt; 0 before the first.
+    /// How many offers the player has been dealt, 0 before the first.
     pub candidate_index: u32,
     pub candidates: Vec<CandidateCard>,
 }
@@ -290,51 +290,19 @@ pub(super) fn with_cards<R>(
     Some(result)
 }
 
-fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
+/// Sends the pick notifies and infos, then raises `MechanicusPickedCard` for each taken card.
+fn send_outbox(world: &mut World, play: Entity, mut out: Outbox) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
 
     let (scene, group_id) = (held.scene, held.group);
-    let data = world.resource::<GameData>().0.clone();
-    let tables = &data.activity().chess;
 
-    for (uid, notify) in out.picks {
+    for (uid, notify) in std::mem::take(&mut out.picks) {
         send(world, Recipient::Player(uid), notify);
     }
 
-    if let Some(chess) = world.get::<ChessPlay>(play) {
-        let uids: Vec<Uid> = if out.all_player_infos {
-            chess.players.keys().copied().collect()
-        } else {
-            out.player_infos.into_iter().collect()
-        };
-
-        let infos: Vec<(Uid, ChessPlayerInfoNotify)> = uids
-            .into_iter()
-            .filter(|uid| chess.players.contains_key(uid))
-            .map(|uid| {
-                let player_info = chess_card::player_info(chess, uid, tables);
-                let notify = ChessPlayerInfoNotify {
-                    player_info: Some(player_info),
-                    ..ChessPlayerInfoNotify::default()
-                };
-                (uid, notify)
-            })
-            .collect();
-        let selected = out.selected_cards.then(|| ChessSelectedCardsNotify {
-            selected_card_info_list: chess_effect::selected_card_infos(chess),
-            ..ChessSelectedCardsNotify::default()
-        });
-
-        for (uid, notify) in infos {
-            send(world, Recipient::Player(uid), notify);
-        }
-
-        if let Some(notify) = selected {
-            send(world, Recipient::Scene { scene, except: None }, notify);
-        }
-    }
+    send_infos(world, play, scene, &out);
 
     let Some(group) = find_group(world, scene, group_id) else {
         return;
@@ -353,6 +321,47 @@ fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
             evt,
         );
         raise(world, event);
+    }
+}
+
+/// The player infos the card step asked for, and the selected cards to the scene.
+fn send_infos(world: &mut World, play: Entity, scene: Entity, out: &Outbox) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().chess;
+
+    let Some(chess) = world.get::<ChessPlay>(play) else {
+        return;
+    };
+
+    let uids: Vec<Uid> = if out.all_player_infos {
+        chess.players.keys().copied().collect()
+    } else {
+        out.player_infos.iter().copied().collect()
+    };
+
+    let infos: Vec<(Uid, ChessPlayerInfoNotify)> = uids
+        .into_iter()
+        .filter(|uid| chess.players.contains_key(uid))
+        .map(|uid| {
+            let player_info = chess_card::player_info(chess, uid, tables);
+            let notify = ChessPlayerInfoNotify {
+                player_info: Some(player_info),
+                ..ChessPlayerInfoNotify::default()
+            };
+            (uid, notify)
+        })
+        .collect();
+    let selected = out.selected_cards.then(|| ChessSelectedCardsNotify {
+        selected_card_info_list: chess_effect::selected_card_infos(chess),
+        ..ChessSelectedCardsNotify::default()
+    });
+
+    for (uid, notify) in infos {
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    if let Some(notify) = selected {
+        send(world, Recipient::Scene { scene, except: None }, notify);
     }
 }
 

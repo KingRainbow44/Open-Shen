@@ -636,6 +636,7 @@ mod tests {
             drop_id_list: vec![DropId(0), POOL_DROP],
             ..FishPoolRow::default()
         };
+
         let reward = RewardRow {
             reward_id: REWARD,
             reward_item_list: vec![line(202, 50), line(100, 1), line(100, 2)],
@@ -760,12 +761,15 @@ mod tests {
         for avatar in team.iter().chain([&traveler]) {
             expected.push(("team", *avatar, Vec::new()));
         }
+
         for avatar in &team {
             expected.push(("change", *avatar, Vec::new()));
         }
+
         for avatar in [&traveler].into_iter().chain(&team) {
             expected.push(("change", *avatar, vec![FISHING]));
         }
+
         let watched = [ALL_DIFFERENT, FISHING];
         assert_eq!(embryo_sends(testing::sent(&mut world), &watched), expected);
     }
@@ -782,6 +786,7 @@ mod tests {
             drop_ids: vec![FISH_DROP, POOL_DROP],
             city: CityId(CITY),
         };
+
         assert_eq!(pay, Ok(expected));
     }
 
@@ -822,8 +827,10 @@ mod tests {
             let mut below = |bound: u32| {
                 let draw = draws.next().expect("a draw for every roll");
                 assert!(draw < bound, "draw {draw} out of {bound}");
+
                 draw
             };
+
             fish_drop_items(&fish_drop(), &mut below)
         };
 
@@ -862,6 +869,7 @@ mod tests {
             drops: vec![line(202, 50)],
             talent: vec![line(100, 1)],
         };
+
         let mut rsp = FishBattleEndRsp::default();
 
         paid.fill(&mut rsp);
@@ -873,6 +881,7 @@ mod tests {
                 .map(|param| (param.item_id, param.count))
                 .collect()
         };
+
         assert_eq!(ids(&rsp.reward_item_list), [(100, 4)]);
         assert_eq!(ids(&rsp.drop_item_list), [(202, 50)]);
         assert_eq!(ids(&rsp.talent_item_list), [(100, 1)]);
