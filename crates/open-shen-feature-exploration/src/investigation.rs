@@ -1,4 +1,4 @@
-//! The handbook, official `PlayerInvestigationComp`: chapters, target watchers, the enemy list.
+//! The handbook: chapters, target watchers and the enemy list.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +31,7 @@ pub struct Investigations {
     pub chapters: BTreeMap<u32, ChapterRecord>,
     pub targets_finished: BTreeSet<u32>,
     pub targets_rewarded: BTreeSet<u32>,
-    /// Official `quest_daily_notify_today_ack_`: the client read today's daily notify.
+    /// The client read today's daily notify.
     pub daily_notify_read: bool,
 }
 
@@ -39,11 +39,11 @@ pub struct Investigations {
 #[derive(Component, Clone, Copy, Debug)]
 struct DailyNotifyReady;
 
-/// Runtime only: the login's own daily refresh is still queued, official `onLoginDailyRefresh`.
+/// Runtime only: the login's own daily refresh is still queued.
 #[derive(Component, Clone, Copy, Debug)]
 struct LoginRefreshQueued;
 
-/// `progress` counts the chapter's target rewards taken, not its finished targets, as official.
+/// `progress` counts the chapter's target rewards taken, not its finished targets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChapterRecord {
     pub progress: u32,
@@ -59,7 +59,7 @@ pub enum State {
     RewardTaken = 3,
 }
 
-/// Runtime only, official `current_tracking_info_`: the enemy the map tracks.
+/// Runtime only: the enemy the map tracks.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TrackedMonster {
     pub id: u32,
@@ -72,7 +72,7 @@ fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
     world.resource::<GameData>().0.clone()
 }
 
-/// The chapter's live targets; disused rows never count, as official `getInvestigationTargetVec`.
+/// The chapter's live targets; disused rows never count.
 fn chapter_targets(tables: &ExplorationTables, chapter: u32) -> Vec<&InvestigationTargetRow> {
     tables
         .investigation_targets
@@ -89,6 +89,7 @@ fn chapter_state(tables: &ExplorationTables, chapter: u32, record: ChapterRecord
         return State::RewardTaken;
     }
     let total = chapter_targets(tables, chapter).len() as u32;
+
     if total > record.progress {
         State::InProgress
     } else {
@@ -112,10 +113,11 @@ fn watcher_id(target: u32) -> WatcherId {
     WatcherId::new(WatcherKind::Investigation, target)
 }
 
-/// Official `getTargetStateIgnoreInvestigation`.
+/// The target's state without checking that its chapter is open.
 fn target_state_alone(world: &World, player: Entity, target: u32) -> State {
     let empty = Investigations::default();
     let records = world.get::<Investigations>(player).unwrap_or(&empty);
+
     if records.targets_rewarded.contains(&target) {
         State::RewardTaken
     } else if records.targets_finished.contains(&target) {
@@ -127,7 +129,7 @@ fn target_state_alone(world: &World, player: Entity, target: u32) -> State {
     }
 }
 
-/// Official `getInvestigationTargetState`: nothing until the target's chapter is open.
+/// The target's state; nothing until the target's chapter is open.
 pub fn target(world: &World, player: Entity, target: u32) -> State {
     let data = tables(world);
     let Some(row) = data.exploration().investigation_targets.get(target) else {
@@ -140,7 +142,7 @@ pub fn target(world: &World, player: Entity, target: u32) -> State {
     target_state_alone(world, player, target)
 }
 
-/// Official `openInvestigation` conds: open state, player level, and the previous chapter's reward.
+/// Whether the open state, player level and previous chapter's reward let the chapter open.
 fn can_open(world: &World, player: Entity, row: &InvestigationRow, previous: Option<u32>) -> bool {
     if !open_state::is_open(world, player, &row.unlock_open_state_type) {
         return false;
@@ -153,10 +155,34 @@ fn can_open(world: &World, player: Entity, row: &InvestigationRow, previous: Opt
     previous.is_none_or(|previous| chapter(world, player, previous) == State::RewardTaken)
 }
 
-/// Official `checkOpenInvestigation`; a chapter that opens is announced only when `notify`.
+/// Opens each chapter whose conditions hold; they are announced only when `notify`.
 pub(crate) fn check_open(world: &mut World, player: Entity, notify: bool) {
     let data = tables(world);
     let tables = data.exploration();
+    let opened = openable_chapters(world, player, tables);
+    if opened.is_empty() {
+        return;
+    }
+
+    let mut entity = world.entity_mut(player);
+    let mut records = entity.entry::<Investigations>().or_default().into_mut();
+    for id in &opened {
+        records.chapters.insert(*id, ChapterRecord::default());
+    }
+
+    if notify {
+        for id in opened {
+            notify_chapter(world, player, id);
+            let targets = chapter_targets(tables, id)
+                .iter()
+                .map(|row| row.id)
+                .collect();
+            notify_targets(world, player, targets);
+        }
+    }
+}
+
+fn openable_chapters(world: &World, player: Entity, tables: &ExplorationTables) -> Vec<u32> {
     let previous: BTreeMap<u32, u32> = tables
         .investigations
         .iter()
@@ -180,28 +206,11 @@ pub(crate) fn check_open(world: &mut World, player: Entity, notify: bool) {
             opened.push(row.id);
         }
     }
-    if opened.is_empty() {
-        return;
-    }
 
-    let mut entity = world.entity_mut(player);
-    let mut records = entity.entry::<Investigations>().or_default().into_mut();
-    for id in &opened {
-        records.chapters.insert(*id, ChapterRecord::default());
-    }
-    if notify {
-        for id in opened {
-            notify_chapter(world, player, id);
-            let targets = chapter_targets(tables, id)
-                .iter()
-                .map(|row| row.id)
-                .collect();
-            notify_targets(world, player, targets);
-        }
-    }
+    opened
 }
 
-/// Official `refreshAllInvestigation`: every target still to do gets its watcher, open or not.
+/// Gives every target still to do its watcher, open or not.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     check_open(world, player, false);
 
@@ -215,7 +224,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onOpenStateChange`, `onPlayerLevelup` and `onDailyRefresh`.
+/// Opens chapters on open state changes and level ups, and runs the daily refresh.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         PlayerEventKind::OpenStateChanged { .. } => {
@@ -235,7 +244,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onDailyRefresh` sends at once, scene or not; `onLoginDailyRefresh` only clears.
+/// Clears the daily notify's read flag and sends it again, scene or not.
+///
+/// The refresh queued at login only clears.
 fn on_daily_refresh(world: &mut World, player: Entity) {
     if let Some(mut records) = world.get_mut::<Investigations>(player) {
         records.daily_notify_read = false;
@@ -249,13 +260,13 @@ fn on_daily_refresh(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onEnterScene`: the daily notify, until the client reads it today.
+/// Sends the daily notify on scene entry, until the client reads it today.
 pub fn on_entered_scene(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(DailyNotifyReady);
     send_daily_notify(world, player);
 }
 
-/// Official `onInvestigationReadQuestDailyNotify`.
+/// Records that the client read today's daily notify.
 pub(crate) fn on_read_daily_notify(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -269,7 +280,7 @@ pub(crate) fn on_read_daily_notify(
         .daily_notify_read = true;
 }
 
-/// Official `sendQuestDailyNotify`, held back until a scene was entered.
+/// Sends the daily notify, held back until a scene was entered.
 fn send_daily_notify(world: &mut World, player: Entity) {
     let read = world
         .get::<Investigations>(player)
@@ -280,11 +291,12 @@ fn send_daily_notify(world: &mut World, player: Entity) {
     send_to(world, player, InvestigationQuestDailyNotify::default());
 }
 
-/// Official `onWatcherProgressUpdate`: a finished target drops its watcher and waits for its claim.
+/// A finished target drops its watcher and waits for its claim; any progress is resent.
 pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Investigation {
         return;
     }
+
     let target = event.watcher_id.id;
     if !tables(world)
         .exploration()
@@ -293,6 +305,7 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
     {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -305,11 +318,13 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
             debug!("investigation target {target} finished twice");
             return;
         }
+
         open_shen_player_watcher::remove(world, player, watcher_id(target));
         let mut entity = world.entity_mut(player);
         let mut records = entity.entry::<Investigations>().or_default().into_mut();
         records.targets_finished.insert(target);
     }
+
     notify_targets(world, player, vec![target]);
 }
 
@@ -323,7 +338,7 @@ fn chapter_to_client(tables: &ExplorationTables, id: u32, record: ChapterRecord)
     }
 }
 
-/// Official `getInvestigationTagetProto`: `quest_id` carries the target id.
+/// The client target; `quest_id` carries the target id.
 fn target_to_client(
     world: &World,
     player: Entity,
@@ -357,6 +372,7 @@ fn notify_chapter(world: &mut World, player: Entity, id: u32) {
         investigation_list: vec![chapter_to_client(data.exploration(), id, record)],
         ..PlayerInvestigationNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -376,10 +392,11 @@ fn notify_targets(world: &mut World, player: Entity, targets: Vec<u32>) {
         investigation_target_list,
         ..PlayerInvestigationTargetNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData`: each open chapter and all its targets.
+/// Sends each open chapter and all its targets.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let data = tables(world);
     let tables = data.exploration();
@@ -393,6 +410,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         if !tables.investigations.contains(id) {
             continue;
         }
+
         notify
             .investigation_list
             .push(chapter_to_client(tables, id, record));
@@ -401,10 +419,11 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
             notify.investigation_target_list.push(target);
         }
     }
+
     send_to(world, player, notify);
 }
 
-/// Official `takeInvestigationReward`.
+/// Takes a finished chapter's reward, then opens the chapters it unlocks.
 fn take_reward(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     match chapter(world, player, id) {
         State::Invalid => return Err(Retcode::INVESTIGAITON_NOT_IN_PROGRESS),
@@ -412,6 +431,7 @@ fn take_reward(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode
         State::RewardTaken => return Err(Retcode::INVESTIGAITON_REWARD_TAKEN),
         State::Complete => {}
     }
+
     let data = tables(world);
     let row = data
         .exploration()
@@ -421,6 +441,7 @@ fn take_reward(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode
     if row.is_reward_empty {
         return Err(Retcode::FAIL);
     }
+
     let reason = ActionReason::limited(
         ActionReasonType::INVESTIGATION_REWARD,
         ItemLimitType::INVESTIGATION,
@@ -437,7 +458,7 @@ fn take_reward(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode
     Ok(())
 }
 
-/// The reply carries the retcode only, as official.
+/// The reply carries the retcode only.
 pub(crate) fn on_take_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -453,11 +474,12 @@ pub(crate) fn on_take_reward(
     }
 }
 
-/// Official `takeInvestigationTargetReward`.
+/// Takes a finished target's reward and counts it in its chapter's progress.
 fn take_target_reward(world: &mut World, player: Entity, target_id: u32) -> Result<(), Retcode> {
     if target(world, player, target_id) != State::Complete {
         return Err(Retcode::INVESTIGAITON_TARGET_STATE_ERROR);
     }
+
     let data = tables(world);
     let row = data
         .exploration()
@@ -483,7 +505,7 @@ fn take_target_reward(world: &mut World, player: Entity, target_id: u32) -> Resu
     Ok(())
 }
 
-/// `quest_id` names the target; the reply carries the retcode only, as official.
+/// `quest_id` names the target; the reply carries the retcode only.
 pub(crate) fn on_take_target_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -510,7 +532,7 @@ pub enum MonsterListing {
     Open,
 }
 
-/// Official `getInvestigationMonsterLockState` and the unlock parent quest check after it.
+/// Quest locked while a world quest or the parent quest the enemy needs is unfinished.
 fn lock_state(
     world: &World,
     player: Entity,
@@ -524,6 +546,7 @@ fn lock_state(
         .any(|main| !conds::parent_quest_finished(world, player, *main));
     let parent_locked = row.unlock_parent_quest_id.0 != 0
         && !conds::parent_quest_finished(world, player, row.unlock_parent_quest_id);
+
     if world_quest_locked || parent_locked {
         LockState::QUEST
     } else {
@@ -531,7 +554,7 @@ fn lock_state(
     }
 }
 
-/// Official `getStatusByInvestigationMonsterConfig` up to the world's part.
+/// What the list shows of an enemy, up to the world's part.
 pub fn monster_listing(
     world: &World,
     player: Entity,
@@ -549,6 +572,7 @@ pub fn monster_listing(
             MonsterListing::Hidden
         };
     }
+
     if !is_for_mark || tracked {
         return MonsterListing::Open;
     }
@@ -563,6 +587,7 @@ pub fn monster_listing(
         }
         _ => true,
     };
+
     if marked {
         MonsterListing::Open
     } else {
@@ -581,7 +606,7 @@ pub fn set_tracked(world: &mut World, player: Entity, tracked: Option<TrackedMon
     };
 }
 
-/// Official `refreshTrackingTarget`: track the enemy's best place while it lives, else stop.
+/// Tracks the enemy's best place while it lives, else stops tracking.
 pub fn retrack(world: &mut World, player: Entity, status: &InvestigationMonster) {
     let best = TrackedMonster {
         id: status.id,
@@ -592,7 +617,7 @@ pub fn retrack(world: &mut World, player: Entity, status: &InvestigationMonster)
     set_tracked(world, player, status.is_alive.then_some(best));
 }
 
-/// Official `onMarkTargetInvestigationMonsterNotify`; 7.2 moved the ids into its selected fields.
+/// Tracks the marked enemy; 7.2 moved the ids into its selected fields.
 pub(crate) fn on_mark_target_monster(
     world: &mut World,
     ctx: &HandlerCtx,

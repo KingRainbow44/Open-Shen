@@ -1,4 +1,4 @@
-//! Michiae Matsuri's play (official `MichiaeMatsuriRegionalPlay`): its timers and team SGVs.
+//! Michiae Matsuri's play: its timers and team SGVs.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
@@ -11,17 +11,18 @@ use tracing::debug;
 use crate::offering;
 use crate::regional_play::{self, DARK_PRESSURE_MAX, RegionalPlays};
 
-/// Official's dark pressure params 1 to 3, then the crystal energy's; the split is our pick.
+/// Slots 0 to 2 are the dark pressure's params, 3 to 5 the crystal energy's.
 pub const PARAMS: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS";
 
 const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
 const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
 
-/// Official `update`: dark pressure grows and the crystal drains, their SGVs set but unsent.
+/// Grows dark pressure and drains the crystal, setting their SGVs but not sending them.
 pub(crate) fn tick(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
     let Some((area, ward)) = terms(world, player, play) else {
         return debug!("michiae tick without its erosion area or anti erosion row");
     };
+
     let [p1, p2, p3, q1, q2, q3] = params(world);
 
     let dark = tick_delta([p1, p2, p3], area.a2, ward.b2);
@@ -54,7 +55,7 @@ fn write_quietly(world: &mut World, player: Entity, var: RegionalPlayVarType, va
     }
 }
 
-/// Official `updateDarkPressureSGV`: 0 without dark pressure, then a level per started 10.
+/// 0 without dark pressure, then a level per started 10.
 fn dark_pressure_sgv(total: f32) -> f32 {
     let total = total.floor() as i32;
     match total > 0 {
@@ -63,13 +64,13 @@ fn dark_pressure_sgv(total: f32) -> f32 {
     }
 }
 
-/// Official `getBaseDarkPressureVarValue`: the area's base past the ward, 0 without either row.
+/// The area's base past the ward, 0 without either row.
 pub(crate) fn base_dark_pressure(world: &World, player: Entity, play: &RegionalPlayConfig) -> f32 {
     let terms = terms(world, player, play);
     terms.map_or(0.0, |(area, ward)| (area.a1 - ward.b1).max(0.0))
 }
 
-/// Official `getTotalDarkPressureVarValue`: the base, plus the var, capped.
+/// The base plus the var, capped.
 fn total_dark_pressure(world: &World, player: Entity, play: &RegionalPlayConfig) -> f32 {
     let base = base_dark_pressure(world, player, play);
     let accumulated = regional_play::var_value(world, player, DARK_PRESSURE);
@@ -102,7 +103,7 @@ fn update_crystal_level_sgv(world: &mut World, player: Entity, play: &RegionalPl
     regional_play::set_team_value(world, player, &play.sgvs.crystal_level, level as f32);
 }
 
-/// Official `onOfferingLevelupEvent` of its own offering: both SGVs, then a full crystal.
+/// Sets both SGVs on its own offering's level-up, then refills the crystal.
 pub(crate) fn offering_levelup(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
     update_dark_pressure_sgv(world, player, play);
     regional_play::send_info(world, player, play);
@@ -114,12 +115,13 @@ pub(crate) fn offering_levelup(world: &mut World, player: Entity, play: &Regiona
     }
 }
 
-/// Official `onPostEnterSceneEvent`: entering the bound scene with the play held sets all three.
+/// Sets all three SGVs on entering the bound scene with the play held.
 pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
         return;
     };
+
     let michiae = play.play_type == RegionalPlayType::MichiaeMatsuri;
     if !michiae || !regional_play::is_held(world, player, play) {
         return;
@@ -130,7 +132,7 @@ pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId) {
     update_crystal_level_sgv(world, player, play);
 }
 
-/// Official `getDarkPressureConfig` and `getAntiErosionConfig`, by dark pressure and ward level.
+/// The erosion area row of the dark pressure level and the anti erosion row of the ward level.
 fn terms(
     world: &World,
     player: Entity,
@@ -144,6 +146,7 @@ fn terms(
 
     let area = tables.michiae_erosion_areas.get(level)?.clone();
     let ward = tables.michiae_anti_erosions.get(ward_level)?.clone();
+
     Some((area, ward))
 }
 

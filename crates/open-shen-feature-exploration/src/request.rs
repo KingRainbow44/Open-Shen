@@ -1,4 +1,4 @@
-//! City reputation requests, the bulletin board half of official `CityReputation`.
+//! City reputation requests: the bulletin board each city offers.
 
 use std::collections::BTreeMap;
 
@@ -31,19 +31,22 @@ pub struct RequestSlot {
     pub reward_taken: bool,
 }
 
-/// Official `refreshRequest`: an open city redraws in a new week or once past the forced time.
+/// Redraws an open city's requests in a new week or once past the forced time.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, city: CityId) {
     if reputation::check_open(world, player, city).is_err() {
         return;
     }
+
     let Some(record) = reputation::record(world, player, city) else {
         return;
     };
+
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let last = UnixMillis(u64::from(record.last_request_refresh) * 1000);
     let data = world.resource::<GameData>().0.clone();
     let forced = forced_refresh_time(&data.item().const_values, rules.timezone);
+
     if refresh_due(last, now, forced, rules) {
         refresh(world, player, city, record);
     }
@@ -60,12 +63,13 @@ fn refresh_due(
     daily::new_week(last, now, rules) || forced_passed
 }
 
-/// Official `getCityReputationRefreshTime`: slot 4 in the region's zone; blank in 7.2.
+/// Slot 4 of the param in the region's zone, `None` while it is blank, as in 7.2.
 fn forced_refresh_time(consts: &ConstValues, zone: TimeZone) -> Option<UnixMillis> {
     let slot = consts.get(REPUTATION_PARAM)?.get(4)?;
     if slot.is_empty() {
         return None;
     }
+
     let Some(at) = LocalTime::parse(slot) else {
         warn!("{REPUTATION_PARAM} slot 4 `{slot}` is not a time; no forced refresh");
         return None;
@@ -74,7 +78,7 @@ fn forced_refresh_time(consts: &ConstValues, zone: TimeZone) -> Option<UnixMilli
     Some(at.in_zone(zone))
 }
 
-/// Login and the daily refresh, as official `tryRefreshAllCityReputation`.
+/// Refreshes every city, on login and on the daily refresh.
 pub(crate) fn refresh_all(world: &mut World, player: Entity) {
     let cities: Vec<CityId> = world
         .get::<Reputation>(player)
@@ -85,16 +89,41 @@ pub(crate) fn refresh_all(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `doRefreshRequest`; a level with no requests leaves the week undrawn, as official.
+/// Redraws a city's requests.
+///
+/// A level with no requests leaves the week undrawn.
 fn refresh(world: &mut World, player: Entity, city: CityId, mut record: CityReputation) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let Some(level) = tables.reputation_levels.get((city.0, record.level)) else {
         return;
     };
+
     if level.request_num == 0 {
         return;
     }
+
+    retire_requests(world, player, &data, &mut record);
+
+    let request_num = level.request_num as usize;
+    let npcs = candidate_npcs(&data, level.request_group_id, request_num, &mut record);
+    let picked = select(world, npcs, request_num);
+    for requests in picked {
+        if let Some(request_id) = pick_weighted(world, &requests) {
+            record.requests.insert(request_id, RequestSlot::default());
+        }
+    }
+
+    reputation::store(world, player, city, record);
+}
+
+/// Moves last week's requests into the history and cancels the accepted ones' quests.
+fn retire_requests(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    record: &mut CityReputation,
+) {
     let history_size = data.item().const_values.u32_at(REPUTATION_PARAM, 0);
     let history_size = history_size.unwrap_or(0) as usize;
     let now_secs = world.resource::<WallClock>().now().0 / 1000;
@@ -103,6 +132,7 @@ fn refresh(world: &mut World, player: Entity, city: CityId, mut record: CityRepu
     while record.history.len() > history_size {
         record.history.pop_front();
     }
+
     record.last_request_refresh = u32::try_from(now_secs).unwrap_or(u32::MAX);
     record.new_request = true;
     let accepted: Vec<QuestId> = record
@@ -112,9 +142,19 @@ fn refresh(world: &mut World, player: Entity, city: CityId, mut record: CityRepu
         .filter(|quest| quest.0 != 0)
         .collect();
     record.requests.clear();
-    cancel_quests(world, player, &data, &accepted);
+    cancel_quests(world, player, data, &accepted);
+}
 
-    let group = level.request_group_id;
+/// The weighted requests per npc of the level's group, in npc id order.
+///
+/// A history from another group, or one that leaves too few npcs, is dropped first.
+fn candidate_npcs(
+    data: &ResourcePack,
+    group: u32,
+    request_num: usize,
+    record: &mut CityReputation,
+) -> Vec<Vec<(u32, u32)>> {
+    let tables = data.exploration();
     let front_group = record
         .history
         .front()
@@ -122,22 +162,17 @@ fn refresh(world: &mut World, player: Entity, city: CityId, mut record: CityRepu
     if front_group.is_some_and(|front| front != Some(group)) {
         record.history.clear();
     }
-    let mut npcs = candidates(&data, group, &record);
-    if npcs.len() < level.request_num as usize && !record.history.is_empty() {
+
+    let mut npcs = candidates(data, group, record);
+    if npcs.len() < request_num && !record.history.is_empty() {
         record.history.clear();
-        npcs = candidates(&data, group, &record);
+        npcs = candidates(data, group, record);
     }
 
-    let picked = select(world, npcs, level.request_num as usize);
-    for requests in picked {
-        if let Some(request_id) = pick_weighted(world, &requests) {
-            record.requests.insert(request_id, RequestSlot::default());
-        }
-    }
-    reputation::store(world, player, city, record);
+    npcs
 }
 
-/// Official `clearAllRequest`: every accepted request's parent quest is cancelled.
+/// Cancels the parent quest of every accepted request.
 fn cancel_quests(world: &mut World, player: Entity, data: &ResourcePack, quests: &[QuestId]) {
     for quest in quests {
         if let Some(sub) = data.quest().subs.get(*quest) {
@@ -146,7 +181,7 @@ fn cancel_quests(world: &mut World, player: Entity, data: &ResourcePack, quests:
     }
 }
 
-/// Official `calculateCandidateNpcRequest`: per npc, by npc id, its unused weighted requests.
+/// Per npc, by npc id, its unused weighted requests.
 fn candidates(data: &ResourcePack, group: u32, record: &CityReputation) -> Vec<Vec<(u32, u32)>> {
     let mut by_npc: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
     for row in data.exploration().reputation_requests.iter() {
@@ -167,7 +202,7 @@ fn candidates(data: &ResourcePack, group: u32, record: &CityReputation) -> Vec<V
     by_npc.into_values().collect()
 }
 
-/// Official `randomSelect`: `count` distinct entries in their order, all of them if fewer.
+/// Picks `count` distinct entries in their order, all of them if fewer.
 pub(crate) fn select<T>(world: &mut World, entries: Vec<T>, count: usize) -> Vec<T> {
     if count >= entries.len() {
         return entries;
@@ -187,7 +222,7 @@ pub(crate) fn select<T>(world: &mut World, entries: Vec<T>, count: usize) -> Vec
     picked
 }
 
-/// Official `weightSelectOne`; a zero total picks nothing.
+/// Picks one request by weight; a zero total picks nothing.
 fn pick_weighted(world: &mut World, requests: &[(u32, u32)]) -> Option<u32> {
     let total = requests
         .iter()
@@ -207,7 +242,7 @@ fn pick_weighted(world: &mut World, requests: &[(u32, u32)]) -> Option<u32> {
     None
 }
 
-/// Accepted requests in every city, finished ones included, as official `getAcceptRequestNum`.
+/// Accepted requests in every city, finished ones included.
 pub(crate) fn accepted_num(world: &World, player: Entity) -> u32 {
     let Some(records) = world.get::<Reputation>(player) else {
         return 0;
@@ -240,7 +275,7 @@ pub(crate) fn request_info(record: &CityReputation, is_open: bool) -> CityReputa
     info
 }
 
-/// Official `isAcceptedByRequest`, what `QUEST_COND_CITY_REPUTATION_REQUEST` asks.
+/// Whether a city board holds the quest, what `QUEST_COND_CITY_REPUTATION_REQUEST` asks.
 pub fn is_accepted_by_request(world: &World, player: Entity, quest: QuestId) -> bool {
     quest.0 != 0
         && world.get::<Reputation>(player).is_some_and(|records| {
@@ -251,7 +286,7 @@ pub fn is_accepted_by_request(world: &World, player: Entity, quest: QuestId) -> 
         })
 }
 
-/// The checks accept and cancel share, in official order.
+/// The checks accept and cancel share.
 fn board_slot(
     world: &World,
     player: Entity,
@@ -261,22 +296,25 @@ fn board_slot(
     if !reputation::in_own_world(world, player) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let record = reputation::record(world, player, city).ok_or(Retcode::FAIL)?;
     reputation::check_open(world, player, city)?;
     if !reputation::is_entrance_open(world, player, city, ReputationEntrance::Request) {
         return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
     }
+
     let slot = *record.requests.get(&request_id).ok_or(Retcode::FAIL)?;
 
     Ok((record, slot))
 }
 
-/// Official `acceptRequest`; the quest starts through its accept cond, whose result is unchecked.
+/// Accepts a request and starts its quest; a quest that fails to start only logs a warning.
 fn accept(world: &mut World, player: Entity, city: CityId, request_id: u32) -> Result<(), Retcode> {
     let (mut record, slot) = board_slot(world, player, city, request_id)?;
     if slot.quest.0 != 0 {
         return Err(Retcode::CITY_REPUTATION_ACCEPT_REQUEST);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let level = tables
@@ -286,6 +324,7 @@ fn accept(world: &mut World, player: Entity, city: CityId, request_id: u32) -> R
     if accepted_num(world, player) >= level.request_accept_num {
         return Err(Retcode::CITY_REPUTATION_ACCEPT_REQUEST_LIMIT);
     }
+
     let quest = tables
         .reputation_requests
         .get(request_id)
@@ -324,15 +363,17 @@ pub(crate) fn on_accept(
     }
 }
 
-/// Official `cancelRequest`: the request stays on the board, free to accept again.
+/// Cancels a request's quest; the request stays on the board, free to accept again.
 fn cancel(world: &mut World, player: Entity, city: CityId, request_id: u32) -> Result<(), Retcode> {
     let (mut record, slot) = board_slot(world, player, city, request_id)?;
     if slot.quest.0 == 0 {
         return Err(Retcode::CITY_REPUTATION_NOT_ACCEPT_REQUEST);
     }
+
     if slot.reward_taken {
         return Err(Retcode::CITY_REPUTATION_TAKEN_REQUEST_REWARD);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let main = data
         .quest()
@@ -366,17 +407,20 @@ pub(crate) fn on_cancel(
     }
 }
 
-/// Official `onParentQuestFinish`: the first request of each city on that parent pays once.
+/// Pays once the first request of each city that is on the finished parent quest.
 pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(records) = world.get::<Reputation>(player).cloned() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let main_of = |quest: QuestId| data.quest().subs.get(quest).map(|sub| sub.main);
 
@@ -388,9 +432,11 @@ pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQue
         let Some((&request_id, slot)) = found else {
             continue;
         };
+
         if slot.reward_taken {
             continue;
         }
+
         slot.reward_taken = true;
         reputation::store(world, player, city, record);
 

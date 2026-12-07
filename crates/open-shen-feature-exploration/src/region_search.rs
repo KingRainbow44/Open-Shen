@@ -1,4 +1,4 @@
-//! Official `PlayerRegionSearchComp`: activity-opened plays whose searches fill region by region.
+//! Activity-opened plays whose searches fill region by region.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -24,10 +24,10 @@ use crate::events::{AbilityChange, RegionSearchAbilityGroup, RegionSearchFinishe
 use crate::groups::GroupRequest;
 use crate::{reward, send_to};
 
-/// Official `refreshRecycleGroup` keeps a held group this close to the avatar out of the draw.
+/// A held recycle group this close to the avatar stays out of the draw.
 const NEAR_AVATAR_M: f32 = 40.0;
 
-/// Official `tryStartTimer`'s one-shot period.
+/// Period of the one-shot ability check timer.
 const ABILITY_CHECK: Duration = Duration::from_secs(3);
 
 /// The owner's plays; a guest's stay dormant in the host's world.
@@ -36,7 +36,7 @@ pub struct RegionSearches {
     pub plays: BTreeMap<u32, Play>,
 }
 
-/// Official `RegionSearchPlay`; its source is always an activity's schedule.
+/// One opened play; its source is always an activity's schedule.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Play {
     pub activity_id: u32,
@@ -61,10 +61,10 @@ pub struct Region {
     pub recycle_progress: u32,
 }
 
-/// 062's opens and closes of a play.
+/// An open or close of a play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayChange {
-    /// `replaces` closes once this play opens, as official `WaterSpiritActivity` does.
+    /// `replaces` closes once this play opens.
     Open {
         play_id: u32,
         activity_id: u32,
@@ -76,24 +76,24 @@ pub enum PlayChange {
     },
 }
 
-/// The owner's pending ability check; runtime only, as official's timer.
+/// The owner's pending ability check; runtime only.
 #[derive(Component, Clone, Copy, Debug)]
 struct AbilityCheck(TimerId);
 
-/// Changes asked while a guest; official makes them on the player's own plays at once.
+/// Changes asked while a guest; they land when the player is back in their own world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingChanges(pub Vec<PlayChange>);
 
 /// The world's answers; until the seam installs them no activity cond holds.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionSearchReads {
-    /// Official `BaseActivity::isMeetCond`: the activity, then the cond.
+    /// Whether the activity's cond holds for the owner: the activity, then the cond.
     pub activity_cond: fn(&World, Entity, u32, u32) -> bool,
     pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
     /// The owner's current avatar in its own world.
     pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
     pub is_relogin: fn(&World, Entity) -> bool,
-    /// Official `checkAbilityGroup` gate: avatar position, if water sprite slotted in world scene.
+    /// The avatar's position, if a water sprite is slotted in a world scene.
     pub water_sprite_pos: fn(&World, Entity) -> Option<Vec3>,
 }
 
@@ -109,7 +109,7 @@ impl Default for RegionSearchReads {
     }
 }
 
-/// Official `findPlaySetByRegion`: the plays whose search group has a search in the region.
+/// The plays whose search group has a search in the region.
 pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u32> {
     let searches = tables.region_search_conds.iter();
     let groups: BTreeSet<u32> = searches
@@ -138,13 +138,14 @@ pub fn change(world: &mut World, player: Entity, change: PlayChange) -> bool {
             if opened && let Some(replaced) = replaces {
                 close_play(world, player, replaced);
             }
+
             opened
         }
         PlayChange::Close { play_id } => close_play(world, player, play_id),
     }
 }
 
-/// Official `addRegionSearchPlay`: refused for a play held or without a row.
+/// Opens a play; refused for a play held or without a row.
 pub fn open_play(
     world: &mut World,
     owner: Entity,
@@ -157,6 +158,7 @@ pub fn open_play(
         try_start_ability_check(world, owner);
         broadcast(world, owner);
     }
+
     opened
 }
 
@@ -181,16 +183,19 @@ fn hold_play(
     update(world, owner, |held| {
         held.plays.insert(play_id, play);
     });
+
     refresh_play(world, owner, play_id);
+
     true
 }
 
-/// Official `delRegionSearchPlay`: every search's groups go at once.
+/// Closes a play; every search's groups go at once.
 pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     let closed = drop_play(world, owner, play_id);
     if closed {
         broadcast(world, owner);
     }
+
     closed
 }
 
@@ -206,14 +211,19 @@ fn drop_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
         groups,
         force: true,
     });
+
     update(world, owner, |held| {
         held.plays.remove(&play_id);
     });
+
     drop_ability_group(world, play_id);
+
     true
 }
 
-/// 053's `AddRegionSearchProgress` on the scene owner; -1 for a region no play searches.
+/// `ScriptLib.AddRegionSearchProgress` on the scene owner.
+///
+/// Returns -1 for a region no play searches.
 pub fn add_search_progress(world: &mut World, owner: Entity, region_id: u32, add: u32) -> i32 {
     let plays = plays_of_region(data(world).exploration(), region_id);
     if plays.is_empty() {
@@ -223,38 +233,81 @@ pub fn add_search_progress(world: &mut World, owner: Entity, region_id: u32, add
     for play_id in plays {
         add_play_progress(world, owner, play_id, region_id, add);
     }
+
     broadcast(world, owner);
+
     0
 }
 
-/// Official `RegionSearchPlay::addSearchProgress`; a search not started stops the walk unrefreshed.
+/// What one progress walk over a play's searches settled.
+struct Advance {
+    finished: Vec<u32>,
+    closed: Vec<GroupId>,
+    /// A search not started cut the walk short.
+    stopped: bool,
+}
+
+/// Adds search progress to each search in the region; a search not started stops the walk.
 fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: u32, add: u32) {
     let data = data(world);
-    let conds = &data.exploration().region_search_conds;
     let Some(mut play) = held_play(world, owner, play_id) else {
         return;
     };
 
-    let mut finished = Vec::new();
-    let mut stopped = false;
-    let mut closed = Vec::new();
+    let advance = advance_searches(&mut play, data.exploration(), region_id, add);
+    put_play(world, owner, play_id, play);
+
+    if !advance.closed.is_empty() {
+        ask(world, owner, |uid| GroupRequest::Unregister {
+            uid,
+            groups: advance.closed,
+            force: true,
+        });
+    }
+
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(owner) {
+        for &search_id in &advance.finished {
+            let event = RegionSearchFinished { uid, play_id, search_id };
+            emit(world, event);
+        }
+    }
+
+    if !advance.finished.is_empty() && !advance.stopped {
+        refresh_play(world, owner, play_id);
+    }
+}
+
+fn advance_searches(
+    play: &mut Play,
+    tables: &ExplorationTables,
+    region_id: u32,
+    add: u32,
+) -> Advance {
+    let mut advance = Advance {
+        finished: Vec::new(),
+        closed: Vec::new(),
+        stopped: false,
+    };
     for (search_id, search) in &mut play.searches {
         if !search.regions.contains_key(&region_id) {
             continue;
         }
+
         if search.state != RegionSearchState::STARTED {
             debug!(
                 "region search {search_id} is {:?}, progress stops",
                 search.state
             );
-            stopped = true;
+            advance.stopped = true;
             break;
         }
+
         search.progress = search.progress.saturating_add(add);
-        let Some(row) = conds.get(*search_id) else {
+        let Some(row) = tables.region_search_conds.get(*search_id) else {
             warn!("region search {search_id} has no row");
             continue;
         };
+
         if search.progress < row.total_progress {
             continue;
         }
@@ -264,30 +317,16 @@ fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: 
         } else {
             RegionSearchState::WAIT_REWARD
         };
-        closed.extend(close_search(search));
-        finished.push(*search_id);
+        advance.closed.extend(close_search(search));
+        advance.finished.push(*search_id);
     }
 
-    put_play(world, owner, play_id, play);
-    if !closed.is_empty() {
-        ask(world, owner, |uid| GroupRequest::Unregister {
-            uid,
-            groups: closed,
-            force: true,
-        });
-    }
-    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(owner) {
-        for &search_id in &finished {
-            let event = RegionSearchFinished { uid, play_id, search_id };
-            emit(world, event);
-        }
-    }
-    if !finished.is_empty() && !stopped {
-        refresh_play(world, owner, play_id);
-    }
+    advance
 }
 
-/// 053's `AddRegionRecycleProgress`; -1 for a region no play searches, and no notify.
+/// `ScriptLib.AddRegionRecycleProgress` on the scene owner.
+///
+/// Returns -1 for a region no play searches, and sends no notify.
 pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, add: u32) -> i32 {
     let data = data(world);
     let tables = data.exploration();
@@ -295,17 +334,19 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
     if plays.is_empty() {
         return -1;
     }
-    let region_row = tables.region_search_regions.get(region_id);
 
+    let region_row = tables.region_search_regions.get(region_id);
     for play_id in plays {
         let Some(mut play) = held_play(world, owner, play_id) else {
             continue;
         };
+
         let revise = play_revise_level(world, owner, tables, play_id);
         for (search_id, search) in &mut play.searches {
             let Some(region) = search.regions.get_mut(&region_id) else {
                 continue;
             };
+
             if search.state != RegionSearchState::STARTED {
                 debug!(
                     "region search {search_id} is {:?}, recycle stops",
@@ -313,11 +354,13 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
                 );
                 break;
             }
+
             region.recycle_progress = region.recycle_progress.saturating_add(add);
             let Some(region_row) = region_row else {
                 warn!("region search region {region_id} has no row, nothing drawn");
                 continue;
             };
+
             let redraw = region_row.recycle_type == RegionSearchRecycleType::Progress
                 && region.recycle_progress >= region_row.recycle_param;
             if redraw {
@@ -325,12 +368,16 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
                 region.recycle_progress = 0;
             }
         }
+
         put_play(world, owner, play_id, play);
     }
+
     0
 }
 
-/// Official `onSearchRegionChange`, in the owner's own world only; enter and leave alike.
+/// Marks the plays and searches of a region entered; enter and leave alike.
+///
+/// Runs in the owner's own world only.
 pub(crate) fn on_change_region(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -339,6 +386,7 @@ pub(crate) fn on_change_region(
     if ctx.uid != world.resource::<WorldOwner>().uid {
         return;
     }
+
     let region_id = notify.region_id;
     let plays = plays_of_region(data(world).exploration(), region_id);
     if plays.is_empty() {
@@ -350,12 +398,14 @@ pub(crate) fn on_change_region(
         let Some(mut play) = held_play(world, ctx.player, play_id) else {
             continue;
         };
+
         play.is_entered = true;
         let searches = play.searches.values_mut();
         for search in searches.filter(|search| search.regions.contains_key(&region_id)) {
             changed |= !search.is_entered;
             search.is_entered = true;
         }
+
         put_play(world, ctx.player, play_id, play);
     }
 
@@ -365,7 +415,7 @@ pub(crate) fn on_change_region(
     }
 }
 
-/// Official `onTakeRegionSearchReward`, on the player's own plays.
+/// Takes a search reward from the player's own plays.
 pub(crate) fn on_take_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -388,10 +438,11 @@ pub(crate) fn on_take_reward(
         }
         Err(code) => code.0,
     };
+
     rsp
 }
 
-/// Official `takeSearchReward`; a waiting search without a reward finishes but answers -1.
+/// Takes one search's reward; a waiting search without a reward finishes but answers -1.
 fn take_reward(
     world: &mut World,
     player: Entity,
@@ -402,12 +453,15 @@ fn take_reward(
     let Some(mut play) = held_play(world, player, play_id) else {
         return Err(Retcode::FAIL);
     };
+
     let Some(search) = play.searches.get_mut(&search_id) else {
         return Err(Retcode::REGION_SEARCH_NO_SEARCH);
     };
+
     if search.state != RegionSearchState::WAIT_REWARD {
         return Err(Retcode::REGION_SEARCH_STATE_ERROR);
     }
+
     let Some(row) = data.exploration().region_search_conds.get(search_id) else {
         warn!("region search {search_id} has no row");
         return Err(Retcode::FAIL);
@@ -432,7 +486,7 @@ fn take_reward(
     Ok(())
 }
 
-/// Official `getRewardLimitType`: the activity type's reward limit.
+/// The activity type's reward limit.
 fn reward_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity_id);
@@ -441,7 +495,7 @@ fn reward_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
     })
 }
 
-/// Official `onGetRegionSearchReq`: the player's own plays, then the host's to a guest.
+/// Sends the player's own plays, then the host's to a guest.
 pub(crate) fn on_get(world: &mut World, ctx: &HandlerCtx, _: GetRegionSearchReq) {
     notify_all(world, ctx.player);
 
@@ -452,11 +506,12 @@ pub(crate) fn on_get(world: &mut World, ctx: &HandlerCtx, _: GetRegionSearchReq)
     let Some(owner) = world.resource::<PlayerIndex>().get(owner_uid) else {
         return;
     };
+
     let notify = world_notify(world, owner);
     send_to(world, ctx.player, notify);
 }
 
-/// Official `onLogin`: plays refresh, groups load outside a relogin, then a guest's changes land.
+/// Refreshes the plays, loads their groups outside a relogin, then lands a guest's changes.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if !is_owner(world, player) {
         return;
@@ -466,14 +521,16 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     for &play_id in &plays {
         refresh_play(world, player, play_id);
     }
+
     if !(reads(world).is_relogin)(world, player) {
         register_held(world, player, plays);
     }
+
     land_pending(world, player);
     try_start_ability_check(world, player);
 }
 
-/// Official `RegionSearchPlay::onLogin` only logs a play whose row is gone.
+/// Registers every held play's groups; a play whose row is gone only logs.
 fn register_held(world: &mut World, owner: Entity, plays: Vec<u32>) {
     let data = data(world);
     let tables = data.exploration();
@@ -481,10 +538,12 @@ fn register_held(world: &mut World, owner: Entity, plays: Vec<u32>) {
         let Some(play) = held_play(world, owner, play_id) else {
             continue;
         };
+
         if tables.region_searches.get(play_id).is_none() {
             warn!("region search play {play_id} has no row, its groups stay unloaded");
             continue;
         }
+
         let groups: Vec<GroupId> = play.searches.values().flat_map(search_groups).collect();
         let revise_level = play_revise_level(world, owner, tables, play_id);
         ask(world, owner, |uid| GroupRequest::Register {
@@ -517,27 +576,31 @@ fn land_pending(world: &mut World, owner: Entity) {
     }
 }
 
-/// Official `onDailyRefresh`: the owner's plays refresh and the world hears them, if any is held.
+/// Refreshes the owner's plays on the daily reset and tells the world, if any is held.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
+
     let owner = event.player;
     let plays: Vec<u32> = records(world, owner).plays.into_keys().collect();
     if plays.is_empty() {
         return;
     }
+
     for play_id in plays {
         refresh_play(world, owner, play_id);
     }
+
     broadcast(world, owner);
 }
 
-/// Official `isPlayFinish`: every search of the play's group waits for its reward or finished.
+/// Whether every search of the play's group waits for its reward or is finished.
 pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool {
     let Some(play) = held_play(world, owner, play_id) else {
         return false;
     };
+
     let data = data(world);
     let tables = data.exploration();
     let Some(row) = tables.region_searches.get(play_id) else {
@@ -550,21 +613,23 @@ pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool {
         .filter(|search| search.group_id == row.search_group_id)
         .map(|search| search.id)
         .collect();
+
     !searches.is_empty() && searches.iter().all(|&id| is_search_finished(&play, id))
 }
 
-/// Official `isRegionSearchFinish`.
+/// Whether the search waits for its reward or is finished.
 pub fn search_finished(world: &World, owner: Entity, play_id: u32, search_id: u32) -> bool {
     let play = held_play(world, owner, play_id);
     play.is_some_and(|play| is_search_finished(&play, search_id))
 }
 
-/// Official `tryStartTimer`: restarted while any held play is not finished.
+/// Restarts the ability check timer while any held play is not finished.
 fn try_start_ability_check(world: &mut World, owner: Entity) {
     let plays: Vec<u32> = records(world, owner).plays.into_keys().collect();
     if plays.iter().all(|&id| play_finished(world, owner, id)) {
         return;
     }
+
     if let Some(&AbilityCheck(pending)) = world.get::<AbilityCheck>(owner) {
         cancel(world, pending);
     }
@@ -592,7 +657,7 @@ fn on_ability_check(world: &mut World, fired: Fired) {
     try_start_ability_check(world, fired.owner);
 }
 
-/// Official `PlayerRegionSearchComp::refreshAbilityGroup`: each play, for each player of the world.
+/// Attaches or detaches each play's ability group, for each player of the world.
 fn refresh_ability_groups(world: &mut World, owner: Entity) {
     let data = data(world);
     let rows = &data.exploration().region_searches;
@@ -622,11 +687,14 @@ fn refresh_ability_groups(world: &mut World, owner: Entity) {
     }
 }
 
-/// Official `checkAbilityGroup`; a region without a usable row fails the whole check.
+/// Whether the avatar is inside a started search's region.
+///
+/// A region without a usable row fails the whole check.
 fn in_search_region(world: &World, player: Entity, play: &Play) -> bool {
     let Some(pos) = (reads(world).water_sprite_pos)(world, player) else {
         return false;
     };
+
     let data = data(world);
     let rows = &data.exploration().region_search_regions;
 
@@ -637,23 +705,27 @@ fn in_search_region(world: &World, player: Entity, play: &Play) -> bool {
             debug!("region search region {region_id} has no row, the ability check fails");
             return false;
         };
+
         let [x, y, z, ..] = row.region_center[..] else {
             debug!("region search region {region_id} has no center, the ability check fails");
             return false;
         };
+
         if Vec3::new(x, y, z).xz().distance(pos.xz()) <= row.region_radius {
             return true;
         }
     }
+
     false
 }
 
-/// Official `RegionSearchPlay::close`: the group comes off every player of the world.
+/// Takes the play's ability group off every player of the world.
 fn drop_ability_group(world: &mut World, play_id: u32) {
     let data = data(world);
     let Some(row) = data.exploration().region_searches.get(play_id) else {
         return;
     };
+
     if row.ability_group.is_empty() {
         return;
     }
@@ -672,13 +744,13 @@ fn drop_ability_group(world: &mut World, play_id: u32) {
     }
 }
 
-/// Official `notifyAllData`.
+/// Sends the owner's plays to the player.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let notify = world_notify(world, player);
     send_to(world, player, notify);
 }
 
-/// Official `toClient`: every held play with its searches.
+/// Every held play with its searches.
 pub fn world_notify(world: &World, owner: Entity) -> RegionSearchNotify {
     let held = records(world, owner);
     let search = |(&region_search_id, search): (&u32, &Search)| RegionSearch {
@@ -702,7 +774,7 @@ pub fn world_notify(world: &World, owner: Entity) -> RegionSearchNotify {
     }
 }
 
-/// Official `RegionSearchPlay::refresh`: each search not yet held starts once its conds hold.
+/// Starts each search not yet held once its conds hold.
 fn refresh_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     let data = data(world);
     let tables = data.exploration();
@@ -719,16 +791,19 @@ fn refresh_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
         let Some(play) = held_play(world, owner, play_id) else {
             return added;
         };
+
         if play.searches.contains_key(&search.id) || !conds_hold(world, owner, &play, search) {
             continue;
         }
+
         add_search(world, owner, play_id, row.revise_level, search);
         added = true;
     }
+
     added
 }
 
-/// Official `checkCond`; `LOGIC_NONE` reads as `AND`.
+/// Whether a search's conds hold; `LOGIC_NONE` reads as `AND`.
 fn conds_hold(world: &World, owner: Entity, play: &Play, search: &RegionSearchCondRow) -> bool {
     let activity_cond = reads(world).activity_cond;
     let holds: Vec<bool> = search
@@ -746,6 +821,7 @@ fn conds_hold(world: &World, owner: Entity, play: &Play, search: &RegionSearchCo
             RegionSearchCondType::None | RegionSearchCondType::Other => true,
         })
         .collect();
+
     let logic = match search.logic_type {
         LogicType::None => LogicType::And,
         logic => logic,
@@ -754,7 +830,7 @@ fn conds_hold(world: &World, owner: Entity, play: &Play, search: &RegionSearchCo
     logic.eval(&holds)
 }
 
-/// Official `isSearchFinish`: waiting for its reward counts.
+/// Whether the search is finished; waiting for its reward counts.
 fn is_search_finished(play: &Play, search_id: u32) -> bool {
     play.searches.get(&search_id).is_some_and(|search| {
         matches!(
@@ -764,7 +840,7 @@ fn is_search_finished(play: &Play, search_id: u32) -> bool {
     })
 }
 
-/// Official `addSearch`: each region with a row registers its oneoff groups, then draws.
+/// Starts a search: each region with a row registers its oneoff groups, then draws.
 fn add_search(
     world: &mut World,
     owner: Entity,
@@ -785,12 +861,14 @@ fn add_search(
             warn!("region search {}: region {region_id} has no row", search.id);
             continue;
         };
+
         let groups = row.oneoff_group_list.clone();
         ask(world, owner, |uid| GroupRequest::Register {
             uid,
             groups,
             revise_level,
         });
+
         let recycle = draw_recycle(world, owner, &BTreeSet::new(), row, revise_level);
         let region = Region {
             oneoff: row.oneoff_group_list.iter().copied().collect(),
@@ -807,7 +885,7 @@ fn add_search(
     });
 }
 
-/// Official `refreshRecycleGroup`: a fresh draw, held groups by the avatar left out of it.
+/// A fresh draw of recycle groups, leaving out held ones near the avatar.
 fn draw_recycle(
     world: &mut World,
     owner: Entity,
@@ -815,26 +893,51 @@ fn draw_recycle(
     row: &RegionSearchRegionRow,
     revise_level: u32,
 ) -> BTreeSet<GroupId> {
+    let pool = recycle_pool(world, owner, held, row);
+    let drawn = draw(world, pool, row.recycle_group_num);
+    sync_recycle_groups(world, owner, held, &drawn, revise_level);
+
+    drawn.into_iter().collect()
+}
+
+fn recycle_pool(
+    world: &World,
+    owner: Entity,
+    held: &BTreeSet<GroupId>,
+    row: &RegionSearchRegionRow,
+) -> Vec<GroupId> {
     let reads = reads(world);
     let avatar = (reads.avatar_pos)(world, owner).unwrap_or_default();
     let near = |group: GroupId| {
         let place = (reads.group_place)(world, group);
         place.is_some_and(|(_, pos)| pos.xz().distance(avatar.xz()) <= NEAR_AVATAR_M)
     };
-    let mut pool: Vec<GroupId> = row
+
+    let pool: Vec<GroupId> = row
         .recycle_group_list
         .iter()
         .copied()
         .filter(|group| !(held.contains(group) && near(*group)))
         .collect();
+
     if pool.is_empty() {
-        pool = row.recycle_group_list.clone();
+        return row.recycle_group_list.clone();
     }
 
-    let drawn = draw(world, pool, row.recycle_group_num);
+    pool
+}
+
+/// Refreshes the groups kept, loads the new ones and unloads the held ones left over.
+fn sync_recycle_groups(
+    world: &mut World,
+    owner: Entity,
+    held: &BTreeSet<GroupId>,
+    drawn: &[GroupId],
+    revise_level: u32,
+) {
     let mut left = held.clone();
     let mut fresh = Vec::new();
-    for &group in &drawn {
+    for &group in drawn {
         if left.remove(&group) {
             ask(world, owner, |uid| GroupRequest::Refresh {
                 uid,
@@ -845,6 +948,7 @@ fn draw_recycle(
             fresh.push(group);
         }
     }
+
     if !fresh.is_empty() {
         let groups = fresh.clone();
         ask(world, owner, |uid| GroupRequest::Unregister {
@@ -858,6 +962,7 @@ fn draw_recycle(
             revise_level,
         });
     }
+
     if !left.is_empty() {
         ask(world, owner, |uid| GroupRequest::Unregister {
             uid,
@@ -865,11 +970,9 @@ fn draw_recycle(
             force: false,
         });
     }
-
-    drawn.into_iter().collect()
 }
 
-/// Official `randomSelect`: `count` distinct picks, or the whole pool when it is smaller.
+/// `count` distinct picks, or the whole pool when it is smaller.
 fn draw(world: &mut World, mut pool: Vec<GroupId>, count: u32) -> Vec<GroupId> {
     let take = pool.len().min(count as usize);
     let mut rng = world.resource_mut::<WorldRng>();
@@ -878,17 +981,20 @@ fn draw(world: &mut World, mut pool: Vec<GroupId>, count: u32) -> Vec<GroupId> {
         let pick = at + rng.below(left) as usize;
         pool.swap(at, pick);
     }
+
     pool.truncate(take);
+
     pool
 }
 
-/// Official `close(search)`: the search lets go of every group it held.
+/// Lets go of every group the search held and returns them.
 fn close_search(search: &mut Search) -> Vec<GroupId> {
     let groups = search_groups(search);
     for region in search.regions.values_mut() {
         region.oneoff.clear();
         region.recycle.clear();
     }
+
     groups
 }
 
@@ -898,7 +1004,7 @@ fn search_groups(search: &Search) -> Vec<GroupId> {
     groups.copied().collect()
 }
 
-/// Official `getReviseLevel`: the play's grow row at the owner's world level.
+/// The play's grow row at the owner's world level.
 fn play_revise_level(
     world: &World,
     owner: Entity,
@@ -909,10 +1015,11 @@ fn play_revise_level(
         .region_searches
         .get(play_id)
         .map_or(0, |row| row.revise_level);
+
     revise_level(tables, revise_id, world_level(world, owner))
 }
 
-/// Official `isInMyPlayerWorld`.
+/// Whether the player is in their own world.
 fn is_owner(world: &World, player: Entity) -> bool {
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     uid == Some(world.resource::<WorldOwner>().uid)
@@ -929,7 +1036,7 @@ fn ask(world: &mut World, owner: Entity, request_of: impl FnOnce(Uid) -> GroupRe
     request(world, request_of(uid));
 }
 
-/// Official `notifyToAllPlayer`.
+/// Sends the owner's plays to every player in the world.
 fn broadcast(world: &mut World, owner: Entity) {
     let notify = world_notify(world, owner);
     send(world, Recipient::World { except: None }, notify);

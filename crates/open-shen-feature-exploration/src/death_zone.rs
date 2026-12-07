@@ -1,4 +1,4 @@
-//! Death zones, the zone half of official `PlayerRegionalPlayComp`: which zones are open.
+//! Death zones: which zones are open, and the erosion maths their plays read.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -63,7 +63,7 @@ pub fn match_zones(polygons: &CommonPolygons, groups: &[(GroupId, Vec3)]) -> Mat
     MatchedZones { zones, unmatched }
 }
 
-/// Official `getPolygonIdByPos`: the first polygon holding `pos`, 0 for none.
+/// The first polygon holding `pos`, 0 for none.
 pub fn polygon_at(polygons: &CommonPolygons, pos: Vec3) -> u32 {
     let mut all = polygons.polygons.iter();
     all.find(|polygon| polygon.contains(pos))
@@ -79,7 +79,7 @@ pub fn with_configs<R>(world: &World, read: impl FnOnce(&Table<DeathZoneConfig>)
     read(&world.resource::<GameData>().0.exploration().death_zones)
 }
 
-/// Official `findDeathZoneIdByPolygonId`, 0 for none.
+/// The zone listing the polygon, 0 for none.
 pub fn zone_of_polygon(world: &World, polygon: u32) -> u32 {
     with_configs(world, |configs| {
         let mut zones = configs.iter();
@@ -89,7 +89,9 @@ pub fn zone_of_polygon(world: &World, polygon: u32) -> u32 {
     })
 }
 
-/// Official `findDeathZoneIdByGroupId`; neither source lists a group in two zones.
+/// The zone listing the group.
+///
+/// Neither source lists a group in two zones.
 pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32> {
     with_configs(world, |configs| {
         let mut zones = configs.iter();
@@ -99,21 +101,25 @@ pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32> {
     })
 }
 
-/// Official `findDeathZoneData`: `None` for a zone the owner's map lacks.
+/// Whether the owner's map holds the zone open; `None` for a zone it lacks.
 pub fn is_open(world: &World, owner: Entity, zone_id: u32) -> Option<bool> {
     world.get::<DeathZones>(owner)?.0.get(&zone_id).copied()
 }
 
-/// Official `setDeathZoneSwitch` without the plays; `None` for a zone the config or map lacks.
+/// Opens or closes a zone, telling the world if that changed it.
+///
+/// `None` for a zone the config or the owner's map lacks.
 pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool) -> Option<Switch> {
     if !with_configs(world, |configs| configs.contains(zone_id)) {
         debug!("death zone {zone_id} has no config, not switched");
         return None;
     }
+
     let Some(held) = self::is_open(world, owner, zone_id) else {
         debug!("death zone {zone_id} is not in the owner's map, not switched");
         return None;
     };
+
     if held == is_open {
         return Some(Switch::Unchanged);
     }
@@ -121,18 +127,19 @@ pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool)
     if let Some(mut zones) = world.get_mut::<DeathZones>(owner) {
         zones.0.insert(zone_id, is_open);
     }
+
     let notify = world_notify(world, owner);
     send(world, Recipient::World { except: None }, notify);
 
     Some(Switch::Changed)
 }
 
-/// Slot 0 is the erosion limit, slot 1 the erosion per level (`getDeathZonePerLevelErosion`).
+/// Slot 0 is the erosion limit, slot 1 the erosion per level.
 pub const EROSION_LIMIT: &str = "CONST_VALUE_DEATH_ZONE_PARAM";
 
-/// Official death zone play var: the zone level's base erosion.
+/// Play var id: the zone level's base erosion.
 pub const BASE_EROSION_VAR: u32 = 3000;
-/// Official death zone play var: what the timer grows on top of the base.
+/// Play var id: what the timer grows on top of the base.
 pub const EXTRA_EROSION_VAR: u32 = 3001;
 
 /// One `DeathRegionLevelExcelConfigData` row's erosion; `rate` is per timer tick.
@@ -142,7 +149,7 @@ pub struct Erosion {
     pub rate: f32,
 }
 
-/// Official `getDeathZoneErosionConfig`: the zone's level row, `None` without zone or row.
+/// The erosion of the zone's level row, `None` without zone or row.
 pub fn erosion_config(
     zones: &Table<DeathZoneConfig>,
     levels: &Table<DeathRegionLevelRow>,
@@ -154,7 +161,7 @@ pub fn erosion_config(
     Some(Erosion { base: row.base_erosion, rate: row.erosion_rate })
 }
 
-/// Official `getMaxVarValue`: the base up to `limit`, the extra up to what the base leaves.
+/// The var's cap: the base up to `limit`, the extra up to what the base leaves.
 pub fn erosion_var_max(var: u32, base: f32, limit: f32) -> f32 {
     match var {
         BASE_EROSION_VAR => limit,
@@ -163,7 +170,7 @@ pub fn erosion_var_max(var: u32, base: f32, limit: f32) -> f32 {
     }
 }
 
-/// Official `updateBaseErosionVar` past its lookups: the new base and extra, `None` if unchanged.
+/// The new base and extra once the zone's base changed, `None` if it did not.
 pub fn base_erosion_update(
     config_base: f32,
     base: f32,
@@ -179,15 +186,17 @@ pub fn base_erosion_update(
     } else {
         extra
     };
+
     Some((config_base, extra))
 }
 
-/// Official `updateExtraErosionVarOnTimer` past its lookups: the extra after one tick.
+/// The extra after one timer tick.
 pub fn extra_erosion_tick(rate: f32, base: f32, extra: f32, limit: f32, stopped: bool) -> f32 {
     let max = erosion_var_max(EXTRA_EROSION_VAR, base, limit);
     if rate > 0.0 && !stopped && max > extra {
         return (extra + rate).min(max);
     }
+
     if rate < 0.0 {
         return (extra + rate).max(0.0);
     }
@@ -195,7 +204,7 @@ pub fn extra_erosion_tick(rate: f32, base: f32, extra: f32, limit: f32, stopped:
     extra
 }
 
-/// Official `tryInitDeathZoneData`, in the owner's own world: a missing zone starts at its default.
+/// Starts each zone the owner's map lacks at its default, in the owner's own world only.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if uid != Some(world.resource::<WorldOwner>().uid) {
@@ -211,12 +220,13 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     for (id, is_default_open) in defaults {
         seeded.0.entry(id).or_insert(is_default_open);
     }
+
     if seeded != held {
         world.entity_mut(player).insert(seeded);
     }
 }
 
-/// Official `fillDeathZoneDataNotify`, for the seam to send on each scene entry and world join.
+/// The zone states, for the seam to send on each scene entry and world join.
 pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify {
     let zones = world.get::<DeathZones>(owner).map(|zones| &zones.0);
     let info =

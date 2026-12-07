@@ -1,4 +1,4 @@
-//! Official `DeathZoneRegionalPlay`: the play an open death zone starts, and its erosion timer.
+//! The play an open death zone starts, and its erosion timer.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
@@ -9,10 +9,10 @@ use tracing::debug;
 use crate::death_zone::{self, Erosion};
 use crate::regional_play::{self, PlayGroups};
 
-/// The play config's `erosionLevelSGV`; 3.4 and 7.2 leave its `erosionSGV` commented out.
+/// Name of the play config's `erosionLevelSGV`.
 pub const EROSION_LEVEL_SGV: &str = "SGV_DeathZone_ErosionLevel";
 
-/// Official `defaultConfigID`, which the death zone play config never sets.
+/// Level whose row applies outside any zone; the play config never overrides it.
 const OUTSIDE_LEVEL: u32 = 0;
 
 const BASE: RegionalPlayVarType = RegionalPlayVarType::DeathZoneBaseErosion;
@@ -24,16 +24,16 @@ pub(crate) struct Outside;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Official `tryStartDeathZone`: in an open zone with no play held.
+    /// In an open zone with no play held.
     Start,
-    /// Official `checkCanDestory`, on a polygon change or the var write of a tick.
+    /// Worn off outside, found on a polygon change or the var write of a tick.
     End,
-    /// Official `onTimer`, with `checkIsInRegion` folded in for a zone switched meanwhile.
+    /// The play's timer, which also covers a zone switched meanwhile.
     Tick,
     Idle,
 }
 
-/// What official `checkSpecialIsInRegion` and the held play's vars say about the player.
+/// Where the player stands and what the held play's vars say.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlayState {
     pub held: bool,
@@ -44,7 +44,9 @@ pub struct PlayState {
     pub wears_off: bool,
 }
 
-/// Official `onChangePolygon` and `tryStartDeathZone`: a held play ends once worn off outside.
+/// Picks the next step for a polygon change.
+///
+/// A held play ends once worn off outside.
 pub fn step(state: PlayState) -> Step {
     match (state.held, state.in_region) {
         (false, true) => Step::Start,
@@ -61,7 +63,7 @@ impl PlayState {
     }
 }
 
-/// Official `updateExtraErosionVarOnTimer`: the zone's rate inside, `defaultConfigID`'s outside.
+/// The extra erosion after one tick: the zone's rate inside, the outside level's outside.
 pub fn timer_extra(
     in_region: bool,
     zone: Option<Erosion>,
@@ -82,7 +84,7 @@ pub fn timer_extra(
     ))
 }
 
-/// Official `updateErosionSGV`'s level: the total over `getDeathZonePerLevelErosion`, floored.
+/// The erosion level: the total over the per-level erosion, floored.
 pub fn erosion_level(in_region: bool, base: f32, extra: f32, per_level: f32) -> Option<f32> {
     if per_level <= 0.0 {
         return None;
@@ -95,7 +97,9 @@ pub fn erosion_level(in_region: bool, base: f32, extra: f32, per_level: f32) -> 
     Some((total / per_level).floor())
 }
 
-/// Official `onChangePolygon` and the play's timer, once a polygon check; a changed level SGV.
+/// Runs a polygon check and the play's timer.
+///
+/// Returns the erosion level when it changed.
 pub fn on_check(
     world: &mut World,
     player: Entity,
@@ -106,7 +110,9 @@ pub fn on_check(
     check(world, player, zone, true, attach, detach)
 }
 
-/// Official `onChangePolygon` alone, as a scene entry runs it; the timer waits for its tick.
+/// Runs a polygon check alone, as a scene entry does.
+///
+/// The timer waits for its tick.
 pub fn on_change_polygon(
     world: &mut World,
     player: Entity,
@@ -164,13 +170,14 @@ fn check(
         true => None,
         false => erosion_level(in_region, after.0, after.1, erosion_const(&data, 1)),
     };
+
     let held = PlayState { held: true, extra: after.1, ..state };
     sync(world, player, play, held, detach);
 
     level
 }
 
-/// Official `tryResumeDeathZone` on entering a world or room scene at `zone`'s position.
+/// Resumes the play on entering a world or room scene at `zone`'s position.
 pub fn resume(
     world: &mut World,
     player: Entity,
@@ -194,17 +201,19 @@ pub fn resume(
     if !state.in_region {
         world.entity_mut(player).insert(Outside);
     }
+
     regional_play::enable(world, player, play, state.in_region, attach);
     if state.in_region {
         update_base(world, player, zone, erosion_const(&data, 0));
     }
+
     notify(world, player, play, state.in_region);
 
     let (base, extra) = erosion_vars(world, player);
     erosion_level(state.in_region, base, extra, erosion_const(&data, 1))
 }
 
-/// Official `onRebornTeam`: a var flagged `isCanBeResetAfterRespawn` goes back to 0.
+/// Sets every var flagged to reset after respawn back to 0.
 pub fn on_reborn_team(
     world: &mut World,
     player: Entity,
@@ -234,6 +243,7 @@ pub fn on_reborn_team(
         init_extra,
         wears_off: wears_off(&data),
     };
+
     sync(world, player, play, state, detach);
 
     erosion_level(in_region, base, extra, erosion_const(&data, 1))
@@ -256,7 +266,7 @@ fn erosion_const(data: &ResourcePack, slot: usize) -> f32 {
     limits.u32_at(death_zone::EROSION_LIMIT, slot).unwrap_or(0) as f32
 }
 
-/// Official `onVarChanged`'s notify, then `checkCanDestory` once the var is written.
+/// Notifies the play's state, then ends the play once the var write has worn it off.
 fn sync(
     world: &mut World,
     player: Entity,
@@ -271,7 +281,7 @@ fn sync(
     }
 }
 
-/// Official `onIsInRegionChange` when the side flips, then the play's notify.
+/// Reports a side flip, then the play's info.
 fn notify(world: &mut World, player: Entity, play: &RegionalPlayConfig, in_region: bool) {
     let was_in_region = world.get::<Outside>(player).is_none();
     match in_region {
@@ -301,7 +311,7 @@ fn erosion_vars(world: &World, player: Entity) -> (f32, f32) {
     (base, extra)
 }
 
-/// Official `checkSpecialIsInRegion`: the scene owner's map holds the zone open.
+/// Whether the scene owner's map holds the zone open.
 fn in_open_zone(world: &World, zone: u32) -> bool {
     if zone == 0 {
         return false;
@@ -315,13 +325,14 @@ fn in_open_zone(world: &World, zone: u32) -> bool {
     death_zone::is_open(world, owner, zone) == Some(true)
 }
 
-/// Official `updateBaseErosionVar`, inside the zone only.
+/// Raises the base erosion, inside the zone only.
 fn update_base(world: &mut World, player: Entity, zone: u32, limit: f32) {
     let data = world.resource::<GameData>().0.clone();
     let levels = &data.exploration().death_region_levels;
     let config = death_zone::with_configs(world, |zones| {
         death_zone::erosion_config(zones, levels, zone)
     });
+
     let Some(config) = config else {
         debug!("death zone {zone} has no erosion config, base erosion left");
         return;
@@ -332,6 +343,7 @@ fn update_base(world: &mut World, player: Entity, zone: u32, limit: f32) {
     else {
         return;
     };
+
     regional_play::store_var(world, player, BASE, base);
     regional_play::store_var(world, player, EXTRA, extra);
 }
@@ -349,6 +361,7 @@ fn tick_extra(
     let config = death_zone::with_configs(world, |zones| {
         death_zone::erosion_config(zones, levels, zone)
     });
+
     let outside = levels
         .get(OUTSIDE_LEVEL)
         .map(|row| Erosion { base: row.base_erosion, rate: row.erosion_rate });
@@ -358,6 +371,7 @@ fn tick_extra(
         debug!("{} has no erosion rate for zone {zone}", play.name);
         return;
     };
+
     if extra != held {
         regional_play::store_var(world, player, EXTRA, extra);
     }

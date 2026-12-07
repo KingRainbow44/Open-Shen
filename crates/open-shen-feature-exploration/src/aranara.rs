@@ -1,4 +1,4 @@
-//! Aranara collections, official `PlayerAranaraCollectionComp`.
+//! Per-player aranara collection states.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +20,9 @@ const STATE_LAST: u32 = 3;
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AranaraCollections(pub BTreeMap<u32, BTreeMap<u32, u32>>);
 
-/// Official `modifyCollectionState`, the quest exec's call; false for an invalid type, id or state.
+/// Sets one collection's state for the quest exec.
+///
+/// Returns false for an invalid type, id or state.
 pub fn set_state(
     world: &mut World,
     player: Entity,
@@ -73,7 +75,7 @@ pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u
     moved
 }
 
-/// Official `notifyAllData`.
+/// Sends every collection's state to the client.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let record = world
         .get::<AranaraCollections>(player)
@@ -94,7 +96,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `isCollectionValid`: the row exists and is of that type.
+/// Whether the collection row exists and is of that type.
 pub fn is_valid(world: &World, collection_type: u32, id: u32) -> bool {
     let data = &world.resource::<GameData>().0;
     let row = data.exploration().aranara_collections.get(id);
@@ -116,7 +118,7 @@ fn ids_of(world: &World, collection_type: u32) -> Vec<u32> {
     ids.collect()
 }
 
-/// Official `changeCollectionState`.
+/// Writes the new state, then emits the change event and the client notify.
 fn change(world: &mut World, player: Entity, collection_type: u32, id: u32, from: u32, to: u32) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -124,6 +126,7 @@ fn change(world: &mut World, player: Entity, collection_type: u32, id: u32, from
     if from == to {
         return;
     }
+
     let mut entity = world.entity_mut(player);
     let mut record = entity.entry::<AranaraCollections>().or_default().into_mut();
     let states = record.0.entry(collection_type).or_default();
@@ -145,6 +148,7 @@ fn change(world: &mut World, player: Entity, collection_type: u32, id: u32, from
         target_state: to_client(to),
         ..AddAranaraCollectionNotify::default()
     };
+
     send_to(world, player, notify);
 }
 

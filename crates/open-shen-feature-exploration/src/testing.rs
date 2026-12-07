@@ -86,7 +86,7 @@ pub(crate) const DAY_SECS: u32 = 86_400;
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA_1: u32 = 1;
 pub(crate) const AREA_2: u32 = 2;
-/// Mondstadt's official id, which the city row names.
+/// Mondstadt's open state id, which the city row names.
 const CITY_OPEN_STATE: u32 = 800;
 pub(crate) const HOME_OPEN_STATE: u32 = 1500;
 /// `OPEN_ADVENTURE_MANUAL_CITY_MENGDE`; as its 7.2 row, open by default and never stored.
@@ -1231,7 +1231,7 @@ pub(crate) const CRYSTAL_ENERGY_SGV: &str = "SGV_MichiaeMatsuri_CrystalEnergy";
 pub(crate) const CRYSTAL_LEVEL_SGV: &str = "SGV_MichiaeMatsuri_CrystalLevel";
 pub(crate) const LIGHT_STONE_ENERGY_SGV: &str = "SGV_Light_Stone_Energy";
 pub(crate) const LIGHT_STONE_LEVEL_SGV: &str = "SGV_Light_Stone_Level";
-/// No official play names one; the test death zone does, to see it set.
+/// No play in the game data names one; the test death zone does, to see it set.
 pub(crate) const PLAY_STATUS_SGV: &str = "SGV_Test_PlayStatus";
 
 fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
@@ -1255,7 +1255,7 @@ fn var(var_type: RegionalPlayVarType, init_value: f32) -> RegionalPlayVar {
     }
 }
 
-/// Official 3.4's three plays and 7.2's two unbound ones; the crystal limit is 300, 330 from 3.
+/// The 3.4 plays and 7.2's two unbound ones; the crystal limit is 300, 330 from 3.
 fn regional_play_tables(tables: &mut ExplorationTables) {
     use RegionalPlayVarType::*;
 
@@ -1641,6 +1641,27 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
 
 fn test_pack(entrances_closed: bool) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(avatar_tables());
+
+    let weapon = WeaponRow { id: FISHER_WEAPON, ..WeaponRow::default() };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
+
+    pack.set_item(item_tables());
+    pack.set_activity(group_link_activities());
+    pack.set_quest(quest_tables());
+    pack.set_scene(scene_tables());
+    pack.set_drops(drop_tables());
+    pack.set_exploration(exploration_tables(entrances_closed));
+    pack.set_gadget(gadget_tables());
+    pack.set_watcher(WatcherTables::default());
+
+    pack
+}
+
+fn avatar_tables() -> AvatarTables {
     let closed = |id| OpenStateRow { id, ..OpenStateRow::default() };
     let manual = OpenStateRow {
         id: MANUAL_OPEN_STATE,
@@ -1656,17 +1677,16 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         initial_weapon: FISHER_WEAPON,
         ..AvatarRow::default()
     };
-    pack.set_avatar(AvatarTables {
+
+    AvatarTables {
         avatars: Table::from_rows("avatars", vec![fisher]).unwrap(),
         proud_skills: Table::from_rows("proud skills", fishing_talents()).unwrap(),
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
-    });
-    let weapon = WeaponRow { id: FISHER_WEAPON, ..WeaponRow::default() };
-    pack.set_weapon(WeaponTables {
-        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
-        ..WeaponTables::default()
-    });
+    }
+}
+
+fn item_tables() -> ItemTables {
     let material = |id| MaterialRow {
         id,
         item_type: ItemType::Material,
@@ -1731,7 +1751,8 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
             .map(|slot| slot.to_string())
             .to_vec(),
     };
-    pack.set_item(ItemTables {
+
+    ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values: ConstValues::from_rows(
             "consts",
@@ -1749,10 +1770,10 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         .unwrap(),
         item_limits: item_limits(),
         ..ItemTables::default()
-    });
-    pack.set_activity(group_link_activities());
-    pack.set_quest(quest_tables());
-    pack.set_scene(scene_tables());
+    }
+}
+
+fn drop_tables() -> DropTables {
     let rewards = vec![
         reward(LEVEL_REWARD, &[(GEM, LEVEL_1_GEMS)]),
         reward(EXPLORE_REWARD, &[(CITY_EXP_ITEM, 150), (GEM, EXPLORE_GEMS)]),
@@ -1791,23 +1812,25 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         }],
         ..DropRow::default()
     };
-    pack.set_drops(DropTables {
+
+    DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         drops: Table::from_rows("drops", vec![link_drop]).unwrap(),
         ..DropTables::default()
-    });
-    pack.set_exploration(exploration_tables(entrances_closed));
+    }
+}
+
+fn gadget_tables() -> GadgetTables {
     let chain = GadgetChainRow {
         chain_id: OFFERING_CHAIN,
         max_level: 5,
         ..GadgetChainRow::default()
     };
-    pack.set_gadget(GadgetTables {
+
+    GadgetTables {
         chains: Table::from_rows("chains", vec![chain]).unwrap(),
         ..GadgetTables::default()
-    });
-    pack.set_watcher(WatcherTables::default());
-    pack
+    }
 }
 
 /// Player-quest's two conds, answered from a set so tests need no quest tables.
@@ -1891,6 +1914,7 @@ impl Harness {
             data: Arc::new(test_pack(false)),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -1898,6 +1922,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -1907,12 +1932,14 @@ impl Harness {
                 WorldRole::Owner,
             )
             .unwrap();
+
         let player = harness.player;
         harness
             .registry
             .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -2025,8 +2052,10 @@ impl Harness {
             item_num,
             ..LevelupCityReq::default()
         };
+
         let rsp = self.call(city::on_levelup, req);
         self.settle();
+
         rsp
     }
 
@@ -2092,6 +2121,7 @@ impl Harness {
         let req = PlayerOfferingReq { offering_id, ..PlayerOfferingReq::default() };
         let rsp = self.call(offering::on_offering, req);
         self.settle();
+
         rsp
     }
 
@@ -2105,8 +2135,10 @@ impl Harness {
             level,
             ..TakeOfferingLevelRewardReq::default()
         };
+
         let rsp = self.call(offering::on_take_level_reward, req);
         self.settle();
+
         rsp
     }
 
@@ -2168,8 +2200,10 @@ impl Harness {
             level,
             ..TakeCityReputationLevelRewardReq::default()
         };
+
         let rsp = self.call(reputation::on_take_level_reward, req);
         self.settle();
+
         rsp
     }
 
@@ -2179,8 +2213,10 @@ impl Harness {
             explore_id_list: ids.to_vec(),
             ..TakeCityReputationExploreRewardReq::default()
         };
+
         let rsp = self.call(reputation::on_take_explore_reward, req);
         self.settle();
+
         rsp
     }
 
@@ -2190,8 +2226,10 @@ impl Harness {
             parent_quest_list: ids.to_vec(),
             ..TakeCityReputationParentQuestReq::default()
         };
+
         let rsp = self.call(reputation::on_take_parent_quest_reward, req);
         self.settle();
+
         rsp
     }
 
@@ -2206,8 +2244,10 @@ impl Harness {
             quest_id: target,
             ..TakeInvestigationTargetRewardReq::default()
         };
+
         let rsp = self.call(investigation::on_take_target_reward, req);
         self.settle();
+
         rsp.retcode
     }
 
@@ -2215,6 +2255,7 @@ impl Harness {
         let req = TakeInvestigationRewardReq { id, ..TakeInvestigationRewardReq::default() };
         let rsp = self.call(investigation::on_take_reward, req);
         self.settle();
+
         rsp.retcode
     }
 

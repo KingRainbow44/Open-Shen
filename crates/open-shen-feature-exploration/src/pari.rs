@@ -43,7 +43,7 @@ pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow> {
     data.exploration().offering_paris.get(offering_id).cloned()
 }
 
-/// Sends the hint and holds it; `Err` is the reply's retcode, in the order the plan gives.
+/// Sends the hint and holds it; `Err` is the reply's retcode.
 pub fn search(
     world: &mut World,
     player: Entity,
@@ -56,6 +56,7 @@ pub fn search(
     if got_count(world, player, offering_id, points) < row.open_hint_gadget_limit as usize {
         return Err(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN);
     }
+
     let points = with_kept(world, player, offering_id, points);
     let live: Vec<&PariPoint> = points.iter().filter(|point| !point.got).collect();
     if live.is_empty() {
@@ -73,6 +74,7 @@ pub fn search(
             hint
         }
     };
+
     let notify = hint_notify(offering_id, &hint, row.hint_radius);
     send_to(world, player, notify);
 
@@ -212,6 +214,7 @@ fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: C
         .extract_if(.., |_, hint| is_hint(hint))
         .map(|(offering_id, _)| offering_id)
         .collect();
+
     for offering_id in found {
         let notify = OfferingPariSearchFinishNotify {
             offering_id,
@@ -238,6 +241,7 @@ pub fn take_finish_reward(
     if offering::record(world, player, offering_id).is_some_and(|record| record.pari_finish_taken) {
         return Err(Retcode::OFFERING_PARI_FINISH_REWARD_HAS_TAKEN);
     }
+
     let points = with_kept(world, player, offering_id, points);
     let found = |group: &GroupId| points.iter().any(|point| point.group == *group);
     let every_group_found = row.hint_group_id_list.iter().all(found);

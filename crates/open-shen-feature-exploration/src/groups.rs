@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, Uid};
 
-/// Official `registerGroups` and `unregisterGroups` on the owner's own scene of each group.
+/// Asks the owner's world to load or unload groups in the owner's own scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupRequest {
     Register {
@@ -17,7 +17,7 @@ pub enum GroupRequest {
         groups: Vec<GroupId>,
         force: bool,
     },
-    /// Official `execRefreshGroupSuite` in the group's own scene; suite 0 lets the group pick.
+    /// Refreshes the group in its own scene; suite 0 lets the group pick.
     Refresh {
         uid: Uid,
         group: GroupId,

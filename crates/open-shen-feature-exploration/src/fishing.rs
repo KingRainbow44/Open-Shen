@@ -1,4 +1,4 @@
-//! The fishing record and catch talents, official `PlayerFishingComp`; the catch is the pool's.
+//! The fishing record and catch talents; the catch itself is the pool's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarDepots, ProudSkillId};
@@ -13,7 +13,7 @@ use crate::{CityId, send_to};
 
 const EXTRA_OUTPUT: &str = "PROUD_EFFECT_FISHING_EXTRA_OUTPUT";
 
-/// Official `LifeEffectFishingExtraOutput`, from params city ids, chance per 10000, count.
+/// A talent's extra output, from params city ids, chance per 10000, count.
 struct ExtraOutput {
     cities: Vec<u32>,
     chance_per_10000: u32,
@@ -26,14 +26,14 @@ pub struct FishingRecord {
     pub last_rod: ItemId,
 }
 
-/// Official `changeDefaultAvatar`'s pick: the team the angler fishes with.
+/// The team the angler fishes with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FishingTeam {
     Keep,
     Swap { team: Vec<Guid>, lead: Guid },
 }
 
-/// A caught fish as official `FishingSuccEvent` and the fish's feature tags carry it.
+/// A caught fish, as the success watcher reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Caught {
     pub furniture: bool,
@@ -46,12 +46,13 @@ pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) ->
     if current == choose {
         return FishingTeam::Keep;
     }
+
     let mut team = team.to_vec();
     let joined = !team.contains(&choose);
     if joined {
         team.push(choose);
     }
-    // Official trims only on a join, so a held traveler keeps an oversized co-op team.
+    // Trimmed only on a join, so a held traveler keeps an oversized co-op team.
     if joined && team.len() > allowed as usize && team.len() > 1 {
         team.remove(0);
     }
@@ -59,23 +60,23 @@ pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) ->
     FishingTeam::Swap { team, lead: choose }
 }
 
-/// Official `FishingSuccNumWatcher`.
+/// Reports a catch to the fishing success watchers.
 pub fn report_succ(world: &mut World, player: Entity, caught: &Caught) {
     let kind = WatcherTriggerType::FishingSuccNum;
     report_with(world, player, kind, caught, fishing_succ);
 }
 
-/// Official `FishingFailNumWatcher`.
+/// Reports a failed cast to the fishing fail watchers.
 pub fn report_fail(world: &mut World, player: Entity) {
     report_once(world, player, WatcherTriggerType::FishingFailNum);
 }
 
-/// Official `FishingShockFishWatcher`: one per shocking cast, however many fish fled.
+/// Reports a shocking cast: one per cast, however many fish fled.
 pub fn report_shock(world: &mut World, player: Entity) {
     report_once(world, player, WatcherTriggerType::ShockFishNum);
 }
 
-/// Official `EmptyFishPoolWatcher`.
+/// Reports an emptied fish pool.
 pub fn report_empty_pool(world: &mut World, player: Entity) {
     report_once(world, player, WatcherTriggerType::EmptyFishPool);
 }
@@ -90,25 +91,27 @@ fn fishing_succ(config: &WatcherConfig, caught: &Caught) -> Option<Step> {
     if (set(0) && !caught.furniture) || (set(1) && !caught.in_other_world) {
         return None;
     }
+
     let tags = id_set(config, 2);
     let tagged = tags.is_empty() || tags.iter().any(|tag| caught.feature_tags.contains(tag));
 
     tagged.then_some(Step::Add(1))
 }
 
-/// Official `setLastFishRod`, called by the seam's `FishCastRodReq`; notifies only on a change.
+/// Records the last cast rod and notifies only on a change.
 pub fn set_last_rod(world: &mut World, player: Entity, rod: ItemId) {
     let mut entity = world.entity_mut(player);
     let mut record = entity.entry::<FishingRecord>().or_default().into_mut();
     if record.last_rod == rod {
         return;
     }
+
     record.last_rod = rod;
 
     notify_all(world, player);
 }
 
-/// Official `notifyAllData`.
+/// Sends the last cast rod.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let record = world
         .get::<FishingRecord>(player)
@@ -121,7 +124,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `modifyRewardItemByTalent`; `pool_city` is the pool row's `cityId`, 0 for none.
+/// Adds the best talent's extra count to every reward line, returning the extra lines.
+///
+/// `pool_city` is the pool row's `cityId`, 0 for none.
 pub fn modify_reward_by_talent(
     world: &mut World,
     player: Entity,
@@ -131,6 +136,7 @@ pub fn modify_reward_by_talent(
     if pool_city.0 == 0 {
         return Vec::new();
     }
+
     let Some(extra) = best_extra_count(world, player, pool_city) else {
         return Vec::new();
     };
@@ -153,9 +159,11 @@ fn best_extra_count(world: &mut World, player: Entity, city: CityId) -> Option<u
         let Some(extra) = rows.get(skill.0).and_then(extra_output) else {
             continue;
         };
+
         if !extra.cities.contains(&city.0) {
             continue;
         }
+
         let rng = world.resource_mut::<WorldRng>().into_inner();
         if rng.chance(extra.chance_per_10000, 10_000)
             && best.is_none_or(|count| extra.count > count)
@@ -167,7 +175,7 @@ fn best_extra_count(world: &mut World, player: Entity, city: CityId) -> Option<u
     best
 }
 
-/// Official `getProudSkills` of each formal avatar, in avatar id order.
+/// The inherent proud skills of each formal avatar, in avatar id order.
 fn proud_skills(world: &World, player: Entity) -> Vec<ProudSkillId> {
     let mut skills = Vec::new();
     for avatar_id in avatar::ids(world, player) {
@@ -182,11 +190,14 @@ fn proud_skills(world: &World, player: Entity) -> Vec<ProudSkillId> {
     skills
 }
 
-/// `None` for other effects; a malformed row logs and is skipped, as official load does.
+/// Parses a proud skill row's extra output effect.
+///
+/// `None` for other effects. A malformed row logs and is skipped.
 fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     if row.life_effect_type != EXTRA_OUTPUT {
         return None;
     }
+
     let parsed = match &row.life_effect_params[..] {
         [cities, chance, count, ..] => parse_extra_output(cities, chance, count),
         _ => None,

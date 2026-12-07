@@ -1,6 +1,7 @@
-//! Offering trees and shrines, official `PlayerOfferingComp`: offered items raise a level.
+//! Offering trees and shrines: offered items raise a level.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -21,8 +22,8 @@ use open_shen_proto::game::{
     PlayerOfferingRsp, TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
 };
 use open_shen_resources::{
-    ExplorationTables, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow,
+    ExplorationTables, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow, ResourcePack,
 };
 use open_shen_types::{ConfigId, GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
@@ -39,7 +40,7 @@ pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
 pub struct OfferingRecord {
     pub level: u32,
     pub taken_level_rewards: BTreeSet<u32>,
-    /// Official `is_need_notify_new_max`: a newer version raised the cap since the last look.
+    /// A newer version raised the cap since the last look.
     pub new_max_level: bool,
     pub last_version_max_level: u32,
     pub first_interact: bool,
@@ -48,7 +49,7 @@ pub struct OfferingRecord {
     pub pari_got: BTreeSet<(GroupId, ConfigId)>,
 }
 
-fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
+fn tables(world: &World) -> Arc<ResourcePack> {
     world.resource::<GameData>().0.clone()
 }
 
@@ -59,7 +60,7 @@ fn levels(tables: &ExplorationTables, offering_id: u32) -> impl Iterator<Item = 
         .filter(move |row| row.offering_id == offering_id)
 }
 
-/// Official `offering_max_level_config_map`: the highest version cap, else the last level row.
+/// The highest version cap, else the last level row.
 fn max_level(tables: &ExplorationTables, offering_id: u32) -> u32 {
     let capped = tables
         .offering_versions
@@ -76,7 +77,9 @@ fn max_level(tables: &ExplorationTables, offering_id: u32) -> u32 {
     })
 }
 
-/// Official `isOfferingLevelExceedLimit`; with no activity built, an activity cap stops all.
+/// Whether `level` is past the cap.
+///
+/// With no activity built, an activity cap stops every level.
 fn exceeds_limit(tables: &ExplorationTables, row: &OfferingOpenStateRow, level: u32) -> bool {
     match row.max_level_limit_type {
         OfferingMaxLevelLimit::Normal => level > max_level(tables, row.offering_id),
@@ -84,7 +87,9 @@ fn exceeds_limit(tables: &ExplorationTables, row: &OfferingOpenStateRow, level: 
     }
 }
 
-/// Official `onLogin`: every offering with level rows starts at its first row's level.
+/// Gives every offering with level rows a record at its first row's level.
+///
+/// A record kept from before flags a raised cap.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let data = tables(world);
     let tables = data.exploration();
@@ -118,7 +123,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// 0 for an offering the player has no record of, as official `findOfferingLevel`.
+/// 0 for an offering the player has no record of.
 pub fn level(world: &World, player: Entity, offering_id: u32) -> u32 {
     record(world, player, offering_id).map_or(0, |record| record.level)
 }
@@ -138,7 +143,7 @@ pub(crate) fn update(
     change(offerings.0.entry(offering_id).or_default());
 }
 
-/// The gate every offering request shares, in official order; the open state row is the result.
+/// The gate every offering request shares; the open state row is the result.
 pub(crate) fn check_access(
     world: &World,
     player: Entity,
@@ -151,6 +156,7 @@ pub(crate) fn check_access(
         .get(offering_id)
         .ok_or(Retcode::FAIL)?
         .clone();
+
     let facts = WorldFacts::of(world, player);
     if !row.is_allow_host_in_mp_mode && facts.in_mp() {
         return Err(Retcode::MP_IN_MP_MODE);
@@ -181,10 +187,12 @@ pub(crate) fn on_offering(
         }),
         ..PlayerOfferingRsp::default()
     };
+
     match offer(world, ctx.player, req.offering_id) {
         Ok(outcome) => {
             rsp.retcode = outcome.retcode.0;
             rsp.item_list = item_list(&outcome.items);
+
             let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
             let data = tables(world);
             let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
@@ -202,13 +210,13 @@ pub(crate) fn on_offering(
     rsp
 }
 
-/// A reply past the access checks; official fills its data even on a refusal.
+/// A reply past the access checks; the client gets its data even on a refusal.
 struct Outcome {
     retcode: Retcode,
     items: Vec<ItemCount>,
 }
 
-/// Official `playerOffering`: `Err` leaves the reply's data bare, `Ok` fills it.
+/// One offering request: `Err` leaves the reply's data bare, `Ok` fills it.
 fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome, Retcode> {
     let row = check_access(world, player, offering_id)?;
     let current = level(world, player, offering_id);
@@ -233,9 +241,11 @@ fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome,
     if next.reward_id.0 != 0 {
         reward::check(world, player, next.reward_id, level_reason(&row))?;
     }
+
     if let Err(retcode) = offer_step(world, player, &row) {
         return Ok(Outcome { retcode, items: Vec::new() });
     }
+
     let outcome = match take_level_reward(world, player, offering_id, current + 1) {
         Ok(items) => Outcome { retcode: Retcode::SUCC, items },
         Err(retcode) => Outcome { retcode, items: Vec::new() },
@@ -244,7 +254,7 @@ fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome,
     Ok(outcome)
 }
 
-/// Official `doStepOffering`: one level, paid in full or refused.
+/// Raises one level, paid in full or refused.
 fn offer_step(
     world: &mut World,
     player: Entity,
@@ -256,6 +266,7 @@ fn offer_step(
     if exceeds_limit(tables, row, next) {
         return Err(Retcode::OFFERING_LEVEL_LIMIT);
     }
+
     let level_row = tables
         .offering_levels
         .get((row.offering_id, next))
@@ -266,6 +277,7 @@ fn offer_step(
 
     item::pay(world, token);
     upgrade(world, player, level_row);
+
     Ok(())
 }
 
@@ -275,7 +287,7 @@ fn explored_enough(world: &World, player: Entity, row: &OfferingLevelRow) -> boo
     row.explore_percent_list.iter().all(|&need| percent >= need)
 }
 
-/// Official `doContinousOffering`: levels while the items last; running out is still a success.
+/// Raises levels while the items last; running out is still a success.
 fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRow) -> Retcode {
     let data = tables(world);
     let tables = data.exploration();
@@ -284,6 +296,7 @@ fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRo
         .offering_levels
         .get((row.offering_id, first))
         .is_some_and(|level_row| !explored_enough(world, player, level_row));
+
     if exceeds_limit(tables, row, first) || unexplored {
         return Retcode::OFFERING_LEVEL_LIMIT;
     }
@@ -293,18 +306,22 @@ fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRo
         if exceeds_limit(tables, row, next) {
             break;
         }
+
         let Some(level_row) = tables.offering_levels.get((row.offering_id, next)) else {
             warn!("offering {} has no level {next} row", row.offering_id);
             break;
         };
+
         if !explored_enough(world, player, level_row) {
             break;
         }
+
         let cost = Cost(level_row.consume_item_config_vec.clone());
         let Ok(token) = item::check_cost(world, player, &cost, ActionReasonType::OFFERING_ITEM)
         else {
             break;
         };
+
         item::pay(world, token);
         upgrade(world, player, level_row);
     }
@@ -312,70 +329,18 @@ fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRo
     Retcode::SUCC
 }
 
-/// Official `upgradeLevel` and `execAction`.
+/// Stores the new level, then runs its row's actions and raises the level event.
 fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
     update(world, player, row.offering_id, |record| {
         record.level = row.level;
         record.new_max_level = false;
     });
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
 
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     for action in &row.action_vec {
-        match action.action_type {
-            OfferingActionType::NotifyGroup => {
-                let (Some(uid), Ok(group)) = (uid, action.param.trim().parse()) else {
-                    warn!(
-                        "offering {}: bad notify group {:?}",
-                        row.offering_id, action.param
-                    );
-                    continue;
-                };
-                let notify = NotifyOfferingGroup {
-                    uid,
-                    group_id: GroupId(group),
-                    offering_id: row.offering_id,
-                    level: row.level,
-                };
-                request(world, notify);
-            }
-            OfferingActionType::OpenRoutine | OfferingActionType::CloseRoutine => {
-                let opens = action.action_type == OfferingActionType::OpenRoutine;
-                let done = routine::type_by_name(&action.param).is_some_and(|kind| {
-                    if opens {
-                        routine::open(world, player, kind)
-                    } else {
-                        routine::close(world, player, kind)
-                    }
-                });
-                if !done {
-                    warn!(
-                        "offering {}: routine action on {:?} failed",
-                        row.offering_id, action.param
-                    );
-                }
-            }
-            OfferingActionType::SetGadgetChainLevel => {
-                let Some((chain_id, level)) = chain_param(&action.param) else {
-                    warn!(
-                        "offering {}: bad gadget chain {:?}",
-                        row.offering_id, action.param
-                    );
-                    continue;
-                };
-                set_chain_level(world, player, chain_id, level, ChainNotify::Send);
-            }
-            OfferingActionType::SetQuestGlobalVar => {
-                set_quest_global_var(world, player, row.offering_id, &action.param);
-            }
-            OfferingActionType::GrantUniqueItem => {
-                grant_unique_item(world, player, row.offering_id, &action.param);
-            }
-            OfferingActionType::ImproveTpsStamina => {
-                improve_tps_stamina(world, player, row.offering_id, &action.param);
-            }
-            kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
-        }
+        run_level_action(world, player, uid, row, action);
     }
+
     open_state::recheck(world, player, CondKind::OfferingLevel);
 
     if let Some(uid) = uid {
@@ -385,6 +350,72 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
             level: row.level,
         };
         emit(world, changed);
+    }
+}
+
+fn run_level_action(
+    world: &mut World,
+    player: Entity,
+    uid: Option<Uid>,
+    row: &OfferingLevelRow,
+    action: &OfferingAction,
+) {
+    match action.action_type {
+        OfferingActionType::NotifyGroup => {
+            let (Some(uid), Ok(group)) = (uid, action.param.trim().parse()) else {
+                warn!(
+                    "offering {}: bad notify group {:?}",
+                    row.offering_id, action.param
+                );
+                return;
+            };
+
+            let notify = NotifyOfferingGroup {
+                uid,
+                group_id: GroupId(group),
+                offering_id: row.offering_id,
+                level: row.level,
+            };
+            request(world, notify);
+        }
+        OfferingActionType::OpenRoutine | OfferingActionType::CloseRoutine => {
+            let opens = action.action_type == OfferingActionType::OpenRoutine;
+            let done = routine::type_by_name(&action.param).is_some_and(|kind| {
+                if opens {
+                    routine::open(world, player, kind)
+                } else {
+                    routine::close(world, player, kind)
+                }
+            });
+
+            if !done {
+                warn!(
+                    "offering {}: routine action on {:?} failed",
+                    row.offering_id, action.param
+                );
+            }
+        }
+        OfferingActionType::SetGadgetChainLevel => {
+            let Some((chain_id, level)) = chain_param(&action.param) else {
+                warn!(
+                    "offering {}: bad gadget chain {:?}",
+                    row.offering_id, action.param
+                );
+                return;
+            };
+
+            set_chain_level(world, player, chain_id, level, ChainNotify::Send);
+        }
+        OfferingActionType::SetQuestGlobalVar => {
+            set_quest_global_var(world, player, row.offering_id, &action.param);
+        }
+        OfferingActionType::GrantUniqueItem => {
+            grant_unique_item(world, player, row.offering_id, &action.param);
+        }
+        OfferingActionType::ImproveTpsStamina => {
+            improve_tps_stamina(world, player, row.offering_id, &action.param);
+        }
+        kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
     }
 }
 
@@ -398,6 +429,7 @@ fn set_quest_global_var(world: &mut World, player: Entity, offering_id: u32, par
         warn!("offering {offering_id}: bad quest global var {param:?}");
         return;
     };
+
     set_global_var(world, player, key, value);
 }
 
@@ -416,7 +448,7 @@ fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param:
     item::grant_with_stack_limit(world, player, &[line], reason);
 }
 
-/// `"<points>"` onto the TPS stamina limit, current kept as official `addPersistStaminaLimit`.
+/// `"<points>"` onto the TPS stamina limit; the current value stays as it is.
 fn improve_tps_stamina(world: &mut World, player: Entity, offering_id: u32, param: &str) {
     let Ok(points) = param.trim().parse::<u32>() else {
         warn!("offering {offering_id}: bad tps stamina {param:?}");
@@ -433,7 +465,7 @@ fn improve_tps_stamina(world: &mut World, player: Entity, offering_id: u32, para
     );
 }
 
-/// An offering's open state opening runs its row's `actionVec`, as official `onOpenStateChange`.
+/// An offering's open state opening runs its row's `actionVec`.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::OpenStateChanged { id, value } = event.kind else {
         return;
@@ -441,6 +473,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if value == 0 {
         return;
     }
+
     let data = tables(world);
     for row in data.exploration().offering_open_states.iter() {
         if names::by_name(&row.open_state) == Some(id) {
@@ -533,7 +566,7 @@ fn numbers(param: &str) -> Option<Vec<u32>> {
         .collect()
 }
 
-/// `"<chain>,<level>"`; official reads the first two of any number of values.
+/// `"<chain>,<level>"`; any further values are ignored.
 fn chain_param(param: &str) -> Option<(u32, u32)> {
     match numbers(param)?[..] {
         [chain_id, level, ..] => Some((chain_id, level)),
@@ -545,7 +578,9 @@ fn level_reason(row: &OfferingOpenStateRow) -> ActionReason {
     ActionReason::limited(ActionReasonType::OFFERING_LEVEL, row.item_limit)
 }
 
-/// Official `takeLevelReward`; it clears the new cap flag before any check, as official.
+/// Takes a level's reward.
+///
+/// Clears the new cap flag before any check.
 fn take_level_reward(
     world: &mut World,
     player: Entity,
@@ -556,6 +591,7 @@ fn take_level_reward(
     update(world, player, offering_id, |record| {
         record.new_max_level = false
     });
+
     let current = record(world, player, offering_id).unwrap_or_default();
     if current.taken_level_rewards.contains(&level) {
         return Err(Retcode::OFFERING_LEVEL_HAS_TAKEN);
@@ -563,6 +599,7 @@ fn take_level_reward(
     if current.level < level {
         return Err(Retcode::OFFERING_LEVEL_NOT_REACH);
     }
+
     let data = tables(world);
     let row = data
         .exploration()
@@ -576,6 +613,7 @@ fn take_level_reward(
         reward::pay(world, player, &plan);
         items = plan.shown;
     }
+
     update(world, player, offering_id, |record| {
         record.taken_level_rewards.insert(level);
     });
@@ -593,6 +631,7 @@ pub(crate) fn on_take_level_reward(
         take_level: req.level,
         ..TakeOfferingLevelRewardRsp::default()
     };
+
     match take_level_reward(world, ctx.player, req.offering_id, req.level) {
         Ok(items) => rsp.item_list = item_list(&items),
         Err(retcode) => rsp.retcode = retcode.0,
@@ -601,7 +640,7 @@ pub(crate) fn on_take_level_reward(
     rsp
 }
 
-/// Official `onInteract`: the first talk, which also clears the new cap flag.
+/// The first talk, which also clears the new cap flag.
 pub(crate) fn on_interact(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -618,6 +657,7 @@ pub(crate) fn on_interact(
         record.new_max_level = false;
         record.first_interact = true;
     });
+
     let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
     let data = tables(world);
     let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
@@ -640,7 +680,7 @@ pub(crate) fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
-/// Official `fillClientInfo`; a pari offering also carries its finish reward flag and got count.
+/// The client's view of one offering, with the pari detail for a pari offering.
 fn client_data(
     tables: &ExplorationTables,
     offering_id: u32,
@@ -679,12 +719,13 @@ fn notify_after_reply(world: &mut World, player: Entity) {
         callback: |world, fired| notify_all(world, fired.owner),
         payload: 0,
     };
+
     if let Err(error) = schedule(world, resend) {
         warn!("offering data resend not scheduled: {error:?}");
     }
 }
 
-/// Official `notifyAllData`.
+/// Sends every offering's data.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let offerings = world.get::<Offerings>(player).cloned().unwrap_or_default();
     let data = tables(world);
@@ -693,7 +734,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .iter()
         .map(|(&id, record)| {
             let got = pari::hint_gadgets_got(world, player, id);
-
             client_data(data.exploration(), id, record, got)
         })
         .collect();
@@ -701,6 +741,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         offering_data_list,
         ..PlayerOfferingDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 

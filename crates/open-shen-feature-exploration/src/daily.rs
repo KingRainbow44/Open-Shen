@@ -1,21 +1,23 @@
-//! Day and week boundaries on 054's daily reset clock.
+//! Day and week boundaries on the daily reset clock.
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_types::UnixMillis;
 
-/// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
+/// The next Monday at the reset hour, local time.
 pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
     rules.timezone.day_start(monday + 7, reset)
 }
 
-/// A week turned since `last`; a `last` in a later week (a rewound clock) holds through it.
+/// Whether a week turned since `last`.
+///
+/// A `last` in a later week (a rewound clock) holds until that week has passed.
 pub(crate) fn new_week(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
     next_week_start(last, rules) <= now
 }
 
-/// Official `getTimeDay`: local days since the epoch, each starting `start` seconds in.
+/// Local days since the epoch, each starting `start` seconds in.
 pub(crate) fn day_of(at_secs: u32, start: u32, rules: DailyRules) -> i64 {
     let at = UnixMillis(u64::from(at_secs) * 1000);
     rules.timezone.local_day(at, i64::from(start) * 1000)

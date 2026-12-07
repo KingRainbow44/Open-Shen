@@ -9,7 +9,7 @@ use open_shen_types::{GroupId, ItemCount, MonsterId, PointId, SceneId, Uid, Vec3
 use crate::CityId;
 use crate::blossom::BagReward;
 
-/// One per level reached, official `CityLevelupEvent`.
+/// One per level reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CityLevelChanged {
     pub uid: Uid,
@@ -19,7 +19,7 @@ pub struct CityLevelChanged {
 
 impl Event for CityLevelChanged {}
 
-/// Official `replaceAmberWindWithNewGadgetId` in the owner's scene; it reads `param1Vec` only.
+/// Asks the owner's scene to swap the statue gadget `old_gadget_id` for its upgraded one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CityActionRequested {
     pub uid: Uid,
@@ -52,7 +52,7 @@ pub struct NotifyTransPointGroup {
 
 impl Intent for NotifyTransPointGroup {}
 
-/// One per level reached, official `OfferingLevelupEvent`.
+/// One per level reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OfferingLevelChanged {
     pub uid: Uid,
@@ -62,20 +62,20 @@ pub struct OfferingLevelChanged {
 
 impl Event for OfferingLevelChanged {}
 
-/// Official `FinishBlossomProgressEvent`, once per player in the camp owner's world.
+/// Once per player in the camp owner's world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlossomProgressFinished {
     pub uid: Uid,
     pub refresh_id: u32,
     /// A `BlossomRefreshType::code`.
     pub refresh_type: u32,
-    /// The camp group's variables when the script set the reward state, as official reads them.
+    /// The camp group's variables when the script set the reward state.
     pub group_variables: BTreeMap<String, i64>,
 }
 
 impl Event for BlossomProgressFinished {}
 
-/// Official `tryGrantBagReward`'s player loop: each player near the camp's group takes the roll.
+/// Each player near the camp's group takes the bag reward roll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantBlossomBagReward {
     pub group_id: GroupId,
@@ -84,7 +84,7 @@ pub struct GrantBlossomBagReward {
 
 impl Intent for GrantBlossomBagReward {}
 
-/// Official `CityReputationFinishRequest`, after the request's reward.
+/// Raised after the request's reward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReputationRequestFinished {
     pub uid: Uid,
@@ -94,7 +94,7 @@ pub struct ReputationRequestFinished {
 
 impl Event for ReputationRequestFinished {}
 
-/// Official `AranaraCollectionStateChangeEvent`; player-quest's state cond re-checks on it.
+/// Player-quest's state cond re-checks on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AranaraStateChanged {
     pub uid: Uid,
@@ -105,7 +105,7 @@ pub struct AranaraStateChanged {
 
 impl Event for AranaraStateChanged {}
 
-/// Official `RoutineFinishEvent`, once per player credited, guests included.
+/// Once per player credited, guests included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoutineFinished {
     pub uid: Uid,
@@ -115,7 +115,7 @@ pub struct RoutineFinished {
 
 impl Event for RoutineFinished {}
 
-/// Official `HuntingFinishEvent` and `HuntingFailEvent`; a give-up or a new week raises neither.
+/// A hunt finished or failed; a give-up or a new week raises neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HuntingSettled {
     pub uid: Uid,
@@ -131,7 +131,7 @@ pub enum HuntingOutcome {
     Failed,
 }
 
-/// A bounty's `abilityGroup` on or off one player's avatars, official's none filter.
+/// A bounty's `abilityGroup` on or off one player's avatars.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HuntingAbilityGroup {
     pub uid: Uid,
@@ -173,7 +173,8 @@ pub struct NotifyHuntingFinal {
 }
 
 impl Intent for NotifyHuntingFinal {}
-/// Official `GroupBundleFinishEvent`, after the reward; activities react to their own bundles.
+
+/// Raised after the reward; activities react to their own bundles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupBundleFinished {
     pub uid: Uid,
@@ -182,7 +183,7 @@ pub struct GroupBundleFinished {
 
 impl Event for GroupBundleFinished {}
 
-/// Official `RegionSearchFinishSearchEvent`, once per search reaching its total.
+/// Once per search reaching its total.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegionSearchFinished {
     pub uid: Uid,
@@ -192,7 +193,7 @@ pub struct RegionSearchFinished {
 
 impl Event for RegionSearchFinished {}
 
-/// A region search play's `abilityGroup` on or off one player's avatars, official's none filter.
+/// A region search play's `abilityGroup` on or off one player's avatars.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegionSearchAbilityGroup {
     pub uid: Uid,
@@ -202,14 +203,14 @@ pub struct RegionSearchAbilityGroup {
 
 impl Intent for RegionSearchAbilityGroup {}
 
-/// A finish reward the bag refused; the seam lands it as official `Scene::dropItems`.
+/// A finish reward the bag refused; the seam drops it into the scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropBundleReward {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
     /// Where it lands when the owner has no current avatar.
     pub hint_group: GroupId,
-    /// The roll's reason; its bag lines and trifles take it, as official `Scene::dropItems`.
+    /// The roll's reason; its bag lines and trifles take it.
     pub reason: ActionReason,
 }
 

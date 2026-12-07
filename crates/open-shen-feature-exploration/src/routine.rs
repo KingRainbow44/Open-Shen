@@ -1,4 +1,4 @@
-//! World routines, official `PlayerRoutineComp`: the snow mountain kind an offering opens.
+//! World routines: the snow mountain kind an offering opens.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -55,7 +55,7 @@ pub(crate) fn type_by_name(name: &str) -> Option<u32> {
     (name.trim() == "ROUTINE_SNOW_MOUNTAIN").then_some(ROUTINE_SNOW_MOUNTAIN)
 }
 
-/// Official `openRoutineType`; an open type is left as it is.
+/// Opens a routine type and draws it; an open type is left as it is.
 pub(crate) fn open(world: &mut World, player: Entity, routine_type: u32) -> bool {
     if record(world, player, routine_type).is_some() {
         return true;
@@ -69,16 +69,18 @@ pub(crate) fn open(world: &mut World, player: Entity, routine_type: u32) -> bool
     routines
         .0
         .insert(routine_type, RoutineTypeRecord::default());
+
     try_refresh(world, player, routine_type, true);
 
     true
 }
 
-/// Official `closeRoutineType`.
+/// Closes a routine type, clears its groups and tells the world.
 pub(crate) fn close(world: &mut World, player: Entity, routine_type: u32) -> bool {
     if record(world, player, routine_type).is_none() {
         return false;
     }
+
     clear(world, player, routine_type);
     if let Some(mut routines) = world.get_mut::<Routines>(player) {
         routines.0.remove(&routine_type);
@@ -93,7 +95,7 @@ pub(crate) fn close(world: &mut World, player: Entity, routine_type: u32) -> boo
     true
 }
 
-/// Official `onLogin`: a due type redraws, the others register their unfinished groups again.
+/// A due type redraws, the others register their unfinished groups again.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     for routine_type in open_types(world, player) {
         if !try_refresh(world, player, routine_type, false) {
@@ -102,34 +104,35 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onDailyRefresh`.
+/// Refreshes every open type that is due on the daily reset.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
+
     for routine_type in open_types(world, event.player) {
         try_refresh(world, event.player, routine_type, true);
     }
 }
 
-/// Official `onMonsterDie`, fed by the seam for a monster of `group` the player's world lost.
+/// Feeds a kill, for a monster of `group` the player's world lost; the seam calls it.
 pub fn on_monster_died(world: &mut World, player: Entity, group: GroupId) {
     feed(world, player, group, RoutineFinishType::KillMonster);
 }
 
-/// Official `onWorldGather`.
+/// Feeds a gather in `group`.
 pub fn on_gathered(world: &mut World, player: Entity, group: GroupId) {
     feed(world, player, group, RoutineFinishType::Gather);
 }
 
-/// Official `onChallengeFinish`.
+/// Feeds a successful challenge in `group`.
 pub fn on_challenge_finished(world: &mut World, player: Entity, group: GroupId, success: bool) {
     if success {
         feed(world, player, group, RoutineFinishType::ChallengeFinish);
     }
 }
 
-/// Official `fillWorldAllRoutineTypeNotify`, for the seam to send whoever enters `owner`'s world.
+/// Every open type with its routines, for the seam to send whoever enters `owner`'s world.
 pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify {
     let types = open_types(world, owner).into_iter();
     let infos = types.filter_map(|routine_type| type_info(world, owner, routine_type));
@@ -140,7 +143,7 @@ pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify {
     }
 }
 
-/// Official `notifyAllData`.
+/// Sends each open type's finished count.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let routines = world.get::<Routines>(player).cloned().unwrap_or_default();
     let infos = routines
@@ -155,6 +158,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         routine_info_list: infos.collect(),
         ..PlayerRoutineDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -184,7 +188,7 @@ fn now_secs(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `getNextRefreshTimeAndRefreshInterval`; a missing policy never refreshes.
+/// The policy's next refresh time; a missing policy never refreshes.
 fn next_refresh(world: &World, refresh_id: u32, last: u32) -> Option<u32> {
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id)?;
@@ -194,7 +198,7 @@ fn next_refresh(world: &World, refresh_id: u32, last: u32) -> Option<u32> {
     u32::try_from(next).ok()
 }
 
-/// Official `tryRefreshRoutineTypeInfo`; true when it redrew.
+/// Redraws the type when its refresh is due; true when it redrew.
 fn try_refresh(world: &mut World, player: Entity, routine_type: u32, notify: bool) -> bool {
     let (Some(row), Some(record)) = (
         type_row(world, routine_type),
@@ -202,6 +206,7 @@ fn try_refresh(world: &mut World, player: Entity, routine_type: u32, notify: boo
     ) else {
         return false;
     };
+
     let now = now_secs(world);
     let next = next_refresh(world, row.refresh_id, record.last_refresh);
     if !next.is_some_and(|at| now >= at) {
@@ -224,12 +229,13 @@ fn try_refresh(world: &mut World, player: Entity, routine_type: u32, notify: boo
     true
 }
 
-/// Official `doRefreshRoutineTypeInfo`.
+/// Draws fresh routines for the type and registers their groups.
 fn redraw(world: &mut World, player: Entity, routine_type: u32, row: &RoutineTypeRow, now: u32) {
     let ids = match routine_type {
         ROUTINE_SNOW_MOUNTAIN => draw_snow_mountain(world, row.refresh_num),
         _ => Vec::new(),
     };
+
     if ids.len() != row.refresh_num as usize {
         warn!(
             "routine type {routine_type}: drew {} of {}",
@@ -246,6 +252,7 @@ fn redraw(world: &mut World, player: Entity, routine_type: u32, row: &RoutineTyp
             .map(|id| (id, RoutineProgress::default()))
             .collect(),
     };
+
     let mut entity = world.entity_mut(player);
     let mut routines = entity.entry::<Routines>().or_default().into_mut();
     routines.0.insert(routine_type, fresh);
@@ -253,12 +260,13 @@ fn redraw(world: &mut World, player: Entity, routine_type: u32, row: &RoutineTyp
     register(world, player, routine_type);
 }
 
-/// Official `doRefreshSnowMountainRoutins`: tagged ones first, then normal, then backup.
+/// Draws the snow mountain routines: tagged ones first, then normal, then backup.
 fn draw_snow_mountain(world: &mut World, refresh_num: u32) -> Vec<u32> {
     let data = world.resource::<GameData>().0.clone();
     let consts = &data.item().const_values;
     let special_tag = consts.u32_at(SNOW_MOUNTAIN_ROUTINE, 0).unwrap_or(0);
     let special_num = consts.u32_at(SNOW_MOUNTAIN_ROUTINE, 1).unwrap_or(0);
+
     let (mut special, mut normal, mut backup) = (Vec::new(), Vec::new(), Vec::new());
     for row in data.exploration().routine_details.iter() {
         let pool = match row {
@@ -282,7 +290,7 @@ fn draw_snow_mountain(world: &mut World, refresh_num: u32) -> Vec<u32> {
     drawn
 }
 
-/// Official `registerRoutineTypeGroups`: the unfinished routines' groups.
+/// Registers the unfinished routines' groups.
 fn register(world: &mut World, player: Entity, routine_type: u32) {
     let groups = groups_of(world, player, routine_type, false);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -295,7 +303,7 @@ fn register(world: &mut World, player: Entity, routine_type: u32) {
     }
 }
 
-/// Official `clearRoutineType`: every group goes at once, pending unloads with them.
+/// Unloads every group at once, pending unloads with them, and empties the record.
 fn clear(world: &mut World, player: Entity, routine_type: u32) {
     let groups = groups_of(world, player, routine_type, true);
     unload(world, player, groups);
@@ -309,6 +317,7 @@ fn clear(world: &mut World, player: Entity, routine_type: u32) {
             kind != routine_type
         });
     }
+
     for timer in timers {
         cancel(world, timer);
     }
@@ -349,11 +358,13 @@ fn feed(world: &mut World, player: Entity, group: GroupId, kind: RoutineFinishTy
     if !reputation::in_own_world(world, player) {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let rows = data.exploration().routine_details.iter();
     let Some(row) = rows.into_iter().find(|row| row.group_id == group) else {
         return;
     };
+
     let Some(routine_type) = row.routine_type.code() else {
         return;
     };
@@ -361,23 +372,27 @@ fn feed(world: &mut World, player: Entity, group: GroupId, kind: RoutineFinishTy
     if try_refresh(world, player, routine_type, true) {
         return;
     }
+
     if row.finish_content.finish_type == kind {
         add_progress(world, player, routine_type, row);
     }
 }
 
-/// Official `addRoutineProgress`.
+/// Adds one progress to a routine and tells the world; a finish credits the world.
 fn add_progress(world: &mut World, player: Entity, routine_type: u32, row: &RoutineDetailRow) {
     let Some(mut routines) = world.get_mut::<Routines>(player) else {
         return;
     };
+
     let record = routines.0.get_mut(&routine_type);
     let Some(routine) = record.and_then(|record| record.routines.get_mut(&row.routine_id)) else {
         return;
     };
+
     if routine.finished {
         return;
     }
+
     routine.progress = routine.progress.saturating_add(1);
     routine.finished = routine.progress >= row.finish_content.progress;
     let routine = *routine;
@@ -385,15 +400,17 @@ fn add_progress(world: &mut World, player: Entity, routine_type: u32, row: &Rout
     if routine.finished {
         on_world_finish(world, player, routine_type, row);
     }
+
     let notify = WorldRoutineChangeNotify {
         routine_info: Some(routine_info(row, routine)),
         routine_type,
         ..WorldRoutineChangeNotify::default()
     };
+
     send_to_world(world, player, notify);
 }
 
-/// Official `onWorldRoutineFinish`: every player in the owner's world is credited.
+/// Credits every player in the owner's world, then schedules the group's unload.
 fn on_world_finish(world: &mut World, owner: Entity, routine_type: u32, row: &RoutineDetailRow) {
     let (Some(type_row), Some(owner_uid)) = (
         type_row(world, routine_type),
@@ -401,6 +418,7 @@ fn on_world_finish(world: &mut World, owner: Entity, routine_type: u32, row: &Ro
     ) else {
         return;
     };
+
     let players = world.resource::<PlayerIndex>().iter();
     let guests: Vec<Entity> = players
         .map(|(_, player)| player)
@@ -425,23 +443,25 @@ fn on_world_finish(world: &mut World, owner: Entity, routine_type: u32, row: &Ro
         warn!("routine {}: no unload timer", row.routine_id);
         return;
     };
+
     let mut entity = world.entity_mut(owner);
     let mut pending = entity.entry::<PendingUnload>().or_default().into_mut();
     pending.0.insert(row.group_id, (routine_type, timer));
 }
 
-/// Official `tryUnregisterGroups` for one group.
+/// Unloads one finished group once its delay is up.
 fn on_unload_due(world: &mut World, fired: Fired) {
     let group = GroupId(fired.payload as u32);
     let removed = world
         .get_mut::<PendingUnload>(fired.owner)
         .and_then(|mut pending| pending.0.remove(&group));
+
     if removed.is_some_and(|(_, timer)| timer == fired.id) {
         unload(world, fired.owner, vec![group]);
     }
 }
 
-/// Official `onOwnerRoutineFinish`, for the owner and each guest on their own record.
+/// Credits the owner or a guest on their own record.
 fn credit(
     world: &mut World,
     player: Entity,
@@ -452,9 +472,11 @@ fn credit(
     let Some(routine_type) = type_row.routine_type.code() else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let finished_num = world.get_mut::<Routines>(player).and_then(|mut routines| {
         let record = routines.0.get_mut(&routine_type)?;
         record.finished_num += 1;
@@ -487,7 +509,7 @@ fn credit(
     }
 }
 
-/// Official `getLimitTypeFromRoutineType`: only the snow mountain type has one.
+/// Only the snow mountain type has an item limit.
 fn item_limit(routine_type: u32) -> ItemLimitType {
     if routine_type == ROUTINE_SNOW_MOUNTAIN {
         ItemLimitType::SNOW_MOUNTAIN_TREE_TASK
@@ -496,7 +518,7 @@ fn item_limit(routine_type: u32) -> ItemLimitType {
     }
 }
 
-/// Official `showRoutineTypeCloseNotify`: silent once the closing offering level is reached.
+/// Tells the player the type is not open; silent once the closing offering level is reached.
 fn show_not_open(world: &mut World, player: Entity, routine_type: u32) {
     let closed = close_level(world, routine_type)
         .is_some_and(|(offering, level)| offering::level(world, player, offering) >= level);
@@ -505,7 +527,7 @@ fn show_not_open(world: &mut World, player: Entity, routine_type: u32) {
     }
 }
 
-/// Official `findRoutineCloseConfig`: the offering level whose action closes the type.
+/// The offering and level whose action closes the type.
 fn close_level(world: &World, routine_type: u32) -> Option<(u32, u32)> {
     let data = &world.resource::<GameData>().0;
     let mut rows = data.exploration().offering_levels.iter();
@@ -532,7 +554,7 @@ fn show_message(world: &mut World, player: Entity, msg_id: SvrMsgId, routine_typ
     send_to(world, player, notify);
 }
 
-/// Official `fillWorldRoutineTypeProto`.
+/// The client's view of one open type.
 fn type_info(world: &World, player: Entity, routine_type: u32) -> Option<WorldRoutineTypeInfo> {
     let row = type_row(world, routine_type)?;
     let record = record(world, player, routine_type)?;
@@ -549,7 +571,7 @@ fn type_info(world: &World, player: Entity, routine_type: u32) -> Option<WorldRo
     })
 }
 
-/// Official `fillWorldRoutineProto`.
+/// The client's view of one routine.
 fn routine_info(row: &RoutineDetailRow, routine: RoutineProgress) -> WorldRoutineInfo {
     WorldRoutineInfo {
         finish_progress: row.finish_content.progress,
@@ -560,7 +582,7 @@ fn routine_info(row: &RoutineDetailRow, routine: RoutineProgress) -> WorldRoutin
     }
 }
 
-/// Official `foreachPlayer` over the player's own world; away from it nobody is there to tell.
+/// Sends to the player's own world; away from it nobody is there to tell.
 fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     if reputation::in_own_world(world, player) {
         send(world, Recipient::World { except: None }, message);

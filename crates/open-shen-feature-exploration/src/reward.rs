@@ -1,4 +1,4 @@
-//! Official `checkGrantReward` then `grantReward`, with city reputation exp split off.
+//! Rewards checked against the bag then granted, with city and tribe exp split off.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -47,7 +47,9 @@ impl RewardPlan {
     }
 }
 
-/// Player-core stores no city or tribe exp item, so their lines are applied here.
+/// Checks the reward against the bag.
+///
+/// Player-core stores no city or tribe exp item, so those lines are split off for `pay`.
 pub(crate) fn check(
     world: &mut World,
     player: Entity,
@@ -62,7 +64,7 @@ pub(crate) fn check(
     Ok(plan)
 }
 
-/// Official `grantReward` without the bag check; an unknown reward pays nothing.
+/// Grants the reward without the bag check; an unknown reward pays nothing.
 pub(crate) fn grant(
     world: &mut World,
     player: Entity,
@@ -74,6 +76,7 @@ pub(crate) fn grant(
     };
 
     pay(world, player, &plan);
+
     plan.shown
 }
 
@@ -103,11 +106,12 @@ fn split(world: &World, reward_id: RewardId, reason: ActionReason) -> Result<Rew
     Ok(plan)
 }
 
-/// Official `grantReward`'s grant: nothing when `checkAndRecordBeforeReward` refuses the reward.
+/// Pays a checked plan; nothing when the reward's item limit refuses it.
 pub(crate) fn pay(world: &mut World, player: Entity, plan: &RewardPlan) {
     if !item::check_and_record_reward(world, player, plan.reward, plan.reason.item_limit) {
         return;
     }
+
     if !plan.bag.is_empty() {
         item::grant(world, player, &plan.bag, plan.reason);
     }

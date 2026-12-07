@@ -1,4 +1,4 @@
-//! Regional plays, the play half of official `PlayerRegionalPlayComp`: scene plays and their vars.
+//! Regional plays: scene plays and their vars.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::claim_use_op;
 use open_shen_proto::game::{RegionalPlayInfoNotify, RegionalPlayVar as VarProto};
 use open_shen_resources::{
-    ItemUse, ItemUseOp, RegionalPlayConfig, RegionalPlayType, RegionalPlayVarType,
+    ItemUse, ItemUseOp, RegionalPlayConfig, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };
 use open_shen_types::SceneId;
 use tracing::{debug, warn};
@@ -15,7 +15,7 @@ use tracing::{debug, warn};
 use crate::events::OfferingLevelChanged;
 use crate::{death_zone, death_zone_play, michiae_play, offering, send_to};
 
-/// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
+/// Constant holding the dark pressure cap.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
 /// Slot 0 taken as the erosion cap, our pick after the death zone's 100/10 pair.
@@ -28,20 +28,20 @@ const MOON_FATIGUE_MAX: f32 = 100.0;
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
 
-/// Official `WidgetLightStone::getLightStoneLevel`, read from feature-widget.
+/// The light stone's level, read from feature-widget.
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLevel(pub fn(&World, Entity) -> u32);
 
 /// What the plays tell the rest of the server, filled by the seam; without it nothing goes out.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionalPlayHooks {
-    /// Official `RegionalPlayStatusChangeEvent`, heard at once as official's observers hear it.
+    /// A play's status change, heard at once by observers.
     pub status: fn(&mut World, Entity, PlayStatus),
-    /// Official `setServerGlobalValue` on the player's team entity.
+    /// Sets a server global value on the player's team entity.
     pub team_value: fn(&mut World, Entity, &str, f32),
 }
 
-/// Official `RegionalPlayStatusChangeEvent`; `is_last` compares the play with the last one.
+/// A play's status change; `is_last` compares the play with the last one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayStatus {
     pub play_type: RegionalPlayType,
@@ -55,9 +55,9 @@ pub struct PlayStatus {
 pub struct RegionalPlays {
     pub(crate) plays: BTreeMap<String, u32>,
     pub(crate) vars: BTreeMap<RegionalPlayVarType, f32>,
-    /// Official `mp_var_map_`: a guest's vars while in another player's world.
+    /// A guest's vars while in another player's world.
     pub(crate) guest_vars: BTreeMap<RegionalPlayVarType, f32>,
-    /// Saved var ids this build has no type for, written back as read, as official keeps any id.
+    /// Saved var ids this build has no type for, written back as read.
     pub(crate) unknown_vars: BTreeMap<u32, f32>,
     pub(crate) last_play: Option<String>,
 }
@@ -72,7 +72,7 @@ pub struct PlayGroups {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupHolder {
     Team,
-    /// Official `addNoneFilterAbilityGroup`: every avatar of the player.
+    /// Every avatar of the player.
     Avatars,
 }
 
@@ -80,7 +80,7 @@ pub enum GroupHolder {
 pub enum VarRefused {
     /// No held play owns the var.
     NoPlay,
-    /// Official `isVarCanBeModified`: the light stone's energy needs it on the action panel.
+    /// The light stone's energy needs it on the action panel.
     Locked,
     /// The play's minimum is not below its maximum.
     NoRange,
@@ -93,7 +93,7 @@ pub enum LevelRefused {
     NoErosionArea,
 }
 
-/// Official `onEnterScene`: the bound play starts unless held, through `attach` before any notify.
+/// Starts the scene's bound play unless held, through `attach` before any notify.
 pub fn enter_scene(
     world: &mut World,
     player: Entity,
@@ -112,7 +112,7 @@ pub fn enter_scene(
     send_info(world, player, play);
 }
 
-/// Official `enable` up to its notify: the owner's vars start at their `initValue`.
+/// Starts a play up to its notify: the owner's vars start at their `initValue`.
 pub(crate) fn enable(
     world: &mut World,
     player: Entity,
@@ -130,26 +130,31 @@ pub(crate) fn enable(
             plays.vars.entry(row.var_type).or_insert(row.init_value);
         }
     }
+
     plays.plays.insert(play.name.clone(), 0);
     if in_region {
         plays.last_play = Some(play.name.clone());
     }
+
     world.entity_mut(player).insert(plays);
 
     if let Some(groups) = play_groups(play) {
         attach(world, groups);
     }
+
     update_play_status_sgv(world, player, play, in_region);
     if !own_world {
         reset_guest_vars(world, player, play);
     }
+
     if play.play_type == RegionalPlayType::LightStone {
         update_light_stone_sgvs(world, player, play);
     }
+
     report_status(world, player, play, in_region);
 }
 
-/// Official `disable` of one play, as a polygon change ends it.
+/// Ends one play, as a polygon change does.
 pub(crate) fn disable(
     world: &mut World,
     player: Entity,
@@ -167,7 +172,7 @@ pub(crate) fn disable(
     send_info(world, player, play);
 }
 
-/// Official `onIsInRegionChange` of a held play: an entry into the region makes it the last.
+/// Updates a held play's side; an entry into the region makes it the last play.
 pub(crate) fn region_changed(
     world: &mut World,
     player: Entity,
@@ -184,11 +189,12 @@ pub(crate) fn region_changed(
     report_status(world, player, play, in_region);
 }
 
-/// Official's status event carries the play's `is_in_region_`, which a disable leaves as it was.
+/// Hands the play's status to the seam's observers.
 fn report_status(world: &mut World, player: Entity, play: &RegionalPlayConfig, in_region: bool) {
     let Some(hooks) = world.get_resource::<RegionalPlayHooks>().copied() else {
         return;
     };
+
     let plays = world.get::<RegionalPlays>(player);
     let status = PlayStatus {
         play_type: play.play_type,
@@ -205,7 +211,7 @@ pub(crate) fn is_held(world: &World, player: Entity, play: &RegionalPlayConfig) 
     plays.is_some_and(|plays| plays.plays.contains_key(&play.name))
 }
 
-/// Writes a var as official's plays do internally: no range check and no notify.
+/// Writes a var with no range check and no notify.
 pub(crate) fn store_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32) {
     let own_world = in_own_world(world, player);
     let Some(mut plays) = world.get_mut::<RegionalPlays>(player) else {
@@ -224,7 +230,7 @@ pub(crate) fn send_info(world: &mut World, player: Entity, play: &RegionalPlayCo
     send_to(world, player, notify);
 }
 
-/// Official `onLeaveScene`: every held play ends, each through `detach` before its notify.
+/// Ends every held play, each through `detach` before its notify.
 pub fn leave_scene(
     world: &mut World,
     player: Entity,
@@ -250,15 +256,17 @@ pub fn leave_scene(
         };
         let in_region = !(outside && play.play_type == RegionalPlayType::DeathZone);
         report_status(world, player, play, in_region);
+
         if let Some(groups) = play_groups(play) {
             detach(world, groups);
         }
+
         let notify = info_notify(world, player, play);
         send_to(world, player, notify);
     }
 }
 
-/// Official `onTimer` of each held play but the death zone's, which `death_zone_play` runs.
+/// Ticks each held play but the death zone's, which `death_zone_play` runs.
 pub fn on_timer(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let held = held_plays(world, player);
@@ -296,7 +304,7 @@ pub(crate) fn on_offering_level_changed(world: &mut World, event: &OfferingLevel
     }
 }
 
-/// Official `WidgetLightStone` slot change: whether the last held play is the light stone's.
+/// Handles the light stone changing slot; true when the last held play is the light stone's.
 pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let last = world
@@ -310,10 +318,11 @@ pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool
     if slotted {
         update_light_stone_sgvs(world, player, play);
     }
+
     true
 }
 
-/// Official `checkUpdateRelatedTeamEntitySgv`: energy and level, while held and on the panel.
+/// Sets the energy and level SGVs, while the play is held and the stone is on the panel.
 fn update_light_stone_sgvs(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
     if !is_held(world, player, play) || light_stone_limit(world, player).is_none() {
         return;
@@ -322,11 +331,12 @@ fn update_light_stone_sgvs(world: &mut World, player: Entity, play: &RegionalPla
     let energy = var_value(world, player, RegionalPlayVarType::LightStoneEnergy);
     let level = world.get_resource::<LightStoneLevel>().copied();
     let level = level.map_or(0, |read| (read.0)(world, player));
+
     set_team_value(world, player, &play.sgvs.energy, energy);
     set_team_value(world, player, &play.sgvs.level, level as f32);
 }
 
-/// Official `updatePlayStatusSgv`: 1 in the region, 0 out, for a play naming the SGV.
+/// Sets the status SGV, 1 in the region and 0 out, for a play naming one.
 fn update_play_status_sgv(
     world: &mut World,
     player: Entity,
@@ -340,11 +350,12 @@ fn update_play_status_sgv(
     set_team_value(world, player, &play.sgvs.play_status, value);
 }
 
-/// Official `setServerGlobalValue` on the team; an empty name sets nothing.
+/// Sets a server global value on the team; an empty name sets nothing.
 pub(crate) fn set_team_value(world: &mut World, player: Entity, name: &str, value: f32) {
     if name.is_empty() {
         return;
     }
+
     let Some(hooks) = world.get_resource::<RegionalPlayHooks>().copied() else {
         return;
     };
@@ -357,7 +368,7 @@ fn held_plays(world: &World, player: Entity) -> Vec<String> {
     plays.map_or_else(Vec::new, |plays| plays.plays.keys().cloned().collect())
 }
 
-/// Official `getLastPlayType`: the last play's type even once it ended, 0 without one.
+/// The last play's type even once it ended, 0 without one.
 pub fn last_play_type(world: &World, player: Entity) -> u32 {
     let last = world
         .get::<RegionalPlays>(player)
@@ -368,7 +379,7 @@ pub fn last_play_type(world: &World, player: Entity) -> u32 {
     play.map_or(0, |play| wire_type(play.play_type))
 }
 
-/// Official `getVarValue`: 0 for a var never set.
+/// 0 for a var never set.
 pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32 {
     let Some(plays) = world.get::<RegionalPlays>(player) else {
         return 0.0;
@@ -381,7 +392,7 @@ pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32
     vars.get(&var).copied().unwrap_or(0.0)
 }
 
-/// Official `setVarValue`: clamped into the owning play's range, which must be held.
+/// Sets a var clamped into the owning play's range; the play must be held.
 pub fn set_var(
     world: &mut World,
     player: Entity,
@@ -394,7 +405,7 @@ pub fn set_var(
     Ok(())
 }
 
-/// `set_var` up to the play's `onVarChanged` SGVs; the notify is the caller's.
+/// `set_var` up to the play's var-changed SGVs; the notify is the caller's.
 pub(crate) fn write_var(
     world: &mut World,
     player: Entity,
@@ -405,14 +416,17 @@ pub(crate) fn write_var(
     let Some((play, _)) = data.exploration().regional_plays.of_var(var) else {
         return Err(VarRefused::NoPlay);
     };
+
     let plays = world.get::<RegionalPlays>(player);
     if !plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
         return Err(VarRefused::NoPlay);
     }
+
     let light_stone = var == RegionalPlayVarType::LightStoneEnergy;
     if light_stone && light_stone_limit(world, player).is_none() {
         return Err(VarRefused::Locked);
     }
+
     let max = max_value(world, player, play, var);
     if max <= 0.0 {
         return Err(VarRefused::NoRange);
@@ -426,13 +440,14 @@ pub(crate) fn write_var(
         };
         vars.insert(var, value.clamp(0.0, max));
     }
+
     debug!("regional play var {var:?} set to {value} within 0 to {max}");
     on_var_changed(world, player, play, var);
 
     Ok(play.clone())
 }
 
-/// Official `onVarChanged` of the plays with team SGVs.
+/// Updates the team SGVs of the plays that have them.
 fn on_var_changed(
     world: &mut World,
     player: Entity,
@@ -454,7 +469,7 @@ fn on_var_changed(
     }
 }
 
-/// Official `addVarValue`, or `subVarValue` for a negative amount; 0 is refused.
+/// Adds to a var, or subtracts for a negative amount; 0 is refused.
 pub fn add_var(
     world: &mut World,
     player: Entity,
@@ -473,7 +488,7 @@ pub(crate) fn claim_item_use(world: &mut World, _: &WorldInit) {
     claim_use_op(world, ItemUseOp::AddRegionalPlayVar);
 }
 
-/// Official `ITEM_USE_ADD_REGIONAL_PLAY_VAR` use: the item is already gone, so a bad param logs.
+/// Applies an item's regional play var use; the item is already gone, so a bad param logs.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemUsed { item, count } = event.kind else {
         return;
@@ -492,6 +507,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             );
             continue;
         };
+
         if let Err(refused) = add_var(world, event.player, var, amount) {
             debug!("item {item} added {amount} to no var {var:?}: {refused:?}");
         }
@@ -509,10 +525,11 @@ fn var_change(item_use: &ItemUse, count: u32) -> Option<(RegionalPlayVarType, f3
         .parse::<f32>()
         .ok()
         .filter(|amount| amount.is_finite())?;
+
     Some((var, amount * count as f32))
 }
 
-/// Official `MichiaeMatsuriRegionalPlay::setDarkPressureLevel` on the player's last play.
+/// Sets the dark pressure level on the player's last play.
 pub fn set_dark_pressure_level(
     world: &mut World,
     player: Entity,
@@ -527,6 +544,7 @@ pub fn set_dark_pressure_level(
     let Some(play) = play.filter(|play| play.play_type == RegionalPlayType::MichiaeMatsuri) else {
         return Err(LevelRefused::NotMichiae);
     };
+
     if !tables.michiae_erosion_areas.contains(level) {
         return Err(LevelRefused::NoErosionArea);
     }
@@ -534,6 +552,7 @@ pub fn set_dark_pressure_level(
     if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
         plays.plays.insert(play.name.clone(), level);
     }
+
     michiae_play::update_dark_pressure_sgv(world, player, play);
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
@@ -542,14 +561,14 @@ pub fn set_dark_pressure_level(
 }
 
 impl RegionalPlays {
-    /// Official `getLastRegionalPlayPtr`: the last play enabled, while it is still held.
+    /// The last play enabled, while it is still held.
     fn last_held(&self) -> Option<String> {
         let last = self.last_play.as_ref()?;
         self.plays.contains_key(last).then(|| last.clone())
     }
 }
 
-/// Official guest `onEnabled`: Michiae's `refreshVarToDefault`, the light stone's own energy.
+/// Resets a guest's vars on enable: Michiae's defaults, the light stone's own energy.
 fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
     let defaults = match play.play_type {
         RegionalPlayType::MichiaeMatsuri => {
@@ -584,7 +603,7 @@ fn light_stone_limit(world: &World, player: Entity) -> Option<f32> {
     (read.0)(world, player)
 }
 
-/// Official `getMaxVarValue`; the minimum is 0 for every play.
+/// The var's maximum; the minimum is 0 for every play.
 pub(crate) fn max_value(
     world: &World,
     player: Entity,
@@ -619,7 +638,7 @@ pub(crate) fn max_value(
     }
 }
 
-/// Official `enable` and `disable`: `isTeam` groups go on the team, the rest on every avatar.
+/// The play's ability groups: `isTeam` groups go on the team, the rest on every avatar.
 fn play_groups(play: &RegionalPlayConfig) -> Option<PlayGroups> {
     if play.ability_group_name_list.is_empty() {
         return None;
@@ -640,7 +659,7 @@ fn in_own_world(world: &World, player: Entity) -> bool {
     uid == Some(world.resource::<WorldOwner>().uid)
 }
 
-/// Official `getBaseVarValue`: only Michiae's dark pressure has a base, the rest read 0.
+/// Only Michiae's dark pressure has a base, the rest read 0.
 fn base_value(
     world: &World,
     player: Entity,
@@ -655,13 +674,13 @@ fn base_value(
     }
 }
 
-/// Official `sendRegionalPlayInfoNotify` and `fillVarList`.
+/// The play's info and var list as the client reads them.
 fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> RegionalPlayInfoNotify {
     let plays = world.get::<RegionalPlays>(player);
     let is_enabled = plays.is_some_and(|plays| plays.plays.contains_key(&play.name));
     let outside = play.play_type == RegionalPlayType::DeathZone
         && world.get::<death_zone_play::Outside>(player).is_some();
-    let var = |row: &open_shen_resources::RegionalPlayVar| VarProto {
+    let var = |row: &RegionalPlayVar| VarProto {
         r#type: row.var_type.id(),
         base_value: base_value(world, player, play, row.var_type),
         value: var_value(world, player, row.var_type),
@@ -679,7 +698,7 @@ fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> Regi
     }
 }
 
-/// The type official's play constructors pass, the first var id of the play.
+/// The play's wire type, the first var id of the play.
 const fn wire_type(play_type: RegionalPlayType) -> u32 {
     let first = match play_type {
         RegionalPlayType::MichiaeMatsuri => RegionalPlayVarType::MichiaeMatsuriDarkPressure,
