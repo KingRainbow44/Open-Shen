@@ -43,7 +43,9 @@ pub struct Request<Q, R> {
     responder: Responder<R>,
 }
 
-/// Replies at most once; dropping it unanswered logs a warn and the caller times out.
+/// Replies at most once.
+///
+/// Dropping it unanswered logs a warn and the caller times out.
 pub struct Responder<R> {
     backend: Backend,
     to: Option<ReplyTo>,

@@ -61,7 +61,9 @@ impl AdminRouter {
         routed.map(|lines| AdminOutcome { lines })
     }
 
-    /// A raw line for a game that registered its first word; the game checks the permissions.
+    /// A raw line for a game that registered its first word.
+    ///
+    /// The game checks the permissions.
     pub async fn run_command(
         &self,
         caller: &Caller,
@@ -79,7 +81,9 @@ impl AdminRouter {
         ran.map(|lines| AdminOutcome { lines })
     }
 
-    /// `held` is the caller's own set; a set given at creation passes the grant guard.
+    /// `held` is the caller's own set.
+    ///
+    /// A set given at creation passes the grant guard.
     pub async fn create_account(
         &self,
         caller: &Caller,
@@ -137,7 +141,9 @@ impl AdminRouter {
             .await
     }
 
-    /// A uid node lacks but dbgate stores is offline; one neither knows is left out.
+    /// A uid node lacks but dbgate stores is offline.
+    ///
+    /// One neither knows is left out.
     pub async fn player_status(
         &self,
         caller: &Caller,
@@ -173,7 +179,9 @@ impl AdminRouter {
             .await
     }
 
-    /// The last save of a player and every block; an online player's unsaved changes are missing.
+    /// The last save of a player and every block.
+    ///
+    /// An online player's unsaved changes are missing.
     pub async fn export_player(
         &self,
         caller: &Caller,
@@ -187,7 +195,9 @@ impl AdminRouter {
             .await
     }
 
-    /// Replaces the whole stored player with the export; returns the stored version after it.
+    /// Replaces the whole stored player with the export.
+    ///
+    /// Returns the stored version after it.
     pub async fn import_player(
         &self,
         caller: &Caller,
@@ -240,7 +250,9 @@ impl AdminRouter {
         self.finish(caller, &op, &scope, None, changed).await
     }
 
-    /// Kicks the uid through node after dbgate's ban; a ban ending in the past is refused.
+    /// Kicks the uid through node after dbgate's ban.
+    ///
+    /// A ban ending in the past is refused.
     pub async fn ban_uid(
         &self,
         caller: &Caller,
@@ -293,7 +305,9 @@ impl AdminRouter {
         self.finish(caller, op, &scope, Some(uid), changed).await
     }
 
-    /// `created_before_ms` 0 becomes the send time; returns the mail's id.
+    /// `created_before_ms` 0 becomes the send time.
+    ///
+    /// Returns the mail's id.
     pub async fn send_global_mail(
         &self,
         caller: &Caller,
@@ -440,7 +454,9 @@ impl AdminRouter {
         self.finish(caller, &op, &scope, Some(uid), discarded).await
     }
 
-    /// One line per gate in server id order; one failing gate stops none, all failing is Err.
+    /// One line per gate in server id order.
+    ///
+    /// One failing gate stops none, all failing is Err.
     pub async fn proto_op(
         &self,
         caller: &Caller,
@@ -509,7 +525,9 @@ impl AdminRouter {
             .await
     }
 
-    /// `held` must cover both sets; returns how many accounts changed.
+    /// `held` must cover both sets.
+    ///
+    /// Returns how many accounts changed.
     pub async fn replace_permissions(
         &self,
         caller: &Caller,
@@ -874,7 +892,9 @@ impl AdminRouter {
         Ok(rsp.players)
     }
 
-    /// The target's game runs it; a move between locate and call locates again.
+    /// The target's game runs it.
+    ///
+    /// A move between locate and call locates again.
     async fn on_game(
         &self,
         scope: &Scope,
@@ -945,7 +965,9 @@ impl AdminRouter {
         Ok(rsp.players)
     }
 
-    /// The game holding `uid` online; save-wait and unknown count as offline.
+    /// The game holding `uid` online.
+    ///
+    /// Save-wait and unknown count as offline.
     async fn locate(&self, scope: &Scope, uid: Uid) -> Result<Option<ServerId>, AdminError> {
         let players = self.locate_all(scope, &[uid]).await?;
         let online = players
@@ -1506,7 +1528,9 @@ impl AdminRouter {
             .await
     }
 
-    /// The stored version once dbgate wrote the step; its refusals become operator errors.
+    /// The stored version once dbgate wrote the step.
+    ///
+    /// Its refusals become operator errors.
     async fn import_step<Q: Message>(
         &self,
         route: Result<Route<Q, ImportPlayerRsp>, crate::subject::SubjectError>,
@@ -1565,16 +1589,22 @@ const IMPORT_HOLD_MS: u32 = 30_000;
 /// Past the 5 s broker default: a step waits on node's hold, then writes a whole page.
 const IMPORT_STEP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// dbgate takes 30 at most; 16 of the largest sealed blocks stay far under the broker cap.
+/// dbgate takes 30 at most.
+///
+/// 16 of the largest sealed blocks stay far under the broker cap.
 const IMPORT_PAGE: usize = 16;
 
-/// dbgate's cap on a dead-letter page; a limit of 0 asks for it.
+/// dbgate's cap on a dead-letter page.
+///
+/// A limit of 0 asks for it.
 const MAX_DEAD_LIST: u32 = 100;
 
 /// `CalendarKind` codes: activity, gacha banner, battle pass season.
 const CALENDAR_KINDS: [u32; 3] = [1, 2, 3];
 
-/// Whether a uid's session is kicked once dbgate took the change; `After` names the change.
+/// Whether a uid's session is kicked once dbgate took the change.
+///
+/// `After` names the change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kick {
     No,
@@ -1699,7 +1729,9 @@ fn dead_missing(uid: Uid, seq: u64) -> AdminError {
     AdminError::NotFound(format!("dead op {uid}/{seq}"))
 }
 
-/// A gate's refusal carries its own text; one without text names the retcode.
+/// A gate's refusal carries its own text.
+///
+/// One without text names the retcode.
 fn gate_answer(retcode: i32, error: String) -> Result<(), AdminError> {
     match Retcode(retcode) {
         retcode if retcode.is_success() => Ok(()),
@@ -1723,7 +1755,9 @@ fn maybe_queued(error: &BrokerError) -> bool {
     )
 }
 
-/// dbgate's own text for a moved block; `Unavailable` is node unreachable or a full lane.
+/// dbgate's own text for a moved block.
+///
+/// `Unavailable` is node unreachable or a full lane.
 fn import_error(error: BrokerError) -> AdminError {
     match error {
         BrokerError::Remote { status: FailStatus::Unavailable, .. } => {
@@ -4186,7 +4220,9 @@ mod tests {
         commits: UnboundedReceiver<ImportPlayerReq>,
     }
 
-    /// A stored player whose import begin answers `result`; pages and the commit are written.
+    /// A stored player whose import begin answers `result`.
+    ///
+    /// Pages and the commit are written.
     async fn stored(bus: &InProcessBus, result: SaveResult) -> Stored {
         stored_held(bus, result, Retcode::SUCC).await
     }

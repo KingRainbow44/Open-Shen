@@ -27,7 +27,9 @@ use crate::router::{
 use crate::subject::{QueueGroup, ReplyTo, Subject};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-/// EMFILE fails every accept at once; without a pause the loop spins a core.
+/// EMFILE fails every accept at once.
+///
+/// Without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 /// Keeps an ERR frame inside the handshake limit whatever the client sent.
 const MAX_ERR_TEXT: usize = 256;
@@ -252,7 +254,9 @@ pub(crate) async fn serve_connection<S>(
 type Reader<S> = FrameReader<ReadHalf<S>>;
 type Writer<S> = BufWriter<WriteHalf<S>>;
 
-/// Challenge, hello, proof check and attach; `None` once the connection has been refused.
+/// Challenge, hello, proof check and attach.
+///
+/// `None` once the connection has been refused.
 async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     reader: &mut Reader<S>,
     writer: &mut Writer<S>,
@@ -371,7 +375,9 @@ async fn read_loop<R: AsyncRead + Unpin>(
     }
 }
 
-/// One client frame against the router; `Err` is answered with `ERR` and the connection closes.
+/// One client frame against the router.
+///
+/// `Err` is answered with `ERR` and the connection closes.
 async fn apply(
     lease: &ConnLease,
     control: &mpsc::Sender<Frame>,
@@ -594,7 +600,9 @@ mod tests {
             write_frame(&mut self.writer, frame).await.unwrap();
         }
 
-        /// Reads the challenge and answers it; the HELLO is returned so a test can replay it.
+        /// Reads the challenge and answers it.
+        ///
+        /// The HELLO is returned so a test can replay it.
         async fn hello(&mut self, secret: Option<&HubSecret>, inbox: &str) -> Frame {
             let Some(Frame::Challenge { nonce }) = self.read().await else {
                 panic!("expected a challenge");

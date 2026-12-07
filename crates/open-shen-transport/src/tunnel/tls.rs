@@ -8,10 +8,14 @@ use sha2::{Digest, Sha256};
 
 use crate::tunnel::TunnelError;
 
-/// The only name the game's certificate carries; the gate checks the pin, never the name.
+/// The only name the game's certificate carries.
+///
+/// The gate checks the pin, never the name.
 pub(crate) const CERT_NAME: &str = "open-shen-tunnel";
 
-/// Generated once per game process; the private key never leaves memory.
+/// Generated once per game process.
+///
+/// The private key never leaves memory.
 pub struct TunnelIdentity {
     server_config: Arc<rustls::ServerConfig>,
     cert_sha256: [u8; 32],

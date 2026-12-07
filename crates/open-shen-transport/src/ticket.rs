@@ -20,7 +20,9 @@ pub enum TicketError {
     Empty,
     #[error("ticket does not start with os1:")]
     UnknownFormat,
-    /// Any count but 3 or 4; three fields is an unsigned ticket, `Signature`.
+    /// Any count but 3 or 4.
+    ///
+    /// Three fields is an unsigned ticket, `Signature`.
     #[error("ticket has {0} fields, expected 4")]
     Shape(usize),
     #[error("ticket signature is missing or does not verify")]

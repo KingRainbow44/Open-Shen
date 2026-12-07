@@ -10,7 +10,9 @@ const MIN_SECRET_LEN: usize = 32;
 pub(crate) const HELLO_LABEL: &[u8] = b"open-shen hub hello";
 pub(crate) const HELLO_OK_LABEL: &[u8] = b"open-shen hub ok";
 
-/// Raw bytes of `secret_file`, trailing newline trimmed; Debug prints nothing of it.
+/// Raw bytes of `secret_file`, trailing newline trimmed.
+///
+/// Debug prints nothing of it.
 pub struct HubSecret(Box<[u8]>);
 
 impl HubSecret {
@@ -59,7 +61,9 @@ pub(crate) fn hub_proof(
         .into()
 }
 
-/// Constant-time; an empty or short `received` is simply wrong.
+/// Compares in constant time.
+///
+/// An empty or short `received` is simply wrong.
 pub(crate) fn verify(secret: &HubSecret, message: &[&[u8]], received: &[u8]) -> bool {
     mac(secret, message).verify_slice(received).is_ok()
 }
@@ -93,7 +97,7 @@ mod tests {
         let client = client_proof(&secret(), &HUB_NONCE, &CLIENT_NONCE);
         let hub = hub_proof(&secret(), &CLIENT_NONCE, &HUB_NONCE);
 
-        // Computed independently with Python's `hmac` module.
+        // Computed independently of this crate.
         assert_eq!(
             hex(&client),
             "023fac9bf56ff5cee5ae0dda9a9a2414b71ba32bb11e3c3fd83ec059ac65d9ee"

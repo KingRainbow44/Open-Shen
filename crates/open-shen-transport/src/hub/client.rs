@@ -55,7 +55,9 @@ pub(crate) enum LinkState {
     Closed,
 }
 
-/// Owns the connection task; dropping the last client clone flushes and stops it.
+/// Owns the connection task.
+///
+/// Dropping the last client clone flushes and stops it.
 struct TaskGuard(CancellationToken);
 
 impl Drop for TaskGuard {
@@ -135,7 +137,9 @@ impl HubClient {
         Ok(client)
     }
 
-    /// Spawns the connection task; tests pass a dialer over `tokio::io::duplex`.
+    /// Spawns the connection task.
+    ///
+    /// Tests pass a dialer over `tokio::io::duplex`.
     pub(crate) fn start<D, F, S>(dial: D, link: Link, capacity: usize) -> Self
     where
         D: FnMut() -> F + Send + 'static,
@@ -479,7 +483,9 @@ impl Task {
         }
     }
 
-    /// Hands a hub frame to the core; a `PING` returns the `PONG` to send back.
+    /// Hands a hub frame to the core.
+    ///
+    /// A `PING` returns the `PONG` to send back.
     fn deliver(&self, frame: Frame) -> Result<Option<Frame>, HubError> {
         let delivery = match frame {
             Frame::Msg { sid: 0, target, payload, .. } => {

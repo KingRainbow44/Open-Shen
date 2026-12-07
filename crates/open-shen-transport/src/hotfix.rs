@@ -48,7 +48,9 @@ pub struct ResVersionConfigToml {
     pub relogin: bool,
 }
 
-/// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
+/// The exact version's entry or none.
+///
+/// Revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig> {
     config
         .iter()

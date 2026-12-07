@@ -25,11 +25,15 @@ const PING_INTERVAL: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 const LIVENESS_CHECK: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
-/// Stalls forgiven per silence; past it a dead peer is lost however often we stall.
+/// Stalls forgiven per silence.
+///
+/// Past it a dead peer is lost however often we stall.
 const MAX_FORGIVEN: Duration = PING_TIMEOUT.saturating_mul(2);
 const EVENT_CAPACITY: usize = 4096;
 const WRITE_CHUNK: usize = 64 * 1024;
-/// `Hello` and `HelloOk` are tens of bytes; an unauthenticated dialer gets no 8 MiB buffer.
+/// `Hello` and `HelloOk` are tens of bytes.
+///
+/// An unauthenticated dialer gets no 8 MiB buffer.
 const HANDSHAKE_MAX_FRAME: u32 = 1024;
 
 pub(crate) struct FrameReader<R> {
@@ -40,7 +44,9 @@ pub(crate) struct FrameReader<R> {
 }
 
 impl<R: AsyncRead + Unpin> FrameReader<R> {
-    /// Cancel-safe, since a partial frame stays buffered; `None` at EOF between frames.
+    /// Cancel-safe, since a partial frame stays buffered.
+    ///
+    /// `None` at EOF between frames.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, TunnelError> {
         loop {
             if let Some(frame) = frame::decode(&mut self.buf, self.max_frame)? {
@@ -61,7 +67,9 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
     }
 }
 
-/// A stream before `HelloOk`; bytes read ahead of the handshake stay buffered for the tunnel.
+/// A stream before `HelloOk`.
+///
+/// Bytes read ahead of the handshake stay buffered for the tunnel.
 pub(crate) struct Handshake<S> {
     reader: FrameReader<ReadHalf<S>>,
     writer: WriteHalf<S>,
@@ -221,7 +229,9 @@ impl Silence {
         self.forgiven = Duration::ZERO;
     }
 
-    /// Called every `LIVENESS_CHECK`; a check later than `STALL` is our stall, not silence.
+    /// Called every `LIVENESS_CHECK`.
+    ///
+    /// A check later than `STALL` is our stall, not silence.
     fn timed_out(&mut self, now: Instant) -> bool {
         let gap = now.saturating_duration_since(self.checked);
         self.checked = now;

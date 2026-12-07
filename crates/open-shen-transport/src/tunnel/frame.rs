@@ -20,9 +20,13 @@ pub(crate) const STAMP_LEN: usize = 8;
 pub(crate) const RTT_LEN: usize = 4;
 /// `frame_len` counts the bytes after itself, so a bare header is 12.
 const MIN_FRAME_LEN: u32 = (HEADER_LEN - LEN_PREFIX) as u32;
-/// The largest `frame_len` either end accepts; the peer loses the tunnel on a longer one.
+/// The largest `frame_len` either end accepts.
+///
+/// The peer loses the tunnel on a longer one.
 pub const MAX_FRAME: u32 = 8 * 1024 * 1024;
-/// Targets one `DataFanout` frame lists; its count field is a `u16`.
+/// Targets one `DataFanout` frame lists.
+///
+/// Its count field is a `u16`.
 pub(crate) const MAX_FANOUT: usize = u16::MAX as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +75,9 @@ impl FrameType {
 pub struct FrameFlags(u8);
 
 impl FrameFlags {
-    /// Last frame of one outbox batch for these sessions; the gate flushes KCP on it.
+    /// Last frame of one outbox batch for these sessions.
+    ///
+    /// The gate flushes KCP on it.
     pub const BATCH_END: Self = Self(0x01);
     /// Gate to game `Data` only: the body opens with the client head's `sent_ms`, a `u64`.
     pub(crate) const SENT_MS: Self = Self(0x02);
@@ -86,7 +92,9 @@ impl FrameFlags {
     }
 }
 
-/// One decoded frame; `kind` stays raw since the peer may know commands this build lacks.
+/// One decoded frame.
+///
+/// `kind` stays raw since the peer may know commands this build lacks.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Frame {
     Hello(TunnelHello),
@@ -141,7 +149,9 @@ impl Target {
     }
 }
 
-/// A frame ready for the writer; `body` may be shared with other frames.
+/// A frame ready for the writer.
+///
+/// `body` may be shared with other frames.
 #[derive(Clone, Debug)]
 pub(crate) struct WireFrame {
     pub(crate) frame_type: FrameType,
@@ -364,7 +374,9 @@ impl Frame {
     }
 }
 
-/// Takes one frame off the front of `buf`; `None` until a whole frame is buffered.
+/// Takes one frame off the front of `buf`.
+///
+/// `None` until a whole frame is buffered.
 pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>, ProtocolError> {
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);

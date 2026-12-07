@@ -22,7 +22,7 @@ pub use router::{AdminRouter, op_name, text_mail};
 use crate::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
 
-/// Who asked; `Display` is the audit form.
+/// Who asked, with `Display` as the audit form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caller {
     Player(Uid),
@@ -36,7 +36,7 @@ pub struct AdminRequest {
     /// `None`: the router's own region.
     pub region: Option<Region>,
     pub target: Option<Uid>,
-    /// `QuestReport`'s game; `None`: the lowest live one.
+    /// `QuestReport`'s game. `None`: the lowest live one.
     pub server: Option<ServerId>,
     pub op: AdminOp,
 }
@@ -142,7 +142,9 @@ impl AdminError {
         }
     }
 
-    /// What a game answers on `admin.command`; `message` carries the error's own text.
+    /// What a game answers on `admin.command`.
+    ///
+    /// `message` carries the error's own text.
     pub fn to_command_rsp(&self) -> AdminCommandRsp {
         AdminCommandRsp {
             retcode: Retcode::FAIL.0,
@@ -183,7 +185,9 @@ impl AdminError {
         }
     }
 
-    /// The game's answer for `uid`; a failure without a code is `Internal`.
+    /// The game's answer for `uid`.
+    ///
+    /// A failure without a code is `Internal`.
     pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<String>, Self> {
         if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
             return Ok(rsp.output);

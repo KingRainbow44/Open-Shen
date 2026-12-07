@@ -9,11 +9,13 @@ use tracing::warn;
 use crate::subject::{MAX_SUBJECT_LEN, QueueGroup, ReplyTo, Subject, SubjectError};
 
 pub(crate) type ConnId = u64;
-/// Per connection; 0 is reserved for the inbox.
+/// Per connection, with 0 reserved for the inbox.
 pub(crate) type Sid = u32;
 
 pub(crate) const INBOX_PREFIX: &str = "_INBOX.";
-/// `_INBOX.` and 16 hex digits; a reply target appends `.` and the request token.
+/// `_INBOX.` and 16 hex digits.
+///
+/// A reply target appends `.` and the request token.
 pub(crate) const INBOX_LEN: usize = INBOX_PREFIX.len() + 16;
 
 /// `_INBOX.` and 16 lowercase hex digits, the shape `ClientCore::random_inbox` makes.
@@ -196,7 +198,9 @@ impl Router {
         }
     }
 
-    /// Keys found but all dropped is not no-responders; the requester times out instead.
+    /// Keys found but all dropped is not no-responders.
+    ///
+    /// The requester times out instead.
     pub(crate) fn publish(
         &mut self,
         target: &str,

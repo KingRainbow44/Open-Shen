@@ -109,7 +109,9 @@ impl AdminNode {
     }
 }
 
-/// The node an op needs, shared with the game's commands; `None` for a custom op.
+/// The node an op needs, shared with the game's commands.
+///
+/// `None` for a custom op.
 pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
         admin_op::Op::GrantItems(_) => "command.give",

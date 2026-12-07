@@ -15,7 +15,9 @@ use crate::metrics::{self, BackendKind};
 use crate::router::{ConnId, Router, RouterError, Sid};
 use crate::subject::{self, ReplyTo, Subject};
 
-/// One router shared by every server of the all-in-one binary; payloads are still serialised.
+/// One router shared by every server of the all-in-one binary.
+///
+/// Payloads are still serialised.
 #[derive(Clone)]
 pub struct InProcessBus {
     router: Arc<Mutex<Router>>,
@@ -24,7 +26,9 @@ pub struct InProcessBus {
 
 pub(crate) type TunnelKey = (Region, ServerId);
 
-/// A game's in-process tunnel listener; dropping it frees the key.
+/// A game's in-process tunnel listener.
+///
+/// Dropping it frees the key.
 pub(crate) struct TunnelSlot {
     bus: InProcessBus,
     key: TunnelKey,
@@ -86,7 +90,9 @@ pub(crate) struct InProcessClient {
     pump: Arc<PumpGuard>,
 }
 
-/// Owns the demux task; dropping the last client clone stops it.
+/// Owns the demux task.
+///
+/// Dropping the last client clone stops it.
 struct PumpGuard(AbortHandle);
 
 impl Drop for PumpGuard {

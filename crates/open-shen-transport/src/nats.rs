@@ -147,7 +147,9 @@ impl NatsBackend {
         self.client.max_payload()
     }
 
-    /// Flushes, then waits for `Closed`; bounded, since the library can drop that event.
+    /// Flushes, then waits for `Closed`.
+    ///
+    /// Bounded, since the library can drop that event.
     pub(crate) async fn close(&self) {
         let mut closed = self.closed.clone();
         let drained = async {
@@ -192,7 +194,9 @@ impl EventLog {
     }
 }
 
-/// Skips a message whose subject is not one of ours; exact subscriptions should never see one.
+/// Skips a message whose subject is not one of ours.
+///
+/// Exact subscriptions should never see one.
 pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessage> {
     loop {
         let message = subscriber.next().await?;

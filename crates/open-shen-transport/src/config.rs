@@ -17,7 +17,9 @@ pub struct BrokerConfig {
     /// Read by the presence helper, not by the broker.
     #[serde(default = "defaults::heartbeat_interval_ms")]
     pub heartbeat_interval_ms: u64,
-    /// Messages buffered per subscription before new ones are dropped; at least 1.
+    /// Messages buffered per subscription before new ones are dropped.
+    ///
+    /// At least 1.
     #[serde(
         default = "defaults::subscription_capacity",
         deserialize_with = "nonzero"
@@ -72,7 +74,9 @@ pub struct HubConfig {
     pub max_payload_bytes: usize,
 }
 
-/// `unix:<path>` or `tcp:<ip>:<port>`; parsed at config load, not on connect.
+/// `unix:<path>` or `tcp:<ip>:<port>`.
+///
+/// Parsed at config load, not on connect.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub enum HubAddress {

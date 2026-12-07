@@ -65,15 +65,17 @@ pub enum PresenceEvent {
     Registered {
         node: Incarnation,
     },
-    /// Node restarted or expired this server; a game re-announces its players and homes on this.
+    /// Node restarted or expired this server. A game re-announces its players and homes on this.
     NodeRestarted {
         node: Incarnation,
     },
-    /// A newer process owns this id; the server must shut down.
+    /// A newer process owns this id. The server must shut down.
     Superseded,
 }
 
-/// Registration and heartbeats with one region's node; global servers run one per region.
+/// Registration and heartbeats with one region's node.
+///
+/// Global servers run one per region.
 pub struct Presence {
     task: JoinHandle<()>,
     shutdown: CancellationToken,
@@ -107,7 +109,9 @@ impl Presence {
         (Self { task, shutdown }, receiver)
     }
 
-    /// Waits for the task to publish `UnregisterServerNotify`; a superseded one publishes nothing.
+    /// Waits for the task to publish `UnregisterServerNotify`.
+    ///
+    /// A superseded one publishes nothing.
     pub async fn stop(mut self) {
         self.shutdown.cancel();
         if let Err(error) = (&mut self.task).await {
@@ -117,7 +121,9 @@ impl Presence {
 }
 
 impl Drop for Presence {
-    /// Without `stop`, the task still unregisters on its way out; nothing waits for it.
+    /// Without `stop`, the task still unregisters on its way out.
+    ///
+    /// Nothing waits for it.
     fn drop(&mut self) {
         self.shutdown.cancel();
     }
@@ -326,7 +332,9 @@ async fn next_started(
     }
 }
 
-/// Node's `load_config` rule, two heartbeats per `server_ttl_ms`; a zero TTL means node said none.
+/// Node's `load_config` rule, two heartbeats per `server_ttl_ms`.
+///
+/// A zero TTL means node said none.
 fn heartbeat_too_slow(server_ttl: Duration, interval: Duration) -> bool {
     !server_ttl.is_zero() && server_ttl < interval.saturating_mul(2)
 }
@@ -383,7 +391,9 @@ mod tests {
         Incarnation::new(value).unwrap()
     }
 
-    /// Answers nothing on its own; each test replies to what it receives.
+    /// Answers nothing on its own.
+    ///
+    /// Each test replies to what it receives.
     struct FakeNode {
         broker: Broker,
         register: Service<RegisterServerReq, RegisterServerRsp>,

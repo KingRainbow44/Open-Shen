@@ -10,7 +10,9 @@ pub(crate) const PROTOCOL_VERSION: u16 = 1;
 const LEN_PREFIX: usize = 4;
 /// Room for a frame's fields beside its payload: `max_payload_bytes + 1024` is the frame limit.
 pub(crate) const FRAME_OVERHEAD: usize = 1024;
-/// CHALLENGE, HELLO, HELLO_OK and a refusal fit; the payload limit applies once a peer is in.
+/// CHALLENGE, HELLO, HELLO_OK and a refusal fit.
+///
+/// The payload limit applies once a peer is in.
 pub(crate) const HANDSHAKE_FRAME: u32 = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +61,9 @@ impl HubErrCode {
     }
 }
 
-/// Big-endian; `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
+/// Every integer is big-endian.
+///
+/// `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Frame {
     Challenge {
@@ -201,7 +205,9 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
     out[start..start + LEN_PREFIX].copy_from_slice(&len.to_be_bytes());
 }
 
-/// Ok(None) when `buf` holds less than one frame; payload is a zero-copy slice of `buf`.
+/// Ok(None) when `buf` holds less than one frame.
+///
+/// Payload is a zero-copy slice of `buf`.
 pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>, FrameError> {
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
@@ -249,7 +255,9 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
         self.max_frame = max_frame;
     }
 
-    /// Cancel-safe, since a partial frame stays buffered; `None` at a clean EOF.
+    /// Cancel-safe, since a partial frame stays buffered.
+    ///
+    /// `None` at a clean EOF.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, HubError> {
         loop {
             if let Some(frame) = decode(&mut self.buf, self.max_frame)? {

@@ -33,14 +33,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Stream for S {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TunnelEndpoint {
     Tcp(SocketAddr),
-    /// `tcp:<host>:<port>`, resolved at every dial; advertise only, never bound.
+    /// `tcp:<host>:<port>`, resolved at every dial. Advertise only, never bound.
     TcpHost {
         host: String,
         port: u16,
     },
     #[cfg(unix)]
     Unix(PathBuf),
-    /// Key in `InProcessBus::tunnels`; written `mem:<region>/<game id>`.
+    /// Key in `InProcessBus::tunnels`. Written `mem:<region>/<game id>`.
     Memory {
         region: Region,
         game: ServerId,
@@ -83,7 +83,9 @@ impl fmt::Display for TunnelEndpoint {
     }
 }
 
-/// `<host>:<port>`; a numeric last label is a mistyped IP, refused rather than looked up.
+/// `<host>:<port>`.
+///
+/// A numeric last label is a mistyped IP, refused rather than looked up.
 fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
     let (host, port) = text.rsplit_once(':')?;
     if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -118,7 +120,9 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Gate side; `pin` is the certificate fingerprint a `tcp:` endpoint must present.
+    /// Gate side.
+    ///
+    /// `pin` is the certificate fingerprint a `tcp:` endpoint must present.
     pub(crate) async fn dial(
         &self,
         bus: Option<&InProcessBus>,
@@ -153,7 +157,9 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Game side; `identity` serves the TLS of a `tcp:` endpoint.
+    /// Game side.
+    ///
+    /// `identity` serves the TLS of a `tcp:` endpoint.
     pub(crate) async fn bind(
         &self,
         bus: Option<&InProcessBus>,

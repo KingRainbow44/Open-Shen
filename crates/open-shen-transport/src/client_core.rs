@@ -23,7 +23,7 @@ pub(crate) struct RawMessage {
 
 /// Demux shared by the hub and in-process clients: deliveries to subscriptions and requests.
 pub(crate) struct ClientCore {
-    /// `_INBOX.<16 hex>`, random per client; a request's reply goes to `<inbox>.<token>`.
+    /// `_INBOX.<16 hex>`, random per client. A request's reply goes to `<inbox>.<token>`.
     inbox: Arc<str>,
     subs: Mutex<HashMap<Sid, mpsc::Sender<RawMessage>>>,
     pending: Mutex<HashMap<u64, Pending>>,

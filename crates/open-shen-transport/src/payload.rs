@@ -28,7 +28,9 @@ impl GamePayload {
         }
     }
 
-    /// `UnknownKind` for a command this build predates; the caller logs it and drops the message.
+    /// `UnknownKind` for a command this build predates.
+    ///
+    /// The caller logs it and drops the message.
     pub fn to_packet(&self) -> Result<Packet, GamePayloadError> {
         let kind = u16::try_from(self.kind)
             .ok()

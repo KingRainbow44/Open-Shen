@@ -36,7 +36,9 @@ impl Subject {
         Self::build(format!("{scope}.{kind}.{server}.{operation}"))
     }
 
-    /// `ServiceKind::Multi` only; any other kind is `SubjectError::NotPartitioned`.
+    /// `ServiceKind::Multi` only.
+    ///
+    /// Any other kind is `SubjectError::NotPartitioned`.
     pub fn partition(
         scope: &Scope,
         kind: ServiceKind,
@@ -119,7 +121,9 @@ pub enum SubjectError {
     BadPartition(String),
 }
 
-/// A token; `QueueGroup::service(kind)` is the default group, named after the service.
+/// A token.
+///
+/// `QueueGroup::service(kind)` is the default group, named after the service.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct QueueGroup(Arc<str>);
 
@@ -147,7 +151,9 @@ pub enum Delivery {
     Queue(QueueGroup),
 }
 
-/// A reply inbox owned by the backend; never a `Subject`, which refuses the `_INBOX.` prefix.
+/// A reply inbox owned by the backend.
+///
+/// Never a `Subject`, which refuses the `_INBOX.` prefix.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ReplyTo(Arc<str>);
 

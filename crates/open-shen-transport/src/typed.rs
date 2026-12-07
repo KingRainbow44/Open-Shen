@@ -17,7 +17,9 @@ pub struct InstanceRpc<Q, R> {
     _types: PhantomData<fn(Q) -> R>,
 }
 
-/// An instance rpc every regional kind serves; the kind is given per call.
+/// An instance rpc every regional kind serves.
+///
+/// The kind is given per call.
 pub struct KindRpc<Q, R> {
     operation: &'static str,
     _types: PhantomData<fn(Q) -> R>,
@@ -47,7 +49,9 @@ pub struct PartitionTopic<M> {
     _types: PhantomData<fn(M)>,
 }
 
-/// A subject bound to its message types; only `Broker` methods consume it.
+/// A subject bound to its message types.
+///
+/// Only `Broker` methods consume it.
 pub struct Route<Q, R> {
     pub(crate) subject: Subject,
     _types: PhantomData<fn(Q) -> R>,
@@ -84,7 +88,9 @@ impl<Q: Message, R: Message> Rpc<Q, R> {
         Self { kind, operation, _types: PhantomData }
     }
 
-    /// Global kinds ignore the region; a regional kind with `Scope::Global` is an error.
+    /// Global kinds ignore the region.
+    ///
+    /// A regional kind with `Scope::Global` is an error.
     pub fn to(&self, scope: &Scope) -> Result<Route<Q, R>, SubjectError> {
         any_subject(scope, self.kind, self.operation).map(Route::new)
     }
@@ -130,7 +136,9 @@ impl<M: Message> Topic<M> {
         Self { kind, operation, _types: PhantomData }
     }
 
-    /// Global kinds ignore the region; a regional kind with `Scope::Global` is an error.
+    /// Global kinds ignore the region.
+    ///
+    /// A regional kind with `Scope::Global` is an error.
     pub fn to(&self, scope: &Scope) -> Result<TopicRoute<M>, SubjectError> {
         any_subject(scope, self.kind, self.operation).map(TopicRoute::new)
     }

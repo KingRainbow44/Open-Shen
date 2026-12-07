@@ -210,7 +210,9 @@ impl Broker {
         &self.identity.scope
     }
 
-    /// The bus behind an in-process broker; in-process tunnels ride on it.
+    /// The bus behind an in-process broker.
+    ///
+    /// In-process tunnels ride on it.
     pub(crate) fn in_process_bus(&self) -> Option<&InProcessBus> {
         match &self.backend {
             Backend::InProcess(client) => Some(client.bus()),
@@ -356,7 +358,9 @@ impl Broker {
         Ok(Service::new(raw, backend, identity, subject.clone()))
     }
 
-    /// Answers `<region>.<kind>.<id>.server.ping` until `shutdown`; a global kind has none.
+    /// Answers `<region>.<kind>.<id>.server.ping` until `shutdown`.
+    ///
+    /// A global kind has none.
     pub async fn serve_ping(
         &self,
         shutdown: CancellationToken,
@@ -461,7 +465,9 @@ mod tests {
     use crate::proto::Envelope;
     use crate::subject::{QueueGroup, SubjectError};
 
-    /// Any generated message serves as a body; `uid` numbers it, `error` pads it.
+    /// Any generated message serves as a body.
+    ///
+    /// `uid` numbers it, `error` pads it.
     const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
     const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
 

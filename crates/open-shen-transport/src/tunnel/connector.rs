@@ -24,7 +24,9 @@ const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(5);
 const EVENT_CAPACITY: usize = 4096;
 
-/// Gate side; `Default` gives 5 s, 5 s and 32 MiB.
+/// Gate side.
+///
+/// `Default` gives 5 s, 5 s and 32 MiB.
 #[derive(Clone, Debug)]
 pub struct TunnelDialConfig {
     /// The `tunnel.open` request.

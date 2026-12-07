@@ -93,7 +93,9 @@ pub async fn follow_clock(
     }
 }
 
-/// The stored setting, an empty one when none is; `None` when sdk did not answer, so no change.
+/// The stored setting, an empty one when none is.
+///
+/// `None` when sdk did not answer, so no change.
 fn listed_setting(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Option<Setting> {
     let reply = match listed {
         Ok(reply) if Retcode(reply.retcode) == Retcode::SUCC => reply,
@@ -121,7 +123,9 @@ fn apply_listed(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting
     apply(offset, &setting.value_json);
 }
 
-/// A notify older than the one last applied is dropped; an unstamped (0) one applies.
+/// A notify older than the one last applied is dropped.
+///
+/// An unstamped (0) one applies.
 fn apply_change(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting) {
     if !held.advance(setting.updated_at_ms) {
         debug!("a clock change older than the one applied is dropped");
@@ -130,7 +134,9 @@ fn apply_change(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting
     apply(offset, &setting.value_json);
 }
 
-/// A change to a non-zero offset logs at `warn!`; an unreadable value keeps the offset.
+/// A change to a non-zero offset logs at `warn!`.
+///
+/// An unreadable value keeps the offset.
 fn apply(offset: &ClockOffset, value_json: &str) {
     let offset_ms = match ClockSetting::offset_of(value_json) {
         Ok(offset_ms) => offset_ms,

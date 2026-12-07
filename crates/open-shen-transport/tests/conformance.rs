@@ -13,7 +13,9 @@ use open_shen_transport::{
 };
 use tokio_util::sync::CancellationToken;
 
-/// Any generated message serves as a body; `uid` numbers it, `error` pads it.
+/// Any generated message serves as a body.
+///
+/// `uid` numbers it, `error` pads it.
 const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
 const OTHER: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.other");
 const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");

@@ -65,7 +65,9 @@ pub struct Tunnel {
     pub rx: TunnelRx,
 }
 
-/// Ends after `TunnelEvent::Lost`; dropping it closes the tunnel.
+/// Ends after `TunnelEvent::Lost`.
+///
+/// Dropping it closes the tunnel.
 pub struct TunnelRx(mpsc::Receiver<TunnelEvent>);
 
 impl TunnelRx {
@@ -105,7 +107,9 @@ impl TxInner {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// First reason wins; stops the connection task.
+    /// First reason wins.
+    ///
+    /// Stops the connection task.
     pub(crate) fn lose(&self, reason: LostReason) -> LostReason {
         let mut lost = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         let reason = *lost.get_or_insert(reason);
@@ -175,7 +179,9 @@ impl TunnelTx {
         &self.inner.peer
     }
 
-    /// Never awaits; fails with Stalled once the queued bytes pass the budget.
+    /// Never awaits.
+    ///
+    /// Fails with Stalled once the queued bytes pass the budget.
     pub fn send(&self, mut batch: OutboundBatch) -> Result<(), TunnelError> {
         let inner = &self.inner;
         let misdirected = batch
@@ -245,15 +251,17 @@ fn mark_batch_ends(frames: &mut [WireFrame]) {
     }
 }
 
-/// One client message, already base-encoded; `body` is shared between receivers.
+/// One client message, already base-encoded.
+///
+/// `body` is shared between receivers.
 #[derive(Clone, Debug)]
 pub struct OutFrame {
     pub kind: MessageKind,
     pub client_seq: ClientSeq,
     pub body: Bytes,
-    /// The client head's `sent_ms`; gate to game only, and a fan-out never carries it.
+    /// The client head's `sent_ms`. Gate to game only, and a fan-out never carries it.
     pub sent_ms: Option<UnixMillis>,
-    /// The session's KCP round trip; gate to game only, and a fan-out never carries it.
+    /// The session's KCP round trip. Gate to game only, and a fan-out never carries it.
     pub rtt_ms: Option<u32>,
 }
 
@@ -309,7 +317,9 @@ impl OutboundBatch {
         }
     }
 
-    /// Sends nothing for an empty `sessions`; splits past the 65535 targets one frame holds.
+    /// Sends nothing for an empty `sessions`.
+    ///
+    /// Splits past the 65535 targets one frame holds.
     pub fn fanout(&mut self, sessions: &[SessionId], frame: &OutFrame) {
         for targets in sessions.chunks(frame::MAX_FANOUT) {
             let kind = frame.kind.to_u16();

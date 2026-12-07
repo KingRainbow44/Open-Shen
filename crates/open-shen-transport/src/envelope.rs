@@ -17,7 +17,9 @@ const LENGTH_PREFIX: usize = 2;
 const MAX_HEADER_LEN: usize = 4096;
 const MAX_ERROR_LEN: usize = 1024;
 
-/// Correlates log lines across servers; carried as a span field, never used for routing.
+/// Correlates log lines across servers.
+///
+/// Carried as a span field, never used for routing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TraceId(NonZeroU64);
 
@@ -61,7 +63,9 @@ impl Context {
         Self { uid: Some(uid), ..self.clone() }
     }
 
-    /// The `rpc` span a handler of this message runs in; an unset trace or uid stays empty.
+    /// The `rpc` span a handler of this message runs in.
+    ///
+    /// An unset trace or uid stays empty.
     pub fn span(&self) -> Span {
         info_span!(
             "rpc",
@@ -86,7 +90,9 @@ pub(crate) struct Header {
     pub error: String,
 }
 
-/// `header_len: u16 BE`, the `Envelope`, then the body; `error` is cut to 1024 bytes.
+/// `header_len: u16 BE`, the `Envelope`, then the body.
+///
+/// `error` is cut to 1024 bytes.
 pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
     let error = &header.error[..header.error.floor_char_boundary(MAX_ERROR_LEN)];
     let sender_region = match &header.sender.scope {
@@ -116,7 +122,9 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
     Bytes::from(out)
 }
 
-/// The body is a slice of `payload`, never a copy; player blobs reach several MiB.
+/// The body is a slice of `payload`, never a copy.
+///
+/// Player blobs reach several MiB.
 pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), EnvelopeError> {
     let prefix = payload.first_chunk().ok_or(EnvelopeError::Truncated)?;
     let header_len = usize::from(u16::from_be_bytes(*prefix));

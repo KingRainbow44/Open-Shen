@@ -8,7 +8,9 @@ const MAX_REGION_LEN: usize = 32;
 /// The 44 bits above hold start milliseconds, which run out in the year 2527.
 const INCARNATION_RANDOM_BITS: u32 = 20;
 
-/// Lowercase token naming a region; `global` is reserved for sdk and dispatch.
+/// Lowercase token naming a region.
+///
+/// `global` is reserved for sdk and dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Region(Arc<str>);
 
@@ -96,7 +98,9 @@ impl ServiceKind {
     }
 }
 
-/// Unique per (scope, kind); taken from config `server.id`, never 0.
+/// Unique per (scope, kind).
+///
+/// Taken from config `server.id`, never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ServerId(NonZeroU32);
 

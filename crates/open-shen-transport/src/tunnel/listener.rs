@@ -29,16 +29,22 @@ pub(crate) const PROTOCOL_VERSION: u32 = 4;
 const TOKEN_TTL: Duration = Duration::from_secs(10);
 /// How long a dialer has to finish TLS and send `Hello`, matching the gate's own limit.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-/// EMFILE fails every accept at once; without a pause the loop spins a core.
+/// EMFILE fails every accept at once.
+///
+/// Without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const ACCEPTED_CAPACITY: usize = 16;
 pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
-/// `[game.tunnel]`; `listen = "mem"` serves the all-in-one binary's in-process tunnels.
+/// `[game.tunnel]`.
+///
+/// `listen = "mem"` serves the all-in-one binary's in-process tunnels.
 #[derive(Clone, Debug, Deserialize)]
 pub struct TunnelListenConfig {
     pub listen: String,
-    /// Defaults to the bound listen address; required when that is a wildcard.
+    /// Defaults to the bound listen address.
+    ///
+    /// Required when that is a wildcard.
     #[serde(default, deserialize_with = "advertise")]
     pub advertise: Option<String>,
     /// Dialers past this many are closed at once, so the gate retries instead of queueing.
@@ -188,7 +194,9 @@ impl Shared {
         token
     }
 
-    /// The token is spent whatever the outcome; `None` means hang up without a reply.
+    /// The token is spent whatever the outcome.
+    ///
+    /// `None` means hang up without a reply.
     fn redeem(&self, hello: &TunnelHello) -> Option<Identity> {
         let token: [u8; 16] = hello.token.as_slice().try_into().ok()?;
         let grant = self.grants().remove(&token)?;
@@ -232,7 +240,9 @@ fn listen_endpoint(
     Ok(TunnelEndpoint::Memory { region: region.clone(), game: own })
 }
 
-/// A host name advertises an IP listen; any other kind only advertises its own.
+/// A host name advertises an IP listen.
+///
+/// Any other kind only advertises its own.
 fn same_transport(advertise: &TunnelEndpoint, listen: &TunnelEndpoint) -> bool {
     (advertise.is_tcp() && listen.is_tcp()) || discriminant(advertise) == discriminant(listen)
 }
@@ -427,7 +437,9 @@ mod tests {
             .unwrap()
     }
 
-    /// Dials the advertised endpoint and sends `Hello`; the reply is `None` when the game hangs up.
+    /// Dials the advertised endpoint and sends `Hello`.
+    ///
+    /// The reply is `None` when the game hangs up.
     async fn hello(
         bus: &InProcessBus,
         reply: &TunnelOpenRsp,
