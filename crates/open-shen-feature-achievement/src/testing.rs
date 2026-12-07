@@ -51,7 +51,9 @@ pub(crate) const GOAL: GoalId = GoalId(1);
 pub(crate) const STUCK_GOAL: GoalId = GoalId(2);
 /// The capped pair, with no reward.
 pub(crate) const BARE_GOAL: GoalId = GoalId(3);
-/// The stage chain; it has no goal row.
+/// The stage chain.
+///
+/// It has no goal row.
 const STAGE_GOAL: GoalId = GoalId(4);
 
 pub(crate) const GEM: ItemId = ItemId(201);

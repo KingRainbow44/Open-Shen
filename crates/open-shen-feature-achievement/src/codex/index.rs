@@ -147,7 +147,9 @@ impl CodexIndex {
         }
     }
 
-    /// The entry an input unlocks; `WeaponPromoted` and `AnimalNetted` unlock nothing.
+    /// The entry an input unlocks.
+    ///
+    /// `WeaponPromoted` and `AnimalNetted` unlock nothing.
     pub fn unlock(&self, monsters: &MonsterTables, input: &CodexInput) -> Option<(CodexType, u32)> {
         let found = match *input {
             CodexInput::MonsterKilled { monster_id }
@@ -338,7 +340,9 @@ pub(crate) mod tests {
     pub(crate) const UNREWARDED_TIP_CODEX: u32 = 60_100_005;
     pub(crate) const BOOK_CODEX: u32 = 50_001_001;
     const DISUSED_BOOK_CODEX: u32 = 50_001_002;
-    /// Set 10010 at rank 1 has the five slots; two bracers, as 7.2 has five of each.
+    /// Set 10010 at rank 1 has the five slots.
+    ///
+    /// Two bracers, as 7.2 has five of each.
     pub(crate) const SET_CODEX: u32 = 30_106_001;
     const SET: u32 = 10_010;
     pub(crate) const SET_RING: ItemId = ItemId(60_110);

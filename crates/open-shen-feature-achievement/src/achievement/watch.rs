@@ -60,7 +60,9 @@ impl StageWatchers {
     }
 }
 
-/// The first stage up `preStageAchievementId`; `None` on a missing stage or a loop.
+/// The first stage up `preStageAchievementId`.
+///
+/// `None` on a missing stage or a loop.
 fn chain_root<'a>(
     rows: &'a Table<AchievementRow>,
     row: &'a AchievementRow,
@@ -85,13 +87,17 @@ fn shared_watcher(world: &World, id: AchievementId) -> WatcherId {
     watcher_id(world.resource::<StageWatchers>().watcher(id))
 }
 
-/// The root's config on a shared watcher; `add` is idempotent, so each stage may add it.
+/// The root's config on a shared watcher.
+///
+/// `add` is idempotent, so each stage may add it.
 fn watcher_config(rows: &Table<AchievementRow>, watcher: AchievementId) -> Option<WatcherConfig> {
     let row = rows.get(watcher.0)?;
     Some(WatcherConfig::new(&row.trigger_config, row.progress))
 }
 
-/// Every unfinished, non-disused row gets its watcher; a move reloads them all dormant.
+/// Every unfinished, non-disused row gets its watcher.
+///
+/// A move reloads them all dormant.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let state = world
@@ -115,7 +121,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     watcher::add_all(world, player, watchers);
 }
 
-/// Finishes each open stage at its target, then sends those; a finished root's re-add sends none.
+/// Finishes each open stage at its target, then sends those.
+///
+/// A finished root's re-add sends none.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Achievement {
         return;
@@ -151,7 +159,9 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     send_update(world, player, &updated);
 }
 
-/// An achievement finished or had its reward taken; the seam hands it to the quests.
+/// An achievement finished or had its reward taken.
+///
+/// The seam hands it to the quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AchievementMoved {
     pub uid: Uid,
@@ -186,7 +196,9 @@ fn finish(world: &mut World, player: Entity, row: &AchievementRow) {
     }
 }
 
-/// The wire `Achievement.Status` code, unfinished with no entry; `None` for a row the pack lacks.
+/// The wire `Achievement.Status` code, unfinished with no entry.
+///
+/// `None` for a row the pack lacks.
 pub fn status_code(world: &World, player: Entity, id: AchievementId) -> Option<u32> {
     let data = &world.resource::<GameData>().0;
     data.achievement().achievements.get(id.0)?;
@@ -198,7 +210,9 @@ pub fn status_code(world: &World, player: Entity, id: AchievementId) -> Option<u
     Some(entry.map_or(unfinished, |entry| entry.status.code()))
 }
 
-/// One `AchievementUpdateNotify` naming each id; nothing when `ids` is empty.
+/// One `AchievementUpdateNotify` naming each id.
+///
+/// Nothing when `ids` is empty.
 pub(crate) fn send_update(world: &mut World, player: Entity, ids: &[AchievementId]) {
     if ids.is_empty() {
         return;

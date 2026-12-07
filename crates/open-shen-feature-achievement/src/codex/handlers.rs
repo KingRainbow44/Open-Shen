@@ -14,7 +14,9 @@ use super::state::Codex;
 use super::types::CodexType;
 use crate::send_to;
 
-/// A repeated id fails the whole query; an entry not unlocked counts 0 in both lists.
+/// A repeated id fails the whole query.
+///
+/// An entry not unlocked counts 0 in both lists.
 pub(crate) fn on_query_kills(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -40,7 +42,9 @@ pub(crate) fn on_query_kills(
     }
 }
 
-/// 3.4's killed and captured counts; a capture entry answers captures in both, a fish one kills.
+/// 3.4's killed and captured counts.
+///
+/// A capture entry answers captures in both, a fish one kills.
 fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) {
     if !codex.is_unlocked(CodexType::Animal, codex_id) {
         return (0, 0);
@@ -55,7 +59,9 @@ fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) 
     }
 }
 
-/// The recent tutorial list's length, in the second slot; a 0 is refused.
+/// The recent tutorial list's length, in the second slot.
+///
+/// A 0 is refused.
 const CODEX_GUIDE: &str = "CONST_VALUE_CODEX_GUIDE_PAPAM";
 
 /// Echoes each id it newly marks viewed, then reads and pays the tutorials among them.

@@ -35,7 +35,9 @@ impl CodexType {
     }
 }
 
-/// What can unlock or move a codex entry; world events reach it through the seam.
+/// What can unlock or move a codex entry.
+///
+/// World events reach it through the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodexInput {
     /// A monster killed by the hate list, once per engaged player.

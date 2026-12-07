@@ -75,7 +75,9 @@ pub(crate) fn on_take_reward(
     TakeAchievementRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
-/// A taken goal is echoed with no grant; a complete goal without a reward stays untaken.
+/// A taken goal is echoed with no grant.
+///
+/// A complete goal without a reward stays untaken.
 pub(crate) fn on_take_goal_reward(
     world: &mut World,
     ctx: &HandlerCtx,

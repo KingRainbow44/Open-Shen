@@ -20,14 +20,18 @@ use crate::send_to;
 /// The push tips codex data fix, tracked by `Codex::data_version`.
 const FIX_PUSH_TIPS_CODEX: u32 = 208_001;
 
-/// Whether a new unlock sends `CodexDataUpdateNotify`; the material backfill stays silent.
+/// Whether a new unlock sends `CodexDataUpdateNotify`.
+///
+/// The material backfill stays silent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
     Send,
     Silent,
 }
 
-/// The single entry point; the seam calls it for world events, subscribers for player events.
+/// The single entry point.
+///
+/// The seam calls it for world events, subscribers for player events.
 pub fn record(world: &mut World, player: Entity, input: CodexInput) {
     let data = world.resource::<GameData>().0.clone();
     world.resource_scope(|world, index: Mut<CodexIndex>| {
@@ -69,7 +73,9 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
     });
 }
 
-/// Records past the validity check; true when the entry is new.
+/// Records past the validity check.
+///
+/// True when the entry is new.
 fn unlock(
     world: &mut World,
     player: Entity,
@@ -163,7 +169,9 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
     }
 }
 
-/// Each data fix runs once; the codex has one so far.
+/// Each data fix runs once.
+///
+/// The codex has one so far.
 pub(crate) fn fix_data(world: &mut World, player: Entity) {
     let version = world
         .get::<Codex>(player)
