@@ -291,6 +291,23 @@ pub(crate) fn option_strings(options: &DynamicMessage, ext: &ExtensionDescriptor
         .collect()
 }
 
+/// The command id of a base message, or none (with a diagnostic) when it does not fit a `u16`.
+fn checked_command_id(id: u32, role: Role, dotted: &str, diags: &mut Diagnostics) -> Option<u16> {
+    if role != Role::Base {
+        return None;
+    }
+
+    match u16::try_from(id) {
+        Ok(id) if id != 0 => Some(id),
+        _ => {
+            let text = format!("command id {id} is outside 1..=65535");
+            diags.error(DiagnosticKind::CommandIdRange, dotted, text);
+
+            None
+        }
+    }
+}
+
 /// `Starlight-Protocol` names for fields whose type was never recovered, never emitted.
 fn is_placeholder(name: &str) -> bool {
     matches!(strip_marker(name), "UnknownMessage" | "UnknownType")
@@ -482,21 +499,7 @@ impl Builder<'_> {
         let command = option_u32(&options, &self.options.command);
         let standalone = option_bool(&options, &self.options.standalone);
         self.check_message_options(&dotted, role, &options, diags);
-        let command_id = command.and_then(|id| {
-            if role != Role::Base {
-                return None;
-            }
-
-            match u16::try_from(id) {
-                Ok(id) if id != 0 => Some(id),
-                _ => {
-                    let text = format!("command id {id} is outside 1..=65535");
-                    diags.error(DiagnosticKind::CommandIdRange, &dotted, text);
-
-                    None
-                }
-            }
-        });
+        let command_id = command.and_then(|id| checked_command_id(id, role, &dotted, diags));
 
         let mut oneofs = Vec::new();
         let mut oneof_index = HashMap::new();
@@ -508,8 +511,50 @@ impl Builder<'_> {
             });
         }
 
-        let mut fields = Vec::new();
         let mut rust_names = HashSet::new();
+        let fields =
+            self.message_fields(message, role, &dotted, &oneof_index, &mut rust_names, diags);
+        for oneof in &oneofs {
+            let name = snake_ident(&oneof.proto_name);
+            if !rust_names.insert(name.clone()) {
+                let text = format!("oneof `{name}` collides with a field of {dotted}");
+                diags.error(DiagnosticKind::NameCollision, &dotted, text);
+            }
+        }
+
+        MessageIr {
+            dotted,
+            proto_name: strip_marker(message.name()).to_owned(),
+            role,
+            rust_path: self.rust_path(message.parent_message(), message.name()),
+            parent: message
+                .parent_message()
+                .and_then(|parent| self.by_name.get(parent.full_name()).copied()),
+            fields,
+            oneofs,
+            command_id,
+            standalone: standalone && role == Role::Base,
+            has_module: false,
+            reserved: message
+                .reserved_ranges()
+                .map(|range| (range.start, range.end - 1))
+                .collect(),
+        }
+    }
+
+    /// The message's fields in declaration order, each with its label and options checked.
+    ///
+    /// Claims each Rust name in `rust_names`.
+    fn message_fields(
+        &self,
+        message: &MessageDescriptor,
+        role: Role,
+        dotted: &str,
+        oneof_index: &HashMap<String, usize>,
+        rust_names: &mut HashSet<String>,
+        diags: &mut Diagnostics,
+    ) -> Vec<FieldIr> {
+        let mut fields = Vec::new();
         for field in message.fields() {
             let proto_name = strip_marker(field.name()).to_owned();
             let location = format!("{dotted}.{proto_name}");
@@ -573,32 +618,7 @@ impl Builder<'_> {
             });
         }
 
-        for oneof in &oneofs {
-            let name = snake_ident(&oneof.proto_name);
-            if !rust_names.insert(name.clone()) {
-                let text = format!("oneof `{name}` collides with a field of {dotted}");
-                diags.error(DiagnosticKind::NameCollision, &dotted, text);
-            }
-        }
-
-        MessageIr {
-            dotted,
-            proto_name: strip_marker(message.name()).to_owned(),
-            role,
-            rust_path: self.rust_path(message.parent_message(), message.name()),
-            parent: message
-                .parent_message()
-                .and_then(|parent| self.by_name.get(parent.full_name()).copied()),
-            fields,
-            oneofs,
-            command_id,
-            standalone: standalone && role == Role::Base,
-            has_module: false,
-            reserved: message
-                .reserved_ranges()
-                .map(|range| (range.start, range.end - 1))
-                .collect(),
-        }
+        fields
     }
 
     /// None for a placeholder field, which is left out.

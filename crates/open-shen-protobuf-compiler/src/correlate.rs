@@ -363,14 +363,7 @@ fn pair_fields(
     diags: &mut Diagnostics,
 ) -> Vec<Option<WireField>> {
     let message = &base.messages[index];
-    let mut by_name: HashMap<String, FieldDescriptor> = HashMap::new();
-    for field in version.fields() {
-        let name = strip_marker(field.name()).to_owned();
-        if by_name.insert(name.clone(), field.clone()).is_some() {
-            let text = format!("two fields of {} strip to {name}", version.full_name());
-            diags.error(DiagnosticKind::NameCollision, field.full_name(), text);
-        }
-    }
+    let by_name = fields_by_name(version, diags);
 
     let mut used: HashSet<u32> = HashSet::new();
     let mut numbers: HashMap<u32, &str> = HashMap::new();
@@ -406,29 +399,7 @@ fn pair_fields(
             diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
         }
 
-        let mask = option_str(&version_field.options(), &options.mask).and_then(|text| {
-            let singular_integer = !found.repeated
-                && found.map_key.is_none()
-                && matches!(found.value, Leaf::Scalar(scalar) if scalar.is_integer());
-            if !singular_integer {
-                let text = "masks need a singular integer field".to_owned();
-                diags.error(DiagnosticKind::MaskOnUnsupported, &location, text);
-
-                return None;
-            }
-
-            match parse_mask(&text) {
-                Ok(steps) => Some(steps),
-                Err(reason) => {
-                    diags.error(
-                        DiagnosticKind::MaskGrammar,
-                        &location,
-                        format!("`{text}`: {reason}"),
-                    );
-                    None
-                }
-            }
-        });
+        let mask = field_mask(version_field, &found, options, &location, diags);
 
         let number = version_field.number();
         if let Some(first) = numbers.insert(number, &field.name) {
@@ -439,6 +410,69 @@ fn pair_fields(
         wires.push(Some(WireField { number, mask }));
     }
 
+    flag_unpaired_fields(version, &used, options, numbering, diags);
+
+    wires
+}
+
+/// The version message's fields by their marker-stripped name.
+fn fields_by_name(
+    version: &MessageDescriptor,
+    diags: &mut Diagnostics,
+) -> HashMap<String, FieldDescriptor> {
+    let mut by_name: HashMap<String, FieldDescriptor> = HashMap::new();
+    for field in version.fields() {
+        let name = strip_marker(field.name()).to_owned();
+        if by_name.insert(name.clone(), field.clone()).is_some() {
+            let text = format!("two fields of {} strip to {name}", version.full_name());
+            diags.error(DiagnosticKind::NameCollision, field.full_name(), text);
+        }
+    }
+
+    by_name
+}
+
+/// The field's mask steps, if it carries a mask the grammar and the field's shape allow.
+fn field_mask(
+    version_field: &FieldDescriptor,
+    found: &Shape,
+    options: &Options,
+    location: &str,
+    diags: &mut Diagnostics,
+) -> Option<Vec<MaskStep>> {
+    option_str(&version_field.options(), &options.mask).and_then(|text| {
+        let singular_integer = !found.repeated
+            && found.map_key.is_none()
+            && matches!(found.value, Leaf::Scalar(scalar) if scalar.is_integer());
+        if !singular_integer {
+            let text = "masks need a singular integer field".to_owned();
+            diags.error(DiagnosticKind::MaskOnUnsupported, location, text);
+
+            return None;
+        }
+
+        match parse_mask(&text) {
+            Ok(steps) => Some(steps),
+            Err(reason) => {
+                diags.error(
+                    DiagnosticKind::MaskGrammar,
+                    location,
+                    format!("`{text}`: {reason}"),
+                );
+                None
+            }
+        }
+    })
+}
+
+/// Counts the version fields with no base counterpart, refusing a mask on one.
+fn flag_unpaired_fields(
+    version: &MessageDescriptor,
+    used: &HashSet<u32>,
+    options: &Options,
+    numbering: &mut Numbering,
+    diags: &mut Diagnostics,
+) {
     for field in version
         .fields()
         .filter(|field| !used.contains(&field.number()))
@@ -449,8 +483,6 @@ fn pair_fields(
             diags.error(DiagnosticKind::MaskOnUnsupported, field.full_name(), text);
         }
     }
-
-    wires
 }
 
 /// A kept payload needs its selector.
