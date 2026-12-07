@@ -86,7 +86,7 @@ impl TokenKey {
     pub const MAX_HP: Self = Self(2);
     pub const ENERGY: Self = Self(4);
     pub const MAX_ENERGY: Self = Self(5);
-    /// Rounds left; the round change takes one from every card on the table.
+    /// Rounds left, with the round change taking one from every card on the table.
     pub const ROUND_COUNT: Self = Self(6);
     pub const SHIELD: Self = Self(7);
     pub const LIFE: Self = Self(8);
@@ -99,9 +99,9 @@ impl TokenKey {
     pub const ATTACH_ANEMO: Self = Self(15);
     pub const COUNTER: Self = Self(16);
     pub const SET_DAMAGE_ELEMENT: Self = Self(17);
-    /// The id a henshin turned the card into; the 7.2 client draws the card by it, not its id.
+    /// The id a henshin turned the card into, which the 7.2 client draws the card by, not its id.
     pub const HENSHIN_CARD_ID: Self = Self(18);
-    /// Nightsoul points; the client's `GCGTokenType` skips 24 and 25.
+    /// Nightsoul points, where the client's `GCGTokenType` skips 24 and 25.
     pub const NYX_VALUE: Self = Self(27);
     /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.
     pub const SPECIAL_ENERGY: Self = Self(28);
@@ -112,7 +112,7 @@ impl TokenKey {
     /// Automatic Artistry's Elemental Mastery, raised and lowered, as the 7.1 client numbers them.
     pub const ABC_ELEMENT_MASTERY_ADD: Self = Self(1001);
     pub const ABC_ELEMENT_MASTERY_DOWN: Self = Self(1002);
-    /// Automatic Artistry's ATK as the client shows it; the engine sums the three below.
+    /// Automatic Artistry's ATK as the client shows it, which the engine sums from the three below.
     pub const ABC_ATK: Self = Self(1003);
     pub const ABC_ATK_BASE: Self = Self(1004);
     pub const ABC_ATK_ADD: Self = Self(1005);

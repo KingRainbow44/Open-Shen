@@ -31,7 +31,7 @@ const FOE_HP: u32 = 30;
 const COUNTER: TokenKey = TokenKey::COUNTER;
 const BOND_OF_LIFE: u32 = 122;
 const ADVENTURE_COMPLETED: u32 = 171;
-/// The status Lithic Spear creates; its `LIFE` points are the Shield the client shows.
+/// The status Lithic Spear creates, whose `LIFE` points are the Shield the client shows.
 const LITHIC_GUARD: u32 = 301_101;
 
 fn catalog() -> Option<&'static CardCatalog> {

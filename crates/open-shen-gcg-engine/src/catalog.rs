@@ -31,7 +31,7 @@ pub struct CharacterDef {
     pub id: CardId,
     pub hp: u32,
     pub max_energy: u32,
-    /// From its `GCG_TAG_ELEMENT_*` tag; sorts its owner's dice.
+    /// From its `GCG_TAG_ELEMENT_*` tag, which sorts its owner's dice.
     pub element: Option<Element>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
@@ -66,7 +66,7 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
-    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it; `None` reads 0.
+    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it, with `None` reading 0.
     pub token_to_show: Option<TokenKey>,
 }
 
@@ -204,17 +204,17 @@ pub struct CardAi {
     pub max_dice: usize,
     /// Not planned while its owner has one of these in play.
     pub blocking: Vec<CardId>,
-    /// `GCGTagType` values; a character already holding a card with one is no target.
+    /// `GCGTagType` values, where a character already holding a card with one is no target.
     pub target_exclude: Vec<u32>,
 }
 
 /// The skill's AI columns, which only the NPC's skill plans read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillAi {
-    /// Held back while `blocking_count` of these are own cards in play; empty blocks nothing.
+    /// Held back while `blocking_count` of these are own cards in play, and empty blocks nothing.
     pub blocking: Vec<CardId>,
     pub blocking_count: u32,
-    /// Held back while its side has this many summons; 0 is no limit.
+    /// Held back while its side has this many summons, where 0 is no limit.
     pub blocking_summons: u32,
     /// A use the trees' per-round skill limit does not count.
     pub not_in_skill_limit: bool,
@@ -255,9 +255,9 @@ pub struct CardCatalog {
     /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
     skill_ai: BTreeMap<SkillId, SkillAi>,
-    /// Cards flagged for preview; left out of `fingerprint`, previews change nothing.
+    /// Cards flagged for preview, left out of `fingerprint` since previews change nothing.
     previewed: BTreeSet<CardId>,
-    /// Each card's `chooseTargetList` resolved; a card without one has no entry.
+    /// Each card's `chooseTargetList` resolved, with no entry for a card without one.
     choose: BTreeMap<CardId, Vec<ChooseConfig>>,
 }
 

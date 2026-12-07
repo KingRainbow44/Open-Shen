@@ -33,11 +33,11 @@ pub struct SeatSetup {
     pub card_faces: BTreeMap<CardId, u32>,
     pub card_back: u32,
     pub field_show: u32,
-    /// Per character slot, 0 keeps the card's own HP; empty for built decks.
+    /// Per character slot, 0 keeps the card's own HP, and empty for built decks.
     pub hp_override: Vec<u32>,
-    /// A PvE monster side's intentions from the pack; empty for every other seat.
+    /// A PvE monster side's intentions from the pack, and empty for every other seat.
     pub intentions: Vec<PlannedIntention>,
-    /// An AI deck's reserve lineup, its waiting zone; empty for a seat with no deck.
+    /// An AI deck's reserve lineup, its waiting zone, and empty for a seat with no deck.
     pub reserve: Vec<ReserveCard>,
 }
 

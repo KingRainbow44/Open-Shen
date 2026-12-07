@@ -12,7 +12,7 @@ use crate::setup::ReserveCard;
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
-/// More actions than this in one resolve is a trigger loop in content; the duel ends.
+/// More actions than this in one resolve is a trigger loop in content, which ends the duel.
 pub(crate) const ACTION_CAP: usize = 4096;
 /// Defeated characters still in the zone count.
 const CHARACTER_ZONE_LIMIT: usize = 4;
@@ -61,7 +61,7 @@ pub(crate) enum Action {
         ctx: ScriptCtx,
         effect: Effect,
     },
-    /// One trigger collected when its event was raised; its condition is read as it runs.
+    /// One trigger collected when its event was raised, with its condition read as it runs.
     Trigger {
         card: CardGuid,
         skill: SkillId,

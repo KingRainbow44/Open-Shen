@@ -1,6 +1,6 @@
 use crate::script::CardTag;
 
-/// The 7.1 client's `GCGTagType` values; 4.0 to 7.1 only ever added members, so 7.2 reads these.
+/// The 7.1 client's `GCGTagType` values, which 7.2 reads since 4.0 to 7.1 only ever added members.
 const TAG_VALUES: [(&str, u32); 63] = [
     ("GCG_TAG_UNIQUE", 1),
     ("GCG_TAG_SLOWLY", 2),

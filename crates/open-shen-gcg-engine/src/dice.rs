@@ -214,7 +214,7 @@ pub enum CostKind {
     Energy,
     /// Once per duel.
     Legend,
-    /// Fighting Spirit its user must hold; the skill's own script spends it, the cost none.
+    /// Fighting Spirit its user must hold, which the skill's own script spends, not the cost.
     SpecialEnergy,
     /// Serpent's Subtlety, held and spent as `SpecialEnergy` is.
     SkirkSpecialEnergy,

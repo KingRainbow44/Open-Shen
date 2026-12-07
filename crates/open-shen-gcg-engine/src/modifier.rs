@@ -33,7 +33,7 @@ pub(crate) struct Used {
 pub(crate) enum Spend {
     /// That many usages.
     Usage(u8),
-    /// That much of the token, never below 0; the card never leaves play for it.
+    /// That much of the token, never below 0, and the card never leaves play for it.
     Token(TokenKey, i32),
     Nothing,
 }
@@ -81,11 +81,11 @@ struct AttackerRevision {
 #[derive(Debug)]
 pub(crate) struct HitRevision {
     pub(crate) amount: u32,
-    /// The attacker's flat revisions, then the target's; the reaction's come next.
+    /// The attacker's flat revisions, then the target's, with the reaction's coming next.
     pub(crate) added: Vec<Used>,
     /// Multiplies, then halvings.
     pub(crate) scaled: Vec<Used>,
-    /// What halving took off; it counts as shield absorption.
+    /// What halving took off, which counts as shield absorption.
     pub(crate) halved: u32,
 }
 

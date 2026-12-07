@@ -55,7 +55,7 @@ pub struct SkillPlanParams {
     pub skill_tags: Vec<SkillTag>,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,
-    /// Skills used this round past which no plan is made; 0 is no limit.
+    /// Skills used this round past which no plan is made, where 0 is no limit.
     pub max_skills_per_round: u32,
 }
 
@@ -66,7 +66,7 @@ pub struct SkillPlanParams {
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
     pub tags: Vec<CardTag>,
-    /// Plays this round of any tag the card carries past which it is skipped; 0 is no limit.
+    /// Plays this round of any tag the card carries past which it is skipped, where 0 is no limit.
     pub max_times_per_round: u32,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,
