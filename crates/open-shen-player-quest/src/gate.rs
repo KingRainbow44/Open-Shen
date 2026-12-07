@@ -585,6 +585,7 @@ mod tests {
             kind: TypeName::Known(QuestCondType::ActivityOpen),
             ..QuestCond::default()
         };
+
         let tables = tables(vec![accepted(35100, vec![activity])]);
 
         assert_eq!(

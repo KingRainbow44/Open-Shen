@@ -897,6 +897,7 @@ mod tests {
                 item_param_list,
                 ..Default::default()
             };
+
             let ctx = harness.ctx();
 
             on_item_giving(&mut harness.world, &ctx, req).retcode

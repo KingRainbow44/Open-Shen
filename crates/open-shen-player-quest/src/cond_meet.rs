@@ -177,6 +177,7 @@ mod tests {
             conds: CONDS,
             ..*harness.world.resource::<Handlers>()
         };
+
         harness.world.insert_resource(handlers);
 
         harness
@@ -282,6 +283,7 @@ mod tests {
                 state: QuestState::Unstarted,
                 ..SubQuest::default()
             };
+
             book.quests.insert(TALKED_INTO, held);
         } else {
             crate::lifecycle::run(world, player, op);

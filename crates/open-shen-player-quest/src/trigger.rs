@@ -517,6 +517,7 @@ mod tests {
             conds: CONDS,
             ..*harness.world.resource::<Handlers>()
         };
+
         harness.world.insert_resource(handlers);
 
         harness

@@ -207,12 +207,14 @@ mod tests {
             day: UnixMillis(1),
             resin_carry: 20,
         };
+
         attendance.new_day(UnixMillis(2));
         let expected = Attendance {
             long_term: 300,
             day: UnixMillis(2),
             ..Attendance::default()
         };
+
         assert_eq!(attendance, expected);
     }
 

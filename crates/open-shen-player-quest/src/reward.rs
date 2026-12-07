@@ -180,6 +180,7 @@ mod tests {
             activity_type,
             ..NewActivityRow::default()
         };
+
         let rows = vec![activity(5051, HACHI), activity(1602, ECHO_SHELL)];
 
         ActivityTables {

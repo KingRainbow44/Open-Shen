@@ -33,6 +33,7 @@ mod tests {
             params: params.to_vec(),
             ..QuestCond::default()
         };
+
         let cx = CondCx {
             world: &harness.world,
             player: harness.player,

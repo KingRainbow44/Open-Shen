@@ -1934,6 +1934,7 @@ mod tests {
             params: vec![COOP_CHAPTER.into()],
             ..QuestCond::default()
         };
+
         let subs = vec![
             step(FIRST, vec![coop_start], vec![plot(FIRST)]),
             last(vec![plot(LAST)]),
