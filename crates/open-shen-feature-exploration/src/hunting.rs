@@ -1491,21 +1491,8 @@ fn take_reward(
         .ok_or(Retcode::FAIL)?;
 
     let mut record = world.get::<Hunting>(player).cloned().unwrap_or_default();
-    let offer = *record
-        .offers
-        .iter()
-        .find(|offer| offer.pair == pair && offer.city == city)
-        .ok_or(Retcode::FAIL)?;
-    if offer.state != OfferState::Succeeded {
-        return Err(Retcode::FAIL);
-    }
-
-    if let Some(hunt) = world.get::<OngoingHunt>(player).cloned() {
-        if hunt.pair != pair {
-            return Err(Retcode::FAIL);
-        }
-        clear(world, player, hunt);
-    }
+    let offer = succeeded_offer(&record, pair, city)?;
+    end_ongoing_hunt(world, player, pair)?;
 
     record.week_finished.push(pair);
     if record.week_finished.len() > weekly_cap(&data) {
@@ -1515,19 +1502,60 @@ fn take_reward(
 
     let plan = claim_plan(world, player, refresh.finish_reward_id)?;
 
-    record.week_refresh_ids.insert(pair.refresh_id);
-    record.week_monsters.insert(pair.monster);
-    let redrawn = draw_offer(world, tables, &record, city, offer.difficulty);
-    if let Some(slot) = record.offers.iter_mut().find(|slot| slot.pair == pair) {
-        *slot = redrawn.unwrap_or(HuntingOffer { state: OfferState::Unstarted, ..offer });
-    }
-
+    redraw_offer(world, tables, &mut record, city, pair, offer);
     world.entity_mut(player).insert(record);
     if let Some(plan) = plan {
         reward::pay(world, player, &plan);
     }
 
     Ok(())
+}
+
+/// The record's offer for the pair, which must be a finished one.
+fn succeeded_offer(
+    record: &Hunting,
+    pair: HuntingPair,
+    city: CityId,
+) -> Result<HuntingOffer, Retcode> {
+    let offer = *record
+        .offers
+        .iter()
+        .find(|offer| offer.pair == pair && offer.city == city)
+        .ok_or(Retcode::FAIL)?;
+    if offer.state != OfferState::Succeeded {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(offer)
+}
+
+/// Clears the ongoing hunt of the claimed pair, and refuses one of another pair.
+fn end_ongoing_hunt(world: &mut World, player: Entity, pair: HuntingPair) -> Result<(), Retcode> {
+    if let Some(hunt) = world.get::<OngoingHunt>(player).cloned() {
+        if hunt.pair != pair {
+            return Err(Retcode::FAIL);
+        }
+        clear(world, player, hunt);
+    }
+
+    Ok(())
+}
+
+/// Marks the pair as done this week and swaps its slot for a fresh offer.
+fn redraw_offer(
+    world: &mut World,
+    tables: &ExplorationTables,
+    record: &mut Hunting,
+    city: CityId,
+    pair: HuntingPair,
+    offer: HuntingOffer,
+) {
+    record.week_refresh_ids.insert(pair.refresh_id);
+    record.week_monsters.insert(pair.monster);
+    let redrawn = draw_offer(world, tables, record, city, offer.difficulty);
+    if let Some(slot) = record.offers.iter_mut().find(|slot| slot.pair == pair) {
+        *slot = redrawn.unwrap_or(HuntingOffer { state: OfferState::Unstarted, ..offer });
+    }
 }
 
 /// The claim's reward, checked before anything is paid, or `None` for a refresh with no reward.

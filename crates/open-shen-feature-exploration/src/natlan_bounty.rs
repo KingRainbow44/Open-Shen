@@ -14,8 +14,8 @@ use open_shen_proto::game::{
     HuntingV2SuccessNotify, TakeHuntingV2OfferReq, TakeHuntingV2OfferRsp,
 };
 use open_shen_resources::{
-    ConstValues, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
-    ReputationEntrance,
+    ConstValues, ExplorationTables, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, ReputationEntrance,
 };
 use open_shen_types::{GroupId, Retcode, UnixMillis, Vec3};
 use tracing::warn;
@@ -282,6 +282,21 @@ fn select_difficulty(
         .find(|row| row.group_id == group)
         .ok_or(Retcode::FAIL)?;
 
+    check_taken_and_free(world, player, region, &data.item().const_values)?;
+
+    let (bundle, row) = bundle_and_monster(tables, region, difficulty)?;
+    start(world, player, region, bundle, row);
+
+    Ok(())
+}
+
+/// Refuses unless the player took the region's bounty, has no fight yet and is under the cap.
+fn check_taken_and_free(
+    world: &mut World,
+    player: Entity,
+    region: &NatlanBountyRegionRow,
+    consts: &ConstValues,
+) -> Result<(), Retcode> {
     try_refresh(world, player);
     let record = bounties(world, player);
     if !record
@@ -295,10 +310,19 @@ fn select_difficulty(
         return Err(Retcode::FAIL);
     }
 
-    if record.week_finished >= weekly_cap(&data.item().const_values) {
+    if record.week_finished >= weekly_cap(consts) {
         return Err(Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT);
     }
 
+    Ok(())
+}
+
+/// The region's bundle and its monster row at the difficulty.
+fn bundle_and_monster<'a>(
+    tables: &'a ExplorationTables,
+    region: &NatlanBountyRegionRow,
+    difficulty: u32,
+) -> Result<(&'a NatlanBountyBundleRow, &'a NatlanBountyMonsterRow), Retcode> {
     let bundle_id = region.bundle_ids.first().copied().unwrap_or(0);
     let bundle = tables
         .natlan_bounty_bundles
@@ -309,9 +333,7 @@ fn select_difficulty(
         .find(|row| row.bundle_id == bundle_id && row.difficulty.code() == Some(difficulty))
         .ok_or(Retcode::FAIL)?;
 
-    start(world, player, region, bundle, row);
-
-    Ok(())
+    Ok((bundle, row))
 }
 
 /// Starts the fight and spawns the bounty monster.
