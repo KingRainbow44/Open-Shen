@@ -197,6 +197,7 @@ async fn accept_loop(listener: Listener, hub: Arc<Hub>, shutdown: CancellationTo
             },
         }
     }
+
     connections.shutdown().await;
     #[cfg(unix)]
     if let Listener::Unix(_, path) = &listener
@@ -274,6 +275,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
         }
     };
+
     let Frame::Hello { version, name, inbox, client_nonce, proof } = hello else {
         refuse(
             writer,
@@ -283,10 +285,12 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         .await;
         return None;
     };
+
     if !is_inbox(&inbox) {
         refuse(writer, HubErrCode::BadFrame, "inbox is not _INBOX.<16 hex>").await;
         return None;
     }
+
     if version != PROTOCOL_VERSION {
         refuse(
             writer,
@@ -296,6 +300,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         .await;
         return None;
     }
+
     let hub_side_proof = match &hub.secret {
         None => Bytes::new(),
         Some(secret) if verify(secret, &[HELLO_LABEL, &hub_nonce, &client_nonce], &proof) => {
@@ -308,11 +313,13 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
         }
     };
+
     let (sink, deliveries) = mpsc::channel(DELIVERY_CAPACITY);
     let Ok(conn) = hub.router().attach(sink, inbox.into()) else {
         refuse(writer, HubErrCode::DuplicateInbox, "inbox already attached").await;
         return None;
     };
+
     metrics::hub_connections(1.0);
     let lease = ConnLease { hub: hub.clone(), conn };
     let hello_ok = Frame::HelloOk {
@@ -321,6 +328,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         max_payload: u32::try_from(hub.max_payload).unwrap_or(u32::MAX),
         proof: hub_side_proof,
     };
+
     send(writer, &hello_ok).await.ok()?;
 
     Some((lease, deliveries, name))
@@ -458,6 +466,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             }
         }
     }
+
     let _ = timeout(STALL_TIMEOUT, writer.shutdown()).await;
     closing.cancel();
 }

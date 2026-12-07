@@ -194,6 +194,7 @@ async fn negotiate(
         protocol_version: PROTOCOL_VERSION,
         ..TunnelOpenReq::default()
     };
+
     let context = Context::default();
     let reply = broker
         .request_with_timeout(&route, &request, &context, config.open_timeout)
@@ -201,6 +202,7 @@ async fn negotiate(
     if !Retcode(reply.retcode).is_success() {
         return Err(TunnelError::Refused(reply.refusal));
     }
+
     let endpoint: TunnelEndpoint = reply.endpoint.parse()?;
     let pin = if endpoint.is_tcp() {
         let pin = reply.cert_sha256.as_slice().try_into();
@@ -208,6 +210,7 @@ async fn negotiate(
     } else {
         None
     };
+
     let incarnation = Incarnation::new(reply.game_incarnation)
         .ok_or(TunnelError::Refused(TunnelOpenRefusal::NONE))?;
     let own = broker.identity();
@@ -217,12 +220,14 @@ async fn negotiate(
         id: game,
         incarnation,
     };
+
     let hello = TunnelHello {
         token: reply.token,
         gate_id: own.id.get(),
         gate_incarnation: own.incarnation.get(),
         ..TunnelHello::default()
     };
+
     let greeted = timeout(config.hello_timeout, async {
         let stream = endpoint.dial(broker.in_process_bus(), pin).await?;
         let mut handshake = Handshake::new(stream, Role::Gate);

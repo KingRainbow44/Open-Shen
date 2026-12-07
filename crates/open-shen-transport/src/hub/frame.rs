@@ -195,6 +195,7 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             put_string(out, text);
         }
     }
+
     let len =
         u32::try_from(out.len() - start - LEN_PREFIX).expect("payloads are capped below 4 GiB");
     out[start..start + LEN_PREFIX].copy_from_slice(&len.to_be_bytes());
@@ -205,14 +206,17 @@ pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
     };
+
     let len = u32::from_be_bytes(*prefix);
     if len > max_frame {
         return Err(FrameError::Oversized { len, limit: max_frame });
     }
+
     let total = LEN_PREFIX + len as usize;
     if buf.len() < total {
         return Ok(None);
     }
+
     let mut body = buf.split_to(total).freeze().slice(LEN_PREFIX..);
     let frame = parse(&mut body)?;
     if body.has_remaining() {

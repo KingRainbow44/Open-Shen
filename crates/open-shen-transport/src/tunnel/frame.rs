@@ -369,15 +369,18 @@ pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
     };
+
     let frame_len = u32::from_be_bytes(*prefix);
     if !(MIN_FRAME_LEN..=max_frame).contains(&frame_len) {
         return Err(ProtocolError::Length(frame_len));
     }
+
     let total = LEN_PREFIX + frame_len as usize;
     // No reserve for the declared length: an unauthenticated peer could claim 8 MiB for free.
     if buf.len() < total {
         return Ok(None);
     }
+
     let frame = buf.split_to(total).freeze();
 
     parse(frame_len, frame).map(Some)
@@ -401,6 +404,7 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
     {
         return Err(ProtocolError::UnknownFlags(flags));
     }
+
     let flags = FrameFlags(flags & FrameFlags::BATCH_END.0);
     let session = || SessionId::new(session).ok_or(ProtocolError::ZeroSession);
     let nonce = || {
@@ -496,6 +500,7 @@ fn parse_fanout(
     if count == 0 {
         return Err(ProtocolError::EmptyFanout);
     }
+
     let list_end = 2 + 4 * count;
     let list = body
         .get(2..list_end)

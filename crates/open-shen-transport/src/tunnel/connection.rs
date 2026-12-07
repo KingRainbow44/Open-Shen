@@ -143,6 +143,7 @@ async fn run<S: AsyncRead + AsyncWrite>(
         // Pings never touch `events`, so an idle tunnel would outlive its dropped `TunnelRx`.
         () = events.closed() => LostReason::LocalClose,
     };
+
     let reason = inner.lose(reason);
     gauge!("tunnels_open", "role" => role).decrement(1.0);
     counter!("tunnel_lost_total", "role" => role, "reason" => reason.label()).increment(1);
@@ -309,6 +310,7 @@ async fn write_out<W: AsyncWrite + Unpin>(
     if out.is_empty() {
         return Ok(());
     }
+
     writer.write_all(out).await?;
     counter!("tunnel_bytes_sent_total", "role" => role.label()).increment(out.len() as u64);
     out.clear();

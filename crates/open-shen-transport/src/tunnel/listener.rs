@@ -295,6 +295,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
 
         return;
     }
+
     let refusal = if shared.draining.load(Ordering::Acquire) {
         TunnelOpenRefusal::DRAINING
     } else if request.message.protocol_version != PROTOCOL_VERSION {
@@ -302,6 +303,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
     } else {
         TunnelOpenRefusal::NONE
     };
+
     let reply = if refusal == TunnelOpenRefusal::NONE {
         let sender = &request.sender;
         let peer = Identity {
@@ -329,6 +331,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
             ..TunnelOpenRsp::default()
         }
     };
+
     if let Err(error) = request.reply(&reply).await {
         debug!("tunnel.open reply failed: {error}");
     }
@@ -371,11 +374,13 @@ async fn handshake(
             return;
         }
     };
+
     let tunnel = handshake.into_tunnel(peer, DEFAULT_MAX_QUEUED_BYTES);
     shared.install(&tunnel.tx);
     if shared.draining.load(Ordering::Acquire) {
         let _ = tunnel.tx.go_away();
     }
+
     let _ = tunnels.send(tunnel).await;
 }
 

@@ -93,6 +93,7 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
         Scope::Global => String::new(),
         Scope::Region(region) => region.as_str().to_owned(),
     };
+
     let envelope = Envelope {
         sender_kind: u32::from(header.sender.kind as u8),
         sender_id: header.sender.id.get(),
@@ -104,6 +105,7 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
         error: error.to_owned(),
         ..Envelope::default()
     };
+
     let header_len = envelope.encoded_len();
     let prefix = u16::try_from(header_len).expect("region and error caps keep the header small");
     let mut out = Vec::with_capacity(LENGTH_PREFIX + header_len + body.encoded_len());
@@ -121,6 +123,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
     if header_len > MAX_HEADER_LEN {
         return Err(EnvelopeError::HeaderTooLarge(header_len));
     }
+
     let body_start = LENGTH_PREFIX + header_len;
     let header_bytes = payload
         .get(LENGTH_PREFIX..body_start)
@@ -137,6 +140,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         "" => Scope::Global,
         region => Scope::Region(Region::new(region).map_err(EnvelopeError::BadRegion)?),
     };
+
     check_kind_scope(&scope, kind)?;
     let header = Header {
         sender: Sender { scope, kind, id, incarnation },

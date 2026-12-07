@@ -199,6 +199,7 @@ fn check_operation(operation: &str) -> Result<(), SubjectError> {
     if count > MAX_OPERATION_WORDS {
         return Err(SubjectError::OperationLength(count));
     }
+
     for (index, word) in operation.split('.').enumerate() {
         if !is_word(word) || (index == 0 && is_partition_shaped(word)) {
             return Err(SubjectError::BadToken(word.to_owned()));
@@ -212,9 +213,11 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
     if text.is_empty() {
         return Err(SubjectError::Empty);
     }
+
     if text.len() > MAX_SUBJECT_LEN {
         return Err(SubjectError::TooLong(text.len()));
     }
+
     let mut tokens = text.splitn(3, '.');
     let scope_token = tokens.next().unwrap_or_default();
     let service_token = tokens.next().unwrap_or_default();
@@ -222,6 +225,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         "global" => Scope::Global,
         region => Scope::Region(Region::new(region)?),
     };
+
     let kind = ServiceKind::from_label(service_token)
         .ok_or_else(|| SubjectError::UnknownService(service_token.to_owned()))?;
     check_scope(&scope, kind)?;
@@ -230,6 +234,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         Some((third, after)) => (third, Some(after)),
         None => (rest, None),
     };
+
     let mut parts = SubjectParts {
         scope: scope_token,
         kind,
@@ -237,6 +242,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         partition: None,
         operation: rest,
     };
+
     if is_digits(third) {
         if kind.is_global() {
             return Err(SubjectError::InstanceOfGlobal(kind));
@@ -255,6 +261,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
             Some(partition.ok_or_else(|| SubjectError::BadPartition(third.to_owned()))?);
         parts.operation = after_third.ok_or(SubjectError::OperationLength(0))?;
     }
+
     check_operation(parts.operation)?;
 
     Ok(parts)

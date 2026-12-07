@@ -154,6 +154,7 @@ pub fn required_nodes(
     let Some(node) = op_node(op) else {
         return Vec::new();
     };
+
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
     let untargeted = matches!(
         op,
@@ -169,6 +170,7 @@ pub fn required_nodes(
         let others = format!("{}.others", node.as_str());
         nodes.push(PermissionNode::parse(&others).expect("op nodes leave room for .others"));
     }
+
     if let Some(flag) = flag_node(op) {
         nodes.push(PermissionNode::parse(flag).expect("flag nodes are valid nodes"));
     }

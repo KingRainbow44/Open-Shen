@@ -53,6 +53,7 @@ pub async fn follow_clock(
         warn!("a process outside a region has no region clock to follow");
         return;
     };
+
     let key = clock_key(region);
     let route = broker.route(&sdk::SETTING_LIST);
     let request = ListSettingsReq { prefix: key.clone(), ..ListSettingsReq::default() };
@@ -136,6 +137,7 @@ fn apply(offset: &ClockOffset, value_json: &str) {
             return;
         }
     };
+
     if offset.swap(offset_ms) == offset_ms {
         return;
     }

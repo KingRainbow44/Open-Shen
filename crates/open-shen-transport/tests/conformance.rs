@@ -229,6 +229,7 @@ async fn s2(harness: Harness) {
             "a second copy of 1 arrived"
         );
     }
+
     harness.stop().await;
 }
 
@@ -241,6 +242,7 @@ async fn s3(harness: Harness) {
         let member = harness.broker().await;
         game_members.push(subscribe(&member, Delivery::Queue(game.clone())).await);
     }
+
     let mut node_member = subscribe(&harness.broker().await, Delivery::Queue(node)).await;
 
     for uid in 0..4 {
@@ -251,6 +253,7 @@ async fn s3(harness: Harness) {
     for member in &mut game_members {
         seen.extend(drain_uids(member).await);
     }
+
     seen.sort_unstable();
     assert_eq!(seen, [0, 1, 2, 3]);
     assert_eq!(drain_uids(&mut node_member).await, [0, 1, 2, 3]);
@@ -268,6 +271,7 @@ async fn s4(harness: Harness) {
     for uid in 0..100 {
         assert_eq!(next_uid(&mut subscription).await, uid);
     }
+
     harness.stop().await;
 }
 
@@ -289,6 +293,7 @@ async fn s5(harness: Harness) {
             }
         }));
     }
+
     let route = client.route(&ECHO);
 
     let first = client
@@ -309,6 +314,7 @@ async fn s5(harness: Harness) {
     for handler in handlers {
         handler.abort();
     }
+
     harness.stop().await;
 }
 
@@ -338,6 +344,7 @@ async fn s7(harness: Harness, timeout: Duration) {
             held.push(request);
         }
     });
+
     let (route, context) = (client.route(&ECHO), Context::default());
 
     let result = client
@@ -363,6 +370,7 @@ async fn s8(harness: Harness) {
     for uid in 0..u32::try_from(CAPACITY).unwrap() {
         assert_eq!(next_uid(&mut slow).await, uid);
     }
+
     assert!(
         is_quiet(&mut slow).await,
         "the full subscription was not dropped from"
@@ -463,6 +471,7 @@ async fn s11(harness: Harness) {
             break;
         }
     }
+
     assert!(
         delivered,
         "the subscription never received after the restart"

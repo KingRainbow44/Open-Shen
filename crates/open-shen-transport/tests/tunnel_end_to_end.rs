@@ -107,6 +107,7 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
         }
         _ => panic!("expected Opened"),
     }
+
     match next(game.rx.recv()).await {
         TunnelEvent::Frame { session: from, client_seq, body: got, .. } => {
             assert_eq!((from, client_seq), (session(), ClientSeq(5)));
@@ -136,6 +137,7 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
         }
         _ => panic!("expected a Fanout"),
     }
+
     assert!(matches!(
         next(gate_events.recv()).await.1,
         TunnelEvent::Closed { reason: CloseReason::ServerKick, .. }
@@ -168,6 +170,7 @@ async fn session_messages_flow_both_ways_over_a_tcp_endpoint_advertised_by_host_
             listener => break listener.unwrap(),
         }
     };
+
     messages_flow_through(&bus, listener).await;
 }
 

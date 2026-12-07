@@ -89,11 +89,13 @@ fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
     if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     let port = port.parse().ok()?;
     let label_ok = |label: &str| {
         let allowed = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
         !label.is_empty() && label.bytes().all(allowed)
     };
+
     let last = host.rsplit('.').next()?;
     if !host.split('.').all(label_ok) || last.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
