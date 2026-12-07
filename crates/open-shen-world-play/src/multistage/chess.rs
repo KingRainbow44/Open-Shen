@@ -52,7 +52,7 @@ pub(super) const VALUE_KEYS: [&str; 6] = [
     "stage_bonus_building_points",
 ];
 
-/// Filled by the game seam; until then no player has an opening chess.
+/// Filled by the game seam, so no player has an opening chess until then.
 #[derive(Resource, Clone, Copy)]
 pub struct ChessReads {
     /// The level of the uid's opening `CHESS` activity, `None` offline or without one.
@@ -83,7 +83,7 @@ pub struct ChessPlayer {
     pub obtained_points: u32,
     pub free_refresh_limit: u32,
     pub free_refresh_count: u32,
-    /// How many offers the player has been dealt; 0 before the first.
+    /// How many offers the player has been dealt, 0 before the first.
     pub candidate_index: u32,
     pub candidates: Vec<CandidateCard>,
 }

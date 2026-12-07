@@ -49,7 +49,7 @@ impl HideAndSeekStage {
         }
     }
 
-    /// Its `durationList` slot; `Game` has none.
+    /// Its `durationList` slot, which `Game` lacks.
     const fn duration_slot(self) -> Option<usize> {
         match self {
             Self::Prepare => Some(0),
@@ -61,7 +61,7 @@ impl HideAndSeekStage {
         }
     }
 
-    /// The 7.2 client's v4 stage type; it has no hide stage, so hide shows as the seek.
+    /// The 7.2 client's v4 stage type, which has no hide stage, so hide shows as the seek.
     const fn v4_stage_type(self) -> u32 {
         match self {
             Self::Game | Self::Prepare => 36,
@@ -90,7 +90,7 @@ pub(super) enum InfoShape {
 }
 
 impl InfoShape {
-    /// A session the gate named another version reads the 3.4 info; an unnamed one is 7.2's.
+    /// A session the gate named another version reads the 3.4 info, and an unnamed one is 7.2's.
     pub(super) fn of(world: &World, uid: Uid) -> Self {
         let player = world.resource::<PlayerIndex>().get(uid);
         let version = player.and_then(|player| world.get::<ProtocolVersion>(player));

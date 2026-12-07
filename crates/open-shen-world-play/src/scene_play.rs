@@ -132,7 +132,7 @@ impl BattleEnd {
     }
 }
 
-/// `PrestartScenePlayBattle`'s table; stage thresholds rise strictly from 0.
+/// `PrestartScenePlayBattle`'s table, where stage thresholds rise strictly from 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattleParam {
     pub duration: u32,
@@ -188,7 +188,7 @@ pub struct ScenePlayBattle {
     pub state: BattleState,
     /// Unix seconds.
     pub prepare_end_s: u64,
-    /// Unix seconds; the countdown's end, set at the prestart.
+    /// Unix seconds of the countdown's end, set at the prestart.
     pub start_s: u64,
     pub progress: u32,
     pub param: BattleParam,
@@ -237,7 +237,7 @@ impl ScenePlayBattle {
     }
 }
 
-/// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`.
+/// On the owner's main world scene, keyed by play id, where a cleared battle stays at `None`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 
@@ -2256,7 +2256,7 @@ mod tests {
         prestart(&mut harness.world, scene, SCENE_PLAY, param(60, 3)).unwrap();
     }
 
-    /// Non-empty team entity syncs and their recipients; each entry burst sends an empty one too.
+    /// Non-empty team entity syncs and recipients, apart from the empty one each entry burst sends.
     fn team_syncs(harness: &mut Harness) -> Vec<(Recipient, Vec<(u32, u32)>)> {
         let syncs = harness.sent::<SyncScenePlayTeamEntityNotify>().into_iter();
         let lines = syncs.map(|(to, notify)| {

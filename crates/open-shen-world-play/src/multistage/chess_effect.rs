@@ -46,7 +46,7 @@ pub struct CardEffect {
     pub instant: bool,
 }
 
-/// The built effect types; a type param the client enum lacks matches no card.
+/// The built effect types, where a type param the client enum lacks matches no card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EffectKind {
     SetSgv {

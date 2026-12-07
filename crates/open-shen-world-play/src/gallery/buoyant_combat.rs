@@ -119,7 +119,7 @@ impl BuoyantCombat {
     }
 }
 
-/// `"7:15,9:15"`; an empty list scores nothing, a malformed entry fails the row.
+/// `"7:15,9:15"`, where an empty list scores nothing and a malformed entry fails the row.
 fn scores(list: &str) -> Option<BTreeMap<MonsterId, u32>> {
     let mut scores = BTreeMap::new();
     for entry in list.split(',').filter(|entry| !entry.trim().is_empty()) {

@@ -15,7 +15,7 @@ pub(crate) fn row_param(world: &World, gallery: Entity) -> Option<Vec<String>> {
     Some(data.dungeon().galleries.get(id.0)?.param.clone())
 }
 
-/// `"1:1.2,5:1.5"` split on `separator`; blank entries are skipped, a malformed one fails it all.
+/// `"1:1.2,5:1.5"` split on `separator`, skipping blank entries and failing on a malformed one.
 pub(crate) fn split_map<K: FromStr + Ord, V: FromStr>(
     list: &str,
     separator: char,

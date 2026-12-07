@@ -81,7 +81,7 @@ pub struct BalloonPlayer {
 }
 
 impl BalloonPlayer {
-    /// One balloon worth `base`, returning the score added; `None` when no ratio covers the combo.
+    /// One balloon worth `base`, returning the score added, or `None` when no ratio fits the combo.
     fn shoot(&mut self, base: i32, param: &BalloonParam, now_ms: u64) -> Option<i32> {
         let mut added = base;
         if base > 0 {

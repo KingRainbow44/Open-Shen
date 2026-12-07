@@ -61,7 +61,7 @@ pub struct FleurFairPlay {
     pub energy_limit: u32,
     pub success_reward_id: u32,
     pub players: BTreeMap<Uid, FleurFairPlayer>,
-    /// The dungeon team; a player leaving the scene drops out.
+    /// The dungeon team, which drops a player leaving the scene.
     pub team: BTreeSet<Uid>,
     pub preview_stage_index: u32,
     pub preview_display_duration: u32,

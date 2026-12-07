@@ -67,7 +67,7 @@ pub struct FallPlayer {
 }
 
 impl FallPlayer {
-    /// Returns the ball's score; refused after the landing or for a ball not in the row.
+    /// Returns the ball's score, refusing it after the landing or for a ball not in the row.
     fn catch(&mut self, ball: GadgetId, param: &FallParam) -> Result<u32, Retcode> {
         if self.grounded {
             return Err(Retcode::FAIL);
@@ -80,7 +80,7 @@ impl FallPlayer {
         Ok(score)
     }
 
-    /// Scores the seconds left once; refused unless `start_s < now_s <= end_s`.
+    /// Scores the seconds left once, refusing it unless `start_s < now_s <= end_s`.
     fn land(
         &mut self,
         now_s: u32,

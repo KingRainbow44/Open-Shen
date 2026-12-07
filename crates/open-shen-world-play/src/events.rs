@@ -11,7 +11,7 @@ use crate::seal::SealKind;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryStarted {
     pub scene: Entity,
-    /// This run's; a later run of the same gallery id spawns a new one.
+    /// This run's, as a later run of the same gallery id spawns a new one.
     pub gallery: Entity,
     pub gallery_id: GalleryId,
     pub owner: Uid,
