@@ -17,6 +17,7 @@ use crate::accounts::{AccountError, Accounts, CreateAccount, NameError, NewAccou
 use crate::http::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../static/register.html");
+const LOGIN_PLATFORM: &str = include_str!("../../static/login_platform.html");
 const ATTEMPTS_PER_WINDOW: NonZeroU32 = NonZeroU32::new(5).unwrap();
 const REGISTER_WINDOW: Duration = Duration::from_secs(60 * 60);
 
@@ -31,7 +32,7 @@ pub struct RegisterForm {
     pub turnstile: String,
 }
 
-/// `GET` and `POST /account/register`; both 404 while registration is closed or has no Turnstile.
+/// `GET` and `POST /account/register` and the client's register link; all 404 while closed.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
@@ -59,6 +60,8 @@ impl Register {
         }
         Router::new()
             .route("/account/register", get(show).post(submit))
+            // The client's register link opens `#/email-register`, which never reaches the server.
+            .route("/login-platform/index.html", get(login_platform))
             .with_state(self)
     }
 
@@ -66,6 +69,10 @@ impl Register {
         let site_key = self.turnstile.as_ref().map_or("", Turnstile::site_key);
         (status, Html(render(&self.page, message, site_key)))
     }
+}
+
+async fn login_platform() -> Html<&'static str> {
+    Html(LOGIN_PLATFORM)
 }
 
 /// Both values are HTML-escaped; user input never reaches `message`.

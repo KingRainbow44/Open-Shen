@@ -80,7 +80,8 @@ and the registration page.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` and `Tier_bp_N` in USD cents), `tier_list`
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
-- `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
+- `src/http/register.rs`: `GET` and `POST /account/register` (`Register`) and the client's register
+  link `/login-platform/index.html`, 5 attempts per address
   (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
 - `src/http/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
   account carries both `id` and `uid`.
@@ -103,6 +104,8 @@ and the registration page.
   `{{items}}` placeholders.
 - `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{tabs}}`, `{{rows}}`
   and `{{links}}` placeholders.
+- `static/login_platform.html`: The client's register link target; a `#...register` hash moves on
+  to `/account/register`, anything else says only registration is offered.
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
   placeholders; Turnstile's widget is its only script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
