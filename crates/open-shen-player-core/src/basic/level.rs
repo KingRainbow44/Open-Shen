@@ -476,8 +476,8 @@ pub fn adjust_world_level(
     let cd_over_secs = now_secs.saturating_add(cooldown);
     let (old_value, new_value) = (i64::from(old), i64::from(expect));
     set_prop(world, player, PlayerProp::WorldLevel, new_value);
-    let cd = i64::from(cd_over_secs);
-    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cd);
+    let cooldown_end = i64::from(cd_over_secs);
+    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cooldown_end);
     let reason = PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL;
     let world_level = PlayerProp::WorldLevel;
     props::queue_reason(world, player, world_level, old_value, new_value, reason);

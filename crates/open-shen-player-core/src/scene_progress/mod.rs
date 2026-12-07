@@ -770,12 +770,12 @@ fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let to = if world.resource::<WorldOwner>().uid == uid {
+    let recipient = if world.resource::<WorldOwner>().uid == uid {
         Recipient::World { except: None }
     } else {
         Recipient::Player(uid)
     };
-    send(world, to, message);
+    send(world, recipient, message);
 }
 
 /// The game's `RANK_SCENE`, which a test pins to the game's burst table.

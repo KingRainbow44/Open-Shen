@@ -321,17 +321,17 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
         return;
     };
 
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
 
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
+            recipient,
             PlayerNicknameNotify { nickname: text.to_owned(), ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
+            recipient,
             PlayerSignatureNotify { signature: text.to_owned(), ..Default::default() },
         ),
     }

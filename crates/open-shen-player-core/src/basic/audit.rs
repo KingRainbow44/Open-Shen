@@ -316,17 +316,17 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
     };
 
     let info = Some(audit_info(world, player, kind));
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
 
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
+            recipient,
             PlayerNicknameAuditDataNotify { info, ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
+            recipient,
             PlayerSignatureAuditDataNotify { info, ..Default::default() },
         ),
     }

@@ -144,12 +144,12 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         ..Default::default()
     };
 
-    let to = match info::scene_of(world, avatar) {
+    let recipient = match info::scene_of(world, avatar) {
         Some(scene) => Recipient::Scene { scene, except: None },
         None => Recipient::Player(owner),
     };
 
-    send(world, to, notify);
+    send(world, recipient, notify);
     info::notify_skill_info(world, avatar);
 
     let changed = PlayerEventKind::ElementChanged {

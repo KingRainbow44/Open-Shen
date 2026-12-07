@@ -281,11 +281,11 @@ pub(super) fn check_change_current(
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
     let changes = check_new_current(world, player, guid, alive)?;
-    let cd = world.resource::<TeamRules>().change_avatar_cd;
+    let cooldown = world.resource::<TeamRules>().change_avatar_cd;
     let now = world.resource::<WallClock>().now();
     let cooling = world
         .get::<LastAvatarChange>(player)
-        .is_some_and(|last| now < last.0.saturating_add(cd));
+        .is_some_and(|last| now < last.0.saturating_add(cooldown));
     if changes && cooling {
         return Err(Retcode::AVATAR_IN_CD);
     }
