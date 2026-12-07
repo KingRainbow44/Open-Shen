@@ -42,7 +42,9 @@ const SLOTS: u32 = 4;
 /// The match type of a team made at a dungeon entrance.
 pub const MATCH_TYPE_REQUEST: u32 = 1;
 
-/// Runtime only; `dungeon_id` `None` means no team.
+/// Runtime only.
+///
+/// `dungeon_id` `None` means no team.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct CandidateTeam {
     pub dungeon_id: Option<DungeonId>,
@@ -86,7 +88,9 @@ pub enum InviteState {
 /// The activity dungeon entry check for a player.
 pub type ActivityCheck = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
-/// Crates above this one register in their `init_world`; with none, nothing refuses.
+/// Crates above this one register in their `init_world`.
+///
+/// With none, nothing refuses.
 #[derive(Resource, Default)]
 pub struct CandidateChecks {
     /// Asked of the creator's scene.
@@ -101,7 +105,9 @@ pub struct CandidateTeamChanged;
 
 impl Event for CandidateTeamChanged {}
 
-/// A leader's invite went out; matching takes the leader out.
+/// A leader's invite went out.
+///
+/// Matching takes the leader out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CandidateTeamStarted {
     pub host: Uid,
@@ -216,7 +222,7 @@ fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
 
 /// Filled slots whose avatar still exists.
 ///
-/// None, no entry.
+/// A member with none left gets no entry.
 pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>> {
     let mut chosen = BTreeMap::new();
     for member in &world.resource::<CandidateTeam>().members {

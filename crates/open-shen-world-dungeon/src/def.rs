@@ -59,7 +59,9 @@ const CANDIDATE_ACTIVITY: [&str; 4] = [
 
 pub(crate) const HACHI: &str = "DUNGEON_HACHI";
 
-/// The row's `type`; the names this crate reads by name, the other 7.2 values as `Other`.
+/// The row's `type`.
+///
+/// The names this crate reads by name, the other 7.2 values as `Other`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DungeonKind {
     Fight,
@@ -156,7 +158,9 @@ pub enum Involve {
     SingleMultiple,
 }
 
-/// 7.2's `forbidMpType`; 3.4 had none and refused plot types by name.
+/// 7.2's `forbidMpType`.
+///
+/// 3.4 had none and refused plot types by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForbidMp {
     None,
@@ -187,7 +191,9 @@ pub struct StatueDef {
     pub drop: DropId,
 }
 
-/// The settle screen's extra lines; `SETTLE_SHOW_NONE` padding is dropped.
+/// The settle screen's extra lines.
+///
+/// `SETTLE_SHOW_NONE` padding is dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettleShow {
     TimeCost,
@@ -432,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn special_replay_dungeons_follow_the_official_list() {
+    fn special_replay_dungeons_are_tower_mist_trial_and_duel_heart() {
         let special = ["DUNGEON_TOWER", "DUNGEON_MIST_TRIAL", "DUNGEON_DUEL_HEART"];
         let plain = ["DUNGEON_FIGHT", "DUNGEON_PLOT", "DUNGEON_DUEL_HEART_PLOT"];
 
@@ -446,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn the_candidate_activity_check_runs_for_the_eight_official_kinds() {
+    fn the_candidate_activity_check_runs_for_eight_kinds() {
         let checked = [
             "DUNGEON_FLEUR_FAIR",
             "DUNGEON_CHANNELLER_SLAB_LOOP",
@@ -476,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn play_type_codes_follow_the_official_enum() {
+    fn play_type_codes_are_their_wire_values() {
         let codes = [
             PlayType::None,
             PlayType::FoggyMaze,

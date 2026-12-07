@@ -1,6 +1,8 @@
 use open_shen_ecs::prelude::*;
 
-/// `[game.dungeon]`, inserted by the game; every switch is off by default.
+/// `[game.dungeon]`, inserted by the game.
+///
+/// Every switch is off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct DungeonConfig {
     /// A lone host may not enter; also gates 7.2's forbid MP type.

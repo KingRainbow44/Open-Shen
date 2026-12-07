@@ -92,7 +92,9 @@ pub enum RestartReason {
     Reenter,
 }
 
-/// Who may head a plan; only a card game seat skips the own-world check.
+/// Who may head a plan.
+///
+/// Only a card game seat skips the own-world check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryLead {
     /// Must be in their own world, else `MP_IN_MP_MODE`.
@@ -219,7 +221,7 @@ fn may_join(world: &World, def: &DungeonDef) -> bool {
         )
 }
 
-/// On an instance's player list.
+/// Whether the player is on an instance's player list.
 ///
 /// A pass jump takes the player off it before its entry.
 fn in_instance(world: &World, player: Entity) -> bool {

@@ -27,7 +27,9 @@ use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle, settle_with};
 
-/// On the dungeon's scene entity; one per dungeon scene per world.
+/// On the dungeon's scene entity.
+///
+/// One per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
 pub struct DungeonScene {
     pub def: DungeonDef,
@@ -79,7 +81,7 @@ impl ChallengeLeftTimes {
     }
 }
 
-/// Scene clock ms; 0 is unset.
+/// Scene clock ms, 0 when unset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TowerTime {
     pub last_ms: u64,

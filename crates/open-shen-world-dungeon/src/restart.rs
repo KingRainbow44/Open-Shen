@@ -191,9 +191,7 @@ fn tell_reply(world: &mut World, scene: Entity, uid: Uid, is_accept: bool) {
     send(world, Recipient::Players(others), notify);
 }
 
-/// Tells everyone still in the run the result.
-///
-/// The invite goes.
+/// Drops the invite and tells everyone still in the run the result.
 fn end_invite(world: &mut World, scene: Entity, is_add_accept: bool) {
     world.entity_mut(scene).remove::<RestartInvite>();
     let Some(instance) = world.get::<DungeonScene>(scene) else {

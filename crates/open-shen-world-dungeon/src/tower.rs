@@ -65,7 +65,7 @@ pub struct TowerLevelPlan {
     pub floor_level_config_id: u32,
 }
 
-/// As `isTowerConditionMeet` reads it.
+/// A star condition as the tower reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StarCond {
     LeftTime {
@@ -255,7 +255,9 @@ pub struct TowerEnterFailed {
 
 impl Event for TowerEnterFailed {}
 
-/// `set_up_team` chose the tower team; the seam fields `guids`, then `field_team` or `keep_team`.
+/// `set_up_team` chose the tower team.
+///
+/// The seam fields `guids`, then `field_team` or `keep_team`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TowerTeamSetUp {
     pub uid: Uid,
@@ -1075,7 +1077,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_read_their_arguments_as_official() {
+    fn rows_read_their_arguments_by_cond_kind() {
         let left = "TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN";
         let hp = "TOWER_COND_LEFT_HP_GREATER_THAN";
 

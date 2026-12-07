@@ -29,7 +29,7 @@ pub(crate) fn keep_dropped_level_configs(world: &mut World, scene: Entity) {
     world.entity_mut(scene).insert(dropped);
 }
 
-/// At creation.
+/// Runs at creation.
 ///
 /// The same dungeon on its dropped scene keeps the configs, so ability ids hold.
 pub(crate) fn init_level_configs(

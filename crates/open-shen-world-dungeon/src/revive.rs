@@ -36,7 +36,9 @@ pub struct ReviveState {
     pub dead_since: Option<UnixMillis>,
 }
 
-/// From the all-dead death; named apart from world-combat's `DieInfo`.
+/// From the all-dead death.
+///
+/// Named apart from world-combat's `DieInfo`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DungeonDeath {
     pub die_type: PlayerDieType,
@@ -227,7 +229,7 @@ pub fn revive_by_slip(
 
 /// The newest way or slip point by activation second, the slip point on a tie.
 ///
-/// None is born.
+/// None sends the player to the born point.
 pub(crate) fn slip_revive_point(instance: &DungeonScene) -> Option<PointId> {
     let way = instance.way_points.last();
     let slip = instance.slip_points.last();
@@ -261,6 +263,47 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         .get::<PlayerUid>(player)
         .ok_or(DungeonError::NotInDungeon)?
         .0;
+    check_revive(world, player, scene, uid)?;
+
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?;
+    let id = instance.def.id;
+    let dest = way_point_dest(instance);
+    if let TransferDest::Point { point_id, .. } = &dest {
+        refresh_point_groups(world, scene, *point_id);
+    }
+
+    revive_dead_avatars(world, player);
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        let state = instance.revive.entry(uid).or_default();
+        state.used += 1;
+        state.dead_since = None;
+    }
+
+    begin_transfer(world, player, dest, TransferReason::DungeonReviveOnWaypoint)
+        .map_err(|retcode| DungeonError::Refused(id, retcode))?;
+    let evt = ScriptEvent {
+        uid: Some(uid),
+        source_name: id.0.to_string(),
+        ..ScriptEvent::default()
+    };
+
+    raise(
+        world,
+        GroupEvent::new(EventType::DungeonRevive, GroupTarget::Scene(scene), evt),
+    );
+    debug!("{uid} revived in dungeon {id}");
+
+    Ok(())
+}
+
+fn check_revive(
+    world: &World,
+    player: Entity,
+    scene: Entity,
+    uid: Uid,
+) -> Result<(), DungeonError> {
     let now = world.resource::<WallClock>().now();
     let instance = world
         .get::<DungeonScene>(scene)
@@ -291,44 +334,15 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         return refuse(Retcode::DUNGEON_REVIVE_FAIL);
     }
 
-    if let Err(retcode) = can_transfer(world, player) {
-        return refuse(retcode);
+    can_transfer(world, player).or_else(refuse)
+}
+
+fn way_point_dest(instance: &DungeonScene) -> TransferDest {
+    let scene_id = instance.def.scene_id;
+    match instance.way_points.last() {
+        Some(&point_id) => TransferDest::Point { scene_id, point_id },
+        None => TransferDest::Born { scene_id },
     }
-
-    let dest = match instance.way_points.last() {
-        Some(point_id) => TransferDest::Point {
-            scene_id: instance.def.scene_id,
-            point_id: *point_id,
-        },
-        None => TransferDest::Born { scene_id: instance.def.scene_id },
-    };
-
-    if let TransferDest::Point { point_id, .. } = &dest {
-        refresh_point_groups(world, scene, *point_id);
-    }
-
-    revive_dead_avatars(world, player);
-    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        let state = instance.revive.entry(uid).or_default();
-        state.used += 1;
-        state.dead_since = None;
-    }
-
-    begin_transfer(world, player, dest, TransferReason::DungeonReviveOnWaypoint)
-        .map_err(|retcode| DungeonError::Refused(id, retcode))?;
-    let evt = ScriptEvent {
-        uid: Some(uid),
-        source_name: id.0.to_string(),
-        ..ScriptEvent::default()
-    };
-
-    raise(
-        world,
-        GroupEvent::new(EventType::DungeonRevive, GroupTarget::Scene(scene), evt),
-    );
-    debug!("{uid} revived in dungeon {id}");
-
-    Ok(())
 }
 
 /// Each loaded group of the point still holding a monster.
