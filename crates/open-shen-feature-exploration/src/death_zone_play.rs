@@ -140,13 +140,14 @@ fn check(
     let (play, init_extra) = death_zone_play(&data)?;
     let in_region = in_open_zone(world, zone);
     let before = erosion_vars(world, player);
-    let state = PlayState {
-        held: regional_play::is_held(world, player, play),
+    let state = play_state(
+        world,
+        player,
+        &data,
+        (play, init_extra),
         in_region,
-        extra: before.1,
-        init_extra,
-        wears_off: wears_off(&data),
-    };
+        before.1,
+    );
 
     let limit = erosion_const(&data, 0);
     let next = step(state);
@@ -191,13 +192,9 @@ pub fn resume(
 ) -> Option<f32> {
     let data = world.resource::<GameData>().0.clone();
     let (play, init_extra) = death_zone_play(&data)?;
-    let state = PlayState {
-        held: regional_play::is_held(world, player, play),
-        in_region: in_open_zone(world, zone),
-        extra: erosion_vars(world, player).1,
-        init_extra,
-        wears_off: wears_off(&data),
-    };
+    let in_region = in_open_zone(world, zone);
+    let extra = erosion_vars(world, player).1;
+    let state = play_state(world, player, &data, (play, init_extra), in_region, extra);
     if state.held || (!state.in_region && state.worn_off()) {
         return None;
     }
@@ -259,6 +256,24 @@ pub fn on_reborn_team(
 fn death_zone_play(data: &ResourcePack) -> Option<(&RegionalPlayConfig, f32)> {
     let (play, extra) = data.exploration().regional_plays.of_var(EXTRA)?;
     (play.play_type == RegionalPlayType::DeathZone).then_some((play, extra.init_value))
+}
+
+/// The play's state with its held flag read from the world.
+fn play_state(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    (play, init_extra): (&RegionalPlayConfig, f32),
+    in_region: bool,
+    extra: f32,
+) -> PlayState {
+    PlayState {
+        held: regional_play::is_held(world, player, play),
+        in_region,
+        extra,
+        init_extra,
+        wears_off: wears_off(data),
+    }
 }
 
 fn wears_off(data: &ResourcePack) -> bool {
