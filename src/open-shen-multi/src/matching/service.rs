@@ -332,22 +332,7 @@ impl MatchService {
         members: &[Uid],
         match_id: u32,
     ) -> Result<(Uid, CreateGcgDuelReq), Retcode> {
-        let mut players = Vec::new();
-
-        for uid in members {
-            let decoded = self
-                .gcg_decks
-                .get(uid)
-                .map(|unit| GcgPlayerData::decode(unit.deck.as_slice()));
-            let Some(Ok(mut player)) = decoded else {
-                warn!("card game team member {uid} has no readable deck");
-                return Err(Retcode::GCG_CUR_DECK_INVALID);
-            };
-
-            player.uid = uid.0;
-            player.game = self.games.get(uid).map_or(0, |game| game.get());
-            players.push(player);
-        }
+        let players = self.team_players(members)?;
 
         let Some(&first) = members.first() else {
             return Err(Retcode::FAIL);
@@ -382,6 +367,28 @@ impl MatchService {
         };
 
         Ok((first, request))
+    }
+
+    /// Each member's drafted deck with its uid and game.
+    fn team_players(&self, members: &[Uid]) -> Result<Vec<GcgPlayerData>, Retcode> {
+        let mut players = Vec::new();
+
+        for uid in members {
+            let decoded = self
+                .gcg_decks
+                .get(uid)
+                .map(|unit| GcgPlayerData::decode(unit.deck.as_slice()));
+            let Some(Ok(mut player)) = decoded else {
+                warn!("card game team member {uid} has no readable deck");
+                return Err(Retcode::GCG_CUR_DECK_INVALID);
+            };
+
+            player.uid = uid.0;
+            player.game = self.games.get(uid).map_or(0, |game| game.get());
+            players.push(player);
+        }
+
+        Ok(players)
     }
 
     async fn publish(&self, uid: Uid, notify: &MatchResultNotify) {

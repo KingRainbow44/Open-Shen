@@ -57,14 +57,7 @@ pub(crate) fn plan(
     data: &CreateData<'_>,
     config: &GcgConfig,
 ) -> Result<Plan, Retcode> {
-    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
-        (Some(id), _) => id,
-        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
-        (None, id) => id,
-    };
-    let Some(game) = data.tables.games.get(game_id) else {
-        return Err(Retcode::GCG_GAME_ID_INVALID);
-    };
+    let (game_id, game) = find_game(request, data)?;
 
     let rule = RuleId(game.rule_id);
     if data.catalog.rule(rule).is_none() {
@@ -74,17 +67,6 @@ pub(crate) fn plan(
     let mode = duel_mode(game)?;
     let endless_swarm = is_endless_swarm(request.business_type);
     let mut last_round = None;
-
-    let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
-        let uid = Uid(player.uid);
-        if uid == Uid(0) {
-            return Err(Retcode::FAIL);
-        }
-
-        let game = ServerId::new(player.game).unwrap_or(sender);
-        let seat = Seat::Player { uid, game, link: Link::Loading };
-        Ok((seat, show(player), player_setup(player)))
-    };
 
     let [
         (first_seat, first_show, first_setup),
@@ -96,19 +78,14 @@ pub(crate) fn plan(
                 last_round = stage_rounds(data.tables, game_id);
             }
 
-            [player_seat(one)?, ai]
+            [player_seat(one, sender)?, ai]
         }
-        [one, two] if one.uid != two.uid => [player_seat(one)?, player_seat(two)?],
+        [one, two] if one.uid != two.uid => [player_seat(one, sender)?, player_seat(two, sender)?],
         _ => return Err(Retcode::FAIL),
     };
 
     let times = room_times(data.tables, data.catalog, rule, config);
-    let timers = config.operation_timers.map(|timers| PhaseTimers {
-        turn_ms: timers.turn_ms,
-        start_bonus_ms: timers.start_bonus_ms,
-        roll_bonus_ms: timers.roll_bonus_ms,
-        round_bonus_ms: timers.round_bonus_ms,
-    });
+    let timers = phase_timers(config);
 
     Ok(Plan {
         game_id,
@@ -123,6 +100,47 @@ pub(crate) fn plan(
         seats: [first_seat, second_seat],
         shows: [first_show, second_show],
         times,
+    })
+}
+
+/// The game the request names, the match AI's or the default PvP game for id 0.
+fn find_game<'a>(
+    request: &CreateGcgDuelReq,
+    data: &CreateData<'a>,
+) -> Result<(u32, &'a GcgGameRow), Retcode> {
+    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
+        (Some(id), _) => id,
+        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
+        (None, id) => id,
+    };
+    let Some(game) = data.tables.games.get(game_id) else {
+        return Err(Retcode::GCG_GAME_ID_INVALID);
+    };
+
+    Ok((game_id, game))
+}
+
+fn player_seat(
+    player: &GcgPlayerData,
+    sender: ServerId,
+) -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
+    let uid = Uid(player.uid);
+    if uid == Uid(0) {
+        return Err(Retcode::FAIL);
+    }
+
+    let game = ServerId::new(player.game).unwrap_or(sender);
+    let seat = Seat::Player { uid, game, link: Link::Loading };
+
+    Ok((seat, show(player), player_setup(player)))
+}
+
+fn phase_timers(config: &GcgConfig) -> Option<PhaseTimers> {
+    config.operation_timers.map(|timers| PhaseTimers {
+        turn_ms: timers.turn_ms,
+        start_bonus_ms: timers.start_bonus_ms,
+        roll_bonus_ms: timers.roll_bonus_ms,
+        round_bonus_ms: timers.round_bonus_ms,
     })
 }
 
