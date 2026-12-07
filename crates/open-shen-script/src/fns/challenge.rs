@@ -157,7 +157,7 @@ fn get_challenge_transaction(cx: &mut ScriptCx, index: u32) -> Result<Transactio
     Ok(Transaction(trans_no))
 }
 
-/// `(group_id, index)`: official `getActiveGroup`, 0 for the own group.
+/// `(group_id, index)`: only an active group, 0 for the own group.
 fn is_started_by_index(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -226,7 +226,7 @@ fn start_father_challenge(cx: &mut ScriptCx, father: u32) -> Result<i64, ScriptE
     ))
 }
 
-/// Official `endFatherChallenge`, a script fail of the father.
+/// A script fail of the father challenge.
 fn end_father_challenge(cx: &mut ScriptCx, father: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     Ok(status(

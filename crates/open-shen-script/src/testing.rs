@@ -163,7 +163,7 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     }
 }
 
-/// Monsters live, gadgets have no HP, as in the official server.
+/// Monsters live, gadgets have no HP.
 fn test_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)

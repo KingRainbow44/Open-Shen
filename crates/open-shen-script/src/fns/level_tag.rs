@@ -13,7 +13,7 @@ use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
-/// Official `level_tag_info_`'s scripted change record; `LevelTagBin` saves none of it.
+/// The scripted change record of level tags; `LevelTagBin` saves none of it.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct LevelTagCooldown {
     /// Series id to the Unix second of its last scripted change.
@@ -22,12 +22,12 @@ pub(crate) struct LevelTagCooldown {
     record_change_count: u32,
 }
 
-/// Official: more than 4 scripted changes inside 10 s put every series in cooldown.
+/// More than 4 scripted changes inside 10 s put every series in cooldown.
 const BURST_WINDOW_S: u32 = 10;
 const BURST_LIMIT: u32 = 4;
 
 impl LevelTagCooldown {
-    /// Official `isLevelTagChangeInCD` once the series row is found.
+    /// Whether a change of the series is in cooldown once its row is found.
     fn in_cooldown(&self, series: u32, change_cd_s: u32, now: u32) -> bool {
         let bursting = self.in_burst_window(now) && self.record_change_count > BURST_LIMIT;
         let changed = self.series_change.get(&series);
@@ -66,7 +66,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsLevelTagChangeInCD", is_level_tag_change_in_cd)
 }
 
-/// Official -1s first: no layout for the tag's scene, no `pos`, or a spot around it outside.
+/// -1 first: no layout for the tag's scene, no `pos`, or a spot around it outside.
 fn change_to_target_level_tag_with_param_table(
     cx: &mut ScriptCx,
     (level_tag_id, params): (u32, Table),
@@ -107,7 +107,7 @@ fn change_to_target_level_tag_with_param_table(
     change_level_tag_checked(cx, level_tag_id, Some(&TerrainJump { positions, rot }))
 }
 
-/// Official `getCurLevelTagIdVecBySeriesId`; `{}` with no owner or no such series.
+/// The level tag ids of a series; `{}` with no owner or no such series.
 fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u32>, ScriptError> {
     owner_player(cx)?;
     let tables = cx.world.resource::<GameData>().0.scene();
@@ -127,7 +127,7 @@ fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u3
         .collect())
 }
 
-/// Official `isLevelTagChangeInCD`: true with no owner or no series row, as a refusal.
+/// True with no owner or no series row, as a refusal.
 fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<bool, ScriptError> {
     if owner_player(cx).is_err() {
         return Ok(true);
@@ -142,7 +142,7 @@ fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<boo
     Ok(cooldown.in_cooldown(series.id, series.change_cd_s, now))
 }
 
-/// Official `changeToTargetLevelTag` with `is_check_cd`; 564 for an active tag, 563 in cooldown.
+/// Checks the cooldown; 564 for an active tag, 563 in cooldown.
 fn change_to_target_level_tag(cx: &mut ScriptCx, level_tag_id: u32) -> Result<i64, ScriptError> {
     change_level_tag_checked(cx, level_tag_id, None)
 }
@@ -184,7 +184,7 @@ fn change_level_tag_checked(
     Ok(0)
 }
 
-/// Official `TimeUtils::getNow`, in seconds.
+/// The current time in seconds.
 fn now_s(world: &World) -> u32 {
     let now_ms = world.resource::<WallClock>().now().0;
     u32::try_from(now_ms / 1000).unwrap_or(u32::MAX)

@@ -46,7 +46,7 @@ fn unlock_scene_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptErr
     Ok(0)
 }
 
-/// Official locks only a trans point of type `PORTAL`.
+/// Locks only a trans point of type `PORTAL`.
 fn lock_cur_scene_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     let (owner, scene) = owner_scene(cx)?;
     let point = PointId(point_id);
@@ -76,7 +76,7 @@ fn unfreeze(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// The owner's points of the frame's scene, as official `Scene::getOwnPlayer` keeps them.
+/// The owner's points of the frame's scene.
 fn owner_scene(cx: &ScriptCx) -> Result<(Entity, SceneId), ScriptError> {
     Ok((owner_player(cx)?, frame_scene_id(cx)?))
 }

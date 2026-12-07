@@ -1,4 +1,4 @@
-//! Every `ScriptLib` name the official server or a reference exposes, or a 7.1-era script calls.
+//! Every `ScriptLib` name a script can call, and where its signature is known from.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FnClass {
@@ -22,7 +22,7 @@ pub enum FnClass {
 pub enum Origin {
     /// In hk4e-sources `ScriptLib::registerLib`.
     Official,
-    /// Grasscutter or AstaPS only.
+    /// Known from a reference implementation only.
     Reference,
     /// Post-3.4, read from its 7.1-era call sites.
     Recovered,

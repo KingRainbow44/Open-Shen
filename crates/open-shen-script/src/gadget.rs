@@ -1,4 +1,4 @@
-//! Controller calls: gadgets' (official `Gadget::executeGadgetLua`), monsters' `OnDie`.
+//! Controller calls: gadgets' `executeGadgetLua`, monsters' `OnDie`.
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
@@ -26,24 +26,24 @@ use crate::frame::{CallFrame, CallStack, FrameSource};
 pub struct GadgetCall {
     pub gadget: Entity,
     pub scene: Entity,
-    /// The context's group; `None` for the gear timer, which official leaves unset.
+    /// The context's group; `None` for the gear timer.
     pub group: Option<(Entity, GroupId)>,
     /// The context's uid; only `OnBeHurt` sets it, to the attacker's owning player.
     pub uid: Option<Uid>,
-    /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
+    /// The excel `server_script`, run from `Gadget/<controller>.lua`.
     pub controller: Arc<str>,
 }
 
-/// The monster a controller call runs on; official `Monster::getScript`.
+/// The monster a controller call runs on.
 #[derive(Clone, Debug)]
 pub struct MonsterCall {
     pub monster: Entity,
     pub scene: Entity,
-    /// Official `MonsterExcelConfig::server_script`, run from `Monster/<controller>.lua`.
+    /// The excel `server_script`, run from `Monster/<controller>.lua`.
     pub controller: Arc<str>,
 }
 
-/// Official `Monster::onDie`'s call: a context of the scene and owner uid; false without it.
+/// A context of the scene and owner uid; false without it.
 pub fn call_monster(
     world: &mut World,
     call: &MonsterCall,
@@ -216,7 +216,7 @@ fn run_in_call(
     Ok(true)
 }
 
-/// Official `executeGadgetLua` context: scene, owner and gadget, the group and uid when given.
+/// The context of a gadget call: scene, owner and gadget, the group and uid when given.
 pub(crate) fn gadget_frame(
     world: &World,
     call: &GadgetCall,
@@ -248,7 +248,7 @@ fn context_fields(frame: &CallFrame) -> ContextFields {
     }
 }
 
-/// Official `gadget_lua_base_dir + server_script + ".lua"`.
+/// The controller's script path under the gadget Lua folder.
 fn controller_path(controller: &str) -> String {
     format!("Gadget/{controller}.lua")
 }
@@ -270,7 +270,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GadgetLuaNotifyGroup", gadget_lua_notify_group)
 }
 
-/// Official raises `EVENT_GADGET_LUA_NOTIFY` on the context's group, the gadget as source.
+/// Raises `EVENT_GADGET_LUA_NOTIFY` on the context's group, the gadget as source.
 fn gadget_lua_notify_group(
     cx: &mut ScriptCx,
     (param1, param2, param3): (i32, i32, i32),

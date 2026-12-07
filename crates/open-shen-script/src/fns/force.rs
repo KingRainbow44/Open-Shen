@@ -21,7 +21,7 @@ fn lock_force(cx: &mut ScriptCx, force_id: u32) -> Result<i64, ScriptError> {
     set_force(cx, force_id, ForceState::Locked)
 }
 
-/// Official `Scene::unlockForce` or `lockForce`, -1 when the set does not change.
+/// Unlocks or locks a force, -1 when the set does not change.
 fn set_force(cx: &mut ScriptCx, force_id: u32, state: ForceState) -> Result<i64, ScriptError> {
     let scene = cx.frame.scene;
     let root = cx

@@ -103,7 +103,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetVariableValue", reference_only)
 }
 
-/// Official 3.4 binds none of these; Grasscutter and AstaPS answer 0 and do nothing.
+/// 3.4 binds none of these; the reference servers answer 0 and do nothing.
 fn reference_only(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
@@ -116,7 +116,7 @@ fn get_variable(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
     get_variable_by_group(cx, (name, 0))
 }
 
-/// Official: 0 when the group or the variable is missing, not -1.
+/// 0 when the group or the variable is missing, not -1.
 fn get_variable_by_group(
     cx: &mut ScriptCx,
     (name, group_id): (String, u32),
@@ -154,7 +154,7 @@ fn change_own_variable(
     change_variable_by_group(cx, (name, delta, 0))
 }
 
-/// Official returns 0, not the new value.
+/// Returns 0, not the new value.
 fn change_variable_by_group(
     cx: &mut ScriptCx,
     (name, delta, group_id): (String, i64, u32),
@@ -209,7 +209,7 @@ fn go_to_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, S
     Ok(0)
 }
 
-/// Official finds the group by id alone, so 0 is no group.
+/// Finds the group by id alone, so 0 is no group.
 fn set_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     set_flow_suite(cx.world, group, suite)?;
@@ -257,7 +257,7 @@ fn get_logic_state(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> 
     get_logic_state_by_group(cx, (name, 0))
 }
 
-/// Official: 0 with no group, -1 for a name that is not a declared logic state variable.
+/// 0 with no group, -1 for a name that is not a declared logic state variable.
 fn get_logic_state_by_group(
     cx: &mut ScriptCx,
     (name, group_id): (String, u32),
@@ -328,7 +328,7 @@ pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     Ok(0)
 }
 
-/// Official finds the group by id alone (0 is no group) and wants a positive delay.
+/// Finds the group by id alone (0 is no group) and wants a positive delay.
 fn create_group_timer_event(
     cx: &mut ScriptCx,
     (group_id, name, delay_s): (u32, String, f64),
@@ -345,7 +345,7 @@ fn create_group_timer_event(
     Ok(0)
 }
 
-/// Official returns 0 for a name with no timer.
+/// Returns 0 for a name with no timer.
 fn cancel_group_timer_event(
     cx: &mut ScriptCx,
     (group_id, name): (u32, String),
@@ -355,7 +355,7 @@ fn cancel_group_timer_event(
     Ok(0)
 }
 
-/// Official stores `(int)(float)(1000 * t)` per point, positive and never decreasing.
+/// Stores `(int)(float)(1000 * t)` per point, positive and never decreasing.
 fn init_axis(
     cx: &mut ScriptCx,
     (name, points, is_loop): (String, Vec<f32>, bool),
@@ -403,13 +403,13 @@ fn end_all_axes(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Official -1 for no such group or one already dead; a loaded group unloads.
+/// -1 for no such group or one already dead; a loaded group unloads.
 fn set_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group_id = own_id_if_zero(cx, group_id);
     Ok(status(set_group_dead(cx.world, cx.frame.scene, group_id)))
 }
 
-/// Official `bool`: false for a group it cannot find; 0 is the own group.
+/// False for a group it cannot find; 0 is the own group.
 fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<bool, ScriptError> {
     match cx.load_group_or_own(GroupId(group_id)) {
         Ok(group) => {
@@ -428,7 +428,7 @@ fn is_dead(cx: &mut ScriptCx, group_id: u32) -> Result<bool, ScriptError> {
     Ok(is_group_dead(cx.world, cx.frame.scene, group_id))
 }
 
-/// Official passes `group_id` straight on, unlike `SetGroupDead`, so 0 is never the own group.
+/// Passes `group_id` straight on, unlike `SetGroupDead`, so 0 is never the own group.
 fn recover_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     Ok(status(recover_dead_group(
         cx.world,
@@ -453,7 +453,7 @@ fn is_registered_in_scene(cx: &mut ScriptCx, group_id: u32) -> Result<bool, Scri
     ))
 }
 
-/// Fires before this one; official reads 0 outside a trigger, so a nested call reads 0.
+/// Fires before this one; reads 0 outside a trigger, so a nested call reads 0.
 fn cur_trigger_count(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let group = cx.group()?;
     let count = cx
@@ -465,7 +465,7 @@ fn cur_trigger_count(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(count.into()))
 }
 
-/// Official `getActiveGroup`, so an unloaded group is never loaded for this.
+/// Only an active group, so an unloaded group is never loaded for this.
 fn check_is_in_group(
     cx: &mut ScriptCx,
     (group_id, config_id): (u32, u32),
@@ -491,7 +491,7 @@ fn get_group_suite(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError>
     Ok(suites.main.into())
 }
 
-/// Official: no readable `group_id` is the own group, 0 is refused, an unknown group is a 0.
+/// No readable `group_id` is the own group, 0 is refused, an unknown group is a 0.
 fn temp_group(cx: &mut ScriptCx, params: &Value) -> Result<Option<Entity>, ScriptError> {
     let group_id = match params {
         Value::Table(table) => table.get::<Option<u32>>("group_id").ok().flatten(),
@@ -545,7 +545,7 @@ fn create_group_variable(
     Ok(0)
 }
 
-/// Official `addDefaultTrigger`: a script trigger no suite holds, added once.
+/// Adds a script trigger no suite holds, once.
 fn create_group_trigger(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     add_default_trigger(cx.world, group, &name)?;
@@ -771,7 +771,7 @@ variables = {
         assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 0", "7 -1"]);
     }
 
-    /// Official stores `(int)(1000 * t)` and accepts equal points (`std::is_sorted`).
+    /// Stores `(int)(1000 * t)` and accepts equal points (`std::is_sorted`).
     #[test]
     fn a_time_axis_takes_fractional_seconds_and_equal_points() {
         let (_, log) = run(

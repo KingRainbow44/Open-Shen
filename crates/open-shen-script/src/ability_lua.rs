@@ -1,4 +1,4 @@
-//! 045's `AbilityLuaCall`, official `Scene::handleAbilityLuaCall` from `getLuaCallScriptAndCtxVec`.
+//! Runs the Lua an ability call names: its scripts and contexts, one call per script.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{CallArg, ChunkKey};
@@ -61,7 +61,7 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     }
 }
 
-/// The scripts of the call type; only the types that read `src` need one, as official.
+/// The scripts of the call type; only the types that read `src` need one.
 fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
     match call.call_type {
         LuaCallType::Gadget | LuaCallType::OwnerGadget => {
@@ -88,7 +88,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
             let groups = loaded_groups(world, call.scene, call.source_group);
             group_scripts(groups, call.uid)
         }
-        // Official logs "[GALLERY] src_ptr is null" and runs nothing.
+        // Logs "[GALLERY] src_ptr is null" and runs nothing.
         LuaCallType::CurGalleryControlGroup => {
             let Some(src) = &call.src else {
                 return Vec::new();
@@ -104,7 +104,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
     }
 }
 
-/// Official `Gadget::getScript`: the controller its `GadgetController` row names, if any.
+/// The controller its `GadgetController` row names, if any.
 fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Option<Script> {
     let gadget_id = src.gadget_id?;
     let data = &world.resource::<GameData>().0;
@@ -120,13 +120,13 @@ fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Opti
     Some(Script::Gadget(gadget))
 }
 
-/// Official `Entity::getGroup` of the source: none once the group is gone.
+/// The source's group; none once the group is gone.
 fn source_group(world: &World, scene: Entity, src: &LuaCallSrc) -> Option<(GroupId, Entity)> {
     let group_id = src.config?.group;
     Some((group_id, find_group(world, scene, group_id)?))
 }
 
-/// Official `Scene::findGroup` on each id, loading a registered group not yet loaded.
+/// Each id's group, loading a registered group not yet loaded.
 fn loaded_groups(
     world: &mut World,
     scene: Entity,
@@ -144,7 +144,7 @@ fn group_scripts(groups: Vec<(GroupId, Entity)>, uid: Option<Uid>) -> Vec<Script
         .collect()
 }
 
-/// Official `executeFuncWithErrorNotify` on a group's script; `None` without the function.
+/// Runs a group's script; `None` without the function.
 fn run_group(
     world: &mut World,
     call: &AbilityLuaCall,

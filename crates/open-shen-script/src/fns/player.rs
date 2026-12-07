@@ -54,7 +54,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetSurroundUidList", get_surround_uid_list)
 }
 
-/// Official `findOnlinePlayer`: a player anywhere in this world, not only the frame's scene.
+/// A player anywhere in this world, not only the frame's scene.
 fn get_avatar_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, ScriptError> {
     let id = cx
         .world
@@ -82,7 +82,7 @@ fn get_team_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, Scri
     Ok(raw_or_zero(id))
 }
 
-/// Official `SceneTeam::foreachAvatar`: any on-field avatar of the frame's scene.
+/// Any on-field avatar of the frame's scene.
 fn get_uid_by_avatar_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZero, ScriptError> {
     let uid = cx
         .scene_entity(EntityId::from_raw(entity_id))
@@ -106,12 +106,12 @@ fn raw_or_zero(id: Option<EntityId>) -> OrZero {
     OrZero(id.map_or(0, |id| id.raw().into()))
 }
 
-/// Official `Scene::isInMpMode` is the world's flag; a matched dungeon world is not built.
+/// The world's multiplayer flag; a matched dungeon world is not built.
 fn check_is_in_mp_mode(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
     Ok(cx.world.resource::<WorldState>().mode == WorldMode::Multi)
 }
 
-/// Official: players of the frame's scene whose current avatar is closer than `radius`.
+/// Players of the frame's scene whose current avatar is closer than `radius`.
 fn get_surround_uid_list(
     cx: &mut ScriptCx,
     (config_id, radius): (u32, u32),
@@ -139,14 +139,14 @@ fn get_surround_uid_list(
         .collect())
 }
 
-/// Official `Scene::findPlayer`: an online player standing in the frame's scene.
+/// An online player standing in the frame's scene.
 pub(super) fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
     let player = cx.world.resource::<PlayerIndex>().get(Uid(uid))?;
     let presence = cx.world.get::<ScenePresence>(player)?;
     (presence.scene == cx.frame.scene).then_some(player)
 }
 
-/// Official: true for a player not in the scene, else whether no scene team avatar lives.
+/// True for a player not in the scene, else whether no scene team avatar lives.
 fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptError> {
     let Some(player) = scene_player(cx, uid) else {
         return Ok(true);
@@ -166,14 +166,14 @@ fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptE
     Ok(!alive)
 }
 
-/// Official `getCurVehicleType` is 0 off a vehicle, and no vehicle is built yet.
+/// 0 off a vehicle, and no vehicle is built yet.
 fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
     scene_player(cx, uid)
         .map(|_| 0)
         .ok_or(ScriptError::NoPlayer(Uid(uid)))
 }
 
-/// Official: up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
+/// Up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
 fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let scene_id = trans_scene(cx, &params)?;
     let uids: Vec<u32> = params
@@ -231,7 +231,7 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
 
 const SPOTS: usize = 4;
 
-/// Official order: plus x, plus z, minus x, minus z.
+/// Plus x, plus z, minus x, minus z.
 pub(super) fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
     [
         Vec3::new(pos.x + radius, pos.y, pos.z),
@@ -289,7 +289,7 @@ pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
 
-/// Official -1s: no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
+/// -1 for no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
 fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, ScriptError> {
     let missing = |name| ScriptError::BadArgument { name, message: "missing".into() };
     let number = |table: &Table, name| {
@@ -325,7 +325,7 @@ fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, Scrip
     Ok(0)
 }
 
-/// Official: the player is in the frame's scene and has no transfer under way.
+/// The player is in the frame's scene and has no transfer under way.
 fn is_player_transmittable(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptError> {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(Uid(uid)) else {
         return Ok(false);
@@ -338,7 +338,7 @@ fn is_player_transmittable(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptEr
     Ok(in_scene && !is_entering(cx.world, player))
 }
 
-/// Official -1s: a player who is not online here, or an id in no item table.
+/// -1 for a player who is not online here, or an id in no item table.
 fn get_player_item_num(cx: &mut ScriptCx, (uid, item_id): (u32, u32)) -> Result<i64, ScriptError> {
     let uid = Uid(uid);
     let item_id = ItemId(item_id);
@@ -354,7 +354,7 @@ fn get_player_item_num(cx: &mut ScriptCx, (uid, item_id): (u32, u32)) -> Result<
     Ok(item::count(cx.world, player, item_id).into())
 }
 
-/// Official `ItemExcelConfigMgr::findItemConfig`: materials, weapons, reliquaries and furniture.
+/// Materials, weapons, reliquaries and furniture.
 fn is_item(world: &World, id: ItemId) -> bool {
     let pack = &world.resource::<GameData>().0;
     let item = pack.item();
@@ -364,7 +364,7 @@ fn is_item(world: &World, id: ItemId) -> bool {
         || item.furniture.contains(id)
 }
 
-/// Official `MarkPlayerAction`: the scene owner's group notify watchers get the action.
+/// The scene owner's group notify watchers get the action.
 fn mark_player_action(
     cx: &mut ScriptCx,
     (param1, param2, param3): (u32, u32, u32),
@@ -388,7 +388,7 @@ fn mark_player_action(
     Ok(0)
 }
 
-/// Official telemetry only.
+/// Telemetry only.
 fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> {
     trace!("group {} marked an action: {args:?}", cx.frame.group_id);
     Ok(0)

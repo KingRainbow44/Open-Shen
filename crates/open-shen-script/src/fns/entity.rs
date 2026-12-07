@@ -46,7 +46,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetRotationByEntityId", get_rotation_by_entity_id)
 }
 
-/// `{x, y, z}`, the shape official's `Vector3` reaches Lua in.
+/// `{x, y, z}`, the shape a vector reaches Lua in.
 struct LuaVector(Vec3);
 
 impl Ret for LuaVector {
@@ -65,7 +65,7 @@ impl IntoLua for LuaVector {
     }
 }
 
-/// Official `EntityUtils::getEntityType`: the id's category bits, no entity needed.
+/// The id's category bits, no entity needed.
 fn get_entity_type(_: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
     Ok((entity_id >> EntityId::NEUTRAL_SHIFT).into())
 }
@@ -77,7 +77,7 @@ fn get_entity_id_by_config_id(cx: &mut ScriptCx, config_id: u32) -> Result<i64, 
         .map_or(0, |id| id.raw().into()))
 }
 
-/// Official `Group::findEntityByConfigId`: a member of the own group, any kind.
+/// A member of the own group, any kind.
 pub(super) fn own_member(cx: &ScriptCx, config_id: ConfigId) -> Option<Entity> {
     let members = cx.world.get::<GroupMembers>(cx.group().ok()?)?;
     [
@@ -147,7 +147,7 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     Ok(0)
 }
 
-/// `(group_id, entity_type, config_id)`; official removes monsters, gadgets and regions only.
+/// `(group_id, entity_type, config_id)`; removes monsters, gadgets and regions only.
 fn remove_entity_by_config_id(
     cx: &mut ScriptCx,
     (group_id, entity_type, config_id): (u32, u8, u32),
@@ -174,7 +174,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// Official `delSubEntityIdByOriginOwnerConfigId` on the own group; 0 even if nothing goes.
+/// Clears the own group's sub entities of an origin owner; 0 even if nothing goes.
 fn del_all_sub_entity_by_origin_owner_config_id(
     cx: &mut ScriptCx,
     config_id: u32,
@@ -185,7 +185,7 @@ fn del_all_sub_entity_by_origin_owner_config_id(
     Ok(0)
 }
 
-/// Official kills only `LIFE_ALIVE` creatures; a listed HP-less gadget leaves with no death.
+/// Kills only `LIFE_ALIVE` creatures; a listed HP-less gadget leaves with no death.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -230,7 +230,7 @@ fn kill_mode(kind: MemberKind, kill: RemoveMode) -> RemoveMode {
     }
 }
 
-/// `None` for `GROUP_KILL_NONE` and unknown codes, which official reads as "use the lists".
+/// `None` for `GROUP_KILL_NONE` and unknown codes: use the lists.
 fn policy_kinds(code: u32) -> Option<&'static [MemberKind]> {
     const ALL: &[MemberKind] = &[MemberKind::Monster, MemberKind::Gadget, MemberKind::Npc];
     match code {

@@ -14,14 +14,14 @@ use crate::bind::{
 use crate::error::ScriptError;
 use crate::frame::{CallFrame, CallStack, FrameSource, current_frame};
 
-/// Official `internalExecuteGroupLua` passes at most three unsigned params.
+/// At most three unsigned params reach the called function.
 const MAX_PARAMS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    /// `ExecuteGroupLua`: official `Scene::findGroup`, which loads a registered group.
+    /// `ExecuteGroupLua`: loads a registered group.
     Loaded,
-    /// `ExecuteActiveGroupLua`: official `getActiveGroup`.
+    /// `ExecuteActiveGroupLua`: only an already active group.
     Active,
 }
 
@@ -64,7 +64,7 @@ struct Call {
     target: Target,
 }
 
-/// Runs `function(context, prev_context, params...)` of another group now, as official does.
+/// Runs `function(context, prev_context, params...)` of another group now.
 fn execute(
     lua: &Lua,
     context: &Table,
@@ -184,7 +184,7 @@ fn call_target(
     })
 }
 
-/// Official builds a fresh context: the caller's uid and owner, no source or target entity.
+/// A fresh context: the caller's uid and owner, no source or target entity.
 fn target_context(
     lua: &Lua,
     caller: &Table,

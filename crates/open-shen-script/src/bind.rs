@@ -27,7 +27,7 @@ impl Ret for i64 {
     }
 }
 
-/// Official `void` functions: scripts get nothing back, failed or not.
+/// `void` functions: scripts get nothing back, failed or not.
 impl Ret for () {
     fn failure() -> Self {}
 }
@@ -57,7 +57,7 @@ impl<T> Ret for Vec<T> {
     }
 }
 
-/// A value official reports as 0, not -1, when the call fails (its `uint32_t` getters).
+/// A value reported as 0, not -1, when the call fails (the `uint32_t` getters).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OrZero(pub i64);
 

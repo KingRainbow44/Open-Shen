@@ -20,7 +20,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsInRegion", is_in_region)
 }
 
-/// `{region_eid, entity_type}`; official counts the own group's region members of that type.
+/// `{region_eid, entity_type}`; counts the own group's region members of that type.
 fn region_entity_count(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptError> {
     let region_eid: i64 = params
         .get("region_eid")
@@ -46,7 +46,7 @@ fn region_entity_count(cx: &mut ScriptCx, params: Table) -> Result<OrZero, Scrip
     Ok(OrZero(i64::try_from(count).unwrap_or(i64::MAX)))
 }
 
-/// `{region_eid}`; official `getConfigIdByEntityId` takes any member of the own group.
+/// `{region_eid}`; takes any member of the own group.
 fn region_config_id(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptError> {
     let region_eid: i64 = params
         .get("region_eid")
@@ -60,7 +60,7 @@ fn region_config_id(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptEr
     Ok(OrZero(from.config_id.0.into()))
 }
 
-/// Official tests the player's current avatar against the own group's region shape.
+/// Tests the player's current avatar against the own group's region shape.
 fn is_in_region(
     cx: &mut ScriptCx,
     (uid, region_config_id): (u32, u32),

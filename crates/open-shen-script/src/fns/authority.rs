@@ -30,7 +30,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official -1s: no such creature, one that cannot change, or `uid` not in this scene.
+/// -1 for no such creature, one that cannot change, or `uid` not in this scene.
 fn force_refresh_authority_by_config_id(
     cx: &mut ScriptCx,
     (config_id, uid): (u32, u32),
@@ -44,7 +44,7 @@ fn force_refresh_authority_by_config_id(
     Ok(0)
 }
 
-/// Official: 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
+/// 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
 fn try_reallocate_entity_authority(
     cx: &mut ScriptCx,
     (uid, config_id, region_config_id): (u32, u32, u32),
@@ -87,7 +87,7 @@ fn try_reallocate_entity_authority(
     })
 }
 
-/// Official `Group::findEntityByConfigId<Creature>` in the own group: a monster or a gadget.
+/// A monster or a gadget of the own group.
 fn own_creature(cx: &ScriptCx, config_id: ConfigId) -> Result<Entity, ScriptError> {
     let group = cx.group()?;
     [MemberKind::Monster, MemberKind::Gadget]

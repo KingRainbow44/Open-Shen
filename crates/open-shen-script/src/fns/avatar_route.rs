@@ -58,7 +58,7 @@ fn point_list(point_ids: &Table) -> Result<Vec<u32>, ScriptError> {
         .map_err(|error| bad("point_id_list", &error))
 }
 
-/// Official ignores `getTableValue`'s result: a table without a numeric `speed` reads 0.
+/// A table without a numeric `speed` reads 0.
 fn speed(params: &Table) -> f32 {
     params
         .get::<Option<f32>>("speed")
