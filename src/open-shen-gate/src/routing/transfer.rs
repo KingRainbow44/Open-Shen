@@ -77,7 +77,6 @@ impl Routing {
 }
 
 /// Counts a transfer that did not land, which closes the session with reason 11.
-
 pub(super) fn transfer_failed() -> Option<CloseReason> {
     counter!(TRANSFERS, "outcome" => "transfer_failed").increment(1);
     Some(CloseReason::TransferFailed)

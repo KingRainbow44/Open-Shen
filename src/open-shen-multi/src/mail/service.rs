@@ -480,12 +480,13 @@ impl MailService {
         self.stuck.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Locks the mailbox of `uid`, loading it on first use.
     pub(super) async fn lock(&self, uid: Uid) -> Result<SlotGuard<Mailbox>, Fail> {
         let guard = self.slots.lock(uid, || self.load(uid)).await?;
         Ok(guard)
     }
 
-    /// A mailbox loaded with a `Claiming` mail, left by a crash mid-claim, joins the retry set.
+    /// Loads a mailbox, adding a `Claiming` mail left by a crash mid-claim to the retry set.
     async fn load(&self, uid: Uid) -> Result<Versioned<Mailbox>, StoreError> {
         let stored = self
             .store
