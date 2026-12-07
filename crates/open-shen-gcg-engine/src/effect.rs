@@ -2252,32 +2252,9 @@ impl Duel {
         ctx: &ScriptCtx,
         created: Created,
     ) -> Vec<Action> {
-        let Created {
-            id,
-            place,
-            max_stack,
-            duration,
-            counter,
-            one_per_side,
-            usage,
-            shield,
-            prepare,
-            offered,
-        } = created;
+        let Created { id, place, one_per_side, offered, .. } = created;
+        let overrides = self.token_overrides(catalog, ctx, &created);
 
-        // Step 1: Resolve the token values the effect sets.
-        let duration =
-            duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
-        let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
-        let usage = usage.map(|count| (TokenKey::LIFE, self.value(catalog, ctx, count)));
-        let shield =
-            shield.map(|points| (shield_token(catalog, id), self.value(catalog, ctx, points)));
-        let overrides: Vec<(TokenKey, i32)> = [duration, counter, usage, shield]
-            .into_iter()
-            .flatten()
-            .collect();
-
-        // Step 2: Find where the card goes.
         let owner = self.owner(ctx.this);
         let side = |side: Side| match side {
             Side::Own => owner,
@@ -2312,7 +2289,6 @@ impl Duel {
             }
         };
 
-        // Step 3: Refresh a copy already in play.
         let mut actions = Vec::new();
         if one_per_side && let Some(holder) = holder {
             actions.extend(self.drop_elsewhere(catalog, controller, id, holder));
@@ -2324,26 +2300,12 @@ impl Duel {
             .copied()
             .find(|guid| self.cards[guid].id == id);
         if let Some(existing) = existing {
-            let cap = max_stack.map(|max| self.value(catalog, ctx, max));
-            let mut starts = self.starting_tokens(catalog, existing);
-            starts.retain(|(token, _)| overrides.iter().all(|(over, _)| over != token));
-            starts.extend(overrides);
-            for (token, start) in starts {
-                let held = self.cards[&existing].tokens.get(&token).copied();
-                let value = stacked(held.unwrap_or(0), start, cap);
-                actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
-            }
-
-            if prepare.is_some() {
-                self.cards.get_mut(&existing).expect("in play").prepares = prepare;
-            }
-
+            actions.extend(self.refresh_copy(catalog, ctx, &created, existing, overrides));
             self.burn_pick(offered, controller);
 
             return actions;
         }
 
-        // Step 4: Add the new card unless the zone is full.
         let limit = match zone {
             Zone::Summon => SUMMONS_MAX,
             Zone::Assist => SUPPORTS_MAX,
@@ -2355,12 +2317,82 @@ impl Duel {
             return actions;
         }
 
-        let card = self.take_or_add(offered, id, controller, zone);
+        let card = self.add_created(catalog, &created, overrides, controller, zone, holder);
+        let life = self.cards[&card].tokens.get(&TokenKey::LIFE);
+        if life.is_some_and(|life| *life <= 0) {
+            actions.extend(self.leave_play(catalog, card, Reason::Effect));
+        }
+
+        actions.extend(self.entry_actions(catalog, id, card, controller, zone, holder));
+
+        actions
+    }
+
+    /// The tokens the effect sets, with their values read: duration, counter, usage and shield.
+    fn token_overrides(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        created: &Created,
+    ) -> Vec<(TokenKey, i32)> {
+        let Created { id, duration, counter, usage, shield, .. } = *created;
+        let duration =
+            duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
+        let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
+        let usage = usage.map(|count| (TokenKey::LIFE, self.value(catalog, ctx, count)));
+        let shield =
+            shield.map(|points| (shield_token(catalog, id), self.value(catalog, ctx, points)));
+
+        [duration, counter, usage, shield]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// Restarts the tokens of the copy already in play, stacking up to `max_stack` when it has one.
+    fn refresh_copy(
+        &mut self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        created: &Created,
+        existing: CardGuid,
+        overrides: Vec<(TokenKey, i32)>,
+    ) -> Vec<Action> {
+        let cap = created.max_stack.map(|max| self.value(catalog, ctx, max));
+        let mut starts = self.starting_tokens(catalog, existing);
+        starts.retain(|(token, _)| overrides.iter().all(|(over, _)| over != token));
+        starts.extend(overrides);
+
+        let mut actions = Vec::new();
+        for (token, start) in starts {
+            let held = self.cards[&existing].tokens.get(&token).copied();
+            let value = stacked(held.unwrap_or(0), start, cap);
+            actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
+        }
+
+        if created.prepare.is_some() {
+            self.cards.get_mut(&existing).expect("in play").prepares = created.prepare;
+        }
+
+        actions
+    }
+
+    /// Puts the new card in its zone with its starting tokens and the effect's own.
+    fn add_created(
+        &mut self,
+        catalog: &CardCatalog,
+        created: &Created,
+        overrides: Vec<(TokenKey, i32)>,
+        controller: Controller,
+        zone: Zone,
+        holder: Option<CardGuid>,
+    ) -> CardGuid {
+        let card = self.take_or_add(created.offered, created.id, controller, zone);
         let tokens = self.starting_tokens(catalog, card);
         let state = self.cards.get_mut(&card).expect("just added");
         state.tokens.extend(tokens.into_iter().chain(overrides));
-        state.prepares = prepare;
-        self.place_created(controller, zone, holder, card, offered);
+        state.prepares = created.prepare;
+        self.place_created(controller, zone, holder, card, created.offered);
         if let Some(holder) = holder {
             self.on_attached(catalog, holder, card);
         }
@@ -2369,21 +2401,31 @@ impl Duel {
             self.stats[controller.index()].summons_created += 1;
         }
 
-        let life = self.cards[&card].tokens.get(&TokenKey::LIFE);
-        if life.is_some_and(|life| *life <= 0) {
-            actions.extend(self.leave_play(catalog, card, Reason::Effect));
-        }
+        card
+    }
 
-        // Step 5: Queue its entry skills and triggers.
+    /// The new card's entry skills and the triggers of it entering play.
+    fn entry_actions(
+        &self,
+        catalog: &CardCatalog,
+        id: CardId,
+        card: CardGuid,
+        controller: Controller,
+        zone: Zone,
+        holder: Option<CardGuid>,
+    ) -> Vec<Action> {
         let skills = catalog.entry_skills(id);
-        actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
-            source: card,
-            skill,
-            from_seq: 0,
-            use_kind: SkillUse::Effect,
-            reacted: None,
-            targets: Vec::new(),
-        }));
+        let mut actions: Vec<Action> = skills
+            .into_iter()
+            .map(|skill| Action::UseSkill {
+                source: card,
+                skill,
+                from_seq: 0,
+                use_kind: SkillUse::Effect,
+                reacted: None,
+                targets: Vec::new(),
+            })
+            .collect();
 
         let event = Event {
             card: Some(card),

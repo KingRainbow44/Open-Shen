@@ -205,8 +205,48 @@ impl Duel {
         skill: SkillId,
         run: SkillRunning,
     ) -> Vec<Action> {
-        // Step 1: Announce the use and count it.
-        let SkillRunning { from_seq, use_kind, reacted, targets } = run;
+        let use_kind = run.use_kind;
+        self.announce_skill_use(source, skill, use_kind);
+
+        let owner = self.owner(source);
+        let created_before = self.next_guid;
+        let skill_event = |point| Event {
+            character: Some(source),
+            skill: Some(skill),
+            ..Event::at(point, owner)
+        };
+
+        let mut actions = Vec::new();
+        if use_kind == SkillUse::Active {
+            actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
+        }
+
+        actions.extend(self.skill_effects(catalog, source, skill, owner, run));
+
+        if use_kind == SkillUse::Active {
+            actions.push(Action::Fire(Event {
+                created_before: Some(created_before),
+                ..skill_event(TriggerPoint::AfterSkill)
+            }));
+        }
+
+        if use_kind == SkillUse::Technique {
+            actions.push(Action::Fire(Event {
+                character: self.own_character(source),
+                card: Some(source),
+                ..skill_event(TriggerPoint::AfterTechnique)
+            }));
+        }
+
+        if use_kind != SkillUse::Effect {
+            actions.push(Action::SkillEnd { source, skill });
+        }
+
+        actions
+    }
+
+    /// Tells the client the skill is used and counts the use.
+    fn announce_skill_use(&mut self, source: CardGuid, skill: SkillId, use_kind: SkillUse) {
         if use_kind == SkillUse::Active {
             self.use_intended(source, skill);
         }
@@ -222,21 +262,19 @@ impl Duel {
             self.skill_side = Some(self.owner(source));
             self.skill_reactions.clear();
         }
+    }
 
-        // Step 2: Queue the effects.
-        let owner = self.owner(source);
-        let created_before = self.next_guid;
-        let skill_event = |point| Event {
-            character: Some(source),
-            skill: Some(skill),
-            ..Event::at(point, owner)
-        };
-
+    /// The actions the skill's row runs: a generic hit, an attack or its script's effects.
+    fn skill_effects(
+        &mut self,
+        catalog: &CardCatalog,
+        source: CardGuid,
+        skill: SkillId,
+        owner: Controller,
+        run: SkillRunning,
+    ) -> Vec<Action> {
+        let SkillRunning { from_seq, reacted, targets, .. } = run;
         let mut actions = Vec::new();
-        if use_kind == SkillUse::Active {
-            actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
-        }
-
         match catalog.skill(skill).map(|def| def.run) {
             Some(SkillRun::Generic(generic)) => {
                 let target = self.active(self.owner(source).other());
@@ -277,26 +315,6 @@ impl Duel {
                 );
             }
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
-        }
-
-        // Step 3: Queue the after-skill triggers and the end of the skill.
-        if use_kind == SkillUse::Active {
-            actions.push(Action::Fire(Event {
-                created_before: Some(created_before),
-                ..skill_event(TriggerPoint::AfterSkill)
-            }));
-        }
-
-        if use_kind == SkillUse::Technique {
-            actions.push(Action::Fire(Event {
-                character: self.own_character(source),
-                card: Some(source),
-                ..skill_event(TriggerPoint::AfterTechnique)
-            }));
-        }
-
-        if use_kind != SkillUse::Effect {
-            actions.push(Action::SkillEnd { source, skill });
         }
 
         actions

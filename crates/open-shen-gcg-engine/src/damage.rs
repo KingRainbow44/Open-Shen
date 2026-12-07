@@ -37,6 +37,14 @@ struct Absorbed {
     shields: Vec<DamageDetail>,
 }
 
+/// What converting a hit's element and reacting to the target's aura gave.
+struct Reacted {
+    used: Vec<Used>,
+    aura: Vec<Element>,
+    reaction: Option<Reaction>,
+    bonus: Option<(SkillId, i32, i32)>,
+}
+
 impl Duel {
     /// Element modifiers, reaction, revisions, shields, then HP.
     ///
@@ -50,33 +58,9 @@ impl Duel {
         let target_side = self.owner(damage.target).index();
         let piercing = damage.element == DamageElement::Piercing;
 
-        // Step 1: Convert the element and find the reaction.
-        let mut used = Vec::new();
-        if !piercing {
-            used.extend(self.convert_element(catalog, &mut damage));
-        }
+        let Reacted { mut used, aura, reaction, bonus } =
+            self.convert_and_react(catalog, &mut damage, source_side, piercing);
 
-        let aura = self
-            .character(damage.target)
-            .expect("checked alive above")
-            .aura
-            .elements()
-            .to_vec();
-        let reaction = match damage.element {
-            DamageElement::Of(element) => self.react(catalog, damage.target, element),
-            DamageElement::Physical | DamageElement::Piercing => None,
-        };
-
-        let bonus = reaction.map(|reaction| {
-            self.stats[source_side].reactions += 1;
-            self.skill_reactions.push(reaction.skill);
-
-            let (delta, times) = self.reaction_revise(catalog, &damage, reaction.skill);
-
-            (reaction.skill, delta, times)
-        });
-
-        // Step 2: Revise the amount, then let shields take their share.
         let mut actions = Vec::new();
         let mut details = Vec::new();
         let mut decreased_by = Vec::new();
@@ -101,7 +85,77 @@ impl Duel {
             absorbed.left
         };
 
-        // Step 3: Take the HP off and run the defeat.
+        let (hp_before, hp_after) = self.take_hp(catalog, &damage, amount, &mut actions);
+
+        let stats = &mut self.stats;
+        stats[target_side].damage_taken += hp_before - hp_after;
+        stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
+        self.result_seq += 1;
+        let seq = self.result_seq;
+        self.emit(Msg::SkillResult {
+            seq,
+            from_seq: damage.from_seq,
+            source: damage.source,
+            target: damage.target,
+            skill: damage.skill,
+            element: damage.element,
+            damage: amount,
+            hp_before,
+            hp_after,
+            details,
+        });
+
+        actions.extend(self.hit_follow_ups(&damage, amount, reaction, seq, decreased_by, used));
+
+        actions
+    }
+
+    /// The reaction the hit sets off, and the modifiers spent converting its element.
+    fn convert_and_react(
+        &mut self,
+        catalog: &CardCatalog,
+        damage: &mut Damage,
+        source_side: usize,
+        piercing: bool,
+    ) -> Reacted {
+        let mut used = Vec::new();
+        if !piercing {
+            used.extend(self.convert_element(catalog, damage));
+        }
+
+        let aura = self
+            .character(damage.target)
+            .expect("checked alive above")
+            .aura
+            .elements()
+            .to_vec();
+        let reaction = match damage.element {
+            DamageElement::Of(element) => self.react(catalog, damage.target, element),
+            DamageElement::Physical | DamageElement::Piercing => None,
+        };
+
+        let bonus = reaction.map(|reaction| {
+            self.stats[source_side].reactions += 1;
+            self.skill_reactions.push(reaction.skill);
+
+            let (delta, times) = self.reaction_revise(catalog, damage, reaction.skill);
+
+            (reaction.skill, delta, times)
+        });
+
+        Reacted { used, aura, reaction, bonus }
+    }
+
+    /// Takes `amount` off the target's HP, queueing its defeat guard or marking it defeated.
+    ///
+    /// Gives the HP before and after.
+    fn take_hp(
+        &mut self,
+        catalog: &CardCatalog,
+        damage: &Damage,
+        amount: u32,
+        actions: &mut Vec<Action>,
+    ) -> (u32, u32) {
         self.skill_hits.push(damage.element);
         let character = self
             .character_mut(damage.target)
@@ -132,27 +186,20 @@ impl Duel {
             }
         }
 
-        // Step 4: Report the result.
-        let stats = &mut self.stats;
-        stats[target_side].damage_taken += hp_before - hp_after;
-        stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
-        self.result_seq += 1;
-        let seq = self.result_seq;
-        self.emit(Msg::SkillResult {
-            seq,
-            from_seq: damage.from_seq,
-            source: damage.source,
-            target: damage.target,
-            skill: damage.skill,
-            element: damage.element,
-            damage: amount,
-            hp_before,
-            hp_after,
-            details,
-        });
+        (hp_before, hp_after)
+    }
 
-        // Step 5: Queue the spent modifiers, the reaction and the triggers.
-        actions.extend(used.into_iter().map(Action::Spend));
+    /// The spent modifiers, the reaction's skill and the damage triggers a hit queues.
+    fn hit_follow_ups(
+        &self,
+        damage: &Damage,
+        amount: u32,
+        reaction: Option<Reaction>,
+        seq: u32,
+        decreased_by: Vec<CardGuid>,
+        used: Vec<Used>,
+    ) -> Vec<Action> {
+        let mut actions: Vec<Action> = used.into_iter().map(Action::Spend).collect();
         if let Some(reaction) = reaction {
             actions.extend([
                 Action::ReactionBegin { card: damage.target, skill: reaction.skill },

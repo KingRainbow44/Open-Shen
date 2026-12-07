@@ -325,28 +325,21 @@ pub(crate) struct PendingDiscover {
 
 impl Duel {
     pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
-        // Step 1: Resolve the rule and refuse a setup that cannot run.
-        let mut rule = catalog
-            .rule(setup.rule)
-            .ok_or(SetupError::UnknownRule(setup.rule))?
-            .clone();
-        if let Some(last) = setup.last_round {
-            rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+        let rule = checked_rule(catalog, &setup)?;
+        let mut duel = Self::empty(rule, &setup, seed);
+        for field in &mut duel.fields {
+            field.discover_refreshes = setup.mode.discover_refreshes;
         }
 
-        let unrunnable = catalog.unrunnable_reactions(&rule);
-        if !unrunnable.is_empty() {
-            return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
-        }
+        duel.seat_and_deal(catalog, &setup);
+        duel.add_mode_cards(&setup.mode);
 
-        for controller in Controller::ALL {
-            check_seat(catalog, controller, &setup.seats[controller.index()])?;
-        }
+        Ok(duel)
+    }
 
-        check_mode(catalog, &setup.mode)?;
-
-        // Step 2: Build the empty duel.
-        let mut duel = Self {
+    /// The duel before any seat is placed.
+    fn empty(rule: RuleConfig, setup: &DuelSetup, seed: u64) -> Self {
+        Self {
             timers: setup.timers.or(rule.timers),
             rule,
             seats: setup.seats.clone().map(|seat| Seat {
@@ -403,49 +396,47 @@ impl Duel {
             auto_actions: 0,
             auto_next: [0; 2],
             sent_mastery: [0; 2],
-        };
-
-        for field in &mut duel.fields {
-            field.discover_refreshes = setup.mode.discover_refreshes;
         }
+    }
 
-        // Step 3: Seat the characters and deal the decks.
+    /// Places each seat's characters, then deals its shuffled deck.
+    fn seat_and_deal(&mut self, catalog: &CardCatalog, setup: &DuelSetup) {
         for controller in Controller::ALL {
-            duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
+            self.place_characters(catalog, controller, &setup.seats[controller.index()]);
         }
 
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
             if !setup.mode.keep_deck_order {
-                duel.rng.shuffle(&mut deck);
+                self.rng.shuffle(&mut deck);
             }
 
             for id in deck {
-                let guid = duel.add_card(id, controller, Zone::Deck);
-                duel.fields[controller.index()].deck.push(guid);
+                let guid = self.add_card(id, controller, Zone::Deck);
+                self.fields[controller.index()].deck.push(guid);
+            }
+        }
+    }
+
+    /// Adds the combat statuses and character statuses the game mode brings.
+    fn add_mode_cards(&mut self, mode: &DuelMode) {
+        for controller in Controller::ALL {
+            for id in &mode.combat_statuses {
+                let guid = self.add_card(*id, controller, Zone::OnStage);
+                self.fields[controller.index()].combat_statuses.push(guid);
+                self.mode_cards.push(guid);
             }
         }
 
-        // Step 4: Add the cards the game mode brings.
         for controller in Controller::ALL {
-            for id in &setup.mode.combat_statuses {
-                let guid = duel.add_card(*id, controller, Zone::OnStage);
-                duel.fields[controller.index()].combat_statuses.push(guid);
-                duel.mode_cards.push(guid);
-            }
-        }
-
-        for controller in Controller::ALL {
-            let characters = duel.fields[controller.index()].characters.clone();
+            let characters = self.fields[controller.index()].characters.clone();
             for character in characters {
-                for id in &setup.mode.character_statuses {
-                    let guid = duel.add_card(*id, controller, Zone::Modify);
-                    duel.attach_mode_card(guid, character);
+                for id in &mode.character_statuses {
+                    let guid = self.add_card(*id, controller, Zone::Modify);
+                    self.attach_mode_card(guid, character);
                 }
             }
         }
-
-        Ok(duel)
     }
 
     fn attach_mode_card(&mut self, card: CardGuid, character: CardGuid) {
@@ -786,6 +777,30 @@ impl Duel {
         self.change_phase_in_pack(Phase::Fin, Vec::new());
         self.emit(Msg::GameOver { winner, reason });
     }
+}
+
+/// The setup's rule with its round limit applied, refusing a setup that cannot run.
+fn checked_rule(catalog: &CardCatalog, setup: &DuelSetup) -> Result<RuleConfig, SetupError> {
+    let mut rule = catalog
+        .rule(setup.rule)
+        .ok_or(SetupError::UnknownRule(setup.rule))?
+        .clone();
+    if let Some(last) = setup.last_round {
+        rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+    }
+
+    let unrunnable = catalog.unrunnable_reactions(&rule);
+    if !unrunnable.is_empty() {
+        return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
+    }
+
+    for controller in Controller::ALL {
+        check_seat(catalog, controller, &setup.seats[controller.index()])?;
+    }
+
+    check_mode(catalog, &setup.mode)?;
+
+    Ok(rule)
 }
 
 fn check_mode(catalog: &CardCatalog, mode: &DuelMode) -> Result<(), SetupError> {
