@@ -414,7 +414,6 @@ fn finish_store_play(
     req: &VintageMarketFinishStorePlayReq,
     rsp: &mut VintageMarketFinishStorePlayRsp,
 ) -> Result<(), Retcode> {
-    // Step 1: Check the request against the open market.
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().vintage_market;
@@ -431,11 +430,68 @@ fn finish_store_play(
     check_strategies(market, &req.store_op_list)?;
     let helper = check_help(tables, market, &req.store_op_list)?;
 
-    // Step 2: Settle every store.
+    let mut rng = world.resource_mut::<WorldRng>();
+    let (settles, returned) = settle_stores(tables, market, req, coin_a, &mut rng, rsp)?;
+
+    let cost = settles
+        .iter()
+        .fold(0, |sum: u32, settle| sum.saturating_add(settle.cost));
+    let paid_b = coin_b.checked_sub(cost);
+    let paid_b = paid_b.ok_or(Retcode::VINTAGE_VIRTUAL_COIN_NOT_ENOUGH)?;
+    let (total_a, total_b) = total_income(tables, market.round, &settles, rsp);
+    rsp.round_total_income = total_a;
+    rsp.round_coin_b_income = total_b;
+    rsp.display_return_coin_b = returned.displayed;
+
+    let new_a = coin_a.checked_add(total_a).ok_or(Retcode::FAIL)?;
+    let new_b = paid_b.checked_add(total_b);
+    let new_b = new_b.and_then(|total| total.checked_add(returned.returned));
+    let new_b = new_b.ok_or(Retcode::FAIL)?;
+
+    let prev_c = held(&detail.coins, COIN_C);
+    market.prev_coin_b = paid_b;
+    market.prev_coin_c = prev_c;
+    add_settled_attrs(market, &settles);
+    detail.coins.insert(COIN_A, new_a);
+    detail.coins.insert(COIN_B, new_b);
+
+    next_round(tables, market, &mut rng);
+    market.round_incomes.push(total_a);
+    if helper.is_some() {
+        market.next_help_round = market.round.saturating_add(consts.help_cd_round);
+    }
+
+    rsp.trigger_env_event_list = open_env_events(tables, market);
+    rsp.trigger_npc_event_list = open_npc_events(tables, market);
+    write_detail(world, player, activity, &detail);
+
+    if let Some(helper) = helper {
+        vintage_market::send_dividend(
+            world,
+            player,
+            activity,
+            helper,
+            consts.help_reward_count_limit,
+        );
+    }
+
+    report_settled_coins(world, player, activity, new_a, prev_c, rsp);
+
+    Ok(())
+}
+
+/// Settles every store of the request, refusing when a store's attr ends too low.
+fn settle_stores(
+    tables: &VintageMarketTables,
+    market: &VintageMarketBin,
+    req: &VintageMarketFinishStorePlayReq,
+    coin_a: u32,
+    rng: &mut WorldRng,
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) -> Result<(Vec<StoreSettle>, ReturnCoinB), Retcode> {
     let mut settles = Vec::with_capacity(req.store_op_list.len());
     let mut low = Vec::new();
     let mut returned = ReturnCoinB::default();
-    let mut rng = world.resource_mut::<WorldRng>();
     let mut roll = |percent| rng.chance(percent, 100);
     for op in &req.store_op_list {
         match settle_store(tables, market, op, coin_a, &mut roll, &mut returned)? {
@@ -449,15 +505,19 @@ fn finish_store_play(
         return Err(Retcode::VINTAGE_STORE_ATTR_TOO_SMALL);
     }
 
-    // Step 3: Price the settles and total the income.
-    let cost = settles
-        .iter()
-        .fold(0, |sum: u32, settle| sum.saturating_add(settle.cost));
-    let paid_b = coin_b.checked_sub(cost);
-    let paid_b = paid_b.ok_or(Retcode::VINTAGE_VIRTUAL_COIN_NOT_ENOUGH)?;
+    Ok((settles, returned))
+}
+
+/// The round's coin A and B income, with each store's coin A income in the reply.
+fn total_income(
+    tables: &VintageMarketTables,
+    market_round: u32,
+    settles: &[StoreSettle],
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) -> (u32, u32) {
     let (mut total_a, mut total_b) = (0_u32, 0_u32);
-    for settle in &settles {
-        let Some(round) = tables.round_store(market.round, settle.store_id) else {
+    for settle in settles {
+        let Some(round) = tables.round_store(market_round, settle.store_id) else {
             continue;
         };
 
@@ -468,21 +528,11 @@ fn finish_store_play(
         total_b = total_b.saturating_add(income_b);
     }
 
-    rsp.round_total_income = total_a;
-    rsp.round_coin_b_income = total_b;
-    rsp.display_return_coin_b = returned.displayed;
+    (total_a, total_b)
+}
 
-    // Step 4: Work out the new coins.
-    let new_a = coin_a.checked_add(total_a).ok_or(Retcode::FAIL)?;
-    let new_b = paid_b.checked_add(total_b);
-    let new_b = new_b.and_then(|total| total.checked_add(returned.returned));
-    let new_b = new_b.ok_or(Retcode::FAIL)?;
-
-    // Step 5: Apply the settles to the stores and coins.
-    let prev_c = held(&detail.coins, COIN_C);
-    market.prev_coin_b = paid_b;
-    market.prev_coin_c = prev_c;
-    for settle in &settles {
+fn add_settled_attrs(market: &mut VintageMarketBin, settles: &[StoreSettle]) {
+    for settle in settles {
         let Some(store) = market.stores.get_mut(&settle.store_id) else {
             continue;
         };
@@ -491,32 +541,17 @@ fn finish_store_play(
             *attr = attr.saturating_add(*add);
         }
     }
+}
 
-    detail.coins.insert(COIN_A, new_a);
-    detail.coins.insert(COIN_B, new_b);
-
-    // Step 6: Move to the next round and open its events.
-    next_round(tables, market, &mut rng);
-    market.round_incomes.push(total_a);
-    if helper.is_some() {
-        market.next_help_round = market.round.saturating_add(consts.help_cd_round);
-    }
-
-    rsp.trigger_env_event_list = open_env_events(tables, market);
-    rsp.trigger_npc_event_list = open_npc_events(tables, market);
-    write_detail(world, player, activity, &detail);
-
-    // Step 7: Pay the helper and report the coins.
-    if let Some(helper) = helper {
-        vintage_market::send_dividend(
-            world,
-            player,
-            activity,
-            helper,
-            consts.help_reward_count_limit,
-        );
-    }
-
+/// Reports coin A, updates the conds with the settle marked, and fills the coin C change.
+fn report_settled_coins(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    new_a: u32,
+    prev_c: u32,
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) {
     vintage_market::report_coin_a(world, player, new_a);
     world.entity_mut(player).insert(StoreSettling);
     update_record_conds(world, player, activity, Notify::Send);
@@ -527,8 +562,6 @@ fn finish_store_play(
     rsp.round_delta_coin_c = coin_c.saturating_sub(prev_c);
     send_info(world, player, activity);
     send_coin_info(world, player, activity);
-
-    Ok(())
 }
 
 /// Coin C of the auto-grant watchers this settle finished.

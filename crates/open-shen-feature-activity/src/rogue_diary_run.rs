@@ -388,15 +388,60 @@ pub fn finish_room(
     group_id: u32,
     is_fail: bool,
 ) -> Result<(), Retcode> {
-    // Step 1: Open the diary and check this is the fighting room.
-    let mut diary = Diary::open(world, player)?;
+    let (mut diary, mut runtime) = open_fighting_room(world, player, group_id)?;
     let data = world.resource::<GameData>().0.clone();
     let now_s = world.resource::<WallClock>().now().as_secs();
-    let mut runtime = world
+    let progress = diary.detail.progress.as_mut().ok_or(Retcode::FAIL)?;
+    if is_fail {
+        retry_lost_room(world, player, progress, runtime);
+
+        return Ok(());
+    }
+
+    book_room(world, player, &data, progress, &mut runtime, now_s);
+
+    let place = Place::of(&data, progress, &runtime);
+    let is_stage_end = place.is_stage_final_room();
+    let is_round_end = !is_stage_end && place.is_round_final_room();
+    advance_room(
+        world,
+        player,
+        &data,
+        &mut diary,
+        &mut runtime,
+        is_stage_end || is_round_end,
+    )?;
+
+    let round = place.corrected_round();
+    if is_round_end {
+        report_round_end(world, player, &mut diary, &runtime, &place, round)?;
+    }
+
+    if is_stage_end {
+        settle(world, player, &mut diary, &mut runtime, round);
+    }
+
+    diary.save(world, player);
+    world.entity_mut(player).insert(runtime);
+    if !is_stage_end {
+        send_dungeon_info(world, player);
+    }
+
+    Ok(())
+}
+
+/// Opens the diary and the runtime, checking `group_id` is the room being fought.
+fn open_fighting_room(
+    world: &World,
+    player: Entity,
+    group_id: u32,
+) -> Result<(Diary, RogueDiaryRuntime), Retcode> {
+    let diary = Diary::open(world, player)?;
+    let runtime = world
         .get::<RogueDiaryRuntime>(player)
         .cloned()
         .ok_or(Retcode::FAIL)?;
-    let progress = diary.detail.progress.as_mut().ok_or(Retcode::FAIL)?;
+    let progress = diary.detail.progress.as_ref().ok_or(Retcode::FAIL)?;
     let is_current = runtime.group_vec.get(runtime.group_index) == Some(&group_id);
     if !is_current || !runtime.is_room_fighting || progress.is_round_fight_finished {
         return Err(Retcode::FAIL);
@@ -406,86 +451,104 @@ pub fn finish_room(
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: A lost room is cleared and its fight gadget raised again.
-    if is_fail {
-        clear_room(&mut runtime);
-        let progress = progress.clone();
-        world.entity_mut(player).insert(runtime.clone());
-        raise_event(
-            world,
-            player,
-            &progress,
-            &runtime,
-            RogueDiaryEvent::CreateFightGadget,
-        );
+    Ok((diary, runtime))
+}
 
-        return Ok(());
-    }
+/// A lost room is cleared and its fight gadget raised again.
+fn retry_lost_room(
+    world: &mut World,
+    player: Entity,
+    progress: &RogueDiaryProgressBin,
+    mut runtime: RogueDiaryRuntime,
+) {
+    clear_room(&mut runtime);
+    world.entity_mut(player).insert(runtime.clone());
+    raise_event(
+        world,
+        player,
+        progress,
+        &runtime,
+        RogueDiaryEvent::CreateFightGadget,
+    );
+}
 
-    // Step 3: Book the room's time and coins.
-    let coins = room_coins(&data, progress, &runtime);
+/// Books the won room's time and coins, and tells the client the coins.
+fn book_room(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    progress: &RogueDiaryProgressBin,
+    runtime: &mut RogueDiaryRuntime,
+    now_s: u64,
+) {
+    let coins = room_coins(data, progress, runtime);
     let seconds = now_s.saturating_sub(runtime.room_start_s);
     runtime.cur_round_time += u32::try_from(seconds).unwrap_or(u32::MAX);
     runtime.cur_round_coin += coins;
-    clear_room(&mut runtime);
+    clear_room(runtime);
     crate::send_to(
         world,
         player,
         RogueDiaryCoinAddNotify { num: coins, ..Default::default() },
     );
+}
 
-    // Step 4: Step on to the next room, or finish the round or the stage.
-    let place = Place::of(&data, progress, &runtime);
-    let is_stage_end = place.is_stage_final_room();
-    let is_round_end = !is_stage_end && place.is_round_final_room();
-    if is_stage_end || is_round_end {
-        finish_round(progress, &mut runtime);
-    } else {
-        let left = progress.clone();
-        raise_event(world, player, &left, &runtime, RogueDiaryEvent::OpenAccess);
-        step(&data, &mut diary.detail, &mut runtime);
-        let next = diary.detail.progress.clone().unwrap_or_default();
-        raise_event(
-            world,
-            player,
-            &next,
-            &runtime,
-            RogueDiaryEvent::CreateFightGadget,
-        );
+/// Steps on to the next room, or finishes the round or the stage.
+fn advance_room(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    diary: &mut Diary,
+    runtime: &mut RogueDiaryRuntime,
+    is_round_over: bool,
+) -> Result<(), Retcode> {
+    let progress = diary.detail.progress.as_mut().ok_or(Retcode::FAIL)?;
+    if is_round_over {
+        finish_round(progress, runtime);
+
+        return Ok(());
     }
 
-    let round = place.corrected_round();
+    let left = progress.clone();
+    raise_event(world, player, &left, runtime, RogueDiaryEvent::OpenAccess);
+    step(data, &mut diary.detail, runtime);
+    let next = diary.detail.progress.clone().unwrap_or_default();
+    raise_event(
+        world,
+        player,
+        &next,
+        runtime,
+        RogueDiaryEvent::CreateFightGadget,
+    );
 
-    // Step 5: Report a finished round, settle a finished stage.
-    if is_round_end {
-        let reached = (place.stage_id, place.difficulty, round);
-        let kind = WatcherTriggerType::FinishRogueDiaryStageRound;
+    Ok(())
+}
 
-        diary.save(world, player);
-        world.entity_mut(player).insert(runtime.clone());
-        watcher::report_with(world, player, kind, &reached, round_step);
-        diary = Diary::open(world, player)?;
+/// Reports the finished round to the watchers, then raises the repair gadget.
+fn report_round_end(
+    world: &mut World,
+    player: Entity,
+    diary: &mut Diary,
+    runtime: &RogueDiaryRuntime,
+    place: &Place,
+    round: u32,
+) -> Result<(), Retcode> {
+    let reached = (place.stage_id, place.difficulty, round);
+    let kind = WatcherTriggerType::FinishRogueDiaryStageRound;
 
-        let fought = diary.detail.progress.clone().unwrap_or_default();
-        raise_event(
-            world,
-            player,
-            &fought,
-            &runtime,
-            RogueDiaryEvent::CreateRepairGadget,
-        );
-    }
-
-    if is_stage_end {
-        settle(world, player, &mut diary, &mut runtime, round);
-    }
-
-    // Step 6: Save and refresh the client.
     diary.save(world, player);
-    world.entity_mut(player).insert(runtime);
-    if !is_stage_end {
-        send_dungeon_info(world, player);
-    }
+    world.entity_mut(player).insert(runtime.clone());
+    watcher::report_with(world, player, kind, &reached, round_step);
+    *diary = Diary::open(world, player)?;
+
+    let fought = diary.detail.progress.clone().unwrap_or_default();
+    raise_event(
+        world,
+        player,
+        &fought,
+        runtime,
+        RogueDiaryEvent::CreateRepairGadget,
+    );
 
     Ok(())
 }

@@ -66,19 +66,41 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         return Refreshed::default();
     }
 
-    let data = world.resource::<GameData>().0.clone();
-    let rows = &data.activity().activities;
     let open: Vec<ActivityEntry> = calendar.open_at(now).cloned().collect();
     let mut refreshed = Refreshed::default();
-    let mut ongoing = Vec::new();
     let notify = if sends == Sends::Nothing {
         Notify::Silent
     } else {
         Notify::Send
     };
 
-    // Step 1: Open or move the record of each open entry.
-    for entry in &open {
+    let ongoing = open_or_move_records(world, player, &open, now, notify, &mut refreshed);
+    find_leaving_records(world, player, now, sends, &mut refreshed);
+    settle_records(world, player, now, notify, &refreshed);
+
+    // `DAYS_*` and `TIME_*` conds count from the record's begin.
+    // Every ongoing record also updates all its conds.
+    for &activity in refreshed.moved.iter().chain(&ongoing) {
+        update_record_conds(world, player, activity, notify);
+    }
+
+    send_refresh(world, player, sends, &refreshed);
+    drop_removed_records(world, player, &refreshed);
+
+    refreshed
+}
+
+/// Opens or moves the record of each open entry, returning the ones left running as they were.
+fn open_or_move_records(
+    world: &mut World,
+    player: Entity,
+    open: &[ActivityEntry],
+    now: UnixMillis,
+    notify: Notify,
+    refreshed: &mut Refreshed,
+) -> Vec<ActivityId> {
+    let mut ongoing = Vec::new();
+    for entry in open {
         // A settled record opens afresh when a removal cut it short or its begin moved past it.
         let held = world
             .get::<Activities>(player)
@@ -102,7 +124,19 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
-    // Step 2: Find the records that settle or go away.
+    ongoing
+}
+
+/// Finds the records that settle or go away, filling `settled` and, at login, `removed`.
+fn find_leaving_records(
+    world: &World,
+    player: Entity,
+    now: UnixMillis,
+    sends: Sends,
+    refreshed: &mut Refreshed,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.activity().activities;
     let calendar = world.resource::<ActivityCalendar>();
     let records = world
         .get::<Activities>(player)
@@ -127,8 +161,16 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             refreshed.removed.push(activity);
         }
     }
+}
 
-    // Step 3: Settle them and cut their ends.
+/// Settles the leaving records and cuts the ends of the edited ones.
+fn settle_records(
+    world: &mut World,
+    player: Entity,
+    now: UnixMillis,
+    notify: Notify,
+    refreshed: &Refreshed,
+) {
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity, notify);
     }
@@ -153,33 +195,26 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             }
         }
     }
+}
 
-    // Step 4: Update the conds of the moved and ongoing records.
-    // `DAYS_*` and `TIME_*` conds count from the record's begin.
-    // Every ongoing record also updates all its conds.
-    for &activity in refreshed.moved.iter().chain(&ongoing) {
-        update_record_conds(world, player, activity, notify);
-    }
-
-    // Step 5: Send the changes.
+fn send_refresh(world: &mut World, player: Entity, sends: Sends, refreshed: &Refreshed) {
     let changed = !refreshed.opened.is_empty()
         || !refreshed.moved.is_empty()
         || !refreshed.settled.is_empty();
     match sends {
-        Sends::Nothing => hold_finished(world, player, &refreshed),
+        Sends::Nothing => hold_finished(world, player, refreshed),
         Sends::Changes if !changed => {}
-        Sends::Changes | Sends::Schedule => send_changes(world, player, &refreshed),
+        Sends::Changes | Sends::Schedule => send_changes(world, player, refreshed),
     }
+}
 
-    // Step 6: Drop the removed records.
-    // Only after the held infos: the client drops an activity on nothing but `is_finished`.
+/// Runs after the held infos: the client drops an activity on nothing but `is_finished`.
+fn drop_removed_records(world: &mut World, player: Entity, refreshed: &Refreshed) {
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         for activity in &refreshed.removed {
             activities.records.remove(activity);
         }
     }
-
-    refreshed
 }
 
 /// Infos of the records a login settled or removed, for the burst to send before the schedule.
