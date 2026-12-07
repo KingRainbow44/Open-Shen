@@ -108,16 +108,8 @@ fn obtain_by_card(
     };
 
     wear_initial_weapon(world, avatar, weapon);
-    props::rebuild_base(world, avatar);
-    props::rebuild_equip(world, avatar);
-    props::rebuild_talent(world, avatar);
-    props::rebuild_depot(world, avatar);
-    info::write_scene_info(world, avatar);
-    let mut player_entity = world.entity_mut(player);
-    let mut roster = player_entity.entry::<Roster>().or_default().into_mut();
-    roster.0.insert(avatar_id, avatar);
-    let by_avatar = ProfilePictureUnlockType::ByAvatar;
-    profile::unlock_pictures(world, player, by_avatar, avatar_id.0);
+    register_avatar(world, player, avatar, avatar_id);
+
     if notify == AddNotify::Send {
         let in_team = team::takes_new_avatar(world, player);
         send_add_notify(world, player, avatar, in_team);
@@ -133,6 +125,22 @@ fn obtain_by_card(
     );
 
     ObtainOutcome::Created { guid }
+}
+
+/// Builds the props and scene info, joins the roster and unlocks the avatar's pictures.
+fn register_avatar(world: &mut World, player: Entity, avatar: Entity, avatar_id: AvatarId) {
+    props::rebuild_base(world, avatar);
+    props::rebuild_equip(world, avatar);
+    props::rebuild_talent(world, avatar);
+    props::rebuild_depot(world, avatar);
+    info::write_scene_info(world, avatar);
+
+    let mut player_entity = world.entity_mut(player);
+    let mut roster = player_entity.entry::<Roster>().or_default().into_mut();
+    roster.0.insert(avatar_id, avatar);
+
+    let by_avatar = ProfilePictureUnlockType::ByAvatar;
+    profile::unlock_pictures(world, player, by_avatar, avatar_id.0);
 }
 
 /// The avatar id, then its initial level, 1 when blank.

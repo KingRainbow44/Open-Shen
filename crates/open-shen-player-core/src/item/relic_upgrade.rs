@@ -271,7 +271,25 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         ..before.clone()
     };
 
-    let summary = relic_summary(&after);
+    store_upgraded(world, player, entity, &before, &after);
+
+    Upgraded {
+        old_level: before.level,
+        cur_level: after.level,
+        power_up_rate,
+        old_append_props: before.append_props,
+        cur_append_props: after.append_props,
+    }
+}
+
+fn store_upgraded(
+    world: &mut World,
+    player: Entity,
+    entity: Entity,
+    before: &Reliquary,
+    after: &Reliquary,
+) {
+    let summary = relic_summary(after);
     world.entity_mut(entity).insert((after.clone(), summary));
     queue_change(world, player, entity);
     if let Some(avatar) = world.get::<EquippedBy>(entity).map(|by| by.0) {
@@ -286,14 +304,6 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
             new_level: after.level,
         };
         emit_player(world, player, kind);
-    }
-
-    Upgraded {
-        old_level: before.level,
-        cur_level: after.level,
-        power_up_rate,
-        old_append_props: before.append_props,
-        cur_append_props: after.append_props,
     }
 }
 

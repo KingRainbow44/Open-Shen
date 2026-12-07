@@ -588,23 +588,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
         None => (avatar_row.initial_weapon, level),
     };
-
-    let weapon_row = data.weapon().weapons.get(weapon_id)?;
-    let weapon_caps: Vec<(u32, u32)> = data
-        .weapon()
-        .promotes
-        .get(weapon_row.weapon_promote_id)
-        .iter()
-        .map(|promote| (promote.promote_level, promote.unlock_max_level))
-        .collect();
-    let (weapon_promote, weapon_level) = promote_at(&weapon_caps, weapon_level);
-    let weapon = Weapon {
-        item_id: weapon_id,
-        level: weapon_level,
-        exp: 0,
-        promote_level: weapon_promote,
-        refinement: 0,
-    };
+    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
 
     let mut relics = Vec::new();
     for id in spec.relics {
@@ -626,6 +610,26 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         weapon,
         relics,
         costume,
+    })
+}
+
+fn trial_weapon(data: &ResourcePack, weapon_id: ItemId, level: u32) -> Option<Weapon> {
+    let weapon_row = data.weapon().weapons.get(weapon_id)?;
+    let caps: Vec<(u32, u32)> = data
+        .weapon()
+        .promotes
+        .get(weapon_row.weapon_promote_id)
+        .iter()
+        .map(|promote| (promote.promote_level, promote.unlock_max_level))
+        .collect();
+    let (promote_level, level) = promote_at(&caps, level);
+
+    Some(Weapon {
+        item_id: weapon_id,
+        level,
+        exp: 0,
+        promote_level,
+        refinement: 0,
     })
 }
 
