@@ -100,7 +100,6 @@ impl Duel {
                     }
 
                     let gained = self.heal(target, amount);
-
                     if gained > 0 {
                         actions.push(Action::Fire(Event {
                             character: Some(target),
@@ -387,6 +386,7 @@ impl Duel {
                     cards: vec![top],
                     reason: Reason::Effect,
                 });
+
                 let discarded = Event {
                     card: Some(top),
                     skill: Some(ctx.skill),
@@ -1562,7 +1562,6 @@ impl Duel {
         let before = state.hp;
         state.hp = hp.min(state.max_hp);
         let after = state.hp;
-
         if before != after {
             self.emit_token(character, TokenKey::HP, before, after, Reason::Effect);
         }
@@ -1792,7 +1791,6 @@ impl Duel {
             .saturating_add_signed(delta)
             .min(character.max_energy);
         let after = character.energy;
-
         if after != before {
             self.emit_token(target, TokenKey::ENERGY, before, after, Reason::Effect);
         }
@@ -1838,6 +1836,7 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Effect,
         });
+
         let attachments = &mut self
             .character_mut(to)
             .expect("living targets are characters")
@@ -2281,6 +2280,7 @@ impl Duel {
             Side::Own => owner,
             Side::Opponent => owner.other(),
         };
+
         let (controller, zone, holder) = match place {
             Place::Status { on } => {
                 let removed = self.fields[owner.index()].vacated.is_some();
@@ -2381,6 +2381,7 @@ impl Duel {
             reacted: None,
             targets: Vec::new(),
         }));
+
         let event = Event {
             card: Some(card),
             ..Event::at(TriggerPoint::EnterPlay, controller)
@@ -3225,6 +3226,7 @@ mod tests {
             Msg::SkillResult { from_seq, .. } => Some(*from_seq),
             _ => None,
         });
+
         assert_eq!(hit_from, Some(*seq));
     }
 
@@ -5804,6 +5806,7 @@ mod tests {
             reason: Reason::Effect,
             pos: 0,
         };
+
         let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
         assert!(msgs.contains(&&added(top)), "{msgs:?}");
         assert!(msgs.contains(&&added(spread)), "{msgs:?}");

@@ -176,6 +176,7 @@ impl Duel {
             reaction: reaction.map(|reaction| reaction.skill),
             ..Event::at(point, side)
         };
+
         let source = self.owner(damage.source);
         let actor = self.own_character(damage.source).or(Some(damage.source));
         actions.push(Action::Fire(Event {
@@ -188,6 +189,7 @@ impl Duel {
             decreased_by,
             ..event(TriggerPoint::TakeDamage, self.owner(damage.target))
         }));
+
         if let Some(reaction) = reaction {
             actions.push(Action::Fire(Event {
                 character: actor,
@@ -332,7 +334,6 @@ impl Duel {
             let after_token = i32::try_from(after).expect("came from an i32");
             actions.extend(self.set_token(catalog, card, token, after_token, Reason::Effect));
             let spent = after == 0 && points.is_some() && self.in_play(card);
-
             if spent && self.prepared_skill(catalog, card).is_none() {
                 actions.extend(self.leave_play(catalog, card, Reason::EffectDamage));
             }

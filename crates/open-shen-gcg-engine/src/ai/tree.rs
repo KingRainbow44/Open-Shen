@@ -413,6 +413,7 @@ mod tests {
             behavior_tree: (*tree).to_owned(),
             protect_priority: priorities.to_vec(),
         });
+
         tables.deck_ais = Table::from_rows("deck ai", rows.collect()).unwrap();
         tables.ai_trees = files(&[("ai_hard", HARD_XML)]);
 

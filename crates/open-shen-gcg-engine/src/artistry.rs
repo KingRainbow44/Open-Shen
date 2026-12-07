@@ -118,7 +118,6 @@ impl Duel {
                     .insert(TokenKey::ABC_ATK, number(attack))
                     .unwrap_or(0);
                 let before = u32::try_from(before).unwrap_or(0);
-
                 if before != attack {
                     self.emit_token(
                         character,
@@ -163,7 +162,6 @@ impl Duel {
             };
 
             let character = self.fields[side.index()].characters[slot];
-
             if let Err(error) = self.choose_after_defeat(catalog, side, character, &[]) {
                 warn!("automatic replacement of {side:?}'s fallen character refused: {error}");
                 self.drop_fallen(catalog, side);
@@ -270,6 +268,7 @@ impl Duel {
             card: character,
             reason: Reason::SelectOnStage,
         });
+
         let switched = Event {
             character: Some(character),
             from,
@@ -348,7 +347,6 @@ impl Duel {
             AttackReach::OpponentActive => self.active(foe).into_iter().collect(),
             AttackReach::Opponents => self.living_in_order(foe),
         };
-
         let amount = self.attack_of(catalog, source);
 
         targets

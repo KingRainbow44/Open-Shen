@@ -392,7 +392,6 @@ impl PreviewResult {
         }
 
         let tokens = self.tokens.entry(card).or_default();
-
         match tokens.iter_mut().find(|seen| seen.token == token) {
             Some(seen) => seen.after = after,
             None => tokens.push(TokenPreview { token, before, after }),

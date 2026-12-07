@@ -558,7 +558,6 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
         for card in &reserve {
             let def = catalog.character(card.id);
             let def = def.unwrap_or_else(|| panic!("deck {deck}: no character {:?}", card.id));
-
             for skill in &def.skills {
                 assert!(catalog.skill(*skill).is_some(), "deck {deck}: {skill:?}");
             }

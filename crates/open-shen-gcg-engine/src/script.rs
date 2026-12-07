@@ -128,7 +128,6 @@ impl SkillScript {
                 Effect::DamageRevise { .. } | Effect::DamageBonus { .. }
             )
         };
-
         let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
 

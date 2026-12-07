@@ -17,6 +17,7 @@ impl Duel {
             self.emit(Msg::PveIntentionInfo {
                 intentions: intentions.clone().into_iter().collect(),
             });
+
             let living = self.living_characters(controller);
             let field = &mut self.fields[controller.index()];
             field.intentions = intentions;

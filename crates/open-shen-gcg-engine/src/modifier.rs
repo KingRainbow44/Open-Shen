@@ -389,6 +389,7 @@ impl Duel {
             }
             _ => false,
         });
+
         if blocked {
             return (0, Vec::new());
         }
@@ -483,6 +484,7 @@ impl Duel {
             }
             _ => None,
         });
+
         let dice = i32::try_from(revised.cost.dice_count()).unwrap_or(i32::MAX);
         if dice == 0 {
             return revised;
@@ -507,6 +509,7 @@ impl Duel {
                 spend: Spend::Token(*token, dice),
                 ..Used::of(&held)
             });
+
             break;
         }
 
@@ -551,6 +554,7 @@ impl Duel {
             kind: CostKind::Unaligned,
             count: SWITCH_DICE,
         }]);
+
         let event = Event {
             character: to,
             ..Event::at(TriggerPoint::AfterSwitch, who)

@@ -424,7 +424,6 @@ impl<'a> Tick<'a> {
                 && self.duel.may_use(self.catalog, character, *skill)
                 && self.skill_ai_allows(*skill);
             let tagged = tags.is_empty() || skill_def.tag.is_some_and(|tag| tags.contains(&tag));
-
             if usable && tagged {
                 let revised = self
                     .duel
@@ -1130,6 +1129,7 @@ mod tests {
             blocking_card_count: count,
             ..GcgSkillAiRow::default()
         };
+
         let params = SkillPlanParams::default();
 
         for (count, held_back) in [(1, true), (2, false)] {
@@ -1163,6 +1163,7 @@ mod tests {
             blocking_card_count: 1,
             ..GcgSkillAiRow::default()
         });
+
         let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
         let elementals = SkillPlanParams {
             skill_tags: vec![SkillTag::Elemental],

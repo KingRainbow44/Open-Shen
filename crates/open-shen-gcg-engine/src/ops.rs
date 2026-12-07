@@ -249,6 +249,7 @@ impl Duel {
                 failed: Vec::new(),
                 reason: Reason::Default,
             });
+
             let picks = self.redraw_picks(who, &cards);
             // 3.4 sends these in the `Redraw` pack; 7.2 carries a `Draw` one.
             self.open_pack(ActionKind::Draw, Some(who));
@@ -488,6 +489,7 @@ impl Duel {
             card: character,
             reason: Reason::DieOnStage,
         });
+
         self.place_chosen_statuses(catalog, who);
         self.die_queue.retain(|queued| *queued != who);
         self.done_waiting(who);
@@ -556,6 +558,7 @@ impl Duel {
             reacted: None,
             targets: Vec::new(),
         });
+
         self.resolve(catalog, actions);
         self.attack_dice = None;
         self.after_combat_action(catalog, who);
@@ -588,7 +591,6 @@ impl Duel {
         let Some(state) = self.character(character) else {
             return false;
         };
-
         let holds = |tag: &str| {
             state.attachments.iter().any(|card| {
                 catalog
@@ -695,6 +697,7 @@ impl Duel {
             created_before: Some(self.next_guid),
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         }));
+
         self.resolve(catalog, actions);
 
         *self.fields[who.index()].played.entry(def.id).or_default() += 1;
@@ -831,6 +834,7 @@ impl Duel {
             reacted: None,
             targets: targets.clone(),
         }));
+
         if stays {
             actions.push(Action::Fire(Event {
                 card: Some(card),
@@ -1101,6 +1105,7 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Reboot,
         });
+
         let discarded = Event {
             card: Some(card),
             left: Some(Zone::Hand),
@@ -1119,6 +1124,7 @@ impl Duel {
             after,
             reason: Reason::Reboot,
         });
+
         self.resolve(catalog, vec![Action::Fire(discarded)]);
         if self.outcome.is_some() {
             return Ok(());
@@ -1160,6 +1166,7 @@ impl Duel {
             card: character,
             reason: Reason::SelectOnStage,
         });
+
         let decreased_by = revised.used.iter().map(|used| used.card).collect();
         let mut actions = consumed(revised.used);
         actions.push(Action::Fire(Event {
@@ -1168,6 +1175,7 @@ impl Duel {
             decreased_by,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         }));
+
         self.resolve(catalog, actions);
         if quick {
             self.after_fast_action(catalog);
@@ -2388,6 +2396,7 @@ mod tests {
             targets: Vec::new(),
             replace,
         };
+
         for _ in 0..4 {
             let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
             duel.apply(&catalog, Controller::A, play(card, None), T0)
@@ -2420,6 +2429,7 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         let first = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
         duel.apply(&catalog, Controller::A, play(first), T0)
             .unwrap();
@@ -2498,6 +2508,7 @@ mod tests {
             targets: Vec::new(),
             replace,
         };
+
         for _ in 0..4 {
             let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
             duel.apply(&catalog, Controller::A, play(card, None), T0)
@@ -2643,6 +2654,7 @@ mod tests {
             targets: Vec::new(),
             replace,
         };
+
         let scripted = add_to_hand(&mut duel, Controller::A, SCRIPTED);
         duel.apply(&catalog, Controller::A, play(scripted, None), T0)
             .unwrap();

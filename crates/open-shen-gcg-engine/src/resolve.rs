@@ -231,6 +231,7 @@ impl Duel {
             skill: Some(skill),
             ..Event::at(point, owner)
         };
+
         let mut actions = Vec::new();
         if use_kind == SkillUse::Active {
             actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
@@ -317,7 +318,6 @@ impl Duel {
             let before = character.energy;
             character.energy = (before + recharge).min(character.max_energy);
             let after = character.energy;
-
             if after != before {
                 self.emit_token(source, TokenKey::ENERGY, before, after, Reason::Attack);
             }
@@ -348,7 +348,6 @@ impl Duel {
 
             fired.extend(self.collect(catalog, &event));
             let def = catalog.character(self.cards[&guid].id);
-
             if def.is_some_and(|def| def.remove_after_die) {
                 removed.push(guid);
             }
@@ -467,6 +466,7 @@ impl Duel {
                 point: TriggerPoint::CardLeavePlay,
                 ..event
             }));
+
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;
@@ -1193,6 +1193,7 @@ mod tests {
             character_statuses: vec![CardId(GUARD)],
             ..DuelMode::default()
         };
+
         let mut duel = against_a_reserve(&catalog, setup, &[(1701, 2)]);
         let fallen = duel.active(Controller::B).unwrap();
         set_hp(&mut duel, fallen, 0);

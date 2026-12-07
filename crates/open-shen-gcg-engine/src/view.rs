@@ -502,6 +502,7 @@ mod tests {
             Msg::CardUpdate { card } => card.clone(),
             _ => unreachable!(),
         };
+
         for guid in [support, event] {
             assert!(update(guid) < leaves(guid), "{guid:?}: {seen:?}");
             assert_eq!(shown(guid).zone, Zone::Hand);

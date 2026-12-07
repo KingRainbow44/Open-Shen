@@ -618,7 +618,6 @@ impl CardCatalog {
             );
             put_ids(&mut out, rule.reactions.iter().copied());
             let timers = rule.timers.unwrap_or_default();
-
             for ms in [
                 timers.turn_ms,
                 timers.start_bonus_ms,
@@ -741,7 +740,6 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
             .into_iter()
             .find(|element| format!("{element:?}").eq_ignore_ascii_case(name))
     });
-
     let def = CharacterDef {
         id: CardId(row.id),
         hp: row.hp,

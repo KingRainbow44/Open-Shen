@@ -114,6 +114,7 @@ impl Tick<'_> {
                 value: self.duel.character(*character).map_or(0, |state| state.hp),
                 order: stage_order,
             });
+
             stage_order = stage_order.saturating_sub(1);
         }
 

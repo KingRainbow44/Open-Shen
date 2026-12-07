@@ -135,11 +135,13 @@ impl Duel {
             FirstHand::Random if self.rng.below(2) == 1 => Controller::A,
             FirstHand::Random => Controller::B,
         };
+
         self.current = self.first;
         self.emit(Msg::ClientPerform {
             kind: PerformKind::FirstHand,
             params: vec![self.first.wire()],
         });
+
         if self.automatic {
             self.start_automatic();
             return self.take_log();
@@ -459,7 +461,6 @@ impl Duel {
 
             // A defeat, Discover, redraw or reroll it caused is settled before the turn opens anew.
             let granted = self.pending_redraws.contains(&true) || self.pending_rerolls != [0; 2];
-
             if !self.die_queue.is_empty() || !self.discovers.is_empty() || granted {
                 self.hand_turn(catalog);
                 return;
@@ -526,6 +527,7 @@ impl Duel {
                 offered: offered.clone(),
                 can_refresh: self.fields[who.index()].discover_refreshes > 0,
             });
+
             self.wait(Awaiting::Discover { who, offered });
 
             return true;
@@ -613,7 +615,6 @@ impl Duel {
             // The checks `attack` makes, short of the cost: the 7.2 client refuses a short one.
             let direct = def.tag != Some(SkillTag::Passive) && !def.not_active;
             let runnable = def.run != SkillRun::Unwritten;
-
             if direct && runnable && can_attack && self.play_when_holds(catalog, source, skill) {
                 usable_skills.push(skill);
             }
@@ -859,7 +860,6 @@ impl Duel {
             let state = &self.cards[&card];
             let rounds = state.tokens.get(&TokenKey::ROUND_COUNT).copied();
             let rounds = rounds.unwrap_or(0);
-
             if state.character.is_none() && rounds > 0 {
                 lasting.push((card, rounds));
             }
@@ -1739,6 +1739,7 @@ mod tests {
             character: duel.field(controller).characters[0],
             dice: Vec::new(),
         };
+
         assert_eq!(
             ops(&choices),
             [

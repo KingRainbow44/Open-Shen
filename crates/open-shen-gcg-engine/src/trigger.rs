@@ -328,7 +328,6 @@ impl Duel {
                     event: Some(event.clone()),
                     ..ScriptCtx::new(card, skill)
                 };
-
                 let index = script.triggers.iter().position(|trigger| {
                     trigger.point == TriggerPoint::WouldBeDefeated
                         && heard(trigger)
