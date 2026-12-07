@@ -61,9 +61,7 @@ impl FallHurt {
     }
 }
 
-/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps.
-///
-/// 0 when absent.
+/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps, 0 when absent.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FallingDamageRatio(pub f32);
 
