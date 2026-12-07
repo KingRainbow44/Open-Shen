@@ -15,10 +15,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetQuestStateByUid", get_quest_state_by_uid)?;
     bind(lua, lib, "GetHostQuestState", get_host_quest_state)?;
     bind(lua, lib, "AddQuestProgress", add_quest_progress)?;
+
     bind(lua, lib, "FinishRandTask", finish_rand_task)
 }
 
-/// Official `Scene::findEntity<Avatar>`; anything missing is `QUEST_STATE_NONE`, not -1.
+/// Anything missing is `QUEST_STATE_NONE`, not -1.
 fn get_quest_state(
     cx: &mut ScriptCx,
     (entity_id, quest_id): (u32, u32),
@@ -33,10 +34,11 @@ fn get_quest_state(
             name: "entity_id",
             message: format!("no avatar {entity_id} in this scene"),
         })?;
+
     Ok(OrZero(quest_state(cx, player, quest_id)))
 }
 
-/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+/// Only a player standing in the frame's scene.
 fn get_quest_state_by_uid(
     cx: &mut ScriptCx,
     (uid, quest_id): (u32, u32),
@@ -52,10 +54,11 @@ fn get_quest_state_by_uid(
                 .is_some_and(|presence| presence.scene == cx.frame.scene)
         })
         .ok_or(ScriptError::NoPlayer(uid))?;
+
     Ok(quest_state(cx, player, quest_id))
 }
 
-/// Official `isPlayerScene`, or a dungeon whose involve type is `INVOLVE_ONLY_SINGLE`.
+/// Or a dungeon whose involve type is `INVOLVE_ONLY_SINGLE`.
 fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptError> {
     let kind = cx
         .world
@@ -77,7 +80,9 @@ fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptE
     Ok(quest_state(cx, owner, quest_id))
 }
 
-/// Official checks the owner before the key; guests in the scene get nothing.
+/// The owner is checked before the key.
+///
+/// Guests in the scene get nothing.
 fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     if key.is_empty() {
@@ -89,7 +94,9 @@ fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// Official's group and world scene checks, then the encounter's finish; 0 for another group.
+/// The group and world scene checks, then the encounter's finish.
+///
+/// 0 for another group.
 fn finish_rand_task(
     cx: &mut ScriptCx,
     (rand_task_id, is_succ): (u32, bool),
@@ -113,12 +120,12 @@ fn finish_rand_task(
     else {
         return Ok(0);
     };
+
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
 
     Ok(finish(cx.world, scene, group_id, rand_task_id, is_succ).unwrap_or(0))
 }
 
-/// Official `Scene::getOwnPlayer`.
 pub(crate) fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
@@ -157,6 +164,7 @@ mod tests {
             involve_type: involve.to_owned(),
             ..DungeonRow::default()
         };
+
         let rows = vec![
             row(SINGLE, "INVOLVE_ONLY_SINGLE"),
             row(MULTIPLE, "INVOLVE_SINGLE_MULTIPLE"),
@@ -166,7 +174,9 @@ mod tests {
             dungeons: Table::from_rows("DungeonExcelConfigData.json", rows).unwrap(),
             ..DungeonTables::default()
         });
+
         let def = DungeonDef::resolve(&GameData(Arc::new(pack)), id).unwrap();
+
         DungeonScene::new(def, OWNER, None)
     }
 
@@ -184,6 +194,7 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
             ("FAILED", QuestState::Failed),
         ];
         assert_eq!(QUEST_STATE.members.len(), states.len());
+
         for (name, state) in states {
             let member = QUEST_STATE
                 .members
