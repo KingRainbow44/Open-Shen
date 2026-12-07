@@ -494,7 +494,7 @@ pub enum ChestKind { Common, Boss, Blossom }
   `chest_drop_id` with its `chestDropId` and the script's `drop_tag` with its `dropTag`, each only
   when the row gives it, in `Chest::from_script(script, fix)` at spawn; a `chestDropId` of 0
   clears the script's id, so a chest on an empty drop row can take a tag instead. The pack seeds
-  the table empty; `docs/wiki/missing-resources/` says how to contribute a row.
+  the table empty; `docs/data/` says how to contribute a row.
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); the
   three chests official names (group 133104622, configs 622005, 622018 and 622019) answer
@@ -2675,7 +2675,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - Answered (human, 11-19-2026): `plan_changes_nothing_in_the_world` is dropped from the Tests
   list; the compiler proves it (`plan` takes `&World`).
 - Where does a community-collected drop for a bare chest go? 018's build has no script overlay
-  (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
+  (018 open question), so `docs/data/chest-drops.md` names the field to fill
   but no file that survives a pack rebuild.
 - Answered (human, 11-19-2026): a platform that never stops on its own. The server simulates scene
   routes as official (Platforms): "stop at route end as official, so a finished platform is not
@@ -2973,7 +2973,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - [11-19-2026] (00:05:27) Human answer on the bare chests ("Refuse for now. Mark explicitly what
   needs to be done. Make this location clear. It will be community collected later."): they keep
   refusing with `FAIL`, and the log line is unchanged. The `missing_chest_drops` example writes
-  `docs/wiki/missing-resources/` from a pack: `chest-drops.md` lists the 3,674 common chests (gadget
+  `docs/data/` from a pack: `chest-drops.md` lists the 3,674 common chests (gadget
   type `Chest`, neither boss nor blossom, in block-listed groups; 3,585 in scene 3) with no
   `chest_drop_id` and no `drop_tag`, by scene, block, group, config id, gadget id, EN name and
   position; `chest-empty-drop-rows.md` the 273 on an empty drop row, all `1000100` (205 in scene 3:
@@ -3210,7 +3210,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `spawn_gadget` refuses a script gadget with `SpawnError::NoGadgetCurve` (046 logs it and the
   member stays out). Other spawns (drops, client gadgets) still spawn without props, though
   official refuses those too. The 561 pack gadgets this hits are listed in
-  `docs/wiki/missing-resources/gadget-levels.md`, written by the `missing_chest_drops` example.
+  `docs/data/gadget-levels.md`, written by the `missing_chest_drops` example.
   Test `a_script_gadget_without_a_curve_at_its_level_is_refused`, seen failing first. In-game
   check recorded unticked on `gadget.rs`; not run.
 - [11-20-2026] (01:05:41) Human answer (2026-11-19) on the drop range: recover official

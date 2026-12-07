@@ -12,7 +12,7 @@ monster weapons and the monster death pipeline.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
-- `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
+- `examples/missing_chest_drops.rs`: Writes `docs/data/` from a pack: common
   chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
@@ -80,7 +80,7 @@ monster weapons and the monster death pipeline.
   `Chest::item_limit` is the roll's item limit type, resolved at spawn, `set_by_quest` a
   quest-made chest's. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
-  `docs/wiki/missing-resources/` at the repository root.
+  `docs/data/` at the repository root.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
   under the client's own entity id with `Gadget::owner` (whose origin owner it inherits) and
