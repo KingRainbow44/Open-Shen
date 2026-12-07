@@ -799,6 +799,7 @@ mod tests {
                 Err(CryptoError::ServerKeyShape { bits }) => bits,
                 _ => panic!("{from} loaded as a server key"),
             };
+
             assert_eq!(bits, expected_bits, "{from}");
         }
     }
