@@ -520,6 +520,7 @@ fn login_sends_ugc_notify_with_publishing_closed() {
         is_ugc_link_button_feature_closed: true,
         ..UgcNotify::default()
     };
+
     let expected: [Packet; 2] = [
         expected_state.into(),
         UgcDungeonStarredDungeonAndRoomNotify::default().into(),
