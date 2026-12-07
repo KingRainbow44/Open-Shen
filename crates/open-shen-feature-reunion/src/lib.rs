@@ -71,9 +71,7 @@ pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_t
         && active.privilege_matches(tables, kind, sub_type)
 }
 
-/// Adds privilege count after a doubled claim.
-///
-/// False while no reunion runs.
+/// Adds privilege count after a doubled claim, false while no reunion runs.
 pub fn use_privilege(world: &mut World, player: Entity) -> bool {
     handlers::use_privilege(world, player)
 }

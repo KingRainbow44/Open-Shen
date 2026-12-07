@@ -193,9 +193,7 @@ fn update(world: &mut World, player: Entity, step: impl FnOnce(&mut Active)) {
     }
 }
 
-/// Refreshes the reunion after its settle.
-///
-/// True when it activated one.
+/// Refreshes the reunion after its settle, true when it activated one.
 fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     if world
         .get::<Reunion>(player)
@@ -366,9 +364,7 @@ fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     watcher::add_all(world, player, all.collect::<Vec<_>>());
 }
 
-/// Deactivates a reunion past its finish time.
-///
-/// True if it settled.
+/// Deactivates a reunion past its finish time, true if it settled.
 fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     let now = now(world);
     let mut record = record(world, player);
@@ -556,9 +552,7 @@ fn brief_info(world: &World, player: Entity) -> ReunionBriefInfo {
     }
 }
 
-/// The brief's 955, the claims' reply and 7964.
-///
-/// None while the gifts are off.
+/// The brief's 955, the claims' reply and 7964, none while the gifts are off.
 fn gifts_info(world: &World, player: Entity, active: &Active) -> Option<ReunionGiftsInfo> {
     if !active.gifts {
         return None;
@@ -985,9 +979,7 @@ fn gifts_rsp(world: &World, player: Entity, taken: Result<Active, Retcode>) -> T
     }
 }
 
-/// Adds privilege count with its `ReunionPrivilegeChangeNotify`.
-///
-/// False while none runs.
+/// Adds privilege count with its `ReunionPrivilegeChangeNotify`, false while none runs.
 pub(crate) fn use_privilege(world: &mut World, player: Entity) -> bool {
     let Some(mut active) = running(world, player) else {
         return false;

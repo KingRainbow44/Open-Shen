@@ -163,9 +163,7 @@ pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
     row.progress.saturating_mul(row.max_count)
 }
 
-/// The completions a task's watcher at `cur` holds.
-///
-/// None for a row without a step.
+/// The completions a task's watcher at `cur` holds, none for a row without a step.
 pub(crate) fn gift_completions(row: &ReunionV2GiftWatcherRow, cur: u32) -> u32 {
     cur.checked_div(row.progress)
         .unwrap_or(0)
