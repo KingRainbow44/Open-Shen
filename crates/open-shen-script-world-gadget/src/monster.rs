@@ -749,39 +749,8 @@ fn auto_pool_monster_tide(
         Err(error) => return Err(bad("sgv_map", &error)),
     };
 
-    // A bad optional key reads as 0.
-    let number = |name: &str| params.get::<Option<u32>>(name).ok().flatten().unwrap_or(0);
-    let flag = |name: &str| {
-        params
-            .get::<Option<bool>>(name)
-            .ok()
-            .flatten()
-            .unwrap_or(false)
-    };
-
-    let (tag, bit_match) = (number("tag"), flag("is_tag_bit_match"));
-    let fill = match (number("fill_time"), number("fill_count")) {
-        (0, _) => PoolFill::OnDeath,
-        (_, 0) => {
-            return Err(ScriptError::BadArgument {
-                name: "fill_count",
-                message: "0 with a fill_time".into(),
-            });
-        }
-        (every_s, count) => PoolFill::OnTimer { every_s, count },
-    };
-
-    let filter = match (tag, bit_match) {
-        (0, false) => PointFilter::Any,
-        (0, true) => PointFilter::BitMatch,
-        (tag, false) => PointFilter::Tag(tag),
-        (_, true) => {
-            return Err(ScriptError::BadArgument {
-                name: "is_tag_bit_match",
-                message: "set with a tag".into(),
-            });
-        }
-    };
+    let fill = pool_fill(&params)?;
+    let filter = pool_filter(&params)?;
 
     let bound = u32::try_from(pools.len()).unwrap_or(u32::MAX);
     if bound == 0 {
@@ -793,7 +762,7 @@ fn auto_pool_monster_tide(
         pool: pools[pick as usize],
         affix,
         filter,
-        ordered: flag("is_ordered"),
+        ordered: table_flag(&params, "is_ordered"),
         total,
         min_alive,
         max_alive,
@@ -807,6 +776,51 @@ fn auto_pool_monster_tide(
 }
 
 type PoolTideArgs = (u32, u32, Vec<u32>, u32, Value, Vec<u32>, Table);
+
+/// A bad optional key reads as 0.
+fn table_number(params: &Table, name: &str) -> u32 {
+    params.get::<Option<u32>>(name).ok().flatten().unwrap_or(0)
+}
+
+/// A bad optional key reads as false.
+fn table_flag(params: &Table, name: &str) -> bool {
+    params
+        .get::<Option<bool>>(name)
+        .ok()
+        .flatten()
+        .unwrap_or(false)
+}
+
+/// The fill rule of a pool tide: on a death unless `fill_time` asks for a timer.
+fn pool_fill(params: &Table) -> Result<PoolFill, ScriptError> {
+    match (
+        table_number(params, "fill_time"),
+        table_number(params, "fill_count"),
+    ) {
+        (0, _) => Ok(PoolFill::OnDeath),
+        (_, 0) => Err(ScriptError::BadArgument {
+            name: "fill_count",
+            message: "0 with a fill_time".into(),
+        }),
+        (every_s, count) => Ok(PoolFill::OnTimer { every_s, count }),
+    }
+}
+
+/// The point filter of a pool tide from its `tag` and `is_tag_bit_match`.
+fn pool_filter(params: &Table) -> Result<PointFilter, ScriptError> {
+    match (
+        table_number(params, "tag"),
+        table_flag(params, "is_tag_bit_match"),
+    ) {
+        (0, false) => Ok(PointFilter::Any),
+        (0, true) => Ok(PointFilter::BitMatch),
+        (tag, false) => Ok(PointFilter::Tag(tag)),
+        (_, true) => Err(ScriptError::BadArgument {
+            name: "is_tag_bit_match",
+            message: "set with a tag".into(),
+        }),
+    }
+}
 
 /// Takes `(group_id, tide_index)`.
 ///
