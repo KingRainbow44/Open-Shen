@@ -489,6 +489,7 @@ fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
     if value <= *slot {
         return;
     }
+
     *slot = value;
     feed(world, player, &WatcherEvent::RecordRaised(record));
 }

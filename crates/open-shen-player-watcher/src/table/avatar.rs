@@ -142,6 +142,7 @@ pub(crate) fn avatar_filter_param(
 
     let data = world.resource::<GameData>().0.clone();
     let row = data.avatar().avatars.get(avatar_id);
+
     match filter_type {
         AVATAR_FILTER_AVATAR_ID => avatar_id.0,
         AVATAR_FILTER_WEAPON_TYPE => row.map_or(0, |row| row.weapon_type.code()),

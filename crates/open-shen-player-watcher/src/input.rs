@@ -626,6 +626,7 @@ fn count(world: &mut World, player: Entity, input: &WatcherEvent) {
         return;
     };
     let counters = &mut watchers.counters;
+
     match *input {
         WatcherEvent::WeaponUpgraded { old, new, .. } => counters.add_weapon_levels(old, new),
         WatcherEvent::WeaponPromoted { old, new } => counters.add_weapon_promote_levels(old, new),
@@ -651,6 +652,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
                 .iter()
                 .map(|item| ItemCount { item: item.item_id, count: item.count })
                 .collect();
+
             WatcherEvent::ItemsObtained { items }
         }
         PlayerEventKind::ItemsLost { items, reason } => {
