@@ -116,6 +116,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         host_entity_id: 0x0800_0001,
         ..EnterSceneDoneRsp::default()
     });
+
     let leaf = TreeNode { value: 9, ..TreeNode::default() };
     assert_paths_agree(TreeNotify {
         root: Some(TreeNode {
@@ -139,6 +140,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         stamp: 9,
         ..MiscNotify::default()
     });
+
     let too_wide = SceneEntityInfo {
         entity_id: 1 << 27 | 1 << 21,
         guest_ids: vec![1 << 21, AVATAR_ONE],
