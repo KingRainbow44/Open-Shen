@@ -46,7 +46,7 @@ pub struct CommandSpec {
 pub enum TargetRule {
     /// Server-wide: list, announce.
     None,
-    /// Any existing player; offline targets go through the offline queue.
+    /// Any existing player, with offline targets going through the offline queue.
     Player,
     /// The target must be online somewhere in the region.
     Online,

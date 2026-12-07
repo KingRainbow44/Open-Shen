@@ -58,7 +58,7 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const PROLOGUE: GroupId = GroupId(133003901);
 const PAIMON_REGION: i64 = 84;
 const MEET_PAIMON: QuestId = QuestId(35100);
-/// 35503's quest actor asks for Dvalin's tear; 35504 finishes on holding it.
+/// 35503's quest actor asks for Dvalin's tear, and 35504 finishes on holding it.
 const FIND_THE_TEAR: QuestId = QuestId(35503);
 const INVESTIGATE: QuestId = QuestId(35504);
 const DVALINS_TEAR: ItemId = ItemId(100135);
@@ -69,7 +69,7 @@ const HILICHURL: MonsterId = MonsterId(21010101);
 const TEAR_SPOT: Vec3 = Vec3::new(2346.192, 212.284, -1133.123);
 /// Lists the tear under 35503's `quest_data` and 35504's `rewind_data`.
 const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
-/// The Stormterror fight; its win sends the client's transmit request for point 1.
+/// The Stormterror fight, where its win sends the client's transmit request for point 1.
 const STORMTERROR_FIGHT: QuestId = QuestId(35722);
 /// Lists 35722's transmit point 1 at scene 3's `Q35707Player`.
 const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
@@ -77,26 +77,26 @@ const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
 const PLACED_POINT_STEP: QuestId = QuestId(400428);
 const PLACED_POINT_SHARE: &str = "Quest/Share/Q4004ShareConfig.lua";
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
-/// 38003's quest actor asks for chest 70211021 by the statue; its drop 1010500 holds this tear.
+/// 38003's quest actor asks for chest 70211021 by the statue, and its drop 1010500 holds this tear.
 const STATUE_CHEST: QuestId = QuestId(38003);
 const STATUE_CHEST_SHARE: &str = "Quest/Share/Q380ShareConfig.lua";
 const STATUE_CHEST_SPOT: Vec3 = Vec3::new(2353.067, 283.9, -1732.409);
 const STATUE_CHEST_DROP: u32 = 1010500;
 const STATUE_TEAR: ItemId = ItemId(100158);
-/// Main 380's chapter; a lower player level leaves its quests unstarted.
+/// Main 380's chapter, where a lower player level leaves its quests unstarted.
 const CHAPTER_1002_LEVEL: i64 = 10;
 const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
 /// 35404's `NOTIFY_GROUP_LUA` group: the quest start sets a `born` timer that creates 3834.
 const AIRBORNE_SLIMES: GroupId = GroupId(133003439);
 const USE_AMBER: QuestId = QuestId(35404);
 const SLIME_TARGET: ConfigId = ConfigId(3834);
-/// 36001 refreshes it to suite 1 and hilichurl 1442; its init suite 2 is empty.
+/// 36001 refreshes it to suite 1 and hilichurl 1442, and its init suite 2 is empty.
 const LONE_HILICHURL: GroupId = GroupId(133003435);
 /// 36003 refreshes it from init suite 2's camp to suite 1's hilichurls 623, 1443 and 1444.
 const HILICHURL_CAMP: GroupId = GroupId(133003136);
 /// A `dynamic_load` group of block 3003, about 420 m from where the owner stands.
 const DYNAMIC_CAMP: GroupId = GroupId(133003007);
-/// Groups the quest exec tests load; each sits in block 3003 with the prologue group.
+/// Groups the quest exec tests load, each in block 3003 with the prologue group.
 const QUEST_GROUP_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3_group133003007.lua",
     "Scene/3/scene3_group133003136.lua",
@@ -104,7 +104,7 @@ const QUEST_GROUP_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3_group133003439.lua",
 ];
 
-/// Exactly what the prologue group needs; its block lists groups the cache leaves out.
+/// Exactly what the prologue group needs, as its block lists groups the cache leaves out.
 const PROLOGUE_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3.lua",
     "Scene/3/scene3_block3003.lua",
@@ -511,7 +511,7 @@ fn name_list<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     names
 }
 
-/// A plain function name and the parameters; `A.b` and `A:b` declare nothing of `A`.
+/// A plain function name and the parameters, where `A.b` and `A:b` declare nothing of `A`.
 fn function_names<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     let Some(open) = tokens.iter().position(|token| *token == "(") else {
         return Vec::new();

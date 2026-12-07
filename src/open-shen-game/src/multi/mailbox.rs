@@ -194,7 +194,7 @@ fn still_here(cx: &WorldCx<'_>, uid: Uid, player: Entity) -> bool {
     here
 }
 
-/// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
+/// A broker failure is `SVR_ERROR` to the client, and multi's own retcode goes through as is.
 fn answered<R>(
     uid: Uid,
     call: &str,
@@ -229,7 +229,7 @@ pub(crate) fn cached_mail(pack: &ResourcePack, bin: MailBin) -> CachedMail {
     }
 }
 
-/// Multi's stored mail in the client's shape; times go to seconds, a star is importance 1.
+/// Multi's stored mail in the client's shape, with times in seconds and a star as importance 1.
 pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
     let seconds = |ms: u64| u32::try_from(ms / 1000).unwrap_or(u32::MAX);
     let item_list = attachments(pack, &bin).iter().map(mail_item).collect();

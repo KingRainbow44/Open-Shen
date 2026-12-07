@@ -229,7 +229,7 @@ pub(super) struct HomeAsk {
     pub(super) notify: Option<GamePayload>,
 }
 
-/// On the home's game: the owner's game asked; `Asked` while the owner decides.
+/// On the home's game, where the owner's game asked, and `Asked` while the owner decides.
 pub(super) async fn ask_owner(
     env: &RuntimeEnv,
     home: &WorldHandle,
@@ -269,7 +269,7 @@ pub(super) async fn ask_owner(
     }
 }
 
-/// `mp.apply` to the owner's game; an owner no game holds is offline.
+/// `mp.apply` to the owner's game, where an owner no game holds is offline.
 async fn request_owner(
     env: &RuntimeEnv,
     uid: Uid,

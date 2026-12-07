@@ -25,7 +25,7 @@ pub async fn drain(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
     flushed
 }
 
-/// Every world has already moved its players to save-wait; anything left after the drain is lost.
+/// Every world has already moved its players to save-wait, so what is left after the drain is lost.
 pub async fn flush(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
     flush_until(env, Instant::now() + env.login.config.save_drain_timeout()).await
 }
@@ -103,7 +103,7 @@ mod tests {
         within(flush(&harness.env)).await.unwrap();
     }
 
-    /// One player, its leave save refused once; backoffs outlast the whole drain.
+    /// One player, its leave save refused once, where backoffs outlast the whole drain.
     async fn backing_off() -> Harness {
         let config = LoginSaveConfig {
             retry_base_ms: 120_000,

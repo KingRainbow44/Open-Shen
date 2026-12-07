@@ -28,7 +28,7 @@ pub struct LineInput<'a> {
 #[allow(unpredictable_function_pointer_comparisons)]
 #[derive(Debug, PartialEq)]
 pub enum LineResult {
-    /// Needs the router; the frontend awaits it.
+    /// Needs the router, which the frontend awaits.
     Route(AdminRequest),
     /// Answered here: help text.
     Reply(Vec<String>),
@@ -38,7 +38,7 @@ pub enum LineResult {
         usage: Option<&'static str>,
     },
     SetTarget(Option<Uid>),
-    /// Refused before anything was sent; the frontend writes the audit row and replies.
+    /// Refused before anything was sent, and the frontend writes the audit row and replies.
     Denied {
         command: String,
         target: Option<Uid>,
@@ -46,7 +46,7 @@ pub enum LineResult {
     },
     /// Neither this game nor the region's table knows the name.
     Unknown(String),
-    /// Runs on this process; the frontend writes its audit row.
+    /// Runs on this process, and the frontend writes its audit row.
     Local {
         command: &'static str,
         exec: LocalExec,

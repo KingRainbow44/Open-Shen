@@ -23,7 +23,7 @@ use tracing::{debug, warn};
 use super::ServerCalls;
 use crate::runtime::defer;
 
-/// Multi's `CalendarKind` codes; a test pins them to multi's enum.
+/// Multi's `CalendarKind` codes, pinned to multi's enum by a test.
 #[cfg(feature = "feature-activity")]
 const ACTIVITY_KIND: u32 = 1;
 #[cfg(feature = "feature-gacha")]
@@ -34,7 +34,7 @@ const BATTLE_PASS_SEASON_KIND: u32 = 3;
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
 
-/// The world's fetch in flight; the next `refresh` cancels it, so retries never pile up.
+/// The world's fetch in flight, which the next `refresh` cancels so retries never pile up.
 #[derive(Resource)]
 struct CalendarFetch(CancellationToken);
 
@@ -42,7 +42,7 @@ struct CalendarFetch(CancellationToken);
 #[derive(Resource)]
 struct AppliedRevision(u64);
 
-/// The newest calendar this game fetched; a new world applies it before its first login burst.
+/// The newest calendar this game fetched, which a new world applies before its first login burst.
 #[derive(Resource, Clone, Default)]
 pub struct LatestCalendar(Arc<Mutex<Option<Calendar>>>);
 
@@ -80,7 +80,7 @@ pub(crate) struct Calendar {
     pub(crate) seasons: Vec<RawSeasonEntry>,
 }
 
-/// Picks out each built-in owner's kind as that feature reads it; other kinds are dropped.
+/// Picks out each built-in owner's kind as that feature reads it, dropping other kinds.
 pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
     let mut calendar = Calendar {
         revision: rsp.revision,
@@ -146,7 +146,7 @@ fn raw_season(entry: CalendarEntryBin) -> RawSeasonEntry {
     }
 }
 
-/// The calendar from multi's region partition; a refusal comes back as its retcode's text.
+/// The calendar from multi's region partition, with a refusal coming back as its retcode's text.
 pub(crate) async fn fetch(broker: &Broker, context: &Context) -> Result<Calendar, String> {
     let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
     let request = GetGlobalActivityReq::default();
@@ -181,7 +181,7 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
     }
 }
 
-/// `fetch` again after pauses doubling from 1 s to 60 s; `None` once `stop` resolves first.
+/// `fetch` again after pauses doubling from 1 s to 60 s, or `None` once `stop` resolves first.
 pub(crate) async fn fetch_retrying(
     broker: &Broker,
     context: &Context,

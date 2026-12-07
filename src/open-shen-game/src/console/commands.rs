@@ -2702,7 +2702,7 @@ fn teleport(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgE
     })))
 }
 
-/// A gadget has no level or affixes; level 0 travels for it.
+/// A gadget has no level or affixes, so level 0 travels for it.
 fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let ahead_m = args.option_u32("ahead")?.unwrap_or_default();
     if !SPAWN_AHEAD_M.contains(&ahead_m) {
@@ -2852,7 +2852,7 @@ fn announce(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError
     })))
 }
 
-/// Attachments are ids only, `202:1000`; the sender is left blank, as the CLI leaves it.
+/// Attachments are ids only (`202:1000`), and the sender is left blank as the CLI leaves it.
 fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
     let item_limit_type = args.option_u32("item-limit-type")?.unwrap_or_default();
     let title = args.word("title")?.to_owned();
@@ -2888,7 +2888,7 @@ fn attachment(word: &str) -> Result<ItemCount, ArgError> {
     })
 }
 
-/// The sets travel as typed; the router parses them and refuses one that does not.
+/// The sets travel as typed, and the router parses them and refuses one that does not.
 fn permission(args: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
     match args.word("set or replace")? {
         "set" => {

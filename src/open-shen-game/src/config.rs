@@ -1,4 +1,4 @@
-//! `[game]` and its sections; logic crates get their values through world resources, not serde.
+//! `[game]` and its sections, whose values reach logic crates through world resources, not serde.
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -33,7 +33,7 @@ pub struct GameConfig {
     pub hotfix: Vec<HotfixConfig>,
 }
 
-/// The `[game]` table; only `[game.tunnel]` has no default, since its `listen` has none.
+/// The `[game]` table, where only `[game.tunnel]` has no default since its `listen` has none.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
@@ -239,13 +239,13 @@ pub struct GroupsSection {
     pub unload_delay_ms: u64,
     pub max_unloads_per_pass: u32,
     pub pass_every_ms: u64,
-    /// Stands in for a vision level name the server does not know; no 7.2 row names one.
+    /// Stands in for a vision level name the server does not know, as no 7.2 row names one.
     pub half_remote_level: VisionLevelName,
     /// A group script no world fetched for this long is dropped.
     pub script_idle_ms: u64,
     /// How often idle group scripts are looked for.
     pub script_evict_every_ms: u64,
-    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1; on by default (human).
+    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, on by default (human).
     pub unlisted_npc_born: bool,
     /// An open mp play also registers its born, reborn and reward groups.
     pub mp_play_head_groups: bool,
@@ -341,7 +341,7 @@ pub struct SegmentCrcSection {
     pub dir: Option<PathBuf>,
 }
 
-/// Developer switches, all off by default; none belongs on a public server.
+/// Developer switches, all off by default, and none belongs on a public server.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DebugSection {
@@ -371,7 +371,7 @@ impl Default for TeamsSection {
     }
 }
 
-/// An unset store keeps the pack's 7.2 constant; the 7.2 pack has no Legendary Key limit.
+/// An unset store keeps the pack's 7.2 constant, as the 7.2 pack has no Legendary Key limit.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BagSection {
@@ -401,13 +401,13 @@ pub struct BagLimit {
     pub hard: u32,
 }
 
-/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`; unset keeps each row's own begin time.
+/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`, where unset keeps each row's own begin time.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShopSection {
     #[serde(deserialize_with = "rfc3339_millis")]
     pub rotate_anchor: Option<UnixMillis>,
-    /// Client top-ups complete at once for free; off, they are refused with 661.
+    /// Client top-ups complete at once for free, and when off they are refused with 661.
     pub free_recharge: bool,
 }
 
@@ -417,7 +417,7 @@ impl Default for ShopSection {
     }
 }
 
-/// RFC 3339 with its offset; an instant before 1970 is refused, as `UnixMillis` cannot hold it.
+/// RFC 3339 with its offset, refusing an instant before 1970 as `UnixMillis` cannot hold it.
 fn rfc3339_millis<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<UnixMillis>, D::Error> {
@@ -434,7 +434,7 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     Ok(Some(UnixMillis(millis)))
 }
 
-/// Feature-craft's limits; a 0 cap refuses every Escoffier cook until the real one is known.
+/// Feature-craft's limits, where a 0 cap refuses every Escoffier cook until the real one is known.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CraftSection {
@@ -570,7 +570,7 @@ impl Default for CoopSection {
     }
 }
 
-/// `[game.console]`; `chat` and the contact fields act only with the `feature-social` feature.
+/// `[game.console]`, where `chat` and the contact fields need the `feature-social` feature.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
@@ -602,7 +602,7 @@ impl Default for ConsoleConfig {
 }
 
 impl ConsoleConfig {
-    /// `None` for a name that is no 7.2 text map; the config load refuses it.
+    /// `None` for a name that is no 7.2 text map, which the config load refuses.
     pub fn lang(&self) -> Option<Lang> {
         Lang::ALL
             .into_iter()
@@ -754,7 +754,7 @@ impl LoginSaveConfig {
     }
 }
 
-/// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks the runtime's limits.
+/// Reads `[game]` (which needs `[game.tunnel]`) and `[resources]`, checking the runtime's limits.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let game: GameSections = doc.section("game")?;
     check_runtime(&game.runtime)?;

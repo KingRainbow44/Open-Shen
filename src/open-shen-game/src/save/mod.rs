@@ -39,7 +39,7 @@ use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaveReason {
-    /// Tunnel closed or ping timeout; saved, then held for the reconnect grace.
+    /// Tunnel closed or ping timeout, saved and then held for the reconnect grace.
     Disconnect(CloseReason),
     GraceExpired,
     Logout,
@@ -79,7 +79,7 @@ enum OnAbort {
     RetryOnce,
 }
 
-/// Takes the player out of this world for `reason`; every logout, kick and disconnect ends here.
+/// Takes the player out of this world for `reason`, the end of every logout, kick and disconnect.
 pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     leave(cx, uid, reason, OnAbort::Reenter);
 }
@@ -207,7 +207,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     enter_save_wait(cx.env(), uid, &online, held);
 }
 
-/// The `Leaving` hooks ran but nothing was taken out; re-entered, or held again with no client.
+/// The `Leaving` hooks ran but nothing was taken out: re-entered, or held again with no client.
 fn reenter(
     cx: &mut WorldCx<'_>,
     uid: Uid,
@@ -245,7 +245,7 @@ fn reenter(
     }
 }
 
-/// Until its newest unacknowledged saves land, no other game may load the player; else `Offline`.
+/// Until its newest unacknowledged saves land, no other game may load the player, else `Offline`.
 pub(crate) fn enter_save_wait(
     env: &RuntimeEnv,
     uid: Uid,
@@ -315,7 +315,7 @@ fn wait_entry(
     })
 }
 
-/// Every block the owner's big world holds, at its version; `None` in any other world.
+/// Every block the owner's big world holds, at its version, or `None` in any other world.
 fn owner_blocks(
     cx: &WorldCx<'_>,
     uid: Uid,
@@ -341,7 +341,7 @@ fn owner_blocks(
     Some(held)
 }
 
-/// The owner's dirty blocks at their versions plus one; false when none went out.
+/// The owner's dirty blocks at their versions plus one, or false when none went out.
 fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersions) -> bool {
     if cx.key().owner != uid || !cx.world.contains_resource::<BlockStore>() {
         return false;
@@ -406,7 +406,7 @@ pub(crate) fn before_save(cx: &mut WorldCx<'_>, player: Entity) {
     }
 }
 
-/// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
+/// Saves now, whatever the cadence says, and sends nothing for a player without a restore.
 pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -468,7 +468,9 @@ fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     debug!("player {} disconnected, held for reconnect", uid.0);
 }
 
-/// Left again once the grace runs out; with no grace, present until a relogin or the world stops.
+/// Left again once the grace runs out.
+///
+/// With no grace, present until a relogin or the world stops.
 fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.detach(uid);
     mp::on_detach(cx.world, uid);

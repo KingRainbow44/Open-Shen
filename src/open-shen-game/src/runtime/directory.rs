@@ -24,7 +24,7 @@ use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
 use crate::save::queue::SaveQueue;
 
-/// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
+/// Big worlds are keyed by their host, homes by their owner, and dungeons are scenes of the host's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorldKey {
     pub kind: WorldKind,
@@ -48,7 +48,7 @@ pub struct WorldHandle {
 /// A call for an owner's home world, run when it next loads.
 pub type HomeCall = Box<dyn FnOnce(&mut World) + Send>;
 
-/// What a pending home call sets; a newer call of the same fact replaces the older one.
+/// What a pending home call sets, where a newer call of the same fact replaces the older one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HomeFact {
     FirstModule,
@@ -56,7 +56,7 @@ pub enum HomeFact {
     FriendOption,
 }
 
-/// The latest call per fact for home worlds not loaded here; in memory, so a restart drops them.
+/// The latest call per fact for home worlds not loaded here, in memory so a restart drops them.
 #[derive(Default)]
 pub struct PendingHomeCalls(Mutex<HashMap<Uid, BTreeMap<HomeFact, HomeCall>>>);
 
@@ -82,7 +82,7 @@ pub struct HomeHosts {
 }
 
 impl HomeHosts {
-    /// Held across a home's start or release; the guard keeps the last world started.
+    /// Held across a home's start or release, where the guard keeps the last world started.
     pub async fn lock(&self, owner: Uid) -> OwnedMutexGuard<Option<WorldHandle>> {
         let start = {
             let mut starts = self.starts.lock().unwrap_or_else(PoisonError::into_inner);
@@ -136,7 +136,7 @@ pub struct RuntimeEnv {
     /// Inserted into every new world before any plugin's `init_world`.
     pub preset: Arc<WorldPreset>,
     pub http: reqwest::Client,
-    /// Audit `POST`s and routed console ops; shutdown waits up to `save_drain_timeout_ms`.
+    /// Audit `POST`s and routed console ops, which shutdown waits on up to `save_drain_timeout_ms`.
     pub audits: TaskTracker,
     /// How a world's chat command reaches `Console::execute`.
     pub console: ConsoleHandle,
@@ -220,7 +220,7 @@ impl WorldHandle {
         answer.await.unwrap_or(Err(WorldError::Gone(key)))
     }
 
-    /// Asks the world to stop; `get_or_start` starts a fresh one for the key from now on.
+    /// Asks the world to stop, and `get_or_start` starts a fresh one for the key from now on.
     pub async fn shutdown(&self) {
         self.stopping.store(true, Ordering::Relaxed);
         let _ = self.tx.send(WorldInput::Shutdown).await;
@@ -249,7 +249,7 @@ impl WorldDirectory {
         Self::default()
     }
 
-    /// Returns the live task for `key`, or spawns one; a stopped or stopping handle is replaced.
+    /// Returns the live task for `key`, or spawns one, replacing a stopped or stopping handle.
     pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
         let mut worlds = self.worlds();
         if let Some(handle) = hand_out(&mut worlds, key) {
@@ -306,7 +306,7 @@ impl WorldDirectory {
         self.worlds().is_empty()
     }
 
-    /// Only while the entry is still this task's; a successor keeps its own.
+    /// Only while the entry is still this task's, as a successor keeps its own.
     pub(crate) fn remove(&self, key: WorldKey, id: WorldTaskId) {
         let mut worlds = self.worlds();
         if worlds
@@ -317,7 +317,7 @@ impl WorldDirectory {
         }
     }
 
-    /// Unlists task `id` when `idle`, given its last hand-out, says so; atomic with handing out.
+    /// Unlists task `id` when `idle`, given its last hand-out, says so, atomic with handing out.
     pub(crate) fn unlist_if(
         &self,
         key: WorldKey,
@@ -337,7 +337,7 @@ impl WorldDirectory {
         unlist
     }
 
-    /// Waits up to `within` for every world task; past it, the listed worlds still running.
+    /// Waits up to `within` for every world task, then returns the listed worlds still running.
     pub(crate) async fn wait(&self, within: Duration) -> Result<(), Vec<WorldKey>> {
         self.tasks.close();
         if tokio::time::timeout(within, self.tasks.wait())

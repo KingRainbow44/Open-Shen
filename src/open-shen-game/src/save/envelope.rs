@@ -17,7 +17,7 @@ pub const HOME_FORMAT: u32 = 1;
 /// One block row: each group root of the block by group id.
 pub type BlockGroups = BTreeMap<GroupId, SaveEnvelope>;
 
-/// Turns one envelope format into the next; moves data between parts, which part steps can't.
+/// Turns one envelope format into the next, moving data between parts, which part steps can't.
 type FormatStep = fn(&mut SaveEnvelope) -> Result<(), String>;
 
 /// Entry `n` upgrades format `n + 1`, so a `PLAYER_FORMAT` bump appends exactly one.
@@ -81,7 +81,7 @@ fn envelope_of(parts: Vec<PartData>) -> Result<SaveEnvelope, EnvelopeError> {
     Ok(envelope)
 }
 
-/// `uid` is only error context; the envelope itself names no player.
+/// `uid` is only error context, as the envelope itself names no player.
 pub fn decode_player(uid: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeError> {
     decode_with(uid, bytes, FORMAT_STEPS, PLAYER_FORMAT)
 }

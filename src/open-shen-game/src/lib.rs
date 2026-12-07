@@ -109,7 +109,7 @@ impl GameServer {
         &self.commands
     }
 
-    /// The stdin console of this server; it answers once `run` is serving.
+    /// The stdin console of this server, which answers once `run` is serving.
     pub fn console(&self) -> ConsoleHandle {
         self.console.clone()
     }

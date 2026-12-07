@@ -20,10 +20,10 @@ use crate::seam::audit::{AuditCallout, born_action};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwaitingBornData;
 
-/// Aether, the boy traveler; obtain gives him his skill depot as the born screen's pick does.
+/// Aether, the boy traveler, where obtain gives him his skill depot as the born screen's pick does.
 pub const AUTO_BORN_AVATAR: AvatarId = AvatarId(10000005);
 
-/// Passes the born nickname checks; the player can rename in game.
+/// Passes the born nickname checks, and the player can rename in game.
 pub const AUTO_BORN_NICKNAME: &str = "Traveler";
 
 /// `[game.debug] auto_born`: the avatar a login with none is born as, skipping the born screen.
@@ -60,7 +60,7 @@ pub(crate) fn on_set_born_data(world: &mut World, ctx: &HandlerCtx, req: SetPlay
     }
 }
 
-/// The `POST` runs off the world task; its verdict comes back through `WorldHandle::run`.
+/// The `POST` runs off the world task, and its verdict comes back through `WorldHandle::run`.
 fn audit_then_finish(world: &mut World, born: BornRequest, audit: BornAudit) {
     let callout = world
         .get_resource::<AuditCallout>()
@@ -92,7 +92,7 @@ fn audit_then_finish(world: &mut World, born: BornRequest, audit: BornAudit) {
     });
 }
 
-/// The player may have left while the audit ran; `set_born_data` runs the checks again.
+/// The player may have left while the audit ran, so `set_born_data` runs the checks again.
 fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
     let uid = born.ctx.uid;
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -209,7 +209,7 @@ pub(crate) mod tests {
         Harness::start(registry, login_save, pack, preset, offline_ops).await
     }
 
-    /// Writes every save until the player is offline; the last blob and version stored.
+    /// Writes every save until the player is offline, returning the last blob and version stored.
     pub(crate) async fn saved_offline(harness: &mut Harness) -> (Vec<u8>, u32) {
         let mut last = None;
         loop {
@@ -248,7 +248,7 @@ pub(crate) mod tests {
         kinds
     }
 
-    /// Sends the born data at `seq`; what came back, up to the response's retcode and seq.
+    /// Sends the born data at `seq`, returning what came back up to the response's retcode and seq.
     pub(crate) async fn set_born(
         harness: &mut Harness,
         avatar_id: u32,
@@ -486,7 +486,7 @@ pub(crate) mod tests {
             .unwrap()
     }
 
-    /// Answers one audit `POST` with `action` once `release` fires; `received` fires on the read.
+    /// Answers one audit `POST` with `action` once `release` fires, `received` firing on the read.
     async fn held_audit(action: u32) -> (String, oneshot::Receiver<()>, oneshot::Sender<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/audit", listener.local_addr().unwrap());

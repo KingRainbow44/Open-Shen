@@ -104,7 +104,7 @@ fn worlds_here(env: &RuntimeEnv) -> Vec<WorldHandle> {
     worlds
 }
 
-/// One fetch for the game, then each world of a player here; a spawn fetches its own.
+/// One fetch for the game, then each world of a player here, and a spawn fetches its own.
 #[cfg(any(
     feature = "feature-activity",
     feature = "feature-gacha",

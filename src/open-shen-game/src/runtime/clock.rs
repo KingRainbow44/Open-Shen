@@ -29,12 +29,14 @@ impl RuntimeClock {
         self.offset.shift(self.real_now())
     }
 
-    /// Never steps back; for what is no game rule, such as a ban's end.
+    /// Never steps back, and is for what is no game rule, such as a ban's end.
     pub fn real_now(&self) -> UnixMillis {
         self.start_unix.saturating_add(self.start.elapsed())
     }
 
-    /// When `now` reaches `at` at the current offset; before the clock started is its start.
+    /// When `now` reaches `at` at the current offset.
+    ///
+    /// An `at` before the clock started gives its start.
     pub fn instant_at(&self, at: UnixMillis) -> Instant {
         let real_at = shifted(at, self.offset_ms().saturating_neg());
         self.start + real_at.saturating_since(self.start_unix)

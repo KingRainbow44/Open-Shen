@@ -91,7 +91,7 @@ pub(crate) fn went_offline(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
     });
 }
 
-/// The gate re-points the session; this game forgets it, as the gate sends no close for it.
+/// The gate re-points the session and this game forgets it, as the gate sends no close for it.
 fn send_transfer(sessions: &SessionTable, uid: Uid, transfer: PendingTransfer) {
     let PendingTransfer { session, target } = transfer;
     if !sessions.end_transfer(&session) {
@@ -163,7 +163,7 @@ pub(crate) fn reannounce_request(env: &RuntimeEnv) -> ReannounceReq {
     }
 }
 
-/// Every conflicting uid is kicked with `ServerRelogin`; another game or node's refusal won it.
+/// Every conflicting uid is kicked with `ServerRelogin`, whichever of another game or node won it.
 pub(crate) fn on_reannounce_rsp(env: &RuntimeEnv, rsp: ReannounceRsp) {
     for uid in rsp.conflicting_uids {
         warn!("node gave {uid} to another login, kicking it here");
@@ -172,7 +172,7 @@ pub(crate) fn on_reannounce_rsp(env: &RuntimeEnv, rsp: ReannounceRsp) {
     crate::coop::on_conflicting_homes(env, &rsp.conflicting_homes);
 }
 
-/// A login still before its commit is cancelled; a present player leaves with the reason.
+/// A login still before its commit is cancelled, and a present player leaves with the reason.
 pub(crate) fn kick(env: &RuntimeEnv, uid: Uid, reason: CloseReason) {
     let cancelled = env.login.cancel_attempts(uid, reason);
     let Some(world) = env.login.locator.world_of(uid) else {
@@ -286,7 +286,7 @@ fn redirty(cx: &mut WorldCx<'_>, key: AggregateKey) {
     }
 }
 
-/// Presence plus the kick and account change feeds; `stop` drains, unregisters and waits.
+/// Presence plus the kick and account change feeds, where `stop` drains, unregisters and waits.
 pub struct PresenceTask {
     presence: Presence,
     load: watch::Sender<LoadReport>,
@@ -310,7 +310,7 @@ impl PresenceTask {
     }
 }
 
-/// Registers with the region's node; `superseded` is cancelled if a newer process owns the id.
+/// Registers with the region's node, cancelling `superseded` if a newer process owns the id.
 pub async fn start_presence(
     env: &RuntimeEnv,
     tunnel_endpoint: String,

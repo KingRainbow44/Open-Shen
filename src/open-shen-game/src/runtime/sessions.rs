@@ -84,7 +84,7 @@ impl SessionTable {
         self.read().get(&key).map(|entry| entry.route.clone())
     }
 
-    /// Re-points `session`; false once it closed or a newer session took its key.
+    /// Re-points `session`, returning false once it closed or a newer session took its key.
     pub fn set_route(&self, session: &SessionRef, route: Route) -> bool {
         match self.write().get_mut(&session.key) {
             Some(entry) if entry.session.same_session(session) => {
@@ -107,7 +107,7 @@ impl SessionTable {
         self.read().is_empty()
     }
 
-    /// Closes the session on its gate and forgets it; its world, if any, is the caller's.
+    /// Closes the session on its gate and forgets it, leaving its world, if any, to the caller.
     pub fn kick(&self, key: SessionKey, reason: CloseReason) -> Option<Route> {
         let entry = self.write().remove(&key)?;
         entry.session.close(reason);
@@ -129,7 +129,7 @@ impl SessionTable {
         Some(entry.route)
     }
 
-    /// Forgets `session` while it still waits on its transfer; false once it closed or moved on.
+    /// Forgets `session` while it still waits on its transfer, false once it closed or moved on.
     pub(crate) fn end_transfer(&self, session: &SessionRef) -> bool {
         let mut entries = self.write();
         let waiting = entries.get(&session.key).is_some_and(|entry| {
@@ -171,7 +171,7 @@ impl SessionTable {
         (entry.session.reader == reader).then(|| entry.route.clone())
     }
 
-    /// Only while `reader` still owns the entry; a replacement tunnel keeps its own.
+    /// Only while `reader` still owns the entry, as a replacement tunnel keeps its own.
     fn close(&self, key: SessionKey, reader: ReaderId) -> Option<Entry> {
         let mut entries = self.write();
         if entries.get(&key)?.session.reader != reader {
@@ -201,7 +201,7 @@ impl SessionTable {
     }
 }
 
-/// One per accepted tunnel; ends with the tunnel, which `stop` closes once its queue is written.
+/// One per accepted tunnel, ending with the tunnel, which `stop` closes once its queue is written.
 pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: CancellationToken) {
     let Tunnel { peer, tx, mut rx } = tunnel;
     let mut reader = Reader {
@@ -239,7 +239,7 @@ struct Reader {
     id: ReaderId,
     gate: ServerId,
     tunnel: TunnelTx,
-    /// World calls that detach a closed session; awaited off the read path.
+    /// World calls that detach a closed session, awaited off the read path.
     leaves: JoinSet<()>,
     env: RuntimeEnv,
 }
@@ -379,7 +379,7 @@ impl Reader {
     }
 }
 
-/// Only while the world still holds this session for `uid`; a newer one stays.
+/// Only while the world still holds this session for `uid`, as a newer one stays.
 fn leave(
     uid: Uid,
     session: SessionRef,

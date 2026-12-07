@@ -20,7 +20,7 @@ pub(crate) enum Reply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
     Acked(DataVersion, AckOutcome),
-    /// Another writer stored a newer version; the queued job was dropped with it.
+    /// Another writer stored a newer version, so the queued job was dropped with it.
     Foreign {
         sent: DataVersion,
         stored: DataVersion,
@@ -66,7 +66,7 @@ impl AggregateState {
         }
     }
 
-    /// The job to send now, marked in flight; `None` while one is in flight or backing off.
+    /// The job to send now, marked in flight, or `None` while one is in flight or backing off.
     pub(crate) fn start(&mut self, now: Instant) -> Option<SaveJob> {
         if self.in_flight || self.retry_at.is_some_and(|at| at > now) {
             return None;
@@ -120,7 +120,7 @@ impl AggregateState {
         settled
     }
 
-    /// A backoff still running ends now; the shutdown drain has no time to wait it out.
+    /// A backoff still running ends now, as the shutdown drain has no time to wait it out.
     pub(crate) fn retry_now(&mut self, now: Instant) {
         if self.retry_at.is_some() {
             self.retry_at = Some(now);

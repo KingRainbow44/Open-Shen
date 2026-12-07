@@ -52,7 +52,7 @@ impl HomeError {
 
 type SavedHome = (DataVersion, Arc<SaveEnvelope>);
 
-/// Claims, loads and restores `owner`'s home into a new world; the owner's lock is held.
+/// Claims, loads and restores `owner`'s home into a new world, with the owner's lock held.
 pub(super) async fn host(
     env: &RuntimeEnv,
     owner: Uid,
@@ -119,7 +119,7 @@ async fn load_and_restore(
     Ok(home)
 }
 
-/// The newest home save still queued here, else dbgate's row; `None` for a home never saved.
+/// The newest home save still queued here, else dbgate's row, or `None` for a home never saved.
 async fn load(env: &RuntimeEnv, owner: Uid) -> Result<Option<SavedHome>, HomeError> {
     let queued = env.saves.with_latest(owner, |jobs| queued_home(&jobs));
     if queued.is_some() {
@@ -759,7 +759,7 @@ mod tests {
         }
     }
 
-    /// Notes a quit notify or a transfer the gate got; a closed session fails the test.
+    /// Notes a quit notify or a transfer the gate got, and a closed session fails the test.
     async fn next_event(
         gate: &mut Gate,
         quit: &mut BTreeSet<u32>,

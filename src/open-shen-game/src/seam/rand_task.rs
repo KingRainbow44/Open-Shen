@@ -60,8 +60,8 @@ pub(crate) struct RandTaskRules {
 }
 
 impl RandTaskRules {
-    /// `REFRESH`: num, min cd, max cd, weight, destroy dist, reward cap; `COMP`: comp num, open
-    /// level, min dist; `POINT`: point min and max dist.
+    /// `REFRESH`: num, min cd, max cd, weight, destroy dist, reward cap. `COMP`: comp num, open
+    /// level, min dist. `POINT`: point min and max dist.
     pub(crate) fn from_const_values(values: &ConstValues) -> Option<Self> {
         let refresh = |slot| values.u32_at(REFRESH, slot);
         let comp = |slot| values.u32_at(COMP, slot);

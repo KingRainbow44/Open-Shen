@@ -19,7 +19,7 @@ use crate::runtime::{WorldCx, defer};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastSave(pub UnixMillis);
 
-/// Repeats until the player entity goes; the timer then drops itself.
+/// Repeats until the player entity goes, and the timer then drops itself.
 pub(crate) fn start(world: &mut World, player: Entity, every: Duration) {
     let spec = TimerSpec {
         clock: Clock::Wall,

@@ -54,7 +54,7 @@ pub(crate) enum Back {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuitMp {
     Now,
-    /// Kicked home first; the quit finishes when the last of them has left.
+    /// Kicked home first, and the quit finishes when the last of them has left.
     AfterKicking(Vec<Uid>),
 }
 

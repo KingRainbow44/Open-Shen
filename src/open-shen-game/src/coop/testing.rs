@@ -147,7 +147,7 @@ pub(crate) fn block(world: &mut World, player: Entity, uids: &[u32]) {
     open_shen_feature_social::call::on_social_reply(world, player, None, fetch, reply);
 }
 
-/// 7.2's closed co-op open state row; the fixture pack has none, which reads as open.
+/// 7.2's closed co-op open state row, which the fixture pack lacks and so reads as open.
 pub(crate) fn close_co_op(world: &mut World) {
     let closed = OpenStateRow {
         id: OPEN_STATE_MULTIPLAYER.0,
@@ -399,7 +399,7 @@ impl Coop {
         self.enter(7, token.expect("the host jumps in place")).await;
     }
 
-    /// The guest's `JoinPlayerSceneReq` on `session`, sent after its agreed result; its retcode.
+    /// The guest's `JoinPlayerSceneReq` on `session` after its agreed result, and its retcode.
     pub(crate) async fn join_scene(&mut self, session: u32, host: Uid) -> i32 {
         let req = JoinPlayerSceneReq {
             target_uid: host.0,
@@ -414,7 +414,7 @@ impl Coop {
         rsp.retcode
     }
 
-    /// A new player born and placed in its own world on `session`; its saves are left waiting.
+    /// A new player born and placed in its own world on `session`, with its saves left waiting.
     pub(crate) async fn born(&mut self, session: u32, uid: Uid) {
         self.born_as(session, uid, crate::login::born::tests::HERO)
             .await;
@@ -521,7 +521,7 @@ impl Coop {
         packet
     }
 
-    /// A second at a time, so pings keep answering; `sleep`, as `advance` outruns blocking seals.
+    /// A second at a time so pings keep answering, `sleep` since `advance` outruns blocking seals.
     pub(crate) async fn pass(&self, secs: u64) {
         for _ in 0..secs {
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -537,7 +537,9 @@ impl Coop {
             .is_err()
     }
 
-    /// Answers every save until the gate sees `session` transferred; its target and `uid`'s blob.
+    /// Answers every save until the gate sees `session` transferred.
+    ///
+    /// Returns its target and `uid`'s blob.
     pub(crate) async fn transferred(
         &mut self,
         session: u32,

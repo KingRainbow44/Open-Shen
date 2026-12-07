@@ -54,13 +54,13 @@ pub enum LoginError {
     Closed(CloseReason),
     #[error("login timed out")]
     Timeout,
-    /// sdk's own retcode, logged; the client gets `account::client_retcode` of it.
+    /// sdk's own retcode, logged, with the client getting `account::client_retcode` of it.
     #[error("sdk refused the account with retcode {}", .0.0)]
     AccountClosed(Retcode),
 }
 
 impl LoginError {
-    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore; `None` only closes.
+    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore, `None` only closes.
     pub fn retcode(&self) -> Option<Retcode> {
         match self {
             Self::Broker(_) | Self::LoadRefused(_) => Some(Retcode::LOGIN_DB_FAIL),
@@ -385,7 +385,7 @@ async fn wait_for_request(
     }
 }
 
-/// Asks again after a timeout while `deadline` allows; node answers a retried commit `COMMITTED`.
+/// Asks again after a timeout while `deadline` allows, as node answers a retry `COMMITTED`.
 async fn commit(
     env: &RuntimeEnv,
     uid: Uid,

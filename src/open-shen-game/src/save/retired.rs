@@ -1,6 +1,6 @@
 //! Save tags of removed components, never to be registered again.
 
-/// Append a tag when its component is removed; a reused tag would load the old bytes.
+/// Append a tag when its component is removed, as a reused tag would load the old bytes.
 pub const RETIRED_TAGS: &[&str] = &[];
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use super::stats::{DropReason, count_dropped, throttle};
 use super::task::WorldTask;
 
 impl WorldTask {
-    /// Runs the handler and settles; a request's response lands after everything it caused.
+    /// Runs the handler and settles, so a request's response lands after everything it caused.
     pub(super) fn dispatch(&mut self, input: InboundPacket) {
         static DECODE_FAILURES: AtomicU32 = AtomicU32::new(0);
         static UNHANDLED: AtomicU32 = AtomicU32::new(0);

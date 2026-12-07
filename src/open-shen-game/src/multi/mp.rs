@@ -119,7 +119,7 @@ fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
     })
 }
 
-/// The player's own blacklist, sorted; empty without the social feature or before its cache fills.
+/// The player's own blacklist, sorted, empty without the social feature or before its cache fills.
 pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     #[cfg(feature = "feature-social")]
     {
@@ -356,14 +356,16 @@ fn refresh(world: &mut World, fired: Fired) {
     }
 }
 
-/// The player's session is gone but the player stays held; a rebind's `Login` hook clears it.
+/// The player's session is gone but the player stays held, and a rebind's `Login` hook clears it.
 pub(crate) fn on_detach(world: &mut World, uid: Uid) {
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         world.entity_mut(player).insert(Disconnected);
     }
 }
 
-/// From the login and a rebind, before their `Login` hooks; only a newer epoch restarts the count.
+/// From the login and a rebind, before their `Login` hooks.
+///
+/// Only a newer epoch restarts the count.
 pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch) {
     let login_epoch = epoch.get();
     let current = world.get::<StatusVersion>(player).copied();
@@ -403,7 +405,7 @@ fn is_listed(world: &World, player: Entity) -> bool {
     world.get::<LastListing>(player).is_some()
 }
 
-/// The version a leave unlists `player` at, `None` when unlisted; read before the extract.
+/// The version a leave unlists `player` at, or `None` when unlisted, read before the extract.
 pub(crate) fn unlisting(world: &mut World, player: Entity) -> Option<MpStatusVersion> {
     is_listed(world, player).then(|| next_version(world, player))
 }
@@ -413,7 +415,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion) {
     remove(world, uid, version);
 }
 
-/// Once per react pass: a change goes out at once; an unlistable player not held is removed.
+/// Once per react pass: a change goes out at once, and an unlistable player not held is removed.
 fn publish_changed(world: &mut World, players: &mut QueryState<Entity, With<PlayerUid>>) {
     let players: Vec<Entity> = players.iter(world).collect();
     for player in players {
@@ -503,7 +505,7 @@ where
     });
 }
 
-/// Runs `publish` once the one before it has finished; `done` drops when this one has.
+/// Runs `publish` once the one before it has finished, and `done` drops when this one has.
 pub(super) async fn in_turn<T>(
     previous: Option<oneshot::Receiver<()>>,
     publish: impl Future<Output = T>,
