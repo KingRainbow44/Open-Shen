@@ -18,6 +18,7 @@ pub use load::{LinkSlot, LoadCx, WorldRole, restore_into, restore_player};
 pub use migrate::{MigrateError, MigrationStep, SchemaVersion, migrate};
 pub use moving::extract_player;
 pub(crate) use moving::player_entity;
+use open_shen_proto::DecodeError;
 pub(crate) use save::clamp_save_cursors;
 pub use save::{
     DirtyCx, SaveCursor, SaveCx, SaveNeed, SaveOutcome, changed_on_entities, changed_on_objects,
@@ -44,7 +45,7 @@ pub struct PersistEntry {
 #[derive(Debug, thiserror::Error)]
 pub enum PartError {
     #[error("decode: {0}")]
-    Decode(#[from] open_shen_proto::DecodeError),
+    Decode(#[from] DecodeError),
     #[error("guid {0} is not owned by this root")]
     ForeignObject(Guid),
     #[error("{0} has no saved identity")]

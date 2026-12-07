@@ -496,6 +496,7 @@ mod tests {
         self, BAG, Counter, Item, LEVEL, LINKS, Level, Links, UID, full_envelope,
     };
     use crate::signal::{SettleLimits, emit, request, settle};
+    use crate::world::WorldKind;
 
     #[derive(Resource, Default)]
     struct Log(Vec<&'static str>);
@@ -524,7 +525,7 @@ mod tests {
     fn init() -> WorldInit {
         WorldInit {
             owner: Uid(10001),
-            kind: crate::world::WorldKind::Big,
+            kind: WorldKind::Big,
             seed: 7,
             data: Arc::new(ResourcePack::for_tests("7.2.0")),
             now: UnixMillis(1_000),
@@ -768,7 +769,7 @@ mod tests {
 
         let owner = world.resource::<WorldOwner>();
         assert_eq!(owner.uid, Uid(10001));
-        assert_eq!(owner.kind, crate::world::WorldKind::Big);
+        assert_eq!(owner.kind, WorldKind::Big);
         assert_eq!(world.resource::<GameData>().0.client_version(), "7.2.0");
         assert!(Arc::ptr_eq(&world.resource::<RegistryRef>().0, &registry));
         assert_eq!(world.resource::<WallClock>().now(), UnixMillis(1_000));
