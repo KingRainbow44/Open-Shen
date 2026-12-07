@@ -40,7 +40,7 @@ impl Default for VmLimits {
 pub enum CallArg {
     Int(i64),
     Bool(bool),
-    /// An ability call's evaluated param, official `float`.
+    /// An ability call's evaluated param.
     Float(f32),
 }
 
@@ -171,7 +171,7 @@ impl Vm {
         self.reported(&path, result)
     }
 
-    /// No file is no points, as official `loadDummyPointScriptConfig` skips a missing one.
+    /// No file is no points.
     pub fn load_dummy_points(&mut self, scene: SceneId) -> Result<Vec<DummyPointScript>, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_dummy_points.lua");
         let result = match self.run(&path) {
@@ -181,7 +181,7 @@ impl Vm {
         self.reported(&path, result)
     }
 
-    /// No file is no table, as official `loadAllSceneScript` skips a missing one.
+    /// No file is no table.
     pub fn load_vision_type_mutex(&mut self, scene: SceneId) -> Result<VisionTypeMutex, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_vision_type_mutex.lua");
         let result = match self.run(&path) {
@@ -225,7 +225,7 @@ impl Vm {
         self.reported(path, result)
     }
 
-    /// A lookup, not a load: 046's `group_script` outside a call, under a fresh budget.
+    /// A lookup, not a load: the group script outside a call, under a fresh budget.
     pub fn group_script(
         &mut self,
         scene: SceneId,

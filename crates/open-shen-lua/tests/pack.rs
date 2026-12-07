@@ -6,7 +6,7 @@ use open_shen_lua::{ChunkKey, ConstTable, LuaError, SandboxSpec, ScriptCache, Vm
 use open_shen_resources::{PackDir, ResourcesConfig};
 use open_shen_types::{BlockId, GroupId, SceneId};
 
-/// The values belong to 046 and 048, so each stand-in hands out the next unused number.
+/// Each stand-in hands out the next unused number.
 const CONSTANT_TABLES: [&str; 4] = ["EventType", "GadgetState", "RegionShape", "VisionLevelType"];
 
 const STAND_IN_TABLE: &str = r#"

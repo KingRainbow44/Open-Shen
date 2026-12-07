@@ -116,7 +116,7 @@ fn line_at(text: &[u8], offset: usize) -> u32 {
     line
 }
 
-/// `require\s*"(.*)"` as official matches it: leftmost `require`, name up to the last `"`.
+/// Matches `require\s*"(.*)"`: leftmost `require`, name up to the last `"`.
 fn required_module(line: &[u8]) -> Option<&[u8]> {
     let mut start = 0;
     while let Some(offset) = find(&line[start..], REQUIRE) {

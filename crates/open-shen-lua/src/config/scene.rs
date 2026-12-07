@@ -15,7 +15,7 @@ pub struct SceneScript {
     pub born_rot: Vec3,
     /// `scene_config.born_point_list`, in order: pos, rot.
     pub born_points: Vec<(Vec3, Vec3)>,
-    /// Absent is -100, as official `SceneScriptConfig` starts it.
+    /// Absent is -100.
     pub die_y: f32,
     pub vision_anchor: Vec2,
     pub blocks: Vec<BlockId>,
@@ -63,7 +63,7 @@ pub struct BlockGroupEntry {
     pub register_events: Vec<u32>,
     /// Lua `event_condition[3101]`, the chains this group hears change; `None` hears every chain.
     pub chain_condition: Option<Vec<u32>>,
-    /// Official `is_force_clean_sub_entity`: the group tracks what its members' summons spawn.
+    /// The group tracks what its members' summons spawn.
     pub force_clean_sub_entity: bool,
     /// Lua `group_tag_list`, read by the exhibition write check.
     pub group_tags: Vec<u32>,
@@ -112,7 +112,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
     })
 }
 
-/// Official `loadDummyPointScriptConfig`: every entry of the `dummy_points` global, by name.
+/// Every entry of the `dummy_points` global, by name.
 pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointScript>, LuaError> {
     let mut points = Vec::new();
     for (name, entry) in root.named("dummy_points")? {
@@ -127,7 +127,7 @@ pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointS
 /// A scene's `mutex_table`: each source vision type and the region types it hides.
 pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
 
-/// Official `loadVisionTypeMutex`: a repeated source, a target twice or a cycle fails the load.
+/// A repeated source, a target twice or a cycle fails the load.
 pub(crate) fn extract_vision_type_mutex(root: &TableReader) -> Result<VisionTypeMutex, LuaError> {
     if root.child("mutex_table")?.is_none() {
         return Err(root.error("mutex_table", "missing"));
@@ -221,7 +221,7 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
     })
 }
 
-/// Official reads `event_condition` for 3101 only and fails on any other event.
+/// Reads `event_condition` for 3101 only and fails on any other event.
 fn chain_condition(reader: &TableReader) -> Result<Option<Vec<u32>>, LuaError> {
     for (event, chains) in reader.numbered("event_condition")? {
         if event == GADGET_CHAIN_LEVEL_CHANGE {
