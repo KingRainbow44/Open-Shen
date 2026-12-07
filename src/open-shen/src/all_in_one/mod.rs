@@ -240,10 +240,12 @@ async fn start(explicit: Option<&Path>) -> Exit {
     let budget = shutdown_budget(&common, &servers);
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
+
     let servers = servers
         .into_iter()
         .map(|server| starting(server, &bus, &common.broker))
         .collect();
+
     let started = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
     let teardown = shutdown.child_token();
     if started.is_err() {
