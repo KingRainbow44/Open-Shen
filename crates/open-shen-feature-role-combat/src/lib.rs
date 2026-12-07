@@ -30,7 +30,7 @@ pub use wave::{ActWaves, NextWave, act_waves};
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
 
-/// No 3.4 component, so a test pins it to the game's table.
+/// No 3.4 component, and a test pins it to the game's table.
 const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
