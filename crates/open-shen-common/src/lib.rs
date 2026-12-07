@@ -85,7 +85,9 @@ impl ChatPace {
     /// `Some` is the end of the cooldown it starts.
     pub fn record(&mut self, now: u32) -> Option<u32> {
         self.last_secs = now;
+
         self.count += 1;
+
         if self.window_start_secs == 0 {
             self.window_start_secs = now;
         }
@@ -99,12 +101,15 @@ impl ChatPace {
             self.window_start_secs = now;
             return None;
         }
+
         if self.count <= CHAT_CHECK_COUNT {
             return None;
         }
 
         self.cooldown_start_secs = now;
+
         self.count = 0;
+
         self.window_start_secs = 0;
 
         Some(now.saturating_add(CHAT_COOLDOWN_SECS))
@@ -230,6 +235,7 @@ mod tests {
         for second in 1000..1008 {
             assert_eq!(pace.record(second), None);
         }
+
         assert_eq!(pace.record(1009), None);
         for second in 1010..1017 {
             assert_eq!(pace.record(second), None);
@@ -246,6 +252,7 @@ mod tests {
         for second in 10_000..10_009 {
             cooled.record(second);
         }
+
         let mut spoken = ChatPace::default();
         spoken.record(10_000);
 
@@ -313,12 +320,14 @@ mod tests {
             arguments: vec!["a".into()],
             ..proto::MailTemplate::default()
         };
+
         let text = proto::MailText {
             title: "t".into(),
             content: "c".into(),
             sender: "s".into(),
             ..proto::MailText::default()
         };
+
         let cases = [
             (
                 vec![0x0a, 0x06, 0x08, 0xe9, 0x07, 0x12, 0x01, 0x61],
@@ -341,6 +350,7 @@ mod tests {
                 promote_level: 2,
                 ..proto::MailAttachment::default()
             };
+
             let expected = proto::MailBody {
                 content: Some(content),
                 items: vec![attachment],
@@ -368,6 +378,7 @@ mod tests {
             importance: proto::MailImportance::STARRED,
             ..proto::MailBody::default()
         };
+
         let expected = proto::MailBin {
             id: 3,
             body: Some(body),
@@ -398,6 +409,7 @@ mod tests {
             params: vec![5, 6],
             ..proto::EntryConditionBin::default()
         };
+
         let expected = proto::CalendarEntryBin {
             kind: 1,
             id: 2,
@@ -451,6 +463,7 @@ mod tests {
             costume_id: 5,
             ..proto::ShowAvatar::default()
         };
+
         let stat = proto::BriefStat { kind: 1, value: 30, ..proto::BriefStat::default() };
         let expected = proto::PlayerBrief {
             uid: 7,
@@ -486,6 +499,7 @@ mod tests {
             remark: "r".into(),
             ..proto::FriendBin::default()
         };
+
         assert_eq!(proto::FriendBin::decode(&friend_bytes).unwrap(), friend);
         assert_eq!(friend.encode_to_vec(), friend_bytes);
 
@@ -495,6 +509,7 @@ mod tests {
             at_ms: 1000,
             ..proto::FriendAskBin::default()
         };
+
         assert_eq!(proto::FriendAskBin::decode(&ask_bytes).unwrap(), ask);
         assert_eq!(ask.encode_to_vec(), ask_bytes);
     }
@@ -512,6 +527,7 @@ mod tests {
             body: Some(proto::chat_message_bin::Body::Text("hi".into())),
             ..proto::ChatMessageBin::default()
         };
+
         let icon = proto::ChatMessageBin {
             seq: 4,
             from: 9,
