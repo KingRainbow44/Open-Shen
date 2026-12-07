@@ -9,6 +9,7 @@ use open_shen_proto::game::{
     ActionReasonType, GetHomeExchangeWoodInfoReq, GetHomeExchangeWoodInfoRsp, HomeExchangeWoodReq,
     HomeExchangeWoodRsp, Retcode, get_home_exchange_wood_info_rsp::HomeExchangeWoodInfo,
 };
+use open_shen_resources::HomeWoodRow;
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, UnixMillis};
 
 use crate::{now_secs, part_mut};
@@ -74,6 +75,37 @@ pub fn exchange(
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
 
+    let (cost, gained) = price_materials(row, wood, materials)?;
+    let record = week_record(world, player, wood);
+    let exchanged = record
+        .exchanged
+        .checked_add(gained)
+        .filter(|&exchanged| exchanged <= row.exchange_limit)
+        .ok_or(Retcode::HOME_WORLD_WOOD_EXCHANGE_EXCEED_LIMIT)?;
+
+    let reason = ActionReasonType::WOOD_EXCHANGE;
+    let paid = item::check_cost(world, player, &Cost(cost), reason)?;
+    let woods = [ItemCount { item: wood, count: gained }];
+    let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
+    item::check_grant(world, player, &woods, limited)?;
+
+    item::pay(world, paid);
+    item::grant(world, player, &woods, limited);
+
+    let kept = WoodRecord { exchanged, ..record };
+    part_mut::<WoodExchanges>(world, player)
+        .0
+        .insert(wood, kept);
+
+    Ok(Exchanged { gained, exchanged })
+}
+
+/// What the material lines cost and the wood they yield.
+fn price_materials(
+    row: &HomeWoodRow,
+    wood: ItemId,
+    materials: &[(ItemId, u32)],
+) -> Result<(Vec<ItemCount>, u32), Retcode> {
     let mut cost = Vec::new();
     let mut gained: u32 = 0;
     for &(material, lots) in materials {
@@ -102,28 +134,7 @@ pub fn exchange(
             .ok_or(Retcode::HOME_WORLD_WOOD_MATERIAL_COUNT_INVALID)?;
     }
 
-    let record = week_record(world, player, wood);
-    let exchanged = record
-        .exchanged
-        .checked_add(gained)
-        .filter(|&exchanged| exchanged <= row.exchange_limit)
-        .ok_or(Retcode::HOME_WORLD_WOOD_EXCHANGE_EXCEED_LIMIT)?;
-
-    let reason = ActionReasonType::WOOD_EXCHANGE;
-    let paid = item::check_cost(world, player, &Cost(cost), reason)?;
-    let woods = [ItemCount { item: wood, count: gained }];
-    let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
-    item::check_grant(world, player, &woods, limited)?;
-
-    item::pay(world, paid);
-    item::grant(world, player, &woods, limited);
-
-    let kept = WoodRecord { exchanged, ..record };
-    part_mut::<WoodExchanges>(world, player)
-        .0
-        .insert(wood, kept);
-
-    Ok(Exchanged { gained, exchanged })
+    Ok((cost, gained))
 }
 
 /// The wood's record refreshed to now, and one never exchanged starts now at 0.
