@@ -1209,6 +1209,7 @@ mod tests {
             dungeons: ids(&[1001, 5008, 5009]),
             recommend: Some(DungeonId(1001)),
         };
+
         assert_eq!(list, Some(expected));
     }
 
@@ -1279,6 +1280,7 @@ mod tests {
             dungeons: ids(&[5008, 5009]),
             recommend: Some(DungeonId(5009)),
         };
+
         assert_eq!(list, Some(expected));
     }
 

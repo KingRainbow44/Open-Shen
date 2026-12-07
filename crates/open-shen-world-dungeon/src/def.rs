@@ -357,6 +357,7 @@ mod tests {
             }],
             ..DungeonPassRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("DungeonExcelConfigData.json", vec![row]).unwrap(),

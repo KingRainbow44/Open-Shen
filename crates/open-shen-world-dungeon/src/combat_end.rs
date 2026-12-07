@@ -106,10 +106,12 @@ mod tests {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let notify = ClientRemoveCombatEndModifierNotify {
             combat_end_type_list: vec![end.code()],
             ..ClientRemoveCombatEndModifierNotify::default()
         };
+
         on_client_removed(&mut harness.world, &ctx, notify);
         harness.settle();
     }
