@@ -52,6 +52,7 @@ fn part_len(head: &PacketHead, inner_len: usize, max_message_bytes: usize) -> us
         total_chunks_count: most_parts,
         ..head.clone()
     };
+
     let body_prefix = varint_len(u64::from(CHUNK_BYTES_TAG)) + varint_len(max_message_bytes as u64);
     let overhead = FRAME_OVERHEAD + largest_head.encoded_len() + body_prefix;
 

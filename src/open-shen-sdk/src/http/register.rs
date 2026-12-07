@@ -31,7 +31,9 @@ pub struct RegisterForm {
     pub turnstile: String,
 }
 
-/// `GET` and `POST /account/register`; both 404 while registration is closed or has no Turnstile.
+/// `GET` and `POST /account/register`.
+///
+/// Both 404 while registration is closed or has no Turnstile.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
@@ -57,6 +59,7 @@ impl Register {
         if !self.accounts.registration_open() || self.turnstile.is_none() {
             return Router::new();
         }
+
         Router::new()
             .route("/account/register", get(show).post(submit))
             .with_state(self)
@@ -68,7 +71,9 @@ impl Register {
     }
 }
 
-/// Both values are HTML-escaped; user input never reaches `message`.
+/// Both values are HTML-escaped.
+///
+/// User input never reaches `message`.
 fn render(page: &str, message: &str, site_key: &str) -> String {
     page.replace("{{message}}", &escape_html(message))
         .replace("{{turnstile_site_key}}", &escape_html(site_key))
@@ -86,6 +91,7 @@ fn escape_html(text: &str) -> String {
             c => escaped.push(c),
         }
     }
+
     escaped
 }
 
@@ -112,11 +118,13 @@ async fn attempt(
 ) -> (StatusCode, &'static str) {
     let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
+
     if !register.limiter.admit(ip, now.0) {
         debug!("registration from {ip} over the hourly limit");
         let message = "Too many attempts. Please try again later.";
         return (StatusCode::TOO_MANY_REQUESTS, message);
     }
+
     let turnstile = register
         .turnstile
         .as_ref()
@@ -129,15 +137,18 @@ async fn attempt(
         let message = "The captcha check failed. Please try again.";
         return (StatusCode::BAD_REQUEST, message);
     }
+
     if form.password != form.password_again {
         return (StatusCode::BAD_REQUEST, "The passwords do not match.");
     }
+
     let new = CreateAccount {
         username: &form.username,
         email: Some(form.email.as_str()).filter(|email| !email.is_empty()),
         password: &form.password,
         permissions: None,
     };
+
     match register
         .accounts
         .create(new, NewAccountSource::Registration, now)
@@ -164,6 +175,7 @@ fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
             return (StatusCode::INTERNAL_SERVER_ERROR, message);
         }
     };
+
     (StatusCode::BAD_REQUEST, message)
 }
 

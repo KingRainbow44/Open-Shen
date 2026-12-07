@@ -6,7 +6,7 @@ use open_shen_types::Retcode;
 
 use crate::MultiError;
 
-/// `serve`, or every partition of the region when it is empty; ascending either way.
+/// `serve`, or every partition of the region when it is empty. Ascending either way.
 pub(crate) fn served(serve: &[Partition], map: PartitionMap) -> Vec<Partition> {
     if serve.is_empty() {
         return (0..map.count()).map(Partition).collect();
@@ -14,6 +14,7 @@ pub(crate) fn served(serve: &[Partition], map: PartitionMap) -> Vec<Partition> {
 
     let mut served = serve.to_vec();
     served.sort_unstable();
+
     served
 }
 

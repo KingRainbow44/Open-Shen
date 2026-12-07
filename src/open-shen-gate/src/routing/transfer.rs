@@ -37,6 +37,7 @@ impl Routing {
             self.phase = Phase::Closed;
             return transfer_failed();
         };
+
         let handle = out.handle();
         handle.set_game(None);
         let (deps, context) = (self.deps.clone(), self.context.clone());
@@ -47,8 +48,10 @@ impl Routing {
             let granted = begin_transfer(&deps, &context, uid, session, intent, &closing).await;
             Step::TransferAnswered(granted)
         }));
+
         self.phase = Phase::Transferring { target };
         self.deadline = Some(Instant::now() + TRANSFER_DEADLINE);
+
         None
     }
 
@@ -60,7 +63,9 @@ impl Routing {
         let Phase::Transferring { target } = &self.phase else {
             return None;
         };
+
         let target = target.clone();
+
         match grant {
             Some(grant) => {
                 self.open_tunnel(grant, Some(target), out.handle());
@@ -71,7 +76,7 @@ impl Routing {
     }
 }
 
-/// Counted; the official gate closes a transfer that does not land with reason 11 too.
+/// Counts a transfer that did not land, which closes the session with reason 11.
 pub(super) fn transfer_failed() -> Option<CloseReason> {
     counter!(TRANSFERS, "outcome" => "transfer_failed").increment(1);
     Some(CloseReason::TransferFailed)
@@ -93,7 +98,7 @@ fn transfer_intent(uid: Uid, target: &TransferTarget) -> login_begin_req::Intent
     }
 }
 
-/// The cached login, sent again as the official gate does, aimed only at the gate's target.
+/// The cached login sent again, aimed only at the gate's target.
 pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) -> OutFrame {
     let mut replay = login.clone();
     replay.is_transfer = true;
@@ -105,10 +110,13 @@ pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) ->
         Some(transfer_target::Target::HomeOwnerUid(owner)) => replay.target_home_owner_uid = owner,
         None => {}
     }
+
     OutFrame::encode(&Packet::PlayerLoginReq(Box::new(replay)), ClientSeq::NONE)
 }
 
-/// Asks node until it grants or refuses for good; the old game's `Offline` may still be in flight.
+/// Asks node until it grants or refuses for good.
+///
+/// The old game's `Offline` may still be in flight.
 async fn begin_transfer(
     deps: &RoutingDeps,
     context: &Context,
@@ -122,6 +130,7 @@ async fn begin_transfer(
         let Ok(answer) = begin_login(deps, context, uid, session, intent.clone()).await else {
             return None;
         };
+
         match answer.outcome {
             LoginOutcome::STILL_ONLINE_ELSEWHERE | LoginOutcome::NODE_RECOVERING => {
                 debug!("transfer for {uid} answered {:?}, retrying", answer.outcome);

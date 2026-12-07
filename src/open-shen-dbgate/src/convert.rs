@@ -20,13 +20,13 @@ use crate::ops::{
     UidOutcome,
 };
 
-/// 015's offline op limit, checked by the senders too.
+/// Largest offline op payload, checked by the senders too.
 const MAX_OFFLINE_OP_PAYLOAD: usize = 64 * 1024;
 const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
-/// Every 3.4 `GachaType` at once; the history page asks for two.
+/// Every 3.4 `GachaType` at once. The history page asks for two.
 const MAX_GACHA_TYPES: usize = 8;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -119,7 +119,9 @@ pub(crate) fn block_writes(
         let count = req.blocks.len();
         return Err(InvalidRequest::TooManyBlocks { count, max });
     }
+
     unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
+
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
         writes.push(BlockWrite {
@@ -128,6 +130,7 @@ pub(crate) fn block_writes(
             blob: SealedBlob::from_stored(block.blob),
         });
     }
+
     Ok((owner, writes))
 }
 
@@ -174,6 +177,7 @@ pub(crate) fn trim(req: TrimOfflineOpsReq) -> Result<Trim, InvalidRequest> {
         reason(&letter.reason)?;
         dead.push((OfflineOpSeq(letter.seq), letter.reason));
     }
+
     Ok(Trim { uid: owner, upto: OfflineOpSeq(req.upto_seq), dead })
 }
 
@@ -184,6 +188,7 @@ pub(crate) fn dead_op(
     reason(&req.reason)?;
     let replay_request =
         NonZeroU64::new(req.replay_request).ok_or(InvalidRequest::ZeroReplayRequest)?;
+
     Ok(DeadOfflineOpRow {
         uid: uid(req.uid)?,
         op: OfflineOpRow {
@@ -208,15 +213,19 @@ pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidReques
         0 => DEFAULT_FIND_LIMIT,
         limit => limit.min(MAX_FIND_LIMIT),
     };
+
     Ok((by, limit))
 }
 
-/// Begin and commit; `block_ids` has no cap, a player may hold more blocks than one save carries.
+/// Validates a begin or commit request.
+///
+/// `block_ids` has no cap, since a player may hold more blocks than one save carries.
 pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
     unique_block_ids(req.block_ids.iter().copied())?;
+
     Ok(ImportRequest {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
@@ -226,21 +235,27 @@ pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidReque
     })
 }
 
-/// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap; versions are ignored.
+/// Validates one page of an import's blocks, ignoring versions.
+///
+/// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap.
 pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
+
     if req.blocks.len() > MAX_BLOCK_PAGE as usize {
         let count = req.blocks.len();
         let max = MAX_BLOCK_PAGE as usize;
         return Err(InvalidRequest::TooManyBlocks { count, max });
     }
+
     unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
+
     let blocks = req.blocks.into_iter().map(|block| {
         let blob = SealedBlob::from_stored(block.blob);
         (BlockId(block.block_id), blob)
     });
+
     Ok(ImportBlocks {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
@@ -296,6 +311,7 @@ pub(crate) fn gacha_writes(
             at: UnixMillis(req.at_ms),
         })
         .collect();
+
     Ok((owner, writes))
 }
 
@@ -328,7 +344,9 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
     }
 }
 
-/// The uid lookup reply; a ban keeps its uid, end and reason for the gate's `BLACK_UID`.
+/// Builds the uid lookup reply.
+///
+/// A ban keeps its uid, end and reason for the gate's `BLACK_UID`.
 pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
     let retcode = outcome.retcode().0;
     match outcome {
@@ -357,7 +375,9 @@ fn banned_until_ms(until: UnixMillis) -> u64 {
     }
 }
 
-/// `ACCOUNT_NOT_EXIST` for no row or a refused reactivate; a permanent ban reads as `u64::MAX`.
+/// Builds the standing reply, `ACCOUNT_NOT_EXIST` for no row or a refused reactivate.
+///
+/// A permanent ban reads as `u64::MAX`.
 pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
     let Some(row) = row else {
         return UidStandingRsp {
@@ -365,6 +385,7 @@ pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
             ..UidStandingRsp::default()
         };
     };
+
     UidStandingRsp {
         retcode: Retcode::SUCC.0,
         banned_until_ms: row.banned_until.map_or(0, banned_until_ms),
@@ -429,6 +450,7 @@ pub(crate) fn loaded_player(loaded: LoadedPlayer) -> LoadPlayerRsp {
         created_at_ms: loaded.created_at.map_or(0, |at| at.0),
         ..LoadPlayerRsp::default()
     };
+
     if let Some(record) = loaded.record {
         reply.exists = true;
         reply.data_version = record.data_version.0;
@@ -437,6 +459,7 @@ pub(crate) fn loaded_player(loaded: LoadedPlayer) -> LoadPlayerRsp {
         reply.blob = record.blob.as_bytes().to_vec();
         reply.updated_at_ms = record.updated_at.0;
     }
+
     reply
 }
 

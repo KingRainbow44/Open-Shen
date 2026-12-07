@@ -58,7 +58,9 @@ pub enum SdkError {
     Http(Box<HttpServeError<SdkError>>),
 }
 
-/// Every client route but `/healthz`, dispatch's in the all-in-one; a fatal task stops sdk alone.
+/// Every client route but `/healthz`, dispatch's in the all-in-one.
+///
+/// A fatal task stops sdk alone.
 pub async fn start(
     config: SdkConfig,
     broker: Broker,
@@ -68,6 +70,7 @@ pub async fn start(
     let key = password_key(&config)?;
     let client = reqwest::Client::new();
     let turnstile = turnstile(&config, client.clone())?;
+
     let store = Arc::new(Store::connect(&config.database).await?);
     let services = Sdk {
         accounts: Accounts::new(store.clone(), &config, key.clone()),
@@ -75,7 +78,37 @@ pub async fn start(
         audit: Audit::new(store, config.audit_keep_days),
     };
     let accounts = services.accounts.clone();
+
     let pack = load_pack(config.pack_path.clone()).await?;
+    let (history, details) = gacha_pages(&config, &accounts, &broker, pack.clone())?;
+    let tiers = pack
+        .as_deref()
+        .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
+
+    let shared = Arc::new(config.clone());
+    let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
+
+    let background = spawn_background(&config, &broker, &services, stopping).await?;
+
+    let register = Register::new(services.accounts, turnstile, config.http.clone());
+    Ok(HttpService {
+        listen: config.http.listen,
+        router: register
+            .router()
+            .merge(http::router(state))
+            .merge(history.router())
+            .merge(details.router()),
+        background,
+    })
+}
+
+/// The wish history and details pages, each with a `static_dir` override if one exists.
+fn gacha_pages(
+    config: &SdkConfig,
+    accounts: &Accounts,
+    broker: &Broker,
+    pack: Option<Arc<ResourcePack>>,
+) -> Result<(HistoryPage, DetailsPage), SdkError> {
     let static_dir = config.static_dir.as_deref();
     let page = page_override(static_dir, gacha::PAGE_FILE).map_err(StateError::from)?;
     let days = config.gacha_history_days;
@@ -86,23 +119,32 @@ pub async fn start(
         pack.clone(),
         page.as_deref(),
     );
+
     let page = page_override(static_dir, gacha_details::PAGE_FILE).map_err(StateError::from)?;
-    let details = DetailsPage::new(pack.clone(), page.as_deref());
-    let tiers = pack
-        .as_deref()
-        .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
-    let shared = Arc::new(config.clone());
-    let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
+    let details = DetailsPage::new(pack, page.as_deref());
+
+    Ok((history, details))
+}
+
+/// Serves the broker subjects, runs the sweep and registers with node, all under one `join_all`.
+async fn spawn_background(
+    config: &SdkConfig,
+    broker: &Broker,
+    services: &Sdk,
+    stopping: CancellationToken,
+) -> Result<JoinSet<Result<(), SdkError>>, SdkError> {
     let max_in_flight = config.max_requests_in_flight as usize;
-    let served = broker::serve(&broker, services.clone(), max_in_flight, stopping.clone()).await?;
+    let served = broker::serve(broker, services.clone(), max_in_flight, stopping.clone()).await?;
     let mut tasks = JoinSet::new();
     tasks.spawn(async move { Ok(served.await?) });
-    let (accounts, audit) = (services.accounts.clone(), services.audit);
+
+    let (accounts, audit) = (services.accounts.clone(), services.audit.clone());
     let sweeping = stopping.clone();
     tasks.spawn(async move {
         run_sweep(accounts, audit, sweeping).await;
         Ok(())
     });
+
     if config.regions.is_empty() {
         warn!("sdk.regions is empty, so no region's server list shows this sdk");
     }
@@ -116,18 +158,11 @@ pub async fn start(
             stopping.clone(),
         ));
     }
+
     let mut background = JoinSet::new();
     background.spawn(join_all(tasks, stopping));
-    let register = Register::new(services.accounts, turnstile, config.http.clone());
-    Ok(HttpService {
-        listen: config.http.listen,
-        router: register
-            .router()
-            .merge(http::router(state))
-            .merge(history.router())
-            .merge(details.router()),
-        background,
-    })
+
+    Ok(background)
 }
 
 pub async fn run(
@@ -139,6 +174,7 @@ pub async fn run(
     // Only reaches routes already in the router, so it runs after the last merge.
     let router = service.router.merge(http::health());
     service.router = router.method_not_allowed_fallback(http::unknown);
+
     serve_http(service, shutdown)
         .await
         .map_err(|error| match error {
@@ -166,7 +202,9 @@ async fn join_all(
     first
 }
 
-/// The wish pages' names and rows and the mall's price tiers; `None` without `pack_path`.
+/// The wish pages' names and rows and the mall's price tiers.
+///
+/// `None` without `pack_path`.
 async fn load_pack(pack_path: Option<PathBuf>) -> Result<Option<Arc<ResourcePack>>, SdkError> {
     let Some(pack_path) = pack_path else {
         return Ok(None);
@@ -189,7 +227,9 @@ async fn load_pack(pack_path: Option<PathBuf>) -> Result<Option<Arc<ResourcePack
     Ok(Some(Arc::new(pack)))
 }
 
-/// Required under the rsa transport; under `rsa_or_plain` a missing key only refuses RSA logins.
+/// Required under the rsa transport.
+///
+/// Under `rsa_or_plain` a missing key only refuses RSA logins.
 fn password_key(config: &SdkConfig) -> Result<Option<Arc<PasswordKey>>, SdkError> {
     match (
         load_password_key(&config.keys_dir),
@@ -210,6 +250,7 @@ fn turnstile(config: &SdkConfig, client: reqwest::Client) -> Result<Option<Turns
     };
     let secret = turnstile.secret().map_err(SdkError::Turnstile)?;
     let site_key = &turnstile.site_key;
+
     Ok(Some(Turnstile::new(
         client,
         SITEVERIFY_URL,
@@ -218,7 +259,9 @@ fn turnstile(config: &SdkConfig, client: reqwest::Client) -> Result<Option<Turns
     )))
 }
 
-/// Lists this sdk in `region`'s node until `shutdown`; superseded ends it with `Err`.
+/// Lists this sdk in `region`'s node until `shutdown`.
+///
+/// Superseded ends it with `Err`.
 async fn register_with_node(
     broker: Broker,
     region: Region,
@@ -235,6 +278,7 @@ async fn register_with_node(
         load,
         interval,
     );
+
     let name = region.as_str();
     loop {
         let event = tokio::select! {
@@ -259,6 +303,7 @@ async fn register_with_node(
             }
         }
     }
+
     presence.stop().await;
     Ok(())
 }

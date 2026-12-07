@@ -90,7 +90,9 @@ async fn until_served(client: &Broker) {
     }
 }
 
-/// Sends `req` once `rpc` is subscribed; `until_served` only waits for the first subject.
+/// Sends `req` once `rpc` is subscribed.
+///
+/// `until_served` only waits for the first subject.
 async fn once_served<Q: Message, R: Message>(
     client: &Broker,
     rpc: &Rpc<Q, R>,
@@ -125,7 +127,9 @@ async fn stored_block_ids(db: &TempDb) -> Vec<u32> {
         .collect()
 }
 
-/// A commit of a player never saved, keeping `ids`; the blocks the store holds besides go.
+/// A commit of a player never saved, keeping `ids`.
+///
+/// The blocks the store holds besides go.
 fn import_commit(ids: &[u32]) -> ImportPlayerReq {
     let blob = SealedBlob::seal(BlobKind::Player, b"imported").unwrap();
     ImportPlayerReq {

@@ -20,7 +20,9 @@ use crate::session::{DriverCmd, Flush, SessionInput};
 use crate::table::{SessionHandle, SessionLease, SessionTable};
 use crate::throttle::Throttle;
 
-/// A full inbox means the session task is stuck; the udp task closes it rather than wait.
+/// A full inbox means the session task is stuck.
+///
+/// The udp task closes it rather than wait.
 pub(crate) const INBOX_CAPACITY: usize = 8192;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
@@ -32,7 +34,9 @@ pub(crate) struct NewSession {
     pub inbox: mpsc::Receiver<SessionInput>,
 }
 
-/// Owns the socket and the `KcpServer`; never awaits anything but the socket and its channel.
+/// Owns the socket and the `KcpServer`.
+///
+/// Never awaits anything but the socket and its channel.
 pub(crate) struct UdpDriver {
     socket: UdpSocket,
     kcp: KcpServer,
@@ -60,13 +64,16 @@ impl UdpDriver {
         }
     }
 
-    /// On `draining`, refuses connects; on `stop`, runs out the drain, then closes the rest.
+    /// On `draining`, refuses connects.
+    ///
+    /// On `stop`, runs out the drain, then closes the rest.
     pub async fn run(mut self, draining: CancellationToken, stop: CancellationToken) {
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut report = interval(REJECTIONS_INTERVAL);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
         let mut drain_deadline = None;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
@@ -83,11 +90,13 @@ impl UdpDriver {
             }
             self.drain();
         }
+
         let deadline = match drain_deadline {
             Some(deadline) => deadline,
             None if draining.is_cancelled() => time::Instant::now() + SESSION_DRAIN,
             None => time::Instant::now(),
         };
+
         self.finish(deadline).await;
     }
 
@@ -97,6 +106,7 @@ impl UdpDriver {
         while let Ok(command) = self.commands.try_recv() {
             self.apply(command);
         }
+
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -106,6 +116,7 @@ impl UdpDriver {
             if self.kcp.is_empty() {
                 return;
             }
+
             tokio::select! {
                 () = sleep_until(deadline) => break,
                 received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
@@ -113,10 +124,12 @@ impl UdpDriver {
                 _ = update.tick() => self.kcp.update(Instant::now()),
             }
         }
+
         let convs: Vec<Conv> = self.convs.keys().copied().collect();
         for conv in convs {
             self.kcp.close(conv, CloseReason::ServerShutdown);
         }
+
         self.poll_events();
         self.transmit_until(deadline).await;
     }
@@ -210,9 +223,11 @@ impl UdpDriver {
         if let Some(stats) = self.kcp.stats(conv) {
             let _ = handle.kcp_token.set(stats.token);
         }
+
         // A spoofed connect flood lands here; detection logs the real clients at info.
         debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
+
         let session = NewSession { handle, inbox: receiver };
         if self.accepted.send(session).is_err() {
             self.kcp.close(conv, CloseReason::ServerShutdown);
@@ -223,10 +238,12 @@ impl UdpDriver {
         let Some(handle) = self.convs.get(&conv) else {
             return;
         };
+
         if let Some(stats) = self.kcp.stats(conv) {
             handle.set_peer(stats.peer);
             handle.set_rtt(stats.srtt);
         }
+
         match handle.inbox.try_send(SessionInput::Client(message)) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
@@ -256,7 +273,9 @@ impl UdpDriver {
         let Some(handle) = self.convs.remove(&conv) else {
             return;
         };
+
         let _ = handle.inbox.try_send(SessionInput::Transport(cause));
+
         handle.gone.cancel();
     }
 

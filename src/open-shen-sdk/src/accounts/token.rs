@@ -10,11 +10,13 @@ use sha2::{Digest, Sha256};
 
 const SECRET_LEN: usize = 32;
 
-/// 32 characters of `[A-Za-z0-9]` from the OS RNG; what the client holds.
+/// 32 characters of `[A-Za-z0-9]` from the OS RNG, the secret the client holds.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TokenSecret(String);
 
-/// Lowercase hex SHA-256 of the secret; the only form stored (`account_token.token_key`).
+/// Lowercase hex SHA-256 of the secret.
+///
+/// The only form stored (`account_token.token_key`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenHash(String);
 
@@ -68,6 +70,7 @@ pub(crate) fn sha256_hex(text: &str) -> String {
     for byte in Sha256::digest(text.as_bytes()) {
         write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
     }
+
     hex
 }
 

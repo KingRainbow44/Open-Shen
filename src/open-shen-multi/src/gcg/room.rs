@@ -20,7 +20,9 @@ use tracing::debug;
 use super::think::{ThinkTimes, Wait};
 use super::wire::{self, RoomMeta};
 
-/// `GCGGameBriefData.game_uid`; a partition hands out only ids congruent to its own number.
+/// `GCGGameBriefData.game_uid`.
+///
+/// A partition hands out only ids congruent to its own number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DuelId(pub(crate) NonZeroU32);
 
@@ -35,7 +37,7 @@ pub(crate) enum Seat {
         game: ServerId,
         link: Link,
     },
-    /// 076's NPC deck, played by its `DeckAi` tree, else the built-in `default`.
+    /// An NPC deck, played by its `DeckAi` tree, else the built-in `default`.
     Ai { deck: DeckId },
 }
 
@@ -48,7 +50,7 @@ pub(crate) enum Link {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RoomTimes {
-    /// The rule's `initTimeOut`; none waits for the clients forever.
+    /// The rule's `initTimeOut`. None waits for the clients forever.
     pub(crate) init: Option<Duration>,
     /// The rule's `disconnectTimeOut`, else `gcg.reconnect_window_ms`.
     pub(crate) disconnect: Duration,
@@ -64,7 +66,7 @@ enum RoomState {
     Finished { linger_until: Instant },
 }
 
-/// Packets for one viewer, in client order; `answer` follows them.
+/// Packets for one viewer, in client order. `answer` follows them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Delivery {
     pub(crate) uid: Uid,
@@ -106,21 +108,21 @@ pub(crate) struct Room {
     duel: Duel,
     /// Every applied operation in order: player operations, timeout defaults and AI moves.
     pub(crate) ops: Vec<(Controller, Operation)>,
-    /// Every pack since the start, unrendered; official `history_msg_pack_vec_`.
+    /// Every pack since the start, unrendered.
     history: Vec<Pack>,
-    /// Each viewer's cards once the duel started; official `recordHistoryCard`.
+    /// Each viewer's cards once the duel started.
     start_cards: [Vec<CardSnapshot>; 2],
     pub(crate) seats: [Seat; 2],
     pub(crate) server_seq: [u32; 2],
     created: Instant,
     times: RoomTimes,
     ai_due: Option<Instant>,
-    /// Official `last_main_phase_round_num_`: the round of the AI's last Action wait.
+    /// The round of the AI's last Action wait.
     ai_action_round: Option<u32>,
     next_heartbeat: Instant,
     state: RoomState,
     settled: bool,
-    /// The round the seats' challenges were last updated to; official sends none for round 1.
+    /// The round the seats' challenges were last updated to. Round 1 sends none.
     challenge_round: u32,
 }
 
@@ -170,6 +172,7 @@ impl Room {
         let mut room = Self::create(new, catalog, now)?;
         room.history = room.duel.start(catalog, DuelTime(0));
         room.record_start_cards();
+
         for (index, (who, op)) in ops.iter().enumerate() {
             match room.duel.apply(catalog, *who, op.clone(), DuelTime(0)) {
                 Ok(packs) => room.history.extend(packs),
@@ -181,12 +184,15 @@ impl Room {
         room.server_seq = server_seq;
         room.challenge_round = room.duel.round();
         room.state = RoomState::Running;
+
         for seat in &mut room.seats {
             if let Seat::Player { link, .. } = seat {
                 *link = Link::Disconnected { since: now };
             }
         }
+
         room.finish_if_over(now);
+
         Ok(room)
     }
 
@@ -212,7 +218,9 @@ impl Room {
         })
     }
 
-    /// Marks the seat ready; `Duel::start` once every player seat is, unless an ask started it.
+    /// Marks the seat ready.
+    ///
+    /// `Duel::start` once every player seat is, unless an ask started it.
     pub(crate) fn init_finished(
         &mut self,
         uid: Uid,
@@ -223,9 +231,11 @@ impl Room {
             debug!("init from {uid}, who is not seated in duel {:?}", self.id);
             return Vec::new();
         };
+
         if let Seat::Player { link, .. } = &mut self.seats[controller.index()] {
             *link = Link::Ready;
         }
+
         let loading = self
             .seats
             .iter()
@@ -266,6 +276,7 @@ impl Room {
 
         let deliveries = self.broadcast(&packs, catalog);
         self.finish_if_over(now);
+
         deliveries
     }
 
@@ -289,6 +300,7 @@ impl Room {
         if self.state != RoomState::Running {
             return self.answer_only(who, op_seq, Retcode::GCG_GAME_NOT_RUNNING);
         }
+
         let operation = match wire::operation_from(op) {
             Ok(operation) => operation,
             Err(error) => {
@@ -296,6 +308,7 @@ impl Room {
                 return self.answer_only(who, op_seq, Retcode::GCG_OPERATION_PARAM_ERROR);
             }
         };
+
         // The client names dice by the slot each kept through costs; the engine by position.
         let dice = &self.duel.field(who).dice;
         let applied = operation
@@ -316,12 +329,14 @@ impl Room {
 
         self.ops.push((who, operation));
         self.arm_ai(now);
+
         let mut deliveries = self.broadcast(&packs, catalog);
         let answer = GcgOperationAnswer { op_seq, ..GcgOperationAnswer::default() };
         match deliveries.iter_mut().find(|delivery| delivery.uid == uid) {
             Some(own) => own.answer = Some(answer),
             None => deliveries.extend(self.answer_only(who, op_seq, Retcode::SUCC)),
         }
+
         self.finish_if_over(now);
 
         deliveries
@@ -341,6 +356,7 @@ impl Room {
         if self.state != RoomState::Running {
             return Err(Retcode::GCG_GAME_NOT_RUNNING);
         }
+
         let change = self
             .gm_change(who, change)
             .ok_or(Retcode::GCG_OPERATION_PARAM_ERROR)?;
@@ -399,7 +415,9 @@ impl Room {
         Some(GCGAskDuelRsp { duel: Some(duel), ..GCGAskDuelRsp::default() })
     }
 
-    /// Official `fillDuelInfo`'s history; a seat still loading has been sent nothing yet.
+    /// The history a seat past loading is shown.
+    ///
+    /// A loading seat has been sent nothing yet.
     fn fill_history(&self, duel: &mut GCGDuel, viewer: Controller, catalog: &CardCatalog) {
         duel.history_msg_pack_list = self
             .history
@@ -419,7 +437,7 @@ impl Room {
         self.start_cards = Controller::ALL.map(|viewer| self.duel.view(viewer).cards);
     }
 
-    /// Official `GCGPhaseStart` allows each seat until it is ready, the AI at once; then the waits.
+    /// Each seat is allowed until it is ready, the AI at once. Then the waits.
     fn allowed(&self) -> Vec<Controller> {
         let starting = matches!(self.state, RoomState::WaitingInit { .. });
         Controller::ALL
@@ -432,7 +450,9 @@ impl Room {
             .collect()
     }
 
-    /// A reconnect, maybe through another game server; false for a uid not seated here.
+    /// A reconnect, maybe through another game server.
+    ///
+    /// False for a uid not seated here.
     pub(crate) fn back(&mut self, uid: Uid, game: ServerId) -> bool {
         let Some(controller) = self.controller_of(uid) else {
             return false;
@@ -446,6 +466,7 @@ impl Room {
                 _ => Link::Ready,
             };
         }
+
         true
     }
 
@@ -504,10 +525,12 @@ impl Room {
             RoomState::Finished { .. } => return Vec::new(),
             _ => {}
         }
+
         if let Some(loser) = self.gone_too_long(now) {
             let winner = loser.map(Controller::other);
             return self.end(winner, EndReason::Disconnected, catalog, now);
         }
+
         if self.state != RoomState::Running {
             return Vec::new();
         }
@@ -517,8 +540,10 @@ impl Room {
             self.ops.push((who, op));
             deliveries.extend(self.broadcast(&packs, catalog));
         }
+
         deliveries.extend(self.ai_move(catalog, trees, now));
         self.finish_if_over(now);
+
         if self.next_heartbeat <= now {
             self.next_heartbeat = now + self.times.heartbeat;
             deliveries.extend(self.heartbeats());
@@ -532,43 +557,50 @@ impl Room {
         if self.settled {
             return Vec::new();
         }
+
         let Some(outcome) = self.duel.outcome().cloned() else {
             return Vec::new();
         };
 
         self.settled = true;
         let mut settles = Vec::new();
+
         for controller in Controller::ALL {
             let Seat::Player { uid, .. } = self.seats[controller.index()] else {
                 continue;
             };
-            let deck = &self.setup.seats[controller.index()].deck;
-            let defeated = &outcome.stats[controller.other().index()].defeated_cards;
-            settles.push(Settle {
-                uid,
-                settle: GcgSettle {
-                    duel_id: self.id.0.get(),
-                    verify_code: self.verify.0,
-                    business_type: self.meta.business,
-                    game_id: self.meta.game_id,
-                    is_win: outcome.winner == Some(controller),
-                    end_reason: outcome.reason.wire(),
-                    rounds: outcome.rounds,
-                    custom_params: self.custom_params.clone(),
-                    stats: Some(stats_bin(&outcome, controller)),
-                    character_cards: deck.characters.iter().map(|card| card.0).collect(),
-                    winner_controller: shown_winner(self.meta.business, outcome.winner, controller)
-                        .map_or(0, Controller::wire),
-                    forbid_finish_challenges: self.meta.seats[controller.index()]
-                        .forbid_finish_challenges
-                        .clone(),
-                    defeated_opponent_cards: defeated.iter().map(|card| card.0).collect(),
-                    ..GcgSettle::default()
-                },
-            });
+            settles.push(self.settle_of(uid, controller, &outcome));
         }
 
         settles
+    }
+
+    fn settle_of(&self, uid: Uid, controller: Controller, outcome: &Outcome) -> Settle {
+        let deck = &self.setup.seats[controller.index()].deck;
+        let defeated = &outcome.stats[controller.other().index()].defeated_cards;
+
+        Settle {
+            uid,
+            settle: GcgSettle {
+                duel_id: self.id.0.get(),
+                verify_code: self.verify.0,
+                business_type: self.meta.business,
+                game_id: self.meta.game_id,
+                is_win: outcome.winner == Some(controller),
+                end_reason: outcome.reason.wire(),
+                rounds: outcome.rounds,
+                custom_params: self.custom_params.clone(),
+                stats: Some(stats_bin(outcome, controller)),
+                character_cards: deck.characters.iter().map(|card| card.0).collect(),
+                winner_controller: shown_winner(self.meta.business, outcome.winner, controller)
+                    .map_or(0, Controller::wire),
+                forbid_finish_challenges: self.meta.seats[controller.index()]
+                    .forbid_finish_challenges
+                    .clone(),
+                defeated_opponent_cards: defeated.iter().map(|card| card.0).collect(),
+                ..GcgSettle::default()
+            },
+        }
     }
 
     fn end(
@@ -582,6 +614,7 @@ impl Room {
 
         let deliveries = self.broadcast(&packs, catalog);
         self.finish_if_over(now);
+
         deliveries
     }
 
@@ -591,6 +624,7 @@ impl Room {
         let (Some((ai, deck)), Some(due)) = (self.awaited_ai(), self.ai_due) else {
             return Vec::new();
         };
+
         if due > now {
             return Vec::new();
         }
@@ -610,6 +644,7 @@ impl Room {
                 Vec::new()
             }
         };
+
         self.arm_ai(now);
 
         deliveries
@@ -632,6 +667,7 @@ impl Room {
             self.ai_due = None;
             return;
         };
+
         if self.ai_due.is_some() {
             return;
         }
@@ -676,6 +712,7 @@ impl Room {
     /// `pack` as `viewer` sees it, its game over naming the winner the settle names.
     fn render(&self, pack: &Pack, viewer: Controller) -> Pack {
         let mut rendered = self.duel.render(pack, viewer);
+
         for msg in &mut rendered.msgs {
             if let Msg::GameOver { winner, .. } = msg {
                 *winner = shown_winner(self.meta.business, *winner, viewer);
@@ -685,7 +722,9 @@ impl Room {
         rendered
     }
 
-    /// One notify per player seat; the sequence advances for a seat that is away too.
+    /// One notify per player seat.
+    ///
+    /// The sequence advances for a seat that is away too.
     fn broadcast(&mut self, packs: &[Pack], catalog: &CardCatalog) -> Vec<Delivery> {
         if packs.is_empty() {
             return Vec::new();
@@ -695,20 +734,25 @@ impl Room {
         let round = self.duel.round();
         let new_round = round != self.challenge_round;
         self.challenge_round = round;
+
         let mut deliveries = Vec::new();
+
         for viewer in Controller::ALL {
             let Seat::Player { uid, game, link } = self.seats[viewer.index()] else {
                 continue;
             };
+
             self.server_seq[viewer.index()] += 1;
             let pack_seq = self.server_seq[viewer.index()];
             let updates = match new_round {
                 true => self.challenge_updates(viewer),
                 false => Vec::new(),
             };
+
             if link != Link::Ready {
                 continue;
             }
+
             let rendered: Vec<Pack> = packs.iter().map(|pack| self.render(pack, viewer)).collect();
             let notify = wire::pack_notify(&rendered, catalog, self.meta.epoch_ms, pack_seq);
             let mut packets = vec![Packet::from(notify)];
@@ -720,14 +764,16 @@ impl Room {
         deliveries
     }
 
-    /// Official `setProgressAndNotifyChange` for each round challenge, each on its own sequence.
+    /// Each round challenge's update, each on its own sequence.
     fn challenge_updates(&mut self, viewer: Controller) -> Vec<Packet> {
         let round = self.challenge_round;
         let mut packets = Vec::new();
+
         for challenge in &self.meta.seats[viewer.index()].challenges {
             if wire::challenge_progress(challenge, round) == 0 {
                 continue;
             }
+
             self.server_seq[viewer.index()] += 1;
             let notify = GCGChallengeUpdateNotify {
                 challenge: Some(wire::duel_challenge(challenge, round)),
@@ -740,7 +786,7 @@ impl Room {
         packets
     }
 
-    /// Official `notifySkillPreview`, after the `NotifyCost` pack that opens a turn.
+    /// The skill preview that follows the `NotifyCost` pack opening a turn.
     fn skill_preview(
         &self,
         packs: &[Pack],
@@ -753,6 +799,7 @@ impl Room {
         if !opened {
             return None;
         }
+
         let preview = self.duel.skill_preview(catalog, viewer)?;
 
         Some(Packet::from(wire::skill_preview_notify(&preview)))
@@ -777,6 +824,7 @@ impl Room {
 
     fn heartbeats(&self) -> Vec<Delivery> {
         let mut deliveries = Vec::new();
+
         for viewer in Controller::ALL {
             let Seat::Player { uid, game, link: Link::Ready } = self.seats[viewer.index()] else {
                 continue;
@@ -810,7 +858,7 @@ pub(crate) enum ReplayError {
     Refused { index: usize, error: OpError },
 }
 
-/// Official retcodes for a refused operation.
+/// The retcode the client reads for a refused operation.
 fn op_retcode(error: &OpError) -> Retcode {
     match error {
         OpError::Finished => Retcode::GCG_GAME_NOT_RUNNING,
@@ -844,7 +892,9 @@ fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
     }
 }
 
-/// The faces of each seat's characters; official `notifyGameInfo` lists no action card face.
+/// The faces of each seat's characters.
+///
+/// The game info lists no action card face.
 pub(crate) fn seat_faces(setup: &DuelSetup) -> [BTreeMap<u32, u32>; 2] {
     setup.seats.each_ref().map(|seat| {
         seat.card_faces
@@ -863,7 +913,7 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
         .map(|seat| seat.deck.characters.iter().map(|card| card.0).collect())
 }
 
-/// Official `last_main_phase_round_num_`: true for the AI's first Action wait of `round`.
+/// True for the AI's first Action wait of `round`.
 fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<PhaseKind>) -> bool {
     if phase != Some(PhaseKind::Action) {
         return false;
@@ -1662,7 +1712,7 @@ pub(crate) mod tests {
         assert_eq!(waits, [false, true, false, false, true, false]);
     }
 
-    /// Each range at its top, where a late start shows past the rule; every other wait none.
+    /// Each range at its top, where a late start shows past the rule. Every other wait none.
     fn slowest_actions() -> ThinkTimes {
         ThinkTimes::Rule(GcgRuleAiRow {
             rule_id: TestCatalog::RULE.0,

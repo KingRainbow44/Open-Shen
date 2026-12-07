@@ -25,13 +25,15 @@ use super::room::Delivery;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DraftState {
     Running,
-    /// Every round confirmed; the duel of the picks starts.
+    /// Every round confirmed. The duel of the picks starts.
     Finished,
-    /// A seat gave up; nothing starts.
+    /// A seat gave up. Nothing starts.
     Stopped,
 }
 
-/// A formed pick team's draft; the first player picks first and starts the duel.
+/// A formed pick team's draft.
+///
+/// The first player picks first and starts the duel.
 #[derive(Debug)]
 pub(crate) struct DraftRoom {
     draft: PickDraft,
@@ -41,12 +43,14 @@ pub(crate) struct DraftRoom {
     players: [GcgPlayerData; 2],
     /// Seats gone offline since their last call.
     away: BTreeSet<Uid>,
-    /// Each seat's newest login a call came from; none before its first call.
+    /// Each seat's newest login a call came from. None before its first call.
     logins: BTreeMap<Uid, u64>,
 }
 
 impl DraftRoom {
-    /// The match's rules over the groups the engine runs; any refusal is a closed feature.
+    /// The match's rules over the groups the engine runs.
+    ///
+    /// Any refusal is a closed feature.
     /// Sends nothing: each seat's game asks for the detail once its link is set.
     pub(crate) fn open(
         tables: &GcgTables,
@@ -59,6 +63,7 @@ impl DraftRoom {
         let [first, second] = request.players.as_slice() else {
             return Err(Retcode::FEATURE_CLOSED);
         };
+
         let key = DraftKey::Match {
             match_id: request.pick_match_id,
             game_id: request.game_id,
@@ -92,7 +97,9 @@ impl DraftRoom {
         })
     }
 
-    /// Answers one seat's call; a refusal changes nothing and carries back what the seat holds.
+    /// Answers one seat's call.
+    ///
+    /// A refusal changes nothing and carries back what the seat holds.
     pub(crate) fn call(
         &mut self,
         request: &GcgPickCallReq,
@@ -147,6 +154,7 @@ impl DraftRoom {
         };
         let other = self.draft.humans().find(|&seat| seat != uid);
         let deliveries = other.map_or_else(Vec::new, |other| self.to_seat(other, &shown));
+
         (
             reply(Retcode::SUCC, list.to_vec()),
             deliveries,
@@ -169,7 +177,7 @@ impl DraftRoom {
         (rsp, self.updates(now_s), self.state())
     }
 
-    /// Picks for whoever is late once the round's time ran out; nothing before.
+    /// Picks for whoever is late once the round's time ran out. Nothing before.
     pub(crate) fn expire(&mut self, now_s: u32, below: Below<'_>) -> (Vec<Delivery>, DraftState) {
         let due = self.draft.expire_at().is_some_and(|at| at <= now_s);
         if !due {
@@ -177,6 +185,7 @@ impl DraftRoom {
         }
 
         self.draft.expire(now_s, below);
+
         (self.updates(now_s), self.state())
     }
 
@@ -192,11 +201,14 @@ impl DraftRoom {
         self.to_both(&stop)
     }
 
-    /// A relog may move a seat to another server; an older login's late call or a stranger cannot.
+    /// A relog may move a seat to another server.
+    ///
+    /// An older login's late call or a stranger cannot.
     pub(crate) fn seat_on(&mut self, uid: Uid, game: ServerId, login_epoch: u64) {
         let Some(seat) = self.players.iter_mut().find(|player| player.uid == uid.0) else {
             return;
         };
+
         if self
             .logins
             .get(&uid)
@@ -229,6 +241,7 @@ impl DraftRoom {
     pub(crate) fn duel_request(&self, tables: &GcgTables, below: Below<'_>) -> CreateGcgDuelReq {
         let shown = self.draft.candidate_ids();
         let mut players = Vec::new();
+
         for player in &self.players {
             let mut picked = picked_deck(tables, self.draft.picks(Uid(player.uid)));
             add_random_cards(&mut picked, tables, &shown, below);
@@ -266,6 +279,7 @@ impl DraftRoom {
     /// The round updates since the last call, then the finish once every round is in.
     fn updates(&mut self, now_s: u32) -> Vec<Delivery> {
         let mut deliveries = Vec::new();
+
         for round in self.draft.take_updates() {
             let update = GCGPickRoundInfoUpdateNotify {
                 round_info: Some(round_info(round)),
@@ -273,6 +287,7 @@ impl DraftRoom {
             };
             deliveries.extend(self.to_both(&update));
         }
+
         if self.draft.is_finished() {
             let finish = GCGPickFinishNotify {
                 close_time: now_s,

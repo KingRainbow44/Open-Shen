@@ -16,11 +16,14 @@ use crate::session::inbound::ClientHead;
 use crate::session::outbound::{Outbound, UNKNOWN};
 use crate::throttle::Throttle;
 
-/// A send error means the tunnel is gone as a whole; the router's `Lost` closes the session.
+/// A send error means the tunnel is gone as a whole.
+///
+/// The router's `Lost` closes the session.
 pub(crate) fn to_game(tunnel: &TunnelTx, session: SessionId, packet: &Packet, head: ClientHead) {
     count_raw_invokes(packet);
     let mut batch = OutboundBatch::default();
     batch.frames(session, &[out_frame(packet, head)]);
+
     if let Err(error) = tunnel.send(batch) {
         static UNSENT: Throttle = Throttle::new();
         if let Some(count) = UNSENT.hit() {
@@ -55,6 +58,7 @@ pub(crate) fn to_client(
             return;
         }
     };
+
     let sent = out.send(
         &packet,
         client_seq,
@@ -104,6 +108,7 @@ fn raw_invoke_arguments(packet: &Packet) -> Vec<&'static str> {
         }
         _ => {}
     }
+
     arguments
 }
 

@@ -31,7 +31,7 @@ use crate::push::Pusher;
 use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
-/// The official multi caps `pull_num` at 100.
+/// Caps a pull's `pull_num`.
 const MAX_PULL: usize = 100;
 const PEER_TRIES: u32 = 3;
 
@@ -104,7 +104,9 @@ impl Stored for Conversation {
     }
 }
 
-/// One per process, shared by every social partition it serves; records are keyed by uid.
+/// One per process, shared by every social partition it serves.
+///
+/// Records are keyed by uid.
 pub(crate) struct SocialService {
     broker: Broker,
     store: BlobStore,
@@ -188,6 +190,7 @@ impl SocialService {
                 ..SetFriendRemarkRsp::default()
             });
         }
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(SetFriendRemarkRsp::default())
@@ -289,6 +292,7 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, deleted).await;
+
         Ok(DeleteFriendRsp { retcode: retcode.0, ..DeleteFriendRsp::default() })
     }
 
@@ -306,6 +310,7 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, blocked).await;
+
         Ok(AddBlacklistRsp { retcode: retcode.0, ..AddBlacklistRsp::default() })
     }
 
@@ -317,6 +322,7 @@ impl SocialService {
     ) -> Result<PeerEditRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let Some(half) = Half::from_peer(request.kind, UnixMillis(request.at_ms)) else {
             return Err(Fail::bad_request(format!(
                 "unknown peer edit {}",
@@ -347,7 +353,9 @@ impl SocialService {
         Ok(reply)
     }
 
-    /// Unknown uids are left out; the viewer's own relation comes with each brief.
+    /// Unknown uids are left out.
+    ///
+    /// The viewer's own relation comes with each brief.
     pub(crate) async fn brief_get(
         &self,
         partition: Partition,
@@ -355,6 +363,7 @@ impl SocialService {
     ) -> Result<GetPlayerBriefsRsp, Fail> {
         let viewer = Uid(request.viewer);
         self.check_owner(partition, viewer)?;
+
         if request.uids.len() > MAX_BRIEF_UIDS {
             return Err(Fail::bad_request(format!(
                 "{} uids asked, over {MAX_BRIEF_UIDS}",
@@ -446,6 +455,7 @@ impl SocialService {
         let (from, to) = (Uid(request.from), Uid(request.to));
         let key = ChatKey::new(from, to);
         self.check_owner(partition, key.low())?;
+
         let body = match request.body {
             Some(send_private_chat_req::Body::Text(text)) => ChatBody::Text(text),
             Some(send_private_chat_req::Body::Icon(icon)) => ChatBody::Icon(icon),
@@ -462,6 +472,7 @@ impl SocialService {
         if from == to || !loaded(&low).friends.contains_key(&key.high()) {
             return Ok(chat_refused(ChatError::NotFriend));
         }
+
         let message = self.append_chat(key, from, body).await?;
         if !loaded(&low).chat_peers.contains(&key.high()) {
             self.add_chat_peers(partition, key, &mut low).await;
@@ -486,6 +497,7 @@ impl SocialService {
     ) -> Result<PullPrivateChatRsp, Fail> {
         let key = ChatKey::new(Uid(request.uid), Uid(request.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             return Ok(PullPrivateChatRsp {
                 retcode: ChatError::NotFriend.retcode().0,
@@ -504,7 +516,9 @@ impl SocialService {
         })
     }
 
-    /// Dropped between non-friends, where official 3.4 answers `PRIVATE_CHAT_READ_NOT_FRIEND`.
+    /// Dropped between non-friends.
+    ///
+    /// A notify has no reply to refuse with.
     pub(crate) async fn chat_read(
         &self,
         partition: Partition,
@@ -513,6 +527,7 @@ impl SocialService {
         let reader = Uid(notify.uid);
         let key = ChatKey::new(reader, Uid(notify.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             debug!("read of uid {}'s chat with a non-friend dropped", reader.0);
             return Ok(());
@@ -534,6 +549,7 @@ impl SocialService {
     ) -> Result<PullRecentChatRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let peers = loaded(&self.record(uid).await?).chat_peers.clone();
 
         let mut grouped: BTreeMap<Partition, Vec<Uid>> = BTreeMap::new();
@@ -595,7 +611,9 @@ impl SocialService {
         Err(Fail::bad_request(reason))
     }
 
-    /// Saves the lower record last, so a refusal writes nothing; a higher `Ask` is checked first.
+    /// Saves the lower record last, so a refusal writes nothing.
+    ///
+    /// A higher `Ask` is checked first.
     async fn pair(
         &self,
         partition: Partition,
@@ -612,6 +630,7 @@ impl SocialService {
             ((b, b_half), (a, a_half))
         };
         self.check_owner(partition, low)?;
+
         if matches!(low_half, Some(Half::Asked { .. })) && self.stored_brief(low).await?.is_none() {
             return Ok(Err(SocialError::NoSuchPlayer));
         }
@@ -723,12 +742,15 @@ impl SocialService {
             Ok(applied) => applied,
             Err(refused) => return Ok(Err(refused)),
         };
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(Ok(applied))
     }
 
-    /// Pushes `FriendRemoved` when either half ended a friendship; a resent `Block` cannot tell.
+    /// Pushes `FriendRemoved` when either half ended a friendship.
+    ///
+    /// A resent `Block` cannot tell.
     async fn unfriended(
         &self,
         uid: Uid,
@@ -871,6 +893,7 @@ impl SocialService {
     async fn stored_brief(&self, uid: Uid) -> Result<Option<PlayerBrief>, Fail> {
         let guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
+
         Ok((stored.version != DataVersion(0)).then(|| stored.value.brief.clone()))
     }
 
@@ -918,7 +941,7 @@ impl SocialService {
         Ok(slots.lock(slot, load).await?)
     }
 
-    /// Write-through: the slot takes `value` only once dbgate stored it; a stale one is evicted.
+    /// Write-through: the slot takes `value` only once dbgate stored it. A stale one is evicted.
     async fn save<T: Stored>(
         &self,
         owner: u32,
@@ -1448,7 +1471,9 @@ mod tests {
         ));
     }
 
-    /// Serves `peer.apply` on `partition`; each request applies, the next `drops` go unanswered.
+    /// Serves `peer.apply` on `partition`.
+    ///
+    /// Each request applies, the next `drops` go unanswered.
     async fn lossy_peer(fixture: &Fixture, partition: u16) -> Arc<Mutex<u32>> {
         let config = MultiConfig { partitions: 2, ..MultiConfig::default() };
         let peer = SocialService::new(

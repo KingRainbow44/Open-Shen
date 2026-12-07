@@ -59,7 +59,7 @@ pub enum KeyError {
     ServerKeyShape(usize),
 }
 
-/// Field names are Starlight's, as 024's `/starlight/patchConfig` serves them.
+/// The field names `/starlight/patchConfig` serves.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PatchConfigBody {
@@ -77,7 +77,9 @@ pub fn embedded() -> PatchKeys {
     }
 }
 
-/// The JSON body of 024's endpoint; `sdkKey` may be absent only with `useSdkRsa: false`.
+/// The JSON body of `/starlight/patchConfig`.
+///
+/// `sdkKey` may be absent only with `useSdkRsa: false`.
 pub fn parse_patch_config(body: &[u8]) -> Result<PatchKeys, KeyError> {
     let body: PatchConfigBody =
         serde_json::from_slice(body).map_err(|e| KeyError::Json(e.to_string()))?;
@@ -94,6 +96,7 @@ pub fn parse_patch_config(body: &[u8]) -> Result<PatchKeys, KeyError> {
             ));
         }
     };
+
     Ok(PatchKeys {
         server,
         sdk_xml,
@@ -109,12 +112,15 @@ pub fn server_key_blob_from_pem(pem: &str) -> Result<ServerKeyBlob, KeyError> {
     let der = der.as_bytes();
     let shaped = der.starts_with(&RSA_2048_DER_HEAD) && der.ends_with(&EXPONENT_65537_DER);
     let blob = der.get(2..).and_then(|body| body.try_into().ok());
+
     blob.filter(|_| shaped)
         .map(ServerKeyBlob)
         .ok_or(KeyError::ServerKeyShape(der.len()))
 }
 
-/// Reads Modulus and Exponent in either order; used to check `sdkKey`'s shape.
+/// Reads Modulus and Exponent in either order.
+///
+/// Used to check `sdkKey`'s shape.
 pub fn check_sdk_key_xml(xml: &str) -> Result<(), KeyError> {
     let body = xml
         .strip_prefix("<RSAKeyValue>")

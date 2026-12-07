@@ -6,7 +6,9 @@ use serde::Deserialize;
 
 use crate::store::StoreConfig;
 
-/// `[node]`; every key may be left out.
+/// `[node]`.
+///
+/// Every key may be left out.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct NodeConfig {
@@ -50,14 +52,17 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
     let broker: BrokerConfig = doc.section("broker")?;
     let heartbeat = broker.heartbeat_interval_ms;
     let invalid = |key, detail: String| ConfigError::Invalid { path: "node".into(), key, detail };
+
     if config.server_ttl_ms < heartbeat.saturating_mul(2) {
         let detail = format!("must be at least twice the {heartbeat} ms heartbeat interval");
         return Err(invalid("server_ttl_ms", detail));
     }
+
     if config.recovery_window_ms < heartbeat {
         let detail = format!("must be at least the {heartbeat} ms heartbeat interval");
         return Err(invalid("recovery_window_ms", detail));
     }
+
     Ok(config)
 }
 

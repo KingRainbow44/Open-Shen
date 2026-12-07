@@ -44,7 +44,9 @@ fn is_pay_page(method: &Method, uri: &Uri) -> bool {
     method == Method::GET && carries_order
 }
 
-/// `POST {P}/mdk/luckycat/luckycat/createOrder`; only reached after the game granted the order.
+/// `POST {P}/mdk/luckycat/luckycat/createOrder`.
+///
+/// Only reached after the game granted the order.
 pub(crate) async fn create_order(_order: Bytes) -> Json<Value> {
     Json(create_order_body(&order_no(UnixMillis::now())))
 }
@@ -63,6 +65,7 @@ pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri, body: Bytes) -
     if !is_pay_page(&method, &uri) {
         return unknown(method, uri, body).await.into_response();
     }
+
     pay_page().await
 }
 

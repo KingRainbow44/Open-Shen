@@ -14,7 +14,7 @@ pub const MAX_HOLD: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerState {
-    /// Node granted a login; the game has not committed it yet.
+    /// Node granted a login. The game has not committed it yet.
     Pending,
     Online,
     /// Logged out, the game still holds unsaved data.
@@ -97,14 +97,18 @@ impl NodeStore {
         if matches!(self.mode, Mode::Recovering { .. }) {
             return Err(LoginRefusal::Recovering);
         }
+
         if self.holds.get(&uid).is_some_and(|until| *until > now) {
             return Err(LoginRefusal::Held);
         }
+
         if self.live_entry(uid).is_none() {
             self.players.remove(&uid);
         }
+
         let game = self.login_target(uid, intent)?;
         let epoch = self.epochs.next_login();
+
         let previous = self
             .players
             .remove(&uid)
@@ -116,6 +120,7 @@ impl NodeStore {
             deadline: now + self.config.pending_login_ttl,
             previous,
         };
+
         let entry = PlayerEntry {
             state: PlayerState::Pending,
             epoch,
@@ -123,8 +128,10 @@ impl NodeStore {
             gate: Some((gate, session)),
             pending: Some(pending),
         };
+
         self.players.insert(uid, entry);
         self.servers.add_optimistic(game, 1);
+
         Ok(LoginGrant { game, epoch })
     }
 
@@ -137,10 +144,12 @@ impl NodeStore {
         let Some(entry) = self.players.get_mut(&uid) else {
             return Err(CommitRefusal::NotPending);
         };
+
         let current = entry.epoch;
         if current != epoch || entry.game != game {
             return Err(CommitRefusal::Superseded { current });
         }
+
         match entry.state {
             PlayerState::Pending => {
                 entry.state = PlayerState::Online;
@@ -169,6 +178,7 @@ impl NodeStore {
                 debug!("status for {uid} ignored: no entry");
                 continue;
             };
+
             if entry.epoch == update.epoch && entry.game == game {
                 match settled(update.state) {
                     Some(state) => {
@@ -179,8 +189,10 @@ impl NodeStore {
                         self.players.remove(&uid);
                     }
                 }
+
                 continue;
             }
+
             // A relogin replaced this epoch; a rollback must restore what it is now.
             let replaced = entry.pending.as_mut().and_then(|pending| {
                 let previous = pending.previous.as_ref();
@@ -193,6 +205,7 @@ impl NodeStore {
                 debug!("stale status for {uid} from game {} ignored", game.get());
                 continue;
             };
+
             match (settled(update.state), previous.as_mut()) {
                 (Some(state), Some(previous)) => previous.state = state,
                 _ => *previous = None,
@@ -218,9 +231,11 @@ impl NodeStore {
         if self.players.contains_key(&uid) {
             return Err(HoldRefusal::Online);
         }
+
         let until = now + hold.min(MAX_HOLD);
         let held = self.holds.entry(uid).or_insert(until);
         *held = (*held).max(until);
+
         Ok(())
     }
 
@@ -275,11 +290,13 @@ impl NodeStore {
             }
             LoginIntent::TransferToHome(owner) => self.home_target(owner)?,
         };
+
         if let Some(held) = self.players.get(&uid).and_then(unsaved_game)
             && held != target
         {
             return Err(LoginRefusal::StillOnlineElsewhere(held));
         }
+
         Ok(target)
     }
 
@@ -289,12 +306,14 @@ impl NodeStore {
         if let Some(game) = hosted.filter(|game| self.servers.is_game(*game)) {
             return Ok(game);
         }
+
         let online = self
             .live_entry(owner)
             .filter(|entry| entry.state == PlayerState::Online);
         if let Some(entry) = online {
             return Ok(entry.game);
         }
+
         choose(&self.servers).ok_or(LoginRefusal::NoGameServer)
     }
 }

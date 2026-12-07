@@ -17,7 +17,9 @@ use crate::seal::seal_region_config;
 use crate::version::ClientVersion;
 use crate::{DispatchError, DispatchState};
 
-/// Every parameter as text; parse failures become decisions, never a 400.
+/// Every parameter as text.
+///
+/// Parse failures become decisions, never a 400.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CurRegionQuery {
     pub version: Option<String>,
@@ -67,7 +69,7 @@ pub enum Decision<'a> {
     },
 }
 
-/// The official server's order: region, version, accepted version, stop window, gate.
+/// Checks the region, version, accepted version, stop window and gate, in that order.
 pub fn decide<'a>(
     state: &'a DispatchState,
     table: &mut GateTable,
@@ -82,6 +84,7 @@ pub fn decide<'a>(
     else {
         return Decision::UnknownRegion;
     };
+
     let parsed = ask.query.version.as_deref().and_then(ClientVersion::parse);
     let Some((version, proto)) = parsed.and_then(|version| {
         let proto = Version::from_client_version(&version.text)?;
@@ -89,6 +92,7 @@ pub fn decide<'a>(
     }) else {
         return Decision::BadVersion;
     };
+
     if !config.accept_versions.contains(&version.major_minor()) {
         return Decision::ForceUpdate {
             proto,
@@ -97,19 +101,24 @@ pub fn decide<'a>(
             url: &config.force_update_url,
         };
     }
+
     if let Some(window) = maintenance.window(region, config)
         && (window.begin_unix_secs..window.end_unix_secs).contains(&now.unix_secs)
         && !window.allow_ips.contains(&ask.client_ip)
     {
         return Decision::Stopped { version, proto, window: window.clone() };
     }
+
     let Some(gate) = table.choose(region, pick) else {
         return Decision::NoGate { proto };
     };
+
     Decision::Serve { version, proto, region, gate }
 }
 
-/// The body before sealing; `UnknownRegion` and `BadVersion` use base numbering.
+/// Encodes the answer body before sealing.
+///
+/// `UnknownRegion` and `BadVersion` use base numbering.
 pub fn build_cur_region(
     decision: Decision<'_>,
     state: &DispatchState,
@@ -151,8 +160,10 @@ pub fn build_cur_region(
             (proto, served(state, &version, region, &gate)?)
         }
     };
+
     let mut out = Vec::new();
     proto.encode_standalone(StandaloneRef::QueryCurrRegionHttpRsp(&rsp), &mut out)?;
+
     Ok(out)
 }
 
@@ -160,7 +171,7 @@ fn failure(retcode: Retcode, msg: &str) -> QueryCurrRegionHttpRsp {
     QueryCurrRegionHttpRsp {
         retcode: retcode.0,
         msg: msg.to_owned(),
-        // Official 3.4 always sets it; the 7.2 client dereferences it even on a stop reply.
+        // Always set: the 7.2 client dereferences it even on a stop reply.
         region_info: Some(RegionInfo::default()),
         ..QueryCurrRegionHttpRsp::default()
     }
@@ -191,10 +202,12 @@ fn served(
             info.gateserver_port = u32::from(*port);
         }
     }
+
     let ticket = GateTicket {
         client_version: version.text.clone(),
         region: region.clone(),
     };
+
     Ok(QueryCurrRegionHttpRsp {
         retcode: Retcode::SUCC.0,
         region_info: Some(info),

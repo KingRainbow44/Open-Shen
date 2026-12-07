@@ -48,7 +48,7 @@ impl Gpr {
 pub const SERVER_KEY_BUFFER: Gpr = Gpr::Rdi;
 /// At `ServerKeyLoad`: the DER length, 270 for the built-in server key.
 pub const SERVER_KEY_LEN: Gpr = Gpr::Rbx;
-/// `SignCheck` takes digest, digest length, signature, its length, DER key, its length; 1 is valid.
+/// `SignCheck` takes digest, digest length, signature, its length, DER key, its length. 1 is valid.
 pub const SIGN_CHECK_OK: u32 = 1;
 
 #[derive(Debug)]

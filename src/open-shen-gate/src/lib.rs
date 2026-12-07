@@ -14,13 +14,13 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use open_shen_crypto::{CryptoError, Ec2b, RsaKeys, SeedRules};
+use open_shen_crypto::{CryptoError, Ec2b, RsaKeys, SeedRules, XorPad};
 use open_shen_kcp::KcpServer;
 use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::tunnel::{TunnelConnector, TunnelDialConfig};
 use open_shen_transport::{
-    Broker, BrokerError, Delivery, Load, LoadReport, Presence, Scope, ServerState,
+    Broker, BrokerError, Delivery, Load, LoadReport, Presence, Region, Scope, ServerState,
 };
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
@@ -37,7 +37,7 @@ pub use table::{SessionHandle, SessionTable};
 use crate::metrics::Peaks;
 use crate::routing::router::Router;
 use crate::routing::{Routing, RoutingDeps, kick, report, token};
-use crate::session::{GateShared, SessionCore, SessionTask};
+use crate::session::{DriverCmd, GateShared, SessionCore, SessionTask};
 use crate::udp::{NewSession, UdpDriver};
 
 /// Session tasks wait on it with an awaited send, so a full channel blocks only the sender.
@@ -62,7 +62,9 @@ pub enum GateError {
     Broker(#[from] BrokerError),
 }
 
-/// Serves client sessions until `shutdown`, then closes each with `ServerShutdown` within 5 s.
+/// Serves client sessions until `shutdown`.
+///
+/// Each session is then closed with `ServerShutdown` within 5 s.
 pub async fn run(
     config: GateConfig,
     broker: Broker,
@@ -72,9 +74,11 @@ pub async fn run(
     let ping = broker.serve_ping(stop_ping.clone()).await?;
     let served = listen_and_serve(config, broker, shutdown).await;
     stop_ping.cancel();
+
     if let Err(error) = ping.await {
         error!("gate ping task failed: {error}");
     }
+
     served
 }
 
@@ -88,61 +92,29 @@ async fn listen_and_serve(
         unreachable!("the bootstrap gives a gate its region's scope");
     };
     let region_pad = Ec2b::for_region(region.as_str()).derive_pad();
-    let socket = UdpSocket::bind(config.listen)
-        .await
-        .map_err(|source| GateError::Bind { addr: config.listen, source })?;
-    let bound = socket.local_addr()?;
-    info!(
-        "gate listening on {bound}, advertised as {}",
-        config.kcp_endpoint(bound)
-    );
+    let (socket, bound) = bind_udp(&config).await?;
 
     let table = Arc::new(SessionTable::default());
     let (driver, commands) = mpsc::channel(DRIVER_CAPACITY);
     let (accepted_sender, accepted) = mpsc::unbounded_channel();
-    let kcp = KcpServer::new(
-        config.kcp.to_kcp_config(config.max_sessions),
-        Instant::now(),
-        rand::make_rng(),
+    let (udp, stop_udp) = spawn_udp(
+        &config,
+        socket,
+        table.clone(),
+        commands,
+        accepted_sender,
+        shutdown.clone(),
     );
-    let udp = UdpDriver::new(socket, kcp, table.clone(), commands, accepted_sender);
-    let stop_udp = CancellationToken::new();
-    let udp = tokio::spawn(udp.run(shutdown.clone(), stop_udp.clone()));
-    let shared = Arc::new(GateShared {
-        max_inbound_bytes: max_inbound_bytes(&config.kcp),
-        max_message_bytes: max_message_bytes(&config.kcp),
-        limits: config.limits.clone(),
-        log_packets: config.log_packets,
-        region: region.clone(),
-        region_pad,
-        server_public: keys.server_public(),
-        driver: driver.clone(),
-        peaks: Peaks::default(),
-    });
+
+    let shared = gate_shared(&config, region.clone(), region_pad, &keys, driver.clone());
+
     // A thread: a blocked read stalls exit. Run in the background on a tty, SIGTTIN stops the gate.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
     let (connector, tunnel_events) =
         TunnelConnector::new(broker.clone(), TunnelDialConfig::default());
-    let seed_rules = if config.strict_seed_exchange {
-        SeedRules::Strict
-    } else {
-        SeedRules::Official
-    };
-    let sdk_retry_window = token::sdk_retry_window(
-        Duration::from_millis(config.limits.token_deadline_ms),
-        Duration::from_millis(config.kcp.idle_timeout_ms),
-    );
-    let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
-    let deps = Arc::new(RoutingDeps::new(
-        broker.clone(),
-        connector,
-        keys,
-        seed_rules,
-        sdk_retry_window,
-        login_deadline,
-        config.zero_fresh_transfer_fields,
-    ));
+    let deps = routing_deps(&config, broker.clone(), connector, keys);
+
     let changes = broker
         .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)
         .await?;
@@ -150,11 +122,14 @@ async fn listen_and_serve(
         .subscribe(&broker.topic(&sdk::ACCOUNT_CHANGED), Delivery::Fanout)
         .await?;
     let proto_service = proto_ops::ProtoService::serve(&broker).await?;
+
     let stop = CancellationToken::new();
     let mut background = JoinSet::new();
     background.spawn(proto_service.run(stop.clone()));
+
     let router = Router::new(deps.clone(), table.clone(), driver.clone());
     background.spawn(router.run(tunnel_events, stop.clone()));
+
     let node_downs = kick::watch_node_downs(
         changes,
         deps.clone(),
@@ -163,36 +138,21 @@ async fn listen_and_serve(
         stop.clone(),
     );
     background.spawn(node_downs);
+
     let account_kicks =
         kick::watch_account_changes(account_changes, table.clone(), driver, stop.clone());
     background.spawn(account_kicks);
-    let max = u32::try_from(config.max_sessions).unwrap_or(u32::MAX);
-    let (load_sender, load) = watch::channel(LoadReport {
-        load: Load { current: 0, max },
-        state: ServerState::Live,
-    });
-    background.spawn(report::follow_load(
-        table.load(),
-        max,
-        shutdown.clone(),
-        load_sender,
-        stop.clone(),
-    ));
-    background.spawn(report::report_encode_drops(stop.clone()));
-    let kcp = Endpoint {
-        name: "kcp".into(),
-        address: config.kcp_endpoint(bound),
-        ..Endpoint::default()
-    };
-    let (presence, presence_events) = Presence::start(
+
+    let load = spawn_load_reporting(&mut background, &config, table.load(), &shutdown, &stop);
+    let presence = start_presence(
+        &mut background,
+        &config,
         broker,
-        region.clone(),
-        vec![kcp],
-        Vec::new(),
+        region,
+        bound,
         load,
-        config.heartbeat_interval,
+        &shutdown,
     );
-    background.spawn(report::watch_presence(presence_events, shutdown.clone()));
 
     let served = serve(
         shared,
@@ -207,10 +167,149 @@ async fn listen_and_serve(
     stop.cancel();
     background.abort_all();
     while background.join_next().await.is_some() {}
+
     served
 }
 
-/// Until `shutdown`, spawns a task per session; then drains them, runs `before_stop`, stops udp.
+/// Binds the gate's UDP socket and logs the address clients are told to use.
+async fn bind_udp(config: &GateConfig) -> Result<(UdpSocket, SocketAddr), GateError> {
+    let socket = UdpSocket::bind(config.listen)
+        .await
+        .map_err(|source| GateError::Bind { addr: config.listen, source })?;
+    let bound = socket.local_addr()?;
+    info!(
+        "gate listening on {bound}, advertised as {}",
+        config.kcp_endpoint(bound)
+    );
+
+    Ok((socket, bound))
+}
+
+fn gate_shared(
+    config: &GateConfig,
+    region: Region,
+    region_pad: XorPad,
+    keys: &RsaKeys,
+    driver: mpsc::Sender<DriverCmd>,
+) -> Arc<GateShared> {
+    Arc::new(GateShared {
+        max_inbound_bytes: max_inbound_bytes(&config.kcp),
+        max_message_bytes: max_message_bytes(&config.kcp),
+        limits: config.limits.clone(),
+        log_packets: config.log_packets,
+        region,
+        region_pad,
+        server_public: keys.server_public(),
+        driver,
+        peaks: Peaks::default(),
+    })
+}
+
+/// Spawns the load and encode drop reporters, returning the load report presence sends.
+fn spawn_load_reporting(
+    background: &mut JoinSet<()>,
+    config: &GateConfig,
+    sessions: watch::Receiver<usize>,
+    shutdown: &CancellationToken,
+    stop: &CancellationToken,
+) -> watch::Receiver<LoadReport> {
+    let max = u32::try_from(config.max_sessions).unwrap_or(u32::MAX);
+    let (load_sender, load) = watch::channel(LoadReport {
+        load: Load { current: 0, max },
+        state: ServerState::Live,
+    });
+    background.spawn(report::follow_load(
+        sessions,
+        max,
+        shutdown.clone(),
+        load_sender,
+        stop.clone(),
+    ));
+    background.spawn(report::report_encode_drops(stop.clone()));
+
+    load
+}
+
+/// Registers the gate's KCP endpoint with node, and spawns the task that logs its events.
+fn start_presence(
+    background: &mut JoinSet<()>,
+    config: &GateConfig,
+    broker: Broker,
+    region: Region,
+    bound: SocketAddr,
+    load: watch::Receiver<LoadReport>,
+    shutdown: &CancellationToken,
+) -> Presence {
+    let kcp = Endpoint {
+        name: "kcp".into(),
+        address: config.kcp_endpoint(bound),
+        ..Endpoint::default()
+    };
+    let (presence, presence_events) = Presence::start(
+        broker,
+        region,
+        vec![kcp],
+        Vec::new(),
+        load,
+        config.heartbeat_interval,
+    );
+    background.spawn(report::watch_presence(presence_events, shutdown.clone()));
+
+    presence
+}
+
+/// Spawns the UDP driver, which stops on `shutdown` or the returned token.
+fn spawn_udp(
+    config: &GateConfig,
+    socket: UdpSocket,
+    table: Arc<SessionTable>,
+    commands: mpsc::Receiver<DriverCmd>,
+    accepted_sender: mpsc::UnboundedSender<NewSession>,
+    shutdown: CancellationToken,
+) -> (JoinHandle<()>, CancellationToken) {
+    let kcp = KcpServer::new(
+        config.kcp.to_kcp_config(config.max_sessions),
+        Instant::now(),
+        rand::make_rng(),
+    );
+    let udp = UdpDriver::new(socket, kcp, table, commands, accepted_sender);
+    let stop_udp = CancellationToken::new();
+    let udp = tokio::spawn(udp.run(shutdown, stop_udp.clone()));
+
+    (udp, stop_udp)
+}
+
+fn routing_deps(
+    config: &GateConfig,
+    broker: Broker,
+    connector: TunnelConnector,
+    keys: RsaKeys,
+) -> Arc<RoutingDeps> {
+    let seed_rules = if config.strict_seed_exchange {
+        SeedRules::Strict
+    } else {
+        SeedRules::Official
+    };
+    let sdk_retry_window = token::sdk_retry_window(
+        Duration::from_millis(config.limits.token_deadline_ms),
+        Duration::from_millis(config.kcp.idle_timeout_ms),
+    );
+    let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
+
+    Arc::new(RoutingDeps::new(
+        broker,
+        connector,
+        keys,
+        seed_rules,
+        sdk_retry_window,
+        login_deadline,
+        config.zero_fresh_transfer_fields,
+    ))
+}
+
+/// Spawns a task per accepted session until `shutdown`.
+///
+/// Then drains them, runs `before_stop` and stops udp.
 async fn serve(
     shared: Arc<GateShared>,
     deps: Arc<RoutingDeps>,
@@ -227,6 +326,7 @@ async fn serve(
         let task = SessionTask::new(core, session.inbox, routing);
         sessions.spawn(task.run(shutdown.clone()));
     };
+
     loop {
         tokio::select! {
             biased;
@@ -239,11 +339,13 @@ async fn serve(
             Some(ended) = sessions.join_next(), if !sessions.is_empty() => session_ended(ended),
         }
     }
+
     let deadline = time::Instant::now() + SESSION_DRAIN;
     accepted.close();
     while let Some(session) = accepted.recv().await {
         spawn(&mut sessions, session);
     }
+
     let drained = timeout_at(deadline, async {
         while let Some(ended) = sessions.join_next().await {
             session_ended(ended);
@@ -256,14 +358,18 @@ async fn serve(
             sessions.len()
         );
     }
+
     if timeout_at(deadline, before_stop).await.is_err() {
         warn!("drain work still running after 5 s, abandoned");
     }
+
     stop_udp.cancel();
     udp.await.map_err(GateError::UdpTask)
 }
 
-/// A panicked session already left the table through its lease; only the log is left to do.
+/// A panicked session already left the table through its lease.
+///
+/// Only the log is left to do.
 fn session_ended(ended: Result<(), JoinError>) {
     if let Err(error) = ended {
         error!("session task ended abnormally: {error}");

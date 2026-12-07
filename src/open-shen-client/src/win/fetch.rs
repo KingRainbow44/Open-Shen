@@ -19,10 +19,10 @@ use crate::keys::{KeyError, PatchKeys, parse_patch_config};
 
 const PATCH_CONFIG_PATH: &str = "/starlight/patchConfig";
 const FETCH_DEADLINE: Duration = Duration::from_secs(3);
-/// Per WinHTTP phase; with the read cutoff, an abandoned request ends within about 15 s.
+/// Per WinHTTP phase. With the read cutoff, an abandoned request ends within about 15 s.
 const PHASE_TIMEOUT_MS: i32 = 3000;
 const HTTP_OK: u32 = 200;
-/// The body is three short keys; anything past this is not 024's answer.
+/// The body is three short keys. Anything past this is not the key endpoint's answer.
 const MAX_BODY_LEN: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -41,7 +41,9 @@ pub(super) enum FetchError {
     Keys(#[from] KeyError),
 }
 
-/// Gives up at `FETCH_DEADLINE`; a request left behind stops at its next read after it.
+/// Gives up at `FETCH_DEADLINE`.
+///
+/// A request left behind stops at its next read after it.
 pub(super) fn fetch(config: &PatchConfig) -> Result<PatchKeys, FetchError> {
     let config = config.clone();
     let give_up = Instant::now() + FETCH_DEADLINE;
@@ -60,6 +62,7 @@ fn fetch_now(config: &PatchConfig, give_up: Instant) -> Result<PatchKeys, FetchE
     if status != HTTP_OK {
         return Err(FetchError::Status { scheme, status });
     }
+
     Ok(parse_patch_config(&body)?)
 }
 
@@ -83,7 +86,9 @@ fn open_session() -> *mut c_void {
     session
 }
 
-/// Outer `Err`: no HTTP response at all; inner `Err`: one arrived but could not be read.
+/// Outer `Err`: no HTTP response at all.
+///
+/// Inner `Err`: one arrived but could not be read.
 fn request(
     session: &Handle,
     config: &PatchConfig,
@@ -94,6 +99,7 @@ fn request(
     // SAFETY: `session` is live and `host` is NUL-terminated.
     let connection = unsafe { WinHttpConnect(session.0, host.as_ptr(), config.port, 0) };
     let connection = Handle::new(connection).ok_or_else(io::Error::last_os_error)?;
+
     let verb = wide("GET");
     let path = wide(PATCH_CONFIG_PATH);
     let flags = if scheme == Scheme::Https {
@@ -114,12 +120,14 @@ fn request(
         )
     };
     let request = Handle::new(request).ok_or_else(io::Error::last_os_error)?;
+
     // SAFETY: `request` is live; no extra headers and no body.
     let sent = unsafe { WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0) };
     // SAFETY: `request` is live and was sent.
     if sent == 0 || unsafe { WinHttpReceiveResponse(request.0, null_mut()) } == 0 {
         return Err(io::Error::last_os_error());
     }
+
     Ok(status_code(&request)
         .and_then(|status| read_body(&request, give_up).map(|body| (status, body))))
 }
@@ -147,6 +155,7 @@ fn read_body(request: &Handle, give_up: Instant) -> io::Result<Vec<u8>> {
         if Instant::now() >= give_up {
             return Err(io::ErrorKind::TimedOut.into());
         }
+
         let mut read = 0u32;
         let buffer = chunk.as_mut_ptr().cast();
         // SAFETY: `buffer` holds `chunk.len()` writable bytes.
@@ -154,9 +163,11 @@ fn read_body(request: &Handle, give_up: Instant) -> io::Result<Vec<u8>> {
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
+
         if read == 0 || body.len() >= MAX_BODY_LEN {
             return Ok(body);
         }
+
         body.extend_from_slice(&chunk[..read as usize]);
     }
 }

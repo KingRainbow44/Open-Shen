@@ -32,7 +32,7 @@ const MAX_LANG_LEN: usize = 16;
 const EXPIRED: &str = "Your session expired, reopen the history from the wish menu.";
 const UNAVAILABLE: &str = "The history is unavailable, try again later.";
 
-/// The official page's tabs, in its order.
+/// The history page's tabs, in page order.
 pub(crate) const TABS: [GachaType; 4] = [
     GachaType::ActivityAvatar,
     GachaType::ActivityWeapon,
@@ -45,6 +45,7 @@ pub(crate) fn history_since(now: UnixMillis, days: u32) -> u64 {
     if days == 0 {
         return 0;
     }
+
     now.0.saturating_sub(u64::from(days) * DAY_MS)
 }
 
@@ -56,7 +57,7 @@ pub(crate) fn tab_of(gacha_type: u32) -> GachaType {
     }
 }
 
-/// Character Event Wish lists both character event banners, as the official page does.
+/// Character Event Wish lists both character event banners, as the page does.
 pub(crate) fn listed_types(tab: GachaType) -> Vec<u32> {
     match tab {
         GachaType::ActivityAvatar => vec![
@@ -67,7 +68,7 @@ pub(crate) fn listed_types(tab: GachaType) -> Vec<u32> {
     }
 }
 
-/// The official tab and wish type names; "" for a type no 3.4 banner used.
+/// The tab and wish type names, empty for a type no 3.4 banner used.
 pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str {
     match gacha_type {
         GachaType::Newbie => "Beginners' Wish",
@@ -83,7 +84,7 @@ pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str {
     }
 }
 
-/// `<static_dir>/<file>`, which replaces a compiled-in page; `None` without one.
+/// `<static_dir>/<file>`, which replaces a compiled-in page, or `None` without one.
 pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<String>, StubError> {
     let Some(dir) = static_dir else {
         return Ok(None);
@@ -96,12 +97,12 @@ pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<Str
     }
 }
 
-/// The client appends `authkey_ver` and `sign_type` too; the page ignores them.
+/// The client appends `authkey_ver` and `sign_type` too, and the page ignores them.
 #[derive(Deserialize)]
 pub struct RecordQuery {
     #[serde(default)]
     pub authkey: String,
-    /// Official gacha log links name it `init_type`.
+    /// Gacha log links name it `init_type`.
     #[serde(default, alias = "init_type")]
     pub gacha_type: u32,
     /// 1 is the newest page.
@@ -115,7 +116,9 @@ fn first_page() -> u32 {
     1
 }
 
-/// `GET /gacha/record`; `history_days` 0 lists every record.
+/// `GET /gacha/record`.
+///
+/// `history_days` 0 lists every record.
 #[derive(Clone)]
 pub struct HistoryPage {
     accounts: Accounts,
@@ -126,7 +129,9 @@ pub struct HistoryPage {
 }
 
 impl HistoryPage {
-    /// `page` replaces the compiled-in template when given; without a pack items show as ids.
+    /// `page` replaces the compiled-in template when given.
+    ///
+    /// Without a pack items show as ids.
     pub fn new(
         accounts: Accounts,
         broker: Broker,
@@ -155,7 +160,9 @@ impl HistoryPage {
     }
 }
 
-/// Names are escaped and `lang` filtered; the authkey was verified, the rest is fixed text.
+/// Names are escaped and `lang` filtered.
+///
+/// The authkey was verified, the rest is fixed text.
 fn render(page: &str, message: &str, tabs: &str, rows: &str, links: &str) -> String {
     page.replace("{{message}}", message)
         .replace("{{tabs}}", tabs)
@@ -163,7 +170,7 @@ fn render(page: &str, message: &str, tabs: &str, rows: &str, links: &str) -> Str
         .replace("{{links}}", links)
 }
 
-/// Item type, item name, wish type and time, as the official page's columns.
+/// Item type, item name, wish type and time, as the page's columns.
 fn rows(records: &[GachaRecordData], pack: Option<&ResourcePack>, lang: Lang) -> String {
     let row = |record: &GachaRecordData| {
         let label = item_label(pack, ItemId(record.item_id), lang);
@@ -171,8 +178,10 @@ fn rows(records: &[GachaRecordData], pack: Option<&ResourcePack>, lang: Lang) ->
         let wish = GachaType::from_code(record.gacha_type).map_or("", wish_type_name);
         let at = i64::try_from(record.at_ms / 1000).unwrap_or(i64::MAX);
         let (name, time) = (name_cell(&label), board_time(at, 0));
+
         format!("<tr><td>{kind}</td>{name}<td>{wish}</td><td>{time}</td></tr>")
     };
+
     records.iter().map(row).collect::<Vec<_>>().join("\n")
 }
 
@@ -184,6 +193,7 @@ fn href(query: &RecordQuery, tab: GachaType, page: u32) -> String {
         href.push_str("&lang=");
         href.push_str(&query.lang);
     }
+
     href
 }
 
@@ -193,7 +203,9 @@ fn is_plain_lang(lang: &str) -> bool {
     !lang.is_empty() && lang.len() <= MAX_LANG_LEN && lang.bytes().all(plain)
 }
 
-/// Each tab links to its first page; the open one is marked `current`.
+/// Each tab links to its first page.
+///
+/// The open one is marked `current`.
 fn tabs(query: &RecordQuery, open: GachaType) -> String {
     let anchor = |tab: GachaType| {
         let class = if tab == open {
@@ -202,8 +214,10 @@ fn tabs(query: &RecordQuery, open: GachaType) -> String {
             ""
         };
         let (link, name) = (href(query, tab, 1), wish_type_name(tab));
+
         format!("<a href=\"{link}\"{class}>{name}</a>")
     };
+
     TABS.into_iter().map(anchor).collect::<Vec<_>>().join("\n")
 }
 
@@ -221,6 +235,7 @@ fn links(query: &RecordQuery, tab: GachaType, more: bool) -> String {
     } else {
         String::new()
     };
+
     format!("<span>{previous}</span><span>{next}</span>")
 }
 
@@ -258,6 +273,7 @@ async fn record(
         since_ms: history_since(now, history.history_days),
         ..ListGachaRecordsReq::default()
     };
+
     let region = Scope::Region(owner.region.clone());
     let route = dbgate::GACHA_LIST
         .to(&region)
@@ -280,6 +296,7 @@ async fn record(
         &rows(&rsp.records, history.pack.as_deref(), lang),
         &links(&query, tab, rsp.more),
     );
+
     (StatusCode::OK, Html(page))
 }
 

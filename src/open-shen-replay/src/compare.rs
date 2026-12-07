@@ -6,7 +6,7 @@ use serde_json::Value as Json;
 
 use crate::recording::Received;
 
-/// Pushes on a timer or a ping; their count depends on how long the run took, not on the build.
+/// Pushes on a timer or a ping. Their count depends on how long the run took, not on the build.
 const NOISY_KINDS: [&str; 6] = [
     "PingRsp",
     "PlayerTimeNotify",
@@ -39,7 +39,9 @@ pub(crate) struct Rules {
 }
 
 impl IgnoreRule {
-    /// `Kind.path.to.field`; a bare kind ignores the whole body, so only its order counts.
+    /// `Kind.path.to.field`.
+    ///
+    /// A bare kind ignores the whole body, so only its order counts.
     pub fn parse(text: &str) -> Self {
         let mut segments = text.split('.').map(str::to_owned);
         let kind = segments.next().unwrap_or_default();
@@ -63,8 +65,10 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
         .ignore
         .extend(REPLAY_IGNORES.iter().map(|rule| IgnoreRule::parse(rule)));
     let rules = &rules;
+
     let golden = watched(golden, rules);
     let replies = watched(replies, rules);
+
     // Replies past the golden's end only show the replay ran its settle time.
     for (index, expected) in golden.iter().enumerate() {
         let got = replies
@@ -95,6 +99,7 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
             return Verdict::Diff(format!("{kind} #{occurrence} {difference}"));
         }
     }
+
     Verdict::Same
 }
 
@@ -141,6 +146,7 @@ impl Walk<'_> {
         {
             return None;
         }
+
         match (expected, got) {
             (Json::Object(expected), Json::Object(got)) => {
                 let keys = expected
@@ -160,6 +166,7 @@ impl Walk<'_> {
                         return found;
                     }
                 }
+
                 None
             }
             (Json::Array(expected), Json::Array(got)) => {
@@ -174,6 +181,7 @@ impl Walk<'_> {
                         return found;
                     }
                 }
+
                 None
             }
             _ if expected == got => None,
@@ -195,6 +203,7 @@ impl Walk<'_> {
         {
             return None;
         }
+
         Some(describe(path, expected, got))
     }
 }

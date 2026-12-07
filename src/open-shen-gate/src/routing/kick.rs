@@ -31,6 +31,7 @@ pub(crate) fn game_kick(out: &mut Outbound<'_>, reason: CloseReason) {
             .cmd_id(MessageKind::ServerDisconnectClientNotify)
             .is_some()
     });
+
     if has_notify {
         let notify = Packet::ServerDisconnectClientNotify(Box::new(ServerDisconnectClientNotify {
             data: reason.code(),
@@ -81,7 +82,9 @@ fn close(handle: &SessionHandle, reason: CloseReason, driver: &mpsc::Sender<Driv
 }
 
 impl Routing {
-    /// sdk banned or deleted the account; a routed session is its game's to kick.
+    /// sdk banned or deleted the account.
+    ///
+    /// A routed session is its game's to kick.
     pub(crate) fn on_account_kick(&mut self) -> Option<CloseReason> {
         match self.phase {
             Phase::Routed { .. } | Phase::Rejected | Phase::Closed => None,
@@ -102,14 +105,17 @@ pub(crate) async fn watch_account_changes(
             () = stop.cancelled() => return,
             change = changes.next() => change,
         };
+
         let Some(change) = change else {
             warn!("sdk's account change feed ended; banned accounts keep their unrouted sessions");
             return;
         };
+
         let _span = change.context.span().entered();
         let Some(account) = closed_account(&change.message, UnixMillis::now()) else {
             continue;
         };
+
         let info = change.message.account.as_ref();
         let updated_at = info.map_or(0, |info| info.updated_at_ms);
         debug!("sdk closed account {account}, kicking its sessions");
@@ -117,7 +123,9 @@ pub(crate) async fn watch_account_changes(
     }
 }
 
-/// A full inbox gets a KCP close only with no game yet; once pointed at a game it is the game's.
+/// A full inbox gets a KCP close only with no game yet.
+///
+/// Once pointed at a game it is the game's.
 fn kick_account(
     table: &SessionTable,
     account: AccountId,
@@ -128,9 +136,11 @@ fn kick_account(
         if !closes(&handle, account, updated_at) {
             continue;
         }
+
         if handle.inbox.try_send(SessionInput::AccountKick).is_ok() {
             continue;
         }
+
         if handle.game().is_some() {
             debug!(
                 "session {} with a game left open, its inbox is full",
@@ -138,11 +148,14 @@ fn kick_account(
             );
             continue;
         }
+
         close(&handle, CloseReason::ServerKick, driver);
     }
 }
 
-/// A session of `account` whose token check did not read a newer row; 0 is an unstamped sdk's.
+/// A session of `account` whose token check did not read a newer row.
+///
+/// 0 is an unstamped sdk's.
 fn closes(handle: &SessionHandle, account: AccountId, updated_at: u64) -> bool {
     let checked = handle.account_updated_at.load(Ordering::Relaxed);
     handle.account.get() == Some(&account) && (updated_at == 0 || checked <= updated_at)
@@ -154,6 +167,7 @@ fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<Acco
     let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change)
         || account.deleted_at_ms != 0
         || account.banned_until_ms > now.0;
+
     closes.then_some(AccountId(account.account_id))
 }
 
@@ -170,10 +184,12 @@ pub(crate) async fn watch_node_downs(
             () = stop.cancelled() => return,
             change = changes.next() => change,
         };
+
         let Some(change) = change else {
             warn!("node's server change feed ended; games node declares down stay routed");
             return;
         };
+
         // Dropped before the next await, so no other task logs inside it.
         let _span = change.context.span().entered();
         let Some((game, incarnation)) = downed_game(&change.message) else {
@@ -186,6 +202,7 @@ pub(crate) async fn watch_node_downs(
             );
             continue;
         };
+
         warn!(
             "node declared game {} down, closing its sessions",
             game.get()
@@ -204,6 +221,7 @@ fn downed_game(change: &ServerChangedNotify) -> Option<(ServerId, u64)> {
     if !is_game || change.change != ServerChange::DOWN {
         return None;
     }
+
     Some((ServerId::new(server.server_id)?, server.incarnation))
 }
 

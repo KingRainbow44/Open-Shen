@@ -13,7 +13,7 @@ use crate::codec::{CodecError, decode_server, encode_client};
 use crate::recording::{Body, Received, Sent};
 use crate::rewrite::Rewriter;
 
-/// Replies a later packet may need a value from; the client never sends past them unanswered.
+/// Replies a later packet may need a value from. The client never sends past them unanswered.
 const ANCHOR_KINDS: [&str; 6] = [
     "GetPlayerTokenRsp",
     "PlayerLoginRsp",
@@ -53,10 +53,12 @@ pub(crate) async fn run(
     region: Region,
 ) -> (Vec<Received>, Result<(), ReplayError>) {
     let clock_shift = (OffsetDateTime::now_utc() - replay.recorded_at).whole_seconds();
+
     let gate = match GateSession::connect(region.gate, region.pad).await {
         Ok(gate) => gate,
         Err(error) => return (Vec::new(), Err(error.into())),
     };
+
     let mut state = State {
         gate,
         rewriter: Rewriter::new(replay.golden, clock_shift),
@@ -65,6 +67,7 @@ pub(crate) async fn run(
         lag: Duration::ZERO,
     };
     let outcome = state.play(&replay, login, &region.ticket).await;
+
     (state.replies, outcome)
 }
 
@@ -89,6 +92,7 @@ impl State {
                 self.wait_for(&anchor).await?;
             }
             self.collect(self.due(packet.at_ms)).await?;
+
             let (cmd_id, body) = encode(packet, &self.rewriter, login, ticket)?;
             self.gate.send(cmd_id, &body).await?;
         }
@@ -97,8 +101,10 @@ impl State {
         let end = last
             .chain(replay.sent.last().map(|packet| packet.at_ms))
             .max();
+
         self.collect(self.due(end.unwrap_or(0)) + replay.settle)
             .await?;
+
         Ok(self.gate.disconnect().await?)
     }
 
@@ -114,16 +120,19 @@ impl State {
                 self.gate
                     .switch_to_session(session_pad(SessionSeed::plain(ServerSeed(seed))));
             }
+
             self.rewriter.learn(&kind, &body);
             let at_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
             self.replies.push(Received { at_ms, kind, body });
         }
+
         Ok(())
     }
 
     /// Waits for the anchor and moves the schedule back by however late it came.
     async fn wait_for(&mut self, anchor: &Anchor) -> Result<(), ReplayError> {
         let deadline = Instant::now() + ANCHOR_WAIT;
+
         loop {
             let mut arrivals = self
                 .replies
@@ -134,9 +143,11 @@ impl State {
                 self.lag = self.lag.max(Duration::from_millis(late));
                 return Ok(());
             }
+
             if Instant::now() >= deadline {
                 return Err(ReplayError::AnchorMissing(anchor.kind.to_owned()));
             }
+
             self.collect(Instant::now() + ANCHOR_POLL).await?;
         }
     }
@@ -154,6 +165,7 @@ struct Anchor {
 /// The last reply of each anchor kind the recording had by `at_ms`.
 fn anchors_before(golden: &[Received], at_ms: u64) -> Vec<Anchor> {
     let mut anchors: Vec<Anchor> = Vec::new();
+
     for reply in golden.iter().filter(|reply| reply.at_ms <= at_ms) {
         let Some(&kind) = ANCHOR_KINDS.iter().find(|kind| **kind == reply.kind) else {
             continue;
@@ -166,6 +178,7 @@ fn anchors_before(golden: &[Received], at_ms: u64) -> Vec<Anchor> {
             None => anchors.push(Anchor { kind, count: 1, at_ms: reply.at_ms }),
         }
     }
+
     anchors
 }
 
@@ -180,6 +193,7 @@ fn encode(
         Body::Json(json) => json,
     };
     let kind = packet.kind.as_deref().unwrap_or_default();
+
     if !packet.union.is_empty() {
         return encode_union(packet, rewriter, login, ticket);
     }
@@ -187,6 +201,7 @@ fn encode(
     let mut body = body.clone();
     rewriter.rewrite(&mut body);
     with_login(kind, &mut body, login, ticket);
+
     Ok(encode_client(kind, &body)?)
 }
 
@@ -197,10 +212,12 @@ fn encode_union(
     ticket: &str,
 ) -> Result<(CmdId, Vec<u8>), ReplayError> {
     let mut cmd_list = Vec::with_capacity(packet.union.len());
+
     for entry in &packet.union {
         let (cmd_id, body) = encode(entry, rewriter, login, ticket)?;
         cmd_list.push(json!({ "message_id": cmd_id.0, "body": STANDARD.encode(body) }));
     }
+
     Ok(encode_client(
         "UnionCmdNotify",
         &json!({ "cmd_list": cmd_list }),
@@ -235,6 +252,7 @@ fn from_hex(hex: &str, cmd_id: u16) -> Result<Vec<u8>, ReplayError> {
     if !hex.len().is_multiple_of(2) {
         return Err(ReplayError::Hex(cmd_id));
     }
+
     (0..hex.len())
         .step_by(2)
         .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).map_err(|_| ReplayError::Hex(cmd_id)))

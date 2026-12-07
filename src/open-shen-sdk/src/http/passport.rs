@@ -91,6 +91,7 @@ pub(crate) async fn login(
     if DeviceId::for_login(&headers, uri.path()).is_none() || sent.account.is_empty() {
         return PassportRetcode::ParameterError.fail().into_response();
     }
+
     let client = state.client_ip(peer, &headers);
     let encrypted = state.accounts.has_password_key();
     let field = |text| {
@@ -100,9 +101,11 @@ pub(crate) async fn login(
             ClientPassword::Plain(text)
         }
     };
+
     let logged_in = async {
         let account = state.accounts.reveal(field(&sent.account))?;
         let now = UnixMillis::now();
+
         state
             .accounts
             .login_password(&account, field(&sent.password), client, now)
@@ -112,8 +115,10 @@ pub(crate) async fn login(
         Ok(login) => login,
         Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
     };
+
     let country = state.login_country(&login.account, client).await;
     let token = token(login.session.secret.expose());
+
     Api::ok(login_data(&login.account, token, None, country)).into_response()
 }
 
@@ -131,13 +136,15 @@ pub(crate) async fn verify_stoken(
     if DeviceId::for_login(&headers, uri.path()).is_none() || sent.stoken.is_empty() {
         return PassportRetcode::ParameterError.fail().into_response();
     }
+
     let verified = async {
         let now = UnixMillis::now();
-        // A `mid` cached from a Starlight server is fixed text, so the token alone decides.
+        // A `mid` cached from another server is fixed text, so the token alone decides.
         let account = match sent.mid.parse() {
             Ok(id) => AccountId(id),
             Err(_) => state.accounts.session_owner(&sent.stoken, now).await?,
         };
+
         state
             .accounts
             .login_session(account, &sent.stoken, now)
@@ -147,10 +154,12 @@ pub(crate) async fn verify_stoken(
         Ok(account) => account,
         Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
     };
+
     let client = state.client_ip(peer, &headers);
     let country = state.login_country(&account, client).await;
     let token = token(&sent.stoken);
     let tokens = Some([token.clone()]);
+
     Api::ok(login_data(&account, token, tokens, country)).into_response()
 }
 

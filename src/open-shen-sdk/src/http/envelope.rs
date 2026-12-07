@@ -8,7 +8,9 @@ use tracing::error;
 use crate::accounts::{AccountError, BanUntil, PasswordError};
 use crate::http::announce::board_time;
 
-/// The `{ retcode, message, data }` body; the client reads `retcode`, never the HTTP status.
+/// The `{ retcode, message, data }` body.
+///
+/// The client reads `retcode`, never the HTTP status.
 #[derive(Debug, Serialize)]
 pub struct Api<T: Serialize> {
     pub retcode: i32,
@@ -173,6 +175,7 @@ fn with_text(error: &AccountError, path: &str, code: i32, fixed: &'static str) -
     if matches!(error, AccountError::Store(_) | AccountError::Hash(_)) {
         error!("{path}: {error}");
     }
+
     match refusal_text(error) {
         Some(text) => Api::fail(code, text),
         None => Api::fail(code, fixed),
@@ -195,6 +198,7 @@ fn refusal_text(error: &AccountError) -> Option<String> {
             } else {
                 format!(": {reason}")
             };
+
             Some(format!("This account is banned {until}{reason}"))
         }
         AccountError::Throttled { retry_after_secs } => {

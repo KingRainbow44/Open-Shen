@@ -36,7 +36,7 @@ impl Mailbox {
         self.to_bin().encoded_len()
     }
 
-    /// A stored mail with id 0 is dropped; nothing ever writes one.
+    /// A stored mail with id 0 is dropped. Nothing ever writes one.
     pub(crate) fn from_bin(bin: MailboxBin) -> Self {
         let mails = bin
             .mails
@@ -177,7 +177,9 @@ impl From<&MailItem> for MailAttachment {
 }
 
 impl GlobalMail {
-    /// `None` for id 0; `TooManyItems` for a body admin should never have stored.
+    /// `None` for id 0.
+    ///
+    /// `TooManyItems` for a body admin should never have stored.
     pub(crate) fn from_bin(
         bin: GlobalMailBin,
         default_days: u32,
@@ -185,6 +187,7 @@ impl GlobalMail {
         let Some(id) = NonZeroU32::new(bin.id).map(GlobalMailId) else {
             return Ok(None);
         };
+
         let body = bin.mail.unwrap_or_default();
         let mail = NewMail::from_body(body, MailSource::Global(id), default_days)?;
 

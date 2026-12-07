@@ -13,13 +13,15 @@ use crate::session::detect::detect_version;
 use crate::session::limits::Judged;
 use crate::throttle::Throttle;
 
-/// What the gate keeps of a client packet head; union entries share their outer head's.
+/// What the gate keeps of a client packet head.
+///
+/// Union entries share their outer head's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ClientHead {
     pub seq: ClientSeq,
     /// `None` for a head whose `sent_ms` is 0.
     pub sent_ms: Option<UnixMillis>,
-    /// KCP's round trip, on the packets `rtt_stamp` names; `None` on the rest.
+    /// KCP's round trip, on the packets `rtt_stamp` names. `None` on the rest.
     pub rtt_ms: Option<u32>,
 }
 
@@ -34,7 +36,9 @@ pub(crate) enum InboundAction {
     Drop(DropReason),
 }
 
-/// Runs one KCP message through limits, keys, detection and decode; a union yields one per entry.
+/// Runs one KCP message through limits, keys, detection and decode.
+///
+/// A union yields one per entry.
 pub(crate) fn process_inbound(
     core: &mut SessionCore,
     message: Vec<u8>,
@@ -44,6 +48,7 @@ pub(crate) fn process_inbound(
     if let Err(reason) = process(core, message, now, &mut actions) {
         actions.push(InboundAction::Close(reason));
     }
+
     actions
 }
 
@@ -148,8 +153,10 @@ fn detect_first(
                     .set(text)
                     .expect("detection runs only once per session");
             }
+
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
+
             let wire = Wire::of(cmd_id, body);
             deliver(core, version, detected.packet, wire, head, now, actions)
         }
@@ -178,6 +185,7 @@ fn deliver(
         actions.push(dropped(DropReason::CmdFrequency));
         return Ok(());
     }
+
     match packet {
         Packet::UnionCmdNotify(union) => split(core, version, *union, head, actions),
         packet => {
@@ -191,13 +199,15 @@ fn deliver(
     }
 }
 
-/// Official gate stamps its KCP rtt on these two only, and the game skips a 0.
+/// The KCP rtt is stamped on these two only, and the game skips a 0.
 fn rtt_stamp(packet: &Packet, rtt_ms: u32) -> Option<u32> {
     let stamped = matches!(packet, Packet::PingReq(_) | Packet::SceneInitFinishReq(_));
     (stamped && rtt_ms != 0).then_some(rtt_ms)
 }
 
-/// Entries share the outer head; the union was one hit on the rate limit, as official counts it.
+/// Entries share the outer head.
+///
+/// The union counts as one hit on the rate limit.
 fn split(
     core: &mut SessionCore,
     version: Version,
@@ -215,11 +225,13 @@ fn split(
         actions.push(dropped(DropReason::Union));
         return Ok(());
     }
+
     for entry in union.cmd_list {
         let Ok(cmd_id) = u16::try_from(entry.message_id).map(CmdId) else {
             actions.push(dropped(DropReason::UnknownCmd));
             continue;
         };
+
         let packet = match version.decode(cmd_id, &entry.body) {
             Ok(packet) => packet,
             Err(error) => {
@@ -231,6 +243,7 @@ fn split(
                 continue;
             }
         };
+
         log_inbound(core, version, &packet, Wire::of(cmd_id, &entry.body), true);
         // No nesting, and login and ping never ride a union.
         if matches!(
@@ -240,8 +253,10 @@ fn split(
             actions.push(dropped(DropReason::Union));
             continue;
         }
+
         actions.push(InboundAction::Forward(packet, head));
     }
+
     Ok(())
 }
 
@@ -254,6 +269,7 @@ fn count_hit(
     let Some(judged) = core.rate.hit(now) else {
         return Ok(());
     };
+
     core.shared.peaks.record_frames(judged.frames as usize);
     if !judged.flood {
         return Ok(());
@@ -273,7 +289,7 @@ fn count_hit(
     Ok(())
 }
 
-/// Official `onRecv`'s flood line, without its time stamp and per-command counts.
+/// The flood line sent back to the client, without a time stamp or per-command counts.
 fn flood_log(core: &SessionCore, judged: Judged) -> Packet {
     let uid = core.handle.uid.get().map_or(0, |uid| uid.0);
     let (frames, ms) = (judged.frames, judged.elapsed.as_millis());
@@ -284,10 +300,11 @@ fn flood_log(core: &SessionCore, judged: Judged) -> Packet {
         log_level: ServerLogLevel::ERROR,
         ..ServerLogNotify::default()
     };
+
     notify.into()
 }
 
-/// Official `checkSinglePacketFreqLimit` on the frame's own command; `false` drops it.
+/// Judges the frame's own command against its limit, `false` drops it.
 fn judge_cmd(core: &mut SessionCore, kind: MessageKind, now: Instant) -> Result<bool, CloseReason> {
     static OVER: Throttle = Throttle::new();
     let verdict = core.cmd_rate.hit(kind, now);
@@ -320,10 +337,12 @@ fn bad_frame(
         }
         return Err(CloseReason::ServerKick);
     }
+
     if let Some(count) = BAD.hit() {
         debug!("{} dropped ({count} so far): {error}", reason.label());
     }
     actions.push(dropped(reason));
+
     Ok(())
 }
 
@@ -343,6 +362,7 @@ fn undecodable(version: Version, error: &ProtoError) -> InboundAction {
             }
         }
     }
+
     dropped(reason)
 }
 
@@ -395,6 +415,7 @@ fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, wire: Wire
     if !unknown.is_empty() {
         trace!("unknown fields in {kind:?}: {unknown:?}");
     }
+
     if core.shared.log_packets {
         let dir = Direction::Inbound.label();
         let (cmd_id, len) = (wire.cmd_id.0, wire.len);

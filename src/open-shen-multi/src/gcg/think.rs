@@ -1,4 +1,4 @@
-//! The AI seat's delay before each operation, as official `GCGAIController::getThinkTime`.
+//! The AI seat's delay before each operation.
 
 use std::time::Duration;
 
@@ -19,12 +19,14 @@ pub(crate) struct Wait {
     pub(crate) phase: Option<PhaseKind>,
     /// The round's first Action wait.
     pub(crate) first_action: bool,
-    /// A PvE intention seat, official `GCGMonsterController`.
+    /// A PvE intention seat.
     pub(crate) monster: bool,
 }
 
 impl ThinkTimes {
-    /// A fresh draw for the wait; a wait no tree phase covers is answered at once.
+    /// A fresh draw for the wait.
+    ///
+    /// A wait no tree phase covers is answered at once.
     pub(crate) fn draw(&self, wait: Wait) -> Duration {
         let row = match self {
             Self::Fixed(_) if wait.phase.is_none() => return Duration::ZERO,
@@ -34,16 +36,20 @@ impl ThinkTimes {
         if wait.monster && row.monster_think_ms != 0 {
             return Duration::from_millis(u64::from(row.monster_think_ms));
         }
+
         let Some([low, high]) = range(row, wait.phase, wait.first_action) else {
             return Duration::ZERO;
         };
 
         let secs = rand::rng().random_range(low.min(high)..=low.max(high));
+
         Duration::from_secs(u64::from(secs))
     }
 }
 
-/// The rule's `[min, max]` seconds for the wait; `None` for one no tree phase covers.
+/// The rule's `[min, max]` seconds for the wait.
+///
+/// `None` for one no tree phase covers.
 fn range(row: &GcgRuleAiRow, phase: Option<PhaseKind>, first_action: bool) -> Option<[u32; 2]> {
     let range = match phase? {
         PhaseKind::Draw => row.swap_think_secs,

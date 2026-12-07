@@ -19,7 +19,9 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     Broker::in_process(bus, identity, &config)
 }
 
-/// Answers `server.list` with `servers`; registrations go unanswered, which presence retries.
+/// Answers `server.list` with `servers`.
+///
+/// Registrations go unanswered, which presence retries.
 async fn fake_node(bus: &InProcessBus, servers: Vec<ServerInfo>, tasks: &mut JoinSet<()>) {
     let node = broker(bus, ServiceKind::Node, 1);
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));

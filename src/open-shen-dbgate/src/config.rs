@@ -14,7 +14,7 @@ const DEFAULT_MAX_NODE_HOLD_MS: u64 = 1000;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DbgateConfig {
-    /// `[dbgate.database]`; dbgate opens its own database, never sdk's.
+    /// `[dbgate.database]`. Dbgate opens its own database, never sdk's.
     pub database: DatabaseConfig,
     pub first_uid: u32,
     pub lanes: usize,
@@ -25,7 +25,7 @@ pub struct DbgateConfig {
     pub max_blocks_per_save: usize,
     /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
     pub max_node_hold_ms: u64,
-    /// Removed with `block.delete`; still read so an old config loads, with a warning.
+    /// Removed with `block.delete`. Still read so an old config loads, with a warning.
     #[serde(rename = "max_blocks_per_delete")]
     pub removed_max_blocks_per_delete: Option<IgnoredAny>,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
@@ -61,6 +61,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
     if config.removed_max_blocks_per_delete.is_some() {
         warn!("[dbgate] max_blocks_per_delete is no longer read; remove it");
     }
+
     if config.database.max_connections == Some(0) {
         return Err(ConfigError::Invalid {
             path: "dbgate.database".into(),
@@ -68,11 +69,13 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
             detail: "must be above 0".into(),
         });
     }
+
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "dbgate".into(),
         key,
         detail,
     })?;
+
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {
@@ -81,9 +84,11 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
             detail: "must be above 0".into(),
         });
     }
+
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     config.node_hold_timeout = Duration::from_millis(broker.request_timeout_ms)
         .min(Duration::from_millis(config.max_node_hold_ms));
+
     Ok(config)
 }
 
@@ -99,6 +104,7 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
     }
+
     if let Some(max) = config.database.max_connections
         && config.lanes > max as usize
     {
@@ -108,14 +114,18 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
         );
         return Err(("lanes", detail));
     }
+
     if config.lane_queue > Semaphore::MAX_PERMITS {
         let detail = format!("must be at most {}", Semaphore::MAX_PERMITS);
         return Err(("lane_queue", detail));
     }
+
     if !(1..=MAX_BLOCK_PAGE).contains(&config.block_page) {
         return Err(("block_page", format!("must be 1 to {MAX_BLOCK_PAGE}")));
     }
+
     Backend::from_url(&config.database.url).map_err(|error| ("database", error.to_string()))?;
+
     Ok(())
 }
 

@@ -14,14 +14,16 @@ pub(crate) enum Window {
     Closed,
 }
 
-/// One stored global mail; a mailbox copies it once while its window is open.
+/// One stored global mail.
+///
+/// A mailbox copies it once while its window is open.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GlobalMail {
     pub(crate) id: GlobalMailId,
     pub(crate) mail: NewMail,
     pub(crate) begin_at: UnixMillis,
     pub(crate) end_at: UnixMillis,
-    /// Accounts created at or after it never receive the mail, as the official per-uid send.
+    /// Accounts created at or after it never receive the mail.
     pub(crate) created_before: UnixMillis,
     pub(crate) revoked: bool,
 }
@@ -31,7 +33,9 @@ impl GlobalMail {
         created < self.created_before
     }
 
-    /// The copy a mailbox takes at `now`; it expires with the window, as official `expire_time`.
+    /// The copy a mailbox takes at `now`.
+    ///
+    /// It expires with the window.
     pub(crate) fn copy_at(&self, now: UnixMillis) -> NewMail {
         NewMail {
             lifetime: self.end_at.saturating_since(now),

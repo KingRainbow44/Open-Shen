@@ -1,7 +1,9 @@
 /// A layout over this many bytes is refused with `FAIL`.
 pub(super) const MAX_LAYOUT: usize = 256 * 1024;
 
-/// Ten decimal digits, the client's share code shape; the number is the record key.
+/// Ten decimal digits, the client's share code shape.
+///
+/// The number is the record key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ShareCode(pub(super) u32);
 
@@ -11,6 +13,7 @@ impl ShareCode {
         if text.len() != 10 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
+
         text.parse().ok().map(Self)
     }
 

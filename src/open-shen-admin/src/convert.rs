@@ -34,7 +34,9 @@ pub fn region(name: &str) -> Result<Option<Region>, AdminError> {
         .map_err(|error| AdminError::BadArgument(format!("region {name:?}: {error}")))
 }
 
-/// The internal op of a `RunOp`; a request without an op is a bad argument.
+/// The internal op of a `RunOp`.
+///
+/// A request without an op is a bad argument.
 pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
     use v1::run_op_request::Op as Api;
 
@@ -348,7 +350,10 @@ pub fn player_export(player: ExportedPlayer, exported_at_ms: u64) -> v1::PlayerE
     }
 }
 
-/// An export of another format than 1 is refused; `was_online` is not part of the file.
+/// Converts an export file back to a player.
+///
+/// An export of another format than 1 is refused.
+/// `was_online` is not part of the file.
 pub fn exported_player(export: v1::PlayerExport) -> Result<ExportedPlayer, AdminError> {
     if export.format != EXPORT_FORMAT {
         return Err(AdminError::BadArgument(format!(
@@ -409,7 +414,9 @@ pub fn replace_permissions(request: v1::ReplacePermissionsRequest) -> ReplacePer
     }
 }
 
-/// The CLI's mail shape as a text mail; `created_before_ms` 0 stays 0 for the router.
+/// Turns the CLI's mail shape into a text mail.
+///
+/// `created_before_ms` 0 stays 0 for the router.
 pub fn global_mail(request: &v1::SendGlobalMailRequest) -> SendGlobalMailReq {
     let mail = request.mail.as_ref().map(|mail| {
         text_mail(&SendMailOp {
@@ -432,7 +439,7 @@ pub fn global_mail(request: &v1::SendGlobalMailRequest) -> SendGlobalMailReq {
     }
 }
 
-/// Kinds pass as their codes; the router refuses one multi does not know.
+/// Kinds pass as their codes, and the router refuses one multi does not know.
 pub fn calendar_entries(request: &v1::SetCalendarEntriesRequest) -> SetCalendarEntriesReq {
     SetCalendarEntriesReq {
         entries: request.entries.iter().map(calendar_entry).collect(),
@@ -472,7 +479,9 @@ pub fn calendar_keys(request: &v1::RemoveCalendarEntriesRequest) -> RemoveCalend
     }
 }
 
-/// The API's enum values are 036's codes; a negative one becomes 0, which the router refuses.
+/// The API enum's values are the calendar codes.
+///
+/// A negative one becomes 0 and is refused.
 fn calendar_kind(kind: i32) -> u32 {
     u32::try_from(kind).unwrap_or_default()
 }

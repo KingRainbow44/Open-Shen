@@ -10,7 +10,10 @@ use crate::config::{DispatchConfig, RegionConfig};
 use crate::seal::xor_client_config;
 use crate::version::ClientVersion;
 
-/// Regions taking the client's `major.minor`, else all if its codec is built; none: `FAIL`.
+/// Lists the regions that take the client's `major.minor`.
+///
+/// With none, every region is offered if the client's codec is built.
+/// Otherwise the answer is `FAIL`.
 pub fn build_region_list(
     state: &DispatchState,
     version: Option<&str>,
@@ -64,11 +67,15 @@ fn failure() -> QueryRegionListHttpRsp {
     }
 }
 
-/// `public_url`, else a trusted proxy's forwarded origin, else `Host`, else the listen address.
+/// Works out the origin the region list points the client at.
+///
+/// Takes `public_url`, then a trusted proxy's forwarded origin, then `Host`.
+/// The listen address is the last resort.
 pub fn base_url(config: &DispatchConfig, peer: IpAddr, headers: &HeaderMap) -> String {
     if let Some(public) = &config.public_url {
         return public.trim_end_matches('/').to_owned();
     }
+
     if config.http.trusts(peer)
         && let Some(proto) = last_value(headers, "x-forwarded-proto")
         && matches!(proto, "http" | "https")
@@ -76,6 +83,7 @@ pub fn base_url(config: &DispatchConfig, peer: IpAddr, headers: &HeaderMap) -> S
     {
         return format!("{proto}://{host}");
     }
+
     let host = headers.get("host").and_then(|value| value.to_str().ok());
     match host.filter(|host| is_host(host)) {
         Some(host) => format!("http://{host}"),
@@ -89,7 +97,9 @@ fn last_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     line.rsplit(',').next().map(str::trim)
 }
 
-/// A name, IPv4 or bracketed IPv6, with an optional port; nothing that bends the URL.
+/// A name, IPv4 or bracketed IPv6, with an optional port.
+///
+/// Nothing that bends the URL.
 fn is_host(host: &str) -> bool {
     !host.is_empty()
         && host

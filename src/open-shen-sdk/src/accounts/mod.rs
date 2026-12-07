@@ -34,7 +34,9 @@ use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
 
-/// Read once the write lock is held, so stamps follow commit order; never below the caller's.
+/// Read once the write lock is held, so stamps follow commit order.
+///
+/// Never below the caller's.
 fn stamp(now: UnixMillis) -> UnixMillis {
     now.max(UnixMillis::now())
 }
@@ -142,7 +144,9 @@ impl From<DataError> for AccountError {
 }
 
 impl Accounts {
-    /// `config` must have passed `load_config`; `key` must be `Some` under the rsa transport.
+    /// `config` must have passed `load_config`.
+    ///
+    /// `key` must be `Some` under the rsa transport.
     pub fn new(store: Arc<Store>, config: &SdkConfig, key: Option<Arc<PasswordKey>>) -> Self {
         let defaults = config
             .default_permission_set()
@@ -181,7 +185,9 @@ impl Accounts {
         self.key.is_some()
     }
 
-    /// `login_password` reveals the password itself; this is for the other encrypted fields.
+    /// `login_password` reveals the password itself.
+    ///
+    /// This is for the other encrypted fields.
     pub(crate) fn reveal(
         &self,
         sent: ClientPassword<'_>,
@@ -189,14 +195,18 @@ impl Accounts {
         Ok(password::reveal(sent, self.key.as_deref(), self.transport)?)
     }
 
-    /// The changes `G.sdk.account.changed` carries; only the first call gets them.
+    /// The changes `G.sdk.account.changed` carries.
+    ///
+    /// Only the first call gets them.
     pub fn changes(&self) -> Option<mpsc::UnboundedReceiver<(AccountRow, AccountChange)>> {
         let mut changed = self.changed.lock().expect("no panic holds the change lock");
         if changed.is_some() {
             return None;
         }
+
         let (sender, receiver) = mpsc::unbounded_channel();
         *changed = Some(sender);
+
         Some(receiver)
     }
 
@@ -213,6 +223,7 @@ impl Accounts {
             .map_err(|retry_after_secs| {
                 throttled(format_args!("from {client}"), retry_after_secs)
             })?;
+
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
             Some(account) => (account, Created::Existing),
@@ -222,6 +233,7 @@ impl Accounts {
             }
             None => self.auto_create(identifier, &password, now).await?,
         };
+
         if created == Created::Existing {
             self.check_password(&account, password, address, now)
                 .await?;
@@ -230,7 +242,9 @@ impl Accounts {
         let session = self
             .issue(account.id, TokenKind::Session, self.ttl.session, now)
             .await?;
+
         debug!("account {} logged in with a password", account.id);
+
         Ok(Login { account, session, created })
     }
 
@@ -244,8 +258,10 @@ impl Accounts {
         if token.account_id != account {
             return Err(AccountError::TokenRejected);
         }
+
         let row = self.get(AccountKey::Id(account)).await?;
         check_not_deleted(&row)?;
+
         Ok(row)
     }
 
@@ -282,8 +298,10 @@ impl Accounts {
         if token.account_id != account {
             return Err(AccountError::TokenRejected);
         }
+
         let row = self.get(AccountKey::Id(account)).await?;
         check_active(&row, now)?;
+
         Ok(row)
     }
 
@@ -296,8 +314,10 @@ impl Accounts {
         if source == NewAccountSource::Registration && !self.registration_open {
             return Err(AccountError::RegistrationClosed);
         }
+
         let username = Username::parse(new.username)?;
         let email = new.email.map(Email::parse).transpose()?;
+
         // `find` reads an `@` name from either column, so it may name only one account.
         if let Some(email) = &email
             && self
@@ -308,6 +328,7 @@ impl Accounts {
         {
             return Err(AccountError::EmailTaken);
         }
+
         if username.as_str().contains('@')
             && self
                 .store
@@ -317,6 +338,7 @@ impl Accounts {
         {
             return Err(AccountError::UsernameTaken);
         }
+
         self.policy.check(new.password)?;
         let password_hash = hash(Zeroizing::new(new.password.to_owned())).await?;
         let account = NewAccount {
@@ -325,8 +347,10 @@ impl Accounts {
             password_hash,
             permissions: new.permissions.unwrap_or_else(|| self.defaults.clone()),
         };
+
         let row = self.store.create_account(&account, now).await?;
         info!("account {} created by {source:?}", row.id);
+
         Ok(row)
     }
 
@@ -351,10 +375,11 @@ impl Accounts {
             .await?
             .ok_or(AccountError::UnknownAccount)?;
         self.notify(&row, AccountChange::Permissions, now);
+
         Ok(row)
     }
 
-    /// Every account whose stored set equals `from` gets `to`; returns how many changed.
+    /// Gives `to` to every account whose stored set equals `from`, and returns how many changed.
     pub async fn replace_permissions(
         &self,
         from: &PermissionSet,
@@ -366,9 +391,11 @@ impl Accounts {
             .store
             .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), stamp(now))
             .await?;
+
         for row in &rows {
             self.notify(row, AccountChange::Permissions, now);
         }
+
         Ok(rows.len().try_into().unwrap_or(u32::MAX))
     }
 
@@ -385,6 +412,7 @@ impl Accounts {
         {
             return Err(AccountError::UnknownAccount);
         }
+
         Ok(())
     }
 
@@ -401,17 +429,21 @@ impl Accounts {
         {
             return Err(AccountError::BanEndPassed);
         }
+
         let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store
             .set_account_ban(account, Some(until.stored()), reason, stamp(now))
             .await?;
+
         // Logins and combo tokens survive a ban; the gate refuses the combo instead.
         let revoked = self.store.delete_tokens(account, TokenKind::Authkey).await;
         let row = self.get(AccountKey::Id(account)).await?;
+
         // The ban is written, so games must still kick even when revoking failed.
         self.notify(&row, AccountChange::Banned, now);
         revoked?;
+
         Ok(row)
     }
 
@@ -426,10 +458,13 @@ impl Accounts {
         self.store
             .set_account_ban(account, None, "", stamp(now))
             .await?;
+
         self.get(AccountKey::Id(account)).await
     }
 
-    /// Player data stays until the purge; a repeat delete keeps the first grace.
+    /// Player data stays until the purge.
+    ///
+    /// A repeat delete keeps the first grace.
     pub async fn delete(
         &self,
         account: AccountId,
@@ -440,13 +475,16 @@ impl Accounts {
         if row.deleted_at.is_some() {
             return Ok(row);
         }
+
         let purge_after = now.saturating_add(self.delete_grace);
         self.store
             .mark_account_deleted(account, now, purge_after, stamp(now))
             .await?;
+
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
         self.notify(&row, AccountChange::Deleted, now);
+
         revoked.map(|()| row)
     }
 
@@ -464,7 +502,9 @@ impl Accounts {
         {
             return Err(AccountError::UnknownAccount);
         }
+
         self.store.reactivate_account(account, stamp(now)).await?;
+
         self.get(AccountKey::Id(account)).await
     }
 
@@ -487,7 +527,9 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
+
         self.insert_token(&token, now).await?;
+
         Ok((authkey, expires_at))
     }
 
@@ -503,8 +545,10 @@ impl Accounts {
             .await?
             .filter(|token| token.expires_at > now)
             .ok_or(AccountError::TokenRejected)?;
+
         let row = self.get(AccountKey::Id(token.account_id)).await?;
         check_active(&row, now)?;
+
         Ok(AuthkeyOwner {
             account: row.id,
             uid: authkey.uid(),
@@ -519,6 +563,7 @@ impl Accounts {
         {
             return Ok(Some(row));
         }
+
         Ok(self.store.account_by_username(identifier).await?)
     }
 
@@ -560,13 +605,16 @@ impl Accounts {
         let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
             throttled(format_args!("to account {}", account.id), retry_after_secs)
         })?;
+
         if !verify(password, account.password_hash.clone()).await? {
             reserved.keep();
             address.keep();
             debug!("wrong password for account {}", account.id);
             return Err(AccountError::WrongPassword);
         }
+
         self.limiter.clear(key);
+
         Ok(())
     }
 
@@ -578,6 +626,7 @@ impl Accounts {
     ) -> Result<TokenRow, AccountError> {
         let secret = TokenSecret::parse(secret).ok_or(AccountError::TokenRejected)?;
         let token = self.store.token(kind, secret.hash().as_str()).await?;
+
         token
             .filter(|token| token.expires_at > now)
             .ok_or(AccountError::TokenRejected)
@@ -599,7 +648,9 @@ impl Accounts {
             created_at: now,
             expires_at,
         };
+
         self.insert_token(&token, now).await?;
+
         Ok(IssuedToken { secret, expires_at })
     }
 
@@ -611,10 +662,12 @@ impl Accounts {
             TokenKind::Authkey => check_active(&row, now),
             TokenKind::Session | TokenKind::Combo => check_not_deleted(&row),
         };
+
         if let Err(refused) = admitted {
             self.store.delete_tokens(row.id, token.kind).await?;
             return Err(refused);
         }
+
         Ok(())
     }
 
@@ -626,6 +679,7 @@ impl Accounts {
         self.store
             .delete_tokens(account, TokenKind::Authkey)
             .await?;
+
         Ok(())
     }
 
@@ -634,6 +688,7 @@ impl Accounts {
             debug!("account {} {change:?} undone before it was queued", row.id);
             return;
         }
+
         let changed = self.changed.lock().expect("no panic holds the change lock");
         // None or Err only means nobody publishes changes, which leaves nothing to tell.
         if let Some(sender) = changed.as_ref() {
@@ -647,10 +702,13 @@ fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {
     if count == 1 || count.is_power_of_two() {
         info!("throttled a login {target} ({count} so far)");
     }
+
     AccountError::Throttled { retry_after_secs }
 }
 
-/// A banned account still logs in; the gate refuses its combo at the game server connection.
+/// A banned account still logs in.
+///
+/// The gate refuses its combo at the game server connection.
 fn check_not_deleted(row: &AccountRow) -> Result<(), AccountError> {
     match row.deleted_at {
         Some(_) => Err(AccountError::Deleted),

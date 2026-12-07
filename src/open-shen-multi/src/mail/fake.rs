@@ -287,7 +287,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
     });
 }
 
-/// dbgate refuses a caller kind outside the subject's list with `BadRequest`; so does the fake.
+/// dbgate refuses a caller kind outside the subject's list with `BadRequest`. So does the fake.
 async fn admitted<Q, R: Message>(
     request: Request<Q, R>,
     callers: &[ServiceKind],

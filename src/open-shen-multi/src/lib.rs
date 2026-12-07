@@ -73,7 +73,7 @@ pub enum MultiError {
     Limits(#[from] MissingConst),
 }
 
-/// Serves until `shutdown`, a newer multi takes this id, or a service task ends; refuses a twin.
+/// Serves until `shutdown`, a newer multi takes this id, or a service task ends. Refuses a twin.
 pub async fn run(
     config: MultiConfig,
     broker: Broker,
@@ -125,7 +125,9 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     Ok(Limits { banners, pack_calendar, ..limits })
 }
 
-/// Registers with node only once every subject is served; drops them after unregistering.
+/// Registers with node only once every subject is served.
+///
+/// Drops them after unregistering.
 async fn serve(
     broker: &Broker,
     config: &MultiConfig,
@@ -136,49 +138,7 @@ async fn serve(
     stop: &CancellationToken,
 ) -> Result<(), MultiError> {
     let mut tasks = JoinSet::new();
-    for &(service, partition) in assignments {
-        service::serve_alive(broker, service, partition, &mut tasks).await?;
-    }
-    let clock = follow_region_clock(broker, stop).await?;
-    let mail: Vec<Partition> = assignments
-        .iter()
-        .filter(|&&(service, _)| service == MultiService::Mail)
-        .map(|&(_, partition)| partition)
-        .collect();
-    mail::start(broker, config, limits.mail, &clock, &mail, &mut tasks).await?;
-    let social: Vec<Partition> = assignments
-        .iter()
-        .filter(|&&(service, _)| service == MultiService::Social)
-        .map(|&(_, partition)| partition)
-        .collect();
-    social::start(broker, config, limits.social, &clock, &social, &mut tasks).await?;
-    let offline = served_by(assignments, MultiService::Offline);
-    offline::start(broker, config, &offline, &mut tasks).await?;
-    if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
-        let banners = limits.banners.clone();
-        let pack = limits.pack_calendar.clone();
-        activity::start(broker, config, banners, pack, &mut tasks).await?;
-    }
-    if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
-        blueprint::start(broker, config, &clock, &mut tasks).await?;
-    }
-    let gcg = served_by(assignments, MultiService::Gcg);
-    let gcg_offline = if gcg.is_empty() {
-        None
-    } else {
-        Some(gcg::start(broker, config, &clock, &gcg, &mut tasks).await?)
-    };
-    let match_sizes = &limits.match_sizes;
-    start_players_actors(
-        broker,
-        config,
-        match_sizes,
-        &clock,
-        assignments,
-        gcg_offline,
-        &mut tasks,
-    )
-    .await?;
+    start_services(broker, config, limits, assignments, stop, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -190,6 +150,7 @@ async fn serve(
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("the bootstrap gives multi its region's scope");
     };
+
     // Multi reports no load; the receiver keeps the default after the sender drops.
     let (_, load) = watch::channel(LoadReport::default());
     let (presence, events) = Presence::start(
@@ -204,6 +165,63 @@ async fn serve(
     presence.stop().await;
 
     followed
+}
+
+/// Starts every assigned service.
+///
+/// Each is subscribed before the next starts.
+async fn start_services(
+    broker: &Broker,
+    config: &MultiConfig,
+    limits: &Limits,
+    assignments: &[(MultiService, Partition)],
+    stop: &CancellationToken,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+) -> Result<(), MultiError> {
+    for &(service, partition) in assignments {
+        service::serve_alive(broker, service, partition, tasks).await?;
+    }
+
+    let clock = follow_region_clock(broker, stop).await?;
+
+    let mail = served_by(assignments, MultiService::Mail);
+    mail::start(broker, config, limits.mail, &clock, &mail, tasks).await?;
+
+    let social = served_by(assignments, MultiService::Social);
+    social::start(broker, config, limits.social, &clock, &social, tasks).await?;
+
+    let offline = served_by(assignments, MultiService::Offline);
+    offline::start(broker, config, &offline, tasks).await?;
+
+    if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
+        let banners = limits.banners.clone();
+        let pack = limits.pack_calendar.clone();
+        activity::start(broker, config, banners, pack, tasks).await?;
+    }
+    if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
+        blueprint::start(broker, config, &clock, tasks).await?;
+    }
+
+    let gcg = served_by(assignments, MultiService::Gcg);
+    let gcg_offline = if gcg.is_empty() {
+        None
+    } else {
+        Some(gcg::start(broker, config, &clock, &gcg, tasks).await?)
+    };
+
+    let match_sizes = &limits.match_sizes;
+    start_players_actors(
+        broker,
+        config,
+        match_sizes,
+        &clock,
+        assignments,
+        gcg_offline,
+        tasks,
+    )
+    .await?;
+
+    Ok(())
 }
 
 /// The game's own clock offset, so the times multi stamps match what the client is told.
@@ -307,6 +325,7 @@ async fn follow_presence(
             }
             event = events.recv() => event,
         };
+
         match event {
             Some(PresenceEvent::Registered { node }) => {
                 info!("registered with node {}", node.get());

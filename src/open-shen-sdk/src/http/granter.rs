@@ -63,21 +63,25 @@ pub(crate) async fn login(
     let Ok(account) = data.uid.parse().map(AccountId) else {
         return ApiRetcode::ParameterError.fail().into_response();
     };
+
     let issued = async {
         let combo = state
             .accounts
             .issue_combo(account, &data.token, UnixMillis::now())
             .await?;
         let row = state.accounts.get(AccountKey::Id(account)).await?;
+
         Ok((combo, row))
     };
     let (combo, row) = match bounded(issued).await {
         Ok(issued) => issued,
         Err(refused) => return api_refusal(&refused, uri.path()).into_response(),
     };
+
     let client = state.client_ip(peer, &headers);
     let country = state.login_country(&row, client).await;
     let inner = json!({ "guest": false, "country_code": country, "is_new_register": false });
+
     Api::ok(LoginRsp {
         combo_id: "0",
         open_id: account.to_string(),

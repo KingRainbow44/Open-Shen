@@ -25,7 +25,7 @@ pub enum SaveResult {
     },
     /// A newer save of the same row was queued behind this one, so this one was skipped.
     Superseded,
-    /// The blob failed verification; nothing was written.
+    /// The blob failed verification. Nothing was written.
     Rejected,
 }
 
@@ -74,7 +74,7 @@ pub struct NewOfflineOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppendOutcome {
     Appended(OfflineOpSeq),
-    /// The request id was already queued; this is its original seq.
+    /// The request id was already queued. This is its original seq.
     Duplicate(OfflineOpSeq),
     QueueFull,
     NoSuchPlayer,
@@ -95,7 +95,9 @@ pub enum FindBy {
     Nickname(String),
 }
 
-/// What an admin find reports; a nickname match fills only uid, nickname and level.
+/// What an admin find reports.
+///
+/// A nickname match fills only uid, nickname and level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FoundPlayer {
     pub uid: Uid,
@@ -106,7 +108,9 @@ pub struct FoundPlayer {
     pub sealed_bytes: usize,
 }
 
-/// The record an import begins and commits with; `block_ids` names every block it keeps.
+/// The record an import begins and commits with.
+///
+/// `block_ids` names every block it keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportRequest {
     pub uid: Uid,
@@ -134,7 +138,10 @@ pub enum ImportError {
     BlockMoved(BlockId),
 }
 
-/// An active region ban answers `Banned`, a deleted player `Deleted`; the store races safely.
+/// Resolves the account's uid, allocating one for a new account.
+///
+/// An active region ban answers `Banned`, a deleted player `Deleted`.
+/// The store settles allocation races.
 pub async fn player_uid(
     store: &Store,
     account: AccountId,
@@ -149,13 +156,16 @@ pub async fn player_uid(
             finished_res_collections: Vec::new(),
         });
     };
+
     if let Some(until) = row.banned_until.filter(|until| *until > now) {
         let reason = row.ban_reason.unwrap_or_default();
         return Ok(UidOutcome::Banned { uid: row.uid, until, reason });
     }
+
     if row.deleted_at.is_some() {
         return Ok(UidOutcome::Deleted);
     }
+
     Ok(UidOutcome::Ready {
         uid: row.uid,
         created: false,
@@ -163,7 +173,7 @@ pub async fn player_uid(
     })
 }
 
-/// A corrupt column reads as none, as official dbgate answers a list it fails to parse.
+/// A corrupt column reads as none.
 async fn finished_res_collections(store: &Store, uid: Uid) -> Result<Vec<u32>, DataError> {
     match store.player_finished_res_collections(uid).await {
         Err(error @ DataError::Corrupt { .. }) => {
@@ -201,10 +211,11 @@ pub async fn save_player(
     if !valid {
         return Ok(SaveResult::Rejected);
     }
+
     Ok(store.save_player(&write, now).await?.into())
 }
 
-/// Verifies every block; the good ones are written even when another is rejected.
+/// Verifies every block and writes the good ones, even when another is rejected.
 pub async fn save_blocks(
     store: &Store,
     uid: Uid,
@@ -222,6 +233,7 @@ pub async fn save_blocks(
     })
     .await
     .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked.into_panic()));
+
     let mut order = Vec::with_capacity(checked.len());
     let mut good = Vec::with_capacity(checked.len());
     for (write, valid) in checked {
@@ -230,6 +242,7 @@ pub async fn save_blocks(
             good.push(write);
         }
     }
+
     // The store answers the good blocks in the order it was given them.
     let mut written = store.save_blocks(uid, &good, now).await?.into_iter();
     let mut results = Vec::with_capacity(order.len());
@@ -240,6 +253,7 @@ pub async fn save_blocks(
         };
         results.push((block_id, result));
     }
+
     Ok(results)
 }
 
@@ -252,6 +266,7 @@ pub async fn save_home(
     if !valid {
         return Ok(SaveResult::Rejected);
     }
+
     Ok(store.save_home(&write, now).await?.into())
 }
 
@@ -266,6 +281,7 @@ pub async fn append(
     let appended = store
         .append_offline_op(op.uid, op.request_id, op.kind, &op.payload, now)
         .await;
+
     match appended {
         Ok((seq, true)) => Ok(AppendOutcome::Appended(seq)),
         Ok((seq, false)) => Ok(AppendOutcome::Duplicate(seq)),
@@ -274,7 +290,10 @@ pub async fn append(
     }
 }
 
-/// `limit` is clamped to 1..=100; the flag is set when exactly `limit` came back.
+/// Lists a player's offline ops after `after`.
+///
+/// `limit` is clamped to 1..=100.
+/// The flag is set when exactly `limit` came back.
 pub async fn list_offline_ops(
     store: &Store,
     uid: Uid,
@@ -284,6 +303,7 @@ pub async fn list_offline_ops(
     let limit = limit.clamp(1, MAX_LIST_LIMIT);
     let ops = store.offline_ops_after(uid, after, limit).await?;
     let more = ops.len() == limit as usize;
+
     Ok((ops, more))
 }
 
@@ -299,7 +319,9 @@ pub async fn trim(store: &Store, trim: &Trim, now: UnixMillis) -> Result<(u64, u
         .await
 }
 
-/// `uid` `None` pages every uid; `limit` is clamped to 1..=100.
+/// Pages the dead-letter list, every uid's when `uid` is `None`.
+///
+/// `limit` is clamped to 1..=100.
 pub async fn dead_offline_ops(
     store: &Store,
     uid: Option<Uid>,
@@ -310,7 +332,9 @@ pub async fn dead_offline_ops(
     store.dead_offline_ops(uid, after, limit).await
 }
 
-/// Never reads a blob into the result; `sealed_bytes` is its length.
+/// Finds players without reading any blob into the result.
+///
+/// `sealed_bytes` is the blob's length.
 pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlayer>, DataError> {
     let uid = match by {
         FindBy::Uid(uid) => uid,
@@ -329,9 +353,11 @@ pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlay
             return Ok(players.collect());
         }
     };
+
     let Some(record) = store.load_player(uid).await? else {
         return Ok(Vec::new());
     };
+
     Ok(vec![FoundPlayer {
         uid,
         nickname: record.summary.nickname,
@@ -342,11 +368,14 @@ pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlay
     }])
 }
 
-/// Writes nothing; `Written` means the version and the record blob let the import go on.
+/// Checks the version and the record blob, and writes nothing.
+///
+/// `Written` means the import may go on.
 pub async fn begin_import(store: &Store, request: &ImportRequest) -> Result<SaveResult, DataError> {
     if let Some(stale) = stale_import(store, request.uid, request.expected).await? {
         return Ok(stale);
     }
+
     let record = (request.blob.clone(), request.uid);
     let (_, valid) = verify(record, |(blob, uid)| (blob, BlobKind::Player, *uid)).await;
 
@@ -357,7 +386,10 @@ pub async fn begin_import(store: &Store, request: &ImportRequest) -> Result<Save
     })
 }
 
-/// A stale version or any bad blob writes none of the page; a block written since is `BlockMoved`.
+/// Writes one page of an import's blocks.
+///
+/// A stale version or any bad blob writes none of the page.
+/// A block written since is `BlockMoved`.
 pub async fn import_blocks(
     store: &Store,
     page: ImportBlocks,
@@ -367,10 +399,12 @@ pub async fn import_blocks(
     if let Some(stale) = stale_import(store, uid, page.expected).await? {
         return Ok(stale);
     }
+
     let (blocks, valid) = verify_page(uid, page.blocks).await;
     if !valid {
         return Ok(SaveResult::Rejected);
     }
+
     if page.check_only {
         return Ok(SaveResult::Written);
     }
@@ -385,6 +419,7 @@ pub async fn import_blocks(
             blob,
         })
         .collect();
+
     let saved = store.save_blocks(uid, &writes, now).await?;
     if let Some(&(block_id, _)) = saved
         .iter()
@@ -406,6 +441,7 @@ pub async fn commit_import(
     if let Some(stale) = stale_import(store, uid, request.expected).await? {
         return Ok(stale);
     }
+
     let record = (request.blob, uid);
     let ((blob, _), valid) = verify(record, |(blob, uid)| (blob, BlobKind::Player, *uid)).await;
     if !valid {
@@ -429,10 +465,11 @@ pub async fn commit_import(
         blob,
         finished_res_collections: finished_res_collections(store, uid).await?,
     };
+
     Ok(store.save_player(&write, now).await?.into())
 }
 
-/// `Stale` with the stored version when the row moved off `expected`; no row counts as 0.
+/// `Stale` with the stored version when the row moved off `expected`, no row counting as 0.
 async fn stale_import(
     store: &Store,
     uid: Uid,
@@ -479,7 +516,9 @@ pub async fn unban(store: &Store, uid: Uid) -> Result<Option<UidRow>, DataError>
     store.uid_row(uid).await
 }
 
-/// A repeat delete keeps the first grace; a purged player stays purged.
+/// Marks the player deleted, with the grace before the purge.
+///
+/// A repeat delete keeps the first grace, and a purged player stays purged.
 pub async fn delete_player(
     store: &Store,
     uid: Uid,
@@ -492,6 +531,8 @@ pub async fn delete_player(
     store.uid_row(uid).await
 }
 
+/// Undoes a delete that is still within its grace.
+///
 /// `None` refuses: no row, or deleted past its grace, which the purge may already be removing.
 pub async fn reactivate_player(
     store: &Store,
@@ -501,22 +542,29 @@ pub async fn reactivate_player(
     let Some(row) = store.uid_row(uid).await? else {
         return Ok(None);
     };
+
     if row.deleted_at.is_none() {
         return Ok(Some(row));
     }
+
     let in_grace = row.purge_after.is_some_and(|purge_after| now < purge_after);
     if !in_grace {
         return Ok(None);
     }
+
     if store.reactivate_player(uid).await? {
         return store.uid_row(uid).await;
     }
+
     // Missed: a purge committed since the grace check, or another reactivate got there first.
     let row = store.uid_row(uid).await?;
+
     Ok(row.filter(|row| row.deleted_at.is_none()))
 }
 
-/// Newest first from `since`; `size` is clamped to 1..=20 and page `page` starts at 0.
+/// Lists gacha records newest first from `since`.
+///
+/// `size` is clamped to 1..=20, and page `page` starts at 0.
 pub async fn gacha_records(
     store: &Store,
     uid: Uid,
@@ -532,6 +580,7 @@ pub async fn gacha_records(
         .await?;
     let more = records.len() > size as usize;
     records.truncate(size as usize);
+
     Ok((records, more))
 }
 

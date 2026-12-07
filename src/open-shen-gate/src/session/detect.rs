@@ -4,7 +4,9 @@ use tracing::{debug, warn};
 
 use crate::throttle::Throttle;
 
-/// How the session's version was chosen; the in-game checks read it off the log.
+/// How the session's version was chosen.
+///
+/// The in-game checks read it off the log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DetectedBy {
     Ticket,
@@ -15,13 +17,15 @@ pub(crate) enum DetectedBy {
 pub(crate) struct Detected {
     pub version: Version,
     pub by: DetectedBy,
-    /// The verified ticket's text, `OSRELWin7.2.0`; the game picks its hotfix entry by it.
+    /// The verified ticket's text, `OSRELWin7.2.0`. The game picks its hotfix entry by it.
     pub client_version: Option<String>,
     /// The `GetPlayerTokenReq`, decoded under `version`.
     pub packet: Packet,
 }
 
-/// Reads the first frame under every version it could be; a bad ticket only falls back.
+/// Reads the first frame under every version it could be.
+///
+/// A bad ticket only falls back.
 pub(crate) fn detect_version(
     cmd_id: CmdId,
     body: &[u8],
@@ -53,6 +57,7 @@ fn detect_among(
             Err(error) => debug!("first frame does not decode under {candidate:?}: {error}"),
         }
     }
+
     let readings: Vec<TicketReading> = decoded
         .iter()
         .map(|(decoded_as, ticket, _)| TicketReading {
@@ -60,6 +65,7 @@ fn detect_among(
             ticket: ticket.as_ref().map(|(version, _)| *version),
         })
         .collect();
+
     let version = detect(cmd_id, &readings)?;
     let (_, ticket, packet) = decoded
         .into_iter()
@@ -69,10 +75,11 @@ fn detect_among(
         Some((_, text)) => (DetectedBy::Ticket, Some(text)),
         None => (DetectedBy::CmdId, None),
     };
+
     Ok(Detected { version, by, client_version, packet })
 }
 
-/// The version a verified ticket for this region names, with its text; else no ticket.
+/// The version a verified ticket for this region names, with its text, else `None`.
 fn ticket_version(
     text: &str,
     server_public: &rsa::PublicKey,
@@ -82,6 +89,7 @@ fn ticket_version(
     if text.is_empty() {
         return None;
     }
+
     let ticket = match GateTicket::parse(text, server_public) {
         Ok(ticket) => ticket,
         Err(error) => {
@@ -91,6 +99,7 @@ fn ticket_version(
             return None;
         }
     };
+
     if ticket.region != *region {
         if let Some(count) = REFUSED.hit() {
             let other = ticket.region.as_str();
@@ -98,6 +107,7 @@ fn ticket_version(
         }
         return None;
     }
+
     let Some(version) = Version::from_client_version(&ticket.client_version) else {
         debug!(
             "gate ticket names {}, which this gate lacks",
@@ -105,6 +115,7 @@ fn ticket_version(
         );
         return None;
     };
+
     Some((version, ticket.client_version))
 }
 

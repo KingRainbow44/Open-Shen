@@ -68,6 +68,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
         (false, true) => der,
         (false, false) => panic!("no {stem}.pem or {stem}.der in {}", dir.display()),
     };
+
     let bytes = fs::read(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     let key = if bytes.starts_with(b"-----BEGIN") {
         let text = std::str::from_utf8(&bytes).expect("a PEM file is ASCII");
@@ -79,6 +80,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
             .ok()
             .or_else(|| PrivateKey::from_pkcs1_der(&bytes).ok())
     };
+
     key.unwrap_or_else(|| {
         panic!(
             "{} is not a PKCS#8 or PKCS#1 RSA private key",

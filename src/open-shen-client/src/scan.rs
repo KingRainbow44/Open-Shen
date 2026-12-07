@@ -33,6 +33,7 @@ const AMBIGUOUS_RVAS_SHOWN: usize = 4;
 /// The first candidate matching once wins: never the first of several, nor a site past the end.
 pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
     let mut ambiguous = None;
+
     for (candidate, text) in signature.candidates.iter().enumerate() {
         let pattern = Pattern::parse(text).expect("signatures are checked by a unit test");
         let starts: Vec<usize> = pattern
@@ -58,6 +59,7 @@ pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
             }
         }
     }
+
     ambiguous.unwrap_or(Resolution::Missing)
 }
 

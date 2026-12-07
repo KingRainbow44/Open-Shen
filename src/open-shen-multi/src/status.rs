@@ -18,7 +18,9 @@ pub(crate) struct Offline {
     pub(crate) login_epoch: u64,
 }
 
-/// Feeds every sink; a fanout, so mp and match in two processes each get every status.
+/// Feeds every sink.
+///
+/// A fanout, so mp and match in two processes each get every status.
 pub(crate) async fn follow_offline(
     broker: &Broker,
     service: MultiService,
@@ -27,6 +29,7 @@ pub(crate) async fn follow_offline(
 ) -> Result<(), BrokerError> {
     let route = broker.topic(&node::PLAYER_STATUS);
     let mut statuses = broker.subscribe(&route, Delivery::Fanout).await?;
+
     tasks.spawn(async move {
         while let Some(delivered) = statuses.next().await {
             let offline: Vec<Offline> = delivered
@@ -42,6 +45,7 @@ pub(crate) async fn follow_offline(
             if offline.is_empty() {
                 continue;
             }
+
             for sink in &sinks {
                 if sink.send(offline.clone()).await.is_err() {
                     debug!("an offline sink closed; {} offline dropped", offline.len());

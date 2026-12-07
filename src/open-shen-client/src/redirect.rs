@@ -26,6 +26,7 @@ pub fn rewrite_url(origin: &str, url: &str) -> Rewrite {
     let Some(after_scheme) = strip_http_scheme(url) else {
         return Rewrite::Keep;
     };
+
     let rest = &after_scheme[after_scheme
         .find(['/', '?', '#'])
         .unwrap_or(after_scheme.len())..];
@@ -33,6 +34,7 @@ pub fn rewrite_url(origin: &str, url: &str) -> Rewrite {
     if path.contains("/query_cur_region") || is_on_origin(origin, url) {
         return Rewrite::Keep;
     }
+
     Rewrite::Replace(format!("{origin}{rest}"))
 }
 
@@ -52,7 +54,9 @@ pub fn is_blocked_dispatch_host(host: &str) -> bool {
         .any(|blocked| blocked.eq_ignore_ascii_case(host))
 }
 
-/// An https origin keeps TLS; only an http origin needs the client's secure flag cleared.
+/// An https origin keeps TLS.
+///
+/// Only an http origin needs the client's secure flag cleared.
 pub fn secure_flag(origin: Scheme) -> SecureFlag {
     match origin {
         Scheme::Http => SecureFlag::Strip,

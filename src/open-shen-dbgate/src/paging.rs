@@ -8,21 +8,23 @@ use open_shen_types::{BlockId, Uid};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockPage {
     pub blocks: Vec<BlockRecord>,
-    /// The `after_block_id` of the next page; `None` once a page came back short.
+    /// The `after_block_id` of the next page. `None` once a page came back short.
     pub next: Option<BlockId>,
 }
 
-/// `blocks` is what the store returned for a limit of `page_size`, ascending.
+/// Builds a page from the store's ascending result for a limit of `page_size`.
 pub(crate) fn page(blocks: Vec<BlockRecord>, page_size: u32) -> BlockPage {
     let full = blocks.len() == page_size as usize;
     let next = blocks.last().filter(|_| full).map(|block| block.block_id);
     BlockPage { blocks, next }
 }
 
-/// Far past the game's 30 s login timeout; older entries are logins that ended elsewhere.
+/// Far past the game's 30 s login timeout. Older entries are logins that ended elsewhere.
 const FORGET_AFTER: Duration = Duration::from_secs(60);
 
-/// Pages per login seen whole on this instance; one with a page served elsewhere is dropped.
+/// Pages per login seen whole on this instance.
+///
+/// A login with a page served elsewhere is dropped.
 #[derive(Default)]
 pub(crate) struct LoginPages {
     open: Mutex<HashMap<Uid, OpenLogin>>,
@@ -36,19 +38,26 @@ struct OpenLogin {
 }
 
 impl LoginPages {
-    /// `player.load`'s page; the login's page count when it was the only one.
+    /// Records the page `player.load` served.
+    ///
+    /// Returns the login's page count when it was the only one.
     pub(crate) fn first(&self, uid: Uid, page: &BlockPage, now: Instant) -> Option<u32> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.remove(&uid);
+
         let Some(next) = page.next else {
             return Some(1);
         };
+
         open.retain(|_, login| now.duration_since(login.started) < FORGET_AFTER);
         open.insert(uid, OpenLogin { pages: 1, started: now, next });
+
         None
     }
 
-    /// A `block.load` page after `after`; a page out of the login's order forgets the login.
+    /// Records a `block.load` page after `after`.
+    ///
+    /// A page out of the login's order forgets the login.
     pub(crate) fn next(
         &self,
         uid: Uid,
@@ -61,11 +70,14 @@ impl LoginPages {
         if after != login.next || now.duration_since(login.started) >= FORGET_AFTER {
             return None;
         }
+
         let pages = login.pages + 1;
         let Some(next) = page.next else {
             return Some(pages);
         };
+
         open.insert(uid, OpenLogin { pages, next, ..login });
+
         None
     }
 }

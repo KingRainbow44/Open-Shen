@@ -2,7 +2,9 @@ const MIN_USERNAME: usize = 3;
 const MAX_USERNAME: usize = 64;
 const MAX_EMAIL: usize = 254;
 
-/// 3 to 64 bytes of `[a-z0-9_.@+-]` after lowercasing; an email address is a valid username.
+/// 3 to 64 bytes of `[a-z0-9_.@+-]` after lowercasing.
+///
+/// An email address is a valid username.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Username(String);
 
@@ -26,9 +28,11 @@ impl Username {
         if !(MIN_USERNAME..=MAX_USERNAME).contains(&name.len()) {
             return Err(NameError::Length(name.len()));
         }
+
         if let Some(bad) = name.chars().find(|&c| !is_username_char(c)) {
             return Err(NameError::Character(bad));
         }
+
         Ok(Self(name))
     }
 
@@ -46,9 +50,11 @@ impl Email {
             }
             None => false,
         };
+
         if !shaped || email.len() > MAX_EMAIL {
             return Err(NameError::NotEmail);
         }
+
         Ok(Self(email))
     }
 

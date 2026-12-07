@@ -26,22 +26,28 @@ impl BanUntil {
     }
 }
 
-/// A ban whose time has passed reads as `Active`; deletion wins over a ban.
+/// A ban whose time has passed reads as `Active`.
+///
+/// Deletion wins over a ban.
 pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing {
     if row.deleted_at.is_some() {
         let purge_after = row.purge_after.unwrap_or_default();
         return Standing::Deleted { purge_after };
     }
+
     let until = match row.banned_until {
         Some(BAN_PERMANENT) => BanUntil::Permanent,
         Some(at) if at > now => BanUntil::At(at),
         _ => return Standing::Active,
     };
     let reason = row.ban_reason.clone().unwrap_or_default();
+
     Standing::Banned { until, reason }
 }
 
-/// Whether `row` still carries `change`; another sdk may undo a ban or delete before our read.
+/// Whether `row` still carries `change`.
+///
+/// Another sdk may undo a ban or delete before our read.
 pub(crate) fn still_shows(row: &AccountRow, change: AccountChange, now: UnixMillis) -> bool {
     match change {
         AccountChange::Permissions => true,

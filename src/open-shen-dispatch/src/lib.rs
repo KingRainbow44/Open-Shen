@@ -61,6 +61,7 @@ pub struct DispatchState {
 impl DispatchState {
     pub fn new(config: DispatchConfig) -> Result<Self, DispatchError> {
         let keys = RsaKeys::load(&config.keys_dir)?;
+
         let mut regions = HashMap::new();
         let mut region_ec2b = HashMap::new();
         for (name, region) in &config.regions {
@@ -68,6 +69,7 @@ impl DispatchState {
             region_ec2b.insert(key.clone(), Ec2b::for_region(name));
             regions.insert(key, region.clone());
         }
+
         Ok(Self {
             config,
             regions,
@@ -78,7 +80,9 @@ impl DispatchState {
     }
 }
 
-/// What the handlers and the background tasks share; neither lock is held across an await.
+/// What the handlers and the background tasks share.
+///
+/// Neither lock is held across an await.
 pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,
@@ -97,6 +101,7 @@ impl Shared {
             .map_or(Semaphore::MAX_PERMITS, |cap| {
                 cap.min(Semaphore::MAX_PERMITS)
             });
+
         Self {
             cur_region_limiter: per_minute
                 .map(|limit| AddressLimiter::new(limit, Duration::from_secs(60))),
@@ -133,7 +138,9 @@ impl Shared {
     }
 }
 
-/// The router; per configured region a gate list poll and a node presence, then sdk's windows.
+/// Builds the HTTP router and starts the background tasks behind it.
+///
+/// Per configured region: a gate list poll and a node presence. Then sdk's maintenance windows.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
@@ -142,8 +149,10 @@ pub async fn start(
     let listen = config.http.listen;
     let heartbeat_interval = config.heartbeat_interval;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
+
     let changes = broker.topic(&sdk::SETTING_CHANGED);
     let changes = broker.subscribe(&changes, Delivery::Fanout).await?;
+
     let stopping = shutdown.child_token();
     let mut tasks = JoinSet::new();
     for region in shared.state.regions.keys() {
@@ -160,14 +169,17 @@ pub async fn start(
             stopping.clone(),
         ));
     }
+
     tasks.spawn(maintenance::follow(
         broker,
         changes,
         shared.clone(),
         stopping.clone(),
     ));
+
     let mut background = JoinSet::new();
     background.spawn(join_all(tasks, stopping));
+
     Ok(HttpService { listen, router: http::router(shared), background })
 }
 
@@ -201,6 +213,7 @@ async fn join_all(
             }
         }
     }
+
     first
 }
 

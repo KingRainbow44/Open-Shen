@@ -58,7 +58,9 @@ impl MultiService {
         }
     }
 
-    /// Runs only on partition 0; the others are keyed by uid or duel id.
+    /// Runs only on partition 0.
+    ///
+    /// The others are keyed by uid or duel id.
     pub const fn is_region_wide(self) -> bool {
         matches!(
             self,
@@ -101,7 +103,9 @@ impl Fail {
     }
 }
 
-/// dbgate out of reach is `Unavailable`; anything else it answered is `Internal`.
+/// dbgate out of reach is `Unavailable`.
+///
+/// Anything else it answered is `Internal`.
 impl From<StoreError> for Fail {
     fn from(error: StoreError) -> Self {
         let status = match error {
@@ -112,7 +116,7 @@ impl From<StoreError> for Fail {
     }
 }
 
-/// Serves `rpc` on `partition` into `tasks`, each request in its own task; ends when it closes.
+/// Serves `rpc` on `partition` into `tasks`, each request in its own task. Ends when it closes.
 pub(crate) async fn serve_rpc<Q, R, F, Fut>(
     broker: &Broker,
     rpc: &PartitionRpc<Q, R>,
@@ -132,8 +136,10 @@ where
     let mut requests = broker.serve(&route, delivery).await?;
     let limit = Arc::clone(limit);
     let tag = (service, partition);
+
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
+
         while let Some(request) = requests.next().await {
             metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
@@ -160,6 +166,7 @@ where
                 }
                 drop((permit, counted));
             });
+
             while inflight.try_join_next().is_some() {}
         }
 
@@ -188,8 +195,10 @@ where
     let mut messages = broker.subscribe(&route, delivery).await?;
     let limit = Arc::clone(limit);
     let tag = (service, partition);
+
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
+
         while let Some(delivered) = messages.next().await {
             metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
@@ -205,6 +214,7 @@ where
                 }
                 drop((permit, counted));
             });
+
             while inflight.try_join_next().is_some() {}
         }
 
@@ -230,6 +240,7 @@ where
     let route = broker.topic_part(topic, partition.0);
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut messages = broker.subscribe(&route, delivery).await?;
+
     tasks.spawn(async move {
         while let Some(delivered) = messages.next().await {
             if let Err(fail) = handle(delivered.message).await {
@@ -249,6 +260,7 @@ pub(crate) fn assignments(
     served: &[Partition],
 ) -> Vec<(MultiService, Partition)> {
     let mut assignments = Vec::new();
+
     for &service in services {
         for &partition in served {
             if !service.is_region_wide() || partition == PartitionMap::REGION {
@@ -266,6 +278,7 @@ pub(crate) async fn ensure_alone(
     assignments: &[(MultiService, Partition)],
 ) -> Result<(), MultiError> {
     let request = ServiceAliveReq::default();
+
     for &(service, partition) in assignments {
         let route = broker.route_part(&service.alive(), partition.0);
         let context = Context::default();
@@ -285,7 +298,7 @@ pub(crate) async fn ensure_alone(
     Ok(())
 }
 
-/// Subscribes before returning so a later multi's guard sees this one; ends when it closes.
+/// Subscribes before returning so a later multi's guard sees this one. Ends when it closes.
 pub(crate) async fn serve_alive(
     broker: &Broker,
     service: MultiService,
@@ -295,6 +308,7 @@ pub(crate) async fn serve_alive(
     let route = broker.route_part(&service.alive(), partition.0);
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut alive = broker.serve(&route, delivery).await?;
+
     tasks.spawn(async move {
         while let Some(request) = alive.next().await {
             if let Err(error) = request.reply(&ServiceAliveRsp::default()).await {

@@ -10,10 +10,12 @@ use open_shen_types::Retcode;
 use crate::metrics;
 use crate::service::MultiService;
 
-/// Refused before sending; a mailbox at the 1000-mail cap is about 300 KiB.
+/// Refused before sending. A mailbox at the 1000-mail cap is about 300 KiB.
 const MAX_BLOB: usize = 1024 * 1024;
 
-/// The `kind` column of `multi_blob`; stored, so a value never changes meaning.
+/// The `kind` column of `multi_blob`.
+///
+/// Stored, so a value never changes meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum BlobKind {
@@ -88,7 +90,9 @@ pub enum StoreError {
     },
 }
 
-/// Typed client for `R.dbgate.multi.*`; multi never opens a database itself.
+/// Typed client for `R.dbgate.multi.*`.
+///
+/// Multi never opens a database itself.
 #[derive(Clone)]
 pub struct BlobStore {
     broker: Broker,
@@ -146,6 +150,7 @@ impl BlobStore {
         let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
             return Err(StoreError::VersionExhausted { kind, owner, key });
         };
+
         let blob = MultiBlob {
             kind: u32::from(kind as u16),
             owner,

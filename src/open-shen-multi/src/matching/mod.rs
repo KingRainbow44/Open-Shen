@@ -25,7 +25,7 @@ use crate::status::Offline;
 use service::MatchService;
 pub(crate) use unit::NewPlayerRule;
 
-/// Official `dealMatch` runs once a second.
+/// How often the pools run a placement pass.
 const DEAL_EVERY: Duration = Duration::from_secs(1);
 const QUEUE: usize = 256;
 
@@ -53,7 +53,9 @@ enum Command {
     },
 }
 
-/// Serves the match pools on partition 0; returns where node's offline players go.
+/// Serves the match pools on partition 0.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
@@ -168,6 +170,7 @@ async fn serve(
     mut offline: mpsc::Receiver<Vec<Offline>>,
 ) {
     let mut deals = tokio::time::interval(DEAL_EVERY);
+
     loop {
         tokio::select! {
             command = inbox.recv() => {

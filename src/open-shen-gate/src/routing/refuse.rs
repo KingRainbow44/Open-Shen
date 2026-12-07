@@ -7,7 +7,9 @@ use open_shen_transport::BrokerError;
 use open_shen_transport::proto::{GetPlayerUidRsp, LoginOutcome, VerifyTokenRsp};
 use open_shen_types::{CloseReason, Retcode, UnixMillis};
 
-/// A refused `GetPlayerTokenRsp`; only a ban fills the end time and message, a uid ban the uid.
+/// A refused `GetPlayerTokenRsp`.
+///
+/// Only a ban fills the end time and message, a uid ban the uid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refusal {
     pub(crate) retcode: Retcode,
@@ -17,7 +19,7 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
-    /// `BLACK_UID` with the uid, end and reason, as official dbgate's `checkBlackUidList`.
+    /// `BLACK_UID` with the uid, end and reason.
     fn ban(uid: u32, banned_until_ms: u64, reason: &str, now: UnixMillis) -> Self {
         Self {
             retcode: Retcode::BLACK_UID,
@@ -39,10 +41,14 @@ impl From<Retcode> for Refusal {
     }
 }
 
-/// 50 years of 365.25 days, past `i32::MAX` seconds; the client field is a `uint32`.
+/// 50 years of 365.25 days, past `i32::MAX` seconds.
+///
+/// The client field is a `uint32`.
 const PERMANENT_BAN: Duration = Duration::from_secs(50 * 31_557_600);
 
-/// Seconds, rounded down; a permanent ban (`u64::MAX`) ends `PERMANENT_BAN` after `now`.
+/// The ban end time in seconds, rounded down.
+///
+/// A permanent ban (`u64::MAX`) ends `PERMANENT_BAN` after `now`.
 fn ban_end_time(banned_until_ms: u64, now: UnixMillis) -> u32 {
     let end = match banned_until_ms {
         u64::MAX => now.saturating_add(PERMANENT_BAN),
@@ -51,7 +57,9 @@ fn ban_end_time(banned_until_ms: u64, now: UnixMillis) -> u32 {
     u32::try_from(end.as_secs()).unwrap_or(u32::MAX)
 }
 
-/// A ban is `BLACK_UID` with uid 0 as official, anything else 12; the client prompts both.
+/// A ban is `BLACK_UID` with uid 0, anything else 12.
+///
+/// The client prompts both.
 pub(crate) fn sdk_refusal(sdk: &VerifyTokenRsp, now: UnixMillis) -> Refusal {
     match Retcode(sdk.retcode) {
         Retcode::ACCOUNT_FREEZE => Refusal::ban(0, sdk.banned_until_ms, &sdk.ban_reason, now),
@@ -70,7 +78,9 @@ pub(crate) fn uid_refusal(dbgate: &GetPlayerUidRsp, now: UnixMillis) -> Refusal 
     }
 }
 
-/// `None` when sdk was not reached and is asked again; an error every retry would repeat refuses.
+/// `None` when sdk was not reached and is asked again.
+///
+/// An error every retry would repeat refuses.
 pub(crate) fn sdk_failure(error: &BrokerError) -> Option<Retcode> {
     match error {
         BrokerError::NoResponders { .. }
@@ -134,7 +144,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn node_refusals_map_to_the_official_retcodes() {
+    fn node_refusals_map_to_the_expected_retcodes() {
         let refusals = [
             (LoginOutcome::NODE_RECOVERING, Retcode::FAIL),
             (LoginOutcome::NO_GAME_SERVER, Retcode::FAIL),

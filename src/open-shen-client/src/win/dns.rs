@@ -1,4 +1,4 @@
-//! `ws2_32!getaddrinfo`: the official global dispatch hosts resolve to `0.0.0.0`.
+//! `ws2_32!getaddrinfo`: the client's built-in global dispatch hosts resolve to `0.0.0.0`.
 
 use std::ffi::CStr;
 
@@ -17,7 +17,9 @@ static_detour! {
         unsafe extern "system" fn(PCSTR, PCSTR, *const ADDRINFOA, *mut *mut ADDRINFOA) -> i32;
 }
 
-/// Builds the detour; `hooks` enables it with the others in one transaction.
+/// Builds the detour.
+///
+/// `hooks` enables it with the others in one transaction.
 ///
 /// # Safety
 /// `target` must be `ws2_32!getaddrinfo`.
@@ -39,13 +41,16 @@ fn is_blocked(node: PCSTR) -> bool {
     if node.is_null() {
         return false;
     }
+
     // SAFETY: getaddrinfo's node name is a NUL-terminated ANSI string.
     let Ok(host) = unsafe { CStr::from_ptr(node.cast()) }.to_str() else {
         return false;
     };
+
     let blocked = is_blocked_dispatch_host(host);
     if blocked {
         info!("getaddrinfo: {host} blocked");
     }
+
     blocked
 }

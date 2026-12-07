@@ -41,7 +41,9 @@ struct Refreshed {
     dropped: Vec<MailId>,
 }
 
-/// One per process, shared by every mail partition it serves; mailboxes are keyed by uid.
+/// One per process, shared by every mail partition it serves.
+///
+/// Mailboxes are keyed by uid.
 pub(crate) struct MailService {
     broker: Broker,
     store: BlobStore,
@@ -203,10 +205,12 @@ impl MailService {
             self.stick(uid);
         }
         saved?;
+
         let claimed = bins(loaded(&guard), &settled.confirmed);
         drop(guard);
         self.push(uid, delivered, &refreshed.dropped).await;
-        // All or nothing, as official; the game's lost-claim path still applies a confirmed op.
+
+        // All or nothing; the game's lost-claim path still applies a confirmed op.
         if let Some(failure) = settled.failure {
             return Err(failure);
         }
@@ -259,6 +263,7 @@ impl MailService {
             }
             Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
+
         self.save(uid, &mut guard, mailbox).await?;
         let mails = bins(loaded(&guard), &[id]);
         drop(guard);
@@ -277,6 +282,7 @@ impl MailService {
                 Ok(mail) => mail,
                 Err(error) => return Ok(global_retcode(&error)),
             };
+
         if request.end_at_ms <= request.begin_at_ms {
             return Err(Fail::bad_request("the window ends before it begins"));
         }
@@ -288,6 +294,7 @@ impl MailService {
         let Some(id) = global::next_id(highest.unwrap_or_default(), now) else {
             return Err(internal("global mail ids are exhausted"));
         };
+
         // A copy no empty mailbox can hold would wait in every mailbox forever.
         let copy = NewMail { source: MailSource::Global(id), ..mail };
         if let Err(error) = Mailbox::default().insert(copy, now, self.caps) {
@@ -307,7 +314,19 @@ impl MailService {
             created_before_ms,
             ..GlobalMailBin::default()
         };
-        let mut versioned = Versioned { value: bin, version: DataVersion(0) };
+        let versioned = Versioned { value: bin, version: DataVersion(0) };
+        self.store_global(cached, versioned).await?;
+
+        Ok(SendGlobalMailRsp { id, ..SendGlobalMailRsp::default() })
+    }
+
+    /// Saves the global mail, then announces it unless the save surely failed.
+    async fn store_global(
+        &self,
+        mut cached: AsyncMutexGuard<'_, Globals>,
+        mut versioned: Versioned<GlobalMailBin>,
+    ) -> Result<(), StoreError> {
+        let id = versioned.value.id;
         let saved = self
             .store
             .save(BlobKind::GlobalMail, 0, id, &mut versioned)
@@ -318,12 +337,12 @@ impl MailService {
             *cached = None;
         }
         drop(cached);
+
         if maybe_stored {
             self.announce_global(id).await;
         }
-        saved?;
 
-        Ok(SendGlobalMailRsp { id, ..SendGlobalMailRsp::default() })
+        saved
     }
 
     pub(crate) async fn revoke_global(
@@ -385,7 +404,9 @@ impl MailService {
         self.load_globals(&mut cached).await
     }
 
-    /// Ascending by id, as `deliver_global` needs them; a body over the item cap is skipped.
+    /// Ascending by id, as `deliver_global` needs them.
+    ///
+    /// A body over the item cap is skipped.
     async fn load_globals(
         &self,
         cached: &mut AsyncMutexGuard<'_, Globals>,
@@ -428,7 +449,7 @@ impl MailService {
         Ok(Refreshed { delivered, dropped })
     }
 
-    /// Official muip `isUidExist`: the uid's row, which a player has before its first save.
+    /// Whether the uid's row exists, which a player has before its first save.
     async fn player_exists(&self, uid: Uid) -> Result<bool, Fail> {
         let request = UidReq { uid: uid.0, ..UidReq::default() };
         let route = self.broker.route(&dbgate::PLAYER_EXISTS);
@@ -463,12 +484,13 @@ impl MailService {
         self.stuck.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A mailbox loaded with a `Claiming` mail, left by a crash mid-claim, joins the retry set.
+    /// Locks the mailbox of `uid`, loading it on first use.
     pub(super) async fn lock(&self, uid: Uid) -> Result<SlotGuard<Mailbox>, Fail> {
         let guard = self.slots.lock(uid, || self.load(uid)).await?;
         Ok(guard)
     }
 
+    /// Loads a mailbox, adding a `Claiming` mail left by a crash mid-claim to the retry set.
     async fn load(&self, uid: Uid) -> Result<Versioned<Mailbox>, StoreError> {
         let stored = self
             .store
@@ -482,7 +504,7 @@ impl MailService {
         Ok(Versioned { value: mailbox, version: stored.version })
     }
 
-    /// Write-through: the slot takes `mailbox` only once dbgate stored it; a stale one is evicted.
+    /// Write-through: the slot takes `mailbox` only once dbgate stored it. A stale one is evicted.
     pub(super) async fn save(
         &self,
         uid: Uid,
@@ -521,6 +543,7 @@ impl MailService {
         if &mailbox == loaded(guard) {
             return Ok(());
         }
+
         self.save(uid, guard, mailbox).await
     }
 
@@ -534,6 +557,7 @@ impl MailService {
     ) -> Settled {
         let tag = (MultiService::Mail, self.partitions.of_uid(uid));
         let mut settled = Settled::default();
+
         for claim in claims {
             let op = grant_op(&claim);
             match offline::append(&self.broker, tag, uid, claim.request, &op, tries).await {
@@ -584,7 +608,7 @@ impl MailService {
         }
     }
 
-    /// 015's push for a grant no claim reply carries, so an online game applies it now.
+    /// Pushes a grant no claim reply carries, so an online game applies it now.
     pub(super) async fn push_offline_op(&self, uid: Uid, seq: u64) {
         let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
         if let Err(error) = self.pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
@@ -615,7 +639,7 @@ fn global_retcode(error: &MailError) -> SendGlobalMailRsp {
     }
 }
 
-/// Retcodes, not failures, so 015's handoff parks the op instead of retrying it forever.
+/// Retcodes, not failures, so the offline op handoff parks the op instead of retrying it.
 fn mail_retcode(error: &MailError) -> Retcode {
     match error {
         MailError::Full => Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
@@ -655,6 +679,7 @@ fn grant_op(claim: &Claim) -> OfflineOp {
         item_limit_type: claim.item_limit.0,
         ..GrantItems::default()
     };
+
     OfflineOp {
         op: Some(offline_op::Op::GrantItems(grant)),
         ..OfflineOp::default()

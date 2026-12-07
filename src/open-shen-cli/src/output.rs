@@ -123,6 +123,7 @@ impl ExportSummary {
 fn export_line(export: &v1::PlayerExport, file: &Path) -> String {
     let v1::PlayerExport { uid, data_version, blocks, .. } = export;
     let count = blocks.len();
+
     format!(
         "exported {uid} at data version {data_version} with {count} blocks to {}",
         file.display()
@@ -150,6 +151,7 @@ fn dead_line(op: &v1::DeadOp) -> String {
 /// A full page may have more after it, so its last row is printed as the next cursor.
 fn dead_page(reply: &v1::ListDeadOpsReply, limit: u32) -> Vec<String> {
     let mut lines: Vec<String> = reply.ops.iter().map(dead_line).collect();
+
     if let Some(last) = reply.ops.last()
         && reply.ops.len() == limit as usize
     {
@@ -200,6 +202,7 @@ fn presence_line(presence: &v1::PlayerPresence) -> String {
         v1::PresenceState::Unspecified => "logging in",
     };
     let v1::PlayerPresence { uid, game_id, gate_id, .. } = presence;
+
     format!("{uid}  {state}  game {game_id}  gate {gate_id}")
 }
 

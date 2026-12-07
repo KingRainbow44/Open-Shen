@@ -22,7 +22,9 @@ pub(crate) fn tier_cents(tier_id: &str) -> Option<u32> {
     }
 }
 
-/// One per distinct id, cheapest first, unpriced ids skipped; the client drops an object `t_price`.
+/// One per distinct id, cheapest first, unpriced ids skipped.
+///
+/// The client drops an object `t_price`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Value {
     let distinct: BTreeSet<&str> = tier_ids.into_iter().collect();
     let mut priced = BTreeSet::new();
@@ -51,10 +53,13 @@ pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Valu
             })
         })
         .collect();
+
     Value::Array(tiers)
 }
 
-/// The mcoin, card and battle pass products' tiers; the pack must hold `Area::Shop`.
+/// The mcoin, card and battle pass products' tiers.
+///
+/// The pack must hold `Area::Shop`.
 pub(crate) fn pack_tiers(pack: &ResourcePack) -> Value {
     let shop = pack.shop();
     let mcoin = shop
@@ -65,6 +70,7 @@ pub(crate) fn pack_tiers(pack: &ResourcePack) -> Value {
     let play = shop
         .battle_pass_products()
         .map(|row| row.price_tier.as_str());
+
     tier_list(mcoin.chain(card).chain(play))
 }
 

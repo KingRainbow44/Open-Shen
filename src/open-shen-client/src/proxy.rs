@@ -1,9 +1,9 @@
 //! The exports of the client's own `Astrolabe.dll`, forwarded to its renamed original.
 
-/// The original as `AstrolabeOrig.dll` beside the executable; no dot, so no loader splits it.
+/// The original as `AstrolabeOrig.dll` beside the executable. No dot, so no loader splits it.
 pub const ORIGINAL_DLL: &str = "AstrolabeOrig";
 
-/// Every export of the 7.2 client's `Astrolabe.dll`, sorted; the game P/Invokes them by name.
+/// Every export of the 7.2 client's `Astrolabe.dll`, sorted. The game P/Invokes them by name.
 pub const ASTROLABE_EXPORTS: [&str; 47] = [
     "Astrolabe_AddDetectionThread",
     "Astrolabe_BuriedReport",

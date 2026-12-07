@@ -7,7 +7,7 @@ use std::time::Duration;
 use open_shen_bootstrap::per_host;
 use open_shen_types::{AccountId, UnixMillis};
 
-/// Sliding window; a refusal lasts until the oldest counted failure is this old.
+/// Sliding login window: a refusal lasts until the oldest counted failure is this old.
 pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// IPv6 is keyed by its /64, since one host commonly holds a whole /64.
@@ -26,7 +26,9 @@ pub struct LoginLimiter {
     per_address: NonZeroU32,
 }
 
-/// A failure counted up front; dropping it takes it back, `keep` makes it stick.
+/// A failure counted up front.
+///
+/// Dropping it takes it back, `keep` makes it stick.
 #[must_use]
 pub struct Reserved<'a> {
     limiter: &'a LoginLimiter,
@@ -62,6 +64,7 @@ impl LoginLimiter {
         let mut failures = self.lock();
         self.admits(&failures, key, now)?;
         record(&mut failures, key, now);
+
         Ok(Reserved { limiter: self, key, at: now, kept: false })
     }
 
@@ -73,7 +76,7 @@ impl LoginLimiter {
         self.lock().remove(&normalized(key));
     }
 
-    /// Drops keys whose newest failure left the window; run by the sweep.
+    /// Drops keys whose newest failure left the window, run by the sweep.
     pub fn prune(&self, now: UnixMillis) {
         self.lock()
             .retain(|_, times| times.back().is_some_and(|&at| in_window(at, now)));
@@ -85,6 +88,7 @@ impl LoginLimiter {
             LimitKey::Address(_) => self.per_address,
         }
         .get() as usize;
+
         let Some(times) = failures.get(&key) else {
             return Ok(());
         };
@@ -93,10 +97,13 @@ impl LoginLimiter {
             .copied()
             .filter(|&at| in_window(at, now))
             .collect();
+
         if live.len() < limit {
             return Ok(());
         }
+
         let freed_at = live[live.len() - limit].saturating_add(LOGIN_WINDOW);
+
         Err(freed_at.saturating_since(now).as_millis().div_ceil(1000) as u64)
     }
 
@@ -105,6 +112,7 @@ impl LoginLimiter {
         let Some(times) = failures.get_mut(&key) else {
             return;
         };
+
         if let Some(index) = times.iter().rposition(|&time| time == at) {
             times.remove(index);
         }
