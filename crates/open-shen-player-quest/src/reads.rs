@@ -14,7 +14,7 @@ pub(crate) const ACHIEVEMENT_REWARD_TAKEN: u32 = AchievementStatus::REWARD_TAKEN
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
 pub struct WorldReads {
-    /// The player's scene and current avatar position, `None` with no scene or mid-transfer.
+    /// The player's scene and current avatar position. `None` with no scene or mid-transfer.
     pub location: fn(&World, Entity) -> Option<(SceneId, Vec3)>,
     /// An entry the client has not answered still holds the old scene.
     pub cur_scene: fn(&World, Entity) -> Option<SceneId>,
@@ -29,48 +29,53 @@ pub struct WorldReads {
     pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
     /// Answers yes until the seam installs the world's.
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
-    /// A current avatar not `LIFE_ALIVE`, where no avatar or no seam reads no.
+    /// A current avatar not `LIFE_ALIVE`. No avatar or no seam reads no.
     pub cur_avatar_dead: fn(&World, Entity) -> bool,
-    /// Found or loaded now in a scene the player's group execs reach, yes until installed.
+    /// Found or loaded now in a scene the player's group execs reach. Yes until installed.
     pub reaches_group: fn(&mut World, Uid, SceneId, GroupId) -> bool,
     /// The dungeon the player stands in, if any.
     pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
+    /// A named point's position.
     pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
-    /// The player stands in their own world, yes until installed.
+    /// The player stands in their own world. Yes until installed.
     pub own_world: fn(&World, Uid) -> bool,
-    /// A city's level, `None` for a city the player has no record of.
+    /// A city's level. `None` for a city the player has no record of.
     pub city_level: fn(&World, Entity, u32) -> Option<u32>,
     /// The quest is on one of the player's accepted requests.
     pub reputation_request: fn(&World, Entity, QuestId) -> bool,
-    /// The collection state by type and id, `None` for an invalid pair.
+    /// The collection state by type and id. `None` for an invalid pair.
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
     /// Whether any opening activity listing the cond has it met.
     pub activity_cond_met: fn(&World, Entity, u32) -> bool,
     /// Whether any opening activity listing the cond has it expired.
     pub activity_cond_expired: fn(&World, Entity, u32) -> bool,
-    /// The schedule's activity is opening with its cond met, taking the schedule, then the cond.
+    /// The schedule's activity is opening on that schedule, its cond met.
+    ///
+    /// Takes the schedule, then the cond.
     pub activity_schedule_cond_met: fn(&World, Entity, u32, u32) -> bool,
-    /// The schedule has passed its end, as one the calendar lacks has once a calendar arrived.
+    /// The schedule has passed its end.
+    ///
+    /// One the calendar lacks has, once a calendar arrived.
     pub activity_schedule_ended: fn(&World, u32) -> bool,
     /// The player's record of the activity is opening.
     pub activity_open: fn(&World, Entity, u32) -> bool,
-    /// `None` until the seam installs feature-craft's.
+    /// Whether the recipe is unlocked. `None` until the seam installs feature-craft's.
     pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
-    /// An achievement's wire `Achievement.Status` code, `None` for one the pack lacks.
+    /// An achievement's wire `Achievement.Status` code. `None` for one the pack lacks.
     pub achievement_status: fn(&World, Entity, u32) -> Option<u32>,
-    /// Every goods of the shop type is at its buy limit, `None` for a type with no goods.
+    /// Every goods of the shop type is at its buy limit. `None` for a type with no goods.
     pub shop_sold_out: fn(&World, Entity, u32) -> Option<bool>,
-    /// An exhibition's accumulable value, `None` until feature-activity's seam installs it.
+    /// An exhibition's accumulable value. `None` until feature-activity's seam installs it.
     pub exhibition_accumulable: fn(&World, Entity, u32) -> Option<u32>,
-    /// The widget material sits in a widget slot, `None` until feature-widget's seam installs it.
+    /// The widget material sits in a widget slot. `None` until feature-widget's seam installs it.
     pub widget_attached: fn(&World, Entity, ItemId) -> Option<bool>,
-    /// The widget material in the quick-use slot, `None` until feature-widget's seam installs it.
+    /// The widget material in the quick-use slot. `None` until feature-widget's seam installs it.
     pub quick_use_widget: fn(&World, Entity) -> Option<ItemId>,
     /// The gadget id of the vehicle the player rides.
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
     /// Whether an Invokation level's exp has overflowed.
     pub gcg_exp_overflow: fn(&World, Entity, u32) -> bool,
-    /// The quest content value by activity and key, `None` unless the record is opening.
+    /// The quest content value by activity and key. `None` unless the record is opening.
     pub activity_quest_content: fn(&World, Entity, u32, u32) -> Option<u32>,
     /// The current avatar stands in that region of the group active in the player's scene.
     pub in_group_region: fn(&World, Entity, GroupId, ConfigId) -> bool,

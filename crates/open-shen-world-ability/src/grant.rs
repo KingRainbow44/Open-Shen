@@ -367,7 +367,7 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     reconcile(world, monster, &wanted);
 }
 
-/// Gives a monster its feature tags and the row its config is read from.
+/// Gives a monster its feature tags and its config id.
 fn tag_monster(world: &mut World, monster: Entity, data: &ResourcePack, monster_id: MonsterId) {
     let group = data
         .monster()

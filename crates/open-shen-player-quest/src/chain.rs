@@ -51,7 +51,7 @@ pub enum Era {
 pub enum Class {
     /// Read from the server's own state by the real handler.
     Server,
-    /// Another main's quest or var, assumed because that main is walked on its own.
+    /// Another main's quest or var, assumed. That main is walked on its own.
     External,
     /// A player action the client reports, assumed to happen once.
     Client,
@@ -431,7 +431,7 @@ struct Writers {
     progress: BTreeMap<u32, BTreeSet<MainQuestId>>,
     /// Each item's granters, by the main of the step whose gain items hold it.
     granted: BTreeMap<u32, BTreeSet<MainQuestId>>,
-    /// Every giving a quest exec opens, as no 7.2 step hands in to one only an activity opens.
+    /// Every giving a quest exec opens. No 7.2 step hands in to one only an activity opens.
     givings: BTreeSet<u32>,
 }
 
@@ -555,7 +555,7 @@ struct Walk<'a> {
     ended_once: BTreeSet<QuestId>,
     /// Steps whose finish exec only rolls a quest back, the branch a player declines.
     declines: BTreeSet<QuestId>,
-    /// Client accept conds counted true once, and as a state they hold for every later accept.
+    /// Client accept conds counted true once. As a state, they hold for every later accept.
     held_conds: BTreeSet<CondKey>,
     /// Quest var indexes a played talk's begin conds read, which the client may no longer pick.
     vars_read: BTreeSet<u32>,

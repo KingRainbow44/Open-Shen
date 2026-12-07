@@ -158,7 +158,7 @@ pub(crate) fn is_transient_dungeon(world: &World, scene_id: SceneId) -> bool {
         .is_some_and(SceneRow::is_transient_dungeon)
 }
 
-/// Handles the `SetSceneTag` intent.
+/// Sets a scene tag for the `SetSceneTag` intent.
 ///
 /// `UnreachableTags` per `scene_tags_reachable`, `ForeignTag` per row.
 pub fn set_scene_tag(

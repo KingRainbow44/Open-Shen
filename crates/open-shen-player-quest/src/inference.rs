@@ -108,7 +108,7 @@ pub fn associate(world: &mut World, player: Entity, base: u32, other: u32) -> Re
     Ok(())
 }
 
-/// Submits a word and returns its conclusion.
+/// The conclusion the submitted word gives.
 ///
 /// A word with none is still marked.
 pub fn submit(world: &mut World, player: Entity, word: u32) -> Result<u32, Retcode> {

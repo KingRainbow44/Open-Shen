@@ -142,10 +142,10 @@ pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
 /// Accepted only by a GM: finishes on global var 9001 reaching 3, fails on quest var 0 reaching 2.
 pub(crate) const VAR_QUEST: QuestId = QuestId(91001);
 const VAR_MAIN: MainQuestId = MainQuestId(910);
-/// Accepted on level tag 7 and finished by level tag 8, though only the built conds accept it.
+/// Accepted on level tag 7 and finished by level tag 8, and only the built conds accept it.
 pub(crate) const TAG_QUEST: QuestId = QuestId(91101);
 const TAG_MAIN: MainQuestId = MainQuestId(911);
-/// Accepted once `MATERIAL` was ever obtained, though only the built conds accept it.
+/// Accepted once `MATERIAL` was ever obtained, and only the built conds accept it.
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
@@ -169,7 +169,7 @@ pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
 /// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
 pub(crate) const GAIN_QUEST: QuestId = QuestId(91801);
 const GAIN_MAIN: MainQuestId = MainQuestId(918);
-/// Accepted while standing in scene 20299, though only the built conds accept it.
+/// Accepted while standing in scene 20299, and only the built conds accept it.
 pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
 const PRESENT_MAIN: MainQuestId = MainQuestId(919);
 /// Accepted while a group script raises the key `42`.
@@ -208,16 +208,16 @@ const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
 /// Accepted once the world level limit reaches 1.
 pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
 const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
-/// Accepted while exactly one `MATERIAL` is held, though only the built conds accept it.
+/// Accepted while exactly one `MATERIAL` is held, and only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
-/// Accepted once global var 9001 leaves its default 0, though only the built conds accept it.
+/// Accepted once global var 9001 leaves its default 0, and only the built conds accept it.
 pub(crate) const GLOBAL_NOT_QUEST: QuestId = QuestId(97201);
 const GLOBAL_NOT_MAIN: MainQuestId = MainQuestId(972);
-/// Accepted between `QUEST`'s start and `NEXT`'s end, though only the built conds accept it.
+/// Accepted between `QUEST`'s start and `NEXT`'s end, and only the built conds accept it.
 pub(crate) const INTERVAL_QUEST: QuestId = QuestId(97301);
 const INTERVAL_MAIN: MainQuestId = MainQuestId(973);
-/// Accepted by the built conds only, once `MAIN`'s quest var 0 leaves 0 though its main is 974.
+/// Accepted once `MAIN`'s quest var 0 leaves 0, though its main is 974. Built conds only.
 pub(crate) const VAR_READER_QUEST: QuestId = QuestId(97401);
 const VAR_READER_MAIN: MainQuestId = MainQuestId(974);
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.

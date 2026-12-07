@@ -191,6 +191,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+/// The scene id and owned state a saved `OwnedSceneBin` stands for.
 fn owned_scene_from_bin(scene: OwnedSceneBin) -> (SceneId, OwnedScene) {
     let tag_ops = tag_ops_from_bin(&scene.tag_ops);
     let owner_location = scene.owner_location.map(|location| SceneLocation {

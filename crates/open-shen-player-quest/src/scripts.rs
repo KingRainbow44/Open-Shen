@@ -61,7 +61,7 @@ pub struct Placement {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvatarScript {
     pub point: ScriptPoint,
-    /// Zero for none, since a point outside a player scene is reached only inside this dungeon.
+    /// Zero for none. A point outside a player scene is reached only inside this dungeon.
     pub offline_dungeon_id: DungeonId,
 }
 

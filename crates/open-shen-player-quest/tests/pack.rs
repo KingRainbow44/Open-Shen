@@ -1346,7 +1346,7 @@ fn past_first_statue() -> SaveEnvelope {
     }
 }
 
-/// The 3.4 lines, since 30 and later came after 3.4 and have no step waiting on their unlock yet.
+/// The 3.4 lines. 30 and later came after 3.4 and have no step waiting on their unlock yet.
 const LINES_OF_3_4: std::ops::RangeInclusive<u32> = 1..=29;
 /// 3.4 accepts its first step, 1302001, on 99902's finish, never on the unlock.
 const LINE_WITHOUT_UNLOCK: u32 = 26;

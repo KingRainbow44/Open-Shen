@@ -137,7 +137,7 @@ fn recorded_applier(
     record.modifier_applier(scope == ModifierScope::ServerBuff, id.0)
 }
 
-/// The modifiers world-combat's `KillHooks::dead_modifiers` needs.
+/// The modifiers on `entity` with a resolvable applier, for `KillHooks::dead_modifiers`.
 fn dead_modifiers(world: &World, entity: Entity) -> Vec<DeadModifier> {
     let Some(modifiers) = world.get::<Modifiers>(entity) else {
         return Vec::new();

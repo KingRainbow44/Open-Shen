@@ -44,7 +44,9 @@ pub struct DungeonScene {
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
-    /// Unix seconds of each list's newest activation, neither of which a save keeps.
+    /// Unix seconds of each list's newest activation.
+    ///
+    /// A save keeps neither.
     pub way_stamp: u64,
     pub slip_stamp: u64,
     pub kills: u32,

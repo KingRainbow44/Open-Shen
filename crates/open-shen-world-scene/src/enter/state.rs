@@ -63,7 +63,7 @@ impl EnterError {
     }
 }
 
-/// Advances the enter state, as a pure transition.
+/// Moves the enter state forward, with no side effects.
 ///
 /// The token is checked before the state.
 pub fn advance(
