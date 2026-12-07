@@ -65,7 +65,7 @@ pub(crate) const OTHER_SET_CIRCLET: ItemId = ItemId(900_206);
 ///
 /// It and `GATED_GLOBAL` sync catalog 2.
 pub(crate) const LOOSE_GLOBAL: u32 = 7001;
-/// Live once `GATE_QUEST` is finished, and five of `ITEM` finish it.
+/// Live once `GATE_QUEST` is finished, with five of `ITEM`.
 pub(crate) const GATED_GLOBAL: u32 = 7002;
 pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
 /// Live while a bow user is the current avatar.
@@ -78,13 +78,11 @@ pub(crate) const ZERO_QUEST: QuestId = QuestId(35102);
 /// Its trigger has no handler.
 const UNSUPPORTED_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
-/// No watcher starts these, and one of `OTHER_ITEM` each is granted through `REWARD`.
+/// No watcher starts these, with one of `OTHER_ITEM` each through `REWARD`.
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
 pub(crate) const REWARD: RewardId = RewardId(710_001);
-/// Bow user with feature tag `BOW_TAG`, while `SWORDSMAN` has none and is a main character.
-///
-/// Both are `FIRE`.
+/// Bow user with feature tag `BOW_TAG`, `FIRE` like `SWORDSMAN`, a main character with none.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
 const FIRE_DEPOT: SkillDepotId = SkillDepotId(9101);
