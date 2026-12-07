@@ -51,9 +51,7 @@ fn cause(cx: &mut ScriptCx, outcome: DungeonOutcome) -> Result<i64, ScriptError>
     Ok(0)
 }
 
-/// AstaPS only.
-///
-/// Its 0 outside a dungeon.
+/// The dungeon's id for 7.2 scripts, 0 outside a dungeon.
 fn get_dungeon_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let id = instance(cx)?.def.id;
     Ok(OrZero(id.0.into()))
