@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use open_shen_data::DataVersion;
 use open_shen_ecs::persist::mark_dirty;
 use open_shen_ecs::prelude::PlayerIndex;
 use open_shen_transport::catalogue::{game, node, sdk};
@@ -208,66 +209,82 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
 
     match event {
         SaveEvent::Acked { key, version, outcome, after_ack } => {
-            let uid = key.uid();
-            if outcome == AckOutcome::Written
-                && let AfterAck::TrimOfflineOps { upto } = after_ack
-            {
-                offline::trim(env, uid, upto);
-            }
-
-            if let Some(done) = env.login.waits.mark_acked(key, version) {
-                went_offline(env, uid, done.epoch);
-            }
+            on_acked(env, key, version, outcome, after_ack);
         }
-        SaveEvent::Foreign { key, sent, stored } => {
-            let uid = key.uid();
-            error!(
-                "dbgate holds version {} for {key:?}, above our {}; dropping our copy",
-                stored.0, sent.0
-            );
-
-            if let Some(dropped) = env.login.waits.remove(uid) {
-                publish_status(
-                    env,
-                    status(uid, PlayerPresence::OFFLINE, dropped.epoch, None),
-                );
-            }
-
-            if let Some(transfer) = env.login.take_transfer(uid) {
-                env.sessions
-                    .kick_session(&transfer.session, CloseReason::ServerKick);
-            }
-
-            let Some(world) = env.login.locator.world_of(uid) else {
-                return;
-            };
-
-            env.login.spawn(async move {
-                let leave =
-                    move |cx: &mut WorldCx<'_>| leave_world(cx, uid, LeaveReason::ForeignWrite);
-                if let Err(error) = world.run(leave).await {
-                    debug!("dropping {} after a foreign write failed: {error}", uid.0);
-                }
-            });
-        }
-        SaveEvent::Failed { key, version } => {
-            let uid = key.uid();
-            error!(
-                "save of {key:?} version {} was refused and will not be retried",
-                version.0
-            );
-
-            let Some(world) = env.login.locator.world_of(uid) else {
-                return;
-            };
-
-            env.login.spawn(async move {
-                if let Err(error) = world.run(move |cx| redirty(cx, key)).await {
-                    debug!("marking {} dirty failed: {error}", uid.0);
-                }
-            });
-        }
+        SaveEvent::Foreign { key, sent, stored } => on_foreign(env, key, sent, stored),
+        SaveEvent::Failed { key, version } => on_failed(env, key, version),
     }
+}
+
+/// Trims the acked offline ops and completes a save-wait entry the ack covers.
+fn on_acked(
+    env: &RuntimeEnv,
+    key: AggregateKey,
+    version: DataVersion,
+    outcome: AckOutcome,
+    after_ack: AfterAck,
+) {
+    let uid = key.uid();
+    if outcome == AckOutcome::Written
+        && let AfterAck::TrimOfflineOps { upto } = after_ack
+    {
+        offline::trim(env, uid, upto);
+    }
+
+    if let Some(done) = env.login.waits.mark_acked(key, version) {
+        went_offline(env, uid, done.epoch);
+    }
+}
+
+/// Drops our copy of the player and ends its session, as dbgate holds a newer save.
+fn on_foreign(env: &RuntimeEnv, key: AggregateKey, sent: DataVersion, stored: DataVersion) {
+    let uid = key.uid();
+    error!(
+        "dbgate holds version {} for {key:?}, above our {}; dropping our copy",
+        stored.0, sent.0
+    );
+
+    if let Some(dropped) = env.login.waits.remove(uid) {
+        publish_status(
+            env,
+            status(uid, PlayerPresence::OFFLINE, dropped.epoch, None),
+        );
+    }
+
+    if let Some(transfer) = env.login.take_transfer(uid) {
+        env.sessions
+            .kick_session(&transfer.session, CloseReason::ServerKick);
+    }
+
+    let Some(world) = env.login.locator.world_of(uid) else {
+        return;
+    };
+
+    env.login.spawn(async move {
+        let leave = move |cx: &mut WorldCx<'_>| leave_world(cx, uid, LeaveReason::ForeignWrite);
+        if let Err(error) = world.run(leave).await {
+            debug!("dropping {} after a foreign write failed: {error}", uid.0);
+        }
+    });
+}
+
+/// Marks the refused state dirty in its world so the next save sends it again.
+fn on_failed(env: &RuntimeEnv, key: AggregateKey, version: DataVersion) {
+    let uid = key.uid();
+    error!(
+        "save of {key:?} version {} was refused and will not be retried",
+        version.0
+    );
+
+    let Some(world) = env.login.locator.world_of(uid) else {
+        return;
+    };
+
+    env.login.spawn(async move {
+        if let Err(error) = world.run(move |cx| redirty(cx, key)).await {
+            debug!("marking {} dirty failed: {error}", uid.0);
+        }
+    });
 }
 
 /// The refused state goes out again with the next save instead of being forgotten.
