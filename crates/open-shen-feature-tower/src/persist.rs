@@ -347,6 +347,7 @@ mod tests {
             levels: BTreeMap::from([(1, StarMask(0b111)), (2, StarMask(0b010))]),
             star_reward_progress: 3,
         };
+
         let combat = FightSummary {
             most_revealed: vec![pair(10000002, 4), pair(10000003, 2)],
             most_kills: pair(10000002, 90),
@@ -355,6 +356,7 @@ mod tests {
             most_normal_skills: pair(10000002, 40),
             most_bursts: pair(10000003, 12),
         };
+
         let summary = MonthlySummary {
             best_floor_index: 11,
             best_level_index: 2,
@@ -364,6 +366,7 @@ mod tests {
             full_star_floor_index: 11,
             skip_to_floor_index: 10,
         };
+
         let records = TowerRecords {
             schedule: Some(TowerScheduleId(125)),
             floors: BTreeMap::from([
@@ -388,6 +391,7 @@ mod tests {
                 cleared: UnixMillis(1_795_003_200_000),
             },
         };
+
         let run = TowerProgress {
             floor: Some(TowerFloorId(1134)),
             level_index: 2,

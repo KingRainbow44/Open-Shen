@@ -711,6 +711,7 @@ mod tests {
             level_id,
             ..act(schedule_id, act_index, Some(149))
         };
+
         let rows = vec![
             row(31, 127, 1, 911),
             row(30, 127, 2, 902),

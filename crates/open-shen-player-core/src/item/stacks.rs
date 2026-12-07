@@ -17,7 +17,7 @@ pub struct ItemStacks {
     by_guid: HashMap<Guid, ItemId>,
 }
 
-/// The guid comes with the first unit and goes with the last; the client addresses stacks by it.
+/// The guid comes with the first unit and goes with the last, as the client addresses stacks by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stack {
     pub guid: Guid,
@@ -100,7 +100,7 @@ impl ActivityCoins {
     }
 }
 
-/// What is owed per currency; the stored count never goes below 0.
+/// What is owed per currency, where the stored count never goes below 0.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CurrencyDebt(pub(crate) BTreeMap<Currency, u32>);
 
@@ -187,7 +187,7 @@ pub fn charge_back(
     Ok(())
 }
 
-/// Every item id ever obtained; drives `ItemHint.is_new`.
+/// Every item id ever obtained, which drives `ItemHint.is_new`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemHistory(pub(crate) BTreeSet<ItemId>);
 

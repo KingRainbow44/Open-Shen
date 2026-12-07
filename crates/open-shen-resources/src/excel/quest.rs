@@ -248,9 +248,7 @@ fn nonzero_chapter<'de, D: Deserializer<'de>>(
     Ok((id != 0).then_some(ChapterId(id)))
 }
 
-/// The dump pads cond and exec lists with typeless `{}` entries.
-///
-/// Those are dropped here.
+/// Drops the typeless `{}` entries the dump pads cond and exec lists with.
 pub(crate) fn drop_padding<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -367,6 +365,7 @@ mod tests {
         for &(comb, holds, expected) in cases {
             assert_eq!(comb.eval(holds), expected, "{comb:?} over {holds:?}");
         }
+
         for comb in [
             LogicType::Or,
             LogicType::AOrEtcAnd,

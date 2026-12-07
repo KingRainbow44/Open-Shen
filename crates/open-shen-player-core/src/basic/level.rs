@@ -32,7 +32,7 @@ pub struct ExpOutcome {
     pub new_level: u32,
     /// The gain minus its spill: what the result lists as item 102.
     pub absorbed: u32,
-    /// What the spill converts to; the item grant hands it out, `add_exp` grants nothing.
+    /// What the spill converts to, which the item grant hands out while `add_exp` grants nothing.
     pub converted: Vec<ItemCount>,
 }
 
@@ -43,7 +43,7 @@ pub struct LevelLimits {
     pub world_level_limit: u32,
 }
 
-/// What `AdjustWorldLevelRsp` carries; the cooldown ends at `cd_over_secs`, Unix seconds.
+/// What `AdjustWorldLevelRsp` carries, with the cooldown ending at `cd_over_secs` in Unix seconds.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AdjustOutcome {
     pub old: u32,
@@ -222,7 +222,7 @@ pub(crate) fn recheck_limits(world: &mut World, player: Entity) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
-    /// The level's reason; the exp reason turns `AVATAR_UPGRADE` once the level moved.
+    /// The level's reason, where the exp reason turns `AVATAR_UPGRADE` once the level moved.
     Client(PropChangeReason),
     Silent,
 }
@@ -476,8 +476,8 @@ pub fn adjust_world_level(
     let cd_over_secs = now_secs.saturating_add(cooldown);
     let (old_value, new_value) = (i64::from(old), i64::from(expect));
     set_prop(world, player, PlayerProp::WorldLevel, new_value);
-    let cd = i64::from(cd_over_secs);
-    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cd);
+    let cooldown_end = i64::from(cd_over_secs);
+    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cooldown_end);
     let reason = PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL;
     let world_level = PlayerProp::WorldLevel;
     props::queue_reason(world, player, world_level, old_value, new_value, reason);
@@ -1067,6 +1067,7 @@ mod tests {
         for refused in [5, 3, 2, 0, 10] {
             assert_eq!(adjust(&mut harness, refused, NOW), Err(Retcode::FAIL));
         }
+
         assert_eq!(world_level_of(&harness), (5, 5));
         assert_eq!(
             adjust(&mut harness, 4, NOW).map(|outcome| outcome.new),
@@ -1248,12 +1249,14 @@ mod tests {
             value: ["2", "24", "1", "", "", ""].map(str::to_owned).to_vec(),
             ..Default::default()
         };
+
         let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
         let rules = WorldLevelAdjustRules {
             pace: 1,
             cooldown: Duration::from_secs(24 * 3600),
             min_limit: 2,
         };
+
         assert_eq!(WorldLevelAdjustRules::from_consts(&consts), Some(rules));
         assert_eq!(WorldLevelAdjustRules::default(), rules);
     }

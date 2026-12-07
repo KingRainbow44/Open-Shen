@@ -34,7 +34,9 @@ const SHARE_EPSILON: f32 = f32::EPSILON;
 const FRACTION_FLOOR: f32 = 1e-4;
 const FRACTION_SCALE: u32 = 1_000_000;
 
-/// Formal avatars away or back from one; absent is the client's `NONE`.
+/// Formal avatars away or back from one.
+///
+/// An avatar without it reads as the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AvatarExpedition {
     pub state: ExpeditionState,
@@ -45,7 +47,9 @@ pub struct AvatarExpedition {
     pub shorten_ratio: f32,
 }
 
-/// The client's `AvatarExpeditionState` past `NONE`; `LOCKED` is never set.
+/// The client's `AvatarExpeditionState` past `NONE`.
+///
+/// `LOCKED` is never set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum ExpeditionState {
@@ -306,7 +310,9 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// The opening expedition's; feature-activity installs it.
+/// Whether the opening expedition lists an avatar on any path.
+///
+/// Installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct ExpeditionPathAvatars(pub fn(&World, Entity, AvatarId) -> bool);
 
@@ -623,7 +629,7 @@ pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     }
 }
 
-/// The hours' drop and what an extra output passive added to it; both are granted.
+/// The hours' drop and what an extra output passive added to it, both granted.
 #[derive(Debug, PartialEq)]
 pub struct Taken {
     pub items: Vec<ItemCount>,
@@ -822,10 +828,7 @@ pub(crate) fn on_get_reward(
     req: AvatarExpeditionGetRewardReq,
 ) -> AvatarExpeditionGetRewardRsp {
     let player = ctx.player;
-    let away: Vec<_> = away(world, player)
-        .filter(|(avatar, _)| is_formal(world, *avatar))
-        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
-        .collect();
+    let away = away_formal(world, player);
     let states = away
         .iter()
         .map(|(guid, expedition)| (*guid, expedition.state));
@@ -856,18 +859,7 @@ pub(crate) fn on_get_reward(
         let extra = item_params(&taken.extra);
         item_list.extend(items.iter().cloned());
         extra_item_list.extend(extra.iter().cloned());
-        item_data_list.push(AvatarExpeditionItemData {
-            item_list: items,
-            extra_item_list: extra,
-            basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
-                avatar_guid: guid.0,
-                exp_id: expedition.id,
-                hour_time: expedition.hours,
-                shorten_ratio: expedition.shorten_ratio,
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        item_data_list.push(reward_entry(guid, expedition, items, extra));
     }
 
     if item_data_list.is_empty() {
@@ -883,6 +875,35 @@ pub(crate) fn on_get_reward(
         item_data_list,
         retcode_list,
         expedition_info_map: busy_map(world, player),
+        ..Default::default()
+    }
+}
+
+/// The guid and expedition of every formal avatar that is away.
+fn away_formal(world: &World, player: Entity) -> Vec<(Guid, AvatarExpedition)> {
+    away(world, player)
+        .filter(|(avatar, _)| is_formal(world, *avatar))
+        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
+        .collect()
+}
+
+/// One avatar's entry of the reward answer.
+fn reward_entry(
+    guid: Guid,
+    expedition: Option<AvatarExpedition>,
+    items: Vec<ItemParam>,
+    extra: Vec<ItemParam>,
+) -> AvatarExpeditionItemData {
+    AvatarExpeditionItemData {
+        item_list: items,
+        extra_item_list: extra,
+        basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+            avatar_guid: guid.0,
+            exp_id: expedition.id,
+            hour_time: expedition.hours,
+            shorten_ratio: expedition.shorten_ratio,
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -1535,6 +1556,7 @@ mod tests {
             hour_time: 4,
             ..Default::default()
         };
+
         assert_eq!(requested_starts(&single), [entry(Guid(3), EXPEDITION)]);
 
         let listed = [
@@ -1545,6 +1567,7 @@ mod tests {
             basic_info_list: start_req(&listed).basic_info_list,
             ..single
         };
+
         assert_eq!(requested_starts(&both), listed);
     }
 
@@ -1691,6 +1714,7 @@ mod tests {
             .insert_resource(ExpeditionPathAvatars(|_, _, avatar_id| {
                 avatar_id == OTHER_AVATAR
             }));
+
         let world = &harness.world;
 
         let refused = check_start(world, player, on_path, EXPEDITION, 4);

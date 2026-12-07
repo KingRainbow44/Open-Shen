@@ -13,7 +13,7 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OpenStateId(pub u32);
 
-/// Open state id to value; a state is open while its value is non-zero.
+/// Open state id to value, where a state is open while its value is non-zero.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct OpenStates(pub(crate) BTreeMap<OpenStateId, u32>);
 

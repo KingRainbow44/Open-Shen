@@ -308,17 +308,20 @@ mod tests {
             r#type: 3,
             ..Default::default()
         };
+
         let skills = GameplayRecommendationSkillResponse {
             skill_id_list: vec![3, 1, 2],
             skill_depot_id: 9901,
             ..Default::default()
         };
+
         let recommended = GetGameplayRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             r#type: 3,
             detail: Some(Response::SkillResponse(skills)),
             ..Default::default()
         };
+
         let expected = BatchGetGameplayRecommendationRsp {
             rsp_list: vec![refused, recommended],
             option_flag: true,
@@ -328,6 +331,7 @@ mod tests {
             avatar_id: AETHER.0,
             ..Default::default()
         };
+
         assert_eq!(rsp, expected);
     }
 

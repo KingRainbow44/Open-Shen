@@ -56,14 +56,16 @@ pub(crate) const SET_RELICS: [ItemId; 5] = [
     ItemId(900_204),
     ItemId(900_205),
 ];
-/// Reading set 7, two books; no material carries set 99.
+/// Reading set 7, two books, while no material carries set 99.
 pub(crate) const READING_SET: u32 = 7;
 pub(crate) const READINGS: [ItemId; 2] = [ItemId(900_301), ItemId(900_302)];
 /// Set 2, rank 4, a circlet.
 pub(crate) const OTHER_SET_CIRCLET: ItemId = ItemId(900_206);
-/// No predicate; two of `ITEM` finish it and start `TIP`. It and `GATED_GLOBAL` sync catalog 2.
+/// No predicate, and two of `ITEM` finish it and start `TIP`.
+///
+/// It and `GATED_GLOBAL` sync catalog 2.
 pub(crate) const LOOSE_GLOBAL: u32 = 7001;
-/// Live once `GATE_QUEST` is finished; five of `ITEM`.
+/// Live once `GATE_QUEST` is finished, with five of `ITEM`.
 pub(crate) const GATED_GLOBAL: u32 = 7002;
 pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
 /// Live while a bow user is the current avatar.
@@ -76,11 +78,11 @@ pub(crate) const ZERO_QUEST: QuestId = QuestId(35102);
 /// Its trigger has no handler.
 const UNSUPPORTED_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
-/// No watcher starts these; one of `OTHER_ITEM` each, through `REWARD`.
+/// No watcher starts these, with one of `OTHER_ITEM` each through `REWARD`.
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
 pub(crate) const REWARD: RewardId = RewardId(710_001);
-/// Bow user with feature tag `BOW_TAG`; `SWORDSMAN` has none and is a main character. Both `FIRE`.
+/// Bow user with feature tag `BOW_TAG`, `FIRE` like `SWORDSMAN`, a main character with none.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
 const FIRE_DEPOT: SkillDepotId = SkillDepotId(9101);
@@ -108,7 +110,7 @@ pub(crate) const FAR_WAYPOINT: PointId = PointId(551);
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA: u32 = 1;
 pub(crate) const FAR_AREA: u32 = 2;
-/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint, `ISLAND_AREA` its area.
+/// No city holds an area of it, `ISLAND_WAYPOINT` is its waypoint and `ISLAND_AREA` its area.
 pub(crate) const ISLAND: SceneId = SceneId(5);
 pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
 pub(crate) const ISLAND_AREA: u32 = 600;
@@ -207,6 +209,7 @@ fn watcher_tables() -> WatcherTables {
         reward_id,
         ..PushTipsRow::default()
     };
+
     let tips = vec![
         tip(TIP, LOOSE_GLOBAL, 0),
         tip(REWARD_TIP, 0, REWARD.0),
@@ -280,6 +283,7 @@ fn scene_tables() -> SceneTables {
         trans_type,
         ..ScenePoint::default()
     };
+
     let waypoint = |area_id| {
         point(
             ScenePointKind::SceneTransPoint,
@@ -287,6 +291,7 @@ fn scene_tables() -> SceneTables {
             TransPointType::Normal,
         )
     };
+
     let points = vec![
         (WAYPOINT, waypoint(AREA)),
         (OTHER_WAYPOINT, waypoint(AREA)),
@@ -311,6 +316,7 @@ fn scene_tables() -> SceneTables {
         area_id2: 0,
         ..Default::default()
     };
+
     let areas = vec![
         area(AREA, TEYVAT),
         area(FAR_AREA, TEYVAT),
@@ -342,16 +348,19 @@ fn avatar_tables() -> AvatarTables {
         skill_depot_id: FIRE_DEPOT,
         ..AvatarRow::default()
     };
+
     let depot = AvatarSkillDepotRow {
         id: FIRE_DEPOT,
         energy_skill: FIRE_BURST,
         ..AvatarSkillDepotRow::default()
     };
+
     let burst = AvatarSkillRow {
         id: FIRE_BURST,
         cost_elem_type: ElementType::Fire,
         ..AvatarSkillRow::default()
     };
+
     let group = |ability: &str| AbilityGroup {
         target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
         target_abilities: vec![EntityAbility {
@@ -360,6 +369,7 @@ fn avatar_tables() -> AvatarTables {
             light_weight_remove: false,
         }],
     };
+
     let groups = BTreeMap::from([
         (ABILITY_GROUP.to_owned(), group(LISTENER)),
         (BOW_ABILITY_GROUP.to_owned(), group(BOW_LISTENER)),
@@ -725,6 +735,7 @@ impl Harness {
             refinement: 0,
             affixes: Vec::new(),
         };
+
         self.world.entity_mut(entity).insert(summary);
 
         guid

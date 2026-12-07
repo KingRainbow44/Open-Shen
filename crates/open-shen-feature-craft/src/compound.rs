@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     TakeCompoundOutputReq, TakeCompoundOutputRsp,
 };
 use open_shen_resources::{CompoundRow, CompoundType, ResourcePack};
-use open_shen_types::{ItemCount, ItemId, ItemLimitType};
+use open_shen_types::{DropId, ItemCount, ItemId, ItemLimitType};
 use tracing::{debug, warn};
 
 use crate::cook::item_params;
@@ -90,47 +90,9 @@ pub fn enqueue(
         return Err(Retcode::RECIPE_LOCKED);
     }
 
-    // Step 1: Price the compound and check its output.
-    let input = scaled(&row.input_vec, req.count).ok_or(Retcode::FAIL)?;
-    let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
-        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
-    if row.compound_type == CompoundType::RandomCook {
-        item::check_drop_loose(world, player, row.drop_id, reason())?;
-    } else {
-        let output = scaled(&row.output_vec, req.count).ok_or(Retcode::FAIL)?;
-        if output.is_empty() {
-            warn!("compound {} has no output", row.id);
-            return Err(Retcode::FAIL);
-        }
+    let cost = price_and_check_output(world, player, row, req.count)?;
+    check_queue_room(world, player, row, req.count)?;
 
-        item::check_grant(world, player, &output, reason())?;
-    }
-
-    // Step 2: Check the queue room.
-    let max_busy = data
-        .item()
-        .const_values
-        .u32(QUEUE_MAX_COUNT)
-        .unwrap_or(u32::MAX);
-    let queues = world
-        .get::<CompoundQueues>(player)
-        .cloned()
-        .unwrap_or_default();
-    let busy = queues
-        .queues
-        .values()
-        .filter(|queue| !queue.is_empty())
-        .count();
-    if busy as u64 >= u64::from(max_busy) {
-        return Err(Retcode::COMPOUND_BUSY_QUEUE);
-    }
-
-    let held = queues.queues.get(&row.id).map_or(0, VecDeque::len);
-    if held as u64 + u64::from(req.count) > u64::from(row.queue_size) {
-        return Err(Retcode::COMPOUND_QUEUE_FULL);
-    }
-
-    // Step 3: Pay and queue the items.
     item::pay(world, cost);
     let now = now_secs(world);
     let mut entity = world.entity_mut(player);
@@ -149,36 +111,78 @@ pub fn enqueue(
     Ok(shown)
 }
 
-/// Every id of the group, or `compound_id` when it is 0.
+/// Prices the input, then checks the output (or the random cook's drop) can be granted.
+fn price_and_check_output(
+    world: &mut World,
+    player: Entity,
+    row: &CompoundRow,
+    count: u32,
+) -> Result<item::CostToken, Retcode> {
+    let input = scaled(&row.input_vec, count).ok_or(Retcode::FAIL)?;
+    let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
+        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+    if row.compound_type == CompoundType::RandomCook {
+        item::check_drop_loose(world, player, row.drop_id, reason())?;
+    } else {
+        let output = scaled(&row.output_vec, count).ok_or(Retcode::FAIL)?;
+        if output.is_empty() {
+            warn!("compound {} has no output", row.id);
+            return Err(Retcode::FAIL);
+        }
+
+        item::check_grant(world, player, &output, reason())?;
+    }
+
+    Ok(cost)
+}
+
+/// Fails when every queue slot is busy or this row's queue cannot hold `count` more.
+fn check_queue_room(
+    world: &World,
+    player: Entity,
+    row: &CompoundRow,
+    count: u32,
+) -> Result<(), Retcode> {
+    let max_busy = world
+        .resource::<GameData>()
+        .0
+        .item()
+        .const_values
+        .u32(QUEUE_MAX_COUNT)
+        .unwrap_or(u32::MAX);
+    let queues = world
+        .get::<CompoundQueues>(player)
+        .cloned()
+        .unwrap_or_default();
+    let busy = queues
+        .queues
+        .values()
+        .filter(|queue| !queue.is_empty())
+        .count();
+    if busy as u64 >= u64::from(max_busy) {
+        return Err(Retcode::COMPOUND_BUSY_QUEUE);
+    }
+
+    let held = queues.queues.get(&row.id).map_or(0, VecDeque::len);
+    if held as u64 + u64::from(count) > u64::from(row.queue_size) {
+        return Err(Retcode::COMPOUND_QUEUE_FULL);
+    }
+
+    Ok(())
+}
+
+/// Takes what finished in every compound of the group, or in `compound_id` when the group is 0.
 pub fn take(
     world: &mut World,
     player: Entity,
     group_id: u32,
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    // Step 1: Pick the compounds to take.
     let data = world.resource::<GameData>().0.clone();
     let compounds = &data.craft().compounds;
-    let ids: BTreeSet<u32> = if group_id != 0 {
-        let ids: BTreeSet<u32> = group_ids(&data, group_id).collect();
-        if ids.is_empty() {
-            return Err(Retcode::NOT_FOUND_CONFIG);
-        }
+    let (ids, random) = compounds_to_take(&data, group_id, compound_id)?;
 
-        ids
-    } else {
-        BTreeSet::from([compound_id])
-    };
-
-    let random = match ids.iter().next() {
-        Some(&only) if ids.len() == 1 => {
-            let row = compounds.get(only).ok_or(Retcode::FAIL)?;
-            row.compound_type == CompoundType::RandomCook
-        }
-        _ => false,
-    };
-
-    // Step 2: Collect what each queue has finished.
+    // Collect what each queue has finished.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
@@ -210,7 +214,49 @@ pub fn take(
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
-    // Step 3: Roll or sum the output and check it.
+    let granted = roll_output(world, player, drop_roll, &output)?;
+    drain_finished(world, player, finished)?;
+    item::grant(world, player, &granted, reason());
+
+    Ok(granted)
+}
+
+/// The compound ids to take, and whether they are a random cook.
+fn compounds_to_take(
+    data: &ResourcePack,
+    group_id: u32,
+    compound_id: u32,
+) -> Result<(BTreeSet<u32>, bool), Retcode> {
+    let compounds = &data.craft().compounds;
+    let ids: BTreeSet<u32> = if group_id != 0 {
+        let ids: BTreeSet<u32> = group_ids(data, group_id).collect();
+        if ids.is_empty() {
+            return Err(Retcode::NOT_FOUND_CONFIG);
+        }
+
+        ids
+    } else {
+        BTreeSet::from([compound_id])
+    };
+
+    let random = match ids.iter().next() {
+        Some(&only) if ids.len() == 1 => {
+            let row = compounds.get(only).ok_or(Retcode::FAIL)?;
+            row.compound_type == CompoundType::RandomCook
+        }
+        _ => false,
+    };
+
+    Ok((ids, random))
+}
+
+/// A random cook rolls its drop, any other compound sums its output lines.
+fn roll_output(
+    world: &mut World,
+    player: Entity,
+    drop_roll: Option<(DropId, u32)>,
+    output: &BTreeMap<ItemId, u32>,
+) -> Result<Vec<ItemCount>, Retcode> {
     let granted = match drop_roll {
         Some((drop_id, count)) => {
             item::check_drop_loose(world, player, drop_id, reason())?;
@@ -222,14 +268,22 @@ pub fn take(
                 Retcode::FAIL
             })?
         }
-        None => roll::lines(&output),
+        None => roll::lines(output),
     };
 
     if drop_roll.is_none() {
         item::check_grant(world, player, &granted, reason())?;
     }
 
-    // Step 4: Drain the taken items and grant them.
+    Ok(granted)
+}
+
+/// Removes the finished items from the front of each queue.
+fn drain_finished(
+    world: &mut World,
+    player: Entity,
+    finished: BTreeMap<u32, u32>,
+) -> Result<(), Retcode> {
     let mut queues = world
         .get_mut::<CompoundQueues>(player)
         .ok_or(Retcode::FAIL)?;
@@ -239,9 +293,7 @@ pub fn take(
         }
     }
 
-    item::grant(world, player, &granted, reason());
-
-    Ok(granted)
+    Ok(())
 }
 
 /// The 7.2 claim all (not in 3.4), taking each ready compound in id order and leaving the rest.
@@ -326,14 +378,7 @@ pub fn boost(
     }
 
     // Step 3: Pay and shorten the queues.
-    let material = Cost(vec![ItemCount {
-        item: ItemId(req.consume_material_id),
-        count: consumed,
-    }]);
-
-    let cost = item::check_cost(world, player, &material, ActionReasonType::COMPOUND_BOOST)
-        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
-    item::pay(world, cost);
+    pay_boost_material(world, player, ItemId(req.consume_material_id), consumed)?;
 
     if let Some(mut queues) = world.get_mut::<CompoundQueues>(player) {
         let total = consumed.saturating_mul(boost_secs);
@@ -341,16 +386,7 @@ pub fn boost(
     }
 
     // Step 4: Show the queues and take what finished.
-    let queues = world
-        .get::<CompoundQueues>(player)
-        .cloned()
-        .unwrap_or_default();
-    let shown = ids
-        .iter()
-        .filter_map(|id| Some((id, queues.queues.get(id)?)))
-        .filter(|(_, queue)| !queue.is_empty())
-        .map(|(&id, queue)| queue_data(id, queue, now))
-        .collect();
+    let shown = shown_queues(world, player, &ids, now);
     let (status, taken) = match take(world, player, req.target_compound_group_id, 0) {
         Ok(taken) => (CompoundBoostTakeStatusType::BOOST_AND_TAKE, taken),
         Err(Retcode::ITEM_EXCEED_LIMIT) => (CompoundBoostTakeStatusType::BAG_FULL, Vec::new()),
@@ -358,6 +394,35 @@ pub fn boost(
     };
 
     Ok(Boosted { status, taken, queues: shown })
+}
+
+/// Takes the boost material from the bag.
+fn pay_boost_material(
+    world: &mut World,
+    player: Entity,
+    material: ItemId,
+    count: u32,
+) -> Result<(), Retcode> {
+    let material = Cost(vec![ItemCount { item: material, count }]);
+    let cost = item::check_cost(world, player, &material, ActionReasonType::COMPOUND_BOOST)
+        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+    item::pay(world, cost);
+
+    Ok(())
+}
+
+/// The non-empty queues of `ids`, as the client lists them.
+fn shown_queues(world: &World, player: Entity, ids: &[u32], now: u32) -> Vec<CompoundQueueData> {
+    let queues = world
+        .get::<CompoundQueues>(player)
+        .cloned()
+        .unwrap_or_default();
+
+    ids.iter()
+        .filter_map(|id| Some((id, queues.queues.get(id)?)))
+        .filter(|(_, queue)| !queue.is_empty())
+        .map(|(&id, queue)| queue_data(id, queue, now))
+        .collect()
 }
 
 fn waiting_queues(queues: &CompoundQueues, ids: &[u32], now: u32) -> (Vec<u32>, u32) {

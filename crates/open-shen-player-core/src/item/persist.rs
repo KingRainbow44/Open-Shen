@@ -182,7 +182,18 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         root.insert(UsedUnlocks(unlocks.collect()));
     }
 
-    for weapon in bin.weapons {
+    load_weapons(cx, bin.weapons, &mut seen)?;
+    load_reliquaries(cx, bin.reliquaries, &mut seen)?;
+
+    Ok(())
+}
+
+fn load_weapons(
+    cx: &mut LoadCx,
+    weapons: Vec<WeaponBin>,
+    seen: &mut BTreeSet<Guid>,
+) -> Result<(), PartError> {
+    for weapon in weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
             error!("weapon guid {guid} is saved twice; keeping the first");
@@ -203,7 +214,15 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         ));
     }
 
-    for relic in bin.reliquaries {
+    Ok(())
+}
+
+fn load_reliquaries(
+    cx: &mut LoadCx,
+    reliquaries: Vec<ReliquaryBin>,
+    seen: &mut BTreeSet<Guid>,
+) -> Result<(), PartError> {
+    for relic in reliquaries {
         let guid = Guid(relic.guid);
         if !seen.insert(guid) {
             error!("artifact guid {guid} is saved twice; keeping the first");
@@ -603,6 +622,7 @@ mod tests {
             history: vec![MORA.0, DULL_BLADE.0],
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -759,6 +779,7 @@ mod tests {
             ],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let kept: Vec<_> = weapons(&mut harness)
             .into_iter()

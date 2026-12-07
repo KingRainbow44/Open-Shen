@@ -23,7 +23,7 @@ const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
 
-/// The social flood check, apart from the world channel's; runtime only.
+/// The social flood check apart from the world channel's, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct PrivateChatPace(ChatPace);
 
@@ -285,7 +285,7 @@ fn recent_line(chat: &RecentChat, viewer: Uid) -> ChatInfo {
     line
 }
 
-/// AstaPS notes the client resends it each time the chat shows until it is answered.
+/// The client resends it each time the chat shows, until it is answered.
 pub(crate) fn on_read_private_chat(
     world: &mut World,
     ctx: &HandlerCtx,

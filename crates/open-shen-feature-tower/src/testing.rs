@@ -39,7 +39,7 @@ pub(crate) const GROUP_1: u32 = 91;
 /// `FLOOR_1`'s first level id.
 pub(crate) const LEVEL_1: u32 = GROUP_1 * 100 + 1;
 
-/// The reward group's star chests for floor index 3; `FLOOR_3`'s own row names others.
+/// The reward group's star chests for floor index 3, while `FLOOR_3`'s own row names others.
 pub(crate) const GROUP_STARS_3: RewardId = RewardId(8301);
 pub(crate) const GROUP_STARS_6: RewardId = RewardId(8302);
 pub(crate) const GROUP_STARS_9: RewardId = RewardId(8303);
@@ -132,6 +132,7 @@ pub(crate) fn tower_tables() -> TowerTables {
         reward_group: 1,
         ..schedule_row(PREVIOUS_SCHEDULE)
     };
+
     let floors = vec![
         floor(FLOOR_1, 1, 1),
         floor(FLOOR_2, 2, 2),

@@ -12,7 +12,7 @@ use super::profile::Profile;
 use super::props::{all_props, prop_value};
 use super::time::LoginTimes;
 
-/// `[game] region_id`; 0 unless the world preset sets it.
+/// `[game] region_id`, which is 0 unless the world preset sets it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RegionId(pub u32);
 
@@ -22,7 +22,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         return;
     };
 
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
     let data = PlayerDataNotify {
         prop_map: all_props(world, player)
             .into_iter()
@@ -38,7 +38,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         ..Default::default()
     };
 
-    send(world, to.clone(), data);
+    send(world, recipient.clone(), data);
     audit::send_audit_data(world, player, AuditKind::Nickname);
     let level_list = world
         .get::<LevelRewardsTaken>(player)
@@ -46,7 +46,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         .unwrap_or_default();
     send(
         world,
-        to.clone(),
+        recipient.clone(),
         PlayerLevelRewardUpdateNotify { level_list, ..Default::default() },
     );
     let open_state_map = world
@@ -55,7 +55,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         .unwrap_or_default();
     send(
         world,
-        to,
+        recipient,
         OpenStateUpdateNotify { open_state_map, ..Default::default() },
     );
     audit::send_audit_data(world, player, AuditKind::Signature);

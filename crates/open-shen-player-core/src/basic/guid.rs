@@ -4,7 +4,7 @@ use tracing::{error, warn};
 
 use crate::item::ItemStacks;
 
-/// The last sequence handed out; the next guid takes the one after it.
+/// The last sequence handed out. The next guid takes last + 1.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(pub(crate) u32);
 

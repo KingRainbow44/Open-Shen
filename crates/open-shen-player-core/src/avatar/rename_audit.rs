@@ -46,7 +46,7 @@ pub enum ResetReason {
     Active,
 }
 
-/// What `reset` did; anything but `Cleared` sent nothing.
+/// What `reset` did, where anything but `Cleared` sent nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetOutcome {
     Cleared,
@@ -54,7 +54,9 @@ pub enum ResetOutcome {
     UnknownAvatar,
 }
 
-/// `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`; the slot order is an agent pick.
+/// The rename cooldown rule read from `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`.
+///
+/// The order of the four values (interval, window, limit, punish) is a guess.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CooldownRule {
     interval: Duration,

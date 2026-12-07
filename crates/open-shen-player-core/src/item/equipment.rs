@@ -32,7 +32,7 @@ pub struct Reliquary {
     pub level: u32,
     pub exp: u32,
     pub main_prop: u32,
-    /// Affix ids; a sub stat levelled up repeats its group.
+    /// Affix ids, where a sub stat levelled up repeats its group.
     pub append_props: Vec<u32>,
 }
 
@@ -414,6 +414,7 @@ mod tests {
             skill_affix: vec![111_501, 0],
             ..WeaponRow::default()
         };
+
         let weapon = Weapon {
             item_id: AQUILA_FAVONIA,
             level: 20,
@@ -421,6 +422,7 @@ mod tests {
             promote_level: 1,
             refinement: 2,
         };
+
         let summary = summary(&row, &weapon);
         assert_eq!(summary.affixes, [(111_501, 2)]);
         assert_eq!(

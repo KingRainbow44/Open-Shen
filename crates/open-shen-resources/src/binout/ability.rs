@@ -10,6 +10,7 @@ use std::mem;
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tracing::debug;
@@ -22,13 +23,10 @@ use crate::binout::global_combat::{
 };
 use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
-use crate::excel::ability::{AbilityOverrideRow, SpecialOverrides, StateResistanceRow};
-use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
-use crate::excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
-    LevelSuppressRow,
-};
-use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+use crate::excel::ability::{SpecialOverrides, StateResistanceRow};
+use crate::excel::ability_prop::AbilityProps;
+use crate::excel::combat::{AttackAttenuations, ElementCoeffs, LevelSuppress};
+use crate::excel::feature_tag::FeatureTagGroups;
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
 use crate::table::Table;
@@ -80,22 +78,7 @@ impl AbilityTables {
             AbilityConfigs::default()
         });
 
-        let mut entities = HashMap::new();
-        if pack.exists(AVATAR_CONFIG_DIR) {
-            match read_dir::<ConfigEntity>(pack, AVATAR_CONFIG_DIR) {
-                Ok(files) => {
-                    for (name, config) in files {
-                        entities.insert(join(AVATAR_CONFIG_DIR, &name), config);
-                    }
-                }
-                Err(mut failed) => errors.append(&mut failed),
-            }
-        }
-
-        match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
-            Ok(files) => entities.extend(files),
-            Err(mut failed) => errors.append(&mut failed),
-        }
+        let entities = read_entities(pack, &mut errors);
 
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
             .map(first_by_name)
@@ -120,70 +103,27 @@ impl AbilityTables {
             GlobalCombatFile::default()
         };
 
-        let mut props = AbilityProps::default();
-        if pack.exists(ABILITY_PROP_EXCEL) {
-            let rows = read_json::<Vec<AbilityPropRow>>(pack, ABILITY_PROP_EXCEL);
-            match rows.and_then(|rows| AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)) {
-                Ok(rows) => props = rows,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut feature_tags = FeatureTagGroups::default();
-        if pack.exists(FEATURE_TAG_GROUP_EXCEL) {
-            let rows = read_json::<Vec<FeatureTagGroupRow>>(pack, FEATURE_TAG_GROUP_EXCEL);
-            match rows.and_then(|rows| FeatureTagGroups::from_rows(FEATURE_TAG_GROUP_EXCEL, rows)) {
-                Ok(groups) => feature_tags = groups,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut level_suppress = LevelSuppress::default();
-        if pack.exists(LEVEL_SUPPRESS_EXCEL) {
-            let rows = read_json::<Vec<LevelSuppressRow>>(pack, LEVEL_SUPPRESS_EXCEL);
-            match rows.and_then(|rows| LevelSuppress::from_rows(LEVEL_SUPPRESS_EXCEL, rows)) {
-                Ok(table) => level_suppress = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut attenuations = AttackAttenuations::default();
-        if pack.exists(ATTACK_ATTENUATION_EXCEL) {
-            let rows = read_json::<Vec<AttackAttenuationRow>>(pack, ATTACK_ATTENUATION_EXCEL);
-            let table =
-                rows.and_then(|rows| AttackAttenuations::from_rows(ATTACK_ATTENUATION_EXCEL, rows));
-            match table {
-                Ok(table) => attenuations = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut element_coeffs = ElementCoeffs::default();
-        if pack.exists(ELEMENT_COEFF_EXCEL) {
-            let rows = read_json::<Vec<ElementCoeffRow>>(pack, ELEMENT_COEFF_EXCEL);
-            match rows.and_then(|rows| ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)) {
-                Ok(table) => element_coeffs = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut state_resistances = Table::default();
-        if pack.exists(STATE_RESISTANCE_EXCEL) {
-            let rows = read_json::<Vec<StateResistanceRow>>(pack, STATE_RESISTANCE_EXCEL);
-            match rows.and_then(|rows| Table::from_rows(STATE_RESISTANCE_EXCEL, rows)) {
-                Ok(table) => state_resistances = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut special_overrides = SpecialOverrides::default();
-        if pack.exists(ABILITY_OVERRIDE_EXCEL) {
-            let rows = read_json::<Vec<AbilityOverrideRow>>(pack, ABILITY_OVERRIDE_EXCEL);
-            match rows.and_then(|rows| SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)) {
-                Ok(table) => special_overrides = table,
-                Err(error) => errors.push(error),
-            }
-        }
+        let props = optional_table(pack, ABILITY_PROP_EXCEL, &mut errors, |rows| {
+            AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)
+        });
+        let feature_tags = optional_table(pack, FEATURE_TAG_GROUP_EXCEL, &mut errors, |rows| {
+            FeatureTagGroups::from_rows(FEATURE_TAG_GROUP_EXCEL, rows)
+        });
+        let level_suppress = optional_table(pack, LEVEL_SUPPRESS_EXCEL, &mut errors, |rows| {
+            LevelSuppress::from_rows(LEVEL_SUPPRESS_EXCEL, rows)
+        });
+        let attenuations = optional_table(pack, ATTACK_ATTENUATION_EXCEL, &mut errors, |rows| {
+            AttackAttenuations::from_rows(ATTACK_ATTENUATION_EXCEL, rows)
+        });
+        let element_coeffs = optional_table(pack, ELEMENT_COEFF_EXCEL, &mut errors, |rows| {
+            ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)
+        });
+        let state_resistances = optional_table(pack, STATE_RESISTANCE_EXCEL, &mut errors, |rows| {
+            Table::from_rows(STATE_RESISTANCE_EXCEL, rows)
+        });
+        let special_overrides = optional_table(pack, ABILITY_OVERRIDE_EXCEL, &mut errors, |rows| {
+            SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)
+        });
 
         if !errors.is_empty() {
             return Err(errors);
@@ -209,6 +149,48 @@ impl AbilityTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.configs.len(), self.entities.len(), self.gadgets.len()]
+    }
+}
+
+/// Reads the avatar and monster entity configs, keyed by pack path.
+fn read_entities(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<String, ConfigEntity> {
+    let mut entities = HashMap::new();
+    if pack.exists(AVATAR_CONFIG_DIR) {
+        match read_dir::<ConfigEntity>(pack, AVATAR_CONFIG_DIR) {
+            Ok(files) => {
+                for (name, config) in files {
+                    entities.insert(join(AVATAR_CONFIG_DIR, &name), config);
+                }
+            }
+            Err(mut failed) => errors.append(&mut failed),
+        }
+    }
+
+    match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
+        Ok(files) => entities.extend(files),
+        Err(mut failed) => errors.append(&mut failed),
+    }
+
+    entities
+}
+
+/// The rows of an excel file the pack may lack, which then loads as the empty table.
+fn optional_table<Row: DeserializeOwned, T: Default>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+    from_rows: impl FnOnce(Vec<Row>) -> Result<T, PackError>,
+) -> T {
+    if !pack.exists(path) {
+        return T::default();
+    }
+
+    match read_json::<Vec<Row>>(pack, path).and_then(from_rows) {
+        Ok(table) => table,
+        Err(error) => {
+            errors.push(error);
+            T::default()
+        }
     }
 }
 

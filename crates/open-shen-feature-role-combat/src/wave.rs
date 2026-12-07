@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::fight::act_row;
 use crate::run::{Fight, RoleCombat};
 
-/// An act's monster waves in wave order; each wave lets the next in once its monsters are gone.
+/// An act's monster waves in wave order, each letting the next in once its monsters are gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActWaves {
     /// The waves still to come, the next one last.

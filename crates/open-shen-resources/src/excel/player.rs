@@ -61,9 +61,7 @@ pub enum OpenStateCondType {
     Unknown,
 }
 
-/// The dump pads `cond` to ten entries with `{}`.
-///
-/// Those are dropped here.
+/// Drops the `{}` entries the dump pads `cond` with, up to ten.
 fn open_state_conds<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<OpenStateCond>, D::Error> {

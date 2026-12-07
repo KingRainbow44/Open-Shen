@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::SceneId;
 
-/// On each player entity; the seam writes it (`players: 1` when co-op ends, never removed).
+/// On each player entity, written by the seam (`players: 1` when co-op ends, never removed).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldFacts {
     pub scene_id: SceneId,
@@ -39,6 +39,6 @@ impl WorldFacts {
     }
 }
 
-/// World resource: every avatar on the field, of every player; the seam writes it.
+/// World resource of every avatar on the field, of every player, written by the seam.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct FieldAvatars(pub Vec<Entity>);

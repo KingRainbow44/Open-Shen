@@ -666,6 +666,7 @@ mod tests {
             sub_skills: ids(&[10035, 10101, 10001, 10102, 5_005_010]),
             ..AvatarSkillDepotRow::default()
         };
+
         let ayaka = AvatarSkillDepotRow {
             id: SkillDepotId(201),
             skills: ids(&[10024, 10018, 10013, 0]),
@@ -674,6 +675,7 @@ mod tests {
             inherent_proud_skill_opens: vec![open(221, 1), open(222, 4), open(223, 0)],
             ..AvatarSkillDepotRow::default()
         };
+
         let skills = vec![
             skill(100_540, 730),
             skill(10035, 0),

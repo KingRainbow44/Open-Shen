@@ -242,6 +242,7 @@ mod tests {
             promote_level: 0,
             born: UnixMillis(0),
         };
+
         let skill_levels = skills
             .iter()
             .zip(1..)

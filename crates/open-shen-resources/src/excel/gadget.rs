@@ -185,9 +185,7 @@ pub struct InteractCond {
     pub param: Vec<String>,
 }
 
-/// The dump pads `actionList` with `{"param": [0, 0]}`.
-///
-/// Those are dropped here.
+/// Drops the `{"param": [0, 0]}` entries the dump pads `actionList` with.
 fn interact_actions<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<InteractAction>, D::Error> {

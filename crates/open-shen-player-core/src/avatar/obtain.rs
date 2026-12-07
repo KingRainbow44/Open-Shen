@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     ActionReasonType, AddNoGachaAvatarCardNotify, AddNoGachaAvatarCardTransferItem, AvatarAddNotify,
 };
 use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, ResourcePack};
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, SkillDepotId};
 use tracing::{error, warn};
 
 use super::level::raise_to_level;
@@ -23,7 +23,7 @@ pub enum ObtainOutcome {
     Created {
         guid: Guid,
     },
-    /// A duplicate; empty when neither the card change table nor 7.2's rule gives anything.
+    /// A duplicate, empty when neither the card change table nor 7.2's rule gives anything.
     Converted {
         items: Vec<ItemCount>,
     },
@@ -75,25 +75,15 @@ fn obtain_by_card(
         return ObtainOutcome::Failed;
     };
 
-    let avatar = match spawn_object(world, player, guid) {
-        Ok(avatar) => avatar,
-        Err(error) => {
-            error!("avatar {} not spawned: {error}", avatar_id.0);
-            return ObtainOutcome::Failed;
-        }
+    let Some(avatar) = spawn_avatar(world, player, guid, avatar_id) else {
+        return ObtainOutcome::Failed;
     };
 
     let born = world.resource::<WallClock>().now();
-    let mut depots = AvatarDepots {
-        current: row.skill_depot_id,
-        depots: BTreeMap::new(),
-    };
-
-    depots.open_current(data.avatar(), 0);
     world.entity_mut(avatar).insert((
         Avatar { avatar_id },
         AvatarCore { level: 1, exp: 0, promote_level: 0, born },
-        depots,
+        fresh_depots(&data, row.skill_depot_id),
         AvatarFetter::default(),
     ));
     // Fails without its initial weapon.
@@ -111,11 +101,7 @@ fn obtain_by_card(
     register_avatar(world, player, avatar, avatar_id);
 
     if notify == AddNotify::Send {
-        let in_team = team::takes_new_avatar(world, player);
-        send_add_notify(world, player, avatar, in_team);
-        if in_team {
-            team::append_to_current(world, player, guid);
-        }
+        announce_added(world, player, avatar, guid);
     }
 
     emit_player(
@@ -125,6 +111,39 @@ fn obtain_by_card(
     );
 
     ObtainOutcome::Created { guid }
+}
+
+/// Spawns the avatar object, logging the failure.
+fn spawn_avatar(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+    avatar_id: AvatarId,
+) -> Option<Entity> {
+    match spawn_object(world, player, guid) {
+        Ok(avatar) => Some(avatar),
+        Err(error) => {
+            error!("avatar {} not spawned: {error}", avatar_id.0);
+            None
+        }
+    }
+}
+
+/// The depot at promote level 0, with its skills and talents opened.
+fn fresh_depots(data: &ResourcePack, depot: SkillDepotId) -> AvatarDepots {
+    let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
+    depots.open_current(data.avatar(), 0);
+
+    depots
+}
+
+/// Tells the client about the new avatar, and puts it in the team when there is room.
+fn announce_added(world: &mut World, player: Entity, avatar: Entity, guid: Guid) {
+    let in_team = team::takes_new_avatar(world, player);
+    send_add_notify(world, player, avatar, in_team);
+    if in_team {
+        team::append_to_current(world, player, guid);
+    }
 }
 
 /// Builds the props and scene info, joins the roster and unlocks the avatar's pictures.
@@ -291,7 +310,9 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
     items
 }
 
-/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`; 225 and 7016 unread.
+/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`.
+///
+/// The values 225 and 7016 are unread.
 struct RareGrowth {
     stars: u32,
     item: ItemId,
@@ -798,23 +819,27 @@ mod tests {
             skill_depot_id: SkillDepotId(9003),
             ..Default::default()
         };
+
         let depot = AvatarSkillDepotRow {
             id: SkillDepotId(9003),
             talents: vec![0, 901],
             ..Default::default()
         };
+
         let talent = AvatarTalentRow {
             talent_id: 901,
             main_cost_item_id: CONSTELLATION,
             main_cost_item_count: 1,
             ..Default::default()
         };
+
         let rare_growth = ConstValueRow {
             name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
             value: ["5", "225", "104300", "7016", "6"]
                 .map(str::to_owned)
                 .to_vec(),
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
@@ -888,17 +913,20 @@ mod tests {
                 skill_depot_id: depot(id),
                 ..Default::default()
             });
+
             let depots = avatars.map(|(id, _, _)| AvatarSkillDepotRow {
                 id: depot(id),
                 talents: vec![id.0 % 1000],
                 ..Default::default()
             });
+
             let talents = avatars.map(|(id, _, item)| AvatarTalentRow {
                 talent_id: id.0 % 1000,
                 main_cost_item_id: item,
                 main_cost_item_count: 1,
                 ..Default::default()
             });
+
             let rare_growth = ConstValueRow {
                 name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
                 value: ["5", "225", "104300", "7016", "6"]

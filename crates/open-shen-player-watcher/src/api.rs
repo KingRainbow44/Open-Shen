@@ -52,7 +52,7 @@ impl Step {
     }
 }
 
-/// Leaf refreshes by kind; this crate cannot read the leaf's records itself.
+/// Leaf refreshes by kind, as this crate cannot read the leaf's records itself.
 #[derive(Resource, Default)]
 struct LeafRefreshes(BTreeMap<WatcherTriggerType, RefreshFn>);
 

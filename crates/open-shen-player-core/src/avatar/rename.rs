@@ -254,6 +254,7 @@ mod tests {
             rename_id: ITEM_RENAME,
             ..Default::default()
         };
+
         let rsp = on_item_rename(&mut harness.world, &ctx, req);
         harness.settle();
 

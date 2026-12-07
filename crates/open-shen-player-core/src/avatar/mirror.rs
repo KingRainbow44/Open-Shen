@@ -37,11 +37,11 @@ pub struct MirrorAvatar {
     pub source: Guid,
 }
 
-/// Loaded gear; `Spawned` dresses the mirror in it under fresh guids.
+/// Loaded gear that `Spawned` dresses the mirror in under fresh guids.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct PendingGear(pub(super) Vec<TrialGear>);
 
-/// Off the team at once; despawned in `Phase::Player`, after the scene has let it go.
+/// Off the team at once and despawned in `Phase::Player`, after the scene has let it go.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing;
 
@@ -107,14 +107,7 @@ pub fn snapshot(
         return Err(Retcode::FAIL);
     };
 
-    let depots = AvatarDepots {
-        current: depots.current,
-        depots: depots
-            .current_state()
-            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
-            .unwrap_or_default(),
-    };
-
+    let depots = current_depot_only(depots);
     let fashion = world.get::<AvatarFashion>(from).copied();
     let fetter = world.get::<AvatarFetter>(from).cloned();
     let extra = world.get::<AvatarExtraProps>(from).cloned();
@@ -146,6 +139,24 @@ pub fn snapshot(
 
     dress(world, player, copy, gear);
 
+    notify_added(world, player, copy);
+
+    Ok(guid)
+}
+
+/// The depots cut down to the current one.
+fn current_depot_only(depots: &AvatarDepots) -> AvatarDepots {
+    AvatarDepots {
+        current: depots.current,
+        depots: depots
+            .current_state()
+            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
+            .unwrap_or_default(),
+    }
+}
+
+/// Tells the online owner about the copy as a new avatar.
+fn notify_added(world: &mut World, player: Entity, copy: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let add = AvatarAddNotify {
             avatar: avatar_info(world, copy),
@@ -154,8 +165,6 @@ pub fn snapshot(
         };
         send(world, Recipient::Player(uid), add);
     }
-
-    Ok(guid)
 }
 
 fn gear_of(world: &World, item: Entity) -> Option<TrialGear> {

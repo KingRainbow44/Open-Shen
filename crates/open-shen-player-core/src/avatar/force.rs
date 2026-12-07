@@ -27,7 +27,7 @@ const SUB_HURT: [FightProp; 7] = [
     FightProp::IceSubHurt,
 ];
 
-/// Talent factor by unlocked depot talents; past six it is 1.
+/// Talent factor by unlocked depot talents, which is 1 past six.
 const TALENT_FACTORS: [f32; 7] = [1.0, 1.15, 1.35, 1.35, 1.45, 1.45, 1.8];
 
 /// `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s ratios.

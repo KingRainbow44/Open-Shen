@@ -71,7 +71,7 @@ pub use skin::{
 pub use strengthen::strengthen_point_data;
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
 
-/// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
+/// The game's `RANK_AVATAR`, which a test pins to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]

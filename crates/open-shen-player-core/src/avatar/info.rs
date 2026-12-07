@@ -75,22 +75,12 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let core = world.get::<AvatarCore>(avatar)?;
     let guid = world.get::<ObjectGuid>(avatar)?.0;
-    let props = [
-        (AvatarProp::Level, core.level),
-        (AvatarProp::Exp, core.exp),
-        (AvatarProp::BreakLevel, core.promote_level),
-        (AvatarProp::SatiationVal, 0),
-        (AvatarProp::SatiationPenaltyTime, 0),
-    ];
     let depots = world.get::<AvatarDepots>(avatar);
     let depot = depots.and_then(AvatarDepots::current_state);
     let mut info = AvatarInfo {
         avatar_id: avatar_id.0,
         guid: guid.0,
-        prop_map: props
-            .into_iter()
-            .map(|(prop, value)| (prop as u32, avatar_prop(prop, value)))
-            .collect(),
+        prop_map: prop_map(core),
         life_state: LifeState::Alive.code(),
         fight_prop_map: world
             .get::<PropSources>(avatar)
@@ -123,11 +113,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         unlocked_skill_depot_id_list: depots
             .map(|depots| depots.depots.keys().map(|depot| depot.0).collect())
             .unwrap_or_default(),
-        equip_guid_list: worn(world, avatar)
-            .filter(|item| world.get::<EquipSummary>(*item).is_some())
-            .filter_map(|item| world.get::<ObjectGuid>(item))
-            .map(|guid| guid.0.0)
-            .collect(),
+        equip_guid_list: equip_guids(world, avatar),
         fetter_info: super::fetter::fetter_info(world, avatar).or(Some(AvatarFetterInfo {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
@@ -154,14 +140,44 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         ..Default::default()
     };
 
+    apply_world_fill(world, avatar, &mut info);
+
+    Some(info)
+}
+
+/// The level, exp, break level and satiation props of the avatar.
+fn prop_map(core: &AvatarCore) -> BTreeMap<u32, PropValue> {
+    let props = [
+        (AvatarProp::Level, core.level),
+        (AvatarProp::Exp, core.exp),
+        (AvatarProp::BreakLevel, core.promote_level),
+        (AvatarProp::SatiationVal, 0),
+        (AvatarProp::SatiationPenaltyTime, 0),
+    ];
+
+    props
+        .into_iter()
+        .map(|(prop, value)| (prop as u32, avatar_prop(prop, value)))
+        .collect()
+}
+
+/// The guids of the worn gear that has an `EquipSummary`.
+fn equip_guids(world: &World, avatar: Entity) -> Vec<u64> {
+    worn(world, avatar)
+        .filter(|item| world.get::<EquipSummary>(*item).is_some())
+        .filter_map(|item| world.get::<ObjectGuid>(item))
+        .map(|guid| guid.0.0)
+        .collect()
+}
+
+/// Lets the registered view add the fields only the world knows.
+fn apply_world_fill(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     if let Some(fill) = world
         .get_resource::<WorldAvatarView>()
         .and_then(|view| view.fill_info)
     {
-        fill(world, avatar, &mut info);
+        fill(world, avatar, info);
     }
-
-    Some(info)
 }
 
 fn avatar_type(world: &World, avatar: Entity) -> AvatarType {

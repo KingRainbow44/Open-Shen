@@ -5,7 +5,7 @@ use open_shen_types::{AvatarId, Retcode};
 
 use crate::TrialAvatarId;
 
-/// Where a cast slot's character comes from; every slot plays as a mirror of it.
+/// Where a cast slot's character comes from, with every slot playing as a mirror of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastSource {
     Own(AvatarId),

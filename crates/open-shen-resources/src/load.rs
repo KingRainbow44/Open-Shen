@@ -424,9 +424,7 @@ impl ResourcePack {
             .expect("gadget tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them.
-    ///
-    /// Startup always requests them.
+    /// `None` only in a test pack built without them, as startup always requests them.
     pub fn try_gadget(&self) -> Option<&GadgetTables> {
         self.gadget.as_ref()
     }
@@ -482,9 +480,7 @@ impl ResourcePack {
             .expect("ability tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them.
-    ///
-    /// Startup always requests them.
+    /// `None` only in a test pack built without them, as startup always requests them.
     pub fn try_ability(&self) -> Option<&AbilityTables> {
         self.ability.as_ref()
     }
@@ -520,9 +516,7 @@ impl ResourcePack {
             .expect("activity tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them.
-    ///
-    /// Startup always requests them.
+    /// `None` only in a test pack built without them, as startup always requests them.
     pub fn try_activity(&self) -> Option<&ActivityTables> {
         self.activity.as_ref()
     }
@@ -560,9 +554,7 @@ impl ResourcePack {
             .expect("role combat tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them.
-    ///
-    /// Startup always requests them.
+    /// `None` only in a test pack built without them, as startup always requests them.
     pub fn try_exploration(&self) -> Option<&ExplorationTables> {
         self.exploration.as_ref()
     }

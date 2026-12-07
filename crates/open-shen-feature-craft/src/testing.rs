@@ -77,7 +77,7 @@ pub(crate) const FORGE: u32 = 901;
 pub(crate) const FORGE_SECS: u32 = 10;
 pub(crate) const FORGE_POINT_COST: u32 = 100;
 pub(crate) const FORGE_DAY_LIMIT: u32 = 1000;
-/// Forged only at world levels 3 and up; its row has no seeded unlock method.
+/// Forged only at world levels 3 and up, as its row has no seeded unlock method.
 pub(crate) const HIGH_FORGE: u32 = 902;
 /// Not shown by default, so only `FORGE_FORMULA` unlocks it.
 pub(crate) const LOCKED_FORGE: u32 = 903;
@@ -85,7 +85,7 @@ pub(crate) const OPEN_STATE_FORGE: OpenStateId = OpenStateId(37);
 pub(crate) const OPEN_STATE_COMBINE: OpenStateId = OpenStateId(30);
 
 pub(crate) const COMBINE: u32 = 901;
-/// Paid with `ActionReasonType::CONVERT`; its row has no seeded unlock method.
+/// Paid with `ActionReasonType::CONVERT`, as its row has no seeded unlock method.
 pub(crate) const CONVERT: u32 = 902;
 /// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
 pub(crate) const DROP_CONVERT: u32 = 903;
@@ -202,6 +202,7 @@ fn item_tables() -> ItemTables {
         name: name.to_owned(),
         value: vec![value.to_string()],
     };
+
     let constants = vec![
         constant("CONST_VALUE_COMPOUND_QUEUE_MAX_COUNT", 999),
         constant("CONST_VALUE_COMPOUND_BOOST_ITEM_ID", BOOST_KEY.0),
@@ -310,6 +311,7 @@ fn craft_tables() -> CraftTables {
         param_vec: vec![SPECIALTY.0],
         complex_param_vec: vec![100, 100, 100],
     };
+
     let boost = CompoundBoostRow { id: BOOST_MATERIAL, boost_time_secs: BOOST_SECS };
     let updates = vec![
         ForgeUpdateRow { player_level: 1, forge_queue_num: 1 },

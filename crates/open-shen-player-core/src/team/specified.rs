@@ -138,6 +138,7 @@ mod tests {
             AvatarId(4) => Some(Guid(40)),
             _ => None,
         };
+
         let ids = [AvatarId(1), AvatarId(3), AvatarId(2), AvatarId(4)];
 
         assert_eq!(specified_avatars(&ids, 1, owned), [Guid(30)]);

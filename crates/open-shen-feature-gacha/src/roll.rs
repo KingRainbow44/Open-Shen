@@ -22,7 +22,7 @@ pub const PROB_TOTAL: u32 = 10_000;
 /// The up chance is drawn as `rand(0, 999)`.
 pub const UP_TOTAL: u32 = 1000;
 const FLASH_TOTAL: u32 = 100;
-/// Past this many lost ups in a row the up chance is long capped; keeps `powi` finite.
+/// Past this many lost ups in a row the up chance is long capped, which keeps `powi` finite.
 const MAX_UP_EXPONENT: u32 = 64;
 
 const START_COEF: &str = "CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT";
@@ -126,7 +126,7 @@ pub struct RollTables<'a> {
     pub item_types: &'a [ProbRow],
     pub pool: &'a [GachaPoolRow],
     pub up: &'a [UpConfig],
-    /// The rules the record counts; the lowest priority of those that fire decides.
+    /// The rules the record counts, where the lowest priority of those that fire decides.
     pub rules: &'a [GuaranteeRule],
     /// The banner type's Epitomized Path, if it has one.
     pub wish: Option<&'a WishConfig>,
@@ -151,7 +151,7 @@ pub enum UpResult {
     Lost,
     Wished,
     Radiance,
-    /// A `SPECIFIED_COUNT` rule's item; it counts as a lost up.
+    /// A `SPECIFIED_COUNT` rule's item, which counts as a lost up.
     Specified,
 }
 
@@ -621,7 +621,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Owned tables; `tables()` borrows them as a banner would.
+    /// Owned tables that `tables()` borrows as a banner would.
     pub(crate) struct Fixture {
         pub parents: Vec<ParentRow>,
         pub item_types: Vec<ProbRow>,
@@ -729,7 +729,7 @@ pub(crate) mod tests {
         fixture
     }
 
-    /// Hands out `values` in order and checks each is in range; `done` says all were used.
+    /// Hands out `values` in order and checks each is in range, with `done` saying all were used.
     struct Script(VecDeque<u32>);
 
     impl Script {

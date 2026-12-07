@@ -1,4 +1,4 @@
-//! Team requests; the dungeon, transfer and current avatar checks are the caller's.
+//! Team requests, where the dungeon, transfer and current avatar checks are the caller's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
@@ -281,11 +281,11 @@ pub(super) fn check_change_current(
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
     let changes = check_new_current(world, player, guid, alive)?;
-    let cd = world.resource::<TeamRules>().change_avatar_cd;
+    let cooldown = world.resource::<TeamRules>().change_avatar_cd;
     let now = world.resource::<WallClock>().now();
     let cooling = world
         .get::<LastAvatarChange>(player)
-        .is_some_and(|last| now < last.0.saturating_add(cd));
+        .is_some_and(|last| now < last.0.saturating_add(cooldown));
     if changes && cooling {
         return Err(Retcode::AVATAR_IN_CD);
     }
@@ -452,6 +452,7 @@ mod tests {
             main: open_shen_types::MainQuestId(306),
             quest: open_shen_types::QuestId(30602),
         };
+
         let guid = grant(
             &mut harness.world,
             harness.player,
@@ -758,6 +759,7 @@ mod tests {
         for (team, name, code) in cases {
             assert_eq!(rename_team(&mut harness, team, name), Err(code));
         }
+
         assert!(teams(&harness).presets[&TeamId(1)].name.is_empty());
     }
 

@@ -54,7 +54,7 @@ pub struct NameLimits {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultNameCard(pub ItemId);
 
-/// Signature length limit; the 7.2 data has no constant for it.
+/// Signature length limit, as the 7.2 data has no constant for it.
 const SIGNATURE_MAX_CHARS: usize = 50;
 const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
 const DEFAULT_NAME_CARD_ID: &str = "CONST_VALUE_DEFAULT_NAME_CARD_ID";
@@ -321,17 +321,17 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
         return;
     };
 
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
 
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
+            recipient,
             PlayerNicknameNotify { nickname: text.to_owned(), ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
+            recipient,
             PlayerSignatureNotify { signature: text.to_owned(), ..Default::default() },
         ),
     }

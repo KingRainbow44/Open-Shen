@@ -67,6 +67,7 @@ mod tests {
             open_time: LocalTime::parse("2021-02-22 04:00:00").unwrap(),
             roster_pool,
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_dungeon(DungeonTables {
             rosters: Table::from_rows("DungeonRosterConfigData.json", vec![row]).unwrap(),

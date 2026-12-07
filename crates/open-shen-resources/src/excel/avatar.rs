@@ -144,9 +144,7 @@ pub struct InherentProudSkillOpen {
     pub need_avatar_promote_level: u32,
 }
 
-/// The dump pads `inherentProudSkillOpens` to five entries with `{}`.
-///
-/// Those are dropped here.
+/// Drops the `{}` entries the dump pads `inherentProudSkillOpens` with, up to five.
 fn proud_skill_opens<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<InherentProudSkillOpen>, D::Error> {

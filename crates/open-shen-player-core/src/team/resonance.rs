@@ -207,6 +207,7 @@ mod tests {
             level: 1,
             ..TeamResonanceRow::default()
         };
+
         for (element, count) in counts {
             match element {
                 ElementType::Fire => row.fire_avatar_count = *count,
@@ -294,10 +295,12 @@ mod tests {
             promote_level: 0,
             born: crate::basic::testing::NOW,
         };
+
         let depots = AvatarDepots {
             current: SkillDepotId(9003),
             depots: Default::default(),
         };
+
         let avatar = Avatar { avatar_id: crate::basic::testing::OTHER_AVATAR };
         let count = harness
             .world

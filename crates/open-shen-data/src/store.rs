@@ -190,9 +190,7 @@ impl Store {
         forward!(self.delete_expired_tokens(now))
     }
 
-    /// Every account whose permissions string equals `from` gets `to`.
-    ///
-    /// Returns the changed rows.
+    /// Sets `to` on every account whose permissions equal `from`, returning the changed rows.
     pub async fn replace_account_permissions(
         &self,
         from: &str,

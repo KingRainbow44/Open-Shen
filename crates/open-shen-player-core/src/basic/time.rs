@@ -14,7 +14,7 @@ use super::props::{PlayerProp, PropNotify, prop, prop_value, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::team::facts::WorldFacts;
 
-/// When the player first logged in; set once, never changed.
+/// When the player first logged in, set once and never changed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Registration {
     pub at: UnixMillis,
@@ -27,7 +27,7 @@ pub struct LoginTimes {
     pub cur: UnixMillis,
 }
 
-/// The client and unix clocks paired at the last pivot, plus the client's total tick; all saved.
+/// The client and unix clocks paired at the last pivot, plus the client's total tick, all saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct TickPivot {
     pub client_secs: f64,

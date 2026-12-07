@@ -250,7 +250,7 @@ pub enum Activity {
     Hurt,
 }
 
-/// What happened since the last 1 s tick; runtime only.
+/// What happened since the last 1 s tick, runtime only.
 #[derive(Component, Debug, Default)]
 pub(crate) struct Interval {
     last_tick_ms: u64,
@@ -469,7 +469,7 @@ pub fn raise_critical_damage(world: &mut World, player: Entity, damage: f32) {
     raise(world, player, Record::CriticalDamage, damage);
 }
 
-/// 3.4 keeps it in a function static; the one tag every 7.2 animal and fish carries.
+/// The one tag every 7.2 animal and fish carries, which 3.4 keeps in a function static.
 pub const ANIMAL_FEATURE_TAG_ID: u32 = 9001;
 
 /// Given the monster row's feature tag group.
@@ -499,7 +499,7 @@ fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
 pub struct MotionStep {
     /// The state the client sent.
     pub sent: MotionState,
-    /// The kept state before and after; equal for a state that is never kept.
+    /// The kept state before and after, equal for a state that is never kept.
     pub from: MotionState,
     pub to: MotionState,
     /// World-combat's dash flag after this move.
@@ -509,7 +509,7 @@ pub struct MotionStep {
     pub in_transfer: bool,
 }
 
-/// The avatar's dash and fly bookkeeping, on the avatar entity; runtime only.
+/// The avatar's dash and fly bookkeeping on the avatar entity, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct MotionTimes {
     in_dash: bool,
@@ -1020,6 +1020,7 @@ mod tests {
             pos: Vec3::new(0.0, 300.0, 0.0),
             ..step(MotionState::FLY, MotionState::DROP, MotionState::FLY, 1_000)
         };
+
         let land = MotionStep {
             pos: Vec3::new(30.0, 300.0, 40.0),
             ..step(
@@ -1049,6 +1050,7 @@ mod tests {
                 1_000,
             )
         };
+
         let speed_up = step(
             MotionState::FLY_FAST,
             MotionState::FLY_SLOW,

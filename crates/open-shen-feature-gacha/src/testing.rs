@@ -49,7 +49,7 @@ pub(crate) const STANDARD_FIVE: ItemId = ItemId(10_000_003);
 pub(crate) const FOUR_UP: ItemId = ItemId(10_000_050);
 pub(crate) const FOUR: ItemId = ItemId(10_000_031);
 const AVATARS: [ItemId; 4] = [PROMO, STANDARD_FIVE, FOUR_UP, FOUR];
-/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka; below `card(PROMO)` on purpose.
+/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka, below `card(PROMO)` on purpose.
 pub(crate) const LEVELLED_CARD: ItemId = ItemId(1001);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
@@ -78,9 +78,9 @@ pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
 pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 /// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
-/// The 301 and 400 rows' general daily limit; the pack's is 2000.
+/// The 301 and 400 rows' general daily limit, where the pack's is 2000.
 pub(crate) const RESTRICT_LIMIT: u32 = 12;
-/// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
+/// `SPECIAL`'s copy of the five-star rule under another id, which never counts with a 301 open.
 pub(crate) const SPECIAL_RULE: u32 = 2;
 /// `NEWBIE`'s `SPECIFIED_COUNT` rule: `FOUR_UP` on the tenth pull.
 pub(crate) const BEGINNER_RULE: u32 = 3;
@@ -137,11 +137,13 @@ fn avatar_tables() -> AvatarTables {
         initial_weapon: BLADE,
         ..AvatarRow::default()
     });
+
     let depots = avatars.map(|(id, _)| AvatarSkillDepotRow {
         id: depot(id),
         talents: talents(id).collect(),
         ..AvatarSkillDepotRow::default()
     });
+
     let talent_rows = avatars.iter().flat_map(|&(id, _)| {
         talents(id).map(move |talent_id| AvatarTalentRow {
             talent_id,
@@ -150,6 +152,7 @@ fn avatar_tables() -> AvatarTables {
             ..AvatarTalentRow::default()
         })
     });
+
     let gacha_state = OpenStateRow { id: OPEN_STATE_GACHA.0, ..OpenStateRow::default() };
 
     AvatarTables {
@@ -295,25 +298,30 @@ fn banners() -> Vec<GachaBannerRow> {
         display_up4: vec![FOUR_UP],
         ..banner(CHARACTER, GachaType::ActivityAvatar, 1, 1)
     };
+
     let special = GachaBannerRow {
         id: SPECIAL,
         gacha_type: GachaType::SpecialActivityAvatar,
         rules: vec![SPECIAL_RULE],
         ..character.clone()
     };
+
     let chronicled = GachaBannerRow {
         id: CHRONICLED,
         gacha_type: GachaType::ActivityCity,
         ..character.clone()
     };
+
     let weapon = GachaBannerRow {
         up: vec![up(Rarity::S5, 750, &WEAPON_UP)],
         ..banner(WEAPON, GachaType::ActivityWeapon, 2, 2)
     };
+
     let sure = |id, prob, rarity, item, rule| GachaBannerRow {
         up: vec![up(rarity, prob, &[item])],
         ..banner(id, GachaType::ActivityAvatar, 1, rule)
     };
+
     let newbie = GachaBannerRow {
         rules: vec![BEGINNER_RULE],
         newbie: Some(GachaNewbieCost {
@@ -327,6 +335,7 @@ fn banners() -> Vec<GachaBannerRow> {
         }),
         ..banner(NEWBIE, GachaType::Newbie, 1, 1)
     };
+
     let broken = GachaBannerRow {
         up: vec![up(Rarity::S5, 500, &[WEAPON_UP[0]])],
         ..banner(BROKEN, GachaType::ActivityAvatar, 1, 1)
@@ -407,6 +416,7 @@ fn gacha_tables() -> GachaTables {
             GuaranteeReset::ScheduleChange,
         )
     };
+
     let beginner = GachaRuleRow {
         item: Some(FOUR_UP),
         ..rule(
@@ -416,6 +426,7 @@ fn gacha_tables() -> GachaTables {
             GuaranteeReset::Never,
         )
     };
+
     let rules = vec![five_star(FIVE_STAR_RULE), five_star(SPECIAL_RULE), beginner];
     let wishes = vec![GachaWishRow {
         gacha_type: GachaType::ActivityWeapon,
@@ -429,6 +440,7 @@ fn gacha_tables() -> GachaTables {
         outcome,
         items: vec![ItemCount { item, count }],
     };
+
     let tokens = vec![
         token(
             1,
@@ -480,12 +492,14 @@ pub(crate) fn capped_token_pack() -> ResourcePack {
         item_type: ItemType::Material,
         index: STARGLITTER.0,
     };
+
     let capped = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
         caps: HashMap::from([(key, 10)]),
         forbiddable: HashSet::from([key]),
         ..OutputLimit::default()
     };
+
     let mut pack = test_pack();
     pack.set_item(ItemTables {
         item_limits: ItemLimits(HashMap::from([(ItemLimitType::GACHA_TOKEN_DROP, capped)])),
@@ -571,6 +585,7 @@ pub(crate) fn card_change_pack() -> ResourcePack {
         let line = |item, count| ItemCount { item, count };
         let below_six = vec![line(constellation(avatar), 1), line(STARGLITTER, glitter)];
         let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];
+
         AvatarCardChangeRow {
             avatar_id: AvatarId(avatar.0),
             repeat_transfer_list: vec![

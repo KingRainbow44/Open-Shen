@@ -34,7 +34,7 @@ const ESCOFFIER: AvatarId = AvatarId(10000112);
 pub(crate) const COOK_DROP_PARAM: &str = "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM";
 const HOUR_MS: i64 = 3_600_000;
 
-/// `[game.craft]`; a 0 cap refuses every Escoffier cook until the real weekly cap is known.
+/// `[game.craft]`, where a 0 cap refuses every Escoffier cook until the real weekly cap is known.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CookRules {
     pub escoffier_weekly_cap: u32,
@@ -47,10 +47,10 @@ pub(crate) struct EscoffierCooks {
     pub(crate) cooks: u32,
 }
 
-/// Recipes unlocked or cooked, with proficiency; a default recipe is unlocked without an entry.
+/// Recipes unlocked or cooked, with proficiency, where a default recipe needs no entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cooking {
-    /// The client shows it; nothing in 3.4 raises it.
+    /// The cooking grade the client shows, which nothing in 3.4 raises.
     pub grade: u32,
     pub recipes: BTreeMap<u32, u32>,
 }
@@ -80,7 +80,7 @@ impl Cooking {
     }
 }
 
-/// Once per recipe learned; the seam hands it to the quests.
+/// Once per recipe learned, handed to the quests by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecipeUnlocked {
     pub uid: Uid,
@@ -89,7 +89,7 @@ pub struct RecipeUnlocked {
 
 impl Event for RecipeUnlocked {}
 
-/// Assumed: a dish cooked at a quest pot, the 7.2 request's pot gadget; the seam hands it on.
+/// Assumed: a dish cooked at a quest pot, the 7.2 request's pot gadget, handed on by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoodCooked {
     pub uid: Uid,
@@ -132,10 +132,8 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     let (recipe, effects) = check_cook(world, player, req, &craft.recipes)?;
     let count = req.cook_count.max(1);
 
-    // Step 1: Pick the quality, rolling it for an auto cook.
     let (qte_quality, qualities) = pick_qualities(world, player, req, recipe, count)?;
 
-    // Step 2: Price the cook and work out the dishes.
     let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -147,7 +145,6 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     granted.extend(outputs.extra.iter().copied());
     item::check_grant(world, player, &granted, reason)?;
 
-    // Step 3: Pay, grant and add the proficiency.
     item::pay(world, cost);
     item::grant(world, player, &granted, reason);
     add_cook_proficiency(world, player, recipe, bonus, &effects, qte_quality);
@@ -750,7 +747,7 @@ fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Opti
     None
 }
 
-/// AstaPS's 7.x handling: the dish in `item_list`, or only a retcode when none is granted.
+/// The 7.x answer is the dish in `item_list`, or only a retcode when none is granted.
 pub(crate) fn on_escoffier_cook(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -1094,6 +1091,7 @@ mod tests {
             assist_avatar: COOK.0,
             ..PlayerCookArgsReq::default()
         };
+
         let missing = PlayerCookArgsReq { recipe_id: 42, ..args.clone() };
 
         assert_eq!(

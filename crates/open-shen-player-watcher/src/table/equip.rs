@@ -1,4 +1,4 @@
-//! Weapon and artifact triggers; their refreshes read the bag or the upgrade counters.
+//! Weapon and artifact triggers, whose refreshes read the bag or the upgrade counters.
 
 use std::collections::BTreeMap;
 

@@ -33,9 +33,9 @@ pub enum LevelOutcome {
 pub struct TowerSettle {
     pub attempt: u32,
     pub outcome: LevelOutcome,
-    /// The conditions met at settle; only a success reads them.
+    /// The conditions met at settle, read only by a success.
     pub stars: StarMask,
-    /// The team's values at settle; a pass carries them into the next level.
+    /// The team's values at settle, which a pass carries into the next level.
     pub avatars: BTreeMap<Guid, AvatarState>,
     /// The dungeon's hurt mark: an avatar of the player took a damaging hit in the level.
     pub hurt: bool,
@@ -73,7 +73,7 @@ pub fn on_dungeon_settled(
     notify
 }
 
-/// What a pass reads besides the run; `None` when a row went missing since the entry.
+/// What a pass reads besides the run, `None` when a row went missing since the entry.
 struct Passed<'a> {
     tables: &'a TowerTables,
     sched: Option<CurrentSchedule<'a>>,
@@ -103,26 +103,8 @@ fn pass_level(
 
     // Step 1: Record the level result.
     let level_index = run.level_index;
-    let open = basic::is_open(world, player, OPEN_STATE);
-
-    let mut records = world
-        .get::<TowerRecords>(player)
-        .cloned()
-        .unwrap_or_default();
-    let floor_record = records.floors.entry(passed.floor).or_default();
-    let first_pass = !floor_record.levels.contains_key(&level_index);
-    let best = floor_record.levels.entry(level_index).or_default();
-    let new_stars = StarMask(settle.stars.0 & !best.0).count();
-    best.0 |= settle.stars.0;
-    let next = passed.open_next_floor(&mut records, open);
-    if passed.is_past_entrance() {
-        records
-            .fight
-            .add_level(&team_avatars(world, player, &run.teams));
-        records.fight.merge(&settle.fight);
-    }
-
-    passed.update_summary(&mut records, level_index);
+    let LevelRecord { records, first_pass, new_stars, next } =
+        record_level(world, player, &passed, &run, settle);
 
     // Step 2: Advance the run.
     let levels = schedule::level_count(passed.tables, passed.floor_row.level_group_id);
@@ -164,6 +146,47 @@ fn pass_level(
         next_floor_id,
         ..TowerLevelEndNotify::default()
     }
+}
+
+/// What recording a passed level changed.
+struct LevelRecord {
+    records: TowerRecords,
+    first_pass: bool,
+    new_stars: u32,
+    next: Option<TowerFloorId>,
+}
+
+/// Records the stars, the fight statistics and the summary of the level the run just passed.
+fn record_level(
+    world: &World,
+    player: Entity,
+    passed: &Passed,
+    run: &TowerProgress,
+    settle: &TowerSettle,
+) -> LevelRecord {
+    let level_index = run.level_index;
+    let open = basic::is_open(world, player, OPEN_STATE);
+
+    let mut records = world
+        .get::<TowerRecords>(player)
+        .cloned()
+        .unwrap_or_default();
+    let floor_record = records.floors.entry(passed.floor).or_default();
+    let first_pass = !floor_record.levels.contains_key(&level_index);
+    let best = floor_record.levels.entry(level_index).or_default();
+    let new_stars = StarMask(settle.stars.0 & !best.0).count();
+    best.0 |= settle.stars.0;
+    let next = passed.open_next_floor(&mut records, open);
+    if passed.is_past_entrance() {
+        records
+            .fight
+            .add_level(&team_avatars(world, player, &run.teams));
+        records.fight.merge(&settle.fight);
+    }
+
+    passed.update_summary(&mut records, level_index);
+
+    LevelRecord { records, first_pass, new_stars, next }
 }
 
 impl<'a> Passed<'a> {

@@ -42,7 +42,7 @@ impl CostToken {
     }
 }
 
-/// Checks and pays item 122; feature-activity installs it.
+/// Checks and pays item 122, installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenSpend {
     pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
@@ -580,6 +580,7 @@ mod tests {
         for line in unpayable {
             assert_eq!(check(&harness, &[line]).unwrap_err(), Retcode::FAIL);
         }
+
         assert!(check(&harness, &[]).is_ok());
     }
 

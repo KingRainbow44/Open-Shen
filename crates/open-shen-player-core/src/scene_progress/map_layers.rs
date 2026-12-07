@@ -8,7 +8,7 @@ use open_shen_types::SceneId;
 
 use crate::event::{PlayerEventKind, emit_player};
 
-/// The layers quests unlocked and the groups the client asked to open; absent equals empty.
+/// The layers quests unlocked and the groups the client asked to open, where absent equals empty.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapLayers {
     pub(crate) layers: BTreeSet<u32>,

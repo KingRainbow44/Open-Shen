@@ -19,7 +19,7 @@ use super::{
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
 
-/// World effects the seam applies; amounts are already multiplied.
+/// World effects the seam applies, with amounts already multiplied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemEffect {
     /// `ITEM_USE_ADD_ELEM_ENERGY` on the scene team: `same` for the element's avatars.
@@ -36,7 +36,7 @@ pub enum ItemEffect {
     Stamina {
         points: f32,
     },
-    /// `ITEM_USE_ADD_CUR_HP` on the targets; the seam's heal skips the dead.
+    /// `ITEM_USE_ADD_CUR_HP` on the targets, where the seam's heal skips the dead.
     CurHp {
         hp: f32,
         avatars: Vec<Guid>,
@@ -44,7 +44,7 @@ pub enum ItemEffect {
     Relive {
         avatars: Vec<Guid>,
     },
-    /// 0 ms takes the buff row's time; never times the count.
+    /// 0 ms takes the buff row's time and never times the count.
     TeamBuff {
         buff: u32,
         duration_ms: u32,
@@ -65,13 +65,13 @@ pub enum ItemEffect {
         param_b: f32,
         count: u32,
     },
-    /// What a selector chest's pick granted; the seam has nothing to apply.
+    /// What a selector chest's pick granted, which leaves the seam nothing to apply.
     Picked {
         items: Vec<ItemCount>,
     },
 }
 
-/// One of the player's avatars as the world sees it; the seam fills it.
+/// One of the player's avatars as the world sees it, filled by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UseTarget {
     pub guid: Guid,
@@ -90,7 +90,9 @@ pub struct UseTargets {
     pub player_avatar: Option<UseTarget>,
 }
 
-/// Ops a feature outside this module runs on `ItemUsed`; any other unbuilt op refuses the item.
+/// Ops a feature outside this module runs on `ItemUsed`.
+///
+/// Any other unbuilt op refuses the item.
 #[derive(Resource, Default)]
 pub struct UseOpClaims(Vec<ItemUseOp>);
 
@@ -154,16 +156,7 @@ pub fn check_use(
         return Err(Retcode::FAIL);
     }
 
-    let Some(item) = world
-        .get::<ItemStacks>(player)
-        .and_then(|stacks| stacks.item_by_guid(guid))
-    else {
-        return Err(match owned_equipment(world, player, guid) {
-            Some(_) => Retcode::ITEM_NOT_USABLE,
-            None => Retcode::ITEM_NOT_EXIST,
-        });
-    };
-
+    let item = stack_item(world, player, guid)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -171,6 +164,7 @@ pub fn check_use(
         .get(item)
         .filter(|row| row.item_type == ItemType::Material)
         .ok_or(Retcode::ITEM_NOT_USABLE)?;
+
     let max_use_count = if row.use_on_gain {
         stack_limit(&data, item)
     } else {
@@ -181,14 +175,7 @@ pub fn check_use(
         return Err(Retcode::ITEM_INVALID_USE_COUNT);
     }
 
-    if row.use_level > crate::basic::level(world, player) {
-        return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);
-    }
-
-    if in_cooldown(world, player, row.cd_group) {
-        return Err(Retcode::ITEM_IN_COOLDOWN);
-    }
-
+    check_player_gates(world, player, row)?;
     allowed?;
 
     let cost = Cost(vec![ItemCount { item, count }]);
@@ -207,6 +194,34 @@ pub fn check_use(
     let targets = chosen.iter().map(|target| target.guid).collect();
 
     Ok(UsePlan { item, count, option_idx, cost, targets })
+}
+
+/// The item of the guid's stack, or why an equipment guid cannot be used.
+fn stack_item(world: &World, player: Entity, guid: Guid) -> Result<ItemId, Retcode> {
+    let Some(item) = world
+        .get::<ItemStacks>(player)
+        .and_then(|stacks| stacks.item_by_guid(guid))
+    else {
+        return Err(match owned_equipment(world, player, guid) {
+            Some(_) => Retcode::ITEM_NOT_USABLE,
+            None => Retcode::ITEM_NOT_EXIST,
+        });
+    };
+
+    Ok(item)
+}
+
+/// The player level and cooldown checks of a material.
+fn check_player_gates(world: &World, player: Entity, row: &MaterialRow) -> Result<(), Retcode> {
+    if row.use_level > crate::basic::level(world, player) {
+        return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);
+    }
+
+    if in_cooldown(world, player, row.cd_group) {
+        return Err(Retcode::ITEM_IN_COOLDOWN);
+    }
+
+    Ok(())
 }
 
 fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarget>, Retcode> {

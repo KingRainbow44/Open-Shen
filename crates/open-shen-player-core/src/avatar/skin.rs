@@ -31,7 +31,7 @@ pub struct Wardrobe {
     pub costumes: BTreeSet<CostumeId>,
     pub trace_effects: BTreeSet<TraceEffectId>,
     pub weapon_skins: BTreeSet<WeaponSkinId>,
-    /// Gained ones; the default glider is owned without being listed.
+    /// Gained ones, since the default glider is owned without being listed.
     pub flycloaks: BTreeSet<FlycloakId>,
     pub photograph_poses: BTreeSet<PhotographPoseId>,
 }

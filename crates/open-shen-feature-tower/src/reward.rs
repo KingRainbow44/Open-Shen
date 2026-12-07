@@ -14,10 +14,10 @@ use open_shen_resources::{
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, RewardId};
 use tracing::warn;
 
-use crate::record::TowerRecords;
+use crate::record::{FloorRecord, TowerRecords};
 use crate::{TowerFloorId, handlers, schedule};
 
-/// The stars each floor chest needs; a chest's index is its position plus one.
+/// The stars each floor chest needs, where a chest's index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
 /// The mail a reward the bag refuses goes out as.
@@ -129,24 +129,8 @@ pub fn claim_star_rewards(
         .get(schedule_id.0)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
-    // Step 1: Collect the chests the stars reach.
-    let stars = record.stars();
-    let reached = STAR_TIERS
-        .into_iter()
-        .zip(1..)
-        .filter(|&(tier, index)| index > record.star_reward_progress && tier <= stars);
-    let mut rewards = Vec::new();
-    let mut progress = record.star_reward_progress;
-    for (tier, index) in reached {
-        rewards.push(star_reward(tables, sched, floor, tier).ok_or(Retcode::NOT_FOUND_CONFIG)?);
-        progress = index;
-    }
+    let (mut rewards, progress) = reached_chests(tables, sched, floor, record)?;
 
-    if rewards.is_empty() {
-        return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
-    }
-
-    // Step 2: Check, record and grant.
     let items = merged_items(&data, &rewards).map_err(|error| {
         warn!("tower floor {} star chest: {error}", floor_id.0);
         Retcode::NOT_FOUND_CONFIG
@@ -168,6 +152,32 @@ pub fn claim_star_rewards(
     item::grant(world, player, &items, reason);
 
     Ok(())
+}
+
+/// The rewards of the chests the record's stars reach, and the chest index it now stands at.
+fn reached_chests(
+    tables: &TowerTables,
+    sched: &TowerScheduleRow,
+    floor: &TowerFloorRow,
+    record: &FloorRecord,
+) -> Result<(Vec<RewardId>, u32), Retcode> {
+    let stars = record.stars();
+    let reached = STAR_TIERS
+        .into_iter()
+        .zip(1..)
+        .filter(|&(tier, index)| index > record.star_reward_progress && tier <= stars);
+    let mut rewards = Vec::new();
+    let mut progress = record.star_reward_progress;
+    for (tier, index) in reached {
+        rewards.push(star_reward(tables, sched, floor, tier).ok_or(Retcode::NOT_FOUND_CONFIG)?);
+        progress = index;
+    }
+
+    if rewards.is_empty() {
+        return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
+    }
+
+    Ok((rewards, progress))
 }
 
 /// The rewards' items, each item summed over them.

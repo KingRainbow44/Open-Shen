@@ -111,11 +111,13 @@ mod tests {
             difficulty_id: DIFFICULTY,
             ..RoleCombatActResult::default()
         };
+
         let target = |target_id, coin| RoleCombatLevelTarget {
             target_id,
             coin,
             ..RoleCombatLevelTarget::default()
         };
+
         let expected = RoleCombatSettleInfo {
             act_result: Some(act_result),
             difficulty_id: DIFFICULTY,
@@ -127,6 +129,7 @@ mod tests {
             ],
             ..RoleCombatSettleInfo::default()
         };
+
         assert_eq!(info, expected);
     }
 

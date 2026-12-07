@@ -60,18 +60,18 @@ pub struct ScenePoints {
     pub hidden: BTreeSet<PointId>,
     pub unhidden: BTreeSet<PointId>,
     pub group_unlimit: BTreeSet<PointId>,
-    /// A world scene's `PlayerWorldScene::is_locked_`, negated; the main one ignores it.
+    /// Whether a world scene is unlocked, which the main one ignores.
     pub unlocked: bool,
     pub forces: BTreeSet<u32>,
-    /// Refused a plain unlock; rebuilt each login, never saved.
+    /// Refused a plain unlock, rebuilt each login and never saved.
     pub not_explored: BTreeSet<PointId>,
-    /// Explorable, still locked; rebuilt each login, never saved.
+    /// Explorable and still locked, rebuilt each login and never saved.
     pub to_be_explored: BTreeSet<PointId>,
     /// Entry config ids.
     pub interacted: BTreeSet<u32>,
 }
 
-/// Only the areas a quest changed; the rows hold the rest.
+/// Only the areas a quest changed, as the rows hold the rest.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapAreas(pub(crate) BTreeMap<u32, bool>);
 
@@ -96,7 +96,9 @@ pub enum ClientUnlock {
     Ignore,
 }
 
-/// What `unlock_all` recorded; the caller emits its events, as a whole map trips the settle guard.
+/// What `unlock_all` recorded.
+///
+/// The caller emits its events, as a whole map trips the settle guard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unlocked {
     pub scene: SceneId,
@@ -768,15 +770,15 @@ fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let to = if world.resource::<WorldOwner>().uid == uid {
+    let recipient = if world.resource::<WorldOwner>().uid == uid {
         Recipient::World { except: None }
     } else {
         Recipient::Player(uid)
     };
-    send(world, to, message);
+    send(world, recipient, message);
 }
 
-/// The game's `RANK_SCENE`; a test pins it to the game's burst table.
+/// The game's `RANK_SCENE`, which a test pins to the game's burst table.
 const CHAIN_RANK: LoginRank = LoginRank(600);
 
 pub(crate) fn register(registrar: &mut Registrar) {

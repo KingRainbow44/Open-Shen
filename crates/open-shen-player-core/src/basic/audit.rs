@@ -42,7 +42,7 @@ pub struct ContentAudits {
     pub month: u32,
 }
 
-/// From `[game.audit]`; `enabled` is true when its `url` is set.
+/// From `[game.audit]`, where `enabled` is true when its `url` is set.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct AuditRules {
     pub enabled: bool,
@@ -66,7 +66,7 @@ pub struct BornAudit {
     pub nickname: String,
 }
 
-/// The word filter's "unchecked" action; the handler lets it through.
+/// The word filter's "unchecked" action, which the handler lets through.
 const ACTION_UNCHECKED: u32 = 4;
 
 impl Default for AuditRules {
@@ -316,17 +316,17 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
     };
 
     let info = Some(audit_info(world, player, kind));
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
 
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
+            recipient,
             PlayerNicknameAuditDataNotify { info, ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
+            recipient,
             PlayerSignatureAuditDataNotify { info, ..Default::default() },
         ),
     }

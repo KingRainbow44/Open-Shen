@@ -29,7 +29,7 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// First login values besides stamina: diving on as Starlight, co-op after apply.
+/// First login values besides stamina: diving on, co-op entry after apply.
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 3] = [
     (PlayerProp::PlayerLevel, 1),
     (PlayerProp::IsDiveable, 1),
@@ -295,6 +295,7 @@ mod tests {
             client_total_tick_secs: 5.0,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

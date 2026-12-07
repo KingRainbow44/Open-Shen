@@ -245,6 +245,7 @@ mod tests {
             mark_new_type: 2,
             ..MarkNewNotify::default()
         };
+
         assert_eq!(marks, [expected]);
     }
 

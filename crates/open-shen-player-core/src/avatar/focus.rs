@@ -6,7 +6,7 @@ use open_shen_types::Guid;
 
 use super::by_guid;
 
-/// Formal avatar entity; absent reads as not focused.
+/// Formal avatar entity, where absent reads as not focused.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AvatarFocus(pub bool);
 

@@ -66,7 +66,7 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
-/// The 7.2 sword whose passive is kept to PlayStation logins; Aquila's affix.
+/// The 7.2 sword whose passive is kept to PlayStation logins, Aquila's affix.
 pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
@@ -108,11 +108,11 @@ pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
 ];
 /// The 7.2 stamina dish: `ITEM_USE_ADD_CUR_STAMINA` 40, one at a time, 300 s in group 98.
 pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
-/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
+/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50, with 5 s in group 1.
 pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
 /// The 7.2 first team dish: team buff 120201 for 300 s.
 pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
-/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time; 120 s in 99.
+/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time, 120 s in 99.
 pub(crate) const REVIVE_DISH: ItemId = ItemId(108_005);
 /// A 7.2 healing dish: avatar buff 100102 for 31 s on a living avatar, satiation 14 and 69000.
 pub(crate) const HEAL_DISH: ItemId = ItemId(108_020);
@@ -177,7 +177,7 @@ pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
-/// Goes 60 s after it is obtained; returns 1.5 Mora and 0.1 ore a unit, the total rounded down.
+/// Goes 60 s after it is obtained and returns 1.5 Mora and 0.1 ore a unit, rounded down.
 pub(crate) const EXPIRING: ItemId = ItemId(900_401);
 
 /// Goes an hour into the week after the one it was obtained in.
@@ -233,9 +233,9 @@ pub(crate) const LEVEL_5_CARD: ItemId = ItemId(900_303);
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The ability and open config of `TALENTS[0]`.
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive; it cuts city 1 expeditions.
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive, cutting city 1 expeditions.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive, 4 h extra output in city 1.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
 /// Proud skill 903301's ability and open config, an `effectiveForTeam` passive raising skill 1.
 pub(crate) const TEAM_PASSIVE_ABILITY: &str = "Other_Passive_Team";
@@ -293,7 +293,7 @@ pub(crate) const CHAIR: ItemId = ItemId(900_201);
 pub(crate) const PROMOTE_REWARD: RewardId = RewardId(200_010);
 /// `OTHER_AVATAR`'s friendship level 10 reward: `NAME_CARD_ITEM`.
 pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
-/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, owned from login; all made up.
+/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, all made up and owned from login.
 pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
 pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
 pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
@@ -336,7 +336,7 @@ pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
 /// `OTHER_AVATAR`'s birthday voice line, opened by a login on the player's birthday.
 pub(crate) const BIRTHDAY_FETTER: u32 = 990_408;
 pub(crate) const FETTER_QUEST: u32 = 990_502;
-/// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
+/// Made up: opens at rank 14 with its 4 and 8 hour rewards, the second also needing `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
 /// Made up: renames `OTHER_AVATAR` for one `ORE` once `RENAME_PRE_QUEST` is finished.
@@ -637,12 +637,14 @@ fn item_limits() -> ItemLimits {
         forbiddable: HashSet::from([material(ORE), rank_1_weapon]),
         ..OutputLimit::default()
     };
+
     let daily = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         caps: HashMap::from([(material(ORE), 10)]),
         forbiddable: HashSet::from([material(ORE)]),
         ..OutputLimit::default()
     };
+
     let counted = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         output_counts: DropCountLimits {
@@ -657,6 +659,7 @@ fn item_limits() -> ItemLimits {
         refresh: ItemLimitRefresh::Daily,
         ..OutputLimit::default()
     };
+
     // Made up: ore 1, so a third ore granted under the used item reward limit forbids.
     let use_item_reward = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
@@ -705,10 +708,12 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_dynamic_level,
         ..TrialAvatarRow::default()
     };
+
     let traveler_depot = TrialAvatarRow {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
     };
+
     let seeded = |id| TrialAvatarRow {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
         trial_reliquary_list: vec![1],
@@ -718,6 +723,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         specified_costume_id: OTHER_COSTUME.0,
         ..trial(id, OTHER_AVATAR, 5, false)
     };
+
     let templated = TrialAvatarRow {
         trial_avatar_param_list: vec![OTHER_AVATAR.0, 20],
         trial_reliquary_list: Vec::new(),
@@ -727,6 +733,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_trial_avatar_skill_level_use_template: true,
         ..seeded(TEMPLATED_TRIAL)
     };
+
     let dynamic = TrialAvatarRow {
         is_dynamic_level: true,
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
@@ -842,11 +849,13 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         add_props,
         ..EquipAffixRow::default()
     };
+
     let talent = |row: EquipAffixRow, open_config: &str, param_list: &[f32]| EquipAffixRow {
         open_config: open_config.to_owned(),
         param_list: param_list.to_vec(),
         ..row
     };
+
     let add = |prop_type, value| AddProp { prop_type, value };
     let first_refinement = affix(
         1_115_010,
@@ -940,6 +949,7 @@ fn material_rows() -> Vec<MaterialRow> {
         use_on_gain,
         ..MaterialRow::default()
     };
+
     let exp_book = |id, exp: &str| MaterialRow {
         material_type: MaterialType::ExpFruit,
         item_use: vec![ItemUse {
@@ -948,6 +958,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let weapon_ore = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddWeaponExp,
@@ -955,6 +966,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let relic_exp = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddReliquaryExp,
@@ -962,6 +974,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let usable = |id, use_op, params: &[&str], max_use_count| MaterialRow {
         item_use: vec![ItemUse {
             use_op,
@@ -970,6 +983,7 @@ fn material_rows() -> Vec<MaterialRow> {
         max_use_count,
         ..material(id, 2000, false)
     };
+
     let card = |id, level: &str| MaterialRow {
         material_type: MaterialType::Avatar,
         item_use: vec![ItemUse {
@@ -978,6 +992,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 1000, true)
     };
+
     let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
         use_target: ItemUseTarget::CurTeam,
         cd_group,
@@ -1423,11 +1438,13 @@ fn expedition_rows() -> Vec<ExpeditionRow> {
         para: 14,
         para2: 0,
     };
+
     let waypoint = ExpeditionOpenCond {
         cond_type: ExpeditionOpenCondType::Point,
         para: 10,
         para2: 3,
     };
+
     let expedition = |id, open_condition_vec| ExpeditionRow {
         id,
         city_id: 1,
@@ -1540,6 +1557,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
         prop_type,
         grow_curve: grow_curve.to_owned(),
     };
+
     let avatar = |id: AvatarId, depot: u32| AvatarRow {
         id,
         skill_depot_id: SkillDepotId(depot),
@@ -1559,20 +1577,24 @@ fn avatar_rows() -> Vec<AvatarRow> {
         avatar_promote_id: 12,
         ..Default::default()
     };
+
     let unarmed = AvatarRow {
         initial_weapon: ItemId(42),
         ..avatar(UNARMED_AVATAR, 9003)
     };
+
     let aether = AvatarRow {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(AETHER, 9001)
     };
+
     let other = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         avatar_promote_reward_level_list: vec![1],
         avatar_promote_reward_id_list: vec![PROMOTE_REWARD],
         ..avatar(OTHER_AVATAR, 9003)
     };
+
     let cand_depots = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
@@ -1592,10 +1614,12 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         skill_depot_ability_group: group.to_owned(),
         ..Default::default()
     };
+
     let open = |proud_skill_group_id, need_avatar_promote_level| InherentProudSkillOpen {
         proud_skill_group_id,
         need_avatar_promote_level,
     };
+
     let other = AvatarSkillDepotRow {
         id: SkillDepotId(9003),
         skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
@@ -1605,6 +1629,7 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
+
     let wind = AvatarSkillDepotRow {
         energy_skill: SkillId(90041),
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
@@ -1780,6 +1805,7 @@ fn open_configs() -> OpenConfigTable {
             extra_level: 3,
         }]
     };
+
     let add =
         |ability_name: &str| TalentMixin::AddAbility { ability_name: ability_name.to_owned() };
     let mut third = extra(9);
@@ -1840,6 +1866,7 @@ fn weapon_tables() -> WeaponTables {
         init_value,
         grow_curve: grow_curve.to_owned(),
     };
+
     let dull_blade = WeaponRow {
         id: DULL_BLADE,
         weapon_type: WeaponType::SwordOneHand,
@@ -1854,6 +1881,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![1],
         ..Default::default()
     };
+
     let aquila = WeaponRow {
         id: AQUILA_FAVONIA,
         weapon_type: WeaponType::SwordOneHand,
@@ -1865,6 +1893,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 1,
         ..Default::default()
     };
+
     let favonius = WeaponRow {
         id: FAVONIUS_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1874,6 +1903,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 2,
         ..Default::default()
     };
+
     let psn_sword = WeaponRow {
         id: PSN_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1883,6 +1913,7 @@ fn weapon_tables() -> WeaponTables {
         skill_affix: vec![111_501, 0],
         ..Default::default()
     };
+
     let bow = WeaponRow {
         id: HUNTERS_BOW,
         weapon_type: WeaponType::Bow,
@@ -1894,6 +1925,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
+
     let unfeedable = WeaponRow {
         id: UNFEEDABLE_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1906,11 +1938,13 @@ fn weapon_tables() -> WeaponTables {
         enhance_rule: 1,
         ..Default::default()
     };
+
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         unlock_max_level: 20,
         ..Default::default()
     };
+
     let aquila_first = WeaponPromoteRow {
         weapon_promote_id: 11501,
         promote_level: 1,
@@ -1920,6 +1954,7 @@ fn weapon_tables() -> WeaponTables {
         required_player_level: 15,
         ..Default::default()
     };
+
     let levels = (1..=40)
         .zip(WEAPON_EXP_5_STAR_7_2)
         .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })

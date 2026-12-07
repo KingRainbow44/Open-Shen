@@ -14,10 +14,10 @@ use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, handlers};
 
-/// Finished summaries kept, beside the running one; the lowest id goes first.
+/// Finished summaries kept beside the running one, the lowest id going first.
 pub const MAX_SUMMARIES: usize = 24;
 
-/// Three levels at three stars; the skip needs a floor at it.
+/// Three levels at three stars, which the skip needs a floor at.
 const FULL_STARS: u32 = 9;
 
 /// Four avatars are kept in `most_reveal_avatar_list`.
@@ -54,7 +54,7 @@ pub struct DailyOffers {
     pub cleared: UnixMillis,
 }
 
-/// A floor the player may enter; it holds only the levels passed.
+/// A floor the player may enter, holding only the levels passed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FloorRecord {
     /// Level index, 1 to 3, to its best stars.
@@ -77,9 +77,9 @@ pub struct MonthlySummary {
     pub combat: FightSummary,
     /// A later period's first visit already read it.
     pub interacted: bool,
-    /// The highest floor past the corridor at full stars when the period ended; 0 for none.
+    /// The highest floor past the corridor at full stars when the period ended, 0 for none.
     pub full_star_floor_index: u32,
-    /// The last floor index this period's first visit skipped; 0 for no skip.
+    /// The last floor index this period's first visit skipped, 0 for no skip.
     pub skip_to_floor_index: u32,
 }
 
@@ -629,6 +629,7 @@ mod tests {
                 state,
                 ..chosen()
             };
+
             let mut kept = run.clone();
 
             refresh_schedule(
@@ -1080,6 +1081,7 @@ mod tests {
             normal_skills: counts(&[(XIANGLING, 6), (KEQING, 6)]),
             bursts: counts(&[(BENNETT, 2)]),
         };
+
         let mut combat = FightSummary::default();
 
         fight.summarize(&mut combat);
@@ -1092,6 +1094,7 @@ mod tests {
             most_normal_skills: pair(KEQING, 6),
             most_bursts: pair(BENNETT, 2),
         };
+
         assert_eq!(combat, expected);
     }
 
@@ -1101,6 +1104,7 @@ mod tests {
             kills: counts(&[(KEQING, 1)]),
             ..FightStatistic::default()
         };
+
         let mut combat = FightSummary {
             most_bursts: pair(BENNETT, 3),
             highest_hit: pair(BENNETT, 800),

@@ -222,6 +222,7 @@ mod tests {
         ] {
             assert_eq!(node(text).as_str(), text);
         }
+
         assert!(node("player.*").is_wildcard());
         assert!(node("*").is_wildcard());
         assert!(!node("player.kick").is_wildcard());
@@ -265,6 +266,7 @@ mod tests {
         for text in ["-player.kick", "-player.*", "-*"] {
             assert!(node(text).is_negated());
         }
+
         assert!(!node("player.kick").is_negated());
         for text in [
             "-",

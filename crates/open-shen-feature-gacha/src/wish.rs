@@ -82,14 +82,13 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let mut pity = record.pity.clone();
     let pulls = roll_pulls(world, &banner, &tables, &mut pity, times)?;
 
-    // Step 3: Pay and grant.
     let items = pay_and_grant(world, player, token, &pulls)?;
 
-    // Step 4: Count the pulls into the records.
+    // Step 3: Count the pulls into the records.
     record.pity = pity;
     count_into_records(&mut record, &mut own, newbie, times);
 
-    // Step 5: Answer, then store, log and report the pulls.
+    // Step 4: Answer, then store, log and report the pulls.
     let mut rsp = build_response(&banner, &record, own.as_ref(), &pulls, items, times);
     store_record(world, player, &banner, record);
     if let Some(own) = own {
@@ -442,13 +441,7 @@ fn apply_grant(
     grant: &PullGrant,
 ) -> GachaItem {
     if let Some(avatar_id) = grant.new_avatar {
-        let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
-        if !matches!(obtained, ObtainOutcome::Created { .. }) {
-            error!(
-                "gacha avatar {} paid for but not obtained: {obtained:?}",
-                avatar_id.0
-            );
-        }
+        obtain_avatar(world, player, avatar_id);
     }
 
     let tokens = item::limit_drop(
@@ -463,17 +456,7 @@ fn apply_grant(
         .chain(grant.transfer.iter().copied())
         .chain(tokens.iter().copied())
         .collect();
-    let granted = if lines.is_empty() {
-        item::GrantReport::default()
-    } else {
-        item::grant(world, player, &lines, ActionReason::new(GACHA))
-    };
-
-    if !granted.lost.is_empty() || !granted.unknown.is_empty() {
-        let (lost, unknown) = (&granted.lost, &granted.unknown);
-        error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
-    }
-
+    let granted = grant_lines(world, player, &lines);
     let is_new = |item: ItemId| {
         let mut obtained = granted.obtained.iter();
         obtained.any(|obtained| obtained.item_id == item && obtained.new)
@@ -496,6 +479,33 @@ fn apply_grant(
         is_flash_card: pulled.flash,
         ..GachaItem::default()
     }
+}
+
+/// Gives a pulled avatar, logging when it was not created.
+fn obtain_avatar(world: &mut World, player: Entity, avatar_id: AvatarId) {
+    let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
+    if !matches!(obtained, ObtainOutcome::Created { .. }) {
+        error!(
+            "gacha avatar {} paid for but not obtained: {obtained:?}",
+            avatar_id.0
+        );
+    }
+}
+
+/// Grants the pulled items, logging what was lost or unknown.
+fn grant_lines(world: &mut World, player: Entity, lines: &[ItemCount]) -> item::GrantReport {
+    let granted = if lines.is_empty() {
+        item::GrantReport::default()
+    } else {
+        item::grant(world, player, lines, ActionReason::new(GACHA))
+    };
+
+    if !granted.lost.is_empty() || !granted.unknown.is_empty() {
+        let (lost, unknown) = (&granted.lost, &granted.unknown);
+        error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
+    }
+
+    granted
 }
 
 /// The first token drop row of this item type whose outcome matches or is unset.

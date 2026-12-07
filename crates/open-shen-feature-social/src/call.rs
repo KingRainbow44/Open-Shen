@@ -57,7 +57,7 @@ pub enum SocialRequest {
         count: u32,
     },
     PullRecent,
-    /// Published; nothing answers it.
+    /// The chat read mark of `peer`, which is only logged.
     ReadChat {
         peer: Uid,
     },
@@ -81,7 +81,7 @@ pub enum BriefPurpose {
     Blacklist,
     Detail,
     Blocked,
-    /// The 7.2 `GetBeyondPlayerInfoReq` poll; the reply echoes `reason`.
+    /// The 7.2 `GetBeyondPlayerInfoReq` poll, whose reply echoes `reason`.
     Online {
         reason: u32,
     },

@@ -566,6 +566,7 @@ mod tests {
             timezone: "Etc/GMT+5".parse().unwrap(),
             ..DailyRules::default()
         };
+
         // 2026-11-20 23:30 and 2026-11-21 00:30 at UTC-5, both on 2026-11-21 UTC.
         let before_midnight = UnixMillis(1_795_235_400_000);
         let after_midnight = UnixMillis(1_795_239_000_000);

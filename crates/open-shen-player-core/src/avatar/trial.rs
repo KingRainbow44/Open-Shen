@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarAddNotify, AvatarDelNotify, AvatarInfo, AvatarTeamUpdateNotify, Retcode,
     TrialAvatarGrantRecord, TrialAvatarInfo,
 };
-use open_shen_resources::{ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
+use open_shen_resources::{AvatarTables, ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
 use open_shen_types::{AvatarId, Guid, ItemId, MainQuestId, QuestId, SkillDepotId};
 use tracing::{debug, warn};
 
@@ -33,21 +33,21 @@ pub struct TrialId(pub u32);
 pub enum TrialGrant {
     /// `quest` is the granting sub quest, which the wire record leaves out.
     Quest { main: MainQuestId, quest: QuestId },
-    /// The char amusement dungeon's lending; never saved, the dungeon keeps it.
+    /// The char amusement dungeon's lending, never saved because the dungeon keeps it.
     Activity,
-    /// The mist trial dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The mist trial dungeon's lending, never saved and recalled on leaving the dungeon.
     MistTrial,
-    /// The trial avatar activity dungeon's lending; never saved, recalled on leaving it.
+    /// The trial avatar activity dungeon's lending, never saved and recalled on leaving it.
     TrialAvatarActivity,
-    /// An Imaginarium Theater act's guest; never saved, recalled on leaving the act.
+    /// An Imaginarium Theater act's guest, never saved and recalled on leaving the act.
     RoleCombat,
-    /// The crystal link dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The crystal link dungeon's lending, never saved and recalled on leaving the dungeon.
     CrystalLink,
-    /// A Vintage hunting gallery's traveller; never saved, recalled when the gallery stops.
+    /// A Vintage hunting gallery's traveller, never saved and recalled when the gallery stops.
     VintageHunting,
-    /// An Irodori master gallery's traveller; never saved, recalled when the gallery stops.
+    /// An Irodori master gallery's traveller, never saved and recalled when the gallery stops.
     IrodoriMaster,
-    /// The instable spray dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The instable spray dungeon's lending, never saved and recalled on leaving the dungeon.
     InstableSpray,
 }
 
@@ -125,11 +125,13 @@ pub enum DelNotify {
     Skip,
 }
 
-/// Off the team at once; despawned in `Phase::Player`, after the scene has taken it off the field.
+/// Off the team at once.
+///
+/// Despawned in `Phase::Player`, after the scene has taken it off the field.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing(DelNotify);
 
-/// Everything a trial avatar is built from; checked whole before a guid is taken.
+/// Everything a trial avatar is built from, checked whole before a guid is taken.
 #[derive(Debug)]
 struct Loadout {
     avatar_id: AvatarId,
@@ -557,6 +559,39 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         id => SkillDepotId(id),
     };
 
+    let depots = open_depot(tables, depot, promote_level, &spec)?;
+
+    let (weapon_id, weapon_level) = match spec.weapon {
+        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
+        None => (avatar_row.initial_weapon, level),
+    };
+    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
+
+    let mut relics = Vec::new();
+    for id in spec.relics {
+        relics.push(trial_relic(&data, *id)?);
+    }
+
+    let costume = trial_costume(tables, row, avatar_id);
+
+    Some(Loadout {
+        avatar_id,
+        level,
+        promote_level,
+        depots,
+        weapon,
+        relics,
+        costume,
+    })
+}
+
+/// The depot opened at the promote level, with the trial's skill levels, talents and proud skills.
+fn open_depot(
+    tables: &AvatarTables,
+    depot: SkillDepotId,
+    promote_level: u32,
+    spec: &TrialSpec,
+) -> Option<AvatarDepots> {
     let depot_row = tables.skill_depots.get(depot)?;
     let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
     depots.open_current(tables, promote_level);
@@ -584,33 +619,22 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         }
     }
 
-    let (weapon_id, weapon_level) = match spec.weapon {
-        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
-        None => (avatar_row.initial_weapon, level),
-    };
-    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
+    Some(depots)
+}
 
-    let mut relics = Vec::new();
-    for id in spec.relics {
-        relics.push(trial_relic(&data, *id)?);
-    }
-
+/// The costume the row names, else the avatar's replace costume, else none.
+fn trial_costume(
+    tables: &AvatarTables,
+    row: &TrialAvatarRow,
+    avatar_id: AvatarId,
+) -> Option<CostumeId> {
     let replace = tables.replace_costumes.get(avatar_id);
-    let costume = match (row.specified_costume_id, replace) {
+
+    match (row.specified_costume_id, replace) {
         (0, Some(replace)) => Some(CostumeId(replace.replace_costume_id)),
         (0, None) => None,
         (specified, _) => Some(CostumeId(specified)),
-    };
-
-    Some(Loadout {
-        avatar_id,
-        level,
-        promote_level,
-        depots,
-        weapon,
-        relics,
-        costume,
-    })
+    }
 }
 
 fn trial_weapon(data: &ResourcePack, weapon_id: ItemId, level: u32) -> Option<Weapon> {

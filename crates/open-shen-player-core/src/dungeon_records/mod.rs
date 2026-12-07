@@ -30,7 +30,7 @@ pub use weekly_boss::{
     week_day, weekly_boss_cost,
 };
 
-/// `DungeonExcelConfigData.involveType` values that allow co-op; 7.2 uses only the middle one.
+/// `DungeonExcelConfigData.involveType` values that allow co-op, 7.2 using only the middle one.
 const INVOLVE_ONLY_MULTIPLE: &str = "INVOLVE_ONLY_MULTIPLE";
 const INVOLVE_SINGLE_MULTIPLE: &str = "INVOLVE_SINGLE_MULTIPLE";
 const INVOLVE_DYNAMIC_MULTIPLE: &str = "INVOLVE_DYNAMIC_MULTIPLE";
@@ -63,7 +63,7 @@ pub struct SerialBossChest {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SceneBossChests {
-    /// The scene's last take; once it is in an earlier week, every chest of the scene starts over.
+    /// The scene's last take, restarting every chest of the scene once it falls in an earlier week.
     pub last_take: UnixMillis,
     pub takes: BTreeMap<(GroupId, ConfigId), u32>,
 }
@@ -241,10 +241,12 @@ mod tests {
             first_pass_reward_preview_id: reward,
             ..DungeonRow::default()
         };
+
         let involving = |id, involve: &str| DungeonRow {
             involve_type: involve.to_owned(),
             ..row(id, 1, RewardId(0))
         };
+
         let rows = vec![
             row(FIRST_PASS, 1, LEVEL_2_REWARD),
             row(NO_REWARD, 60, RewardId(0)),

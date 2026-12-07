@@ -67,7 +67,7 @@ impl RunState {
 pub(crate) enum Fight {
     #[default]
     Idle,
-    /// 29804 entered this dungeon; the fight starts once the player arrives in it.
+    /// 29804 entered this dungeon, and the fight starts once the player arrives in it.
     Entering(DungeonId),
     UnderWay,
 }
@@ -79,11 +79,11 @@ pub(crate) struct Run {
     pub(crate) state: RunState,
     pub(crate) cast: Vec<CastSource>,
     pub(crate) coin: u32,
-    /// 1-based; a won act moves it on, so a won act is never entered again.
+    /// 1-based, and a won act moves it on so a won act is never entered again.
     pub(crate) act: u32,
-    /// The last act team 24372 had accepted; fielded when the act is entered.
+    /// The last act team 24372 had accepted, fielded when the act is entered.
     pub(crate) team: Vec<AvatarId>,
-    /// The level the cast pick rolled for each act, act 1 first; 0 where nothing was rolled.
+    /// The level the cast pick rolled for each act, act 1 first, 0 where nothing was rolled.
     pub(crate) levels: Vec<u32>,
     pub(crate) fight: Fight,
     /// Unsaved: the fight's reaction targets, counted from 0 on each arrival.

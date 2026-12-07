@@ -713,6 +713,7 @@ mod tests {
             is_locked: true,
             ..CombineFormulaDataNotify::default()
         };
+
         assert_eq!(harness.sent_of::<CombineFormulaDataNotify>(), [formula]);
     }
 

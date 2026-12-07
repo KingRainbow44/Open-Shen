@@ -57,7 +57,7 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; 3.4 stops at 10).
+/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x, while 3.4 stops at 10).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamLimits {
     pub default_teams: u32,

@@ -47,7 +47,7 @@ pub struct Banner<'a> {
     /// The Epitomized Path of the banner's gacha type, if it has one.
     pub wish: Option<&'a WishConfig>,
     pub display_up4: &'a [ItemId],
-    /// The five-star up items go here; an override replaces them.
+    /// The five-star up items go here, replaced by an override.
     pub display_up5: Vec<ItemId>,
     pub sort_id: u32,
     dynamic_up_base: f32,
@@ -83,18 +83,18 @@ impl Banner<'_> {
     }
 }
 
-/// The overlay's banner rows that passed validation; one per world.
+/// The overlay's banner rows that passed validation, one per world.
 #[derive(Resource, Clone)]
 pub struct BannerSet {
     data: Arc<ResourcePack>,
-    /// From `gacha reload`; `None` reads the pack's own.
+    /// From `gacha reload`, where `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
-    /// Left out for a prefab the 7.2 client lacks; their calendar entries close quietly.
+    /// Banners left out for a prefab the 7.2 client lacks, with calendar entries closed quietly.
     unshipped: BTreeSet<u32>,
-    /// By schedule id; an operator entry on the same id replaces the default, window and all.
+    /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
-    /// By prob rule id; empty when the pack lacks the gacha constants.
+    /// By prob rule id, empty when the pack lacks the gacha constants.
     parents: BTreeMap<u32, Vec<ParentRow>>,
     dynamic_up_base: f32,
 }
@@ -259,7 +259,7 @@ pub struct BannerEntry {
     pub banner: u32,
     pub begin: UnixMillis,
     pub end: UnixMillis,
-    /// Every one must hold; empty is everyone.
+    /// Every one must hold, and empty is everyone.
     pub conditions: Vec<BannerCond>,
     pub overrides: BannerOverrides,
 }
@@ -280,7 +280,7 @@ impl BannerCond {
     }
 }
 
-/// From `BannerOverridesBin`; an empty list or 0 keeps the row's value.
+/// From `BannerOverridesBin`, where an empty list or 0 keeps the row's value.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BannerOverrides {
     pub up5: Vec<ItemId>,
@@ -306,7 +306,7 @@ impl BannerOverrides {
     }
 }
 
-/// The calendar's `GachaBanner` entries, by banner schedule id; one copy per world.
+/// The calendar's `GachaBanner` entries by banner schedule id, one copy per world.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct BannerWindows {
     revision: u64,
@@ -1084,6 +1084,7 @@ mod tests {
             conditions: vec![(3, vec![20])],
             ..entry(SCHEDULE, CHARACTER)
         };
+
         let wrong_count = RawBannerEntry {
             conditions: vec![(COND_QUEST_FINISH, vec![1, 2])],
             ..entry(12, CHARACTER)

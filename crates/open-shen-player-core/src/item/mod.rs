@@ -80,15 +80,15 @@ pub use weapon::{
     WeaponSaleRatio, on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
 };
 
-/// The fields this crate reads; a refused bag check shows by default.
+/// The fields this crate reads, where a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionReason {
     pub reason_type: ActionReasonType,
     pub is_show_check_add_item_exceed_limit_notify: bool,
     pub item_exceed_msg_type: ItemExceedLimitMsgType,
-    /// The parent quest a quest reward is for, 0 otherwise; the hint carries it.
+    /// The parent quest a quest reward is for, 0 otherwise, carried by the hint.
     pub quest_id: u32,
-    /// The output caps the grant counts against; `NONE` caps nothing.
+    /// The output caps the grant counts against, where `NONE` caps nothing.
     pub item_limit: ItemLimitType,
 }
 
@@ -114,7 +114,7 @@ impl From<ActionReasonType> for ActionReason {
     }
 }
 
-/// The game's `RANK_ITEM`; a test pins it to the game's burst table.
+/// The game's `RANK_ITEM`, which a test pins to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +129,9 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; features run some on `ItemUsed`, and the 7.2-only unlocks are only kept.
+/// The ops a `useOnGain` material may carry.
+///
+/// Features run some on `ItemUsed`, and the 7.2-only unlocks are only recorded in `UsedUnlocks`.
 const ON_GAIN_OPS: [ItemUseOp; 24] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
@@ -185,16 +187,16 @@ pub enum AppliedVirtual {
     AsterToken,
     /// The roguelike kind keeps them.
     RoguelikeCoin(RoguelikeCoin),
-    /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
+    /// A `ReputationCityExcelConfigData` `virtualItemId`, whose exp the city's feature adds.
     CityReputationExp(ItemId),
-    /// A `TribalReputationExcelConfigData` `virtualItemId`; the tribe's feature adds the exp.
+    /// A `TribalReputationExcelConfigData` `virtualItemId`, whose exp the tribe's feature adds.
     TribeExp(ItemId),
-    /// One of `ActivityCoins::IDS`; kept on the player's `ActivityCoins`.
+    /// One of `ActivityCoins::IDS`, kept on the player's `ActivityCoins`.
     ActivityCoin(ItemId),
 }
 
 impl AppliedVirtual {
-    /// The fixed ids only; city and tribe exp items come from their tables.
+    /// The fixed ids only, as city and tribe exp items come from their tables.
     pub const ALL: [Self; 19] = [
         Self::AvatarExp,
         Self::AdventureExp,
@@ -558,6 +560,7 @@ mod tests {
             virtual_item_id: ItemId(315),
             ..ReputationCityRow::default()
         };
+
         let mut pack = crate::basic::testing::test_pack();
         pack.set_exploration(ExplorationTables {
             reputation_cities: Table::from_rows("cities", vec![mondstadt]).unwrap(),
@@ -576,6 +579,7 @@ mod tests {
             virtual_item_id: ItemId(319),
             ..TribeRow::default()
         };
+
         let mut pack = crate::basic::testing::test_pack();
         pack.set_exploration(ExplorationTables {
             tribes: Table::from_rows("tribes", vec![first_tribe]).unwrap(),
