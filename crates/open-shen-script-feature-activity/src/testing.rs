@@ -301,7 +301,6 @@ fn crystal_link_tables() -> CrystalLinkTables {
         open_day: 1,
         ..CrystalLinkLevelRow::default()
     };
-
     CrystalLinkTables {
         levels: ResourceTable::from_rows("crystal link levels", vec![level]).unwrap(),
         ..CrystalLinkTables::default()
@@ -529,7 +528,6 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         section_id,
         ..FleurFairDungeonRow::default()
     };
-
     ResourceTable::from_rows("sections", vec![section(20031, 1), section(20032, 2)]).unwrap()
 }
 
