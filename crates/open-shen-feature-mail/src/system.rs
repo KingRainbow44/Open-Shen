@@ -17,7 +17,9 @@ pub const MAX_ATTACHMENTS: usize = 50;
 pub struct MailSettings {
     pub first_login: Vec<OutgoingMail>,
     pub overflow: MailContent,
-    /// A `MailExcelConfigData` template per grant reason, where an unlisted one uses `overflow`.
+    /// A `MailExcelConfigData` template per grant reason.
+    ///
+    /// An unlisted one uses `overflow`.
     pub overflow_by_reason: BTreeMap<ActionReasonType, MailContent>,
     pub overflow_expire_days: u32,
 }

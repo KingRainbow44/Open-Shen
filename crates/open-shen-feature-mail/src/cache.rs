@@ -159,7 +159,9 @@ fn is_collected(mail: &MailData) -> bool {
     mail.collect_state == MailCollectState::COLLECTIBLE_COLLECTED
 }
 
-/// Chunks of `size`, where an empty list is one empty page.
+/// Chunks of `size`.
+///
+/// An empty list is one empty page.
 pub(crate) fn pages<T>(items: &[T], size: usize) -> impl Iterator<Item = &[T]> {
     let empty = items.is_empty().then_some(items);
     empty.into_iter().chain(items.chunks(size))
