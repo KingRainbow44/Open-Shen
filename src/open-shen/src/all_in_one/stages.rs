@@ -13,7 +13,7 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 const STOPPED_EARLY: &str = "stopped before shutdown was requested";
 
-/// Start order.
+/// The all-in-one stages, in start order.
 ///
 /// Shutdown walks it backwards, so the world saves before storage stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
