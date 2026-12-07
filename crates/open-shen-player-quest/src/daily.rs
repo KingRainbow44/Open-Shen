@@ -355,12 +355,19 @@ fn is_open(world: &World, player: Entity) -> bool {
 
 /// `false` when nothing was issued.
 fn generate_tasks(world: &mut World, player: Entity) -> bool {
+    let Some(generated) = draw_tasks(world, player) else {
+        return false;
+    };
+
+    apply_generated(world, player, generated)
+}
+
+/// Draws the day's tasks from the held pools, `None` for a player with no daily state.
+fn draw_tasks(world: &mut World, player: Entity) -> Option<Generated> {
     let data = tables(world);
     let daily = &data.quest().daily;
     let consts = DailyConsts::of(&data);
-    let Some(held) = world.get::<DailyTasks>(player) else {
-        return false;
-    };
+    let held = world.get::<DailyTasks>(player)?;
 
     let (refresh_times, filter) = (held.refresh_times, held.filter_city);
     let sure = held.sure_pool.clone();
@@ -394,8 +401,14 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
     };
 
     let mut rng = world.resource_mut::<WorldRng>();
-    let generated = generate(&input, &mut |bound| rng.below(bound));
 
+    Some(generate(&input, &mut |bound| rng.below(bound)))
+}
+
+/// Issues the drawn tasks and updates the pools, resets and score level.
+fn apply_generated(world: &mut World, player: Entity, generated: Generated) -> bool {
+    let data = tables(world);
+    let daily = &data.quest().daily;
     let player_level = level(world, player);
     let Some(mut held) = world.get_mut::<DailyTasks>(player) else {
         return false;

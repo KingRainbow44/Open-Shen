@@ -223,41 +223,8 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
 
 /// A scenery state, or a held exec kind or quest state, this build does not know is dropped.
 pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
-    let mut sceneries = BTreeMap::new();
-    for (primary, scenery) in bin.sceneries {
-        let Some(state) = SceneryState::from_code(scenery.state) else {
-            warn!(
-                "scenery {primary} has unknown state {}, dropped",
-                scenery.state
-            );
-            continue;
-        };
-
-        let scenery = Scenery { sub_scenery: scenery.sub_scenery, state };
-        sceneries.insert(primary, scenery);
-    }
-
-    let mut held = Vec::new();
-    for exec in bin.held {
-        let kind = QuestExecType::from_code(exec.kind);
-        let quest_state = QuestState::from_code(exec.quest_state);
-        let (Some(kind), Some(quest_state)) = (kind, quest_state) else {
-            warn!(
-                "held exec of kind {} and quest state {} for quest {}, unknown, dropped",
-                exec.kind, exec.quest_state, exec.quest_id
-            );
-            continue;
-        };
-
-        held.push(HeldExec {
-            dungeon_id: DungeonId(exec.dungeon_id),
-            kind,
-            quest: QuestId(exec.quest_id),
-            main: MainQuestId(exec.main_id),
-            quest_state,
-            params: exec.params.into_iter().map(Into::into).collect(),
-        });
-    }
+    let sceneries = sceneries_from_bin(bin.sceneries);
+    let held = held_from_bin(bin.held);
 
     let scene_vars = bin
         .scene_vars
@@ -289,6 +256,50 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         held,
         misc_names: bin.misc_names.into_iter().collect(),
     }
+}
+
+fn sceneries_from_bin(bins: impl IntoIterator<Item = (u32, SceneryBin)>) -> BTreeMap<u32, Scenery> {
+    let mut sceneries = BTreeMap::new();
+    for (primary, scenery) in bins {
+        let Some(state) = SceneryState::from_code(scenery.state) else {
+            warn!(
+                "scenery {primary} has unknown state {}, dropped",
+                scenery.state
+            );
+            continue;
+        };
+
+        let scenery = Scenery { sub_scenery: scenery.sub_scenery, state };
+        sceneries.insert(primary, scenery);
+    }
+
+    sceneries
+}
+
+fn held_from_bin(bins: Vec<HeldExecBin>) -> Vec<HeldExec> {
+    let mut held = Vec::new();
+    for exec in bins {
+        let kind = QuestExecType::from_code(exec.kind);
+        let quest_state = QuestState::from_code(exec.quest_state);
+        let (Some(kind), Some(quest_state)) = (kind, quest_state) else {
+            warn!(
+                "held exec of kind {} and quest state {} for quest {}, unknown, dropped",
+                exec.kind, exec.quest_state, exec.quest_id
+            );
+            continue;
+        };
+
+        held.push(HeldExec {
+            dungeon_id: DungeonId(exec.dungeon_id),
+            kind,
+            quest: QuestId(exec.quest_id),
+            main: MainQuestId(exec.main_id),
+            quest_state,
+            params: exec.params.into_iter().map(Into::into).collect(),
+        });
+    }
+
+    held
 }
 
 #[cfg(test)]

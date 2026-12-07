@@ -290,6 +290,23 @@ fn start_past(
         return Ok(());
     }
 
+    mark_started(world, player, quest)?;
+    run_start(world, player, quest, main);
+
+    let unfinished = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .is_some_and(|live| live.state == QuestState::Unfinished);
+    if unfinished {
+        occupancy::rollback_shared(world, player, quest);
+        trigger_post(world, player, quest);
+    }
+
+    Ok(())
+}
+
+/// Stamps the quest `Unfinished` with its start time and the game clock.
+fn mark_started(world: &mut World, player: Entity, quest: QuestId) -> Result<(), QuestError> {
     let now = now_secs(world);
     let game_minutes = (WorldReads::of(world).game_minutes)(world).unwrap_or(0);
     let mut book = world
@@ -303,8 +320,14 @@ fn start_past(
     live.start_time_secs = now;
     live.start_game_minutes = u32::try_from(game_minutes).unwrap_or(u32::MAX);
 
+    Ok(())
+}
+
+/// Tells the client, holds the quest's NPCs and runs its begin execs, then its start events.
+fn run_start(world: &mut World, player: Entity, quest: QuestId, main: MainQuestId) {
     notify::send_list_update(world, player, quest);
     occupancy::hold(world, player, quest, main);
+
     let data = tables(world);
     let row = random::sub_row(world, player, data.quest(), quest);
     let begin = row
@@ -312,6 +335,7 @@ fn start_past(
         .and_then(|row| row.accept.as_ref())
         .map_or(&[][..], |accept| &accept.begin_exec);
     run_execs(world, player, quest, main, begin);
+
     emit_state(world, player, quest, QuestState::Unfinished);
     coop::on_quest_started(world, player, quest);
     register_scene_ranges(world, player, quest);
@@ -321,17 +345,6 @@ fn start_past(
     if let Some(chapter) = chapter::begun_by_quest(data.quest(), main, quest) {
         chapter::set_state(world, player, chapter, ChapterState::Begin);
     }
-
-    let unfinished = world
-        .get::<QuestBook>(player)
-        .and_then(|book| book.quest(quest))
-        .is_some_and(|live| live.state == QuestState::Unfinished);
-    if unfinished {
-        occupancy::rollback_shared(world, player, quest);
-        trigger_post(world, player, quest);
-    }
-
-    Ok(())
 }
 
 /// One range per `LEAVE_SCENE_RANGE` and room content.
