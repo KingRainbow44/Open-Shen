@@ -19,7 +19,7 @@ pub type WishConfig = GachaWishRow;
 
 /// Rarity and item type weights are ten-thousandths.
 pub const PROB_TOTAL: u32 = 10_000;
-/// Official draws the up chance as `rand(0, 999)`.
+/// The up chance is drawn as `rand(0, 999)`.
 pub const UP_TOTAL: u32 = 1000;
 const FLASH_TOTAL: u32 = 100;
 /// Past this many lost ups in a row the up chance is long capped; keeps `powi` finite.
@@ -29,7 +29,7 @@ const START_COEF: &str = "CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT";
 const INC_COEF: &str = "CONST_VALUE_GACHA_GUARANTEE_INCREASE_COEFFICIENT";
 const DYNAMIC_UP_BASE: &str = "CONST_VALUE_GACHA_DYNAMIC_UP_BASE";
 
-/// The client constants official derives rarity pity and the up chance from (7.2: 0.44, 10, 3).
+/// The client constants rarity pity and the up chance derive from (7.2: 0.44, 10, 3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GachaConsts {
     pub start_coef: f32,
@@ -49,7 +49,7 @@ impl GachaConsts {
     }
 }
 
-/// Official `GachaParentProbRuleConfig`: summed from the item type rows of one rarity.
+/// Summed from the item type rows of one rarity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ParentRow {
     pub rarity: Rarity,
@@ -60,7 +60,7 @@ pub struct ParentRow {
     pub inc: u32,
 }
 
-/// Official `rewriteGachaProbRuleConfig`, in walk order: lowest summed priority first.
+/// Parent rows in walk order: lowest summed priority first.
 pub fn parent_rows(item_types: &[ProbRow], consts: &GachaConsts) -> Vec<ParentRow> {
     let mut parents: Vec<ParentRow> = Vec::new();
     for row in item_types {
@@ -96,14 +96,14 @@ pub fn parent_rows(item_types: &[ProbRow], consts: &GachaConsts) -> Vec<ParentRo
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PityState {
-    /// Pulls since the last of each rarity: official `total_gacha_times - last_gacha_times`.
+    /// Pulls since the last of each rarity: `total_gacha_times - last_gacha_times`.
     pub since_rarity: BTreeMap<Rarity, u32>,
     pub since_item_type: BTreeMap<GachaItemType, u32>,
-    /// Official `GachaUpData.gacha_no_up_times`: lost ups in a row.
+    /// Lost ups in a row.
     pub up_lost: BTreeMap<Rarity, u32>,
     /// Guarantee rule id to pulls since it last fired or was met.
     pub guarantees: BTreeMap<u32, u32>,
-    /// Official `is_cur_schedule_triggered`: these fire no more until the schedule changes.
+    /// These fire no more until the schedule changes.
     pub triggered: BTreeSet<u32>,
     pub wish: Option<Wish>,
     pub total: u32,
@@ -137,7 +137,6 @@ pub struct Pulled {
     pub item: ItemId,
     pub item_type: GachaItemType,
     pub up: UpResult,
-    /// Official `is_flash_card`.
     pub flash: bool,
 }
 
@@ -149,7 +148,7 @@ pub enum UpResult {
     Lost,
     Wished,
     Radiance,
-    /// A `SPECIFIED_COUNT` rule's item; official counts it as a lost up.
+    /// A `SPECIFIED_COUNT` rule's item; it counts as a lost up.
     Specified,
 }
 
@@ -167,7 +166,7 @@ pub enum RollError {
     BadRule(u32),
 }
 
-/// Official `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`.
+/// `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`.
 pub(crate) fn chance(base: u32, guaranteed: bool, start: u32, inc: u32, times: u32) -> u32 {
     if !guaranteed || times <= start {
         return base;
@@ -175,12 +174,12 @@ pub(crate) fn chance(base: u32, guaranteed: bool, start: u32, inc: u32, times: u
     base.saturating_add(inc.saturating_mul(times - start))
 }
 
-/// Official `times` is `total - last + 2` before the pull counts: k + 1 on the k-th pull since.
+/// `times` is `total - last + 2` before the pull counts: k + 1 on the k-th pull since.
 fn times_of<T: Ord>(since: &BTreeMap<T, u32>, key: T) -> u32 {
     since.get(&key).copied().unwrap_or(0).saturating_add(2)
 }
 
-/// Official `std::pow(dynamic_up_base, gacha_no_up_times) * prob`, capped at 1000.
+/// `dynamic_up_base.powf(gacha_no_up_times) * prob`, capped at 1000.
 pub(crate) fn up_chance(prob: u32, lost: u32, dynamic_up_base: f32) -> u32 {
     let exponent = lost.min(MAX_UP_EXPONENT) as i32;
     let scaled = dynamic_up_base.powi(exponent) * prob as f32;
@@ -207,7 +206,7 @@ pub fn roll_one(
     Ok(pulled)
 }
 
-/// Official `doGacha`'s rule walk: `last + times <= total + 1`, once per schedule where marked.
+/// `last + times <= total + 1`, once per schedule where marked.
 fn fired_rule<'a>(tables: &RollTables<'a>, pity: &PityState) -> Option<&'a GuaranteeRule> {
     let fires = |rule: &&GuaranteeRule| {
         let since = pity.guarantees.get(&rule.id).copied().unwrap_or(0);
@@ -229,7 +228,7 @@ fn fired_rule<'a>(tables: &RollTables<'a>, pity: &PityState) -> Option<&'a Guara
         .min_by_key(|rule| rule.priority)
 }
 
-/// Official `calcGachaDrop` past the specified item: rarity, wish, up, then item type and item.
+/// Drops past the specified item: rarity, wish, up, then item type and item.
 fn drop_by_rarity(
     tables: &RollTables,
     pity: &PityState,
@@ -292,7 +291,7 @@ fn pick_rarity<'a>(
     }
 }
 
-/// Official `getGachaParentTypeWeight`: each row takes at most what the earlier ones left.
+/// Each row takes at most what the earlier ones left.
 fn rarity_weights(parents: &[ParentRow], pity: &PityState) -> Vec<(Rarity, u32)> {
     let weights = parents.iter().map(|parent| {
         let times = times_of(&pity.since_rarity, parent.rarity);
@@ -308,7 +307,7 @@ fn rarity_weights(parents: &[ParentRow], pity: &PityState) -> Vec<(Rarity, u32)>
     capped(weights)
 }
 
-/// Official `getGachaTypeWeight`: the rarity's rows, heaviest first, each capped like rarities.
+/// The rarity's rows, heaviest first, each capped like rarities.
 fn item_type_weights(
     item_types: &[ProbRow],
     pity: &PityState,
@@ -329,7 +328,7 @@ fn item_type_weights(
     capped(weights)
 }
 
-/// Stops once the weights reach `PROB_TOTAL`; official logs, but rolls, a shorter sum.
+/// Stops once the weights reach `PROB_TOTAL`; a shorter sum is logged but still rolled.
 fn capped<T>(weights: impl IntoIterator<Item = (T, u32)>) -> Vec<(T, u32)> {
     let mut sum = 0;
     let mut kept = Vec::new();
@@ -345,7 +344,7 @@ fn capped<T>(weights: impl IntoIterator<Item = (T, u32)>) -> Vec<(T, u32)> {
     kept
 }
 
-/// Official `weightSelectOne`; `None` when every weight is 0 or they overflow.
+/// `None` when every weight is 0 or they overflow.
 fn pick_weighted<T: Copy>(weights: &[(T, u32)], below: &mut dyn FnMut(u32) -> u32) -> Option<T> {
     let total = weights
         .iter()
@@ -364,7 +363,7 @@ fn pick_weighted<T: Copy>(weights: &[(T, u32)], below: &mut dyn FnMut(u32) -> u3
     None
 }
 
-/// Official `gachaWishItem`: progress full, the rarity the wish's, the item in pool and up list.
+/// Progress full, the rarity the wish's, the item in pool and up list.
 fn wished_item(tables: &RollTables, pity: &PityState, rarity: Rarity) -> Option<ItemId> {
     let wish = pity.wish?;
     let config = tables.wish?;
@@ -385,7 +384,7 @@ fn radiance_chance(rule: &RadianceRule, streak: u32) -> Option<u32> {
     Some(rule.chance_by_streak[(streak as usize).min(last)])
 }
 
-/// Official gives each up item weight 10, so the pick is uniform.
+/// Each up item weighs 10, so the pick is uniform.
 fn pick_up(
     tables: &RollTables,
     config: &UpConfig,
@@ -405,7 +404,7 @@ fn in_pool(tables: &RollTables, item: ItemId, up: UpResult) -> Result<Pulled, Ro
     Ok(Pulled { item, item_type: row.item_type, up, flash: false })
 }
 
-/// Official `excludeUpItems` leaves out the up items of every rarity before the weighted pick.
+/// The up items of every rarity are left out before the weighted pick.
 fn pick_rest(
     tables: &RollTables,
     pity: &PityState,
@@ -429,14 +428,14 @@ fn pick_rest(
     Ok(Pulled { item, item_type, up: result, flash: false })
 }
 
-/// Official `rand(0, 99) < flash_card_prob`; a 0 chance skips the draw.
+/// A 0 chance skips the draw.
 fn flash(tables: &RollTables, item: ItemId, below: &mut dyn FnMut(u32) -> u32) -> bool {
     let row = tables.pool.iter().find(|row| row.item_id == item);
     let prob = row.map_or(0, |row| row.flash_card_prob);
     prob > 0 && below(FLASH_TOTAL) < prob
 }
 
-/// Official `doGacha` after the drop: counters, the up streak, wish progress and the rules.
+/// Records a pull after the drop: counters, the up streak, wish progress and the rules.
 fn record_pull(tables: &RollTables, pity: &mut PityState, pulled: &Pulled) {
     let rarity = pulled.item_type.rarity();
     advance(pity, tables);
@@ -479,7 +478,7 @@ fn record_pull(tables: &RollTables, pity: &mut PityState, pulled: &Pulled) {
     }
 }
 
-/// Every counter moves on, as official's snapshots fall one more pull behind `total`.
+/// Every counter moves on, as the snapshots fall one more pull behind `total`.
 fn advance(pity: &mut PityState, tables: &RollTables) {
     pity.total += 1;
     for parent in tables.parents {

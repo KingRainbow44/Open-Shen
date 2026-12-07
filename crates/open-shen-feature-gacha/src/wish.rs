@@ -52,7 +52,7 @@ pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) 
     rsp
 }
 
-/// Official check order; every check answers before anything is paid, nothing after `pay` fails.
+/// Every check answers before anything is paid, and nothing after `pay` fails.
 fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoGachaRsp, Retcode> {
     let player = ctx.player;
     if req.gacha_random != next_random(world, player) {
@@ -168,7 +168,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     Ok(rsp)
 }
 
-/// Official `old = gacha_random++`: every request moves it on, and must echo the old one.
+/// Every request moves it on, and must echo the old one.
 fn next_random(world: &mut World, player: Entity) -> u32 {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
@@ -208,12 +208,12 @@ fn fill_record_fields(
     rsp.wish_max_progress = config.wish_max_progress;
 }
 
-/// Official `GachaNumWatcher` adds every pull and reads none of its params.
+/// Every pull counts, whatever its params.
 fn gacha_num(_: &WatcherConfig, &times: &u32) -> Option<Step> {
     Some(Step::Add(times))
 }
 
-/// Room for `times` weapons, as official checks before rolling; a pool without one needs none.
+/// Room for `times` weapons; a pool without one needs none.
 fn check_weapon_room(
     world: &mut World,
     player: Entity,
@@ -228,7 +228,7 @@ fn check_weapon_room(
         .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official leaves the beginner's wish out of today's count; returns it and the random.
+/// The beginner's wish is left out of today's count; returns the count and the random.
 fn count_daily(world: &mut World, player: Entity, times: u32) -> (u32, u32) {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();

@@ -47,7 +47,7 @@ pub struct Banner<'a> {
     /// The Epitomized Path of the banner's gacha type, if it has one.
     pub wish: Option<&'a WishConfig>,
     pub display_up4: &'a [ItemId],
-    /// Official sends the five-star up items here; an override replaces them.
+    /// The five-star up items go here; an override replaces them.
     pub display_up5: Vec<ItemId>,
     pub sort_id: u32,
     dynamic_up_base: f32,
@@ -58,7 +58,7 @@ impl Banner<'_> {
         self.row.gacha_type
     }
 
-    /// `rules` are the ones the record counts, as official walks those and not the row's.
+    /// `rules` are the ones the record counts, not the row's.
     pub fn tables<'b>(&'b self, rules: &'b [GuaranteeRule]) -> RollTables<'b> {
         RollTables {
             parents: self.parents,
@@ -148,7 +148,7 @@ impl BannerSet {
             .unwrap_or_else(|| self.data.gacha())
     }
 
-    /// The rules of `ids` that still exist, by priority; official drops the others with a log.
+    /// The rules of `ids` that still exist, by priority; the others are logged and dropped.
     pub fn rules_of(&self, ids: impl IntoIterator<Item = u32>) -> Vec<GuaranteeRule> {
         let table = &self.tables().rules;
         let mut rules: Vec<GuaranteeRule> = ids
@@ -701,7 +701,7 @@ fn rule_drawable(
     }
 }
 
-/// Official `rewriteGachaProbRuleConfig` at load; a rule off 10000 is logged, as official does.
+/// Groups the parent rows by rule at load; a rule off 10000 is logged.
 fn parents_by_rule(tables: &GachaTables, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
     let mut by_rule = BTreeMap::new();
     for rule in tables.prob_rules.iter() {

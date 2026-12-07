@@ -22,7 +22,7 @@ pub struct GachaRecord {
     pub pity: PityState,
     pub schedule_id: u32,
     pub schedule_total: u32,
-    /// Official `cur_schedule_daily_gacha_times`: today's pulls on this schedule.
+    /// Today's pulls on this schedule.
     pub schedule_daily: u32,
     pub total_ten: u32,
     pub new_wish: bool,
@@ -35,7 +35,7 @@ pub struct DailyCount {
 }
 
 impl GachaRecord {
-    /// Official `refreshGachaRecord`: only the banner's rules stay; a new schedule resets the wish.
+    /// Only the banner's rules stay; a new schedule resets the wish.
     pub fn switch_schedule(
         &mut self,
         schedule_id: u32,

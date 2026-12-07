@@ -544,8 +544,8 @@ pub(crate) fn card_pack() -> ResourcePack {
     pack
 }
 
-/// `test_pack` with official 3.4's card change rows for `PROMO` and `FOUR`, and its avatar
-/// token drops, which are empty.
+/// `test_pack` with the card change rows for `PROMO` and `FOUR`, and empty avatar
+/// token drops.
 pub(crate) fn card_change_pack() -> ResourcePack {
     let repeat = |min, max, transfer_items| AvatarCardRepeat {
         repeat_count_min: min,

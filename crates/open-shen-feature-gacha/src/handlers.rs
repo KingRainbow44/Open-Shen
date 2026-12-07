@@ -19,14 +19,14 @@ use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
 
-/// The only two `gacha_times` official accepts.
+/// The only two `gacha_times` the client sends.
 pub(crate) const SINGLE_PULL: u32 = 1;
 pub(crate) const TEN_PULL: u32 = 10;
 
-/// Official `OPEN_STATE_GACHA`; the 7.2 pack opens it with quest 2010001.
+/// The 7.2 pack opens it with quest 2010001.
 pub(crate) const OPEN_STATE_GACHA: OpenStateId = OpenStateId(31);
 
-/// Official asks this before anything else in every gacha request.
+/// Asked before anything else in every gacha request.
 pub(crate) fn is_locked(world: &World, player: Entity) -> bool {
     !basic::is_open(world, player, OPEN_STATE_GACHA)
 }
@@ -92,7 +92,7 @@ pub(crate) fn record_for(
             .find(|open| open.gacha_type() == GachaType::ActivityAvatar),
         _ => Some(banner),
     };
-    // No 301 open: official rolls on the record as it stands.
+    // No 301 open: rolls on the record as it stands.
     if let Some(owner) = owner {
         record.switch_schedule(owner.schedule_id, &owner.rules, owner.wish);
     }
@@ -110,7 +110,7 @@ pub(crate) fn store_record(
     store(world, player, PityKey::of(banner.gacha_type()), record);
 }
 
-/// Official `getGachaRecord` of a wish-2 banner, which counts its own pulls; `None` for the rest.
+/// The record of a wish-2 banner, which counts its own pulls; `None` for the rest.
 pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Option<GachaRecord> {
     if banner.gacha_type() != GachaType::SpecialActivityAvatar {
         return None;
@@ -141,7 +141,7 @@ fn store(world: &mut World, player: Entity, key: PityKey, record: GachaRecord) {
     state.records.insert(key, record);
 }
 
-/// Official `isUnderGeneralRestrict`; a type with no `GachaRestrictConfigData` row is not limited.
+/// A type with no `GachaRestrictConfigData` row is not limited.
 pub(crate) fn check_restrict(
     world: &World,
     banner: &Banner,
@@ -168,7 +168,7 @@ pub(crate) fn general_restrict(world: &World) -> bool {
         .is_some_and(|rules| rules.general_restrict)
 }
 
-/// Official `getGachaTimesLimit` and `getLeftGachaTimes`: only the beginner's wish has a limit.
+/// Only the beginner's wish has a limit.
 pub(crate) fn times_limit(banner: &Banner, record: &GachaRecord) -> (u32, u32) {
     let Some(newbie) = banner.row.newbie else {
         return (u32::MAX, u32::MAX);
@@ -177,7 +177,7 @@ pub(crate) fn times_limit(banner: &Banner, record: &GachaRecord) -> (u32, u32) {
     (limit, limit.saturating_sub(record.pity.total))
 }
 
-/// Official `getGachaCostItem`: a ten-pull costs ten singles, the beginner's wish has its own.
+/// A ten-pull costs ten singles, the beginner's wish has its own.
 pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> ItemCount {
     let row = banner.row;
     let Some(newbie) = row.newbie else {
@@ -348,7 +348,7 @@ pub(crate) fn on_get_gacha_info(
     }
 }
 
-/// Official `onGachaOpenWishNotify`: the open banner's path is no longer new.
+/// The open banner's path is no longer new.
 pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: GachaOpenWishNotify) {
     if is_locked(world, ctx.player) {
         return debug!("wish path opened while the wish state is locked");
@@ -367,7 +367,7 @@ pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: Ga
     store_record(world, ctx.player, &banner, record);
 }
 
-/// Official `notifyAllData`: whether any open schedule's path is new, unsent while none is open.
+/// Whether any open schedule's path is new, unsent while none is open.
 pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -409,7 +409,7 @@ pub(crate) fn on_gacha_wish(
     })
 }
 
-/// Official `onGachaWishReq`: a pool item up at the path's rarity, or 0 to clear the path.
+/// A pool item up at the path's rarity, or 0 to clear the path.
 fn set_wish(
     world: &mut World,
     ctx: &HandlerCtx,

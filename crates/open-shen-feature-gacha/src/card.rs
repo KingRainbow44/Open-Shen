@@ -37,7 +37,7 @@ pub(crate) fn client_item(data: &ResourcePack, item: ItemId) -> ItemId {
     avatar_card(data, item).map_or(item, |found| found.card)
 }
 
-/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then an initial level, blank for 1.
+/// The avatar id, then an initial level, blank for 1.
 fn gain_params(row: &MaterialRow) -> Option<&[String]> {
     if row.material_type != MaterialType::Avatar {
         return None;
