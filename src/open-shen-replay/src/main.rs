@@ -64,7 +64,7 @@ enum Command {
         sdk: String,
         #[arg(long, default_value = "dev")]
         region: String,
-        /// Username; the password comes from `REPLAY_PASSWORD`.
+        /// Username. The password comes from `REPLAY_PASSWORD`.
         #[arg(long)]
         account: String,
         #[arg(long, default_value_t = 3000)]

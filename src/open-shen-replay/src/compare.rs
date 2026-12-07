@@ -6,7 +6,7 @@ use serde_json::Value as Json;
 
 use crate::recording::Received;
 
-/// Pushes on a timer or a ping; their count depends on how long the run took, not on the build.
+/// Pushes on a timer or a ping. Their count depends on how long the run took, not on the build.
 const NOISY_KINDS: [&str; 6] = [
     "PingRsp",
     "PlayerTimeNotify",
@@ -39,7 +39,9 @@ pub(crate) struct Rules {
 }
 
 impl IgnoreRule {
-    /// `Kind.path.to.field`; a bare kind ignores the whole body, so only its order counts.
+    /// `Kind.path.to.field`.
+    ///
+    /// A bare kind ignores the whole body, so only its order counts.
     pub fn parse(text: &str) -> Self {
         let mut segments = text.split('.').map(str::to_owned);
         let kind = segments.next().unwrap_or_default();

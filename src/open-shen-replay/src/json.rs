@@ -159,7 +159,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `{"argument", "message"}` or `{"argument", "origin", "raw"}`; the selector rides inside.
+    /// `{"argument", "message"}` or `{"argument", "origin", "raw"}`.
+    ///
+    /// The selector rides inside.
     fn payload(
         self,
         siblings: &[FieldDescriptor],

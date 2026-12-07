@@ -79,7 +79,9 @@ fn split_message(line: &str) -> Option<(&str, &str, Direction)> {
     })
 }
 
-/// `key=value` pairs; a quoted value is Rust `Debug` text, as tracing's text format writes it.
+/// `key=value` pairs.
+///
+/// A quoted value is Rust `Debug` text, as tracing's text format writes it.
 fn parse_fields(text: &str) -> Option<Vec<(&str, String)>> {
     let mut fields = Vec::new();
     let mut rest = text.trim_start();
@@ -99,7 +101,9 @@ fn parse_fields(text: &str) -> Option<Vec<(&str, String)>> {
     Some(fields)
 }
 
-/// Reads up to the closing quote; returns the text and what follows the quote.
+/// Reads up to the closing quote.
+///
+/// Returns the text and what follows the quote.
 fn unquote(text: &str) -> Option<(String, &str)> {
     let mut out = String::new();
     let mut chars = text.char_indices();

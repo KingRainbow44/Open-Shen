@@ -13,7 +13,7 @@ use crate::codec::{CodecError, decode_server, encode_client};
 use crate::recording::{Body, Received, Sent};
 use crate::rewrite::Rewriter;
 
-/// Replies a later packet may need a value from; the client never sends past them unanswered.
+/// Replies a later packet may need a value from. The client never sends past them unanswered.
 const ANCHOR_KINDS: [&str; 6] = [
     "GetPlayerTokenRsp",
     "PlayerLoginRsp",

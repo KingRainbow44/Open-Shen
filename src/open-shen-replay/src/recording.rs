@@ -54,7 +54,7 @@ pub(crate) struct CheckFile {
     pub session: u32,
     pub from: String,
     pub until: String,
-    /// Reply kinds the check asserts on; empty compares every reply.
+    /// Reply kinds the check asserts on. Empty compares every reply.
     #[serde(default)]
     pub watch: Vec<String>,
     /// `Kind.path.to.field`, `*` for any kind, key or list element.

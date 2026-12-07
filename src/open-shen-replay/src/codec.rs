@@ -127,14 +127,18 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
     Ok(Frame { cmd_id: CmdId(word(2)), head, body: body.to_vec() })
 }
 
-/// Parts of a frame the gate cut past the KCP limit; each body holds its part as bytes at 1.
+/// Parts of a frame the gate cut past the KCP limit.
+///
+/// Each body holds its part as bytes at 1.
 #[derive(Default)]
 pub(crate) struct Chunks {
     parts: Vec<Option<Vec<u8>>>,
 }
 
 impl Chunks {
-    /// The whole inner frame once its last part is in; a plain frame passes straight through.
+    /// The whole inner frame once its last part is in.
+    ///
+    /// A plain frame passes straight through.
     pub fn take(&mut self, frame: Frame) -> Result<Option<Frame>, CodecError> {
         let count = frame.head.total_chunks_count as usize;
         if count == 0 {

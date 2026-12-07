@@ -140,7 +140,9 @@ pub(crate) async fn query_region(
     })
 }
 
-/// Dispatch writes it in the 7.2 numbering; the base and version sets list messages alike.
+/// Dispatch writes it in the 7.2 numbering.
+///
+/// The base and version sets list messages alike.
 fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError> {
     let (_, index) = QueryCurrRegionHttpRsp::descriptor();
     debug_assert_eq!(
@@ -161,7 +163,9 @@ fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError
     Ok(QueryCurrRegionHttpRsp::from_dynamic(dynamic))
 }
 
-/// One KCP session to the gate; frames go out under the region pad until the switch.
+/// One KCP session to the gate.
+///
+/// Frames go out under the region pad until the switch.
 pub(crate) struct GateSession {
     socket: UdpSocket,
     gate: SocketAddr,
