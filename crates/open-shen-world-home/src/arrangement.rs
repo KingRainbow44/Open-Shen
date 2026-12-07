@@ -212,31 +212,7 @@ impl SceneArrangement {
         outdoor_unlocked: u32,
         first_guid: u32,
     ) -> Self {
-        let mut blocks = BTreeMap::new();
-        for block in &save.block_arrangement_info_list {
-            let unlocked = !exterior || block.block_id <= outdoor_unlocked;
-            let arrangement = BlockArrangement {
-                block_id: block.block_id,
-                unlocked,
-                persistent: block
-                    .persistent_furniture_list
-                    .iter()
-                    .map(Furniture::from_default)
-                    .collect(),
-                deployed: block
-                    .deploy_furniture_list
-                    .iter()
-                    .map(Furniture::from_default)
-                    .collect(),
-                weekend_djinn: block
-                    .weekend_djinn_info_list
-                    .iter()
-                    .map(|djinn| Pose { pos: djinn.pos, rot: djinn.rot })
-                    .collect(),
-                ..BlockArrangement::default()
-            };
-            blocks.insert(block.block_id, arrangement);
-        }
+        let blocks = default_blocks(save, exterior, outdoor_unlocked);
 
         let mut arrangement = Self {
             scene_id,
@@ -356,6 +332,41 @@ impl SceneArrangement {
                 .map(|field| (block.block_id, field))
         })
     }
+}
+
+/// The default save's blocks by id, an exterior one unlocked only up to `outdoor_unlocked`.
+fn default_blocks(
+    save: &DefaultArrangement,
+    exterior: bool,
+    outdoor_unlocked: u32,
+) -> BTreeMap<u32, BlockArrangement> {
+    let mut blocks = BTreeMap::new();
+    for block in &save.block_arrangement_info_list {
+        let unlocked = !exterior || block.block_id <= outdoor_unlocked;
+        let arrangement = BlockArrangement {
+            block_id: block.block_id,
+            unlocked,
+            persistent: block
+                .persistent_furniture_list
+                .iter()
+                .map(Furniture::from_default)
+                .collect(),
+            deployed: block
+                .deploy_furniture_list
+                .iter()
+                .map(Furniture::from_default)
+                .collect(),
+            weekend_djinn: block
+                .weekend_djinn_info_list
+                .iter()
+                .map(|djinn| Pose { pos: djinn.pos, rot: djinn.rot })
+                .collect(),
+            ..BlockArrangement::default()
+        };
+        blocks.insert(block.block_id, arrangement);
+    }
+
+    blocks
 }
 
 impl BlockArrangement {
