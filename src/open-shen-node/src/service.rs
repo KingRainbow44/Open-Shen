@@ -30,7 +30,7 @@ use crate::epoch::{HomeEpoch, LoginEpoch};
 use crate::homes::HomeClaim;
 use crate::metrics;
 use crate::online::{
-    CommitRefusal, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
+    CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
 };
 use crate::registry::{CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
@@ -261,18 +261,7 @@ impl Node {
             tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
-                    let now = Instant::now();
-                    let gap = now.saturating_duration_since(ticked);
-                    ticked = now;
-                    // In the all-in-one every heartbeat stalls with node, so the gap isn't silence.
-                    if gap > STALL {
-                        self.store.forgive_stall(gap - EXPIRE_INTERVAL, now);
-                    }
-
-                    let changes = self.store.expire(now);
-                    self.publish_changes(changes, &Context::default()).await;
-                    // Once a second, not per message: the gauges walk every entry.
-                    metrics::gauges(&self.store);
+                    self.on_tick(&mut ticked).await;
                 }
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
@@ -336,6 +325,22 @@ impl Node {
                 }
             }
         }
+    }
+
+    /// Expires silent servers, forgiving a stall of the node itself.
+    async fn on_tick(&mut self, ticked: &mut Instant) {
+        let now = Instant::now();
+        let gap = now.saturating_duration_since(*ticked);
+        *ticked = now;
+        // In the all-in-one every heartbeat stalls with node, so the gap isn't silence.
+        if gap > STALL {
+            self.store.forgive_stall(gap - EXPIRE_INTERVAL, now);
+        }
+
+        let changes = self.store.expire(now);
+        self.publish_changes(changes, &Context::default()).await;
+        // Once a second, not per message: the gauges walk every entry.
+        metrics::gauges(&self.store);
     }
 
     async fn on_register(&mut self, request: Request<RegisterServerReq, RegisterServerRsp>) {
@@ -500,22 +505,13 @@ impl Node {
         }
 
         let message = &request.message;
-        let intent = match message.intent {
-            Some(login_begin_req::Intent::Fresh(_)) => LoginIntent::Fresh,
-            Some(login_begin_req::Intent::TransferToPlayer(host)) => {
-                LoginIntent::TransferToPlayer(Uid(host))
-            }
-            Some(login_begin_req::Intent::TransferToHome(owner)) => {
-                LoginIntent::TransferToHome(Uid(owner))
-            }
-            None => {
-                answer(
-                    request
-                        .fail(FailStatus::BadRequest, "login intent is unset")
-                        .await,
-                );
-                return;
-            }
+        let Some(intent) = login_intent(message.intent.as_ref()) else {
+            answer(
+                request
+                    .fail(FailStatus::BadRequest, "login intent is unset")
+                    .await,
+            );
+            return;
         };
 
         let (gate, uid, session) = (request.sender.id, Uid(message.uid), message.session_id);
@@ -527,21 +523,7 @@ impl Node {
             retcode: Retcode::SUCC.0,
             ..LoginBeginRsp::default()
         };
-        reply.outcome = match result {
-            Ok(grant) => {
-                reply.game_server_id = grant.game.get();
-                reply.login_epoch = grant.epoch.get();
-                LoginOutcome::GRANTED
-            }
-            Err(LoginRefusal::StillOnlineElsewhere(game)) => {
-                reply.game_server_id = game.get();
-                LoginOutcome::STILL_ONLINE_ELSEWHERE
-            }
-            Err(LoginRefusal::Recovering) => LoginOutcome::NODE_RECOVERING,
-            Err(LoginRefusal::NoGameServer) => LoginOutcome::NO_GAME_SERVER,
-            Err(LoginRefusal::TargetOffline) => LoginOutcome::TARGET_OFFLINE,
-            Err(LoginRefusal::Held) => LoginOutcome::HELD,
-        };
+        reply.outcome = begin_outcome(result, &mut reply);
 
         metrics::login(reply.outcome);
         if reply.outcome == LoginOutcome::GRANTED {
@@ -633,26 +615,12 @@ impl Node {
             .collect();
 
         let outcome = self.store.reannounce(&request.sender, &players, &homes);
-        let relogin = CloseReason::ServerRelogin.code();
-        for (holder, uid) in outcome.displaced_players {
-            let context = request.context.with_uid(uid);
-            if let Err(error) = self.send_kick(holder, uid, relogin, &context).await {
-                warn!(
-                    "kick of displaced {uid} not sent to game {}: {error}",
-                    holder.get()
-                );
-            }
-        }
-
-        for (holder, owner, epoch) in outcome.displaced_homes {
-            let context = request.context.with_uid(owner);
-            if let Err(error) = self.send_home_drop(holder, owner, epoch, &context).await {
-                warn!(
-                    "drop of displaced home {owner} not sent to game {}: {error}",
-                    holder.get()
-                );
-            }
-        }
+        self.evict_displaced(
+            outcome.displaced_players,
+            outcome.displaced_homes,
+            &request.context,
+        )
+        .await;
 
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
         let reply = ReannounceRsp {
@@ -663,6 +631,35 @@ impl Node {
         };
 
         answer(request.reply(&reply).await);
+    }
+
+    /// Tells each game that lost a player or home to the reannounce to drop it.
+    async fn evict_displaced(
+        &self,
+        players: Vec<(ServerId, Uid)>,
+        homes: Vec<(ServerId, Uid, HomeEpoch)>,
+        context: &Context,
+    ) {
+        let relogin = CloseReason::ServerRelogin.code();
+        for (holder, uid) in players {
+            let context = context.with_uid(uid);
+            if let Err(error) = self.send_kick(holder, uid, relogin, &context).await {
+                warn!(
+                    "kick of displaced {uid} not sent to game {}: {error}",
+                    holder.get()
+                );
+            }
+        }
+
+        for (holder, owner, epoch) in homes {
+            let context = context.with_uid(owner);
+            if let Err(error) = self.send_home_drop(holder, owner, epoch, &context).await {
+                warn!(
+                    "drop of displaced home {owner} not sent to game {}: {error}",
+                    holder.get()
+                );
+            }
+        }
     }
 
     async fn on_locate(&mut self, request: Request<LocatePlayersReq, LocatePlayersRsp>) {
@@ -955,6 +952,38 @@ fn reported_state(presence: PlayerPresence) -> Option<ReportedState> {
         PlayerPresence::SAVE_WAIT => Some(ReportedState::SaveWait),
         PlayerPresence::OFFLINE => Some(ReportedState::Offline),
         _ => None,
+    }
+}
+
+fn login_intent(intent: Option<&login_begin_req::Intent>) -> Option<LoginIntent> {
+    Some(match intent? {
+        login_begin_req::Intent::Fresh(_) => LoginIntent::Fresh,
+        login_begin_req::Intent::TransferToPlayer(host) => {
+            LoginIntent::TransferToPlayer(Uid(*host))
+        }
+        login_begin_req::Intent::TransferToHome(owner) => LoginIntent::TransferToHome(Uid(*owner)),
+    })
+}
+
+/// The outcome for a begin result, with the game it names written into `reply`.
+fn begin_outcome(
+    result: Result<LoginGrant, LoginRefusal>,
+    reply: &mut LoginBeginRsp,
+) -> LoginOutcome {
+    match result {
+        Ok(grant) => {
+            reply.game_server_id = grant.game.get();
+            reply.login_epoch = grant.epoch.get();
+            LoginOutcome::GRANTED
+        }
+        Err(LoginRefusal::StillOnlineElsewhere(game)) => {
+            reply.game_server_id = game.get();
+            LoginOutcome::STILL_ONLINE_ELSEWHERE
+        }
+        Err(LoginRefusal::Recovering) => LoginOutcome::NODE_RECOVERING,
+        Err(LoginRefusal::NoGameServer) => LoginOutcome::NO_GAME_SERVER,
+        Err(LoginRefusal::TargetOffline) => LoginOutcome::TARGET_OFFLINE,
+        Err(LoginRefusal::Held) => LoginOutcome::HELD,
     }
 }
 

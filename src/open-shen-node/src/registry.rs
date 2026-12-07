@@ -114,6 +114,23 @@ impl ServerRegistry {
     }
 }
 
+/// The commands a server announced, dropped for every kind but a game.
+fn game_commands(identity: &Identity, commands: Vec<CommandInfo>) -> Vec<CommandInfo> {
+    match identity.kind {
+        ServiceKind::Game => commands,
+        kind => {
+            if !commands.is_empty() {
+                warn!(
+                    "{} {} sent commands; only games have them",
+                    kind.label(),
+                    identity.id.get()
+                );
+            }
+            Vec::new()
+        }
+    }
+}
+
 impl NodeStore {
     pub fn register(
         &mut self,
@@ -122,19 +139,7 @@ impl NodeStore {
         commands: Vec<CommandInfo>,
         now: Instant,
     ) -> Vec<StoreChange> {
-        let commands = match identity.kind {
-            ServiceKind::Game => commands,
-            kind => {
-                if !commands.is_empty() {
-                    warn!(
-                        "{} {} sent commands; only games have them",
-                        kind.label(),
-                        identity.id.get()
-                    );
-                }
-                Vec::new()
-            }
-        };
+        let commands = game_commands(&identity, commands);
 
         let key = (identity.kind, identity.id);
         let mut changes = Vec::new();

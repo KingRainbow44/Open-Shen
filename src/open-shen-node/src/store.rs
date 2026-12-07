@@ -230,25 +230,7 @@ impl NodeStore {
         };
 
         if !observed {
-            outcome.conflicting_players.push(player.uid);
-            refused.push(player.uid.0);
-
-            let kept = self.players.get(&player.uid).is_some_and(|entry| {
-                self.servers.is_game(entry.game)
-                    && (entry.game != game.id || entry.state == PlayerState::Pending)
-            });
-            if !kept {
-                // The game kicks it, then its save-wait and offline carry this epoch.
-                let entry = PlayerEntry {
-                    state: PlayerState::SaveWait,
-                    epoch: player.epoch,
-                    game: game.id,
-                    gate: None,
-                    pending: None,
-                };
-                self.players.insert(player.uid, entry);
-            }
-
+            self.refuse_player(game, player, outcome, refused);
             return;
         }
 
@@ -280,6 +262,34 @@ impl NodeStore {
             pending: None,
         };
         self.players.insert(player.uid, entry);
+    }
+
+    /// Refuses a player whose epoch is past the clock's lead, seating it as save-wait unless kept.
+    fn refuse_player(
+        &mut self,
+        game: &Sender,
+        player: &AnnouncedPlayer,
+        outcome: &mut ReannounceOutcome,
+        refused: &mut Vec<u32>,
+    ) {
+        outcome.conflicting_players.push(player.uid);
+        refused.push(player.uid.0);
+
+        let kept = self.players.get(&player.uid).is_some_and(|entry| {
+            self.servers.is_game(entry.game)
+                && (entry.game != game.id || entry.state == PlayerState::Pending)
+        });
+        if !kept {
+            // The game kicks it, then its save-wait and offline carry this epoch.
+            let entry = PlayerEntry {
+                state: PlayerState::SaveWait,
+                epoch: player.epoch,
+                game: game.id,
+                gate: None,
+                pending: None,
+            };
+            self.players.insert(player.uid, entry);
+        }
     }
 
     /// Takes one announced home, unless its epoch is past the clock's lead or another game wins.
