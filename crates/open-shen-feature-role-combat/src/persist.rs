@@ -69,7 +69,9 @@ fn run_to_bin(run: &Run) -> RunBin {
     }
 }
 
-/// A cast slot saved without a source is dropped; no fight is under way after a load.
+/// A cast slot saved without a source is dropped.
+///
+/// No fight is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),

@@ -15,7 +15,9 @@ use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
 
-/// Checks a 24372 team against the run's cast; a guest counts as the avatar its trial lends.
+/// Checks a 24372 team against the run's cast.
+///
+/// A guest counts as the avatar its trial lends.
 pub(crate) fn check_fight_team(
     run: &Run,
     team: &[u32],
@@ -87,7 +89,9 @@ pub fn begin_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     with_fight(world, player, |run| run.fight = Fight::Entering(dungeon));
 }
 
-/// For the game's seam on joining a Theater act's scene; each arrival, a rejoin too, recounts.
+/// For the game's seam on joining a Theater act's scene.
+///
+/// Each arrival, a rejoin too, recounts.
 pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.role_combat();
@@ -126,7 +130,9 @@ fn mark_run(world: &mut World, player: Entity) {
     }
 }
 
-/// The fight is unsaved, so the save part is not marked for it; `mark_run` marks a state change.
+/// The fight is unsaved, so the save part is not marked for it.
+///
+/// `mark_run` marks a state change.
 fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return;
@@ -151,7 +157,9 @@ pub fn act_under_way(world: &World, player: Entity) -> bool {
         .is_some_and(|run| run.fight == Fight::UnderWay)
 }
 
-/// The run's act team as cast slots, in team order; empty without a run or a team.
+/// The run's act team as cast slots, in team order.
+///
+/// Empty without a run or a team.
 pub fn act_team(world: &World, player: Entity) -> Vec<CastSource> {
     let Some(run) = world
         .get::<RoleCombat>(player)
@@ -269,7 +277,9 @@ pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64 {
     act.entries.iter().map(|entry| i64::from(entry.coin)).sum()
 }
 
-/// Every act of the run with a row, in order; an act before the current one is finished.
+/// Every act of the run with a row, in order.
+///
+/// An act before the current one is finished.
 pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<RoleCombatLevel> {
     let mut levels = Vec::new();
     for act_index in 1.. {
@@ -286,7 +296,9 @@ pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<
     levels
 }
 
-/// The act the run stands on; none once the run is finished.
+/// The act the run stands on.
+///
+/// None once the run is finished.
 pub(crate) fn cur_level(
     acts: &MultiTable<RoleCombatActRow>,
     run: &Run,
@@ -300,7 +312,9 @@ pub(crate) fn cur_level(
     })
 }
 
-/// The event page's act; a finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
+/// The event page's act.
+///
+/// A finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
 pub(crate) fn cur_round(run: &Run) -> u32 {
     match run.state {
         RunState::None => 0,
@@ -314,7 +328,9 @@ pub(crate) fn won_rounds(run: &Run) -> u32 {
     run.act.saturating_sub(1)
 }
 
-/// The act team page's Principal Cast; guests are left out, the page needs a guid the client holds.
+/// The act team page's Principal Cast.
+///
+/// Guests are left out, the page needs a guid the client holds.
 pub(crate) fn team_avatar_list(
     run: &Run,
     guid_of: &impl Fn(AvatarId) -> Option<Guid>,

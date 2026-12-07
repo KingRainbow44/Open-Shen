@@ -117,7 +117,9 @@ impl Run {
         self.levels.get(index).copied().filter(|level| *level != 0)
     }
 
-    /// Ends the fight on a win or a quit and returns the act won; a loss keeps it for a retry.
+    /// Ends the fight on a win or a quit and returns the act won.
+    ///
+    /// A loss keeps it for a retry.
     pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32> {
         if self.fight != Fight::UnderWay {
             return None;
@@ -145,7 +147,9 @@ impl Run {
         };
     }
 
-    /// The fight 29804 entered starts on arriving in its dungeon; a die retry's rejoin keeps it.
+    /// The fight 29804 entered starts on arriving in its dungeon.
+    ///
+    /// A die retry's rejoin keeps it.
     pub(crate) fn arrive(&mut self, dungeon: DungeonId) -> bool {
         if self.fight != Fight::Entering(dungeon) {
             return false;

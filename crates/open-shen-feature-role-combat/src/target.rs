@@ -155,7 +155,9 @@ pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow)
         .sum()
 }
 
-/// For the game's seam: one reaction by the player's team; nothing while no fight is under way.
+/// For the game's seam: one reaction by the player's team.
+///
+/// Nothing while no fight is under way.
 pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return;

@@ -12,7 +12,9 @@ use tracing::debug;
 use crate::handlers::run;
 use crate::run::RunState;
 
-/// 666 picks from the run's offered avatars; nothing is offered until the offer rule is known.
+/// 666 picks from the run's offered avatars.
+///
+/// Nothing is offered until the offer rule is known.
 pub(crate) fn on_select_reward_avatar(
     _world: &mut World,
     ctx: &HandlerCtx,
@@ -59,7 +61,9 @@ pub(crate) fn on_event_detail(
     }
 }
 
-/// 26711 picks from the run's offered cards; nothing is offered until the card pool is known.
+/// 26711 picks from the run's offered cards.
+///
+/// Nothing is offered until the card pool is known.
 pub(crate) fn on_select_card(
     _world: &mut World,
     ctx: &HandlerCtx,
@@ -111,7 +115,9 @@ fn refresh(world: &World, player: Entity, state: RunState) -> Retcode {
     Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH
 }
 
-/// `SUCC` while a run waits in `state`; which state the step moves it to is not recovered.
+/// `SUCC` while a run waits in `state`.
+///
+/// Which state the step moves it to is not recovered.
 fn step(world: &World, player: Entity, state: RunState) -> Retcode {
     if run(world, player).is_some_and(|run| run.state == state) {
         Retcode::SUCC

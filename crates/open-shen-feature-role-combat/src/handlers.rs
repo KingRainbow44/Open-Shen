@@ -25,7 +25,9 @@ use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
 
-/// Sent at login and after every run change; an empty run is the client's "no run".
+/// Sent at login and after every run change.
+///
+/// An empty run is the client's "no run".
 pub(crate) fn notify_data(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -44,7 +46,9 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     notify_detail(world, player);
 }
 
-/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender; gated as 28867.
+/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender.
+///
+/// Gated as 28867.
 pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -84,7 +88,9 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// 26752: 28867 opens the enter page for a run in state `NONE`; the request's bool is unread.
+/// 26752: 28867 opens the enter page for a run in state `NONE`.
+///
+/// The request's bool is unread.
 pub(crate) fn on_open_page(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -188,7 +194,9 @@ pub(crate) fn on_trial_avatar_preview(
     }
 }
 
-/// 21938: Supporting Cast's lock holds the page like 29957's; 3785 opens the support page.
+/// 21938: Supporting Cast's lock holds the page like 29957's.
+///
+/// 3785 opens the support page.
 pub(crate) fn on_get_rent_count(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -230,7 +238,9 @@ pub(crate) fn on_select_avatar(
     }
 }
 
-/// 24372: the act's team, checked against the cast; 1375 releases the client's team page.
+/// 24372: the act's team, checked against the cast.
+///
+/// 1375 releases the client's team page.
 pub(crate) fn on_set_fight_team(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -277,7 +287,9 @@ pub(crate) fn on_quit_stage(
     }
 }
 
-/// The console's `rolecombat reset`: drops the run and sends 312; false without one.
+/// The console's `rolecombat reset`: drops the run and sends 312.
+///
+/// False without one.
 pub fn reset_run(world: &mut World, player: Entity) -> bool {
     if run(world, player).is_none() {
         return false;
@@ -336,7 +348,9 @@ fn run_summary(world: &World, run: &Run) -> RoleCombatSurrenderRsp {
     }
 }
 
-/// Moves the run's coin; a real change goes out as 7853 and 312, never as prop 10053 (item 206).
+/// Moves the run's coin.
+///
+/// A real change goes out as 7853 and 312, never as prop 10053 (item 206).
 pub(crate) fn change_coin(
     world: &mut World,
     player: Entity,
