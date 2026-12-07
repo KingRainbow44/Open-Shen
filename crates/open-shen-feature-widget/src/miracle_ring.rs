@@ -14,6 +14,7 @@ use open_shen_types::{DropId, EntityId, GadgetId, ItemCount, ItemId, ItemType, R
 use crate::kind;
 use crate::send_to;
 
+/// The open state that unlocks the miracle ring.
 pub const OPEN_STATE: OpenStateId = OpenStateId(1407);
 /// The ring goes no farther than this from the avatar.
 pub const PLACE_REACH_M: f32 = 20.0;
@@ -120,6 +121,7 @@ pub fn in_reward_cd(ring: &MiracleRing, rules: &RingRules, now_s: u32) -> bool {
     last > now_s || now_s - last < rules.reward_cd_s
 }
 
+/// Checks the ring may be used at a site now.
 pub fn check_use(
     ring: &MiracleRing,
     open: bool,
@@ -362,6 +364,7 @@ pub fn data_notify(ring: &MiracleRing, rules: Option<&RingRules>) -> MiracleRing
     }
 }
 
+/// Sends the player's miracle ring data.
 pub fn notify_data(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let rules = RingRules::of(&data);

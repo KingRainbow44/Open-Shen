@@ -267,6 +267,7 @@ fn on_path(detail: &ExpeditionDetailBin, avatar_id: AvatarId) -> bool {
     paths.any(|path| path.avatar_ids.contains(&avatar_id.0))
 }
 
+/// Turns every locked expedition path back to its unstarted state.
 pub(crate) fn unlock_locked(detail: &mut ExpeditionDetailBin) {
     let paths = detail.paths.iter_mut();
     for path in paths.filter(|path| path.state == ExpeditionState::LOCKED.0) {

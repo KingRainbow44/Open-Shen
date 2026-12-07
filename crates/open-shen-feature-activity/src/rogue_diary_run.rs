@@ -349,6 +349,7 @@ pub fn on_dungeon_left(world: &mut World, player: Entity) {
     send_info(world, player, diary.activity);
 }
 
+/// Starts the room's fight, in hard mode only where the room allows it.
 pub fn start_room(world: &mut World, player: Entity, is_select_hard: bool) -> Result<(), Retcode> {
     let diary = Diary::open(world, player)?;
     let progress = diary.detail.progress.clone().ok_or(Retcode::FAIL)?;
@@ -679,6 +680,7 @@ pub fn finish_repair(
     Ok(())
 }
 
+/// Clears a stage's saved progress, refused while a run is going.
 pub fn reset_play(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let mut diary = Diary::open(world, player)?;
     let data = world.resource::<GameData>().0.clone();

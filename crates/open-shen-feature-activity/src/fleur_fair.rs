@@ -332,6 +332,7 @@ struct MusicOutcome {
     is_new_record: bool,
 }
 
+/// Settles a fleur fair music game round.
 pub(crate) fn on_music_game_settle(
     world: &mut World,
     ctx: &HandlerCtx,

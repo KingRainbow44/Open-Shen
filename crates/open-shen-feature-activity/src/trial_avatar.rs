@@ -103,6 +103,7 @@ fn is_trial_avatar_activity(data: &ResourcePack, activity: ActivityId) -> bool {
     row.is_some_and(|row| row.activity_type == TypeName::Known(NewActivityType::TrialAvatar))
 }
 
+/// Whether a dungeon is a trial avatar activity dungeon.
 pub fn is_trial_dungeon(data: &ResourcePack, dungeon: DungeonId) -> bool {
     let row = data.dungeon().dungeons.get(dungeon);
     row.is_some_and(|row| {

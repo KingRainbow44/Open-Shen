@@ -203,6 +203,7 @@ impl Active {
         }
     }
 
+    /// Whether the reunion has finished, counting no finish time as finished.
     pub(crate) fn is_finished(&self, now: UnixMillis) -> bool {
         self.finish == UnixMillis(0) || now >= self.finish
     }
@@ -258,6 +259,7 @@ impl Active {
         total.min(today)
     }
 
+    /// Whether the held privilege covers the kind and sub type.
     pub(crate) fn privilege_matches(
         &self,
         tables: &ReunionTables,
@@ -279,6 +281,7 @@ impl Active {
             })
     }
 
+    /// Counts one use of the privilege today and in total.
     pub(crate) fn use_privilege(&mut self) {
         self.privilege.cur_day_count += 1;
         self.privilege.total_count += 1;
@@ -489,6 +492,7 @@ impl Active {
         self.gift_claims.taken_rewards.extend(ids);
     }
 
+    /// Whether a signed-in day's reward is still untaken.
     pub(crate) fn has_sign_in_reward(&self) -> bool {
         self.sign_in.reward_days.len() < self.sign_in.count as usize
     }

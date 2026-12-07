@@ -13,6 +13,7 @@ use crate::ids::ActivityId;
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct DigTargets(pub BTreeMap<u32, DigTarget>);
 
+/// A dig activity's searching target: the gadget and its hint group position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DigTarget {
     pub group: GroupId,
@@ -23,6 +24,7 @@ pub struct DigTarget {
     pub center: Vec3,
 }
 
+/// The player's opening dig activity, if any.
 pub fn opening_dig(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Dig).map(|(activity, _)| activity)
 }

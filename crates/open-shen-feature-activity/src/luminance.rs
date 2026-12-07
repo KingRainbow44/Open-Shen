@@ -46,6 +46,7 @@ pub enum StageRefusal {
     NotCurrent { current: u32, stage: Option<u32> },
 }
 
+/// The player's opening luminance stone challenge activity, if any.
 pub fn opening_luminance(world: &World, player: Entity) -> Option<ActivityId> {
     let opening = opening_of_type(world, player, NewActivityType::LuminanceStoneChallenge);
     opening.map(|(activity, _)| activity)

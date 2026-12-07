@@ -226,6 +226,7 @@ fn grant(
     Ok(())
 }
 
+/// The item limit type an activity's rewards fall under, `NONE` without a row.
 pub(crate) fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity.0);

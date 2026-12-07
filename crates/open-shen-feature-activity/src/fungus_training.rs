@@ -271,6 +271,7 @@ fn create_fungus(
     Ok(())
 }
 
+/// Swaps the one backup fungus in for a dead one, once per run.
 pub fn use_backup(
     world: &mut World,
     player: Entity,
@@ -547,6 +548,7 @@ fn drop_snapshot(world: &mut World, player: Entity, dungeon_id: DungeonId) {
     send_info(world, player, activity);
 }
 
+/// Drops a dungeon's training snapshot, refused while a run is going.
 pub fn clear_snapshot(
     world: &mut World,
     player: Entity,

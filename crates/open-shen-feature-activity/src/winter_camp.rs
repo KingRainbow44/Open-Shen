@@ -64,6 +64,7 @@ pub enum SnowDriftRefusal {
     NoDropGroup,
 }
 
+/// The player's opening winter camp activity, if any.
 pub fn opening_winter_camp(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::WinterCamp).map(|(activity, _)| activity)
 }

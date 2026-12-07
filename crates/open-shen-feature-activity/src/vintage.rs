@@ -54,6 +54,7 @@ pub enum PresentRefusal {
     Grant(Retcode),
 }
 
+/// The player's opening vintage activity, if any.
 pub fn opening_vintage(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Vintage).map(|(activity, _)| activity)
 }
@@ -324,6 +325,7 @@ pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
     register_revised(world, player, group, 0);
 }
 
+/// Registers a group at the given revise level.
 pub(crate) fn register_revised(
     world: &mut World,
     player: Entity,
@@ -370,6 +372,7 @@ pub(crate) fn unregister(
     }
 }
 
+/// The scene a group lives in, the main world without a loaded script.
 pub(crate) fn group_scene(world: &World, group: GroupId) -> SceneId {
     let reads = WorldReads::of(world);
     // A group no loaded scene script lists; every 7.2 present group but one is in 3.

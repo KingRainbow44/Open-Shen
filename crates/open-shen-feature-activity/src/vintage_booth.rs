@@ -93,6 +93,7 @@ pub fn decorate_booth(
     Ok(())
 }
 
+/// The booth's used item data for the client.
 pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData {
     VintageBoothUsedItemData {
         is_open: detail.booth_open,

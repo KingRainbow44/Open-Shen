@@ -51,6 +51,7 @@ const CHALLENGE_TYPES: [SalvagePlayType; 3] = [
 #[derive(Component, Clone, Debug, Default)]
 pub struct LuaUseValues(BTreeMap<ActivityId, u32>);
 
+/// The player's opening lantern rite activity, if any.
 pub fn opening_lantern_rite(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::SeaLamp24).map(|(activity, _)| activity)
 }

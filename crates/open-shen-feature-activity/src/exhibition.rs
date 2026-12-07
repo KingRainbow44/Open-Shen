@@ -254,6 +254,7 @@ pub(crate) fn set_server_replaceable(
     }
 }
 
+/// Raises each replaceable value the server trigger names to at least `value`.
 pub(crate) fn set_server_max_replaceable(
     world: &mut World,
     player: Entity,

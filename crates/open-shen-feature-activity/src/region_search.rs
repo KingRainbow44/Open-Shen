@@ -20,6 +20,7 @@ pub struct OpenRegionSearch {
 
 impl Intent for OpenRegionSearch {}
 
+/// Intent to close a player's region search play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CloseRegionSearch {
     pub uid: Uid,

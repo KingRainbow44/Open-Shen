@@ -50,6 +50,7 @@ pub struct SlotChange {
     pub material: ItemId,
 }
 
+/// Checks a material can be slotted as a widget, returning its config.
 pub fn check_usable(
     world: &World,
     player: Entity,

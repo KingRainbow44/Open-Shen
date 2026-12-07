@@ -31,6 +31,7 @@ pub struct HideAndSeekState {
 #[derive(Component, Clone, Debug, Default)]
 pub struct HideAndSeekStates(BTreeMap<ActivityId, HideAndSeekState>);
 
+/// The player's opening hide and seek activity, if any.
 pub fn opening_hide_and_seek(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Hideandseek).map(|(activity, _)| activity)
 }

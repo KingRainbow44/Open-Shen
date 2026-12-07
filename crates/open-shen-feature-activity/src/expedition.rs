@@ -52,6 +52,7 @@ pub enum FinishRefusal {
     Grant(Retcode),
 }
 
+/// The player's opening expedition activity, if any.
 pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId> {
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();

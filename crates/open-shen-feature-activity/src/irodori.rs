@@ -151,6 +151,7 @@ pub(crate) fn open_master_levels(
     send_info(world, player, activity);
 }
 
+/// Equips a card on an irodori map level.
 pub fn equip_card(
     world: &mut World,
     player: Entity,

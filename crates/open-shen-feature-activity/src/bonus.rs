@@ -66,6 +66,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_request(on_get_bonus_activity_reward);
 }
 
+/// Adds, opens and reverts bonus activities as due, returning whether any moved.
 pub(crate) fn refresh(world: &mut World, player: Entity) -> bool {
     update(world, player, Check::OpenAndRevert)
 }

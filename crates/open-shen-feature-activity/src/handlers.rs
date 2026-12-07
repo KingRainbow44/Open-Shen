@@ -230,6 +230,7 @@ pub(crate) fn on_take_all_score_reward(
     }
 }
 
+/// Marks an activity's banner cleared, refusing a closed activity or a banner already cleared.
 pub(crate) fn on_banner_clear(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -471,6 +471,7 @@ pub(crate) fn spend_tokens(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
+/// The slab token count as the activity's coin map.
 pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
     let tokens = saved.map_or(0, |saved| saved.tokens);

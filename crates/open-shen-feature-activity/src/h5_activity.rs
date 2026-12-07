@@ -38,6 +38,7 @@ const TIMER_HORIZON: Duration = Duration::from_secs(86_400);
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5RedDot(pub u32);
 
+/// One H5 activity's record: its refresh time, finished watchers and progress.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5Activity {
     pub activity_id: u32,

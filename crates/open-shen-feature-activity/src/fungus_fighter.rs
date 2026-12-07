@@ -205,6 +205,7 @@ pub fn cultivate(
     Ok(new_record)
 }
 
+/// Renames a fungus to one of the names its row lists.
 pub fn rename(
     world: &mut World,
     player: Entity,

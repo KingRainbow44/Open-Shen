@@ -294,6 +294,7 @@ fn index_below(rng: &mut WorldRng, len: usize) -> usize {
     rng.below(bound.max(1)) as usize
 }
 
+/// Checks the market content can be played.
 pub(crate) fn check_market(
     world: &World,
     player: Entity,

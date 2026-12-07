@@ -2731,8 +2731,7 @@ fn winter_camp_tables() -> WinterCampTables {
     }
 }
 
-/// 5111's skill list; only the hunter skills carry a gallery index, which no 7.2 row has.
-/// The fleur fair dungeon unlocks and opens section 1 on day 1, section 2 on day 4.
+/// Two levels, opening on days 1 and 2, over two difficulties.
 fn crystal_link_tables() -> CrystalLinkTables {
     let level = |level_id, open_day| CrystalLinkLevelRow {
         level_id,
@@ -2827,6 +2826,7 @@ fn spray_buffs() -> Vec<InstableSprayBuffRow> {
     vec![buff(1, SPRAY_GROUPS[0]), buff(2, SPRAY_GROUPS[1])]
 }
 
+/// Execs that unlock and open fleur fair section 1 on day 1 and section 2 on day 4.
 pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     let exec = |open_day, exec_type, param: &[&str]| ActivityDayExec {
         activity_id: FLEUR_FAIR,
@@ -3135,6 +3135,7 @@ fn exhibition_tables() -> ExhibitionTables {
     ExhibitionTables::new(exhibitions, series, storage, Vec::new()).unwrap()
 }
 
+/// 5111's skill list, where only the hunter skills carry a gallery index no 7.2 row has.
 pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};

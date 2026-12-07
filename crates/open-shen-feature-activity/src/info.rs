@@ -95,6 +95,7 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     crate::send_to(world, player, notify);
 }
 
+/// Sends an activity's coin info to the player.
 pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;

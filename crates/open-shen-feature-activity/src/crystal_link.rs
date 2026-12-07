@@ -83,6 +83,7 @@ pub struct CrystalLinkRun {
 }
 
 impl CrystalLinkRun {
+    /// The index of the fighting team, 0 while in the upper part.
     pub fn team_index(&self) -> usize {
         usize::from(!self.upper_part)
     }

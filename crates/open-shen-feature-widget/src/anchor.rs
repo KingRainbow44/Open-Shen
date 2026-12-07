@@ -18,6 +18,7 @@ use crate::{AnchorPointsExpired, send_to};
 #[derive(Component, Clone, Copy, Debug)]
 struct ExpiryTimer(TimerId);
 
+/// What an anchor point request asks of an anchor point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnchorOp {
     Teleport,
@@ -172,6 +173,7 @@ pub(crate) fn seconds(at: UnixMillis) -> u32 {
     (at.0 / 1000) as u32
 }
 
+/// Sends the player's anchor points and the next usable time.
 pub fn notify(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let state = world

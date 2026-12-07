@@ -66,6 +66,7 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
+/// Starts a play of an open gear level.
 pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     let (activity, detail) = opening(world, player)?;
     if !rows(world).levels.contains(level_id) || !level(&detail, level_id).is_open {
@@ -79,6 +80,7 @@ pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Resu
     Ok(())
 }
 
+/// Finishes a gear level play and records its result.
 pub fn finish_play_gear(
     world: &mut World,
     player: Entity,
@@ -148,6 +150,7 @@ pub(crate) fn on_finish_play_gear(
     }
 }
 
+/// Starts a play of the picture once it is open.
 pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let (_, detail) = opening(world, player)?;
     if !detail.picture.is_some_and(|picture| picture.is_open) {
@@ -160,6 +163,7 @@ pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retco
     Ok(())
 }
 
+/// Finishes a play of the picture.
 pub fn finish_play_picture(
     world: &mut World,
     player: Entity,

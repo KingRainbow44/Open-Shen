@@ -42,6 +42,7 @@ pub enum LevelRefusal {
     OtherGroup(GroupId),
 }
 
+/// The player's opening find hilichurl activity, if any.
 pub fn opening_find_hilichurl(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::FindHilichurl).map(|(activity, _)| activity)
 }

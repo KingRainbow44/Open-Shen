@@ -90,6 +90,7 @@ impl Days {
     }
 }
 
+/// The player's opening treasure map activity, if any.
 pub fn opening_treasure_map(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::TreasureMap).map(|(activity, _)| activity)
 }

@@ -55,6 +55,7 @@ pub struct InstableSprayMember {
     pub in_dungeon_guid: Guid,
 }
 
+/// An instable spray run: its stage, difficulty, team, round and scores.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayRun {
     pub stage_id: u32,
