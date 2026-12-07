@@ -80,6 +80,7 @@ impl StageRunner {
             }
             result
         });
+
         slot.kinds.insert(task.id(), kind);
     }
 
