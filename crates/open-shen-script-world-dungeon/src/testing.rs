@@ -130,12 +130,14 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     let persistent_scene = SceneRow {
         id: PERSISTENT_SCENE,
         scene_type: SceneType::Dungeon,
         subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".to_owned(),
         ..SceneRow::default()
     };
+
     let point = |kind| ScenePoint { kind, ..ScenePoint::default() };
     let points = ScenePoints {
         points: [
@@ -144,44 +146,52 @@ fn pack() -> ResourcePack {
         ]
         .into(),
     };
+
     let scenes = vec![scene, persistent_scene];
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SCENE, points)].into(),
         ..SceneTables::default()
     });
+
     let dungeon = DungeonRow {
         id: DUNGEON,
         scene_id: SCENE,
         involve_type: "INVOLVE_ONLY_SINGLE".to_owned(),
         ..DungeonRow::default()
     };
+
     let persistent = DungeonRow {
         id: PERSISTENT,
         scene_id: PERSISTENT_SCENE,
         limit_level: 99,
         ..DungeonRow::default()
     };
+
     let pool = |ids: &[u32]| DungeonRosterPool {
         dungeon_list: ids.iter().copied().map(DungeonId).collect(),
     };
+
     let roster = DungeonRosterRow {
         id: 1,
         cycle_time: 10080,
         open_time: LocalTime::parse("2021-02-22 04:00:00").unwrap(),
         roster_pool: vec![pool(&[110]), pool(&[115, 114]), pool(&[118])],
     };
+
     let open = DungeonRow {
         id: OPEN_PERSISTENT,
         scene_id: PERSISTENT_SCENE,
         ..DungeonRow::default()
     };
+
     let dungeons = vec![dungeon, persistent, open];
     pack.set_dungeon(DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         rosters: ResourceTable::from_rows("DungeonRosterConfigData.json", vec![roster]).unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -210,7 +220,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded in scene 3, its `action_call` running `call`; no dungeon instance yet.
+    /// Group 7 loaded in scene 3, its `action_call` running `call`.
+    ///
+    /// No dungeon instance yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
@@ -230,6 +242,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -237,6 +250,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
