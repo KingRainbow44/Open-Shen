@@ -49,7 +49,7 @@ pub(crate) const STANDARD_FIVE: ItemId = ItemId(10_000_003);
 pub(crate) const FOUR_UP: ItemId = ItemId(10_000_050);
 pub(crate) const FOUR: ItemId = ItemId(10_000_031);
 const AVATARS: [ItemId; 4] = [PROMO, STANDARD_FIVE, FOUR_UP, FOUR];
-/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka; below `card(PROMO)` on purpose.
+/// Gains `PROMO` at level 15, as 7.2's 3004 gains Ayaka, below `card(PROMO)` on purpose.
 pub(crate) const LEVELLED_CARD: ItemId = ItemId(1001);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
@@ -78,9 +78,9 @@ pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
 pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 /// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
-/// The 301 and 400 rows' general daily limit; the pack's is 2000.
+/// The 301 and 400 rows' general daily limit, where the pack's is 2000.
 pub(crate) const RESTRICT_LIMIT: u32 = 12;
-/// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
+/// `SPECIAL`'s copy of the five-star rule under another id, which never counts with a 301 open.
 pub(crate) const SPECIAL_RULE: u32 = 2;
 /// `NEWBIE`'s `SPECIFIED_COUNT` rule: `FOUR_UP` on the tenth pull.
 pub(crate) const BEGINNER_RULE: u32 = 3;

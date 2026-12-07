@@ -26,14 +26,14 @@ pub use save::GACHA;
 use crate::banner::BannerSet;
 use crate::state::GachaState;
 
-/// The gacha feature switches, from the game config; absent means all off.
+/// The gacha feature switches from the game config, where absent means all off.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct GachaRules {
     /// Each type's daily limit in `GachaRestrictConfigData`.
     pub general_restrict: bool,
 }
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank, which a test pins to its table.
 const RANK_GACHA: LoginRank = LoginRank(1900);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-gacha", api: 1, build };

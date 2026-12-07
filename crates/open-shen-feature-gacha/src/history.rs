@@ -1,4 +1,4 @@
-//! Wish records and the authkey the history page checks; the game runs both intents.
+//! Wish records and the authkey the history page checks, both run as intents by the game.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GetAuthkeyReq, GetAuthkeyRsp};

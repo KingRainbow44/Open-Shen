@@ -1,6 +1,6 @@
 pub use open_shen_resources::{GachaItemParentType as Rarity, GachaItemType, GachaType};
 
-/// Banners of one key share pity; 400 folds into 301.
+/// Banners of one key share pity, and 400 folds into 301.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PityKey(pub GachaType);
 
