@@ -265,6 +265,7 @@ impl CardCatalog {
     pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>> {
         let mut errors = Vec::new();
 
+        // Step 1: Parse the scripts and build the skill table.
         let files = with_builtins(tables);
         let scripts = parse_scripts(&files, &mut errors);
         let skills: BTreeMap<SkillId, SkillDef> = tables
@@ -272,6 +273,8 @@ impl CardCatalog {
             .iter()
             .map(|row| (SkillId(row.id), skill_def(row, &scripts)))
             .collect();
+
+        // Step 2: Check that every character and card lists skills that exist.
         let mut check = |owner: CardId, list: &[u32]| {
             let missing = list
                 .iter()
@@ -287,6 +290,7 @@ impl CardCatalog {
             check(CardId(row.id), &row.skill_list);
         }
 
+        // Step 3: Build the reaction table.
         let mut reactions = ReactionTable::default();
         for row in tables.reactions.iter() {
             let skill = SkillId(row.skill_id);
@@ -303,6 +307,7 @@ impl CardCatalog {
             reactions.insert(first, second, Reaction { id: row.id, skill });
         }
 
+        // Step 4: Check each script against the tables.
         let reaction_scripts: BTreeSet<&str> = tables
             .reactions
             .iter()
@@ -339,6 +344,7 @@ impl CardCatalog {
             return Err(errors);
         }
 
+        // Step 5: Build the catalog once nothing failed.
         let catalog = Self {
             characters: tables.characters.iter().map(character_def).collect(),
             cards: tables.cards.iter().map(card_def).collect(),

@@ -1355,7 +1355,7 @@ mod tests {
     }
 
     #[test]
-    fn board_order_is_officials_active_character_combat_statuses_then_the_bench() {
+    fn board_order_is_active_character_combat_statuses_then_the_bench() {
         let catalog = with_card(
             with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, ""),
             OTHER,

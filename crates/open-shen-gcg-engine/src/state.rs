@@ -324,6 +324,7 @@ pub(crate) struct PendingDiscover {
 
 impl Duel {
     pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
+        // Step 1: Resolve the rule and refuse a setup that cannot run.
         let mut rule = catalog
             .rule(setup.rule)
             .ok_or(SetupError::UnknownRule(setup.rule))?
@@ -343,6 +344,7 @@ impl Duel {
 
         check_mode(catalog, &setup.mode)?;
 
+        // Step 2: Build the empty duel.
         let mut duel = Self {
             timers: setup.timers.or(rule.timers),
             rule,
@@ -406,6 +408,7 @@ impl Duel {
             field.discover_refreshes = setup.mode.discover_refreshes;
         }
 
+        // Step 3: Seat the characters and deal the decks.
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
         }
@@ -422,6 +425,7 @@ impl Duel {
             }
         }
 
+        // Step 4: Add the cards the game mode brings.
         for controller in Controller::ALL {
             for id in &setup.mode.combat_statuses {
                 let guid = duel.add_card(*id, controller, Zone::OnStage);

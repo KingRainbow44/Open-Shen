@@ -2264,6 +2264,8 @@ impl Duel {
             prepare,
             offered,
         } = created;
+
+        // Step 1: Resolve the token values the effect sets.
         let duration =
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
         let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
@@ -2274,6 +2276,8 @@ impl Duel {
             .into_iter()
             .flatten()
             .collect();
+
+        // Step 2: Find where the card goes, or hand off the places that differ.
         let owner = self.owner(ctx.this);
         let side = |side: Side| match side {
             Side::Own => owner,
@@ -2307,6 +2311,7 @@ impl Duel {
             }
         };
 
+        // Step 3: Refresh a copy already in play.
         let mut actions = Vec::new();
         if one_per_side && let Some(holder) = holder {
             actions.extend(self.drop_elsewhere(catalog, controller, id, holder));
@@ -2337,6 +2342,7 @@ impl Duel {
             return actions;
         }
 
+        // Step 4: Add the new card unless the zone is full.
         let limit = match zone {
             Zone::Summon => SUMMONS_MAX,
             Zone::Assist => SUPPORTS_MAX,
@@ -2367,6 +2373,7 @@ impl Duel {
             actions.extend(self.leave_play(catalog, card, Reason::Effect));
         }
 
+        // Step 5: Queue its entry skills and triggers.
         let skills = catalog.entry_skills(id);
         actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
             source: card,
