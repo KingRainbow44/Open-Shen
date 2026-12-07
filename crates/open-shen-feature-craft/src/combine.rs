@@ -472,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_count_and_an_unknown_avatar_are_refused_in_official_order() {
+    fn a_zero_count_and_an_unknown_avatar_are_refused_in_check_order() {
         let mut harness = ready();
         let zero = req(&harness, 42, 0, COOK);
         let stranger = CombineReq { avatar_guid: 1, ..req(&harness, 42, 1, COOK) };
