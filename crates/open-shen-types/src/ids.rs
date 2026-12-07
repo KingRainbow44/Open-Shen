@@ -47,11 +47,13 @@ id!(
     AbilityHash(u32)
 );
 id!(
-    /// Official `ItemLimitType`, the code a `Server/ChestDrop` row's `sourceType` carries.
+    /// The code a `Server/ChestDrop` row's `sourceType` carries.
     ItemLimitType(u32)
 );
 id!(
-    /// A calendar entry's id; a new one for the same activity starts it over.
+    /// A calendar entry's id.
+    ///
+    /// A new one for the same activity starts it over.
     ActivityScheduleId(u32)
 );
 

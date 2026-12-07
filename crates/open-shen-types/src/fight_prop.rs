@@ -1,5 +1,7 @@
 code_enum! {
-    /// Fight property; codes match the client's `FightPropType`.
+    /// Fight property.
+    ///
+    /// Codes match the client's `FightPropType`.
     pub enum FightProp: u32 {
         None = 0 => "FIGHT_PROP_NONE",
         BaseHp = 1 => "FIGHT_PROP_BASE_HP",

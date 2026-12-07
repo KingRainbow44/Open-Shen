@@ -1,4 +1,6 @@
-/// `ProtEntityType` numbers; the client reads them back out of every entity id.
+/// `ProtEntityType` numbers.
+///
+/// The client reads them back out of every entity id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum EntityCategory {
@@ -42,14 +44,18 @@ impl EntityCategory {
     }
 }
 
-/// Version-neutral runtime id, `category << 27 | index`; only the gate sees a client layout.
+/// Version-neutral runtime id, `category << 27 | index`.
+///
+/// Only the gate sees a client layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct EntityId(u32);
 
 impl EntityId {
-    /// Neutral layout only; client layouts come from the protocol repository's manifest.
+    /// Neutral layout only.
+    ///
+    /// Client layouts come from the protocol repository's manifest.
     pub const NEUTRAL_SHIFT: u32 = 27;
     pub const MAX_INDEX: u32 = (1 << Self::NEUTRAL_SHIFT) - 1;
 
@@ -65,7 +71,9 @@ impl EntityId {
         ))
     }
 
-    /// Neutral values as base messages carry them; `category` tells whether they make sense.
+    /// Neutral values as base messages carry them.
+    ///
+    /// `category` tells whether they make sense.
     pub const fn from_raw(raw: u32) -> Self {
         Self(raw)
     }
@@ -86,7 +94,9 @@ impl EntityId {
         self.0 >> Self::NEUTRAL_SHIFT
     }
 
-    /// `category << shift | index`; None when the index or category does not fit that layout.
+    /// `category << shift | index`.
+    ///
+    /// None when the index or category does not fit that layout.
     #[must_use]
     pub const fn to_wire(self, shift: u32) -> Option<u32> {
         if shift >= u32::BITS || self.index() as u64 >= 1 << shift {
@@ -99,7 +109,9 @@ impl EntityId {
         Some(wire as u32)
     }
 
-    /// The inverse; None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
+    /// The inverse.
+    ///
+    /// None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
     #[must_use]
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self> {
         if shift >= u32::BITS {
@@ -116,7 +128,9 @@ impl EntityId {
         ))
     }
 
-    /// `index & mark != 0`; `mark` is a version's `client_entity_mark`, an any-bit mask.
+    /// `index & mark != 0`.
+    ///
+    /// `mark` is a version's `client_entity_mark`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool {
         self.index() & mark != 0
     }

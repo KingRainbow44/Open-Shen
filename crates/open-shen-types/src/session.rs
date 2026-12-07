@@ -1,4 +1,6 @@
-/// The client's `client_sequence_id`; a response echoes its request's.
+/// The client's `client_sequence_id`.
+///
+/// A response echoes its request's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ClientSeq(pub u32);
 
@@ -6,7 +8,7 @@ impl ClientSeq {
     pub const NONE: Self = Self(0);
 }
 
-/// Disconnect reasons the client understands, numbered as the official `ENET_*` values.
+/// Disconnect reasons the client understands, numbered as its `ENET_*` values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u32)]
 pub enum CloseReason {

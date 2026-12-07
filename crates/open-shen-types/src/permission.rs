@@ -94,7 +94,9 @@ impl PermissionSet {
         Ok(Self(nodes))
     }
 
-    /// Accounts table form: sorted, deduplicated, `,`, no spaces; changing it needs a migration.
+    /// Accounts table form: sorted, deduplicated, `,`, no spaces.
+    ///
+    /// Changing it needs a migration.
     pub fn to_db_string(&self) -> String {
         self.iter()
             .map(PermissionNode::as_str)

@@ -46,7 +46,9 @@ const fn saturating_millis(duration: Duration) -> u64 {
     }
 }
 
-/// A region's IANA time zone, from the tz database `jiff` bundles; `Default` is UTC.
+/// A region's IANA time zone, from the tz database `jiff` bundles.
+///
+/// `Default` is UTC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String"))]
@@ -57,7 +59,9 @@ pub struct TimeZone(&'static jiff::tz::TimeZone);
 pub struct UnknownTimeZone(pub String);
 
 impl TimeZone {
-    /// The host's zone (`TZ`, else `/etc/localtime`), read once; UTC when neither names one.
+    /// The host's zone (`TZ`, else `/etc/localtime`), read once.
+    ///
+    /// UTC when neither names one.
     pub fn host() -> Self {
         static HOST: OnceLock<jiff::tz::TimeZone> = OnceLock::new();
         let zone = HOST
@@ -74,7 +78,9 @@ impl TimeZone {
         millis.saturating_add(i64::from(offset.seconds()) * 1000)
     }
 
-    /// The instant a local wall clock reading names; a skipped hour reads as after the jump.
+    /// The instant a local wall clock reading names.
+    ///
+    /// A skipped hour reads as after the jump.
     pub fn from_local(self, local: i64) -> UnixMillis {
         let bound = if local < 0 {
             Timestamp::MIN
@@ -113,7 +119,7 @@ impl TimeZone {
         self.from_local(day.saturating_mul(DAY_MS).saturating_add(day_start_ms))
     }
 
-    /// Official `getStrByTime`: `2026-11-21 20:05:09` on this zone's wall clock.
+    /// `2026-11-21 20:05:09` on this zone's wall clock.
     pub fn wall_clock_text(self, at: UnixMillis) -> String {
         let millis = i64::try_from(at.0).unwrap_or(i64::MAX);
         let instant = Timestamp::from_millisecond(millis).unwrap_or(Timestamp::MAX);
@@ -137,7 +143,9 @@ impl Default for TimeZone {
 impl FromStr for TimeZone {
     type Err = UnknownTimeZone;
 
-    /// Leaks the parsed zone so `TimeZone` stays `Copy`; config parses it once per process.
+    /// Leaks the parsed zone so `TimeZone` stays `Copy`.
+    ///
+    /// Config parses it once per process.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let zone = jiff::tz::TimeZone::get(name).map_err(|_| UnknownTimeZone(name.to_owned()))?;
         Ok(Self(Box::leak(Box::new(zone))))

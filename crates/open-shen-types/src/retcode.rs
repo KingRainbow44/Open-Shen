@@ -1,4 +1,6 @@
-/// Client-visible result code; numbers come from `retcode.proto` in `open-shen-proto`.
+/// Client-visible result code.
+///
+/// Numbers come from `retcode.proto` in `open-shen-proto`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
