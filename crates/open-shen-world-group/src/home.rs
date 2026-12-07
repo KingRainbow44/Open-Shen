@@ -34,7 +34,7 @@ pub(crate) fn is_home_scene(world: &World, scene: Entity) -> bool {
         .is_some_and(|root| matches!(root.kind, SceneKind::HomeWorld | SceneKind::HomeRoom))
 }
 
-/// Every loaded group of the scene goes, then `set` loads.
+/// Reloads the home groups: every loaded group of the scene goes, then `set` loads.
 pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupId, GroupOverride>) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;

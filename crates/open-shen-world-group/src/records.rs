@@ -134,7 +134,7 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     }
 }
 
-/// Only a monster or gadget of the current suite is kept dead.
+/// Records a deletion, keeping dead only a monster or gadget of the current suite.
 pub fn record_deleted(world: &mut World, from: FromGroup) {
     let Some(group) = world.get::<Group>(from.group) else {
         return;

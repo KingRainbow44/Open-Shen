@@ -171,7 +171,7 @@ pub fn end_time_axis(world: &mut World, group: Entity, name: &str) -> bool {
     true
 }
 
-/// Plain timers stay.
+/// Ends every time axis, while plain timers stay.
 pub fn end_all_time_axes(world: &mut World, group: Entity) {
     let names: Vec<String> = world
         .resource::<ScriptTimers>()

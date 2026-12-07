@@ -106,7 +106,7 @@ pub fn register_dynamic_group(
     Ok(())
 }
 
-/// Once no owner holds it, the group's save goes.
+/// Unregisters a dynamic group, whose save goes once no owner holds it.
 pub fn unregister_dynamic_group(
     world: &mut World,
     uid: Uid,
@@ -275,7 +275,7 @@ const LAST_PATTERN_GROUP_ID: u32 = 9999;
 
 const PATTERN_PREFIX: &str = "RandTask/pattern_";
 
-/// Each `RandTask/pattern_<id>.lua` among `paths`.
+/// Loads each `RandTask/pattern_<id>.lua` among `paths`.
 pub fn load_pattern_scripts<'a>(
     vm: &mut Vm,
     paths: impl IntoIterator<Item = &'a str>,
@@ -313,7 +313,7 @@ pub fn load_pattern_scripts<'a>(
     PatternScripts(Arc::new(patterns))
 }
 
-/// `RandTask/pattern_<id>.lua`, matching `^pattern_(\d+).lua$` in that folder.
+/// Reads the id of a `RandTask/pattern_<id>.lua`, matching `^pattern_(\d+).lua$` in that folder.
 fn pattern_id(path: &str) -> Option<u32> {
     let digits = path.strip_prefix(PATTERN_PREFIX)?.strip_suffix(".lua")?;
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -392,7 +392,7 @@ pub fn create_pattern_group(
     Ok(GroupId(id))
 }
 
-/// One live group per parent and pattern, none for 0.
+/// Finds the live group of a parent and pattern, where there is one per pair and none for 0.
 pub fn find_pattern_group(
     world: &World,
     scene: Entity,
@@ -424,7 +424,7 @@ pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
     unload_group(world, loaded, UnloadReason::Unregistered);
 }
 
-/// One past `last`, 9999 wrapping to 1, skipping live ids.
+/// The next pattern id: one past `last`, 9999 wrapping to 1, skipping live ids.
 fn next_pattern_id(last: u32, live: impl Fn(u32) -> bool) -> Option<u32> {
     let mut id = last;
     for _ in 0..LAST_PATTERN_GROUP_ID {

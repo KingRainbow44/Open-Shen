@@ -169,7 +169,7 @@ impl Event for ReloadScene {}
 
 type MovedAnchor = (&'static PlayerUid, &'static LoadAnchor);
 
-/// Tick system, `Phase::World`, after `update_sight`.
+/// Loads the groups around the anchors, as a tick system in `Phase::World` after `update_sight`.
 pub fn load_around_anchors(
     world: &mut World,
     moved: &mut QueryState<MovedAnchor, Changed<LoadAnchor>>,
@@ -494,7 +494,7 @@ pub struct ActivityGroupGate {
     pub cond_met: fn(&World, Entity, u32) -> bool,
 }
 
-/// Each group a meet exec's `FORBID_GROUP` names, to those conds.
+/// Lists the groups a meet exec's `FORBID_GROUP` names, with those conds.
 pub fn forbidding_conds<'a>(
     rows: impl IntoIterator<Item = &'a ActivityCondRow>,
 ) -> HashMap<GroupId, Vec<u32>> {
@@ -549,7 +549,7 @@ fn forbidden_by_activity(world: &World, owner: Entity, id: GroupId) -> bool {
         .any(|cond| (gate.cond_met)(world, owner, *cond))
 }
 
-/// Some player of the scene holds it.
+/// Whether a player of the scene holds the vision type.
 ///
 /// 0 needs a player.
 fn vision_type_held(world: &World, scene_id: SceneId, vision_type: u32) -> bool {
@@ -564,7 +564,7 @@ fn vision_type_held(world: &World, scene_id: SceneId, vision_type: u32) -> bool 
         .any(|player| vision_type == 0 || holds_group_vision_type(world, player, vision_type))
 }
 
-/// Unregistered, left loaded until it goes out of range.
+/// Whether the group is unregistered but left loaded until it goes out of range.
 fn is_delay_unregistered(world: &World, scene_id: SceneId, id: GroupId) -> bool {
     let Some(scene) = scene_entity(world, scene_id) else {
         return false;
@@ -599,6 +599,8 @@ pub(crate) fn weather_cell(world: &World, scene: SceneId, pos: Vec2) -> Option<w
     scripts.0.get(&scene)?.load_mesh.normal_cell(pos)
 }
 
+/// Whether the load strategy allows the group.
+///
 /// Single groups stay out of co-op, multi groups out of solo.
 pub(crate) fn load_strategy_allows(world: &World, strategy: Option<u32>) -> bool {
     match world.resource::<WorldState>().mode {
@@ -619,7 +621,7 @@ pub fn is_dead(world: &World, scene_id: SceneId, id: GroupId) -> bool {
         .is_some_and(|dead| dead.contains(scene_id, id))
 }
 
-/// Each replaced group with its lowest active replacer.
+/// Lists each replaced group with its lowest active replacer.
 pub(crate) fn replaced_in_scene(
     world: &World,
     scene: Entity,
@@ -709,7 +711,7 @@ pub(crate) fn scene_groups(world: &World, scene: Entity) -> Option<Arc<SceneGrou
         .cloned()
 }
 
-/// Order: spawn, restore, suite, variables, create, `GROUP_LOAD`.
+/// Loads a group in order: spawn, restore, suite, variables, create, `GROUP_LOAD`.
 pub fn load_group(
     world: &mut World,
     scene: Entity,
@@ -950,7 +952,7 @@ fn pattern_source(
     ))
 }
 
-/// Every member's script position plus `by`.
+/// Moves every member's script position by `by`.
 fn moved(script: &GroupScript, by: Vec3) -> GroupScript {
     let mut script = script.clone();
     for monster in &mut script.monsters {
@@ -1115,7 +1117,7 @@ fn refresh_due(world: &World, group: Entity, script: &GroupScript, state: &Suite
     }
 }
 
-/// Judged on the entry's `refresh_id`.
+/// Whether the entry's refresh expired, judged on its `refresh_id`.
 ///
 /// An id without a row never expires.
 fn refresh_expired(world: &World, group: Entity) -> bool {
@@ -1171,7 +1173,7 @@ fn pick_flow_suite(
     }
 }
 
-/// `GroupLoadHooks::cleaned` drops the gadget parts.
+/// Cleans the saved bin, where the `GroupLoadHooks::cleaned` hook drops the gadget parts.
 fn clean_bin(world: &mut World, group: Entity) {
     reset_variables(world, group);
     world.entity_mut(group).remove::<SavedMonsters>();
@@ -1386,7 +1388,7 @@ fn drop_orphans(world: &mut World) {
     });
 }
 
-/// Dungeon and home scenes keep no block data, the rest blocks.
+/// Whether scenes of the kind keep block data: dungeon and home scenes keep none, the rest do.
 pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     matches!(
         kind,
@@ -1414,7 +1416,7 @@ pub(crate) fn clear_group_bin(world: &mut World, scene_id: SceneId, group: Group
     }
 }
 
-/// Home saves only into seeds the home attached.
+/// Stores the group's save, where home saves only into seeds the home attached.
 pub(crate) fn store_group(
     world: &mut World,
     group: Entity,
@@ -1466,7 +1468,7 @@ pub(crate) fn store_group(
     Ok(())
 }
 
-/// Every `pass_every`: deadlines for unwanted groups, dynamic ones too, then unloads.
+/// Runs every `pass_every`: deadlines for unwanted groups, dynamic ones too, then unloads.
 pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
     drop_orphans(world);
     let config = *world.resource::<GroupLoadConfig>();
@@ -1514,7 +1516,7 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
     }
 }
 
-/// To active viewers, and only for a group with NPCs.
+/// Notifies the suite to active viewers, and only for a group with NPCs.
 pub(crate) fn notify_suite(world: &mut World, group: Entity) {
     let Some(held) = world
         .get::<Group>(group)
@@ -1538,7 +1540,7 @@ pub(crate) fn notify_suite(world: &mut World, group: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Every NPC group at once.
+/// Notifies every NPC group at once.
 pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
     let Some(player) = world.resource::<PlayerIndex>().get(done.uid) else {
         return;
@@ -1588,7 +1590,7 @@ fn has_npcs(world: &World, held: &Group) -> bool {
         .is_some_and(|born| born.suites.contains_key(&held.key.group))
 }
 
-/// Born groups no block lists: their Lua is missing, so the client hears suite 1.
+/// Lists the born groups no block lists: their Lua is missing, so the client hears suite 1.
 fn unlisted_npc_born_groups(world: &World, scene_id: SceneId) -> Vec<(u32, u32)> {
     let data = world.resource::<GameData>().0.clone();
     let Some(born) = data.scene().npc_born.get(&scene_id) else {

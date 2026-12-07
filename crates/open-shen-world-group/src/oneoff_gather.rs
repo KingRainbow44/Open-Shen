@@ -71,7 +71,7 @@ impl OneoffGatherPoints {
             .unwrap_or_default()
     }
 
-    /// `range` Remote cells or fewer away per axis.
+    /// Finds the entries `range` Remote cells or fewer away per axis.
     pub fn near(
         &self,
         mesh: &GroupLoadMesh,

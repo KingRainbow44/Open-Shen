@@ -117,12 +117,12 @@ impl TriggerTable {
         }
     }
 
-    /// By name, whichever suites hold it.
+    /// Deletes a trigger by name, whichever suites hold it.
     pub(crate) fn delete(&mut self, name: &str) {
         self.remove(name);
     }
 
-    /// Every trigger `keep` refuses goes by name.
+    /// Deletes by name every trigger `keep` refuses.
     pub(crate) fn retain(&mut self, keep: impl Fn(&str) -> bool) {
         let gone: Vec<String> = self
             .slots
@@ -202,9 +202,9 @@ pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -
     }
 }
 
-/// Every condition runs before the first action.
+/// Evaluates the triggers for an event, running every condition before the first action.
 ///
-/// Returns fires.
+/// Returns how many fired.
 pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError> {
     let collected = collect(world, group, event)?;
     let mut fired = 0;

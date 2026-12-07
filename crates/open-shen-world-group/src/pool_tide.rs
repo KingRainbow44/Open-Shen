@@ -202,7 +202,7 @@ pub(crate) fn pool_candidates(
     candidates
 }
 
-/// Round robin past ids a live monster holds.
+/// Plans the fill, round robin past the ids a live monster holds.
 pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>) -> PoolPlan {
     let mut plan = PoolPlan { picks: Vec::new(), next: tide.next, finish: false };
     let below_min = tide.alive.len() < usize::try_from(tide.min_alive).unwrap_or(usize::MAX);
@@ -479,7 +479,7 @@ pub(crate) fn on_pool_member_died(world: &mut World, group: Entity, member: Enti
     }
 }
 
-/// Every member created that is no longer alive.
+/// Counts the members created that are no longer alive.
 fn gone(tide: &PoolMonsterTide) -> u32 {
     tide.created.saturating_sub(tide.alive.len() as u32)
 }

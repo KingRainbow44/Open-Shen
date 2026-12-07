@@ -38,7 +38,7 @@ pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity
         .or_else(|| world.resource::<PatternGroupIndex>().get(key))
 }
 
-/// [`find_group`] without a group already unloading.
+/// Like [`find_group`], without a group already unloading.
 pub fn find_active_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
     find_group(world, scene, group).filter(|found| {
         world
@@ -67,7 +67,7 @@ pub fn spawn_by_config(
     spawn_by_config_with(world, group, kind, config, ())
 }
 
-/// `spawn_by_config` with `extra` in the first appear.
+/// Like `spawn_by_config`, with `extra` in the first appear.
 ///
 /// A held member refuses.
 pub fn spawn_by_config_with(
@@ -122,7 +122,7 @@ pub fn spawn_by_config_with(
     spawn_member_with(world, group, level, source, extra)
 }
 
-/// Quest exec `REFRESH_GROUP_MONSTER`.
+/// Refreshes every monster for the quest exec `REFRESH_GROUP_MONSTER`.
 ///
 /// Kills nothing.
 pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
@@ -172,7 +172,7 @@ fn fill_monsters_hp(world: &mut World, group: Entity) {
     }
 }
 
-/// Only the first dead monster respawns per call.
+/// Respawns the first dead monster, only one per call.
 fn respawn_first_dead_monster(world: &mut World, group: Entity) {
     let Some(records) = world.get::<GroupRecords>(group) else {
         return;
@@ -227,7 +227,7 @@ pub fn notify_lua(world: &mut World, target: GroupTarget, evt: ScriptEvent) {
     raise(world, GroupEvent::new(kind, target, evt));
 }
 
-/// Saved on the owner.
+/// Marks the group dead, saved on the owner.
 ///
 /// False without an entry or when already dead.
 pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool {
@@ -269,7 +269,7 @@ pub fn is_group_dead(world: &World, scene: Entity, group: GroupId) -> bool {
         .is_some_and(|root| is_dead(world, root.id, group))
 }
 
-/// Only leaves the dead set.
+/// Recovers a dead group, only leaving the dead set.
 ///
 /// The next reload loads it if valid.
 pub fn recover_dead_group(world: &mut World, scene: Entity, group: GroupId) -> bool {
@@ -298,6 +298,8 @@ pub fn is_group_registered(world: &World, scene: Entity, group: GroupId) -> bool
         .is_some_and(|root| world.resource::<DynamicGroups>().holds(root.id, group))
 }
 
+/// Whether the groups may register.
+///
 /// No group replaces another, and none ends replaced by a registered one.
 pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> bool {
     let Some(scripts) = scene_groups(world, scene) else {

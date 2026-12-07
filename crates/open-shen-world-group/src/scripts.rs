@@ -116,7 +116,7 @@ impl GroupLoadMesh {
         mesh
     }
 
-    /// (pos - origin) / width, truncated toward zero.
+    /// The cell of a position: `(pos - origin) / width`, truncated toward zero.
     pub fn coordinate(&self, mesh: usize, pos: Vec2) -> Cell {
         let width = self.widths[mesh] as f32;
         Cell {
@@ -125,7 +125,7 @@ impl GroupLoadMesh {
         }
     }
 
-    /// May repeat an id across levels.
+    /// Lists the groups at a position, which may repeat an id across levels.
     pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId> {
         let mut groups = Vec::new();
         for mesh in 0..MESH_LEVELS.len() {
@@ -141,7 +141,7 @@ impl GroupLoadMesh {
         groups
     }
 
-    /// Normal and LittleRemote coordinates only.
+    /// Whether the coordinate changed, for Normal and LittleRemote coordinates only.
     pub fn coordinate_changed(&self, last: Vec2, new: Vec2) -> bool {
         (0..2).any(|mesh| self.coordinate(mesh, last) != self.coordinate(mesh, new))
     }
@@ -165,7 +165,7 @@ impl GroupLoadMesh {
         Some(MeshCell { low, high })
     }
 
-    /// `ceil(size / width)` cells per axis from the origin.
+    /// Whether the cell is in the map: `ceil(size / width)` cells per axis from the origin.
     pub(crate) fn in_map(&self, mesh: usize, cell: Cell) -> bool {
         let (columns, rows) = self.grid(mesh);
         (0..columns).contains(&cell.x) && (0..rows).contains(&cell.z)
@@ -179,7 +179,7 @@ impl GroupLoadMesh {
         )
     }
 
-    /// Every scripted group sits in the Normal mesh (no pools).
+    /// Fills the mesh, where every scripted group sits in the Normal mesh (no pools).
     fn fill(
         &mut self,
         entry: &BlockGroupEntry,

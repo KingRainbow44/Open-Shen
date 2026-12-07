@@ -143,7 +143,7 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
     }
 }
 
-/// False past the loop cap.
+/// Whether the event counts in the loop: false past the loop cap.
 ///
 /// Only events the group has a trigger for count.
 fn count_in_loop(world: &mut World, group: Entity, kind: EventType) -> bool {

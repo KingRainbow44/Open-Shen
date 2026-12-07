@@ -175,7 +175,7 @@ pub fn refresh(
     Ok(suite)
 }
 
-/// At once even inside Lua, where the will-refresh can only queue.
+/// Sets the suite at once even inside Lua, where the will-refresh can only queue.
 pub fn set_suite(
     world: &mut World,
     group: Entity,
@@ -334,7 +334,7 @@ pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
     create_kinds(world, group, &script, suite, &kinds);
 }
 
-/// Load only: an extra suite's monsters and gadgets come from the save.
+/// Restores an extra suite on load only: its monsters and gadgets come from the save.
 pub(crate) fn restore_extra(world: &mut World, group: Entity, suite: u32) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
@@ -487,7 +487,7 @@ pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Resul
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
 
-/// Only `LIFE_ALIVE` creatures die.
+/// Kills an extra suite's members, where only `LIFE_ALIVE` creatures die.
 pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
@@ -570,7 +570,7 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     Ok(())
 }
 
-/// Back to the init suite, chests forgotten.
+/// Goes back to the init suite, with chests forgotten.
 ///
 /// No suite history.
 pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError> {
@@ -589,7 +589,7 @@ pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError>
     Ok(())
 }
 
-/// From a script: the current suite is refused.
+/// Goes to a flow suite from a script, where the current suite is refused.
 pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, state) = script_and_state(world, group)?;
     flow_disk(&script, suite)?;
@@ -611,7 +611,7 @@ pub fn set_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<()
     Ok(())
 }
 
-/// `force` refreshes the current suite too.
+/// Refreshes the world quest flow suite, where `force` refreshes the current suite too.
 pub fn refresh_world_quest_flow_suite(
     world: &mut World,
     group: Entity,
@@ -633,7 +633,7 @@ pub fn refresh_world_quest_flow_suite(
     set_suite(world, group, suite, ChestRecords::Clear)
 }
 
-/// With `is_init`: triggers, monsters and gadgets become the disk's.
+/// Enters a flow suite, where `is_init` makes the triggers, monsters and gadgets the disk's.
 pub(crate) fn enter_flow_suite(
     world: &mut World,
     group: Entity,
@@ -682,7 +682,7 @@ pub(crate) fn enter_flow_suite(
     Ok(())
 }
 
-/// Nothing goes, `policy` picks the gadgets' states.
+/// Adds an extra flow suite: nothing goes, and `policy` picks the gadgets' states.
 pub fn add_extra_flow_suite(
     world: &mut World,
     group: Entity,
@@ -939,7 +939,7 @@ fn held_members(script: &GroupScript, state: &SuiteState) -> BTreeSet<(MemberKin
     held
 }
 
-/// Leaving a `ban_refresh` suite waits unless `to` is the target.
+/// Whether leaving a `ban_refresh` suite waits, unless `to` is the target.
 fn defers(script: &GroupScript, from: u32, to: u32, target: u32) -> bool {
     let banned = |suite| suite_script(script, suite).map(|suite| suite.ban_refresh);
     banned(from) == Some(true) && banned(to) == Some(false) && to != target
@@ -964,7 +964,7 @@ fn check_suite(script: &GroupScript, suite: u32) -> Result<(), GroupError> {
     }
 }
 
-/// Every flow call refuses a group whose `io_type` is not flow.
+/// Finds the flow disk, where every flow call refuses a group whose `io_type` is not flow.
 fn flow_disk(script: &GroupScript, suite: u32) -> Result<&SuiteDiskScript, GroupError> {
     if !script.init_config.is_flow() {
         return Err(GroupError::NotFlow(script.id));

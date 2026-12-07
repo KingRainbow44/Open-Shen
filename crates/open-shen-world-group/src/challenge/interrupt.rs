@@ -33,6 +33,8 @@ impl Button {
         }
     }
 
+    /// Whether the button allows the interrupt.
+    ///
     /// No button refuses everyone, a host button everyone outside their own world.
     fn allows(self, in_own_world: bool) -> bool {
         match self {
@@ -114,7 +116,7 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
     Retcode::SUCC
 }
 
-/// To the group's block entry, facing as before.
+/// Sends the player back to the group's block entry, facing as before.
 fn trans_back(world: &mut World, player: Entity, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;

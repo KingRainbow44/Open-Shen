@@ -63,7 +63,7 @@ pub(super) enum MarkedBy {
     },
 }
 
-/// Nothing for mark 0, an unknown mark or a missing owner.
+/// Raises the marked event, nothing for mark 0, an unknown mark or a missing owner.
 pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by: MarkedBy) {
     let Some(mark) = EventMark::from_code(challenge.event_mark) else {
         return;

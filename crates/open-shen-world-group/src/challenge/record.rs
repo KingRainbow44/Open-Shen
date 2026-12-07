@@ -85,7 +85,7 @@ pub(crate) fn record_finish(
     notify_records(world, group, owner, Some(challenge.index));
 }
 
-/// One index's record, or all of them for `None`.
+/// Notifies one index's record, or all of them for `None`.
 pub(crate) fn notify_records(
     world: &mut World,
     group: Entity,

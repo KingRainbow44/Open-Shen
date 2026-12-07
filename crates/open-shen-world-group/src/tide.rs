@@ -46,7 +46,7 @@ pub(crate) struct TidePlan {
     pub finish: bool,
 }
 
-/// Round robin past ids live monsters hold.
+/// Plans the spawn, round robin past the ids live monsters hold.
 ///
 /// Total 0 is endless.
 pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan {
@@ -145,7 +145,7 @@ pub fn resume_tide(world: &mut World, group: Entity, index: u32) -> bool {
     resumed
 }
 
-/// False for no held tide or one already finished.
+/// Finishes a tide, answering false for no held tide or one already finished.
 pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
@@ -174,7 +174,7 @@ pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) 
     true
 }
 
-/// False for no held tide.
+/// Kills a tide, answering false for no held tide.
 ///
 /// Live members leave with `VISION_MISS`.
 pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {

@@ -203,7 +203,7 @@ pub struct InitCx {
 }
 
 impl Cond {
-    /// `None` for a kind that cannot be built from the params.
+    /// Builds a condition from the params, `None` for a kind that cannot be built from them.
     pub fn new(spec: &CondSpec, cx: InitCx) -> Option<Self> {
         let params = &spec.params;
         let at = |index: usize| params.get(index).copied();
@@ -432,7 +432,7 @@ impl Cond {
         }
     }
 
-    /// In seconds.
+    /// The time left, in seconds.
     ///
     /// Only `InTime` keeps one.
     pub fn left_time_s(&self, now_ms: u64) -> Option<u32> {
@@ -448,12 +448,14 @@ impl Cond {
         })
     }
 
-    /// Record type 1 (`IN_TIME`) is `InTime`'s elapsed time.
+    /// Whether the condition keeps a record type.
+    ///
+    /// Where type 1 (`IN_TIME`) is `InTime`'s elapsed time.
     pub fn records(&self, record_type: u32) -> bool {
         record_type == 1 && matches!(self.body, Body::InTime(_) | Body::InheritedTime(_))
     }
 
-    /// Only `GuardHp` checks anything.
+    /// Runs the condition's begin, where only `GuardHp` checks anything.
     pub fn on_begin(&mut self) -> Vec<Effect> {
         match &self.body {
             Body::GuardHp { limit, percent, .. } if *limit as f32 > *percent => {
@@ -657,7 +659,7 @@ impl Cond {
         effects
     }
 
-    /// `by_avatar`: the trigger's top owner is an avatar.
+    /// Handles an element reaction, where `by_avatar` means the trigger's top owner is an avatar.
     pub fn on_element_reaction(
         &mut self,
         reaction: ReactionType,
@@ -710,7 +712,7 @@ impl Cond {
         self.count_trigger()
     }
 
-    /// Fire count and limit of a trigger condition counting `event`.
+    /// The fire count and limit of a trigger condition counting `event`.
     pub fn fire_count_and_limit(&self, event: u32) -> Option<(u32, u32)> {
         match &self.body {
             Body::Trigger(counter) if counter.event == event => {
@@ -752,7 +754,7 @@ impl Cond {
         self.count_verdict(notify, verdict)
     }
 
-    /// `Inc` moves an `InTime` deadline, `Dec` an `AllTime` one.
+    /// Relaxes the deadline: `Inc` moves an `InTime` one, `Dec` an `AllTime` one.
     pub fn relax(
         &mut self,
         seconds: u32,
@@ -824,7 +826,7 @@ impl Cond {
         }
     }
 
-    /// Whatever was left, `left_s` is left now.
+    /// Sets the duration: whatever was left, `left_s` is left now.
     pub fn on_set_duration(&mut self, left_s: u32, now_ms: u64) -> Vec<Effect> {
         let Body::InTime(window) = &mut self.body else {
             return Vec::new();
@@ -988,7 +990,7 @@ impl Points {
         false
     }
 
-    /// `SUM_*`: the points are checked only when the limit bottoms out at 1.
+    /// Resizes the limit, where `SUM_*` checks the points only when the limit bottoms out at 1.
     fn resize(&mut self, value: i32) -> bool {
         let sum = i64::from(self.limit) + i64::from(value);
         if sum > 0 {
@@ -1018,7 +1020,7 @@ fn clamp_u32(value: u64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-/// At least 1 while the gadget has any HP.
+/// The progress for a gadget's HP percent, at least 1 while it has any HP.
 fn hp_progress(percent: f32) -> u32 {
     if percent == 0.0 {
         return 0;

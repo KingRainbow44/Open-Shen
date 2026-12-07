@@ -64,7 +64,7 @@ pub(crate) fn install(world: &mut World) {
     }
 }
 
-/// `EVENT_LUA_NOTIFY` on each group the call type names, run now.
+/// Raises `EVENT_LUA_NOTIFY` on each group the call type names, run now.
 fn server_lua_trigger_event(
     world: &mut World,
     ctx: &ExecCtx,
@@ -193,7 +193,7 @@ fn group_of(world: &World, member: Entity) -> Option<Entity> {
     world.get::<Group>(group).map(|_| group)
 }
 
-/// Each id's group in the ability entity's scene, which may load the group.
+/// Finds each id's group in the ability entity's scene, which may load the group.
 fn specific_groups(world: &mut World, entity: Entity, ids: &[u32]) -> Vec<Entity> {
     let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return Vec::new();

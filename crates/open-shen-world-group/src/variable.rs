@@ -48,7 +48,7 @@ pub fn variable(world: &World, group: Entity, name: &str) -> Option<i64> {
     world.get::<Variables>(group)?.get(name)
 }
 
-/// `None` for a name the script does not declare.
+/// Whether the name is a logic state, `None` for a name the script does not declare.
 pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> {
     let variable = world
         .get::<Group>(group)?
@@ -171,7 +171,7 @@ pub fn set_temp_value(
     Ok(())
 }
 
-/// Saturating.
+/// Changes a temp value, saturating.
 ///
 /// A name never set is an error.
 pub fn change_temp_value(

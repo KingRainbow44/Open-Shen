@@ -86,7 +86,7 @@ fn execute_group_trigger(
     Retcode::SUCC
 }
 
-/// Any group member of the sender's scene, three event types.
+/// Handles a client script event on any group member of the sender's scene, for three event types.
 pub(crate) fn on_client_script_event(
     world: &mut World,
     ctx: &HandlerCtx,

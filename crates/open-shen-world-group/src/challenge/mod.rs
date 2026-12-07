@@ -274,7 +274,7 @@ pub fn begin(
     Ok(())
 }
 
-/// What the group's viewers see fails.
+/// Fails what the group's viewers see.
 pub fn finish_players_challenges(
     world: &mut World,
     group: Entity,
@@ -302,7 +302,7 @@ fn fail_all_but_father(world: &mut World, group: Entity, father: Option<Challeng
     }
 }
 
-/// `StopChallenge`, and `EndFatherChallenge` with `false`.
+/// Stops the challenge with `StopChallenge`, and `EndFatherChallenge` with `false`.
 pub fn stop(
     world: &mut World,
     group: Entity,
@@ -370,7 +370,7 @@ pub fn add_duration(
     Ok(())
 }
 
-/// `left_s` seconds are left after it.
+/// Sets the duration so `left_s` seconds are left after it.
 pub fn set_duration(
     world: &mut World,
     group: Entity,
@@ -404,14 +404,14 @@ pub fn set_event_mark(
     Ok(())
 }
 
-/// Present and started.
+/// Whether the challenge is present and started.
 pub fn is_running(world: &World, group: Entity, index: ChallengeIndex) -> bool {
     slots(world, group)
         .and_then(|slots| slots.get(index))
         .is_some_and(|challenge| challenge.start_ms.is_some())
 }
 
-/// Over every group of the scene.
+/// Whether the challenge runs in any group of the scene.
 pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> bool {
     let groups = world.resource::<GroupIndex>().of_scene(scene);
     groups.into_iter().any(|(_, group)| {
@@ -455,7 +455,7 @@ pub fn on_monster_died(world: &mut World, from: FromGroup) {
     });
 }
 
-/// After a trigger's action and before its count moves.
+/// Fires after a trigger's action and before its count moves.
 pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag: &str) {
     let indices = all_indices(world, group);
     if indices.is_empty() {
@@ -468,7 +468,7 @@ pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag
     });
 }
 
-/// `viewers` counts `uid`, which still views the group.
+/// Handles a player leaving the group's view, where `viewers` still counts `uid`.
 pub(crate) fn on_group_exit_player_view(
     world: &mut World,
     group: Entity,
@@ -511,7 +511,9 @@ pub(crate) fn on_group_exit_player_view(
     notify_guest_exit(world, group, uid);
 }
 
-/// Effigy and amusement dungeons keep running unless the viewer is off to another scene.
+/// Whether the challenge keeps running on a view exit.
+///
+/// Effigy and amusement dungeons do unless the viewer is off to another scene.
 fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
     let Some(scene_id) = world.get::<Group>(group).map(|group| group.scene_id) else {
         return false;
@@ -571,7 +573,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
     record::notify_records(world, group, uid, None);
 }
 
-/// Every challenge fails with its events, then the timer goes.
+/// Clears the group: every challenge fails with its events, then the timer goes.
 pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
     for index in all_indices(world, group) {
         if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
@@ -610,7 +612,7 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     }
 }
 
-/// To the hurt monster's own group, for an avatar's hit only.
+/// Forwards the hit to the hurt monster's own group, for an avatar's hit only.
 pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) {
     let Some(from) = world.get::<FromGroup>(damaged.target).copied() else {
         return;
@@ -630,7 +632,7 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     });
 }
 
-/// To the attacking monster's own group.
+/// Forwards the absorb to the attacking monster's own group.
 pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     let Some(from) = world.get::<FromGroup>(absorbed.attacker).copied() else {
         return;
@@ -648,7 +650,7 @@ pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     });
 }
 
-/// To the reacting monster's own group only.
+/// Forwards the reaction to the reacting monster's own group only.
 pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
     let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
         return;
@@ -847,7 +849,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
-/// One copy per viewer whenever a hook is set.
+/// Sends the finish notify to the viewers.
 ///
 /// One copy if the hook fills none.
 fn send_finish(
@@ -907,7 +909,7 @@ fn settle_unsettled_child(
     }
 }
 
-/// Raised now, so a trigger can stop the father first.
+/// Raises the finish event now, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -1162,7 +1164,7 @@ fn relax(world: &mut World, group: Entity, index: ChallengeIndex, seconds: u32, 
     });
 }
 
-/// Nothing for `param_index` 0.
+/// Builds one data notify, nothing for `param_index` 0.
 fn notify_data(
     world: &mut World,
     group: Entity,
@@ -1222,7 +1224,7 @@ fn father_window(world: &World, group: Entity, child: &Challenge) -> Option<cond
         .find_map(Cond::window)
 }
 
-/// Children first, then fathers and plain challenges.
+/// Runs the timer, children first, then fathers and plain challenges.
 fn on_timer(world: &mut World, fired: Fired) {
     let group = fired.owner;
     let Some(slots) = slots(world, group) else {
@@ -1383,7 +1385,7 @@ fn recompute_damage(world: &World) -> bool {
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// `GuardHp`'s gadget, found by group id in the challenge's scene.
+/// Finds `GuardHp`'s gadget, by group id in the challenge's scene.
 fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
     if spec.kind != CondKind::GuardHp {
         return None;
@@ -1464,7 +1466,7 @@ fn owner_avatar(world: &World) -> Option<EntityId> {
     world.get::<InScene>(current).map(|placed| placed.id)
 }
 
-/// Every begin and father call fails without an owner.
+/// Checks the owner: every begin and father call fails without one.
 fn owner_present(world: &World) -> Result<(), ChallengeError> {
     let owner = world.resource::<WorldOwner>().uid;
     match world.resource::<PlayerIndex>().get(owner) {

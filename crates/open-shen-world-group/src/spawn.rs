@@ -159,7 +159,7 @@ pub fn spawn_member(
     build(world, spec)
 }
 
-/// `spawn_member` in the group's scene, its `SGV_` values in the appear.
+/// Like `spawn_member` in the group's scene, with its `SGV_` values in the appear.
 pub fn spawn_member_with_values(
     world: &mut World,
     group: Entity,

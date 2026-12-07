@@ -391,7 +391,7 @@ fn drop_departed(world: &mut World, released: &[(Entity, Uid)]) {
     }
 }
 
-/// 3.4 lets no non-avatar enter, so a release, still in the scene, leaves as a walk out.
+/// Handles a release still in the scene: 3.4 lets no non-avatar enter, so it leaves as a walk out.
 fn released_in_scene(
     world: &World,
     released: &[(Entity, Uid)],
@@ -424,7 +424,9 @@ fn stays(world: &World, member: Entity, scene: Entity) -> bool {
     in_scene && (current || world.get::<PlayerControlled>(member).is_some())
 }
 
-/// `VISION_REPLACE`: no LEAVE or ENTER, even when a team change took the old one off.
+/// Switches to a region with `VISION_REPLACE`.
+///
+/// No LEAVE or ENTER, even when a team change took the old one off.
 fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity> {
     let scene = world.get::<InScene>(region)?.scene;
     let avatar = world
