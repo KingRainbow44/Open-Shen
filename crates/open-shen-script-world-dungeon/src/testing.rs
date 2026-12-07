@@ -220,9 +220,7 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded in scene 3, its `action_call` running `call`.
-    ///
-    /// No dungeon instance yet.
+    /// Group 7 loaded in scene 3, its `action_call` running `call`, with no dungeon instance yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
