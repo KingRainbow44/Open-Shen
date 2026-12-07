@@ -304,22 +304,27 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
     let monsters = unique(id, "monster", read_list(root, "monsters", monster)?, |m| {
         m.config_id
     });
+
     let npcs = unique(id, "npc", read_list(root, "npcs", npc)?, |n| n.config_id);
     let gadgets = unique(id, "gadget", read_list(root, "gadgets", gadget)?, |g| {
         g.config_id
     });
+
     let regions = unique(id, "region", read_list(root, "regions", region)?, |r| {
         r.config_id
     });
+
     let points = unique(id, "point", read_list(root, "points", point)?, |p| {
         p.config_id
     });
+
     let triggers = read_list(root, "triggers", trigger)?;
     let variables = read_list(root, "variables", variable)?;
     let garbage_gadgets = match root.child("garbages")? {
         Some(garbages) => read_list(&garbages, "gadgets", gadget)?,
         None => Vec::new(),
     };
+
     let monster_pools = read_list(root, "monster_pools", monster_pool)?;
     let pos_follow = pos_follow(root)?;
     let init_config = match root.child("init_config")? {
@@ -341,10 +346,12 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         npcs: npcs.iter().map(|n| n.config_id).collect(),
         triggers: triggers.iter().map(|t| t.name.as_str()).collect(),
     };
+
     let mut suites = Vec::new();
     for (index, reader) in root.list("suites")?.iter().enumerate() {
         suites.push(suite(reader, index + 1, &defined)?);
     }
+
     let mut suite_disk = BTreeMap::new();
     for (number, reader) in root.numbered("suite_disk")? {
         suite_disk.insert(number, disk_suite(&reader, number, &defined)?);
@@ -402,6 +409,7 @@ fn unique<T>(group: GroupId, kind: &str, items: Vec<T>, id: fn(&T) -> ConfigId) 
             warn!("group {group}: duplicate {kind} config id {config_id}, keeping the first");
         }
     }
+
     kept
 }
 
@@ -456,6 +464,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         None => None,
     };
     let boss_chest = boss_chest(reader)?;
+
     Ok(GadgetScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         gadget_id: reader.req::<u32>("gadget_id")?.into(),
@@ -514,6 +523,7 @@ fn crucible_config(reader: &TableReader) -> Result<Option<CrucibleConfig>, LuaEr
     let Some(crucible) = reader.child("crucible_config")? else {
         return Ok(None);
     };
+
     let progress_stage = crucible.array("progress_stage")?;
     if progress_stage.is_empty() {
         return Ok(None);
@@ -531,6 +541,7 @@ fn boss_chest(reader: &TableReader) -> Result<Option<BossChestConfig>, LuaError>
     let Some(boss_chest) = reader.child("boss_chest")? else {
         return Ok(None);
     };
+
     let monster = boss_chest.opt::<u32>("monster_config_id")?.unwrap_or(0);
     if monster == 0 {
         return Ok(None);
@@ -548,6 +559,7 @@ fn worktop_config(reader: &TableReader) -> Result<Option<WorktopConfig>, LuaErro
     let Some(config) = reader.child("worktop_config")? else {
         return Ok(None);
     };
+
     Ok(Some(WorktopConfig {
         init_options: config.ids::<u32>("init_options")?.into_iter().collect(),
         is_persistent: config.flag("is_persistent")?,
@@ -574,6 +586,7 @@ fn region(reader: &TableReader) -> Result<RegionScript, LuaError> {
     for point in reader.list("point_array")? {
         point_array.push(point.as_vec2("y")?);
     }
+
     Ok(RegionScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         shape: reader.opt("shape")?.unwrap_or_default(),
@@ -614,6 +627,7 @@ pub(crate) fn extract_pools(root: &TableReader) -> Result<Vec<MonsterPoolScript>
             monster.level = monster.level.max(1);
             monsters.push(monster);
         }
+
         pools.push(MonsterPoolScript { pool_id: pool.req("pool_id")?, monsters });
     }
 
@@ -692,6 +706,7 @@ impl Defined<'_> {
                 warn!("group {group}: suite {suite} names undefined {kind} {id}, dropped");
             }
         }
+
         kept
     }
 
@@ -705,6 +720,7 @@ impl Defined<'_> {
                 warn!("group {group}: suite {suite} names undefined trigger {name}, dropped");
             }
         }
+
         kept
     }
 }
@@ -743,14 +759,17 @@ fn disk_suite(
             warn!("group {group}: suite disk {number} names undefined gadget {id}, dropped");
         }
     }
+
     let mut variables = BTreeMap::new();
     for variable in reader.members("variables")? {
         variables.insert(variable.req("name")?, variable.req("value")?);
     }
+
     let mut monsters = Vec::new();
     for monster in reader.members("monsters")? {
         monsters.push(monster.req::<u32>("config_id")?.into());
     }
+
     Ok(SuiteDiskScript {
         monsters: defined.keep_ids(suite, "monster", monsters, &defined.monsters),
         gadgets,
@@ -821,6 +840,7 @@ pools = {
     ) -> Result<std::sync::Arc<GroupScript>, LuaError> {
         let mut sources = vec![(PATH, source)];
         sources.extend_from_slice(common);
+
         test_vm(&sources).load_group(SceneId(3), GroupId(133001004))
     }
 
@@ -1401,15 +1421,18 @@ suite_disk = {
             route_index: 5,
             is_started: true,
         };
+
         let seelie = FlowGadgetScript {
             config_id: ConfigId(3),
             state: 201,
             platform: Some(platform),
         };
+
         let plain = FlowGadgetScript {
             config_id: ConfigId(2),
             ..FlowGadgetScript::default()
         };
+
         assert_eq!(first.gadgets, [plain, seelie]);
 
         let third = &group.suite_disk[&3];

@@ -88,6 +88,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
             rect.vec2_or_zero("max", "z")?,
         ));
     }
+
     if blocks.len() != block_rects.len() {
         let message = format!("{} rects for {} blocks", block_rects.len(), blocks.len());
         return Err(root.error("block_rects", message));
@@ -139,15 +140,18 @@ pub(crate) fn extract_vision_type_mutex(root: &TableReader) -> Result<VisionType
         if entry.child("target")?.is_none() {
             return Err(entry.error("target", "missing"));
         }
+
         if mutex.contains_key(&source) {
             return Err(entry.error("source", format!("{source} is listed twice")));
         }
+
         for target in entry.array::<u32>("target")? {
             if !mutex.entry(source).or_default().insert(target) {
                 return Err(entry.error("target", format!("{target} is listed twice")));
             }
         }
     }
+
     if let Some(source) = cycle_member(&mutex) {
         return Err(root.error("mutex_table", format!("cycle through {source}")));
     }
@@ -168,6 +172,7 @@ fn cycle_member(mutex: &VisionTypeMutex) -> Option<u32> {
                 pending.extend(mutex.get(&next).into_iter().flatten().copied());
             }
         }
+
         false
     })
 }
@@ -177,6 +182,7 @@ pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockS
     for entry in root.list("groups")? {
         groups.push(group_entry(&entry)?);
     }
+
     Ok(BlockScript { block, groups })
 }
 
@@ -189,14 +195,17 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
         }),
         None => None,
     };
+
     let business_type = match reader.child("business")? {
         Some(business) => business.opt("type")?,
         None => None,
     };
+
     let mut life_cycle = Vec::new();
     for span in reader.list("life_cycle")? {
         life_cycle.push((span.req("from")?, span.req("to")?));
     }
+
     Ok(BlockGroupEntry {
         id: reader.req::<u32>("id")?.into(),
         pos: reader.vec3("pos")?,
@@ -243,6 +252,7 @@ pub(crate) fn extract_replacements(
         let id = GroupId(entry.req("id")?);
         replacements.push((id, entry.ids("replace_groups")?));
     }
+
     Ok(replacements)
 }
 

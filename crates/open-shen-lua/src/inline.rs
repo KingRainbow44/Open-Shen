@@ -22,6 +22,7 @@ impl LineMap {
         if self.spans.is_empty() {
             return message.to_owned();
         }
+
         let prefix = format!("{chunk}:");
         let mut relocated = String::with_capacity(message.len());
         let mut rest = message;
@@ -36,15 +37,19 @@ impl LineMap {
                 }
                 Err(_) => relocated.push_str(&prefix),
             }
+
             rest = &after[digits..];
         }
+
         relocated.push_str(rest);
+
         relocated
     }
 
     fn locate(&self, line: u32) -> (&str, u32) {
         let index = self.spans.partition_point(|span| span.first <= line);
         let span = &self.spans[index.saturating_sub(1)];
+
         (&span.path, span.line + line.saturating_sub(span.first))
     }
 }
@@ -58,6 +63,7 @@ pub(crate) fn inline_requires<'a>(
     if find(source, REQUIRE).is_none() {
         return Ok((Cow::Borrowed(source), LineMap::default()));
     }
+
     let mut text = Vec::with_capacity(source.len());
     let mut spans = vec![Span { first: 1, path: path.to_owned(), line: 1 }];
     let mut offset = 0;
@@ -71,35 +77,43 @@ pub(crate) fn inline_requires<'a>(
                     "line {number}: `require` outside `require \"<name>\"`"
                 ));
             }
+
             text.extend_from_slice(&source[offset..end]);
             offset = end;
             continue;
         };
+
         let module_path = format!("Common/{}.lua", String::from_utf8_lossy(name));
         let number = || line_at(source, offset);
         let Some(module_text) = module(&module_path) else {
             return Err(format!("line {}: {module_path} not found", number()));
         };
+
         if find(module_text, REQUIRE).is_some() {
             return Err(format!("line {}: {module_path} holds `require`", number()));
         }
+
         spans.push(Span {
             first: line_at(&text, text.len()),
             path: module_path,
             line: 1,
         });
+
         text.extend_from_slice(module_text);
         // A last line without a newline would swallow the next one into a `--` comment.
         if !module_text.is_empty() && !module_text.ends_with(b"\n") {
             text.push(b'\n');
         }
+
         spans.push(Span {
             first: line_at(&text, text.len()),
             path: path.to_owned(),
             line: line_at(source, end),
         });
+
         offset = end;
     }
+
     Ok((Cow::Owned(text), LineMap { spans }))
 }
 
@@ -113,6 +127,7 @@ fn line_at(text: &[u8], offset: usize) -> u32 {
             bytes.next_if(|&&next| (next == b'\n' || next == b'\r') && next != byte);
         }
     }
+
     line
 }
 
@@ -130,8 +145,10 @@ fn required_module(line: &[u8]) -> Option<&[u8]> {
                 return Some(&quoted[..close]);
             }
         }
+
         start += offset + 1;
     }
+
     None
 }
 
@@ -166,6 +183,7 @@ mod tests {
         sources.extend_from_slice(common);
         let mut vm = test_vm(&sources);
         let reader = vm.load_chunk(ChunkKey::Gadget("probe".into()), PATH)?;
+
         Ok((vm, reader))
     }
 
@@ -177,6 +195,7 @@ mod tests {
                 .map(|(_, text)| text.as_bytes())
         };
         let (text, lines) = inline_requires(PATH, source.as_bytes(), modules)?;
+
         Ok((String::from_utf8(text.into_owned()).unwrap(), lines))
     }
 
@@ -316,6 +335,7 @@ mod tests {
                 "{error}"
             );
         }
+
         let error = load(
             "a = 1\r b = 2\nrequire \"Helper\"\nlocal broken = nothing.field",
             &COMMON,

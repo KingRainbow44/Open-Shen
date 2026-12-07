@@ -53,6 +53,7 @@ impl TableReader {
         let Some(array) = self.child(key)? else {
             return Ok(Vec::new());
         };
+
         let mut items = Vec::new();
         for index in 1..=array.table.raw_len() {
             let table = array
@@ -65,6 +66,7 @@ impl TableReader {
                 field: array.item_path(index),
             });
         }
+
         Ok(items)
     }
 
@@ -88,6 +90,7 @@ impl TableReader {
                 u32::try_from(index).map_err(|cause| entry.error_at(&entry.field, cause))?;
             numbered.push((index, entry));
         }
+
         Ok(numbered)
     }
 
@@ -108,6 +111,7 @@ impl TableReader {
         let Some(map) = self.child(key)? else {
             return Ok(Vec::new());
         };
+
         let mut entries = Vec::new();
         for pair in map.table.pairs::<Value, Value>() {
             let (key, value) = pair.map_err(|cause| map.error_at(&map.field, cause))?;
@@ -119,17 +123,22 @@ impl TableReader {
                     return Err(map.error_at(&map.field, message));
                 }
             };
+
             let field = match &key {
                 MemberKey::Index(index) => format!("{}[{index}]", map.field),
                 MemberKey::Name(name) => format!("{}[\"{name}\"]", map.field),
             };
+
             let Value::Table(table) = value else {
                 let message = format!("expected a table, got {}", value.type_name());
                 return Err(map.error_at(&field, message));
             };
+
             entries.push((key, table, field));
         }
+
         entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+
         Ok(entries
             .into_iter()
             .map(|(key, table, field)| {
@@ -162,6 +171,7 @@ impl TableReader {
                 .map_err(|cause| self.error_at(&self.item_path(index), cause))?;
             values.push(value);
         }
+
         Ok(values)
     }
 

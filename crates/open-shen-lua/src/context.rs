@@ -45,6 +45,7 @@ pub fn context_table(lua: &Lua, fields: &ContextFields, host: AnyUserData) -> ml
     context.raw_set("target_entity_id", entity_value(fields.target_entity_id))?;
     context.raw_set("group_id", fields.group_id.0)?;
     context.raw_set(HOST_KEY, host)?;
+
     Ok(context)
 }
 
@@ -60,6 +61,7 @@ pub(crate) fn event_table(lua: &Lua, event: &ScriptEvent) -> mlua::Result<Table>
     evt.raw_set("uid", uid_value(event.uid))?;
     evt.raw_set("source_name", event.source_name.as_str())?;
     evt.raw_set("param_str1", event.param_str1.as_str())?;
+
     Ok(evt)
 }
 
@@ -101,6 +103,7 @@ mod tests {
             .unwrap();
         vm.load_group(open_shen_types::SceneId(1), GroupId(7))
             .unwrap();
+
         vm
     }
 
@@ -151,6 +154,7 @@ mod tests {
             target_entity_id: Some(entity(6)),
             group_id: GroupId(7),
         };
+
         let event = ScriptEvent {
             event_type: 2,
             param1: 11,
@@ -163,6 +167,7 @@ mod tests {
             source_name: "four".into(),
             param_str1: "x".into(),
         };
+
         vm.action(
             &KEY,
             "action_echo",

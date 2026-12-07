@@ -59,6 +59,7 @@ impl ScriptCache {
                 if source.starts_with(UTF8_BOM) {
                     source.drain(..UTF8_BOM.len());
                 }
+
                 (path, source)
             })
             .collect();
@@ -71,6 +72,7 @@ impl ScriptCache {
             }
             scripts.insert(path, entry);
         }
+
         Self {
             scripts,
             groups: Mutex::new(HashMap::new()),
@@ -97,6 +99,7 @@ impl ScriptCache {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = groups.get_mut(path)?;
         entry.last_used = now;
+
         Some(entry.group.clone())
     }
 
@@ -114,6 +117,7 @@ impl ScriptCache {
             Arc::strong_count(&entry.group) > 1
                 || now.saturating_duration_since(entry.last_used) < idle
         });
+
         before - groups.len()
     }
 
@@ -172,8 +176,10 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
             let entry = compile_one(&lua, path, &sources[*path], sources);
             compiled.push(((*path).clone(), entry.map(Arc::new)));
         }
+
         compiled
     };
+
     thread::scope(|scope| {
         let mut handles = Vec::new();
         for _ in 1..workers {
@@ -188,6 +194,7 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
                 }
             }
         }
+
         let mut compiled = drain();
         for handle in handles {
             compiled.extend(
@@ -196,6 +203,7 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
                     .unwrap_or_else(|panic| panic::resume_unwind(panic)),
             );
         }
+
         compiled
     })
 }
@@ -225,6 +233,7 @@ fn compile_one(
             }
             other => CompileFailure::Syntax(other.to_string()),
         })?;
+
     Ok(CompiledScript {
         path: path.to_owned(),
         bytecode: function.dump(false).into_boxed_slice(),
@@ -310,9 +319,11 @@ mod tests {
             let LuaError::Syntax { path, message } = &error else {
                 panic!("{error}");
             };
+
             assert_eq!(path, "Gadget/broken.lua");
             assert!(message.contains(":1:"), "{message}");
         }
+
         assert!(matches!(
             cache.get("Gadget/absent.lua"),
             Err(LuaError::NotFound { .. })
@@ -345,6 +356,7 @@ mod tests {
         for _ in 0..3 {
             cache.report("Gadget/full.lua", &memory);
         }
+
         assert!(!cache.reported.lock().unwrap().contains("Gadget/full.lua"));
         assert_eq!(cache.memory_failures.load(Ordering::Relaxed), 3);
     }
