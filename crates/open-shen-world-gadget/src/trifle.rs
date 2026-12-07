@@ -345,7 +345,7 @@ pub(crate) fn pick_up(world: &mut World, trifle: Entity) {
     leave_dead(world, trifle);
 }
 
-/// Guid 0 and a level 1 piece: the game sends the created item's guid and rolled stats.
+/// Guid 0 and a level 1 piece, with no rolled stats.
 pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info::Content {
     let ItemCount { item, count } = trifle.item;
     let equip = |detail| item::Detail::Equip(Equip { detail: Some(detail), ..Equip::default() });

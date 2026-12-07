@@ -24,14 +24,14 @@ message GadgetPartBin {
   uint32 state = 1;
   bool interact_disabled = 2;
   uint32 talk_state = 3;
-  // Numbers from 101 are the kind-specific parts, in the original layout where free.
+  // Numbers from 101 are the kind-specific parts; `worktop` keeps its original number.
   WorktopPartBin worktop = 101;
-  // 101 is taken by `worktop`.
+  // Not its original 101, which `worktop` took first.
   PlatformPartBin platform = 102;
   BlossomChestPartBin blossom_chest = 103;
   GeneralRewardPartBin general_reward = 104;
   FishPoolPartBin fish_pool = 105;
-  // 102 is taken by `platform`, 106 and 107 by other kinds.
+  // Not its original 102, which `platform` took first, and 106 and 107 stay unused.
   BossChestPartBin boss_chest = 108;
   CustomTreePartBin custom_tree = 109;
 }

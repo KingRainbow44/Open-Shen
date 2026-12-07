@@ -341,7 +341,7 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, config: Option<&Crucible
         Some(play) => {
             world.entity_mut(gadget).insert(play);
         }
-        // The whole gadget's creation fails here in the game; the gadget still spawns.
+        // An invalid config leaves the gadget without a play; it still spawns.
         None => warn!("gadget {gadget}: crucible config {config:?} is invalid, no gadget play"),
     }
 }
@@ -426,7 +426,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     let won = amount > 0 && held.progress == last;
     let (cur_stage, final_stage, progress) = (held.stage(), held.final_stage(), held.progress);
 
-    // `OnPlayStageChange` runs inline in the game; here the event runs it once this call returns.
+    // `OnPlayStageChange` runs from the event, once this call returns.
     if cur_stage != old_stage {
         let changed = GadgetPlayStageChanged { gadget, old_stage, cur_stage, final_stage };
         emit(world, changed);
@@ -584,7 +584,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
         }
     }
 
-    // The game destroys the world with its owner on logout; ours stays loaded.
+    // The world stays loaded when its owner logs out, so each started play is lost here.
     if uid == world.resource::<WorldState>().owner {
         for (gadget, _) in started_plays(world) {
             finish(world, gadget, Outcome::Lost);

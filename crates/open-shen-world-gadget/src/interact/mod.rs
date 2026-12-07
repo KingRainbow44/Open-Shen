@@ -362,7 +362,7 @@ fn interact_row(
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
 
-    // No interact condition is evaluated yet; refusing beats granting what the game may not.
+    // No interact condition is evaluated yet; refusing beats granting what a real condition may deny.
     if !row.cond_list.is_empty() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }

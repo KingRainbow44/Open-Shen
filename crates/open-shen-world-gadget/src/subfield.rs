@@ -71,7 +71,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .subfield(name)
         .ok_or_else(|| SubfieldError::NoSubfield(kind, id, name.to_owned()))?;
 
-    // An HP-less gadget carries no level here; the game keeps its spawn level.
+    // An HP-less gadget carries no level here, so the drop rolls at level 1.
     let level = world
         .get::<CreatureLevel>(entity)
         .map_or(1, |level| level.0);

@@ -460,7 +460,7 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
-        // A gadget with no valid offering id is dropped by the game; we keep it, minus the comp.
+        // No valid offering id: the gadget still spawns, minus the `Offering` comp.
         GadgetType::OfferingGadget => {
             let offering_id = script.map_or(0, |script| script.offering_id);
             if offering_id != 0 {
@@ -705,7 +705,7 @@ pub(crate) fn raise_death(
     );
 }
 
-/// Runs after the gadget's own info: the gadget member of appear notifies.
+/// Fills the gadget member of the entity's appear info.
 pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(gadget) = world.get::<Gadget>(entity) else {
         return;
