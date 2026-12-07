@@ -20,7 +20,7 @@ pub enum FnClass {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// In hk4e-sources `ScriptLib::registerLib`.
+    /// Bound by the 3.4 ScriptLib.
     Official,
     /// Known from a reference implementation only.
     Reference,

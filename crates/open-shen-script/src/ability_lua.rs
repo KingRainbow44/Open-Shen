@@ -13,7 +13,7 @@ use crate::error::ScriptError;
 use crate::frame::{CallFrame, FrameSource};
 use crate::gadget::{CallIds, GadgetCall, gadget_frame, run_controller, with_frame};
 
-/// One script `getLuaCallScriptAndCtxVec` hands back, with its `context.uid`.
+/// One script an ability's Lua call resolves to, with its `context.uid`.
 enum Script {
     Gadget(GadgetCall),
     Group {

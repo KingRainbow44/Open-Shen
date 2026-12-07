@@ -1,4 +1,4 @@
-//! Controller calls: gadgets' `executeGadgetLua`, monsters' `OnDie`.
+//! Controller calls: a gadget's `ExecuteGadgetLua` action, a monster's `OnDie`.
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};

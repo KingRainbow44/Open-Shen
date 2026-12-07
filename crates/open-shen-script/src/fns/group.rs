@@ -104,7 +104,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetVariableValue", reference_only)
 }
 
-/// 3.4 binds none of these; the reference servers answer 0 and do nothing.
+/// 3.4 binds none of these; each answers a bare 0 and does nothing.
 fn reference_only(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
