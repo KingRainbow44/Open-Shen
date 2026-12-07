@@ -52,7 +52,9 @@ enum PlayKey {
     },
 }
 
-/// Which run of it; the writes live on the play object, so every run starts empty.
+/// Which run of it.
+///
+/// The writes live on the play object, so every run starts empty.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Run {
     Challenge { trans_no: String },
@@ -194,7 +196,9 @@ fn may_write(cx: &ScriptCx, key: &str) -> Result<(), ScriptError> {
     exhibition::check_lua_write(cx.world, key, group_id, tags).map_err(refused)
 }
 
-/// The group's tags: the scene's block entry; a group without one has none.
+/// The group's tags: the scene's block entry.
+///
+/// A group without one has none.
 fn block_group_tags(world: &World, scene: Entity, group_id: GroupId) -> &[u32] {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return &[];
@@ -215,7 +219,9 @@ fn play_of(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptErr
     }
 }
 
-/// `group_id` falls back to the frame's group; a group is never loaded for it.
+/// `group_id` falls back to the frame's group.
+///
+/// A group is never loaded for it.
 fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptError> {
     let group = match param.get::<Option<u32>>("group_id") {
         Ok(Some(group_id)) => cx.group_in_scene(GroupId(group_id))?,
@@ -294,7 +300,9 @@ pub(crate) fn on_dungeon_started(world: &mut World, started: &DungeonStarted) {
     }
 }
 
-/// Also a player joining a running instance; runs after the groups load.
+/// Also a player joining a running instance.
+///
+/// Runs after the groups load.
 pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
@@ -361,7 +369,9 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
     }
 }
 
-/// One per gallery player, all with one result; only the gallery's players are flushed.
+/// One per gallery player, all with one result.
+///
+/// Only the gallery's players are flushed.
 pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
     let play = PlayKey::Gallery {
         scene: settled.scene,

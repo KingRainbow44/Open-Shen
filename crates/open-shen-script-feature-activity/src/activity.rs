@@ -31,7 +31,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{begin, end}` in Unix seconds; `{0, 0}` without an entry, as scripts index both unchecked.
+/// `{begin, end}` in Unix seconds.
+///
+/// `{0, 0}` without an entry, as scripts index both unchecked.
 fn open_and_close_time(cx: &mut ScriptCx, schedule_id: u32) -> Result<Vec<u32>, ScriptError> {
     let calendar = cx.world.resource::<ActivityCalendar>();
     let Some(entry) = calendar.schedule(ActivityScheduleId(schedule_id)) else {
@@ -58,7 +60,9 @@ fn try_record_push_tips(cx: &mut ScriptCx, push_tips_id: u32) -> Result<i64, Scr
     Ok(0)
 }
 
-/// Group 0 is the frame's; the lowest row id wins here.
+/// Group 0 is the frame's.
+///
+/// The lowest row id wins here.
 fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group = match group_id {
         0 => cx.frame.group_id,

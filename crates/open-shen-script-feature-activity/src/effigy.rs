@@ -106,7 +106,9 @@ fn effigy_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<boo
     Ok(selected)
 }
 
-/// `(group_id, {pool_id, ...})`; 0 even when no pool spawns a monster.
+/// `(group_id, {pool_id, ...})`.
+///
+/// 0 even when no pool spawns a monster.
 fn create_effigy_monsters(
     cx: &mut ScriptCx,
     (group_id, pools): (u32, Value),
@@ -251,7 +253,9 @@ fn dungeon_id(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     Ok(instance.def.id)
 }
 
-/// An array of ids; an empty one is refused too.
+/// An array of ids.
+///
+/// An empty one is refused too.
 fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
     let bad = |message: String| ScriptError::BadArgument { name: "pool_list", message };
     let Value::Table(pools) = pools else {

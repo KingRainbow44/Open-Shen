@@ -109,7 +109,9 @@ pub(crate) const TIME_PICK: u32 = 21;
 /// `MONSTER_AFFIX` on `POOL`.
 pub(crate) const MONSTER_PICK: u32 = 58;
 pub(crate) const MONSTER_AFFIX: u32 = 5014;
-/// One tag 2 monster; group 7 has two tag 2 points and a tag 3 one between them.
+/// One tag 2 monster.
+///
+/// Group 7 has two tag 2 points and a tag 3 one between them.
 pub(crate) const POOL: u32 = 15_007;
 pub(crate) const FIRST_POINT: u32 = 50;
 pub(crate) const SECOND_POINT: u32 = 52;
@@ -138,12 +140,16 @@ pub(crate) const VINTAGE: u32 = 2016;
 pub(crate) const PRESENT: u32 = 1;
 /// Stage 2, open on day 5.
 pub(crate) const LATE_PRESENT: u32 = 2;
-/// Stage 1, on group 7; its reward overflows `OVERFLOW_ITEM`'s stack.
+/// Stage 1, on group 7.
+///
+/// Its reward overflows `OVERFLOW_ITEM`'s stack.
 pub(crate) const FULL_PRESENT: u32 = 3;
 const OVERFLOW_REWARD: RewardId = RewardId(2);
 const OVERFLOW_ITEM: ItemId = ItemId(104_001);
 pub(crate) const LUMINANCE: u32 = 5079;
-/// Stage 1's bundle, on group 7 and `UNLOADED_GROUP`; stage 2's bundle is on no group.
+/// Stage 1's bundle, on group 7 and `UNLOADED_GROUP`.
+///
+/// Stage 2's bundle is on no group.
 const STAGE_BUNDLE: u32 = 50_790_101;
 /// No script holds it, so it never loads.
 pub(crate) const UNLOADED_GROUP: u32 = 9;
@@ -174,7 +180,9 @@ pub(crate) const DIG: u32 = 5049;
 pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
 pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
 const DIG_HINT_GROUP: GroupId = GroupId(11);
-/// 7.2's hide and seek activity; only its hunter skills carry a gallery index, unlike 7.2.
+/// 7.2's hide and seek activity.
+///
+/// Only its hunter skills carry a gallery index, unlike 7.2.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
 const FLEUR_FAIR_CONDS: [u32; 2] = [2_003_001, 2_003_002];
@@ -431,7 +439,9 @@ fn activities() -> ActivityTables {
     }
 }
 
-/// Group 7 writes `LEVEL_KEY` by id and `TAGGED_KEY` by its tag 3; only group 8 writes the third.
+/// Group 7 writes `LEVEL_KEY` by id and `TAGGED_KEY` by its tag 3.
+///
+/// Only group 8 writes the third.
 fn exhibition_tables() -> ExhibitionTables {
     let exhibition = |id, series_id, key: &str| PlayerExhibitionRow {
         id,
@@ -579,7 +589,9 @@ fn winter_camp_tables() -> WinterCampTables {
     }
 }
 
-/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none); v4 31 names 4.
+/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none).
+///
+/// V4 31 names 4.
 fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};
@@ -888,7 +900,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded, its `action_call` running `call`; the owner restored, no calendar yet.
+    /// Group 7 loaded, its `action_call` running `call`.
+    ///
+    /// The owner restored, no calendar yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };

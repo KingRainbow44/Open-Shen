@@ -147,7 +147,9 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
     Ok(())
 }
 
-/// A weighted pick over the pools by id; `None` when the weights sum to 0.
+/// A weighted pick over the pools by id.
+///
+/// `None` when the weights sum to 0.
 fn pick_pool(world: &mut World, pools: &[GroupMonsterPool]) -> Option<u32> {
     let mut pools = pools.to_vec();
     pools.sort_by_key(|pool| pool.pool_id);

@@ -7,7 +7,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CrystalLinkDungeonTeamSetUp", dungeon_team_set_up)
 }
 
-/// The forced team setup's reads, -1 for an all-dead team; the game fields it.
+/// The forced team setup's reads, -1 for an all-dead team.
+///
+/// The game fields it.
 fn dungeon_team_set_up(
     cx: &mut ScriptCx,
     (team_id, params): (u32, Table),

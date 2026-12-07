@@ -221,7 +221,9 @@ fn diary_stage(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(i64::from(progress_stage(cx.world, owner))))
 }
 
-/// Finishes a single room on the frame's group; any refusal is -1.
+/// Finishes a single room on the frame's group.
+///
+/// Any refusal is -1.
 fn finish_diary_room(cx: &mut ScriptCx, is_fail: bool) -> Result<i64, ScriptError> {
     opening_diary(cx)?;
     let owner = diary_owner(cx)?;
