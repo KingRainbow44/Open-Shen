@@ -136,6 +136,7 @@ fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues, EscoffierCooks) 
         grade: bin.grade,
         recipes: bin.recipe_proficiency.into_iter().collect(),
     };
+
     let queues = bin
         .compound_queues
         .into_iter()
@@ -145,6 +146,7 @@ fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues, EscoffierCooks) 
         unlocked: bin.unlocked_compounds.into_iter().collect(),
         queues,
     };
+
     let escoffier = EscoffierCooks {
         last_cook: UnixMillis(bin.escoffier_last_cook_ms),
         cooks: bin.escoffier_week_cooks,

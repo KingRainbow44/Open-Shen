@@ -217,6 +217,7 @@ pub fn take(
             item::check_drop_loose(world, player, drop_id, reason())?;
             let level = basic::level(world, player);
             let limit = reason().item_limit;
+
             item::roll_drop(world, player, drop_id, count, level, limit).map_err(|error| {
                 warn!("compound drop not rolled: {error}");
                 Retcode::FAIL
