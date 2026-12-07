@@ -454,7 +454,9 @@ impl Harness {
         });
     }
 
-    /// A guest player standing in the scene; it and the owner hold peers, the owner peer 1.
+    /// A guest player standing in the scene.
+    ///
+    /// It and the owner hold peers, the owner peer 1.
     pub fn enter_guest(&mut self, uid: Uid) -> Entity {
         let guest = self
             .registry
@@ -510,7 +512,9 @@ impl Harness {
         avatar
     }
 
-    /// A bare gadget entity in the scene; the core needs nothing more of one.
+    /// A bare gadget entity in the scene.
+    ///
+    /// The core needs nothing more of one.
     pub fn gadget(&mut self) -> Entity {
         let spec = SceneSpawnSpec {
             scene: self.scene,

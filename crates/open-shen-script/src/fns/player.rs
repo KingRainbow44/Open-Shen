@@ -85,7 +85,7 @@ fn get_team_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, Scri
     Ok(raw_or_zero(id))
 }
 
-/// Any on-field avatar of the frame's scene.
+/// Finds the uid of any on-field avatar of the frame's scene.
 fn get_uid_by_avatar_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<OrZero, ScriptError> {
     let uid = cx
         .scene_entity(EntityId::from_raw(entity_id))
@@ -109,7 +109,9 @@ fn raw_or_zero(id: Option<EntityId>) -> OrZero {
     OrZero(id.map_or(0, |id| id.raw().into()))
 }
 
-/// The world's multiplayer flag; a matched dungeon world is not built.
+/// The world's multiplayer flag.
+///
+/// A matched dungeon world is not built.
 fn check_is_in_mp_mode(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
     Ok(cx.world.resource::<WorldState>().mode == WorldMode::Multi)
 }
@@ -150,7 +152,7 @@ pub(super) fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
     (presence.scene == cx.frame.scene).then_some(player)
 }
 
-/// True for a player not in the scene, else whether no scene team avatar lives.
+/// Answers true for a player not in the scene, else whether no scene team avatar lives.
 fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptError> {
     let Some(player) = scene_player(cx, uid) else {
         return Ok(true);
@@ -172,14 +174,14 @@ fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptE
     Ok(!alive)
 }
 
-/// 0 off a vehicle, and no vehicle is built yet.
+/// Answers 0 off a vehicle, and no vehicle is built yet.
 fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
     scene_player(cx, uid)
         .map(|_| 0)
         .ok_or(ScriptError::NoPlayer(Uid(uid)))
 }
 
-/// Up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
+/// Moves up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
 fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let scene_id = trans_scene(cx, &params)?;
     let uids: Vec<u32> = params
@@ -249,7 +251,9 @@ pub(super) fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
     ]
 }
 
-/// 0 is the frame's scene; another needs a big world frame and a world or room this world holds.
+/// 0 is the frame's scene.
+///
+/// Another needs a big world frame and a world or room this world holds.
 fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
     let here = frame_scene_id(cx)?;
     let scene_id = params.get::<Option<u32>>("scene_id").ok().flatten();
@@ -292,7 +296,9 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
     Ok(scene_id)
 }
 
-/// `{x, y, z}` with every axis; anything less reads as absent.
+/// `{x, y, z}` with every axis.
+///
+/// Anything less reads as absent.
 pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
     let xyz: Table = params.get::<Option<Table>>(key).ok().flatten()?;
     let axis = |name: &str| xyz.get::<Option<f32>>(name).ok().flatten();
@@ -300,7 +306,7 @@ pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
 
-/// -1 for no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
+/// Answers -1 for no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
 fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, ScriptError> {
     let missing = |name| ScriptError::BadArgument { name, message: "missing".into() };
     let number = |table: &Table, name| {
@@ -352,7 +358,7 @@ fn is_player_transmittable(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptEr
     Ok(in_scene && !is_entering(cx.world, player))
 }
 
-/// -1 for a player who is not online here, or an id in no item table.
+/// Answers -1 for a player who is not online here, or an id in no item table.
 fn get_player_item_num(cx: &mut ScriptCx, (uid, item_id): (u32, u32)) -> Result<i64, ScriptError> {
     let uid = Uid(uid);
     let item_id = ItemId(item_id);
@@ -404,7 +410,7 @@ fn mark_player_action(
     Ok(0)
 }
 
-/// Telemetry only.
+/// Records an action for telemetry only.
 fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> {
     trace!("group {} marked an action: {args:?}", cx.frame.group_id);
     Ok(0)
@@ -431,7 +437,9 @@ mod tests {
 
     use crate::testing::{Harness, OWNER, group_script};
 
-    /// The owner and guest `Uid(2)` in the frame's scene run `call` once; the log.
+    /// The owner and guest `Uid(2)` in the frame's scene run `call` once.
+    ///
+    /// The log.
     fn transfer(call: &str, kind: SceneKind) -> (Harness, Vec<String>) {
         let script = group_script(
             &[],
@@ -518,7 +526,9 @@ mod tests {
         assert!(entering(&harness, OWNER).is_none());
     }
 
-    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run; the log.
+    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run.
+    ///
+    /// The log.
     fn trans_to_scene_5(scene_5: SceneType, setup: fn(&mut Harness)) -> (Harness, Vec<String>) {
         let call = "Record(context, ScriptLib.TransPlayerToPos(context, { uid_list = { 1 }, \
                     pos = { x = 100, y = 5, z = 100 }, scene_id = 5 }))";

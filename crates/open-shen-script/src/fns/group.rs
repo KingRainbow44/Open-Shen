@@ -104,7 +104,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetVariableValue", reference_only)
 }
 
-/// 3.4 binds none of these; each answers a bare 0 and does nothing.
+/// Stands in for ScriptLib functions 3.4 does not bind: each answers a bare 0 and does nothing.
 fn reference_only(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
@@ -117,7 +117,7 @@ fn get_variable(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
     get_variable_by_group(cx, (name, 0))
 }
 
-/// 0 when the group or the variable is missing, not -1.
+/// Answers 0 when the group or the variable is missing, not -1.
 fn get_variable_by_group(
     cx: &mut ScriptCx,
     (name, group_id): (String, u32),
@@ -259,7 +259,9 @@ fn kill_extra_flow(
     Ok(0)
 }
 
-/// Pack scripts pass only `DEFAULT` and `COMPLETE`; anything else is refused.
+/// Pack scripts pass only `DEFAULT` and `COMPLETE`.
+///
+/// Anything else is refused.
 fn flow_policy(code: i64) -> Result<FlowSuitePolicy, ScriptError> {
     FlowSuitePolicy::from_code(code).ok_or_else(|| ScriptError::BadArgument {
         name: "policy",
@@ -271,7 +273,7 @@ fn get_logic_state(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> 
     get_logic_state_by_group(cx, (name, 0))
 }
 
-/// 0 with no group, -1 for a name that is not a declared logic state variable.
+/// Answers 0 with no group, -1 for a name that is not a declared logic state variable.
 fn get_logic_state_by_group(
     cx: &mut ScriptCx,
     (name, group_id): (String, u32),
@@ -429,13 +431,17 @@ fn end_all_axes(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// -1 for no such group or one already dead; a loaded group unloads.
+/// Answers -1 for no such group or one already dead.
+///
+/// A loaded group unloads.
 fn set_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group_id = own_id_if_zero(cx, group_id);
     Ok(status(set_group_dead(cx.world, cx.frame.scene, group_id)))
 }
 
-/// False for a group it cannot find; 0 is the own group.
+/// Answers false for a group it cannot find.
+///
+/// 0 is the own group.
 fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<bool, ScriptError> {
     match cx.load_group_or_own(GroupId(group_id)) {
         Ok(group) => {
@@ -479,7 +485,9 @@ fn is_registered_in_scene(cx: &mut ScriptCx, group_id: u32) -> Result<bool, Scri
     ))
 }
 
-/// Fires before this one; reads 0 outside a trigger, so a nested call reads 0.
+/// Fires before this one.
+///
+/// Reads 0 outside a trigger, so a nested call reads 0.
 fn cur_trigger_count(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let group = cx.group()?;
     let count = cx
@@ -492,7 +500,9 @@ fn cur_trigger_count(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(count.into()))
 }
 
-/// Only an active group, so an unloaded group is never loaded for this.
+/// Answers whether a member is in a group.
+///
+/// Only an active group counts, so an unloaded group is never loaded for this.
 fn check_is_in_group(
     cx: &mut ScriptCx,
     (group_id, config_id): (u32, u32),
@@ -520,7 +530,9 @@ fn get_group_suite(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError>
     Ok(suites.main.into())
 }
 
-/// No readable `group_id` is the own group, 0 is refused, an unknown group is a 0.
+/// Finds the temp group named by `params`.
+///
+/// No readable `group_id` is the own group, 0 is refused, an unknown group answers 0.
 fn temp_group(cx: &mut ScriptCx, params: &Value) -> Result<Option<Entity>, ScriptError> {
     let group_id = match params {
         Value::Table(table) => table.get::<Option<u32>>("group_id").ok().flatten(),

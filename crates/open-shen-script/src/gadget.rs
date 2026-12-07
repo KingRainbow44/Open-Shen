@@ -26,9 +26,13 @@ use crate::frame::{CallFrame, CallStack, FrameSource};
 pub struct GadgetCall {
     pub gadget: Entity,
     pub scene: Entity,
-    /// The context's group; `None` for the gear timer.
+    /// The context's group.
+    ///
+    /// `None` for the gear timer.
     pub group: Option<(Entity, GroupId)>,
-    /// The context's uid; only `OnBeHurt` sets it, to the attacker's owning player.
+    /// The context's uid.
+    ///
+    /// Only `OnBeHurt` sets it, to the attacker's owning player.
     pub uid: Option<Uid>,
     /// The excel `server_script`, run from `Gadget/<controller>.lua`.
     pub controller: Arc<str>,
@@ -43,7 +47,9 @@ pub struct MonsterCall {
     pub controller: Arc<str>,
 }
 
-/// A context of the scene and owner uid; false without it.
+/// A context of the scene and owner uid.
+///
+/// False without it.
 pub fn call_monster(
     world: &mut World,
     call: &MonsterCall,
@@ -69,7 +75,9 @@ pub fn call_monster(
     Ok(returned.is_some())
 }
 
-/// Runs `function(context, args...)` on a fresh controller run outside any call; false without it.
+/// Runs `function(context, args...)` on a fresh controller run outside any call.
+///
+/// False without it.
 pub fn call_gadget(
     world: &mut World,
     call: &GadgetCall,
@@ -89,7 +97,9 @@ pub(crate) struct CallIds {
     pub target: Option<EntityId>,
 }
 
-/// `call_gadget` with `frame` pushed, giving the function's return; a Lua error returns 0.
+/// `call_gadget` with `frame` pushed, giving the function's return.
+///
+/// A Lua error returns 0.
 pub(crate) fn run_controller(
     world: &mut World,
     call: &GadgetCall,
@@ -100,7 +110,9 @@ pub(crate) fn run_controller(
     run_script(world, &call.controller, &path, frame, args)
 }
 
-/// Runs `frame`'s chunk fresh from `path`, then its function; a Lua error returns 0.
+/// Runs `frame`'s chunk fresh from `path`, then its function.
+///
+/// A Lua error returns 0.
 fn run_script(
     world: &mut World,
     controller: &Arc<str>,

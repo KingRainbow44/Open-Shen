@@ -135,7 +135,7 @@ fn eye_point_impl(
     Ok(status(set.is_ok()))
 }
 
-/// 0 whether or not the frame's player held that region's point.
+/// Answers 0 whether or not the frame's player held that region's point.
 fn clear_player_eye_point(cx: &mut ScriptCx, region: u32) -> Result<i64, ScriptError> {
     let entity = own_region(cx, region)?;
     let player = frame_player(cx)?;
@@ -365,7 +365,9 @@ init_config = { suite = 1 }
 suites = { { regions = { 1, 2, 4 }, triggers = { "enter" }, rand_weight = 100 } }
 "#;
 
-    /// The owner's avatar walks into region 1; `body` runs in its enter action.
+    /// The owner's avatar walks into region 1.
+    ///
+    /// `body` runs in its enter action.
     fn entered(body: &str) -> Harness {
         let script = format!("{EYE}\nfunction action_enter(context, evt)\n{body}\nend");
         let mut harness = Harness::new(&[(7, &script)]);

@@ -102,7 +102,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Sends to the scene's own player only; with none online it is still 0.
+/// Sends to the scene's own player only.
+///
+/// With none online it is still 0.
 fn show_common_tips(
     cx: &mut ScriptCx,
     (title, content, close_time): (String, String, u32),
@@ -139,7 +141,9 @@ fn show_client_guide(cx: &mut ScriptCx, guide_name: String) -> Result<i64, Scrip
     Ok(0)
 }
 
-/// An empty uid set means the owner, who must be online; listed uids outside the scene are skipped.
+/// An empty uid set means the owner, who must be online.
+///
+/// Listed uids outside the scene are skipped.
 fn show_client_tutorial(
     cx: &mut ScriptCx,
     (tutorial_id, uids): (u32, BTreeSet<u32>),
@@ -179,7 +183,9 @@ fn show_template_reminder(
     Ok(0)
 }
 
-/// One send per `uid_vec` entry in the scene, duplicates too; the rest are skipped.
+/// One send per `uid_vec` entry in the scene, duplicates too.
+///
+/// The rest are skipped.
 fn assign_player_show_template_reminder(
     cx: &mut ScriptCx,
     (template_reminder_id, params): (u32, Table),
@@ -208,7 +214,9 @@ fn assign_player_show_template_reminder(
     Ok(0)
 }
 
-/// Reads the five keys at once; each listed uid in the scene gets it.
+/// Reads the five keys at once.
+///
+/// Each listed uid in the scene gets it.
 fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     cx.group()?;
     let listed = |key| list::<u32>(&params, key).map(Option::unwrap_or_default);
@@ -232,7 +240,7 @@ fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, 
     Ok(0)
 }
 
-/// No `uid_vec` (every 7.2 call passes a bare list) reaches the whole scene.
+/// Revokes the reminder: no `uid_vec` (every 7.2 call passes a bare list) reaches the whole scene.
 fn revoke_player_show_template_reminder(
     cx: &mut ScriptCx,
     (template_reminder_id, params): (u32, Option<Table>),
@@ -306,7 +314,9 @@ fn send_server_message_by_lua_key(
     Ok(0)
 }
 
-/// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
+/// A missing key or an element that is not a `T` is an error.
+///
+/// A non-table reads as `None`.
 fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>, ScriptError> {
     let Some(value) = optional::<mlua::Value>(params, key) else {
         return Err(missing(key));
@@ -338,7 +348,9 @@ fn show_common_player_tips(
     Ok(0)
 }
 
-/// `(entity_id, operate_type, index, pos, rot)`; only `OPERATE_TYPE_EFFECT` is a valid type.
+/// Takes `(entity_id, operate_type, index, pos, rot)`.
+///
+/// Only `OPERATE_TYPE_EFFECT` is a valid type.
 fn notify_all_player_perform_operation(
     cx: &mut ScriptCx,
     (entity_id, operate_type, index, pos, rot): (u32, i32, u32, Table, Table),
@@ -395,7 +407,7 @@ fn set_environment_effect_state(
     Ok(0)
 }
 
-/// `{play_pos, sound_name, play_type, is_broadcast}`, all required.
+/// Takes `{play_pos, sound_name, play_type, is_broadcast}`, all required.
 fn scene_play_sound(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let play_pos = vector(&params, "play_pos").ok_or(missing("play_pos"))?;
     let sound_name: String = required(&params, "sound_name")?;
@@ -413,7 +425,9 @@ fn scene_play_sound(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// Reads `look_pos` only when `look_configid` is absent; a found gadget wins over it.
+/// Reads `look_pos` only when `look_configid` is absent.
+///
+/// A found gadget wins over it.
 fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id: Option<u32> = optional(&params, "look_configid");
     let look_pos = match config_id {
@@ -464,7 +478,9 @@ fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, Scri
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
-/// The 7.2 client takes the camera template's own timing for a negative value; 0 means instant.
+/// The 7.2 client takes the camera template's own timing for a negative value.
+///
+/// 0 means instant.
 const FROM_TEMPLATE: f32 = -1.0;
 
 /// Unlike the plain look, both `look_configid` and `look_pos` are read.
@@ -528,7 +544,9 @@ fn look_at(cx: &ScriptCx, config_id: u32, look_pos: Vec3) -> (Vec3, u32) {
     }
 }
 
-/// A `delay` in whole seconds waits on the scene's clock; a scene holds one such look.
+/// A `delay` in whole seconds waits on the scene's clock.
+///
+/// A scene holds one such look.
 fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i64, ScriptError> {
     if delay == 0 {
         deliver(cx.world, to, packet);
@@ -634,7 +652,9 @@ fn in_scene(world: &World, scene: Entity, uid: Uid) -> bool {
         .is_some_and(|presence| presence.scene == scene)
 }
 
-/// `{x, y, z}` with every axis; anything less reads as absent.
+/// `{x, y, z}` with every axis.
+///
+/// Anything less reads as absent.
 fn vector(params: &Table, key: &str) -> Option<Vec3> {
     full_vector(&params.get(key).ok()?)
 }
@@ -662,7 +682,9 @@ fn out_of_range(name: &'static str, value: i32) -> ScriptError {
     ScriptError::BadArgument { name, message: format!("{value} is out of range") }
 }
 
-/// Notifies every scene player; the id wraps as an unsigned int.
+/// Notifies every scene player.
+///
+/// The id wraps as an unsigned int.
 fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError> {
     let notify = DungeonShowReminderNotify {
         reminder_id: reminder_id as u32,
@@ -674,7 +696,9 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// -1 only for a uid list that does not read; uids outside the scene are skipped.
+/// Answers -1 only for a uid list that does not read.
+///
+/// Uids outside the scene are skipped.
 fn show_reminder_by_uid(
     cx: &mut ScriptCx,
     (uids, reminder_id): (BTreeSet<u32>, u32),
@@ -704,7 +728,9 @@ fn stop_reminder(_: &mut ScriptCx, _reminder_id: u32) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// -1 for a uid not in the scene, else 0; 7.2 has no `SetLimitOptimizationNotify`.
+/// Answers -1 for a uid not in the scene, else 0.
+///
+/// 7.2 has no `SetLimitOptimizationNotify`.
 fn set_limit_optimization(
     cx: &mut ScriptCx,
     (uid, _is_active): (u32, bool),
@@ -808,7 +834,9 @@ mod tests {
 
     const AVATAR: Vec3 = Vec3::new(100.0, 0.0, 100.0);
 
-    /// Owner, a sceneless player and an other-scene player at `AVATAR`; log and who got the id.
+    /// Owner, a sceneless player and an other-scene player at `AVATAR`.
+    ///
+    /// Log and who got the id.
     fn reminders(call: &str, reminder_id: u32) -> (Vec<String>, Vec<Recipient>) {
         let script = group_script(
             &[],
@@ -853,7 +881,9 @@ mod tests {
 gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 ";
 
-    /// Owner in the scene, a guest `Uid(2)` in it and `Uid(3)` elsewhere; log and what went out.
+    /// Owner in the scene, a guest `Uid(2)` in it and `Uid(3)` elsewhere.
+    ///
+    /// Log and what went out.
     fn sent(call: &str) -> (Harness, Vec<String>, Vec<(Recipient, Packet)>) {
         let mut harness = with_gadget(call);
         let sent = notify(&mut harness);

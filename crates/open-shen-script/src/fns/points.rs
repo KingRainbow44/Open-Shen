@@ -111,7 +111,9 @@ mod tests {
     const WAYPOINT: u32 = 10;
     const PORTAL: u32 = 11;
 
-    /// Runs `calls` once over scene 3's waypoint and portal; the log and the owner's points.
+    /// Runs `calls` once over scene 3's waypoint and portal.
+    ///
+    /// The log and the owner's points.
     fn run(calls: &str) -> (Harness, Vec<String>, GetScenePointRsp) {
         let script = group_script(
             &[],

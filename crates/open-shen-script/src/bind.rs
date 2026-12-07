@@ -38,7 +38,9 @@ impl Ret for bool {
     }
 }
 
-/// Fails with 0.0 as `GetRegionalPlayVarValue` does; `GetGadgetHpPercent` fails with -1.0.
+/// Fails with 0.0 as `GetRegionalPlayVarValue` does.
+///
+/// `GetGadgetHpPercent` fails with -1.0.
 impl Ret for f32 {
     fn failure() -> Self {
         0.0
@@ -73,7 +75,9 @@ impl IntoLua for OrZero {
     }
 }
 
-/// Registers `f` as `ScriptLib.<name>`; a bad `context` or argument gets `R::failure()`.
+/// Registers `f` as `ScriptLib.<name>`.
+///
+/// A bad `context` or argument gets `R::failure()`.
 pub fn bind<A, R>(
     lua: &Lua,
     lib: &Table,
@@ -111,7 +115,9 @@ pub(crate) fn context_table(name: &'static str, context: Value) -> Option<Table>
     }
 }
 
-/// Lends the world to `f`; a context kept past its call lends none and gets `R::failure()`.
+/// Lends the world to `f`.
+///
+/// A context kept past its call lends none and gets `R::failure()`.
 pub(crate) fn hosted<R: Ret>(
     name: &'static str,
     context: &Table,

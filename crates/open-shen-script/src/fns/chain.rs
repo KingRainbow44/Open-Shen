@@ -21,7 +21,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetChainLevel", set_chain_level)
 }
 
-/// The owner's record for the owner's uid, else that online player's; 0 on a miss.
+/// The owner's record for the owner's uid, else that online player's.
+///
+/// 0 on a miss.
 fn get_chain_level(cx: &mut ScriptCx, (uid, chain_id): (u32, u32)) -> Result<OrZero, ScriptError> {
     let uid = Uid(uid);
     let player = if uid == cx.frame.owner_uid {
@@ -40,7 +42,9 @@ fn get_chain_level(cx: &mut ScriptCx, (uid, chain_id): (u32, u32)) -> Result<OrZ
     Ok(OrZero(level.into()))
 }
 
-/// -1 without the owner, the row or its `isAllowLuaRevise`; past `maxLevel` only logs.
+/// Answers -1 without the owner, the row or its `isAllowLuaRevise`.
+///
+/// Past `maxLevel` only logs.
 fn set_chain_level(
     cx: &mut ScriptCx,
     (chain_id, target_level, is_notify): (u32, u32, bool),
@@ -82,7 +86,7 @@ fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError
     })
 }
 
-/// `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for the chain.
+/// Raises `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on each group a block registers for the chain.
 pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level } = event.kind else {
         return;
@@ -152,7 +156,9 @@ mod tests {
     const REVISABLE: u32 = 100004;
     const GUEST: Uid = Uid(2);
 
-    /// Group 7 runs `calls` on a Lua notify; 8 and 9 record chain changes, only 8 registers 3101.
+    /// Group 7 runs `calls` on a Lua notify.
+    ///
+    /// 8 and 9 record chain changes, only 8 registers 3101.
     fn harness(calls: &str) -> Harness {
         let caller = group_script(
             &[],

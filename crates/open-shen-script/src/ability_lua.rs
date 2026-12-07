@@ -23,7 +23,9 @@ enum Script {
     },
 }
 
-/// Runs `function(context, params...)` on every script the call type names; misses only log.
+/// Runs `function(context, params...)` on every script the call type names.
+///
+/// Misses only log.
 pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     let scripts = scripts(world, &call);
     if scripts.is_empty() {
@@ -62,7 +64,9 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     }
 }
 
-/// The scripts of the call type; only the types that read `src` need one.
+/// The scripts of the call type.
+///
+/// Only the types that read `src` need one.
 fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
     match call.call_type {
         LuaCallType::Gadget | LuaCallType::OwnerGadget => {
@@ -126,13 +130,15 @@ fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Opti
     Some(Script::Gadget(gadget))
 }
 
-/// The source's group; none once the group is gone.
+/// The source's group.
+///
+/// None once the group is gone.
 fn source_group(world: &World, scene: Entity, src: &LuaCallSrc) -> Option<(GroupId, Entity)> {
     let group_id = src.config?.group;
     Some((group_id, find_group(world, scene, group_id)?))
 }
 
-/// Each id's group, loading a registered group not yet loaded.
+/// Finds each id's group, loading a registered group not yet loaded.
 fn loaded_groups(
     world: &mut World,
     scene: Entity,
@@ -150,7 +156,9 @@ fn group_scripts(groups: Vec<(GroupId, Entity)>, uid: Option<Uid>) -> Vec<Script
         .collect()
 }
 
-/// Runs a group's script; `None` without the function.
+/// Runs a group's script.
+///
+/// `None` without the function.
 fn run_group(
     world: &mut World,
     call: &AbilityLuaCall,

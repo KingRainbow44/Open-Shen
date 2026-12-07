@@ -70,7 +70,9 @@ mod tests {
          Record(context, ScriptLib.LockForce(context, 8))\n\
          Record(context, ScriptLib.UnlockForce(context, 9))";
 
-    /// Runs `CALLS` once from group 7 of a scene of `kind`; the harness, log and what went out.
+    /// Runs `CALLS` once from group 7 of a scene of `kind`.
+    ///
+    /// The harness, log and what went out.
     fn run(kind: SceneKind) -> (Harness, Vec<String>, Vec<(Recipient, Packet)>) {
         let script = group_script(
             &[],

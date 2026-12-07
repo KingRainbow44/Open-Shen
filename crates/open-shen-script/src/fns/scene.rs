@@ -64,7 +64,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SkipTeyvatTime", skip_teyvat_time)
 }
 
-/// -1 without the context player in the scene, or when the time skip refuses.
+/// Answers -1 without the context player in the scene, or when the time skip refuses.
 fn skip_teyvat_time(
     cx: &mut ScriptCx,
     (skip_teyvat_minute, sim_speed): (u32, u32),
@@ -85,7 +85,7 @@ fn skip_teyvat_time(
     Ok(0)
 }
 
-/// -1 when the area is already in that state or has no weather row.
+/// Answers -1 when the area is already in that state or has no weather row.
 fn set_weather_area_state(
     cx: &mut ScriptCx,
     (height_area_id, open): (u32, u32),
@@ -104,7 +104,7 @@ fn set_weather_area_state(
     Ok(0)
 }
 
-/// -1 when the area is not open in the frame's scene or the context player is offline.
+/// Answers -1 when the area is not open in the frame's scene or the context player is offline.
 fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, ScriptError> {
     let scene = frame_scene_id(cx)?;
     let uid = cx.frame.uid.unwrap_or(Uid(0));
@@ -121,13 +121,17 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
     Ok(0)
 }
 
-/// -1 for an area with no config in the frame's scene; a closed one closes again.
+/// Answers -1 for an area with no config in the frame's scene.
+///
+/// A closed one closes again.
 fn close_climate_area(cx: &mut ScriptCx, area: u32) -> Result<i64, ScriptError> {
     let scene = frame_scene_id(cx)?;
     modify_climate(cx, scene, area, 0, 0.0)
 }
 
-/// 0 without a change when the area already has the type, an unknown area reading 0.
+/// Modifies a climate polygon param.
+///
+/// Answers 0 without a change when the area already has the type, and for an unknown area.
 fn modify_climate_polygon_param_table(
     cx: &mut ScriptCx,
     (area, params): (u32, Table),
@@ -187,7 +191,9 @@ fn check_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<boo
     Ok(active_scene_tags(cx.world, scene).contains(&SceneTagId(tag)))
 }
 
-/// Scene 0 is the frame's; no scene is found without the owner or out of its reach.
+/// Finds a scene, where scene 0 is the frame's.
+///
+/// None is found without the owner or out of its reach.
 fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
     owner_player(cx)?;
     let scene = match scene_id {
@@ -215,7 +221,9 @@ fn get_level_tag_name_by_id(cx: &mut ScriptCx, level_tag_id: u32) -> Result<Stri
         })
 }
 
-/// The climate at the group's block position; off the mesh is no climate.
+/// The climate at the group's block position.
+///
+/// Off the mesh is no climate.
 fn get_current_group_weather(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let held = cx
@@ -259,7 +267,7 @@ fn play_cut_scene_with_param(
     cut_scene(cx, cutscene_id, wait_time, params)
 }
 
-/// `wait_time` in seconds; the wait is kept.
+/// Plays a cut scene, with `wait_time` in seconds, and keeps the wait.
 fn cut_scene(
     cx: &mut ScriptCx,
     cutscene_id: u32,
@@ -289,7 +297,7 @@ fn cut_scene(
     Ok(0)
 }
 
-/// `EVENT_CUTSCENE_END` on the group, which may be loaded for it.
+/// Raises `EVENT_CUTSCENE_END` on the group, which may be loaded for it.
 pub(crate) fn on_cut_scene_ended(world: &mut World, ended: &CutSceneEnded) {
     let Some(group) = find_or_load_group(world, ended.scene, ended.group_id) else {
         debug!(
@@ -331,7 +339,7 @@ fn get_scene_time_seconds(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError>
     Ok((ms / 1000) as u32 as i64)
 }
 
-/// 3600 times the daily reset hour.
+/// Answers 3600 times the daily reset hour.
 fn get_time_offset_sec(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let rules = cx
         .world
@@ -351,7 +359,7 @@ fn get_game_hour(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(hour.into())
 }
 
-/// `{hour, minute_in_day}`.
+/// Answers `{hour, minute_in_day}`.
 fn get_game_time_passed(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let (hour, minute) = game_time_of_day(cx.world);
     Ok(vec![hour, minute])
@@ -379,7 +387,7 @@ fn get_server_time_by_date(
     Ok(secs.into())
 }
 
-/// Monday 1 to Sunday 7, local time.
+/// Answers the weekday in local time, Monday 1 to Sunday 7.
 fn get_server_time_by_week(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let now = cx.world.resource::<WallClock>().now();
     Ok(time_zone(cx.world).week_day(now, 0).into())
@@ -404,7 +412,7 @@ fn time_zone(world: &World) -> TimeZone {
         .map_or_else(TimeZone::default, |rules| rules.timezone)
 }
 
-/// Local days since the epoch; a date `timegm` would roll over is `None`.
+/// Counts the local days since the epoch, `None` for a date `timegm` would roll over.
 fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let month = u32::try_from(month)
         .ok()
@@ -444,7 +452,7 @@ fn get_scene_uid_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError
     Ok(uids.into_iter().map(|uid| uid.0).collect())
 }
 
-/// Unix seconds.
+/// Answers the server time in unix seconds.
 fn get_server_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let now = cx.world.resource::<WallClock>().now();
     Ok(i64::try_from(now.0 / 1000).unwrap_or(i64::MAX))
@@ -515,7 +523,9 @@ mod tests {
         assert_eq!(moved, start + 480);
     }
 
-    /// Runs `call` once after `setup`, in time zone `zone`; the log.
+    /// Runs `call` once after `setup`, in time zone `zone`.
+    ///
+    /// The log.
     fn run(zone: &str, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {
         let script = group_script(
             &[],
@@ -600,7 +610,9 @@ mod tests {
         ResourceTable::from_rows(name, rows).unwrap()
     }
 
-    /// Runs `call` once over `tables`; the log and what went out.
+    /// Runs `call` once over `tables`.
+    ///
+    /// The log and what went out.
     fn run_over(
         tables: SceneTables,
         call: &str,
@@ -739,7 +751,9 @@ mod tests {
         assert_eq!(log, ["7 3", "7 0"]);
     }
 
-    /// Scene 3's climate area 1 is `ColdMonster` (3) by config; area 9 has no config.
+    /// Scene 3's climate area 1 is `ColdMonster` (3) by config.
+    ///
+    /// Area 9 has no config.
     fn climate_tables() -> SceneTables {
         let types = ClimateAreaTypes {
             areas: [(1, 3)].into(),

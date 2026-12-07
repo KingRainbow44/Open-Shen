@@ -69,7 +69,9 @@ impl IntoLua for Transaction {
     }
 }
 
-/// `(index, challenge_id, p1, p2, p3, p4)`; what the group's viewers see fails first.
+/// Takes `(index, challenge_id, p1, p2, p3, p4)`.
+///
+/// What the group's viewers see fails first.
 fn active_challenge(
     cx: &mut ScriptCx,
     (index, id, p1, p2, p3, p4): (u32, u32, u32, u32, u32, u32),
@@ -87,7 +89,9 @@ fn active_challenge(
     Ok(status(begun.is_ok()))
 }
 
-/// `(index, challenge_id, {params})`; what the group's viewers see fails first.
+/// Takes `(index, challenge_id, {params})`.
+///
+/// What the group's viewers see fails first.
 fn start_challenge(
     cx: &mut ScriptCx,
     (index, id, params): (u32, u32, Vec<u32>),
@@ -166,7 +170,9 @@ fn get_challenge_transaction(cx: &mut ScriptCx, index: u32) -> Result<Transactio
     Ok(Transaction(trans_no))
 }
 
-/// `(group_id, index)`: only an active group, 0 for the own group.
+/// Answers whether a challenge started, from `(group_id, index)`.
+///
+/// Only an active group answers, 0 is the own group.
 fn is_started_by_index(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -183,7 +189,9 @@ fn is_started_by_id(cx: &mut ScriptCx, id: u32) -> Result<bool, ScriptError> {
     ))
 }
 
-/// `(father_index, challenge_id, duration, {success, fail, fail_on_wipe})`; 0s are refused.
+/// Takes `(father_index, challenge_id, duration, {success, fail, fail_on_wipe})`.
+///
+/// 0s are refused.
 fn create_father_challenge(
     cx: &mut ScriptCx,
     (index, id, duration_s, table): (u32, u32, u32, Table),
@@ -210,7 +218,7 @@ fn create_father_challenge(
     Ok(status(created.is_ok()))
 }
 
-/// `(father, child, challenge_id, {params}, {uids}, {success, fail})`.
+/// Takes `(father, child, challenge_id, {params}, {uids}, {success, fail})`.
 fn attach_child_challenge(
     cx: &mut ScriptCx,
     (father, child, id, params, uids, table): (u32, u32, u32, Vec<u32>, Vec<u32>, Table),
@@ -258,7 +266,9 @@ fn modify_father_challenge_property(
     Ok(status(modified.is_ok()))
 }
 
-/// The `success` and `fail` points of a father or child table; absent reads 0.
+/// The `success` and `fail` points of a father or child table.
+///
+/// Absent reads 0.
 fn points(table: &Table) -> Result<ChildPoints, ScriptError> {
     let field = |name: &'static str| -> Result<u32, ScriptError> {
         let value: Option<u32> = table.get(name).map_err(|error| bad(name, &error))?;

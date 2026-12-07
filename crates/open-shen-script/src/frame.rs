@@ -5,7 +5,9 @@ use open_shen_lua::ChunkKey;
 use open_shen_types::{EntityId, GroupId, Uid};
 use open_shen_world_group::CurrentCall;
 
-/// What a binding acts on; the Lua `context` table is never read, so scripts cannot redirect it.
+/// What a binding acts on.
+///
+/// The Lua `context` table is never read, so scripts cannot redirect it.
 #[derive(Clone, Debug)]
 pub struct CallFrame {
     pub scene: Entity,
@@ -21,7 +23,9 @@ pub struct CallFrame {
     pub target_entity: Option<EntityId>,
     pub chunk: ChunkKey,
     pub function: Arc<str>,
-    /// The trigger a trigger call runs; `None` in a nested call's fresh context.
+    /// The trigger a trigger call runs.
+    ///
+    /// `None` in a nested call's fresh context.
     pub trigger: Option<Arc<str>>,
 }
 
@@ -35,7 +39,9 @@ pub enum FrameSource {
     Monster(Entity),
 }
 
-/// Frames this crate pushes; trigger calls live in `CurrentCall`.
+/// Frames this crate pushes.
+///
+/// Trigger calls live in `CurrentCall`.
 #[derive(Resource, Debug, Default)]
 pub struct CallStack(Vec<CallFrame>);
 
@@ -59,7 +65,9 @@ impl CallStack {
     }
 }
 
-/// The top of `CallStack`, else the running trigger call; `None` outside any call.
+/// The top of `CallStack`, else the running trigger call.
+///
+/// `None` outside any call.
 pub fn current_frame(world: &World) -> Option<CallFrame> {
     if let Some(top) = world.get_resource::<CallStack>().and_then(CallStack::top) {
         return Some(top.clone());

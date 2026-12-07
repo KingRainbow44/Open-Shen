@@ -6,7 +6,9 @@ use open_shen_script::catalogue::{Origin, entry};
 /// The script trees the 7.1-era call counts cover.
 const TREES: [&str; 4] = ["Scene/", "Common/", "Gadget/", "Quest/"];
 
-/// The source with comments blanked; strings are kept, so a `--` inside one stays.
+/// The source with comments blanked.
+///
+/// Strings are kept, so a `--` inside one stays.
 fn strip_comments(source: &str) -> String {
     let bytes = source.as_bytes();
     let mut kept = Vec::with_capacity(bytes.len());
@@ -74,7 +76,9 @@ fn source_find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
-/// `ScriptLib.Name` calls by name; `ScriptLib . Name` counts too.
+/// `ScriptLib.Name` calls by name.
+///
+/// `ScriptLib . Name` counts too.
 fn count_calls(source: &str, calls: &mut BTreeMap<String, usize>) {
     let mut rest = source;
     while let Some(found) = rest.find("ScriptLib") {

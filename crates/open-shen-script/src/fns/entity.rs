@@ -72,7 +72,9 @@ fn get_entity_type(_: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError>
     Ok((entity_id >> EntityId::NEUTRAL_SHIFT).into())
 }
 
-/// Any kind in the own group; 0 when none.
+/// Any kind in the own group.
+///
+/// 0 when none.
 fn get_entity_id_by_config_id(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     Ok(own_member(cx, ConfigId(config_id))
         .and_then(|member| cx.entity_id(member))
@@ -92,7 +94,9 @@ pub(super) fn own_member(cx: &ScriptCx, config_id: ConfigId) -> Option<Entity> {
     .find_map(|kind| members.get(kind, config_id))
 }
 
-/// Post-3.4, recovered: any group member of the scene; 0 when none.
+/// Post-3.4, recovered: any group member of the scene.
+///
+/// 0 when none.
 fn get_config_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
     Ok(from_group(cx, entity_id).map_or(0, |from| from.config_id.0.into()))
 }
@@ -123,7 +127,9 @@ fn transform(cx: &ScriptCx, entity_id: u32) -> Option<Transform> {
     cx.world.get::<Transform>(entity).copied()
 }
 
-/// `{config_id, group_id = 0, entity_type = GADGET}`; only the living die, none is still success.
+/// Takes `{config_id, group_id = 0, entity_type = GADGET}`.
+///
+/// Only the living die, none is still success.
 fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let read = |name: &'static str| -> Result<Option<u32>, ScriptError> {
         params
@@ -153,7 +159,9 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     Ok(0)
 }
 
-/// `(group_id, entity_type, config_id)`; removes monsters, gadgets and regions only.
+/// Takes `(group_id, entity_type, config_id)`.
+///
+/// Removes monsters, gadgets and regions only.
 fn remove_entity_by_config_id(
     cx: &mut ScriptCx,
     (group_id, entity_type, config_id): (u32, u8, u32),
@@ -182,7 +190,9 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// Clears the own group's sub entities of an origin owner; 0 even if nothing goes.
+/// Clears the own group's sub entities of an origin owner.
+///
+/// 0 even if nothing goes.
 fn del_all_sub_entity_by_origin_owner_config_id(
     cx: &mut ScriptCx,
     config_id: u32,
@@ -193,7 +203,9 @@ fn del_all_sub_entity_by_origin_owner_config_id(
     Ok(0)
 }
 
-/// Kills only `LIFE_ALIVE` creatures; a listed HP-less gadget leaves with no death.
+/// Kills only `LIFE_ALIVE` creatures.
+///
+/// A listed HP-less gadget leaves with no death.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -233,7 +245,9 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     Ok(0)
 }
 
-/// `kill` for monsters and gadgets; an NPC only leaves sight.
+/// `kill` for monsters and gadgets.
+///
+/// An NPC only leaves sight.
 fn kill_mode(kind: MemberKind, kill: RemoveMode) -> RemoveMode {
     if kind == MemberKind::Npc {
         RemoveMode::Silent
@@ -242,7 +256,9 @@ fn kill_mode(kind: MemberKind, kill: RemoveMode) -> RemoveMode {
     }
 }
 
-/// `None` for `GROUP_KILL_NONE` and unknown codes: use the lists.
+/// Maps a kill policy code to the member kinds it kills.
+///
+/// `GROUP_KILL_NONE` and unknown codes are `None`: the lists decide.
 fn policy_kinds(code: u32) -> Option<&'static [MemberKind]> {
     const ALL: &[MemberKind] = &[MemberKind::Monster, MemberKind::Gadget, MemberKind::Npc];
     match code {

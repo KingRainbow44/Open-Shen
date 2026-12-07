@@ -121,7 +121,9 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
         }
     }
 
-    /// The owner's avatar walks into region 1; `body` runs in its enter action.
+    /// The owner's avatar walks into region 1.
+    ///
+    /// `body` runs in its enter action.
     fn entered(body: &str) -> Harness {
         let script = format!("{ROUTE}\nfunction action_enter(context, evt)\n{body}\nend");
         let mut harness = Harness::new(&[(7, &script)]);

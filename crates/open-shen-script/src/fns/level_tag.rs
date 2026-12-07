@@ -13,7 +13,9 @@ use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
-/// The scripted change record of level tags; `LevelTagBin` saves none of it.
+/// The scripted change record of level tags.
+///
+/// `LevelTagBin` saves none of it.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct LevelTagCooldown {
     /// Series id to the Unix second of its last scripted change.
@@ -27,7 +29,7 @@ const BURST_WINDOW_S: u32 = 10;
 const BURST_LIMIT: u32 = 4;
 
 impl LevelTagCooldown {
-    /// Whether a change of the series is in cooldown once its row is found.
+    /// Whether a change of the series is in cooldown, once its row is found.
     fn in_cooldown(&self, series: u32, change_cd_s: u32, now: u32) -> bool {
         let bursting = self.in_burst_window(now) && self.record_change_count > BURST_LIMIT;
         let changed = self.series_change.get(&series);
@@ -69,7 +71,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsLevelTagChangeInCD", is_level_tag_change_in_cd)
 }
 
-/// -1 first: no layout for the tag's scene, no `pos`, or a spot around it outside.
+/// Changes the level tag from a param table.
+///
+/// Answers -1 first for no layout in the tag's scene, no `pos`, or a spot around it outside.
 fn change_to_target_level_tag_with_param_table(
     cx: &mut ScriptCx,
     (level_tag_id, params): (u32, Table),
@@ -113,7 +117,9 @@ fn change_to_target_level_tag_with_param_table(
     change_level_tag_checked(cx, level_tag_id, Some(&TerrainJump { positions, rot }))
 }
 
-/// The level tag ids of a series; `{}` with no owner or no such series.
+/// The level tag ids of a series.
+///
+/// `{}` with no owner or no such series.
 fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u32>, ScriptError> {
     owner_player(cx)?;
     let tables = cx.world.resource::<GameData>().0.scene();
@@ -134,7 +140,7 @@ fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u3
         .collect())
 }
 
-/// True with no owner or no series row, as a refusal.
+/// Answers true with no owner or no series row, as a refusal.
 fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<bool, ScriptError> {
     if owner_player(cx).is_err() {
         return Ok(true);
@@ -151,7 +157,9 @@ fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<boo
     Ok(cooldown.in_cooldown(series.id, series.change_cd_s, now))
 }
 
-/// Checks the cooldown; 564 for an active tag, 563 in cooldown.
+/// Checks the cooldown.
+///
+/// 564 for an active tag, 563 in cooldown.
 fn change_to_target_level_tag(cx: &mut ScriptCx, level_tag_id: u32) -> Result<i64, ScriptError> {
     change_level_tag_checked(cx, level_tag_id, None)
 }
@@ -241,12 +249,16 @@ mod tests {
         }
     }
 
-    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none; 30 has none.
+    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none.
+    ///
+    /// 30 has none.
     fn harness() -> (Harness, Entity) {
         harness_with("Record(context, ScriptLib.ChangeToTargetLevelTag(context, evt.param1))")
     }
 
-    /// `harness` whose `EVENT_LUA_NOTIFY` runs `body`; 11 adds scene tag 501, 40 is scene 5's.
+    /// `harness` whose `EVENT_LUA_NOTIFY` runs `body`.
+    ///
+    /// 11 adds scene tag 501, 40 is scene 5's.
     fn harness_with(body: &str) -> (Harness, Entity) {
         let script = group_script(
             &[],

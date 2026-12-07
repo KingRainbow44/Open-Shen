@@ -30,7 +30,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// -1 for no such creature, one that cannot change, or `uid` not in this scene.
+/// Answers -1 for no such creature, one that cannot change, or `uid` not in this scene.
 fn force_refresh_authority_by_config_id(
     cx: &mut ScriptCx,
     (config_id, uid): (u32, u32),
@@ -44,7 +44,7 @@ fn force_refresh_authority_by_config_id(
     Ok(0)
 }
 
-/// 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
+/// Answers 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
 fn try_reallocate_entity_authority(
     cx: &mut ScriptCx,
     (uid, config_id, region_config_id): (u32, u32, u32),
@@ -131,7 +131,9 @@ mod tests {
 
     const GUEST: Uid = Uid(20);
 
-    /// Monster 1, gadget 2 and region 3 around (150, 0, 150); `EVENT_LUA_NOTIFY` runs `body`.
+    /// Monster 1, gadget 2 and region 3 around (150, 0, 150).
+    ///
+    /// `EVENT_LUA_NOTIFY` runs `body`.
     fn group(body: &str) -> String {
         format!(
             r#"
@@ -150,7 +152,9 @@ end
         )
     }
 
-    /// Group 7 loaded with the owner and a guest in the scene; the monster is a `Viewer`.
+    /// Group 7 loaded with the owner and a guest in the scene.
+    ///
+    /// The monster is a `Viewer`.
     fn harness(body: &str) -> (Harness, Entity, Entity) {
         let mut harness = Harness::new(&[(7, &group(body))]);
         let group = harness.load(7);
@@ -165,7 +169,9 @@ end
         (harness, group, monster)
     }
 
-    /// The owner's peer takes the monster; after the last tick, so no refresh moves it again.
+    /// The owner's peer takes the monster.
+    ///
+    /// After the last tick, so no refresh moves it again.
     fn owner_holds(harness: &mut Harness, monster: Entity) {
         assert!(force_authority(&mut harness.world, monster, PeerId(1)));
         harness.log();
