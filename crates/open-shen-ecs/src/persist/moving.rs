@@ -12,6 +12,7 @@ pub fn extract_player(
     let player = player_entity(world, uid)?;
     let outcome = snapshot(world, registry, player)?;
     world.despawn(player);
+
     Ok(outcome.envelope)
 }
 

@@ -73,6 +73,7 @@ impl SignalQueue {
         self.rerun_react = false;
         let dropped = self.pending.len();
         self.pending.clear();
+
         dropped
     }
 
@@ -93,6 +94,7 @@ impl SignalQueue {
             .chain(self.pending.iter().map(|signal| signal.type_name));
         let sample = names.take(TRIP_SAMPLE).collect();
         let dropped = self.clear() + usize::from(first.is_some());
+
         (dropped, sample)
     }
 }
@@ -132,6 +134,7 @@ impl Routes {
         let Route::Event { subscribers } = route else {
             return Err(RegistryError::RouteKindConflict(type_name::<E>()));
         };
+
         subscribers.push(Box::new(move |world, payload| {
             let event = payload
                 .downcast_ref::<E>()
@@ -146,6 +149,7 @@ impl Routes {
 
             subscriber(world, event);
         }));
+
         Ok(())
     }
 
@@ -162,14 +166,17 @@ impl Routes {
             }
             None => {}
         }
+
         let executor: Executor = Box::new(move |world, payload| {
             let intent = payload
                 .downcast::<I>()
                 .expect("routes are keyed by the payload's TypeId");
             executor(world, *intent);
         });
+
         self.by_type
             .insert(TypeId::of::<I>(), Route::Intent { executor });
+
         Ok(())
     }
 
@@ -210,7 +217,7 @@ impl Routes {
 
 #[derive(Clone, Copy, Debug)]
 pub struct SettleLimits {
-    /// Per settle, so per wake: official's 800 caps one root event's cascade, not a whole wake.
+    /// Per settle, so per wake: a cap on one root event's cascade, not a whole wake.
     pub max_signals: u32,
     pub max_rounds: u32,
 }
@@ -260,8 +267,10 @@ pub fn settle(
                     report.tripped = Some(GuardTrip::Signals { dropped, sample });
                     return report;
                 }
+
                 counted += 1;
             }
+
             report.signals += 1;
             routes.deliver(world, signal);
         }
@@ -273,6 +282,7 @@ pub fn settle(
         if queue.is_empty() && !queue.rerun_react {
             return report;
         }
+
         queue.rerun_react = false;
         if report.rounds >= limits.max_rounds {
             let (dropped, sample) = queue.drain_sample(None);
@@ -327,6 +337,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<SignalQueue>();
         world.init_resource::<Log>();
+
         world
     }
 
@@ -543,6 +554,7 @@ mod tests {
         let Some(GuardTrip::Signals { dropped, sample }) = report.tripped else {
             panic!("expected a signal trip, got {:?}", report.tripped);
         };
+
         assert_eq!(dropped, 1);
         assert_eq!(sample.len(), 1);
         assert!(sample[0].ends_with("Ping"));
@@ -560,6 +572,7 @@ mod tests {
         for _ in 0..2000 {
             emit(&mut world, SelfCapped);
         }
+
         emit(&mut world, Ping(0));
 
         let report = settle(
@@ -606,6 +619,7 @@ mod tests {
             if remaining.0 == 0 {
                 return;
             }
+
             remaining.0 -= 1;
             emit(world, Ping(0));
         }
@@ -668,6 +682,7 @@ mod tests {
         let Some(GuardTrip::Rounds { dropped, sample }) = report.tripped else {
             panic!("expected a round trip, got {:?}", report.tripped);
         };
+
         assert_eq!(dropped, 1);
         assert!(sample[0].ends_with("Pong"));
         assert!(world.resource::<SignalQueue>().is_empty());

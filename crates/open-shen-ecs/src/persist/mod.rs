@@ -29,7 +29,7 @@ use crate::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct PersistEntry {
-    /// 015's grammar, `"<crate>/<component>"`; never changes once released.
+    /// Grammar `"<crate>/<component>"`; never changes once released.
     pub tag: &'static str,
     pub scope: PersistScope,
     pub schema: SchemaVersion,
@@ -107,11 +107,14 @@ impl PersistRegistry {
             if !check_tag(entry.tag) {
                 return Err(PersistRegistryError::BadTag(entry.tag));
             }
+
             if by_tag.insert(entry.tag, index).is_some() {
                 return Err(PersistRegistryError::DuplicateTag(entry.tag));
             }
+
             migrate::check_steps(entry)?;
         }
+
         Ok(Self { entries, by_tag })
     }
 
@@ -147,6 +150,7 @@ mod tests {
         for entry in entries {
             registrar.persist(*entry);
         }
+
         registrar.finish().map(|_| ())
     }
 

@@ -25,7 +25,7 @@ impl WallClock {
     }
 }
 
-/// Game time that stops while paused, as the official `PausableTimerMgr` counts it.
+/// Game time that stops while paused.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct PausableClock {
     game_ms: u64,

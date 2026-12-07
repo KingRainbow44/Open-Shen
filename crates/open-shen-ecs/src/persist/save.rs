@@ -134,6 +134,7 @@ impl<'w> DirtyCx<'w> {
             return ticks.is_changed(self.last, self.now);
         }
         let world = self.save.world;
+
         world.component_id::<C>().is_some_and(|id| {
             world
                 .archetypes()
@@ -181,6 +182,7 @@ pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> b
     {
         return true;
     }
+
     was.iter().any(
         |(entity, archetype)| match cx.save.world.get_entity(*entity) {
             Ok(entity) => archetype.is_none_or(|archetype| cx.changed::<C>(entity, archetype)),
@@ -274,6 +276,7 @@ pub fn snapshot(
                 StoredBlob { schema: entry.schema, data: data.into() }
             }
         };
+
         outcome
             .envelope
             .components
@@ -297,6 +300,7 @@ pub fn snapshot(
     cursor.last = now;
     // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
     world.increment_change_tick();
+
     Ok(outcome)
 }
 
@@ -337,6 +341,7 @@ fn record_outside(
             .collect();
         recorded.insert(key, archetypes);
     }
+
     recorded
 }
 
@@ -355,6 +360,7 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
         let Some(children) = world.get::<Children>(parent) else {
             continue;
         };
+
         for &child in children {
             if let Some(object) = world.get::<ObjectGuid>(child) {
                 objects.push((object.0, child));
@@ -363,6 +369,7 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
         }
     }
     objects.sort_unstable_by_key(|(guid, _)| *guid);
+
     objects
 }
 
@@ -388,6 +395,7 @@ mod tests {
             WorldRole::Owner,
         )
         .unwrap();
+
         (world, registry, player)
     }
 
@@ -497,6 +505,7 @@ mod tests {
         let members = [world.spawn(Item(1)).id(), world.spawn(Item(2)).id()];
         world.entity_mut(group).insert(Members(members.to_vec()));
         snapshot(&mut world, &registry, group).unwrap();
+
         (world, registry, group, members)
     }
 
@@ -586,6 +595,7 @@ mod tests {
                 tick.run(&mut world);
             }
         }
+
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
         world.get_mut::<Level>(player).unwrap().0 = 6;
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);

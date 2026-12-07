@@ -98,6 +98,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             });
         }
     }
+
     Ok(())
 }
 
@@ -109,6 +110,7 @@ mod tests {
     fn append(byte: u8, bytes: &[u8]) -> Vec<u8> {
         let mut upgraded = bytes.to_vec();
         upgraded.push(byte);
+
         upgraded
     }
 

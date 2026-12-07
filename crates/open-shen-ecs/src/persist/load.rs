@@ -58,14 +58,18 @@ impl LoadCx<'_> {
         if let Some((entity, _)) = self.objects.get(&guid) {
             return Ok(*entity);
         }
+
         if self.uid.is_some_and(|uid| guid.owner() != uid) {
             return Err(PartError::ForeignObject(guid));
         }
+
         let entity = spawn_object(self.world, self.root, guid).map_err(|error| match error {
             IdError::NotAPlayer(_) => PartError::Invalid("objects need a player root"),
             IdError::DuplicateGuid(_) | IdError::DuplicateUid(_) => PartError::ForeignObject(guid),
         })?;
+
         self.objects.insert(guid, (entity, self.tag));
+
         Ok(entity)
     }
 
@@ -73,6 +77,7 @@ impl LoadCx<'_> {
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError> {
         let entity = self.object(guid)?;
         self.claimed.insert(guid);
+
         Ok(entity)
     }
 
@@ -82,8 +87,10 @@ impl LoadCx<'_> {
             self.dropped.insert((self.tag, at, guid));
             return Ok(None);
         }
+
         let entity = self.object(guid)?;
         self.linked.entry(guid).or_insert(self.tag);
+
         Ok(Some(entity))
     }
 }
@@ -115,6 +122,7 @@ pub fn restore_player(
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
     }
     finish_root(world, registry, player, scopes, envelope, pass);
+
     Ok(player)
 }
 
@@ -146,6 +154,7 @@ pub fn restore_into(
         HashSet::new(),
     )?;
     finish_root(world, registry, root, scopes, envelope, pass);
+
     Ok(())
 }
 
@@ -171,6 +180,7 @@ impl Pass {
             .copied()
             .collect();
         let restart = unclaimed.iter().any(|guid| self.linked.contains_key(guid));
+
         restart.then_some(unclaimed)
     }
 }
@@ -224,6 +234,7 @@ fn load_pass(
         }
         return Err(error);
     }
+
     Ok(Pass { cache, objects, claimed, linked, dropped })
 }
 
@@ -261,6 +272,7 @@ fn finish_root(
         if claimed.contains(&guid) {
             continue;
         }
+
         match linked.get(&guid) {
             Some(linker) => warn!(
                 "{linker} links object {guid}, unclaimed after the restart, breaking the claim \
@@ -275,6 +287,7 @@ fn finish_root(
             }
             None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
         }
+
         world.despawn(entity);
     }
 
@@ -319,10 +332,12 @@ fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, G
         let Some(children) = world.get::<Children>(parent) else {
             continue;
         };
+
         for &child in children.iter() {
             if gone.contains_key(&child) {
                 continue;
             }
+
             if world.get::<ObjectGuid>(child).is_some() {
                 nested.push(child);
             } else {
@@ -365,6 +380,7 @@ fn load_tag(
     };
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
+
     Ok(matches!(bytes, Cow::Borrowed(_)).then(|| blob.clone()))
 }
 
@@ -823,6 +839,7 @@ mod tests {
                 Err(PersistError::PlayerScope(refused)) if refused == scope
             ));
         }
+
         assert!(world.get::<SaveCursor>(root).is_none());
         assert!(world.get::<Level>(root).is_none());
     }

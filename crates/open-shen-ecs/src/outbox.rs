@@ -149,6 +149,7 @@ mod tests {
             client_seq: ClientSeq(42),
             sent_ms: None,
         };
+
         let mut outbox = Outbox::default();
         outbox.respond_packet(&ctx, PingRsp::default().into());
         outbox.respond(&ctx, PingRsp::default());

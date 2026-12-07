@@ -169,6 +169,7 @@ const fn links(tag: &'static str) -> PersistEntry {
 fn save_counter<const N: u8>(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let value = cx.root().get::<Counter<N>>().copied().unwrap_or_default();
     out.extend_from_slice(&value.0.to_le_bytes());
+
     Ok(())
 }
 
@@ -183,6 +184,7 @@ fn load_counter<const N: u8>(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartEr
     };
     let root = cx.root();
     cx.world().entity_mut(root).insert(Counter::<N>(value));
+
     Ok(())
 }
 
@@ -215,6 +217,7 @@ fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let object = cx.claim(guid)?;
         cx.world().entity_mut(object).insert(Item(count));
     }
+
     Ok(())
 }
 
@@ -240,6 +243,7 @@ fn load_tint(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let object = cx.object(guid)?;
         cx.world().entity_mut(object).insert(Tint(tint));
     }
+
     Ok(())
 }
 
@@ -263,6 +267,7 @@ fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     for guid in guids {
         out.extend_from_slice(&guid.0.to_le_bytes());
     }
+
     Ok(())
 }
 
@@ -280,6 +285,7 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     let root = cx.root();
     cx.world().entity_mut(root).insert(Links(links));
+
     Ok(())
 }
 
@@ -308,6 +314,7 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let root = cx.root();
         cx.world().entity_mut(root).insert(Favourite(object));
     }
+
     Ok(())
 }
 
@@ -333,6 +340,7 @@ fn save_crowd(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .count();
     let holding = u32::try_from(holding).map_err(|_| PartError::Invalid("too many members"))?;
     out.extend_from_slice(&holding.to_le_bytes());
+
     Ok(())
 }
 
@@ -358,6 +366,7 @@ fn load_gift(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     {
         cx.claim(Guid(u64::from_le_bytes(*gift)))?;
     }
+
     Ok(())
 }
 
@@ -373,6 +382,7 @@ fn load_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
         cx.world().entity_mut(child).insert(ChildOf(parent));
     }
+
     Ok(())
 }
 
@@ -389,6 +399,7 @@ fn load_deep_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let helper = cx.world().spawn(ChildOf(parent)).id();
         cx.world().entity_mut(child).insert(ChildOf(helper));
     }
+
     Ok(())
 }
 
@@ -402,6 +413,7 @@ pub fn world() -> World {
     let mut world = World::new();
     world.init_resource::<PlayerIndex>();
     world.init_resource::<GuidIndex>();
+
     world
 }
 
@@ -419,6 +431,7 @@ pub fn bag_bytes(items: &[(u32, u32)]) -> Vec<u8> {
         bytes.extend_from_slice(&guid(*seq).0.to_le_bytes());
         bytes.extend_from_slice(&count.to_le_bytes());
     }
+
     bytes
 }
 
@@ -439,6 +452,7 @@ pub fn envelope(parts: &[(&str, u16, Vec<u8>)]) -> SaveEnvelope {
             },
         );
     }
+
     envelope
 }
 

@@ -36,6 +36,7 @@ impl WorldRng {
         );
         let span = u64::from(end - start) + 1;
         let offset = self.below_u64(span);
+
         start + u32::try_from(offset).expect("offset stays under end - start + 1")
     }
 
@@ -55,6 +56,7 @@ impl WorldRng {
             }
             roll -= weight;
         }
+
         None
     }
 
@@ -62,6 +64,7 @@ impl WorldRng {
         if bound == 0 {
             return 0;
         }
+
         let threshold = bound.wrapping_neg() % bound;
         loop {
             let value = self.next_u64();
@@ -100,6 +103,7 @@ mod tests {
             assert!(value < 7);
             seen[value as usize] = true;
         }
+
         assert!(seen.iter().all(|hit| *hit));
         assert_eq!(rng.below(0), 0);
         assert_eq!(rng.below(1), 0);
@@ -113,6 +117,7 @@ mod tests {
             let value = rng.range(10..=12);
             assert!((10..=12).contains(&value));
         }
+
         assert_eq!(rng.range(5..=5), 5);
         let _ = rng.range(0..=u32::MAX);
     }
@@ -151,6 +156,7 @@ mod tests {
             assert!(picked == "rare" || picked == "common", "picked {picked}");
             seen_rare |= picked == "rare";
         }
+
         assert!(seen_rare);
         assert_eq!(rng.pick_weighted::<&str>(&[]), None);
         assert_eq!(rng.pick_weighted(&[("zero", 0)]), None);

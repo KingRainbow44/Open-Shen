@@ -142,12 +142,14 @@ impl Registrar {
         if self.plugins.contains(&plugin.name) {
             return self;
         }
+
         if let Some(start) = self.building.iter().position(|name| *name == plugin.name) {
             let mut cycle = self.building[start..].to_vec();
             cycle.push(plugin.name);
             self.errors.push(RegistryError::PluginCycle(cycle));
             return self;
         }
+
         if plugin.api != PLUGIN_API {
             self.plugins.push(plugin.name);
             self.errors.push(RegistryError::PluginApi {
@@ -157,6 +159,7 @@ impl Registrar {
             });
             return self;
         }
+
         self.building.push(plugin.name);
         let outer = std::mem::take(&mut self.pending);
         (plugin.build)(self);
@@ -164,6 +167,7 @@ impl Registrar {
         self.commit(own);
         self.building.pop();
         self.plugins.push(plugin.name);
+
         self
     }
 
@@ -263,12 +267,15 @@ impl Registrar {
         if !self.errors.is_empty() {
             return Err(self.errors.swap_remove(0));
         }
+
         for (kind, fallback) in self.fallbacks {
             self.handlers.entry(kind).or_insert(fallback);
         }
+
         // Stable, so equal ranks keep registration order.
         self.login.sort_by_key(|(rank, _)| *rank);
         let persist = PersistRegistry::new(self.persist)?;
+
         Ok(Registry {
             plugins: self.plugins,
             init_world: self.init_world,
@@ -349,6 +356,7 @@ impl Registry {
         for init_world in &self.init_world {
             init_world(&mut world, init);
         }
+
         WorldParts {
             world,
             tick: self.build_tick(),
@@ -359,6 +367,7 @@ impl Registry {
     pub fn build_tick(&self) -> Schedule {
         let mut schedule = build_schedule(TickSchedule, &self.tick);
         schedule.add_systems(persist::clamp_save_cursors.in_set(Phase::World));
+
         schedule
     }
 
@@ -405,6 +414,7 @@ impl Registry {
     ) -> Result<Entity, PersistError> {
         let player = persist::restore_player(world, &self.persist, uid, envelope, role)?;
         self.run_player_hooks(world, PlayerPhase::Spawned, player);
+
         Ok(player)
     }
 
@@ -424,6 +434,7 @@ impl Registry {
     ) -> Result<SaveEnvelope, PersistError> {
         let player = persist::player_entity(world, uid)?;
         self.run_player_hooks(world, PlayerPhase::Leaving, player);
+
         persist::extract_player(world, &self.persist, uid).map_err(|source| {
             if world.get_entity(player).is_err() {
                 return source;
@@ -440,6 +451,7 @@ fn build_schedule(label: impl ScheduleLabel, adds: &[AddSystemsFn]) -> Schedule 
     for add in adds {
         add(&mut schedule);
     }
+
     schedule
 }
 
@@ -495,6 +507,7 @@ mod tests {
         for plugin in plugins {
             registrar.add(*plugin);
         }
+
         registrar.finish()
     }
 
@@ -522,6 +535,7 @@ mod tests {
         let Some(Handler::Request(handler)) = registry.handler(MessageKind::PingReq) else {
             panic!("no request handler for PingReq");
         };
+
         PingRsp::try_from(handler(world, &ctx, request.into())).unwrap()
     }
 
@@ -567,6 +581,7 @@ mod tests {
                 r.on_player(PlayerPhase::Spawned, |world, _| log(world, "core spawned"));
             },
         };
+
         const ITEM: Plugin = Plugin {
             name: "item",
             api: 1,
@@ -576,6 +591,7 @@ mod tests {
                 r.init_world(|world, _| log(world, "item init"));
             },
         };
+
         const QUEST: Plugin = Plugin {
             name: "quest",
             api: 1,
@@ -620,6 +636,7 @@ mod tests {
                 r.add(B);
             },
         };
+
         const B: Plugin = Plugin {
             name: "b",
             api: 1,
@@ -627,9 +644,11 @@ mod tests {
                 r.add(A);
             },
         };
+
         let Err(RegistryError::PluginCycle(cycle)) = registry(&[A]) else {
             panic!("expected a plugin cycle");
         };
+
         assert_eq!(cycle, ["a", "b", "a"]);
     }
 
@@ -696,6 +715,7 @@ mod tests {
                 world.resource_mut::<Outbox>().respond(ctx, message);
             })
         });
+
         let registry = registry(&[notify]).unwrap();
         let mut world = World::new();
         world.init_resource::<Outbox>();
@@ -703,6 +723,7 @@ mod tests {
         let Some(Handler::Notify(handler)) = registry.handler(MessageKind::ServerTimeNotify) else {
             panic!("no notify handler");
         };
+
         let message = ServerTimeNotify { server_time: 5, ..Default::default() };
         handler(&mut world, &ctx, message.clone().into());
         let sent = world.resource_mut::<Outbox>().take();
@@ -730,6 +751,7 @@ mod tests {
                 world.insert_resource(QuestState);
             })
         });
+
         let registry = Arc::new(registry(&[quest]).unwrap());
         let parts = registry.new_world(&init(), &|_| {});
         let world = &parts.world;
@@ -762,6 +784,7 @@ mod tests {
                 world.insert_resource(Seen(value));
             })
         });
+
         let registry = Arc::new(registry(&[reader]).unwrap());
         let parts = registry.new_world(&init(), &|world| world.insert_resource(Config(42)));
         assert_eq!(parts.world.resource::<Seen>().0, 42);
@@ -774,6 +797,7 @@ mod tests {
             r.on_player(PlayerPhase::Spawned, |world, _| log(world, "spawned"));
             r.on_player(PlayerPhase::Login, |world, _| log(world, "login two"));
         });
+
         let registry = registry(&[hooks]).unwrap();
         let mut world = World::new();
         let player = world.spawn_empty().id();
@@ -787,10 +811,12 @@ mod tests {
             r.login_notify(LoginRank(20), |world, _| log(world, "first 20"));
             r.login_notify(LoginRank(10), |world, _| log(world, "first 10"));
         });
+
         let second = plugin("second", |r| {
             r.login_notify(LoginRank(10), |world, _| log(world, "second 10"));
             r.login_notify(LoginRank(5), |world, _| log(world, "second 5"));
         });
+
         let registry = registry(&[first, second]).unwrap();
         let mut world = World::new();
         let player = world.spawn_empty().id();
@@ -806,12 +832,15 @@ mod tests {
         fn feature(world: &mut World) {
             log(world, "feature");
         }
+
         fn player(world: &mut World) {
             log(world, "player");
         }
+
         fn bridge(world: &mut World) {
             log(world, "bridge");
         }
+
         fn world_side(world: &mut World) {
             log(world, "world");
         }
@@ -822,15 +851,18 @@ mod tests {
                 s.add_systems(player.in_set(Phase::Player));
             })
         });
+
         let early = plugin("early", |r| {
             r.react(|s| {
                 s.add_systems(bridge.in_set(Phase::Bridge));
                 s.add_systems(world_side.in_set(Phase::World));
             });
+
             r.tick(|s| {
                 s.add_systems(feature.in_set(Phase::Feature));
             });
         });
+
         let registry = Arc::new(registry(&[late, early]).unwrap());
         let mut parts = registry.new_world(&init(), &|world| {
             world.init_resource::<Log>();
@@ -861,10 +893,12 @@ mod tests {
             });
             r.on_intent::<Grant>(|world, _| log(world, "granted"));
         });
+
         let registry = Arc::new(registry(&[routes]).unwrap());
         let mut parts = registry.new_world(&init(), &|world| {
             world.init_resource::<Log>();
         });
+
         emit(&mut parts.world, Opened);
         settle(
             &mut parts.world,
@@ -916,6 +950,7 @@ mod tests {
                 world.get_mut::<Level>(player).unwrap().0 = 99;
             });
         });
+
         let registry = registry(&[levelling]).unwrap();
         let mut world = test_entries::world();
         let player = registry
@@ -938,6 +973,7 @@ mod tests {
                 world.get_mut::<Level>(player).unwrap().0 = 42;
             });
         });
+
         let registry = registry(&[leaving]).unwrap();
         let mut world = test_entries::world();
         registry
@@ -964,6 +1000,7 @@ mod tests {
                 world.get_mut::<Links>(player).unwrap().0 = vec![gadget];
             });
         });
+
         let registry = registry(&[unsavable]).unwrap();
         let mut world = test_entries::world();
         let player = registry
@@ -974,6 +1011,7 @@ mod tests {
         else {
             panic!("a failed extract snapshot after the Leaving hooks is LeaveAborted");
         };
+
         assert_eq!(kept, player);
         assert!(matches!(
             *source,
@@ -989,6 +1027,7 @@ mod tests {
                 world.despawn(player);
             });
         });
+
         let registry = registry(&[despawning]).unwrap();
         let mut world = test_entries::world();
         registry
