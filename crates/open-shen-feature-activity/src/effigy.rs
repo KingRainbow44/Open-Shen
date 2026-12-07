@@ -32,7 +32,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Effigy)
 };
 
-/// Whether `getChallengeScore` counts a picked time limit.
+/// Whether the challenge score counts a picked time limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TimeLimit {
     Counted,

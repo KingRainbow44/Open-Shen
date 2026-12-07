@@ -16,7 +16,7 @@ use crate::slot::{WidgetSlots, tag_to_client};
 /// How often a slotted activity widget is checked.
 pub const CHECK_PERIOD: Duration = Duration::from_secs(1);
 
-/// The player's place as `checkIsWidgetActive` reads it.
+/// The player's place, which decides where an activity widget may be used.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WidgetPlace {
     /// The scene's owner is the player.

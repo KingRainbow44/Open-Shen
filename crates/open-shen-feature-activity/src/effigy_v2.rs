@@ -1,4 +1,4 @@
-//! Its levels and the room's finish watchers.
+//! Effigy Challenge V2 activity: levels and the room's finish watchers.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};

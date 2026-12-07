@@ -1,4 +1,4 @@
-//! Its daily levels, their assignments, conds and detail.
+//! Find Hilichurl activity: daily levels, their assignments, conds and detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};

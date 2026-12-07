@@ -1,4 +1,4 @@
-//! Each id granted on its own.
+//! Claiming achievement and goal rewards, each id granted on its own.
 
 use std::collections::BTreeMap;
 

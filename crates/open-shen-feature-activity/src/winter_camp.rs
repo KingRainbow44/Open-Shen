@@ -1,4 +1,4 @@
-//! Its stages, snow drifts, snowmen and detail.
+//! Winter Camp activity: stages, snow drifts, snowmen and detail.
 
 use std::collections::BTreeMap;
 

@@ -836,7 +836,7 @@ fn trigger_from_pool(
     true
 }
 
-/// The parts of `doRoguelikeEffectAndGetParamVec` that change saved state rather than a sum.
+/// The card effects that change saved state rather than a sum.
 fn apply(
     rng: &mut WorldRng,
     tables: &RoguelikeTables,

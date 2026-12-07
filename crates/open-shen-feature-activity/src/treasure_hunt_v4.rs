@@ -23,7 +23,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureHuntV4)
 };
 
-/// The twin's open exec is server-only; `openDay` stands in.
+/// The open exec is server-only; `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(day) = record_day(world, player, activity) else {
         return;
@@ -49,9 +49,7 @@ fn region_groups(tables: &ActivityTables, day: u32) -> Vec<GroupId> {
     open.map(|region| region.chest_group_id).collect()
 }
 
-/// The twin's `onChestOpenEvent`: the active region's listed chests.
-///
-/// All opened finish it.
+/// Records an opened chest of the active region; opening all its chests finishes it.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, schedule)) = opening else {
@@ -87,7 +85,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     }
 }
 
-/// The twin's `getActiveRegion`: the earliest open region not yet done.
+/// The earliest open region not yet done.
 fn active_region<'a>(
     tables: &'a ActivityTables,
     day: u32,
@@ -105,7 +103,7 @@ fn active_region<'a>(
         .min_by_key(|region| region.open_day)
 }
 
-/// `CondKind::TreasureHuntV4RegionDone`: the twin's `isRegionDoneByOpenDay` on region `params[0]`.
+/// `CondKind::TreasureHuntV4RegionDone`: whether region `params[0]` is done.
 pub(crate) fn region_done(world: &World, player: Entity, [region, _]: [u32; 2]) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, _)) = opening else {

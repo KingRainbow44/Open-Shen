@@ -1,4 +1,4 @@
-//! Its stages, their open state and the level start.
+//! Electrohercules Battle activity: stages, their open state and the level start.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};

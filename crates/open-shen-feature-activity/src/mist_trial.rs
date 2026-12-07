@@ -1,4 +1,4 @@
-//! Its levels, the entry checks and the gallery settle record.
+//! Mist Trial activity: levels, entry checks and the gallery settle record.
 
 use std::collections::{BTreeMap, BTreeSet};
 

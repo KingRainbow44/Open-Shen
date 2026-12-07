@@ -1,4 +1,4 @@
-//! Its unlocks, the drink formulas, the orders and the levels.
+//! Bartender activity: unlocks, drink formulas, orders and levels.
 
 use std::collections::BTreeSet;
 use std::time::Duration;

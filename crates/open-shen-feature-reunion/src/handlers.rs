@@ -719,7 +719,7 @@ fn grant_rewards(
     Ok(())
 }
 
-/// The handlers' `isReunionActivated` and the steps' `isFinished`, both 9002.
+/// The running reunion, or `REUNION_NOT_ACTIVATED` (9002) for handlers and steps alike.
 fn claimable(world: &World, player: Entity) -> Result<Active, Retcode> {
     running(world, player).ok_or(Retcode::REUNION_NOT_ACTIVATED)
 }

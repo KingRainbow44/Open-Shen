@@ -154,7 +154,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
 
     // Step 4: Update the conds of the moved and ongoing records.
     // `DAYS_*` and `TIME_*` conds count from the record's begin.
-    // Every ongoing record also runs `updateAllConds`.
+    // Every ongoing record also updates all its conds.
     for &activity in refreshed.moved.iter().chain(&ongoing) {
         update_record_conds(world, player, activity, notify);
     }

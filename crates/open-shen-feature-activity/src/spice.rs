@@ -1,4 +1,4 @@
-//! Its stages, opened by exec, and the spice a stage makes.
+//! Spice activity: stages opened by exec, and the spice a stage makes.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};

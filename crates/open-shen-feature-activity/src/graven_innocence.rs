@@ -1,4 +1,4 @@
-//! Its stage execs, the camp challenges and the detail.
+//! Graven Innocence activity: stage execs, camp challenges and the detail.
 
 use std::collections::BTreeSet;
 

@@ -134,7 +134,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// A level the record never touched reads as `onPreStart` seeded it.
+/// A level the record never touched reads as the activity start seeded it.
 fn level_state(
     detail: &CoinCollectDetailBin,
     level_id: u32,

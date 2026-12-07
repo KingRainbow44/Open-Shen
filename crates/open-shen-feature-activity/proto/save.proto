@@ -135,7 +135,7 @@ message FungusFighterDetailBin {
   map<uint32, FungusTrainingSnapshotBin> training_snapshots = 5;
 }
 
-// The training snapshot, also the running round's `cur_runtime_data_`.
+// The training snapshot, also the running round's state.
 message FungusTrainingSnapshotBin {
   uint32 dungeon_id = 1;
   uint32 skill_count = 2;
@@ -808,7 +808,7 @@ message RogueDiaryProgressBin {
   // Banked coins and seconds of finished rounds.
   uint32 coin = 14;
   uint32 time = 15;
-  // Kept from `saveLastRoundCardInfo`.
+  // The last round's offered and picked cards, kept for resume.
   repeated uint32 resume_optional_cards = 16;
   repeated uint32 resume_chosen_cards = 17;
   // The round's repair drew its rooms, cards and tiredness; cleared by the next round.
