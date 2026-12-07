@@ -139,6 +139,7 @@ pub(crate) async fn online_on_game_four(fixture: &Fixture) {
                     ..PlayerLocation::default()
                 })
                 .collect();
+
             let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
             request.reply(&reply).await.unwrap();
         }
@@ -184,6 +185,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             let Some(request) = admitted(request, MULTI).await else {
                 continue;
             };
+
             let asked = &request.message;
             let failed = {
                 let mut db = state.lock().unwrap();
@@ -211,6 +213,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
                     ..MultiBlob::default()
                 })
                 .collect();
+
             let reply = LoadMultiBlobsRsp { blobs, ..LoadMultiBlobsRsp::default() };
             request.reply(&reply).await.unwrap();
         }
@@ -222,6 +225,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             let Some(request) = admitted(request, MULTI).await else {
                 continue;
             };
+
             let blob = request.message.blob.clone().unwrap_or_default();
             let (reply, dropped) = {
                 let mut db = state.lock().unwrap();
@@ -230,6 +234,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
                 db.drop_saves -= u32::from(dropped);
                 (reply, dropped)
             };
+
             match reply {
                 Some(_) if dropped => {}
                 Some(reply) => request.reply(&reply).await.unwrap(),
@@ -244,6 +249,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             let Some(request) = admitted(request, MULTI).await else {
                 continue;
             };
+
             let asked = &request.message;
             let removed = state
                 .lock()
@@ -254,6 +260,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
                 deleted: removed.is_some(),
                 ..DeleteMultiBlobRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
         }
     });
@@ -264,6 +271,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             let Some(request) = admitted(request, MULTI_OR_GAME).await else {
                 continue;
             };
+
             let asked = &request.message;
             let reply = append_op(&mut state.lock().unwrap(), asked.uid, asked.request_id);
             if let Some(reply) = reply {
@@ -277,11 +285,13 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             let Some(request) = admitted(request, MULTI).await else {
                 continue;
             };
+
             let uid = request.message.uid;
             let reply = PlayerExistsRsp {
                 exists: db.lock().unwrap().players.contains(&uid),
                 ..PlayerExistsRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
         }
     });
@@ -324,6 +334,7 @@ fn save_row(db: &mut DbState, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
     }
 
     *row = (blob.data_version, blob.blob);
+
     Some(SaveMultiBlobRsp {
         result: SaveResult::WRITTEN,
         ..SaveMultiBlobRsp::default()
@@ -350,5 +361,6 @@ fn append_op(db: &mut DbState, uid: u32, request: u64) -> Option<AppendOfflineOp
     } else {
         AppendResult::DUPLICATE
     };
+
     Some(AppendOfflineOpRsp { seq, result, ..AppendOfflineOpRsp::default() })
 }
