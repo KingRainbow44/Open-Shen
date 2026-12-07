@@ -63,7 +63,9 @@ fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
     (reads.started)(world, player, start) && !(reads.ended)(world, player, end)
 }
 
-/// A `QUEST` row's start and end steps; those are the only two params read.
+/// A `QUEST` row's start and end steps.
+///
+/// Those are the only two params read.
 fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
     if row.unlock_method != Some(CombineUnlockMethod::Quest) {
         return None;

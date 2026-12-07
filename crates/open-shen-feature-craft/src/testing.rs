@@ -526,7 +526,9 @@ impl Harness {
         cooking.recipes.insert(recipe, proficiency);
     }
 
-    /// A live achievement watcher of `kind`, far from its target; `params` fill slots 0 and 1.
+    /// A live achievement watcher of `kind`, far from its target.
+    ///
+    /// `params` fill slots 0 and 1.
     pub fn watch(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) -> WatcherId {
         let id = WatcherId::new(WatcherKind::Achievement, id);
         let config = WatcherConfig {

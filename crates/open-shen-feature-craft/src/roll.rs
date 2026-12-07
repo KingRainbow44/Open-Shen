@@ -32,7 +32,9 @@ pub(crate) fn binomial(rng: &mut WorldRng, trials: u32, probability: f64) -> u32
     draw.round().clamp(0.0, f64::from(trials)) as u32
 }
 
-/// Box-Muller; `1 - unit` keeps the log off zero.
+/// Box-Muller.
+///
+/// `1 - unit` keeps the log off zero.
 fn standard_normal(rng: &mut WorldRng) -> f64 {
     let radius = (-2.0 * (1.0 - unit(rng)).ln()).sqrt();
     radius * (std::f64::consts::TAU * unit(rng)).cos()

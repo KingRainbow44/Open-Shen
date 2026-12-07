@@ -86,7 +86,9 @@ impl ForgeQueue {
         true
     }
 
-    /// Items done by `now`; a zero item time never finishes.
+    /// Items done by `now`.
+    ///
+    /// A zero item time never finishes.
     pub fn finished_at(&self, now: u32) -> u32 {
         if self.single_secs == 0 {
             return self.finished;
@@ -110,7 +112,9 @@ pub struct ForgeTakeAll {
     pub failed: Vec<Retcode>,
 }
 
-/// The highest row reached; 0 below the first.
+/// The highest row reached.
+///
+/// 0 below the first.
 pub fn max_queues(updates: &Table<ForgeUpdateRow>, player_level: u32) -> u32 {
     updates
         .iter()
@@ -329,7 +333,9 @@ fn reduce_ratio(world: &World, avatar: Entity, row: &ForgeRow) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// Takes what is finished; a stop also refunds the rest.
+/// Takes what is finished.
+///
+/// A stop also refunds the rest.
 pub fn manipulate(
     world: &mut World,
     player: Entity,
@@ -428,7 +434,9 @@ pub fn manipulate(
     Ok(take)
 }
 
-/// The take-all (not in 3.4): claims each queue with finished items in id order; the rest wait.
+/// The take-all (not in 3.4): claims each queue with finished items in id order.
+///
+/// The rest wait.
 pub fn take_all(world: &mut World, player: Entity) -> ForgeTakeAll {
     sync(world, player);
 

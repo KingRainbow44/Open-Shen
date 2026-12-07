@@ -224,7 +224,9 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     })
 }
 
-/// One per dish line; a cook naming no pot gadget raises none.
+/// One per dish line.
+///
+/// A cook naming no pot gadget raises none.
 fn publish_pot_cook(world: &mut World, player: Entity, req: &PlayerCookReq, dishes: &[ItemCount]) {
     let group_id = GroupId(req.cooking_gadget_group_id);
     let config_id = ConfigId(req.cooking_gadget_config_id);
@@ -434,7 +436,9 @@ fn extra_proficiency(effects: &[LifeEffect]) -> u32 {
         .unwrap_or(0)
 }
 
-/// Capped at the recipe's max; the entry is created if missing.
+/// Capped at the recipe's max.
+///
+/// The entry is created if missing.
 fn add_proficiency(world: &mut World, player: Entity, recipe: &CookRecipeRow, delta: u32) {
     let mut entity = world.entity_mut(player);
     let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
@@ -576,7 +580,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// An owned avatar under the weekly cap, then one const row tree picked and rolled; gaps `FAIL`.
+/// An owned avatar under the weekly cap, then one const row tree picked and rolled.
+///
+/// Gaps `FAIL`.
 pub fn ability_cook(
     world: &mut World,
     player: Entity,
@@ -611,7 +617,9 @@ pub fn ability_cook(
     Ok(items)
 }
 
-/// A count from an earlier week is none; one stamped at a later clock holds through its week.
+/// A count from an earlier week is none.
+///
+/// One stamped at a later clock holds through its week.
 fn cooks_this_week(world: &World, player: Entity) -> u32 {
     let Some(cooks) = world.get::<EscoffierCooks>(player).copied() else {
         return 0;
@@ -653,7 +661,9 @@ fn cook_refused(avatar: AvatarId, why: &str) -> Retcode {
     Retcode::FAIL
 }
 
-/// The const row's (weight, tree) pairs; `None` unless all six slots parse.
+/// The const row's (weight, tree) pairs.
+///
+/// `None` unless all six slots parse.
 fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]> {
     let slot = |at| constants.u32_at(COOK_DROP_PARAM, at);
     let pair = |at| Some((slot(at)?, DropId(slot(at + 3)?)));
@@ -661,7 +671,9 @@ fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]> {
     Some([pair(0)?, pair(1)?, pair(2)?])
 }
 
-/// `below(total)` lands in one pair's share; `None` for a zero or overflowing total.
+/// `below(total)` lands in one pair's share.
+///
+/// `None` for a zero or overflowing total.
 fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Option<DropId> {
     let total = drops
         .iter()

@@ -99,7 +99,9 @@ impl LifeEffect {
     }
 }
 
-/// `None` for rows without a craft effect; a malformed row logs and is skipped.
+/// `None` for rows without a craft effect.
+///
+/// A malformed row logs and is skipped.
 pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
     let params = &row.life_effect_params;
     let effect = match row.life_effect_type.as_str() {
@@ -161,7 +163,9 @@ fn num<T: FromStr>(params: &[String], index: usize) -> Option<T> {
     params.get(index)?.trim().parse().ok()
 }
 
-/// Splits on `,`; an empty param is an empty list.
+/// Splits on `,`.
+///
+/// An empty param is an empty list.
 fn list(params: &[String], index: usize) -> Option<Vec<u32>> {
     let param = params.get(index)?.trim();
     if param.is_empty() {

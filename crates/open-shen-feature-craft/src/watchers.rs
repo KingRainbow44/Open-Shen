@@ -137,7 +137,9 @@ fn recipes(world: &World) -> &Table<CookRecipeRow> {
     &world.resource::<GameData>().0.craft().recipes
 }
 
-/// Checked over every row; no 3.4 forge row unlocks by quest.
+/// Checked over every row.
+///
+/// No 3.4 forge row unlocks by quest.
 fn unlocked_forges(world: &World, player: Entity) -> BTreeSet<u32> {
     let forges = &world.resource::<GameData>().0.craft().forges;
     forges
