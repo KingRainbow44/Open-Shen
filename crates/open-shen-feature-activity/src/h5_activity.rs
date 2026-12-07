@@ -885,9 +885,7 @@ mod tests {
             ..H5ActivitiesCompBin::default()
         };
         let schedules = tables(10, vec![week()]).schedules;
-
         let (_, records) = from_bin(bin, &schedules);
-
         assert_eq!(records.0[&SCHEDULE].activity_id, EVENT);
     }
 

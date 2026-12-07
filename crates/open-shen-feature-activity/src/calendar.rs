@@ -474,9 +474,7 @@ mod tests {
             name: "NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL",
             code: 120,
         };
-
         let item = cond_item(120, &[42], &[recovered]).unwrap();
-
         let name = TypeName::Unknown("NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL".into());
         assert_eq!(item.cond_type, name);
     }
