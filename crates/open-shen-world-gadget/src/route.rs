@@ -318,7 +318,9 @@ impl SimRoute {
             .and_then(|index| self.points.get(index))
     }
 
-    /// The next point index, wrapping on every route type (a one way end too); empty stays put.
+    /// The next point index, wrapping on every route type, a one way end too.
+    ///
+    /// An empty route stays put.
     pub(crate) fn next(&self, index: i32) -> i32 {
         let count = self.points.len() as i32;
         if count == 0 {

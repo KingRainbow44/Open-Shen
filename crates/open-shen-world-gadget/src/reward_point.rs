@@ -11,7 +11,7 @@ use crate::gadget::now_s;
 /// Seconds a point holds its remaining takers.
 const RESERVED_TIME: &str = "CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG";
 
-/// Reward points by group and config id; never saved.
+/// Reward points by group and config id, kept in memory only.
 #[derive(Resource, Debug, Default)]
 pub struct RewardPoints(BTreeMap<(GroupId, ConfigId), RewardPoint>);
 
