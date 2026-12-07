@@ -540,6 +540,29 @@ fn invite(
     req: &DungeonCandidateTeamInviteReq,
     invalid: &mut BTreeSet<Uid>,
 ) -> Result<(), Retcode> {
+    let dungeon_id = check_may_invite(world, ctx)?;
+    let def =
+        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
+
+    let now = world.resource::<WallClock>().now();
+    let valid_ms = invite_valid_ms(world);
+    let expires_at = UnixMillis(now.0.saturating_add_signed(valid_ms));
+    let mut result = Ok(());
+    for uid in req.player_uids.iter().map(|uid| Uid(*uid)) {
+        if let Err(refused) = invite_one(world, ctx, &def, expires_at, uid, invalid) {
+            result = Err(refused);
+        }
+    }
+
+    if result.is_ok() {
+        emit(world, CandidateTeamStarted { host: ctx.uid });
+    }
+
+    result
+}
+
+/// The team's dungeon, when the sender leads a team in a hosted world with a seat free.
+fn check_may_invite(world: &World, ctx: &HandlerCtx) -> Result<DungeonId, Retcode> {
     let team = world.resource::<CandidateTeam>();
     let Some(dungeon_id) = team.dungeon_id else {
         return Err(Retcode::FAIL);
@@ -553,55 +576,52 @@ fn invite(
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
     }
 
-    let def =
-        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
+    Ok(dungeon_id)
+}
 
-    let now = world.resource::<WallClock>().now();
-    let valid_ms = invite_valid_ms(world);
-    let expires_at = UnixMillis(now.0.saturating_add_signed(valid_ms));
-    let mut result = Ok(());
-    for uid in req.player_uids.iter().map(|uid| Uid(*uid)) {
-        let Some(invitee) = world.resource::<PlayerIndex>().get(uid) else {
-            continue;
-        };
+/// Invites one player, skipping one who is absent or already in a dungeon.
+fn invite_one(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    def: &DungeonDef,
+    expires_at: UnixMillis,
+    uid: Uid,
+    invalid: &mut BTreeSet<Uid>,
+) -> Result<(), Retcode> {
+    let Some(invitee) = world.resource::<PlayerIndex>().get(uid) else {
+        return Ok(());
+    };
 
-        if dungeon_of(world, invitee).is_some() {
-            continue;
-        }
-
-        if !has_valid_avatar(world, invitee) {
-            result = Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
-            continue;
-        }
-
-        if let Err(refused) = check_activity(world, invitee, dungeon_id, &def.kind) {
-            if def.kind == DungeonKind::Other(HACHI.to_owned()) {
-                invalid.insert(uid);
-            }
-            result = Err(refused);
-            continue;
-        }
-
-        let invite = Invite { expires_at, state: InviteState::Sent };
-        world
-            .resource_mut::<CandidateTeam>()
-            .invites
-            .insert(uid, invite);
-        let notify = DungeonCandidateTeamInviteNotify {
-            player_uid: ctx.uid.0,
-            dungeon_id: dungeon_id.0,
-            valid_deadline_time_sec: u32::try_from(expires_at.0 / 1000).unwrap_or(u32::MAX),
-            ..DungeonCandidateTeamInviteNotify::default()
-        };
-
-        send(world, Recipient::Players(vec![uid]), notify);
+    if dungeon_of(world, invitee).is_some() {
+        return Ok(());
     }
 
-    if result.is_ok() {
-        emit(world, CandidateTeamStarted { host: ctx.uid });
+    if !has_valid_avatar(world, invitee) {
+        return Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
     }
 
-    result
+    if let Err(refused) = check_activity(world, invitee, def.id, &def.kind) {
+        if def.kind == DungeonKind::Other(HACHI.to_owned()) {
+            invalid.insert(uid);
+        }
+        return Err(refused);
+    }
+
+    let invite = Invite { expires_at, state: InviteState::Sent };
+    world
+        .resource_mut::<CandidateTeam>()
+        .invites
+        .insert(uid, invite);
+    let notify = DungeonCandidateTeamInviteNotify {
+        player_uid: ctx.uid.0,
+        dungeon_id: def.id.0,
+        valid_deadline_time_sec: u32::try_from(expires_at.0 / 1000).unwrap_or(u32::MAX),
+        ..DungeonCandidateTeamInviteNotify::default()
+    };
+
+    send(world, Recipient::Players(vec![uid]), notify);
+
+    Ok(())
 }
 
 /// An accepted member may jump to the entrance.

@@ -362,22 +362,45 @@ fn try_enter(
     let scene = match enter(world, entry) {
         Ok(scene) => scene,
         Err(error) => {
-            if let Some(scene) = retired {
-                reinstate_scene(world, scene);
-            }
-
-            if let Some((owner, dead)) = dead {
-                world.entity_mut(owner).insert(dead);
-            }
-
-            if let Some(left) = left {
-                put_back(world, left);
-            }
-
+            undo_leave(world, retired, dead, left);
             return Err(error);
         }
     };
 
+    start_run(world, scene, player, uid, plan, left);
+
+    Ok(scene)
+}
+
+/// Puts the level left for a retry back, as a refused entry found it.
+fn undo_leave(
+    world: &mut World,
+    retired: Option<Entity>,
+    dead: Option<(Entity, DeadGroups)>,
+    left: Option<Left>,
+) {
+    if let Some(scene) = retired {
+        reinstate_scene(world, scene);
+    }
+
+    if let Some((owner, dead)) = dead {
+        world.entity_mut(owner).insert(dead);
+    }
+
+    if let Some(left) = left {
+        put_back(world, left);
+    }
+}
+
+/// Retires the level left behind and sets the entered scene up as a tower run.
+fn start_run(
+    world: &mut World,
+    scene: Entity,
+    player: Entity,
+    uid: Uid,
+    plan: TowerLevelPlan,
+    left: Option<Left>,
+) {
     if let Some(left) = left {
         if let Some(back) = left.back {
             world.entity_mut(player).insert(back);
@@ -387,18 +410,18 @@ fn try_enter(
 
     // Cleared after the entry, so a refusal keeps the live ones.
     del_all_buffs(world, player);
+
     let monthly = DungeonDataType::DUNGEON_DATA_TOWER_MONTHLY_LEVEL_CONFIG_ID;
     add_level_config_set(world, scene, monthly, plan.monthly_level_config_id);
     let floor = DungeonDataType::DUNGEON_DATA_TOWER_FLOOR_LEVEL_CONFIG_ID;
     add_level_config_set(world, scene, floor, plan.floor_level_config_id);
-    // After `enter`: the level's revise level wins over the instance's; groups load on arrival.
+
+    // After `enter`, so the level's revise level wins over the instance's.
     let revise = SceneReviseLevel(plan.monster_level);
     let fight = DungeonFightStatistic::default();
     world
         .entity_mut(scene)
         .insert((revise, TowerRun::new(uid, plan), fight));
-
-    Ok(scene)
 }
 
 fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
