@@ -559,9 +559,7 @@ fn statue_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     entity_by_id(world, scene, id).filter(|gadget| statue::is_statue(world, *gadget))
 }
 
-/// Claims a statue's reward, the roll going straight to the bag.
-///
-/// A Start only checks.
+/// Claims a statue's reward, the roll going straight to the bag, and a Start only checks.
 fn claim_statue(
     world: &mut World,
     player: Entity,
