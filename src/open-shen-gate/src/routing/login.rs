@@ -525,11 +525,13 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let mut game = routed(&mut harness, &mut listener).await;
         assert!(matches!(
             next_event(&mut game).await,
             TunnelEvent::Opened { .. }
         ));
+
         let TunnelEvent::Frame { session, kind, client_seq, body, .. } =
             next_event(&mut game).await
         else {
@@ -540,10 +542,12 @@ mod tests {
             (kind, client_seq),
             (MessageKind::PlayerLoginReq, ClientSeq(3))
         );
+
         let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
             unreachable!();
         };
         assert_eq!(forwarded.token, "combo");
+
         assert_eq!(harness.handle().game(), Some(GAME));
         assert!(matches!(harness.routing.phase, Phase::Routed { .. }));
         assert_eq!(harness.routing.deadline(), None);
@@ -557,10 +561,12 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let mut game = routed(&mut harness, &mut listener).await;
         let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
             panic!("expected Opened");
         };
+
         assert_eq!(
             (open.uid, open.account_id, open.login_epoch),
             (UID, 7, EPOCH)
@@ -568,6 +574,7 @@ mod tests {
         assert_eq!(open.client_ip, [10, 1, 2, 3]);
         assert_eq!(open.transfer, None);
         assert!(open.client_version.is_empty());
+
         let requests = requests.lock().unwrap();
         let [request] = &requests[..] else {
             panic!("expected one login.begin");
@@ -887,17 +894,21 @@ mod tests {
         let mut unreachable = node_topic(&bus, &node::SERVER_UNREACHABLE).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
+
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+
         let aborted = next_message(&mut aborts).await;
         let abort = aborted.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+
         let reported = next_message(&mut unreachable).await;
         let report: ServerUnreachableNotify = reported.message;
         let game = ServiceKind::Game as u32;
@@ -905,6 +916,7 @@ mod tests {
             (report.kind, report.server_id, report.incarnation),
             (game, GAME.get(), 0)
         );
+
         assert!(aborted.context.trace.is_some());
         assert_eq!(reported.context.trace, aborted.context.trace);
         assert_eq!(harness.handle().game(), None);
@@ -1031,6 +1043,7 @@ mod tests {
     async fn a_malformed_grant_is_refused_and_aborted_at_node() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+
         let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
         let route = node.route(&node::LOGIN_BEGIN);
         let _node = answer(&node, route, |_: LoginBeginReq| LoginBeginRsp {
@@ -1039,18 +1052,22 @@ mod tests {
             ..LoginBeginRsp::default()
         })
         .await;
+
         let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         let step = harness.routing.next_step().await;
         let counters = Counters::default();
         let closed = metrics::with_local_recorder(&counters, || harness.step_with(step));
         assert_eq!(closed, None);
+
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
+
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
         assert_eq!(counters.get(LOGINS, &[("outcome", "granted")]), 0);
@@ -1097,26 +1114,31 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let Packet::PlayerLoginReq(mut forged) = login("combo") else {
             unreachable!();
         };
         forged.gm_uid = 1;
         forged.account_uid = "8".into();
+
         assert_eq!(
             harness.client(Packet::PlayerLoginReq(forged), ClientSeq(3)),
             None
         );
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
+
         let mut game = listener.accept().await.unwrap();
         let _opened = next_event(&mut game).await;
         let TunnelEvent::Frame { kind, body, .. } = next_event(&mut game).await else {
             panic!("expected the login frame");
         };
+
         let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
             unreachable!();
         };
         assert_eq!((forwarded.gm_uid, forwarded.account_uid.as_str()), (0, "7"));
+
         let cached = &harness.routing.login.as_ref().unwrap().request;
         assert_eq!((cached.gm_uid, cached.account_uid.as_str()), (0, "7"));
     }
@@ -1127,6 +1149,7 @@ mod tests {
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let issued = GetPlayerTokenRsp {
             account_uid: "7".into(),
             gm_uid: 2,
@@ -1141,6 +1164,7 @@ mod tests {
             ..GetPlayerTokenRsp::default()
         };
         *harness.routing.issued.as_mut().unwrap().response = issued;
+
         let forged = PlayerLoginReq {
             token: "combo".into(),
             account_uid: "8".into(),
@@ -1159,7 +1183,9 @@ mod tests {
             ..PlayerLoginReq::default()
         };
         let packet = Packet::PlayerLoginReq(Box::new(forged));
+
         assert_eq!(harness.client(packet, ClientSeq(3)), None);
+
         let cached = &harness.routing.login.as_ref().unwrap().request;
         let expected = PlayerLoginReq {
             token: "combo".into(),

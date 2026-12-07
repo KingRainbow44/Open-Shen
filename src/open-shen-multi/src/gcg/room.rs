@@ -309,17 +309,7 @@ impl Room {
             }
         };
 
-        // The client names dice by the slot each kept through costs; the engine by position.
-        let dice = &self.duel.field(who).dice;
-        let applied = operation
-            .map_dice(|slots| dice.positions(slots))
-            .and_then(|operation| {
-                let packs =
-                    self.duel
-                        .apply(catalog, who, operation.clone(), self.duel_time(now))?;
-                Ok((operation, packs))
-            });
-        let (operation, packs) = match applied {
+        let (operation, packs) = match self.apply_wire(who, operation, catalog, now) {
             Ok(applied) => applied,
             Err(error) => {
                 debug!("operation from {uid} refused: {error}");
@@ -331,15 +321,39 @@ impl Room {
         self.arm_ai(now);
 
         let mut deliveries = self.broadcast(&packs, catalog);
+        self.add_answer(&mut deliveries, who, uid, op_seq);
+        self.finish_if_over(now);
+
+        deliveries
+    }
+
+    /// Applies the client's operation, returning it with dice by position and the packs it caused.
+    fn apply_wire(
+        &mut self,
+        who: Controller,
+        operation: Operation,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Result<(Operation, Vec<Pack>), OpError> {
+        // The client names dice by the slot each kept through costs; the engine by position.
+        let dice = &self.duel.field(who).dice;
+        operation
+            .map_dice(|slots| dice.positions(slots))
+            .and_then(|operation| {
+                let packs =
+                    self.duel
+                        .apply(catalog, who, operation.clone(), self.duel_time(now))?;
+                Ok((operation, packs))
+            })
+    }
+
+    /// Puts the operator's `GCGOperationRsp` answer on its own delivery, or sends one alone.
+    fn add_answer(&self, deliveries: &mut Vec<Delivery>, who: Controller, uid: Uid, op_seq: u32) {
         let answer = GcgOperationAnswer { op_seq, ..GcgOperationAnswer::default() };
         match deliveries.iter_mut().find(|delivery| delivery.uid == uid) {
             Some(own) => own.answer = Some(answer),
             None => deliveries.extend(self.answer_only(who, op_seq, Retcode::SUCC)),
         }
-
-        self.finish_if_over(now);
-
-        deliveries
     }
 
     /// The console's change on `uid`'s side, logged and pushed as an operation's packs are.

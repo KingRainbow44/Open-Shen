@@ -85,8 +85,24 @@ impl Duel {
             absorbed.left
         };
 
-        let (hp_before, hp_after) = self.take_hp(catalog, &damage, amount, &mut actions);
+        let hp = self.take_hp(catalog, &damage, amount, &mut actions);
+        let seq = self.report_hit(&damage, amount, hp, details);
 
+        actions.extend(self.hit_follow_ups(&damage, amount, reaction, seq, decreased_by, used));
+
+        actions
+    }
+
+    /// Counts the hit into both sides' stats and emits its result, returning its sequence.
+    fn report_hit(
+        &mut self,
+        damage: &Damage,
+        amount: u32,
+        (hp_before, hp_after): (u32, u32),
+        details: Vec<DamageDetail>,
+    ) -> u32 {
+        let source_side = self.owner(damage.source).index();
+        let target_side = self.owner(damage.target).index();
         let stats = &mut self.stats;
         stats[target_side].damage_taken += hp_before - hp_after;
         stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
@@ -105,9 +121,7 @@ impl Duel {
             details,
         });
 
-        actions.extend(self.hit_follow_ups(&damage, amount, reaction, seq, decreased_by, used));
-
-        actions
+        seq
     }
 
     /// The reaction the hit sets off, and the modifiers spent converting its element.

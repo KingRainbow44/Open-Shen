@@ -17,7 +17,7 @@ pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
-    /// The give up of a single game; the create waits for its reply.
+    /// The give up of a single game, whose reply the create waits for.
     pub give_up: Option<GiveUpDuel>,
 }
 
@@ -31,7 +31,7 @@ pub struct CreateInviteDuel {
     pub game_id: GameId,
     pub host_seat: MatchSeat,
     pub guest_seat: MatchSeat,
-    /// The give ups of a multi game, host first; the create waits for each reply.
+    /// The give ups of a multi game, host first, whose replies the create waits for.
     pub give_ups: Vec<GiveUpDuel>,
 }
 

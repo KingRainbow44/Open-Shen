@@ -23,7 +23,7 @@ pub enum MpPlayState {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MpPlayBattle {
     pub state: MpPlayState,
-    /// Unix seconds; 0 until a prepare.
+    /// Unix seconds of the prepare, 0 until then.
     pub prepare_end_time: u32,
     pub battle_started: bool,
     /// The 5 s repeating player count, from the jump to the clear.

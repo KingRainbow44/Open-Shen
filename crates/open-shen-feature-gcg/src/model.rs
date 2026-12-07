@@ -117,7 +117,7 @@ pub struct GcgTavern {
 /// The tavern scene save, without `last_refresh_game_time`, which no 7.2 gate reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TavernScene {
-    /// A `GCGSceneDistributionExcelConfigData` id; 0 before the first seating.
+    /// A `GCGSceneDistributionExcelConfigData` id, or 0 before the first seating.
     pub distribution_id: u32,
     /// A `GCGSceneConstNpcExcelConfigData` id to its scene point.
     pub regulars: BTreeMap<u32, u32>,
@@ -134,7 +134,7 @@ pub struct GcgTavernRefreshed(pub UnixMillis);
 pub struct GcgTavernInvite {
     pub character_id: u32,
     pub level_id: GameId,
-    /// The seating's sit point, then its stand point once a duel settles; 0 without one.
+    /// The seating's sit point, then its stand point once a duel settles, or 0 without one.
     pub point_id: u32,
     /// From the owner's entry into the duel dungeon until they leave it.
     pub owner_in_duel: bool,
@@ -158,9 +158,9 @@ pub struct WeekGuest {
     /// Fixed at unlock, from the level the player had then.
     pub level_id: GameId,
     pub unlocked: bool,
-    /// Every challenge of its level done this week; 0 while not.
+    /// Every challenge of its level done this week, or 0 while not.
     pub finished_at: UnixMillis,
-    /// Its tavern seat, a `GCGScenePointExcelConfigData` id; 0 while unseated.
+    /// Its tavern seat, a `GCGScenePointExcelConfigData` id, or 0 while unseated.
     pub scene_point: u32,
 }
 
@@ -179,7 +179,9 @@ impl WeekGuest {
 /// The arena of one schedule, built from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
-    /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
+    /// A `GCGArenaScheduleExcelConfigData` id.
+    ///
+    /// It is 0 before the first roll over or while none opens.
     pub schedule_id: u32,
     pub deck: Option<ArenaDeck>,
     pub in_challenge: bool,
@@ -226,7 +228,9 @@ pub struct PveChoice {
 pub struct GcgPve {
     /// Challenge id to its best win.
     pub bests: BTreeMap<u32, PveBest>,
-    /// The PvE duel created last, until it settles; an Endless Swarm or puzzle one has no affix.
+    /// The PvE duel created last, until it settles.
+    ///
+    /// An Endless Swarm or puzzle one has no affix.
     pub running: Option<PveDuel>,
     /// Endless Swarm stage id to its best score.
     pub infinite_bests: BTreeMap<u32, u32>,

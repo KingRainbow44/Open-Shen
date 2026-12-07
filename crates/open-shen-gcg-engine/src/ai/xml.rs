@@ -34,7 +34,7 @@ pub(super) fn parse(tree: &str, bytes: &[u8]) -> Result<AiNode, AiError> {
     Reading { tree }.node(node)
 }
 
-/// One element with its attributes; the files hold no text worth keeping.
+/// One element with its attributes, as the files hold no text worth keeping.
 struct Element {
     name: String,
     attributes: BTreeMap<String, String>,

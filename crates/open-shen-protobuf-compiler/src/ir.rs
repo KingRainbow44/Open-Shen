@@ -14,11 +14,13 @@ use crate::names::{
 pub(crate) enum Role {
     /// Structs, base codec, `MessageKind` for `command` messages.
     Base,
-    /// Structs and one codec used by base and every version; unknown fields re-emitted.
+    /// Structs and one codec used by base and every version.
+    ///
+    /// Unknown fields are re-emitted.
     Shared,
-    /// Structs and one codec; unknown fields re-emitted.
+    /// Structs and one codec, with unknown fields re-emitted.
     Internal,
-    /// `open_shen.common`, imported by an internal build; emitted by the common crate.
+    /// `open_shen.common`, which the common crate emits and an internal build imports.
     Common,
 }
 
@@ -341,37 +343,9 @@ pub(crate) fn build_schema(
         })
     };
 
-    let mut messages: Vec<(MessageDescriptor, Role)> = pool
-        .all_messages()
-        .filter(|message| !message.is_map_entry())
-        .filter_map(|message| {
-            let role = role_of(message.parent_file().name(), message.package_name())?;
-            Some((message, role))
-        })
-        .collect();
-
-    messages.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
-    let mut enums: Vec<(EnumDescriptor, Role)> = pool
-        .all_enums()
-        .filter_map(|enumeration| {
-            let role = role_of(enumeration.parent_file().name(), enumeration.package_name())?;
-            Some((enumeration, role))
-        })
-        .collect();
-
-    enums.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
-
-    let package = messages
-        .iter()
-        .find(|(_, role)| *role != Role::Common)
-        .map(|(message, _)| message.package_name().to_owned())
-        .or_else(|| {
-            enums
-                .iter()
-                .find(|(_, role)| *role != Role::Common)
-                .map(|(enumeration, _)| enumeration.package_name().to_owned())
-        })
-        .unwrap_or_default();
+    let messages = roled_messages(pool, &role_of);
+    let enums = roled_enums(pool, &role_of);
+    let package = primary_package(&messages, &enums);
 
     let by_name: HashMap<String, MessageId> = messages
         .iter()
@@ -413,6 +387,61 @@ pub(crate) fn build_schema(
     check_command_ids(&schema, diags);
 
     schema
+}
+
+/// Every non-map message with a role, sorted by full name.
+fn roled_messages(
+    pool: &DescriptorPool,
+    role_of: &impl Fn(&str, &str) -> Option<Role>,
+) -> Vec<(MessageDescriptor, Role)> {
+    let mut messages: Vec<(MessageDescriptor, Role)> = pool
+        .all_messages()
+        .filter(|message| !message.is_map_entry())
+        .filter_map(|message| {
+            let role = role_of(message.parent_file().name(), message.package_name())?;
+            Some((message, role))
+        })
+        .collect();
+
+    messages.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
+
+    messages
+}
+
+/// Every enum with a role, sorted by full name.
+fn roled_enums(
+    pool: &DescriptorPool,
+    role_of: &impl Fn(&str, &str) -> Option<Role>,
+) -> Vec<(EnumDescriptor, Role)> {
+    let mut enums: Vec<(EnumDescriptor, Role)> = pool
+        .all_enums()
+        .filter_map(|enumeration| {
+            let role = role_of(enumeration.parent_file().name(), enumeration.package_name())?;
+            Some((enumeration, role))
+        })
+        .collect();
+
+    enums.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
+
+    enums
+}
+
+/// The package of the first message or enum that is not common, else empty.
+fn primary_package(
+    messages: &[(MessageDescriptor, Role)],
+    enums: &[(EnumDescriptor, Role)],
+) -> String {
+    messages
+        .iter()
+        .find(|(_, role)| *role != Role::Common)
+        .map(|(message, _)| message.package_name().to_owned())
+        .or_else(|| {
+            enums
+                .iter()
+                .find(|(_, role)| *role != Role::Common)
+                .map(|(enumeration, _)| enumeration.package_name().to_owned())
+        })
+        .unwrap_or_default()
 }
 
 struct Builder<'a> {
@@ -568,27 +597,11 @@ impl Builder<'_> {
                 }
             };
 
-            let rust_name = snake_ident(&proto_name);
-            if rust_name.is_empty() {
-                let text = format!("a field of {dotted} is empty once the marker is stripped");
-                diags.error(DiagnosticKind::NameCollision, &location, text);
-            } else if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
-                let text = format!("field name `{rust_name}` collides in {dotted}");
-                diags.error(DiagnosticKind::NameCollision, &location, text);
-            }
-
+            let rust_name = claim_rust_name(&proto_name, dotted, &location, rust_names, diags);
             let oneof = field
                 .containing_oneof()
                 .and_then(|oneof| oneof_index.get(oneof.full_name()).copied());
-            let label = if field.is_list() || field.is_map() {
-                Label::Repeated
-            } else if field.field_descriptor_proto().proto3_optional()
-                || (oneof.is_none() && field.supports_presence() && ty_is_scalar_or_enum(&ty))
-            {
-                Label::Optional
-            } else {
-                Label::Implicit
-            };
+            let label = field_label(&field, oneof, &ty);
 
             let field_options = field.options();
             let entity_id = option_bool(&field_options, &self.options.entity_id);
@@ -722,6 +735,38 @@ impl Builder<'_> {
     }
 }
 
+/// The field's Rust name, reported when empty or colliding, and claimed in `rust_names`.
+fn claim_rust_name(
+    proto_name: &str,
+    dotted: &str,
+    location: &str,
+    rust_names: &mut HashSet<String>,
+    diags: &mut Diagnostics,
+) -> String {
+    let rust_name = snake_ident(proto_name);
+    if rust_name.is_empty() {
+        let text = format!("a field of {dotted} is empty once the marker is stripped");
+        diags.error(DiagnosticKind::NameCollision, location, text);
+    } else if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
+        let text = format!("field name `{rust_name}` collides in {dotted}");
+        diags.error(DiagnosticKind::NameCollision, location, text);
+    }
+
+    rust_name
+}
+
+fn field_label(field: &FieldDescriptor, oneof: Option<usize>, ty: &FieldType) -> Label {
+    if field.is_list() || field.is_map() {
+        Label::Repeated
+    } else if field.field_descriptor_proto().proto3_optional()
+        || (oneof.is_none() && field.supports_presence() && ty_is_scalar_or_enum(ty))
+    {
+        Label::Optional
+    } else {
+        Label::Implicit
+    }
+}
+
 fn ty_is_scalar_or_enum(ty: &FieldType) -> bool {
     matches!(ty, FieldType::Scalar(_) | FieldType::Enum(_))
 }
@@ -757,19 +802,12 @@ fn mark_modules(schema: &mut Schema) {
 
 /// Types, modules and oneof enums sharing one Rust scope must not collide.
 fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
-    let mut scopes: HashMap<Vec<String>, HashSet<String>> = HashMap::new();
-    let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
-        let (name, scope) = path.split_last().expect("rust paths are never empty");
-        let key = name.trim_start_matches("r#").to_owned();
-        if key.is_empty() {
-            let text = format!("{location} is empty once the marker is stripped");
-            diags.error(DiagnosticKind::NameCollision, location, text);
-        } else if !scopes.entry(scope.to_vec()).or_default().insert(key) {
-            let text = format!("`{}` collides with another item", path.join("::"));
-            diags.error(DiagnosticKind::NameCollision, location, text);
-        }
-    };
+    check_generated_names(schema, diags);
+    check_rust_scopes(schema, diags);
+}
 
+/// Codec suffixes and `MessageKind` and `StandaloneRef` variants must be unique.
+fn check_generated_names(schema: &Schema, diags: &mut Diagnostics) {
     let mut codecs = HashSet::new();
     let mut kinds = HashSet::new();
     let mut standalones = HashSet::new();
@@ -811,6 +849,21 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             );
         }
     }
+}
+
+fn check_rust_scopes(schema: &Schema, diags: &mut Diagnostics) {
+    let mut scopes: HashMap<Vec<String>, HashSet<String>> = HashMap::new();
+    let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
+        let (name, scope) = path.split_last().expect("rust paths are never empty");
+        let key = name.trim_start_matches("r#").to_owned();
+        if key.is_empty() {
+            let text = format!("{location} is empty once the marker is stripped");
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        } else if !scopes.entry(scope.to_vec()).or_default().insert(key) {
+            let text = format!("`{}` collides with another item", path.join("::"));
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        }
+    };
 
     for message in &schema.messages {
         if message.role == Role::Common {

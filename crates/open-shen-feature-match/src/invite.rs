@@ -86,7 +86,7 @@ pub enum Stage {
     TwiceConfirm,
 }
 
-/// On the owner's entity while a flow runs; runtime only.
+/// On the owner's entity while a flow runs, as runtime state only.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ActiveInvite {
     /// The draft id.

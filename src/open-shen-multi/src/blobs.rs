@@ -2,7 +2,8 @@ use open_shen_data::DataVersion;
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_transport::catalogue::dbgate;
 use open_shen_transport::proto::{
-    DeleteMultiBlobReq, LoadMultiBlobsReq, MultiBlob, SaveMultiBlobReq, SaveResult,
+    DeleteMultiBlobReq, LoadMultiBlobsReq, MultiBlob, SaveMultiBlobReq, SaveMultiBlobRsp,
+    SaveResult,
 };
 use open_shen_transport::{Broker, BrokerError, Context};
 use open_shen_types::Retcode;
@@ -166,28 +167,10 @@ impl BlobStore {
             .request(&route, &request, &Context::default())
             .await?;
 
-        match (Retcode(reply.retcode), reply.result) {
-            (Retcode::SUCC, SaveResult::WRITTEN) => {
-                versioned.version = next;
-                Ok(())
-            }
-            (Retcode::SUCC, SaveResult::STALE) => {
-                metrics::stale_save(kind.service());
-                Err(StoreError::Stale {
-                    kind,
-                    owner,
-                    key,
-                    stored: reply.stored_data_version,
-                })
-            }
-            (retcode, result) => Err(StoreError::Refused {
-                kind,
-                owner,
-                key,
-                retcode: retcode.0,
-                result: result.0,
-            }),
-        }
+        saved(kind, owner, key, reply)?;
+
+        versioned.version = next;
+        Ok(())
     }
 
     pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
@@ -245,6 +228,29 @@ fn decode<M: Message>(kind: BlobKind, blob: MultiBlob) -> Result<Versioned<M>, S
     })?;
 
     Ok(Versioned { value, version: DataVersion(blob.data_version) })
+}
+
+/// Reads dbgate's answer to a save: written, stale or refused.
+fn saved(kind: BlobKind, owner: u32, key: u32, reply: SaveMultiBlobRsp) -> Result<(), StoreError> {
+    match (Retcode(reply.retcode), reply.result) {
+        (Retcode::SUCC, SaveResult::WRITTEN) => Ok(()),
+        (Retcode::SUCC, SaveResult::STALE) => {
+            metrics::stale_save(kind.service());
+            Err(StoreError::Stale {
+                kind,
+                owner,
+                key,
+                stored: reply.stored_data_version,
+            })
+        }
+        (retcode, result) => Err(StoreError::Refused {
+            kind,
+            owner,
+            key,
+            retcode: retcode.0,
+            result: result.0,
+        }),
+    }
 }
 
 fn refused(kind: BlobKind, owner: u32, key: u32, retcode: i32) -> StoreError {

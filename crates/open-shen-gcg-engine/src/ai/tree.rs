@@ -15,7 +15,9 @@ use crate::setup::DeckList;
 
 /// The parser refuses a node nested this deep.
 pub(super) const MAX_NODE_LEVEL: usize = 99;
-/// Far past any real tree; a diamond of includes would otherwise inline exponentially.
+/// Far past any real tree.
+///
+/// A diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
 const BUILT_IN: &str = include_str!("default.json");
@@ -25,7 +27,7 @@ const BUILT_IN: &str = include_str!("default.json");
 pub enum AiNode {
     Sequence(Vec<AiNode>),
     Selector(Vec<AiNode>),
-    /// Runs the arm whose value the blackboard holds under `on`; fails without one.
+    /// Runs the arm whose value the blackboard holds under `on`, and fails without one.
     Switch {
         on: String,
         arms: Vec<(i32, AiNode)>,
@@ -86,7 +88,7 @@ impl From<bool> for Status {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiTree {
     pub(super) root: AiNode,
-    /// A deck character's protected priority; one without reads 0.
+    /// A deck character's protected priority, where one without reads 0.
     pub(super) protected: BTreeMap<CardId, u32>,
 }
 

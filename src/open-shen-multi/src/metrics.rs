@@ -1,4 +1,4 @@
-//! Multi's metrics on the bootstrap's `/metrics`; labels are only service and partition.
+//! Multi's metrics on the bootstrap's `/metrics`, labelled only by service and partition.
 
 use metrics::{counter, gauge};
 use open_shen_transport::multi::Partition;

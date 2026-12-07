@@ -97,6 +97,7 @@ impl Region {
         let mut fakes = JoinSet::new();
         fake_dbgate(&bus, &db, &gate, &mut fakes).await;
         fake_node(&bus, &mut fakes).await;
+
         let clock = ClockOffset::default();
         let (tasks, shards) = serve(&bus, &clock).await;
 
@@ -199,6 +200,7 @@ impl Region {
             op: Some(GCGOperation { op: Some(op), ..GCGOperation::default() }),
             ..GCGOperationReq::default()
         };
+
         let notify = GcgOperateNotify {
             duel_id: duel.duel_id,
             verify_code: duel.verify_code,
@@ -206,6 +208,7 @@ impl Region {
             request: Some(GamePayload::from_packet(&Packet::from(request))),
             ..GcgOperateNotify::default()
         };
+
         let game = self.game();
         let route = game.topic_part(&super::multi::GCG_DUEL_OPERATE, 0);
         game.publish(&route, &notify, &Context::default())
@@ -255,12 +258,14 @@ fn tables() -> GcgTables {
         card_list: deck.cards.iter().map(|card| card.0).collect(),
         reserve: Vec::new(),
     };
+
     let game = GcgGameRow {
         id: GAME,
         rule_id: TestCatalog::RULE.0,
         enemy_card_group_id: ENEMY,
         ..GcgGameRow::default()
     };
+
     let group = |id, character: usize, cards: Vec<u32>| GcgPickGroupRow {
         id,
         character_id: deck.characters[character].0,
@@ -272,6 +277,7 @@ fn tables() -> GcgTables {
         group(PLAYABLE_GROUP + 1, 0, vec![TestCatalog::UNWRITTEN.0]),
         group(SECOND_PLAYABLE_GROUP, 1, vec![deck.cards[1].0]),
     ];
+
     let round = |round, picker| GcgPickRoundRow { round, picker, pick_num: 1, duration_s: None };
     let draft = GcgPickDraftRow {
         business_type: BUSINESS_MATCH,
@@ -285,20 +291,24 @@ fn tables() -> GcgTables {
         },
         drafts: 1,
     };
+
     let mut timed = GcgPickDraftRow { match_id: TIMED_PICK_MATCH, ..draft.clone() };
     for round in &mut timed.rounds {
         round.duration_s = Some(PICK_ROUND_S);
     }
+
     let broken = GcgPickDraftRow {
         game_id: MISSING_GAME,
         match_id: BROKEN_PICK_MATCH,
         ..draft.clone()
     };
+
     let mut tables = CardCatalog::for_tests().tables();
     tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
     tables.games = Table::from_rows("games", vec![game]).unwrap();
     tables.pick_groups = Table::from_rows("groups", groups).unwrap();
     tables.pick_drafts = Table::from_rows("drafts", vec![draft, timed, broken]).unwrap();
+
     tables
 }
 
@@ -315,6 +325,7 @@ async fn serve(bus: &InProcessBus, clock: &ClockOffset) -> (Tasks, Vec<mpsc::Sen
         seated: Mutex::new(HashMap::new()),
         clock: clock.clone(),
     });
+
     let multi = broker(bus, ServiceKind::Multi, 1);
     let mut tasks = JoinSet::new();
     let config = MultiConfig::default();
@@ -369,6 +380,7 @@ async fn fake_dbgate(
                     ..MultiBlob::default()
                 })
                 .collect();
+
             let reply = LoadMultiBlobsRsp { blobs, ..LoadMultiBlobsRsp::default() };
             request.reply(&reply).await.unwrap();
         }
@@ -380,12 +392,14 @@ async fn fake_dbgate(
             if state.lock().unwrap().hold_saves {
                 gate.acquire().await.unwrap().forget();
             }
+
             let blob = request.message.blob.clone().unwrap_or_default();
             let reply = {
                 let mut db = state.lock().unwrap();
                 db.saves += 1;
                 save_row(&mut db, blob)
             };
+
             match reply {
                 Some(reply) => request.reply(&reply).await.unwrap(),
                 None => request
@@ -406,6 +420,7 @@ async fn fake_dbgate(
                 deleted: removed.is_some(),
                 ..DeleteMultiBlobRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
         }
     });
@@ -431,6 +446,7 @@ async fn fake_dbgate(
                 {
                     db.settles.push((uid, settle));
                 }
+
                 let next = db.queued.len() as u64 + 1;
                 let fresh = !db.queued.contains_key(&(uid, id));
                 let seq = *db.queued.entry((uid, id)).or_insert(next);
@@ -439,8 +455,10 @@ async fn fake_dbgate(
                 } else {
                     AppendResult::DUPLICATE
                 };
+
                 AppendOfflineOpRsp { seq, result, ..AppendOfflineOpRsp::default() }
             };
+
             request.reply(&reply).await.unwrap();
         }
     });
@@ -466,6 +484,7 @@ fn save_row(db: &mut Db, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
     }
 
     *row = (blob.data_version, blob.blob);
+
     Some(SaveMultiBlobRsp {
         result: SaveResult::WRITTEN,
         ..SaveMultiBlobRsp::default()
@@ -478,6 +497,7 @@ async fn fake_node(bus: &InProcessBus, fakes: &mut JoinSet<()>) {
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
     let route = node.route(&node::PLAYER_LOCATE);
     let mut locate = node.serve(&route, group).await.unwrap();
+
     fakes.spawn(async move {
         while let Some(request) = locate.next().await {
             let players = request
@@ -491,6 +511,7 @@ async fn fake_node(bus: &InProcessBus, fakes: &mut JoinSet<()>) {
                     ..PlayerLocation::default()
                 })
                 .collect();
+
             let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
             request.reply(&reply).await.unwrap();
         }
@@ -527,5 +548,6 @@ pub(super) async fn started(region: &Region) -> CreateGcgDuelRsp {
     assert_eq!(Retcode(duel.retcode), Retcode::SUCC);
     region.init(&duel, 1).await;
     region.init(&duel, 2).await;
+
     duel
 }

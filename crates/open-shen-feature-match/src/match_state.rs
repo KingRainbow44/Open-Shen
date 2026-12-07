@@ -84,7 +84,7 @@ impl MatchReply {
     }
 }
 
-/// Mirror of multi's `RemoveReason`; the game maps one onto the other.
+/// Mirror of multi's `RemoveReason`, which the game maps one onto the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveReason {
     Cancelled,
@@ -124,7 +124,9 @@ pub enum MatchState {
     /// Answered and sent to multi, its reply pending.
     Starting {
         target: MatchTarget,
-        /// The unit's `match_param_list` sent to multi; a hide and seek start's met maps.
+        /// The unit's `match_param_list` sent to multi.
+        ///
+        /// It holds a hide and seek start's met maps.
         params: Vec<u32>,
     },
     Queued {
@@ -133,7 +135,7 @@ pub enum MatchState {
         begin: UnixMillis,
         estimate: Duration,
     },
-    /// Dungeon and mp play: this world hosts; agreed guests are on their way.
+    /// Dungeon and mp play: this world hosts, and agreed guests are on their way.
     Hosting {
         target: MatchTarget,
         begin: UnixMillis,
@@ -149,7 +151,7 @@ pub struct Confirming {
     pub target: MatchTarget,
     /// The unit's params, kept for the info notify of a rematch.
     pub params: Vec<u32>,
-    /// The host a guest was offered to; `None` for a team.
+    /// The host a guest was offered to, `None` for a team.
     pub host: Option<Uid>,
     pub deadline: UnixMillis,
     pub reply: Option<MatchReply>,
@@ -157,7 +159,7 @@ pub struct Confirming {
     pub agreed: BTreeSet<Uid>,
     /// Kept for the info notify of a rematch.
     pub estimate: Duration,
-    /// A team's profiles from its confirm, host first; empty for a guest offer.
+    /// A team's profiles from its confirm, host first, empty for a guest offer.
     pub members: Vec<MatchPlayer>,
 }
 

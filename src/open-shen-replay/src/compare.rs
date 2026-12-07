@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
 use crate::recording::Received;
 
@@ -149,44 +149,60 @@ impl Walk<'_> {
 
         match (expected, got) {
             (Json::Object(expected), Json::Object(got)) => {
-                let keys = expected
-                    .keys()
-                    .chain(got.keys().filter(|key| !expected.contains_key(*key)));
-                for key in keys {
-                    if is_volatile(key) {
-                        continue;
-                    }
-                    path.push(key.clone());
-                    let found = match (expected.get(key), got.get(key)) {
-                        (Some(expected), Some(got)) => self.first_difference(path, expected, got),
-                        (expected, got) => self.missing(path, expected, got),
-                    };
-                    path.pop();
-                    if found.is_some() {
-                        return found;
-                    }
-                }
-
-                None
+                self.object_difference(path, expected, got)
             }
-            (Json::Array(expected), Json::Array(got)) => {
-                for index in 0..expected.len().max(got.len()) {
-                    path.push(index.to_string());
-                    let found = match (expected.get(index), got.get(index)) {
-                        (Some(expected), Some(got)) => self.first_difference(path, expected, got),
-                        (expected, got) => self.missing(path, expected, got),
-                    };
-                    path.pop();
-                    if found.is_some() {
-                        return found;
-                    }
-                }
-
-                None
-            }
+            (Json::Array(expected), Json::Array(got)) => self.array_difference(path, expected, got),
             _ if expected == got => None,
             _ => Some(describe(path, Some(expected), Some(got))),
         }
+    }
+
+    fn object_difference(
+        &self,
+        path: &mut Vec<String>,
+        expected: &Map<String, Json>,
+        got: &Map<String, Json>,
+    ) -> Option<String> {
+        let keys = expected
+            .keys()
+            .chain(got.keys().filter(|key| !expected.contains_key(*key)));
+        for key in keys {
+            if is_volatile(key) {
+                continue;
+            }
+            path.push(key.clone());
+            let found = match (expected.get(key), got.get(key)) {
+                (Some(expected), Some(got)) => self.first_difference(path, expected, got),
+                (expected, got) => self.missing(path, expected, got),
+            };
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+
+        None
+    }
+
+    fn array_difference(
+        &self,
+        path: &mut Vec<String>,
+        expected: &[Json],
+        got: &[Json],
+    ) -> Option<String> {
+        for index in 0..expected.len().max(got.len()) {
+            path.push(index.to_string());
+            let found = match (expected.get(index), got.get(index)) {
+                (Some(expected), Some(got)) => self.first_difference(path, expected, got),
+                (expected, got) => self.missing(path, expected, got),
+            };
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+
+        None
     }
 
     fn missing(

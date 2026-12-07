@@ -14,7 +14,9 @@ use crate::state::{Duel, Life, Zone};
 /// Logged with the operations, so a replay repeats it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GmChange {
-    /// The character's HP, capped at its max; 0 defeats it as a hit would, in a turn only.
+    /// The character's HP, capped at its max.
+    ///
+    /// A 0 defeats it as a hit would, in a turn only.
     SetHp { character: CardGuid, hp: u32 },
     /// The operator's dice become `faces`, sorted as a roll is.
     SetDice { faces: Vec<DieFace> },

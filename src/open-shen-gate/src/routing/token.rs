@@ -827,6 +827,7 @@ mod tests {
     async fn oversized_token_fields_are_refused() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+
         let cases: [fn(&mut GetPlayerTokenReq); 6] = [
             |request| request.account_uid = String::new(),
             |request| request.account_uid = "1".repeat(65),
@@ -835,16 +836,19 @@ mod tests {
             |request| request.client_rand_key = "k".repeat(1025),
             |request| request.account_uid = "seven".into(),
         ];
+
         for change in cases {
             let mut harness = Harness::new(&deps);
             let Packet::GetPlayerTokenReq(mut bad) = request("combo") else {
                 unreachable!();
             };
+
             change(&mut bad);
             assert_eq!(
                 harness.client(Packet::GetPlayerTokenReq(bad), ClientSeq(1)),
                 None
             );
+
             assert!(!harness.has_pending());
             let retcode = refusal(&mut harness).await;
             assert_eq!(retcode, Retcode::FAIL);

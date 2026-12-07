@@ -43,6 +43,7 @@ fn forward_astrolabe_exports(out_dir: &Path) {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+
     // Only the MSVC linker takes `/EXPORT`; a gnu `openshen.dll` would forward nothing.
     assert_eq!(
         env::var("CARGO_CFG_TARGET_ENV").as_deref(),
@@ -93,6 +94,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
 fn sdk_key_xml(key: &PublicKey) -> String {
     let exponent = STANDARD.encode(key.e_bytes());
     let modulus = STANDARD.encode(key.n_bytes());
+
     format!(
         "<RSAKeyValue><Exponent>{exponent}</Exponent><Modulus>{modulus}</Modulus></RSAKeyValue>"
     )

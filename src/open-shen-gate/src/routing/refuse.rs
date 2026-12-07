@@ -284,6 +284,7 @@ mod tests {
             let refused = sdk_failure(&error);
             assert_eq!(refused, Some(Retcode::ACCOUNT_VEIRFY_ERROR), "{error}");
         }
+
         let local = [
             BrokerError::PayloadTooLarge { subject: subject(), size: 2, limit: 1 },
             BrokerError::InProcessNeedsBus,
@@ -291,6 +292,7 @@ mod tests {
         for error in local {
             assert_eq!(sdk_failure(&error), Some(Retcode::FAIL), "{error}");
         }
+
         let unreached = [
             BrokerError::NoResponders { subject: subject() },
             BrokerError::Timeout {

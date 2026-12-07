@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_resources::GcgTables;
 
-/// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
+/// Open Shen's reading of the 7.2 client's rule text by `skillJson`, not recovered configs.
 const SCRIPTS: [(&str, &str); 48] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),

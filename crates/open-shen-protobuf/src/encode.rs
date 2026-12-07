@@ -1,4 +1,4 @@
-//! Append-only writers and size functions; nothing here can fail.
+//! Append-only writers and size functions, none of which can fail.
 
 pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {

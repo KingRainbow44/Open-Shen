@@ -20,7 +20,9 @@ pub(crate) const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
 const IMMUNE_CONTROL: &str = "GCG_TAG_IMMUNE_CONTROL";
 /// A played card with this tag is a combat action.
 const SLOWLY: &str = "GCG_TAG_SLOWLY";
-/// A character holds at most one card of each; equipping another replaces it.
+/// A character holds at most one card of each.
+///
+/// Equipping another replaces it.
 const EQUIP_SLOTS: [&str; 4] = [
     "GCG_TAG_WEAPON",
     "GCG_TAG_ARTIFACT",
@@ -71,7 +73,7 @@ pub enum Operation {
     ChangeCharacterIndex {
         characters: Vec<CardGuid>,
     },
-    /// A console change; no client sends one, and it waits for nobody's turn.
+    /// A console change, which no client sends and which waits for nobody's turn.
     Gm(GmChange),
 }
 

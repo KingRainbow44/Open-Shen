@@ -1,4 +1,4 @@
-//! The eight `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
+//! The eight `feature-gcg/*` save parts, where `GcgDuelLink` is never saved.
 
 use std::collections::BTreeSet;
 

@@ -621,11 +621,13 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
     let first = create(&accounts, "lumine").await;
     let second = create(&accounts, "aether").await;
     let other = create(&accounts, "paimon").await;
+
     let custom = PermissionSet::parse("command.*").unwrap();
     accounts
         .set_permissions(other, custom.clone(), NOW)
         .await
         .unwrap();
+
     let mut changes = accounts.changes().unwrap();
     let from = PermissionSet::parse("player.*").unwrap();
     let to = PermissionSet::parse("player.*,command.help").unwrap();
@@ -633,12 +635,14 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         accounts.replace_permissions(&from, &to, NOW).await.unwrap(),
         2
     );
+
     let mut changed = vec![
         changes.try_recv().unwrap().0.id,
         changes.try_recv().unwrap().0.id,
     ];
     changed.sort();
     assert_eq!(changed, vec![first, second]);
+
     let untouched = accounts.get(AccountKey::Id(other)).await.unwrap();
     assert_eq!(untouched.permissions, custom);
 }
@@ -735,18 +739,22 @@ async fn an_email_shaped_name_cannot_name_two_accounts() {
         permissions: None,
     };
     let admin = NewAccountSource::Admin;
+
     create(&accounts, "Lumine@Teyvat.com").await;
     let shadow = new("mallory", Some("lumine@teyvat.com"));
     let shadow = accounts.create(shadow, admin, NOW).await;
     assert!(matches!(shadow, Err(AccountError::EmailTaken)));
+
     accounts
         .create(new("aether", Some("aether@teyvat.com")), admin, NOW)
         .await
         .unwrap();
+
     let squat = accounts
         .create(new("Aether@Teyvat.com", None), admin, NOW)
         .await;
     assert!(matches!(squat, Err(AccountError::UsernameTaken)));
+
     let login = accounts
         .login_password("lumine@teyvat.com", plain(PASSWORD), client(), NOW)
         .await;
@@ -818,6 +826,7 @@ async fn migration_0002_adds_its_columns_to_an_existing_database() {
 async fn migration_0007_adds_the_setting_and_audit_tables() {
     let (url, file, dir) = older_database("0006_offline_op_dead.sql", "SELECT 1").await;
     let store = open(&url).await;
+
     let row = open_shen_data::SettingRow {
         key: "maintenance/dev".into(),
         value: "{}".into(),
@@ -829,6 +838,7 @@ async fn migration_0007_adds_the_setting_and_audit_tables() {
         store.list_settings("maintenance/").await.unwrap(),
         vec![row]
     );
+
     let audit = open_shen_data::AuditRow {
         id: 0,
         at: NOW,
@@ -839,6 +849,7 @@ async fn migration_0007_adds_the_setting_and_audit_tables() {
         outcome: "ok".into(),
     };
     assert!(store.append_audit(&audit).await.unwrap() > 0);
+
     store.close().await;
     std::fs::remove_file(file).unwrap();
     std::fs::remove_dir_all(dir).unwrap();

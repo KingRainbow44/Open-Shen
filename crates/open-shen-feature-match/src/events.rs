@@ -32,18 +32,20 @@ pub enum MatchEvent {
         host: Uid,
         guest: Uid,
     },
-    /// `param`: multi's draw from the params the team's units share; `ai_seat`: a card game's AI.
+    /// `param`: multi's draw from the params the team's units share.
+    ///
+    /// `ai_seat` is a card game's AI.
     TeamConfirm {
         deadline: UnixMillis,
         members: Vec<MatchPlayer>,
         param: u32,
         ai_seat: bool,
     },
-    /// Every member agreed so far; 0 is a card game's AI seat.
+    /// Every member agreed so far, where 0 is a card game's AI seat.
     Agreed {
         agreed: Vec<Uid>,
     },
-    /// `uids` did not agree; `requeued` says whether this player is back in the pool.
+    /// `uids` did not agree, and `requeued` says whether this player is back in the pool.
     Dismissed {
         reason: RemoveReason,
         uids: Vec<Uid>,

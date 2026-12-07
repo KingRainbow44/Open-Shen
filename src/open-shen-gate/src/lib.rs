@@ -419,6 +419,7 @@ mod tests {
         let table = Arc::new(SessionTable::default());
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
         sender.send(NewSession { handle, inbox: receiver }).unwrap();
+
         let stop = CancellationToken::new();
         let (seen_sender, seen) = oneshot::channel();
         let udp = tokio::spawn({
@@ -428,6 +429,7 @@ mod tests {
                 let _ = seen_sender.send(commands.try_recv().ok());
             }
         });
+
         let shutdown = CancellationToken::new();
         let bus = InProcessBus::new();
         let serving = tokio::spawn(serve(
@@ -439,12 +441,15 @@ mod tests {
             shutdown.clone(),
             std::future::ready(()),
         ));
+
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();
+
         let Some(DriverCmd::Close { conv, reason }) = seen.await.unwrap() else {
             panic!("the udp task stopped before the session closed");
         };
+
         assert_eq!((conv.get(), reason), (5, CloseReason::ServerShutdown));
         assert!(table.is_empty());
     }
@@ -486,6 +491,7 @@ mod tests {
         let (inbox, receiver) = mpsc::channel(8);
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
         sender.send(NewSession { handle, inbox: receiver }).unwrap();
+
         let (hook_sender, mut hook_ran) = oneshot::channel();
         let hook = {
             let table = table.clone();
@@ -493,6 +499,7 @@ mod tests {
                 let _ = hook_sender.send(table.is_empty());
             }
         };
+
         let stop = CancellationToken::new();
         let (seen_sender, seen) = oneshot::channel();
         let udp = tokio::spawn({
@@ -502,6 +509,7 @@ mod tests {
                 let _ = seen_sender.send(hook_ran.try_recv());
             }
         });
+
         let shutdown = CancellationToken::new();
         let bus = InProcessBus::new();
         let deps = deps(&bus).0;
@@ -514,9 +522,11 @@ mod tests {
             shutdown.clone(),
             hook,
         ));
+
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();
+
         assert_eq!(seen.await.unwrap(), Ok(true));
     }
 }

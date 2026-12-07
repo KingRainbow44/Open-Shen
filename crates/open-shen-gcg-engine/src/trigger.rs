@@ -22,7 +22,7 @@ const FALL_ATTACK: &str = "GCG_TAG_FALL_ATTACK";
 pub(crate) struct Event {
     pub(crate) point: TriggerPoint,
     pub(crate) side: Controller,
-    /// The character it is about; only that character's own cards hear it.
+    /// The character it is about, and only that character's own cards hear it.
     pub(crate) character: Option<CardGuid>,
     /// The cur card: the card played, entering or leaving play.
     pub(crate) card: Option<CardGuid>,

@@ -142,7 +142,7 @@ mod tests {
     use super::*;
     use crate::testing::{HOST, Harness};
 
-    /// 2026-11-18 12:00 UTC; the reset is 04:00.
+    /// 2026-11-18 12:00 UTC, with the reset at 04:00.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
     const HOUR_MS: u64 = 3_600_000;
 

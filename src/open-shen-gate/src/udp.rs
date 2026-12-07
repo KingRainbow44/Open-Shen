@@ -417,6 +417,7 @@ mod tests {
             let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
             let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
             socket.send_to(&connect.encode(), gate).await.unwrap();
+
             let mut buffer = [0; RECV_BUFFER];
             let (len, _) = timeout(WAIT, socket.recv_from(&mut buffer))
                 .await
@@ -426,6 +427,7 @@ mod tests {
             let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
                 panic!("not an establish");
             };
+
             let wire = Wire::default();
             let mut kcp = Kcp::new(conv.get(), token.get(), wire.clone());
             kcp.set_header_len(32);
@@ -433,6 +435,7 @@ mod tests {
             kcp.set_nodelay(true, 10, 2, true);
             kcp.set_wndsize(256, 256);
             kcp.update(0).unwrap();
+
             Self {
                 socket,
                 gate,
@@ -624,6 +627,7 @@ mod tests {
         let stuck_session = gate.next_session().await;
         let mut healthy = Client::connect(gate.address).await;
         let mut healthy_session = gate.next_session().await;
+
         for index in 0..INBOX_CAPACITY as u32 + 50 {
             stuck.kcp.send(&message(index)).unwrap();
             if index % 100 == 0 {
@@ -632,6 +636,7 @@ mod tests {
                 stuck.pump().await;
             }
         }
+
         for _ in 0..20 {
             stuck.pump().await;
             if stuck_session.handle.gone.is_cancelled() {
@@ -639,6 +644,7 @@ mod tests {
             }
         }
         assert!(stuck_session.handle.gone.is_cancelled());
+
         healthy.send(b"still here").await;
         let SessionInput::Client(received) = next_input(&mut healthy_session).await else {
             panic!("not a client message");
@@ -813,14 +819,17 @@ mod tests {
         receive_one(&mut driver).await;
         let mut client = connecting.await.unwrap();
         let session = accepted.try_recv().unwrap();
+
         let close = DriverCmd::Close {
             conv: session.handle.conv,
             reason: CloseReason::LoginUnfinished,
         };
         commands.send(close).await.unwrap();
         drop(session);
+
         client.send(b"late").await;
         receive_one(&mut driver).await;
+
         let mut buffer = [0; RECV_BUFFER];
         loop {
             let (len, _) = timeout(WAIT, client.socket.recv_from(&mut buffer))

@@ -1,4 +1,4 @@
-//! `DllMain` and the init sequence; nothing here runs under the loader lock.
+//! `DllMain` and the init sequence, where nothing runs under the loader lock.
 
 mod dns;
 mod fetch;

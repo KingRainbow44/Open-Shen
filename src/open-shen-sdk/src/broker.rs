@@ -949,6 +949,7 @@ mod tests {
     async fn the_shutdown_drain_gives_up_on_a_hub_that_went_away() {
         let name = format!("open-shen-sdk-drain-{}.sock", std::process::id());
         let path = std::env::temp_dir().join(name);
+
         let text = format!(
             "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
             path.display()
@@ -957,10 +958,12 @@ mod tests {
         let BackendConfig::Hub { hub } = &config.backend else {
             unreachable!("built as a hub config");
         };
+
         let running = serve_hub(hub, CancellationToken::new()).await.unwrap();
         let identity = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
         let server = Broker::connect(&config, identity.unwrap()).await.unwrap();
         running.stop().await;
+
         let (sender, changes) = mpsc::unbounded_channel();
         // Past the hub client's command buffer, so a publish has to wait for a hub.
         for _ in 0..3 * 2048 {
@@ -968,9 +971,11 @@ mod tests {
                 .send((row(None), AccountChange::Permissions))
                 .unwrap();
         }
+
         tokio::time::pause();
         let shutdown = CancellationToken::new();
         shutdown.cancel();
+
         let supervised = supervise(JoinSet::new(), changes, Publisher::new(&server), shutdown);
         let ended = timeout(Duration::from_secs(60), supervised).await;
         ended.expect("the drain waited for the hub").unwrap();

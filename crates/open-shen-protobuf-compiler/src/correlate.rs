@@ -12,15 +12,15 @@ use crate::names::strip_marker;
 
 /// One version's wire numbers for the base IR.
 pub(crate) struct Numbering {
-    /// Paired base messages only; a message missing here is absent in the version.
+    /// Paired base messages only, so a message missing here is absent in the version.
     pub(crate) messages: HashMap<MessageId, MessageNumbers>,
     pub(crate) cmd_ids: BTreeMap<MessageId, u16>,
-    /// Version fields with no base counterpart; they land in `unknown_fields`.
+    /// Version fields with no base counterpart, which land in `unknown_fields`.
     pub(crate) unpaired_fields: usize,
 }
 
 pub(crate) struct MessageNumbers {
-    /// Parallel to `MessageIr::fields`; None is absent in this version.
+    /// Parallel to `MessageIr::fields`, where None is absent in this version.
     pub(crate) fields: Vec<Option<WireField>>,
 }
 
@@ -127,18 +127,7 @@ pub(crate) fn correlate(
         check_version_options(message, &options, diags);
     }
 
-    for enumeration in pool.all_enums() {
-        if !version_files.contains(enumeration.parent_file().name()) {
-            continue;
-        }
-
-        for value in enumeration.values() {
-            if value.options().has_extension(&options.payload) {
-                let text = "`payload` belongs on base enum values".to_owned();
-                diags.error(DiagnosticKind::OptionOutsideRole, value.full_name(), text);
-            }
-        }
-    }
+    check_enum_options(pool, version_files, &options, diags);
 
     let top_level = index_by_stripped_name(
         version_messages
@@ -148,17 +137,7 @@ pub(crate) fn correlate(
         "the version's top level",
         diags,
     );
-    for message in &base.messages {
-        let redefined =
-            message.shared && message.parent.is_none() && top_level.contains_key(&message.name);
-        if redefined {
-            let text = format!(
-                "{} is shared; move it to base to number it per version",
-                message.dotted
-            );
-            diags.error(DiagnosticKind::SharedRedefined, &message.dotted, text);
-        }
-    }
+    check_shared_redefined(base, &top_level, diags);
 
     let paired = pair_messages(base, &top_level, diags);
     let mut numbering = Numbering {
@@ -194,6 +173,46 @@ pub(crate) fn correlate(
     );
 
     Pairing { numbering, paired, version_only_commands }
+}
+
+/// A version enum value must not carry a base-only `payload` option.
+fn check_enum_options(
+    pool: &DescriptorPool,
+    version_files: &HashSet<String>,
+    options: &Options,
+    diags: &mut Diagnostics,
+) {
+    for enumeration in pool.all_enums() {
+        if !version_files.contains(enumeration.parent_file().name()) {
+            continue;
+        }
+
+        for value in enumeration.values() {
+            if value.options().has_extension(&options.payload) {
+                let text = "`payload` belongs on base enum values".to_owned();
+                diags.error(DiagnosticKind::OptionOutsideRole, value.full_name(), text);
+            }
+        }
+    }
+}
+
+/// A shared base message cannot be redefined at the version's top level.
+fn check_shared_redefined(
+    base: &BaseView,
+    top_level: &HashMap<String, MessageDescriptor>,
+    diags: &mut Diagnostics,
+) {
+    for message in &base.messages {
+        let redefined =
+            message.shared && message.parent.is_none() && top_level.contains_key(&message.name);
+        if redefined {
+            let text = format!(
+                "{} is shared; move it to base to number it per version",
+                message.dotted
+            );
+            diags.error(DiagnosticKind::SharedRedefined, &message.dotted, text);
+        }
+    }
 }
 
 fn check_version_options(message: &MessageDescriptor, options: &Options, diags: &mut Diagnostics) {
@@ -576,14 +595,18 @@ fn assign_cmd_ids(
         numbering.cmd_ids.insert(id, cmd_id);
     }
 
+    warn_missing_commands(base, numbering, diags);
+
+    version_only
+}
+
+fn warn_missing_commands(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostics) {
     for (index, message) in base.messages.iter().enumerate() {
         if message.command && !numbering.cmd_ids.contains_key(&MessageId(index)) {
             let text = format!("command {} has no cmd id in this version", message.dotted);
             diags.warn(DiagnosticKind::CommandMissing, &message.dotted, text);
         }
     }
-
-    version_only
 }
 
 #[cfg(test)]

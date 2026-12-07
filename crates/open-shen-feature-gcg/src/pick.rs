@@ -58,7 +58,7 @@ pub struct PickStart {
     pub match_id: u32,
     pub game_id: u32,
     pub playable: BTreeSet<u32>,
-    /// A two-player draft multi hosts; 0 for the lone player's draft here.
+    /// A two-player draft multi hosts, or 0 for the lone player's draft here.
     pub draft_id: u32,
 }
 
@@ -69,7 +69,9 @@ pub enum PickCall {
     Confirm(Vec<u32>),
     Detail,
     GiveUp,
-    /// At login: moves the seat to this server and delivers nothing; a gone draft is no game.
+    /// At login: moves the seat to this server and delivers nothing.
+    ///
+    /// A gone draft is no game.
     Rejoin,
 }
 
@@ -131,7 +133,7 @@ struct PickRoom {
     business: BusinessType,
     game_id: GameId,
     match_id: u32,
-    /// The human seats' cards; the 7.2 client tells its own from the other's by uid.
+    /// The human seats' cards, from which the 7.2 client tells its own by uid.
     players: Vec<OnlinePlayerInfo>,
     timer: Option<TimerId>,
 }
@@ -563,17 +565,38 @@ fn finish(world: &mut World, room: Entity) {
         return;
     };
 
-    let data = world.resource::<GameData>().0.clone();
     let notify = GCGPickFinishNotify {
         close_time: now_s(world),
         ..GCGPickFinishNotify::default()
     };
 
+    let humans: Vec<Uid> = state.draft.humans().collect();
+    let (opponent, decks) = seat_decks(world, &state, &humans);
+
+    for (uid, deck) in humans.into_iter().zip(decks) {
+        send(world, Recipient::Player(uid), notify.clone());
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            debug!("{uid} left before the pick draft's duel");
+            continue;
+        };
+
+        let plan = picked_plan(&state, deck, opponent.clone());
+        duel::start_picked(world, player, uid, plan);
+    }
+}
+
+/// The AI seat's deck, if it has one, and each human's, built from their picks.
+fn seat_decks(
+    world: &mut World,
+    state: &PickRoom,
+    humans: &[Uid],
+) -> (Option<GcgDeck>, Vec<GcgDeck>) {
+    let data = world.resource::<GameData>().0.clone();
     let has_ai = state.draft.seats().contains(&AI_SEAT);
     let random = state.business == BusinessType::Match;
-    let humans: Vec<Uid> = state.draft.humans().collect();
     let shown = state.draft.candidate_ids();
-    let (opponent, mut decks) = world.resource_scope(|_, mut rng: Mut<WorldRng>| {
+
+    world.resource_scope(|_, mut rng: Mut<WorldRng>| {
         let mut below = |bound| rng.below(bound);
         let mut deck = |uid| {
             let below: Below<'_> = &mut below;
@@ -585,33 +608,24 @@ fn finish(world: &mut World, room: Entity) {
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
 
-        (opponent, decks.into_iter())
-    });
+        (opponent, decks)
+    })
+}
 
-    for uid in humans {
-        let deck = decks.next().expect("one deck per human seat");
-        send(world, Recipient::Player(uid), notify.clone());
-        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
-            debug!("{uid} left before the pick draft's duel");
-            continue;
-        };
-
-        let plan = DuelPlan {
-            business: state.business,
-            game_id: state.game_id,
-            deck,
-            fixed_deck: true,
-            custom_params: Vec::new(),
-            dungeon_id: DUEL_DUNGEON,
-            point_id: PointId(0),
-            forbid_finish_challenges: Vec::new(),
-            pve: None,
-            opponent: opponent.clone(),
-            ai_hp_bonus: 0,
-            challenges: Vec::new(),
-        };
-
-        duel::start_picked(world, player, uid, plan);
+fn picked_plan(state: &PickRoom, deck: GcgDeck, opponent: Option<GcgDeck>) -> DuelPlan {
+    DuelPlan {
+        business: state.business,
+        game_id: state.game_id,
+        deck,
+        fixed_deck: true,
+        custom_params: Vec::new(),
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
+        forbid_finish_challenges: Vec::new(),
+        pve: None,
+        opponent,
+        ai_hp_bonus: 0,
+        challenges: Vec::new(),
     }
 }
 

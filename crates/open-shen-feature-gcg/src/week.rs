@@ -347,7 +347,7 @@ pub fn start_params(
 pub enum WeekSettle {
     /// This week's guest at the index, unlocked, unfinished and on the settled level.
     Current(usize),
-    /// A guest of an earlier week; `finished` as it was when its duel started.
+    /// A guest of an earlier week, with `finished` as it was when its duel started.
     Stale {
         finished: bool,
     },
@@ -788,7 +788,9 @@ mod tests {
     const MONDAY_RESET: UnixMillis = UnixMillis(1_794_801_600_000);
     const DAY_MS: u64 = 86_400_000;
     const CHARACTERS: [u32; 4] = [201, 202, 203, 204];
-    /// Normal guests a level 1 player can meet; 105 opens at level 5, 106 after quest 7.
+    /// Normal guests a level 1 player can meet.
+    ///
+    /// Guest 105 opens at level 5 and 106 after quest 7.
     const NORMALS: [u32; 6] = [101, 102, 103, 104, 107, 108];
     /// Running, it makes guest 107 busy.
     const COND_QUEST: QuestId = QuestId(8);
