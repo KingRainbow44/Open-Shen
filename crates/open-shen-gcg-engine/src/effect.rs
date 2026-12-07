@@ -2252,41 +2252,11 @@ impl Duel {
         ctx: &ScriptCtx,
         created: Created,
     ) -> Vec<Action> {
-        let Created { id, place, one_per_side, offered, .. } = created;
+        let Created { id, one_per_side, offered, .. } = created;
         let overrides = self.token_overrides(catalog, ctx, &created);
-
-        let owner = self.owner(ctx.this);
-        let side = |side: Side| match side {
-            Side::Own => owner,
-            Side::Opponent => owner.other(),
-        };
-
-        let (controller, zone, holder) = match place {
-            Place::Status { on } => {
-                let removed = self.fields[owner.index()].vacated.is_some();
-                let fallen = removed
-                    || self
-                        .active(owner)
-                        .is_some_and(|active| self.life(active) == Some(Life::Defeated));
-                if on == Target::ActiveOrChosen && fallen {
-                    self.chosen_statuses.push((ctx.clone(), created));
-                    return Vec::new();
-                }
-
-                let Some(character) = self.living(catalog, ctx, on).into_iter().next() else {
-                    self.burn_pick(offered, owner);
-                    return Vec::new();
-                };
-
-                (self.owner(character), Zone::Modify, Some(character))
-            }
-            Place::CombatStatus { side: which } => (side(which), Zone::OnStage, None),
-            Place::Summon { side: which } => (side(which), Zone::Summon, None),
-            Place::Support { side: which } => (side(which), Zone::Assist, None),
-            Place::Hand => return self.create_in_hand(owner, id, offered),
-            Place::Deck { side: which, at } => {
-                return self.create_in_deck(side(which), id, at, offered);
-            }
+        let (controller, zone, holder) = match self.created_slot(catalog, ctx, created) {
+            Ok(slot) => slot,
+            Err(done) => return done,
         };
 
         let mut actions = Vec::new();
@@ -2326,6 +2296,49 @@ impl Duel {
         actions.extend(self.entry_actions(catalog, id, card, controller, zone, holder));
 
         actions
+    }
+
+    /// Where `created` goes, or `Err` with the actions of a card placed or dropped on the way.
+    fn created_slot(
+        &mut self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        created: Created,
+    ) -> Result<(Controller, Zone, Option<CardGuid>), Vec<Action>> {
+        let Created { id, place, offered, .. } = created;
+        let owner = self.owner(ctx.this);
+        let side = |side: Side| match side {
+            Side::Own => owner,
+            Side::Opponent => owner.other(),
+        };
+
+        Ok(match place {
+            Place::Status { on } => {
+                let removed = self.fields[owner.index()].vacated.is_some();
+                let fallen = removed
+                    || self
+                        .active(owner)
+                        .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+                if on == Target::ActiveOrChosen && fallen {
+                    self.chosen_statuses.push((ctx.clone(), created));
+                    return Err(Vec::new());
+                }
+
+                let Some(character) = self.living(catalog, ctx, on).into_iter().next() else {
+                    self.burn_pick(offered, owner);
+                    return Err(Vec::new());
+                };
+
+                (self.owner(character), Zone::Modify, Some(character))
+            }
+            Place::CombatStatus { side: which } => (side(which), Zone::OnStage, None),
+            Place::Summon { side: which } => (side(which), Zone::Summon, None),
+            Place::Support { side: which } => (side(which), Zone::Assist, None),
+            Place::Hand => return Err(self.create_in_hand(owner, id, offered)),
+            Place::Deck { side: which, at } => {
+                return Err(self.create_in_deck(side(which), id, at, offered));
+            }
+        })
     }
 
     /// The tokens the effect sets, with their values read: duration, counter, usage and shield.
