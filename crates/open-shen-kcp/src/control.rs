@@ -258,7 +258,22 @@ impl Control {
         self.probe = Probe::default();
 
         self.fill_window();
+        self.push_due(&mut header, form, out);
 
+        if !self.out.is_empty() {
+            out(&self.out);
+            self.out.clear();
+        }
+    }
+
+    /// Encodes every segment that is new or due for a resend, updating its timers.
+    fn push_due(
+        &mut self,
+        header: &mut SegmentHeader,
+        form: HeaderForm,
+        out: &mut impl FnMut(&[u8]),
+    ) {
+        let overhead = form.header_len();
         header.cmd = Command::Push;
         for segment in &mut self.snd_buf {
             if segment.xmit == 0 {
@@ -279,11 +294,6 @@ impl Control {
             (header.frg, header.ts, header.sn) = (segment.frg, segment.ts, segment.sn);
             make_room(&mut self.out, overhead + segment.data.len(), self.mtu, out);
             header.encode(form, &segment.data, &mut self.out);
-        }
-
-        if !self.out.is_empty() {
-            out(&self.out);
-            self.out.clear();
         }
     }
 
