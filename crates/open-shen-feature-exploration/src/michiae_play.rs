@@ -38,9 +38,7 @@ pub(crate) fn tick(world: &mut World, player: Entity, play: &RegionalPlayConfig)
     }
 }
 
-/// One timer's step, `k1*c*c + k2*c + k3` on `c = max(a - b, 0)`.
-///
-/// Nothing under `f32::EPSILON`.
+/// One timer's step, `k1*c*c + k2*c + k3` on `c = max(a - b, 0)`, nothing under `f32::EPSILON`.
 fn tick_delta(params: [f32; 3], area: f32, ward: f32) -> f32 {
     let c = (area - ward).max(0.0);
     let delta = params[0] * c * c + params[1] * c + params[2];
