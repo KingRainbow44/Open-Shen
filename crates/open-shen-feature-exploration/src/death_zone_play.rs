@@ -10,6 +10,8 @@ use crate::death_zone::{self, Erosion};
 use crate::regional_play::{self, PlayGroups};
 
 /// Name of the play config's `erosionLevelSGV`.
+///
+/// 3.4 and 7.2 leave its `erosionSGV` commented out.
 pub const EROSION_LEVEL_SGV: &str = "SGV_DeathZone_ErosionLevel";
 
 /// Level whose row applies outside any zone.
