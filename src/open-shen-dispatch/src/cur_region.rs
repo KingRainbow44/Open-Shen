@@ -17,7 +17,9 @@ use crate::seal::seal_region_config;
 use crate::version::ClientVersion;
 use crate::{DispatchError, DispatchState};
 
-/// Every parameter as text; parse failures become decisions, never a 400.
+/// Every parameter as text.
+///
+/// Parse failures become decisions, never a 400.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CurRegionQuery {
     pub version: Option<String>,

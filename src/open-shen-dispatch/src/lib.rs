@@ -80,7 +80,9 @@ impl DispatchState {
     }
 }
 
-/// What the handlers and the background tasks share; neither lock is held across an await.
+/// What the handlers and the background tasks share.
+///
+/// Neither lock is held across an await.
 pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,

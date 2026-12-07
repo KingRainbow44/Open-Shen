@@ -12,12 +12,12 @@ use crate::version::{ClientVersion, is_major_minor};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DispatchConfig {
-    /// Origin the region list points the client at; else taken from the request.
+    /// Origin the region list points the client at. Else taken from the request.
     pub public_url: Option<String>,
-    /// `GET /query_cur_region` answers per client address (IPv6 per /64) a minute; 0 is no limit.
+    /// `GET /query_cur_region` answers per client address (IPv6 per /64) a minute. 0 is no limit.
     #[serde(default = "defaults::cur_region_limit_per_minute")]
     pub cur_region_limit_per_minute: u32,
-    /// `/query_cur_region` answers sealing at once across all clients; past it a 503. 0 is no cap.
+    /// `/query_cur_region` answers sealing at once across all clients. Past it a 503. 0 is no cap.
     #[serde(default = "defaults::cur_region_max_in_flight")]
     pub cur_region_max_in_flight: u32,
     /// Sent verbatim, never re-serialised: the client is reported to care about key order.
@@ -136,7 +136,9 @@ mod defaults {
         30
     }
 
-    /// Sealing is two RSA private key operations; 64 queued is well under a second of work.
+    /// Sealing is two RSA private key operations.
+    ///
+    /// 64 queued is well under a second of work.
     pub(super) fn cur_region_max_in_flight() -> u32 {
         64
     }

@@ -7,7 +7,9 @@ use tracing::{error, info};
 
 use crate::DispatchError;
 
-/// Lists this dispatch in `region`'s node until `shutdown`; superseded ends it with `Err`.
+/// Lists this dispatch in `region`'s node until `shutdown`.
+///
+/// Superseded ends it with `Err`.
 pub(crate) async fn register_with_node(
     broker: Broker,
     region: Region,

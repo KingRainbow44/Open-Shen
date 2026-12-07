@@ -97,7 +97,9 @@ fn last_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     line.rsplit(',').next().map(str::trim)
 }
 
-/// A name, IPv4 or bracketed IPv6, with an optional port; nothing that bends the URL.
+/// A name, IPv4 or bracketed IPv6, with an optional port.
+///
+/// Nothing that bends the URL.
 fn is_host(host: &str) -> bool {
     !host.is_empty()
         && host

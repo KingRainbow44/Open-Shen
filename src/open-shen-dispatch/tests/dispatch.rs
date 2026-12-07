@@ -34,10 +34,10 @@ const CUR_REGION: &str = "/query_cur_region/dev?version=OSRELWin7.2.0&key_id=99"
 
 const WAIT: Duration = Duration::from_secs(30);
 
-/// What the fake node lists for `dev`; `None` fails every list request.
+/// What the fake node lists for `dev`. `None` fails every list request.
 type Listed = Arc<Mutex<Option<Vec<ServerInfo>>>>;
 
-/// What the fake sdk lists under `maintenance/`; `None` fails every list request.
+/// What the fake sdk lists under `maintenance/`. `None` fails every list request.
 type Settings = Arc<Mutex<Option<Vec<Setting>>>>;
 
 struct Harness {
@@ -194,7 +194,9 @@ fn gate(address: &str) -> ServerInfo {
     }
 }
 
-/// Lets the next gate list poll land; paused time never advances while a task is runnable.
+/// Lets the next gate list poll land.
+///
+/// Paused time never advances while a task is runnable.
 async fn next_poll() {
     tokio::time::advance(Duration::from_secs(5)).await;
     settle().await;

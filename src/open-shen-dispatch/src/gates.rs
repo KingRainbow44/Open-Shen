@@ -29,7 +29,9 @@ pub struct Chosen {
     pub address: GateAddress,
 }
 
-/// Gates per region as each region's node last listed them; node owns liveness and load.
+/// Gates per region as each region's node last listed them.
+///
+/// Node owns liveness and load.
 #[derive(Default)]
 pub struct GateTable {
     regions: HashMap<Region, BTreeMap<ServerId, GateEntry>>,
@@ -113,7 +115,9 @@ fn entry(server: &ServerInfo) -> Result<(ServerId, GateEntry), &'static str> {
     Ok((id, entry))
 }
 
-/// An IP literal is dialled as one; anything else is sent as `gateserver_domain_name`.
+/// An IP literal is dialled as one.
+///
+/// Anything else is sent as `gateserver_domain_name`.
 fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
     let (host, port) = endpoint.rsplit_once(':').ok_or("no port")?;
     let port = port.parse::<u16>().map_err(|_| "bad port")?;
