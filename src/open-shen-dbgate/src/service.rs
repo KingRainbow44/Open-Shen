@@ -377,7 +377,6 @@ async fn listen<Q, R>(
             () = shutdown.cancelled() => return,
             request = service.next() => request,
         };
-
         let Some(request) = request else { return };
         accept(&shared, subject, request, plan).await;
     }
@@ -518,7 +517,6 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         SaveResult::Superseded => "superseded",
         SaveResult::Rejected => "rejected",
     };
-
     match result {
         SaveResult::Stale { stored } => {
             warn!(
@@ -528,7 +526,6 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         }
         _ => debug!("{aggregate} save v{version} of {row}: {label}"),
     }
-
     counter!("open_shen_dbgate_saves_total", "aggregate" => aggregate, "result" => label)
         .increment(1);
 }
@@ -692,7 +689,6 @@ async fn hold_offline(broker: &Broker, uid: Uid, timeout: Duration) -> Result<i3
         hold_ms: OFFLINE_HOLD_MS,
         ..HoldLoginsReq::default()
     };
-
     let route = broker.route(&node::PLAYER_HOLD);
     let held = broker
         .request_with_timeout(&route, &hold, &Context::default(), timeout)
@@ -800,7 +796,6 @@ fn trim(
             }
             counts => counts?,
         };
-
         count_parked("trim", parked);
 
         Ok(TrimOfflineOpsRsp {

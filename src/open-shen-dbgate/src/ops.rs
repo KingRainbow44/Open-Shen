@@ -274,7 +274,6 @@ pub async fn append(
     if !store.player_uid_exists(op.uid).await? {
         return Ok(AppendOutcome::NoSuchPlayer);
     }
-
     let appended = store
         .append_offline_op(op.uid, op.request_id, op.kind, &op.payload, now)
         .await;
@@ -476,7 +475,6 @@ async fn stale_import(
         .load_player(uid)
         .await?
         .map_or(DataVersion(0), |record| record.data_version);
-
     Ok((stored != expected).then_some(SaveResult::Stale { stored }))
 }
 

@@ -224,7 +224,6 @@ pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidReque
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
-
     unique_block_ids(req.block_ids.iter().copied())?;
 
     Ok(ImportRequest {
