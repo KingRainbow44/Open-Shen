@@ -9,9 +9,7 @@ use std::time::Duration;
 /// Past it the oldest is forgotten first.
 const MAX_TRACKED_ATTEMPTS: usize = 1 << 16;
 
-/// A sliding window of attempts per client address, IPv6 per /64.
-///
-/// Counts per process.
+/// A sliding window of attempts per client address, IPv6 per /64. Counts per process.
 pub struct AddressLimiter {
     limit: u32,
     window_ms: u64,

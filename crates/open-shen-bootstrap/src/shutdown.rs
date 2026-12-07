@@ -15,7 +15,7 @@ pub struct ShutdownSignal {
 }
 
 impl ShutdownSignal {
-    /// Must run inside a tokio runtime.
+    /// Listens for the shutdown signal. Must run inside a tokio runtime.
     ///
     /// A second signal exits at once with `Exit::Forced`.
     pub fn install() -> io::Result<Self> {
@@ -24,15 +24,11 @@ impl ShutdownSignal {
         let cancel = token.clone();
         let listener = tokio::spawn(async move {
             signals.next().await;
-
             info!("shutdown requested");
-
             cancel.cancel();
 
             signals.next().await;
-
             error!("second shutdown signal, exiting without waiting for servers");
-
             std::process::exit(Exit::Forced as i32);
         });
 

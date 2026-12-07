@@ -11,14 +11,10 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct HttpConfig {
     pub listen: SocketAddr,
-    /// Peers whose forwarding headers are believed.
-    ///
-    /// Empty believes none.
+    /// Peers whose forwarding headers are believed. Empty believes none.
     #[serde(default)]
     pub trusted_proxies: Vec<ProxyRange>,
-    /// Hops the trusted proxies append to `X-Forwarded-For`.
-    ///
-    /// The client sits this far from the end.
+    /// Hops the trusted proxies append to `X-Forwarded-For`. The client sits this far from the end.
     #[serde(default = "one")]
     pub trusted_proxy_count: NonZeroU32,
     /// Only with Cloudflare really in front: anyone else reaching a trusted proxy can forge it.

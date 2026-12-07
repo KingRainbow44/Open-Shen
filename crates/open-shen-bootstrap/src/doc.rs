@@ -20,9 +20,7 @@ pub enum ConfigSource {
     File(PathBuf),
     /// `./open-shen.toml` is absent: environment only.
     DefaultFileMissing,
-    /// Built by `ConfigDoc::from_parts`.
-    ///
-    /// Parse errors name the path `<inline>`.
+    /// Built by `ConfigDoc::from_parts`. Parse errors name the path `<inline>`.
     Inline,
 }
 
@@ -194,9 +192,7 @@ impl ConfigDoc {
         Ok(table.insert((*last).to_owned(), value.into()))
     }
 
-    /// Deletes the value at the dotted `path`, if any.
-    ///
-    /// Returns it.
+    /// Deletes the value at the dotted `path`, if any, and returns it.
     pub fn remove(&mut self, path: &str) -> Result<Option<Value>, ConfigError> {
         let segments: Vec<&str> = path.split('.').collect();
         let (last, parents) = segments

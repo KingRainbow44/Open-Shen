@@ -10,17 +10,13 @@ use crate::{ConfigDoc, ConfigError, MetricsConfig};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerSection {
-    /// Required for regional kinds, ignored by sdk and dispatch.
-    ///
-    /// `global` is refused.
+    /// Required for regional kinds, ignored by sdk and dispatch. `global` is refused.
     #[serde(default, deserialize_with = "region")]
     pub region: Option<Region>,
     /// Unique per scope and kind.
     #[serde(default = "defaults::server_id")]
     pub id: NonZeroU32,
-    /// Read only by the all-in-one, as each shutdown stage's budget.
-    ///
-    /// A lone server ignores it.
+    /// Read only by the all-in-one, as each shutdown stage's budget. A lone server ignores it.
     #[serde(default = "defaults::shutdown_timeout_ms")]
     pub shutdown_timeout_ms: u64,
 }
@@ -69,9 +65,7 @@ impl CommonConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoggingConfig {
-    /// `tracing` `EnvFilter` directives.
-    ///
-    /// A non-empty `RUST_LOG` wins.
+    /// `tracing` `EnvFilter` directives. A non-empty `RUST_LOG` wins.
     #[serde(default = "defaults::level")]
     pub level: String,
     #[serde(default)]
@@ -93,9 +87,7 @@ pub enum LogFormat {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CryptoConfig {
-    /// Relative to the working directory.
-    ///
-    /// The default is the committed community key set.
+    /// Relative to the working directory. The default is the committed community key set.
     #[serde(default = "defaults::keys_dir")]
     pub keys_dir: PathBuf,
 }

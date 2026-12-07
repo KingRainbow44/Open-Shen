@@ -63,7 +63,7 @@ pub fn install_metrics(
 
 /// `process` is a service kind label or `all-in-one`.
 ///
-/// Sdk and dispatch belong to no region.
+/// `sdk` and `dispatch` belong to no region.
 fn global_labels(process: &str, server: &ServerSection) -> Vec<(&'static str, String)> {
     let mut labels = vec![("process", process.to_owned())];
     let global = ServiceKind::from_label(process).is_some_and(ServiceKind::is_global);

@@ -94,13 +94,10 @@ mod tests {
 
         let shutdown = CancellationToken::new();
         let answering = game.serve_ping(shutdown.clone()).await.unwrap();
-
         assert!(ping(&prober, &target, timeout).await.is_ok());
 
         shutdown.cancel();
-
         answering.await.unwrap();
-
         assert!(ping(&prober, &target, timeout).await.is_err());
     }
 

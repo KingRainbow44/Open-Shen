@@ -88,9 +88,7 @@ fn directives(rust_log: Result<String, VarError>, level: &str) -> Result<String,
     }
 }
 
-/// Cap async-nats (info per dropped message) at warn but never louder.
-///
-/// Later directives win.
+/// Cap async-nats (info per dropped message) at warn but never louder. Later directives win.
 fn cap_async_nats(chosen: String) -> String {
     let hint = EnvFilter::try_new(&chosen)
         .ok()
