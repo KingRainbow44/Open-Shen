@@ -16,6 +16,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetWidgetClientDetectorCoolDown",
         set_detector_cool_down,
     )?;
+
     bind(
         lua,
         lib,
@@ -34,6 +35,7 @@ fn is_widget_equipped(
         .world
         .get::<WidgetSlots>(player)
         .and_then(|slots| slots.get(SlotTag::QuickUse));
+
     Ok(slotted == Some(ItemId(material_id)))
 }
 
@@ -48,6 +50,7 @@ fn set_detector_cool_down(
         false => UseOutcome::Fail,
     };
     let result = cooldown::set_detector_result(cx.world, owner, ItemId(material_id), outcome);
+
     Ok(result.err().map_or(0, |retcode| retcode.0.into()))
 }
 
@@ -58,6 +61,7 @@ fn is_in_capture_match_tags(
     scene_owner(cx)?;
     let data = &cx.world.resource::<GameData>().0;
     let tags = capture::match_tags(data, ItemId(material_id), MonsterId(monster_id));
+
     Ok(tags.contains(&capture_tag))
 }
 
@@ -113,13 +117,16 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["0"]);
+
         let owner = harness.player(OWNER);
         let cd = harness.world.get::<Cooldowns>(owner).unwrap();
         assert!(cd.groups.contains_key(&DETECTOR_GROUP));
+
         let sent = harness.sent::<WidgetCoolDownNotify>();
         let [(to, notify)] = sent.as_slice() else {
             panic!("one cooldown notify, got {sent:?}");
         };
+
         assert_eq!(*to, Recipient::Player(OWNER));
         let data = &notify.group_cool_down_data_list[0];
         assert_eq!(
@@ -135,7 +142,6 @@ mod tests {
             "Record(context, ScriptLib.SetWidgetClientDetectorCoolDown(context, 220018, false))
              Record(context, ScriptLib.SetWidgetClientDetectorCoolDown(context, 101001, false))",
         );
-
         assert_eq!(harness.call(), ["5", "5"]);
         assert!(harness.sent::<WidgetCoolDownNotify>().is_empty());
     }
@@ -161,7 +167,6 @@ mod tests {
              Record(context, ScriptLib.IsInWidgetCaptureMonsterMatchTags(context, 220043, 28030301, 1003))
              Record(context, ScriptLib.IsInWidgetCaptureMonsterMatchTags(context, 220003, 28030301, 1001))",
         );
-
         assert_eq!(harness.call(), ["true", "false", "false", "false"]);
     }
 }
