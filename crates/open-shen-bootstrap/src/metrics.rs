@@ -36,7 +36,9 @@ pub enum MetricsError {
     AlreadySet,
 }
 
-/// Binds and sets the process recorder, inside a tokio runtime; the future serves `/metrics`.
+/// Binds and sets the process recorder, inside a tokio runtime.
+///
+/// The future serves `/metrics`.
 pub fn install_metrics(
     config: &MetricsConfig,
     process: &str,
@@ -56,7 +58,9 @@ pub fn install_metrics(
     Ok(Some(exporter))
 }
 
-/// `process` is a service kind label or `all-in-one`; sdk and dispatch belong to no region.
+/// `process` is a service kind label or `all-in-one`.
+///
+/// Sdk and dispatch belong to no region.
 fn global_labels(process: &str, server: &ServerSection) -> Vec<(&'static str, String)> {
     let mut labels = vec![("process", process.to_owned())];
     let global = ServiceKind::from_label(process).is_some_and(ServiceKind::is_global);

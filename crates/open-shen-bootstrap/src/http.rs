@@ -29,7 +29,9 @@ pub enum HttpServeError<E: std::error::Error> {
     Panicked,
 }
 
-/// Serves until `shutdown` or a background failure before it (aborts the rest); first error wins.
+/// Serves until `shutdown` or a background failure before it (aborts the rest).
+///
+/// First error wins.
 pub async fn serve_http<E: std::error::Error + 'static>(
     service: HttpService<E>,
     shutdown: CancellationToken,

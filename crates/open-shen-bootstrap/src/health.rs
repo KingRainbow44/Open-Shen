@@ -8,7 +8,9 @@ use crate::{CommonConfig, Exit};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// One request to `target`'s own `server.ping`; a global kind has none, so it always fails.
+/// One request to `target`'s own `server.ping`.
+///
+/// A global kind has none, so it always fails.
 pub async fn ping(
     broker: &Broker,
     target: &Identity,
@@ -22,7 +24,9 @@ pub async fn ping(
         .map(drop)
 }
 
-/// `--health`: a second client asks this server for its ping; the 2 s bound covers the connect.
+/// `--health`: a second client asks this server for its ping.
+///
+/// The 2 s bound covers the connect.
 pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
     let (label, id) = (identity.kind.label(), identity.id.get());
     let target = identity.clone();

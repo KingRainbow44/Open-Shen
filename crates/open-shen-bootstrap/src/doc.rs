@@ -20,7 +20,9 @@ pub enum ConfigSource {
     File(PathBuf),
     /// `./open-shen.toml` is absent: environment only.
     DefaultFileMissing,
-    /// Built by `ConfigDoc::from_parts`; parse errors name the path `<inline>`.
+    /// Built by `ConfigDoc::from_parts`.
+    ///
+    /// Parse errors name the path `<inline>`.
     Inline,
 }
 
@@ -66,7 +68,9 @@ enum Location<'a> {
 }
 
 impl ConfigDoc {
-    /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`; only the last may be absent.
+    /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`.
+    ///
+    /// Only the last may be absent.
     pub fn load(explicit: Option<&Path>) -> Result<Self, ConfigError> {
         let from_env = std::env::var_os(CONFIG_PATH_VAR).map(PathBuf::from);
         Self::read(location(explicit, from_env.as_deref()), process_env())
@@ -113,7 +117,9 @@ impl ConfigDoc {
         &self.source
     }
 
-    /// Dotted keys set from the environment; their values may be secrets, so never log those.
+    /// Dotted keys set from the environment.
+    ///
+    /// Their values may be secrets, so never log those.
     pub(crate) fn overridden(&self) -> &[String] {
         &self.overridden
     }
@@ -161,7 +167,9 @@ impl ConfigDoc {
             .any(|key| within(path, key) || within(key, path))
     }
 
-    /// Replaces the value at the dotted `path`, creating missing tables; returns the old value.
+    /// Replaces the value at the dotted `path`, creating missing tables.
+    ///
+    /// Returns the old value.
     pub fn set(
         &mut self,
         path: &str,
@@ -184,7 +192,9 @@ impl ConfigDoc {
         Ok(table.insert((*last).to_owned(), value.into()))
     }
 
-    /// Deletes the value at the dotted `path`, if any; returns it.
+    /// Deletes the value at the dotted `path`, if any.
+    ///
+    /// Returns it.
     pub fn remove(&mut self, path: &str) -> Result<Option<Value>, ConfigError> {
         let segments: Vec<&str> = path.split('.').collect();
         let (last, parents) = segments

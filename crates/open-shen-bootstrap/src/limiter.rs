@@ -4,10 +4,14 @@ use std::num::NonZeroU32;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-/// Attempts remembered across every address; past it the oldest is forgotten first.
+/// Attempts remembered across every address.
+///
+/// Past it the oldest is forgotten first.
 const MAX_TRACKED_ATTEMPTS: usize = 1 << 16;
 
-/// A sliding window of attempts per client address, IPv6 per /64; counts per process.
+/// A sliding window of attempts per client address, IPv6 per /64.
+///
+/// Counts per process.
 pub struct AddressLimiter {
     limit: u32,
     window_ms: u64,
@@ -36,7 +40,9 @@ impl AddressLimiter {
         }
     }
 
-    /// Counts the attempt when admitted; `now_ms` must come from one clock per limiter.
+    /// Counts the attempt when admitted.
+    ///
+    /// `now_ms` must come from one clock per limiter.
     pub fn admit(&self, ip: IpAddr, now_ms: u64) -> bool {
         let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
         while recent

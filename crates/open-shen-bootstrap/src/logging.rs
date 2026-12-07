@@ -33,7 +33,9 @@ impl Drop for LogGuard {
     }
 }
 
-/// Logs to stdout only; a non-empty `RUST_LOG` replaces `level` entirely.
+/// Logs to stdout only.
+///
+/// A non-empty `RUST_LOG` replaces `level` entirely.
 pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     let chosen = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
     let directives = cap_async_nats(chosen);
@@ -85,7 +87,9 @@ fn directives(rust_log: Result<String, VarError>, level: &str) -> Result<String,
     }
 }
 
-/// Cap async-nats (info per dropped message) at warn but never louder; later directives win.
+/// Cap async-nats (info per dropped message) at warn but never louder.
+///
+/// Later directives win.
 fn cap_async_nats(chosen: String) -> String {
     let hint = EnvFilter::try_new(&chosen)
         .ok()
