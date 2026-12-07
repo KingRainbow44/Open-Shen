@@ -15,7 +15,7 @@ use crate::api::{add_all, is_announced, pay_rewards, progress};
 use crate::event::WatcherProgressed;
 use crate::state::{WatcherConfig, WatcherId, WatcherKind, WatcherStatus, Watchers};
 
-/// The world watcher limit types have no 7.2 code (079 "Item output limits").
+/// The world watcher limit types have no 7.2 code.
 const REASON: ActionReason =
     ActionReason::limited(ActionReasonType::WORLD_WATCHER, ItemLimitType::NONE);
 

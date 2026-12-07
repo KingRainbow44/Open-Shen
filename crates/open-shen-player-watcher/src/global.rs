@@ -549,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_up_past_a_level_no_row_names_stops_there_as_official() {
+    fn a_level_up_past_a_level_no_row_names_stops_there() {
         let mut harness = Harness::new();
         harness.login();
 

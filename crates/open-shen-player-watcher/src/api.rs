@@ -643,7 +643,7 @@ mod tests {
     }
 
     #[test]
-    fn progress_runs_past_the_target_as_official() {
+    fn progress_runs_past_the_target() {
         let mut harness = Harness::new();
         harness.add(ACHIEVEMENT, &obtain(2));
 

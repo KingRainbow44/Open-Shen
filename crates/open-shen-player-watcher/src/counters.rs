@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_past_the_official_cap_counts_nothing() {
+    fn a_level_past_the_cap_counts_nothing() {
         let mut counters = UpgradeCounters::default();
 
         counters.add_weapon_levels(90, 101);

@@ -639,6 +639,7 @@ fn count(world: &mut World, player: Entity, input: &WatcherEvent) {
     }
 }
 
+/// The watcher event a player event feeds, if any.
 pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<WatcherEvent> {
     Some(match kind {
         PlayerEventKind::ItemsObtained { items, reason } => {

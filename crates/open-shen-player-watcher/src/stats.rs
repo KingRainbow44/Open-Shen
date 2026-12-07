@@ -534,6 +534,8 @@ impl MotionTimes {
     fn step(&mut self, step: &MotionStep) -> Vec<MotionEffect> {
         let now = step.now_ms;
         let mut effects = Vec::new();
+
+        // Step 1: Mark a dash or climb the client started.
         if step.sent == MotionState::DASH_BEFORE_SHAKE {
             effects.push(MotionEffect::Mark(Activity::Dash));
         }
@@ -543,6 +545,7 @@ impl MotionTimes {
             effects.push(MotionEffect::Mark(Activity::Climb));
         }
 
+        // Step 2: Start or end the dash record.
         if step.in_dash != self.in_dash {
             self.in_dash = step.in_dash;
             if step.in_dash {
@@ -555,6 +558,7 @@ impl MotionTimes {
             }
         }
 
+        // Step 3: Start or end the fly record.
         let in_fly = if step.from == step.to {
             self.in_fly
         } else {
@@ -573,6 +577,7 @@ impl MotionTimes {
             }
         }
 
+        // Step 4: Raise a record that has run for a while.
         if self.in_dash && now > self.dash_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
             self.dash_recorded_ms = now;
             let ms = elapsed_ms(now, self.dash_start_ms);
