@@ -251,7 +251,7 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::ids::InstancedAbilityId;
+    use crate::ids::{InstancedAbilityId, InstancedModifierId};
     use crate::modifier::{AppliedModifier, ModifierScope, apply_modifier, remove_modifier};
     use crate::testing::{Harness, OWNER, modifier};
 
@@ -283,7 +283,7 @@ mod tests {
         }
 
         fn remove(&mut self, id: u32) {
-            let key = (ModifierScope::Ability, crate::ids::InstancedModifierId(id));
+            let key = (ModifierScope::Ability, InstancedModifierId(id));
             remove_modifier(&mut self.harness.world, self.monster, key).unwrap();
             self.harness.settle();
         }

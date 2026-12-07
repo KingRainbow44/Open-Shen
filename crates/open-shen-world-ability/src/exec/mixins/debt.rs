@@ -335,7 +335,7 @@ mod tests {
     }
 
     /// A damaged avatar holding the switch through modifier 3, and a heal site.
-    fn switched(predicates: Vec<ConfigPredicate>) -> (Stage, crate::ids::InstancedAbilityId) {
+    fn switched(predicates: Vec<ConfigPredicate>) -> (Stage, InstancedAbilityId) {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
         let avatar = stage.avatar;
         let sites = vec![(MIXIN, switch(predicates)), (on_added(1), heal())];

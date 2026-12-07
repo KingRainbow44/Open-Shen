@@ -20,7 +20,8 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{
-    AbilityMixinRecoverInfo, MassivePropParam, ModifierSource, ability_mixin_recover_info,
+    AbilityInvokeArgument, AbilityMixinRecoverInfo, MassivePropParam, ModifierSource,
+    ability_mixin_recover_info,
 };
 use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
 use open_shen_world_combat::CreatureDied;
@@ -296,7 +297,7 @@ fn run_hook(world: &mut World, config: &ConfigAbility, ctx: &ExecCtx, slot: Mixi
 }
 
 static NO_PAYLOAD: AbilityData = AbilityData::Raw {
-    argument: open_shen_proto::game::AbilityInvokeArgument(0),
+    argument: AbilityInvokeArgument(0),
     origin: 0,
     bytes: Vec::new(),
 };
@@ -538,6 +539,7 @@ mod tests {
     use open_shen_world_scene::ids::InScene;
 
     use super::*;
+    use crate::exec::ExecError;
     use crate::exec::testing::{Stage, mixin};
 
     #[derive(Resource, Default)]
@@ -549,7 +551,7 @@ mod tests {
         _: &ConfigMixin,
         slot: MixinSlot,
         died: &CreatureDied,
-    ) -> Result<(), crate::exec::ExecError> {
+    ) -> Result<(), ExecError> {
         world
             .resource_mut::<Killed>()
             .0

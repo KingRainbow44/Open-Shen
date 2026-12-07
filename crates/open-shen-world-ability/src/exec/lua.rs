@@ -158,6 +158,7 @@ fn lua_src(world: &World, call_type: LuaCallType, src: Entity) -> Option<LuaCall
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{ActionKind, DynamicFloat, LuaCallParams, Site, key_hash};
+    use open_shen_types::ConfigId;
     use open_shen_world_scene::ids::InScene;
 
     use super::*;
@@ -304,10 +305,7 @@ mod tests {
     fn server_lua_call_resolves_a_group_src_through_the_installed_hooks() {
         let mut stage = Stage::new(&[]);
         let monster = stage.monster;
-        let config = ConfigRef {
-            group: open_shen_types::GroupId(133_001),
-            config: open_shen_types::ConfigId(42),
-        };
+        let config = ConfigRef { group: GroupId(133_001), config: ConfigId(42) };
 
         let world = &mut stage.harness.world;
         world.insert_resource(LuaCallHooks {

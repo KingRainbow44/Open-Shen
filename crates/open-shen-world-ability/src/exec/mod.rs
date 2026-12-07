@@ -601,6 +601,7 @@ pub(crate) mod testing {
 
     use super::*;
     use crate::instance::{DEFAULT_OVERRIDE, Origin};
+    use crate::modifier::AppliedModifier;
     use crate::testing::{Harness, OWNER};
 
     pub(crate) const TESTED: AbilityHash = AbilityHash::of("Test_Exec");
@@ -717,8 +718,8 @@ pub(crate) mod testing {
             ability: InstancedAbilityId,
             index: u32,
             id: u32,
-        ) -> crate::modifier::ModifierKey {
-            let modifier = crate::modifier::AppliedModifier {
+        ) -> ModifierKey {
+            let modifier = AppliedModifier {
                 parent_name: TESTED,
                 config_index: index,
                 ..crate::testing::modifier(holder, ability, id)
@@ -817,14 +818,14 @@ mod tests {
         AbilityString, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        AbilityConfigs, ActionParams, LocalId, LoseHpParams, MixinParams, Op,
-        SetOverrideMapValueParams, Token, key_hash,
+        AbilityConfigs, ActionParams, ActionTarget, ConfigPredicate, LocalId, LoseHpParams,
+        MixinParams, Op, PredicateParams, SetOverrideMapValueParams, Token, key_hash,
     };
 
     use super::testing::*;
     use super::*;
     use crate::modifier::{AppliedModifier, apply_modifier};
-    use crate::testing::modifier;
+    use crate::testing::{OWNER, modifier};
     use crate::values::{
         set_dynamic_value, set_global_value, set_server_dynamic_value, set_server_global_value,
     };
@@ -1306,7 +1307,7 @@ mod tests {
     fn a_team_entity_without_the_instance_fails_nothing_until_team_abilities_load() {
         let mut stage = Stage::new(&BASE);
         let scene = stage.harness.big_world();
-        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+        let team = stage.harness.team_entity(OWNER, scene);
 
         stage.invoke(
             team,
@@ -1326,7 +1327,7 @@ mod tests {
         let other = Site::Action(ConfigAction {
             kind: ActionKind::Other,
             type_name: ConfigTypeName("ApplyModifier".into()),
-            target: open_shen_resources::ActionTarget::SelfEntity,
+            target: ActionTarget::SelfEntity,
             predicates: Vec::new(),
             params: ActionParams::None,
         });
@@ -1408,11 +1409,11 @@ mod tests {
             unreachable!();
         };
 
-        set.predicates = vec![open_shen_resources::ConfigPredicate {
+        set.predicates = vec![ConfigPredicate {
             kind: PredicateKind::TargetIsSelf,
             type_name: ConfigTypeName("ByTargetIsSelf".into()),
-            target: open_shen_resources::ActionTarget::Target,
-            params: open_shen_resources::PredicateParams::Is(false),
+            target: ActionTarget::Target,
+            params: PredicateParams::Is(false),
         }];
 
         let id = stage.ability(avatar, vec![(on_added(1), Site::Action(set))], &[]);

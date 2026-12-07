@@ -387,7 +387,7 @@ mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
         ActionKind, ClearShareCdParams, DynamicFloat, LocalId, MixinKind,
-        ModifySkillCdByModifierCountParams, ModifySkillCdParams, ShareCdSkillStartParams,
+        ModifySkillCdByModifierCountParams, ModifySkillCdParams, ShareCdSkillStartParams, Site,
         SkillStartParams,
     };
     use open_shen_types::UnixMillis;
@@ -426,7 +426,7 @@ mod tests {
         stage.harness.world.entity_mut(player).insert(clock);
     }
 
-    fn skill_start(skill: SkillId, cd_ratio: f32) -> open_shen_resources::Site {
+    fn skill_start(skill: SkillId, cd_ratio: f32) -> Site {
         let params = SkillStartParams {
             skill_id: skill.0,
             cd_ratio: DynamicFloat::Const(cd_ratio),
@@ -439,12 +439,7 @@ mod tests {
         )
     }
 
-    fn modify(
-        skill: SkillId,
-        slots: &[u32],
-        delta_s: f32,
-        ratio: f32,
-    ) -> open_shen_resources::Site {
+    fn modify(skill: SkillId, slots: &[u32], delta_s: f32, ratio: f32) -> Site {
         let params = ModifySkillCdParams {
             skill_id: skill.0,
             skill_slot: slots.to_vec(),
@@ -634,7 +629,7 @@ mod tests {
 
     const COUNT_MIXIN: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
-    fn by_modifier_count(skill: SkillId, delta_s: f32) -> open_shen_resources::Site {
+    fn by_modifier_count(skill: SkillId, delta_s: f32) -> Site {
         let params = ModifySkillCdByModifierCountParams {
             skill_id: skill.0,
             cd_delta: DynamicFloat::Const(delta_s),

@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_resources::AbilityKey;
-use open_shen_types::Uid;
+use open_shen_types::{Uid, UnixMillis};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID, entity_by_id};
@@ -140,7 +140,7 @@ fn applied_modifier(
     world: &World,
     owner: Entity,
     modifier: &AppliedModifier,
-    now: open_shen_types::UnixMillis,
+    now: UnixMillis,
 ) -> AbilityAppliedModifier {
     let exist_ms = now.0.saturating_sub(modifier.applied_at.0);
     AbilityAppliedModifier {
@@ -488,7 +488,8 @@ fn modifier_add(
 #[cfg(test)]
 mod tests {
     use open_shen_resources::key_hash;
-    use open_shen_types::{AbilityHash, UnixMillis, Vec3};
+    use open_shen_types::{AbilityHash, SceneId, UnixMillis, Vec3};
+    use open_shen_world_scene::enter::TransferReason;
 
     use super::*;
     use crate::ids::InstancedAbilityId;
@@ -653,7 +654,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
         let start = harness.world.resource::<WallClock>().now();
-        let modifier = crate::modifier::AppliedModifier {
+        let modifier = AppliedModifier {
             apply_entity_id: 77,
             server_buff_uid: 5,
             applied_at: UnixMillis(start.0 - 1500),
@@ -1026,8 +1027,8 @@ mod tests {
     fn finished(uid: Uid) -> TransferFinished {
         TransferFinished {
             uid,
-            scene_id: open_shen_types::SceneId(3),
-            reason: open_shen_world_scene::enter::TransferReason::Login,
+            scene_id: SceneId(3),
+            reason: TransferReason::Login,
         }
     }
 

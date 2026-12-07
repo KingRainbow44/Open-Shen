@@ -19,10 +19,12 @@ use open_shen_resources::{
     TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
-    PeerId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, EntityId, GadgetId, Guid,
+    MonsterId, PeerId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::BuffId;
+use open_shen_world_combat::{
+    AvatarDied, BuffId, ElementReactionTriggered, ShieldAbsorbed, WatchedReaction,
+};
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -45,6 +47,11 @@ use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::state::AbilityStateChanged;
+use crate::{
+    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted, PLUGIN,
+    PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated, TeamServerGlobalValueChanged,
+    UseItemFromAbility, VehiclePhlogistonChanged,
+};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -729,22 +736,22 @@ const TEST_PLUGIN: Plugin = Plugin {
     name: "test-world-ability",
     api: 1,
     build: |r| {
-        r.add(crate::PLUGIN);
+        r.add(PLUGIN);
         r.on_event(record::<AbilityStateChanged>);
-        r.on_event(record::<crate::AbilityStatePassed>);
-        r.on_event(record::<open_shen_world_combat::AvatarDied>);
-        r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
-        r.on_event(record::<open_shen_world_combat::WatchedReaction>);
-        r.on_event(record::<crate::AbilityCookRequested>);
-        r.on_event(record::<crate::AvatarCaptureRequested>);
-        r.on_event(record::<crate::AvatarSkillStarted>);
-        r.on_event(record::<crate::PhlogistonChanged>);
-        r.on_event(record::<crate::PlayerTrainCalled>);
-        r.on_event(record::<crate::ShieldSourceNumUpdated>);
-        r.on_event(record::<crate::TeamServerGlobalValueChanged>);
-        r.on_event(record::<crate::VehiclePhlogistonChanged>);
-        r.on_event(record::<open_shen_world_combat::ShieldAbsorbed>);
-        r.on_intent(record_intent::<crate::UseItemFromAbility>);
+        r.on_event(record::<AbilityStatePassed>);
+        r.on_event(record::<AvatarDied>);
+        r.on_event(record::<ElementReactionTriggered>);
+        r.on_event(record::<WatchedReaction>);
+        r.on_event(record::<AbilityCookRequested>);
+        r.on_event(record::<AvatarCaptureRequested>);
+        r.on_event(record::<AvatarSkillStarted>);
+        r.on_event(record::<PhlogistonChanged>);
+        r.on_event(record::<PlayerTrainCalled>);
+        r.on_event(record::<ShieldSourceNumUpdated>);
+        r.on_event(record::<TeamServerGlobalValueChanged>);
+        r.on_event(record::<VehiclePhlogistonChanged>);
+        r.on_event(record::<ShieldAbsorbed>);
+        r.on_intent(record_intent::<UseItemFromAbility>);
     },
 };
 
@@ -877,7 +884,7 @@ impl Harness {
 
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
-        let weapon_id = open_shen_types::EntityId::new(EntityCategory::Weapon, uid.0).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, uid.0).unwrap();
         self.world
             .entity_mut(avatar)
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
@@ -917,8 +924,7 @@ impl Harness {
 
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
-        let weapon_id =
-            open_shen_types::EntityId::new(EntityCategory::Weapon, 100 + uid.0).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 100 + uid.0).unwrap();
         self.world
             .entity_mut(avatar)
             .insert(OnField { slot: 1, weapon_id });

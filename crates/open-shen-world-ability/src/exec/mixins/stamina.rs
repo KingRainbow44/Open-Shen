@@ -81,7 +81,7 @@ fn cost_vehicle_stamina(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::AbilityMixinCostStamina;
-    use open_shen_resources::{DynamicFloat, LocalId, MixinKind};
+    use open_shen_resources::{DynamicFloat, LocalId, MixinKind, Site};
     use open_shen_types::FightProp;
 
     use super::*;
@@ -92,7 +92,7 @@ mod tests {
 
     const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
-    fn cost(ratio: f32, delta: f32) -> open_shen_resources::Site {
+    fn cost(ratio: f32, delta: f32) -> Site {
         let params = CostStaminaParams {
             cost_stamina_delta: DynamicFloat::Const(delta),
             cost_stamina_ratio: DynamicFloat::Const(ratio),

@@ -79,6 +79,7 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, mixin};
+    use crate::ids::InstancedAbilityId;
     use crate::testing::OWNER;
 
     const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
@@ -99,7 +100,7 @@ mod tests {
             .map_or(UnixMillis(0), |recovery| recovery.last_cost)
     }
 
-    fn stage_with(can_revive_stamina: bool) -> (Stage, crate::ids::InstancedAbilityId) {
+    fn stage_with(can_revive_stamina: bool) -> (Stage, InstancedAbilityId) {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let avatar = stage.avatar;
         let params = MixinParams::Steer(SteerParams { can_revive_stamina });

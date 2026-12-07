@@ -290,9 +290,9 @@ fn finish_init(world: &mut World, entity: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
-        EntityAbilityInvokeEntry, ForwardType, VisionType, ability_invoke_entry::AbilityData,
-        ability_scalar_value_entry, ability_string,
+        AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntryHead,
+        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
+        ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::AbilityState;
     use open_shen_types::Vec3;
@@ -369,11 +369,7 @@ mod tests {
         assert_eq!(init_state(&harness, avatar), InitState::Finished);
         let sent = harness.sent::<ClientAbilityInitFinishNotify>();
         assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
-        assert!(
-            harness
-                .sent::<open_shen_proto::game::AbilityInvocationsNotify>()
-                .is_empty()
-        );
+        assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
     }
 
     #[test]

@@ -117,11 +117,12 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
+    use crate::ids::InstancedAbilityId;
     use crate::testing::OWNER;
 
     const AFFIX: u32 = 115401;
 
-    fn affix_start(stage: &mut Stage) -> crate::ids::InstancedAbilityId {
+    fn affix_start(stage: &mut Stage) -> InstancedAbilityId {
         let params = AffixStartParams {
             equip_affix_data_id: AFFIX,
             cd: DynamicFloat::Key(open_shen_resources::key_hash("CDTime")),

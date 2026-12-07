@@ -173,9 +173,10 @@ fn remove_on_kill(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ClientAbilityChangeNotify, ClientAbilityInitFinishNotify};
-    use open_shen_resources::{DynamicFloat, LocalId, MixinKind};
+    use open_shen_resources::{DynamicFloat, LocalId, MixinKind, Site};
     use open_shen_types::FightProp;
     use open_shen_world_scene::climate::ResistQuery;
+    use open_shen_world_scene::team::OnField;
 
     use super::*;
     use crate::exec::mixins::MixinSource;
@@ -247,7 +248,7 @@ mod tests {
         assert!(any_type.counts(false, hot));
     }
 
-    fn resist_site(stage: AvatarStageType, ratio: f32) -> (LocalId, open_shen_resources::Site) {
+    fn resist_site(stage: AvatarStageType, ratio: f32) -> (LocalId, Site) {
         let params = ResistClimateParams {
             climate_types: vec!["Cold".to_owned()],
             source: ClimateSourceType::Climate,
@@ -347,9 +348,7 @@ mod tests {
         stage.ability(avatar, vec![resist_site(AvatarStageType::Both, -0.4)], &[]);
 
         let world = &mut stage.harness.world;
-        world
-            .entity_mut(avatar)
-            .remove::<open_shen_world_scene::team::OnField>();
+        world.entity_mut(avatar).remove::<OnField>();
 
         assert_eq!(ratio(&mut stage), 1.0);
     }

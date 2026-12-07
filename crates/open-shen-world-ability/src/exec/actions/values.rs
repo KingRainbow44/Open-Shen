@@ -731,7 +731,7 @@ mod tests {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0), (FightProp::MaxFireEnergy, 80.0)]);
         let avatar = stage.avatar;
         let scene = stage.harness.big_world();
-        let partner = stage.harness.off_field_avatar(crate::testing::OWNER, scene);
+        let partner = stage.harness.off_field_avatar(OWNER, scene);
         with_max_energy(&mut stage, partner, 60.0);
         let guest = stage.harness.enter(GUEST, scene, Vec3::ZERO);
         with_max_energy(&mut stage, guest, 40.0);

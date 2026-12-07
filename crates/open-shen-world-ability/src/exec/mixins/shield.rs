@@ -237,16 +237,19 @@ fn clear_cost_ratio(
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::game::ability_mixin_recover_info::Source;
     use open_shen_proto::game::{
         AbilityInvokeEntryHead, AbilityMixinElementShield, AbilityMixinShieldBar,
     };
-    use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Sites};
+    use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Site, Sites};
 
     use super::*;
     use crate::exec::mixins::{MixinStates, recover_infos};
-    use crate::exec::testing::{Stage, mixin};
+    use crate::exec::testing::{Stage, TESTED, mixin};
     use crate::ids::InstancedAbilityId;
     use crate::instance::{DEFAULT_OVERRIDE, Origin};
+    use crate::modifier::AppliedModifier;
+    use crate::testing::OWNER;
 
     const BASE: [(FightProp, f32); 1] = [(FightProp::BaseHp, 1000.0)];
 
@@ -254,7 +257,7 @@ mod tests {
         LocalId::ModifierMixin { modifier: 0, mixin, config: 0, action: 0 }
     }
 
-    fn elite(ratio: f32, hp: f32, infinite: bool) -> open_shen_resources::Site {
+    fn elite(ratio: f32, hp: f32, infinite: bool) -> Site {
         let params = ShieldParams {
             shield_hp: DynamicFloat::Const(hp),
             shield_hp_ratio: DynamicFloat::Const(ratio),
@@ -282,10 +285,7 @@ mod tests {
         let infos = recover_infos(&stage.harness.world, monster);
         assert_eq!(infos[0].data_list, [10000]);
         assert_eq!(infos[0].local_id, slot.local_id as u32);
-        assert_eq!(
-            infos[0].source,
-            Some(open_shen_proto::game::ability_mixin_recover_info::Source::InstancedModifierId(4))
-        );
+        assert_eq!(infos[0].source, Some(Source::InstancedModifierId(4)));
     }
 
     #[test]
@@ -304,8 +304,8 @@ mod tests {
             MixinParams::Shield(Box::new(params)),
         );
         let id = stage.ability_with(avatar, vec![(site(0), main)], &[], 1);
-        let modifier = crate::modifier::AppliedModifier {
-            parent_name: crate::exec::testing::TESTED,
+        let modifier = AppliedModifier {
+            parent_name: TESTED,
             ..crate::testing::modifier(avatar, id, 9)
         };
 
@@ -407,11 +407,7 @@ mod tests {
 
         assert_eq!(counted(&stage), [1, 1, 2, 2, 3]);
         let events = stage.harness.events::<ShieldSourceNumUpdated>();
-        assert!(
-            events
-                .iter()
-                .all(|event| event.uid == crate::testing::OWNER)
-        );
+        assert!(events.iter().all(|event| event.uid == OWNER));
         assert!(stage.harness.world.get::<ShieldSources>(monster).is_none());
     }
 

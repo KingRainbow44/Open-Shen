@@ -942,7 +942,7 @@ mod tests {
     use super::*;
     use crate::exec::mixins::{MixinState, MixinStates};
     use crate::exec::testing::{Stage, action, mixin, on_added};
-    use crate::testing::{AVATAR_CONFIG, MONSTER, MONSTER_CONFIG, ROLLING_GADGET};
+    use crate::testing::{AVATAR_CONFIG, MONSTER, MONSTER_CONFIG, OWNER, ROLLING_GADGET};
 
     fn close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() < 0.001, "{actual} != {expected}");
@@ -1144,7 +1144,7 @@ mod tests {
         let mut stage = stage();
         let ability = abilities(&mut stage, Vec::new(), Vec::new());
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let applied = crate::modifier::AppliedModifier {
+        let applied = AppliedModifier {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
         };
@@ -1183,7 +1183,7 @@ mod tests {
         let mut stage = stage();
         let ability = abilities(&mut stage, Vec::new(), Vec::new());
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let buff = crate::modifier::AppliedModifier {
+        let buff = AppliedModifier {
             scope: ModifierScope::ServerBuff,
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 8)
@@ -1215,7 +1215,7 @@ mod tests {
         let mut stage = stage();
         let ability = abilities(&mut stage, Vec::new(), Vec::new());
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let applied = crate::modifier::AppliedModifier {
+        let applied = AppliedModifier {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
         };
@@ -2255,7 +2255,7 @@ mod tests {
             .get::<InScene>(stage.avatar)
             .unwrap()
             .scene;
-        stage.harness.team_entity(crate::testing::OWNER, scene)
+        stage.harness.team_entity(OWNER, scene)
     }
 
     /// `OWNER`'s team entity, holding a mixin named `name`.

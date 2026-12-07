@@ -105,7 +105,7 @@ pub(super) fn revive_elem_energy(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, DynamicFloat};
+    use open_shen_resources::{ActionKind, DynamicFloat, Site};
     use open_shen_types::FightProp;
     use open_shen_world_combat::{FightProps, add_special_energy};
 
@@ -122,7 +122,7 @@ mod tests {
         props.energy().unwrap().1
     }
 
-    fn start(skill: SkillId, ratio: f32) -> open_shen_resources::Site {
+    fn start(skill: SkillId, ratio: f32) -> Site {
         let params = SkillStartParams {
             skill_id: skill.0,
             cost_stamina_ratio: DynamicFloat::Const(ratio),
@@ -134,7 +134,7 @@ mod tests {
         )
     }
 
-    fn free_start(skill: SkillId) -> open_shen_resources::Site {
+    fn free_start(skill: SkillId) -> Site {
         let params = SkillStartParams {
             skill_id: skill.0,
             cost_energy_ratio: DynamicFloat::Const(0.0),

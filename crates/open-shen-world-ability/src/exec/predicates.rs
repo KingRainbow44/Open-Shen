@@ -528,7 +528,9 @@ mod tests {
     use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, hook_ctx, set_state};
     use crate::exec::testing::{Stage, TESTED};
     use crate::ids::InstancedAbilityId;
+    use crate::modifier::AppliedModifier;
     use crate::state::push_state;
+    use crate::testing::OWNER;
     use crate::values::set_global_value;
 
     fn predicate(kind: PredicateKind, params: PredicateParams) -> ConfigPredicate {
@@ -755,7 +757,7 @@ mod tests {
         let mut stage = stage();
         let (avatar, monster) = (stage.avatar, stage.monster);
         let scene = stage.harness.big_world();
-        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+        let team = stage.harness.team_entity(OWNER, scene);
 
         assert!(holds(
             &stage,
@@ -989,7 +991,7 @@ mod tests {
     fn by_has_element_reads_element_modifiers_not_flagged_durability_zero() {
         let mut stage = stage();
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let wet = |id: u32, durability, is_durability_zero| crate::modifier::AppliedModifier {
+        let wet = |id: u32, durability, is_durability_zero| AppliedModifier {
             element: Some((AbilityHash::of("Water"), durability)),
             is_durability_zero,
             ..crate::testing::modifier(avatar, InstancedAbilityId(1), id)

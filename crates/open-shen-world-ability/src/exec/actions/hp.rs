@@ -304,10 +304,10 @@ mod tests {
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{CombatInvocationsNotify, EvtBeingHealedNotify};
     use open_shen_resources::{
-        ActionKind, AttackByEnergyParams, DynamicFloat, HealHpParams, LoseHpParams,
+        ActionKind, AttackByEnergyParams, DynamicFloat, HealHpParams, LoseHpParams, Site,
     };
     use open_shen_types::Uid;
-    use open_shen_world_combat::PileSlot;
+    use open_shen_world_combat::{AvatarDied, PileSlot};
     use open_shen_world_scene::ids::InScene;
 
     use super::*;
@@ -320,11 +320,11 @@ mod tests {
         (FightProp::HealAdd, 0.5),
     ];
 
-    fn heal(params: HealHpParams) -> open_shen_resources::Site {
+    fn heal(params: HealHpParams) -> Site {
         action(ActionKind::HealHp, ActionParams::HealHp(Box::new(params)))
     }
 
-    fn lose(params: LoseHpParams) -> open_shen_resources::Site {
+    fn lose(params: LoseHpParams) -> Site {
         action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)))
     }
 
@@ -680,7 +680,7 @@ mod tests {
 
             stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-            let died = stage.harness.events::<open_shen_world_combat::AvatarDied>();
+            let died = stage.harness.events::<AvatarDied>();
             let named = died[0]
                 .ability
                 .as_ref()
@@ -689,7 +689,7 @@ mod tests {
         }
     }
 
-    fn attack_by_energy(cost: f32) -> open_shen_resources::Site {
+    fn attack_by_energy(cost: f32) -> Site {
         let params = AttackByEnergyParams {
             energy: DynamicFloat::Const(cost),
             over_damage_ratio: 2.0,

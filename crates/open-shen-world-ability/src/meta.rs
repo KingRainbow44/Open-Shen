@@ -601,7 +601,7 @@ mod tests {
         AbilityOverrideRow, AbilityState, AbilityTables, DefaultAbilities, SpecialOverrides,
         key_hash,
     };
-    use open_shen_types::{FightProp, Vec3};
+    use open_shen_types::{EntityCategory, FightProp, Vec3};
     use open_shen_world_combat::{
         AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
     };
@@ -1167,7 +1167,7 @@ mod tests {
     #[test]
     fn modifier_change_with_an_unknown_target_uses_the_named_config_and_no_parent() {
         let mut meta = Meta::new();
-        let unknown = open_shen_types::EntityId::new(open_shen_types::EntityCategory::Monster, 999);
+        let unknown = EntityId::new(EntityCategory::Monster, 999);
         let head = AbilityInvokeEntryHead {
             target_id: unknown.unwrap().raw(),
             instanced_ability_id: 1,
@@ -1604,10 +1604,7 @@ mod tests {
             bytes: Vec::new(),
         };
 
-        assert_eq!(
-            meta.instance(1).config.hash,
-            crate::testing::AVATAR_CONFIG_ABILITY
-        );
+        assert_eq!(meta.instance(1).config.hash, AVATAR_CONFIG_ABILITY);
 
         meta.run(on(1), remove).unwrap();
 

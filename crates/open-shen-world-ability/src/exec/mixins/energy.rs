@@ -35,6 +35,7 @@ pub(super) fn revive_elem_energy(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::AbilityInvokeEntryHead;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{DynamicFloat, LocalId, MixinKind, ReviveElemEnergyParams, key_hash};
     use open_shen_types::FightProp;
@@ -59,7 +60,7 @@ mod tests {
         );
         let id = stage.ability_with(avatar, vec![(site, revive)], &[("Ratio", 4.0)], 1);
         stage.apply(avatar, id, 0, 3);
-        let head = open_shen_proto::game::AbilityInvokeEntryHead {
+        let head = AbilityInvokeEntryHead {
             instanced_ability_id: id.0,
             instanced_modifier_id: 3,
             local_id: site.encode(),

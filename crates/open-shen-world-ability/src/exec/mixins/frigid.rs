@@ -478,7 +478,7 @@ mod tests {
 
     use super::*;
     use crate::exec::mixins::detach_ability;
-    use crate::exec::testing::{Stage, mixin};
+    use crate::exec::testing::{Stage, TESTED, mixin};
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::sync::ability_sync_state;
@@ -769,7 +769,7 @@ mod tests {
         let id = stage.ability_with(holder, vec![(MODIFIER_SITE, site)], &[], 1);
         rename_modifier(stage, holder, id, name);
         let modifier = AppliedModifier {
-            parent_name: crate::exec::testing::TESTED,
+            parent_name: TESTED,
             apply_entity_id: applier,
             ..crate::testing::modifier(holder, id, 3)
         };

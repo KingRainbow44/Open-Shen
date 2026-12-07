@@ -126,8 +126,8 @@ mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{AvatarLifeStateChangeNotify, CombatInvocationsNotify};
-    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams};
-    use open_shen_types::FightProp;
+    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams, Site};
+    use open_shen_types::{FightProp, Uid};
     use open_shen_world_combat::{HpGuards, ReviveAfterDie, kill};
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::ids::InScene;
@@ -146,11 +146,11 @@ mod tests {
         }
     }
 
-    fn half_max_hp(kind: ActionKind) -> open_shen_resources::Site {
+    fn half_max_hp(kind: ActionKind) -> Site {
         action(kind, ActionParams::HealHp(Box::new(half_heal())))
     }
 
-    fn revive_dead(other_players: bool, range: f32) -> open_shen_resources::Site {
+    fn revive_dead(other_players: bool, range: f32) -> Site {
         let params = ReviveDeadParams {
             heal: half_heal(),
             is_revive_other_player_avatar: other_players,
@@ -162,7 +162,7 @@ mod tests {
     }
 
     /// Puts `uid`'s player at `pos`, as movement keeps `PlayerLocation`.
-    fn locate(stage: &mut Stage, uid: open_shen_types::Uid, pos: Vec3) {
+    fn locate(stage: &mut Stage, uid: Uid, pos: Vec3) {
         let player = stage.harness.player(uid);
         let location = PlayerLocation { pos, ..PlayerLocation::default() };
         stage.harness.world.entity_mut(player).insert(location);

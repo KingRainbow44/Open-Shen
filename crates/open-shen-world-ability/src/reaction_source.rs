@@ -87,6 +87,8 @@ mod tests {
     };
 
     use super::*;
+    use crate::ids::InstancedAbilityId;
+    use crate::modifier::AppliedModifier;
     use crate::testing::{Harness, OWNER};
 
     struct Level {
@@ -198,10 +200,10 @@ mod tests {
         let mut level = Level::new();
         let conductor = level.harness.monster(level.scene, OWNER);
         let shocker = level.harness.entity_id(level.avatar);
-        let shock = crate::modifier::AppliedModifier {
-            state: Some(open_shen_resources::AbilityState::ElementShock),
+        let shock = AppliedModifier {
+            state: Some(AbilityState::ElementShock),
             apply_entity_id: shocker,
-            ..crate::testing::modifier(conductor, crate::ids::InstancedAbilityId(1), 1)
+            ..crate::testing::modifier(conductor, InstancedAbilityId(1), 1)
         };
 
         crate::modifier::apply_modifier(&mut level.harness.world, conductor, shock).unwrap();
