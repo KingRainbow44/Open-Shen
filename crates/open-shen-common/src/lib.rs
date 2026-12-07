@@ -11,7 +11,7 @@ pub const MAIL_TITLE_MAX_BYTES: usize = 300;
 pub const MAIL_CONTENT_MAX_BYTES: usize = 3000;
 pub const MAIL_SENDER_MAX_BYTES: usize = 60;
 
-/// Slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+/// Longest private chat line, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
 pub const CHAT_TEXT_MAX_CHARS: usize = 80;
 
 /// Refuses an empty or unsupported private chat line, as the game and multi both check it.
@@ -48,13 +48,13 @@ pub fn check_utf8_len(text: &str, max_chars: usize) -> Result<(), Utf8Refusal> {
     Ok(())
 }
 
-/// Slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+/// Minimum gap between two lines, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
 pub const CHAT_INTERVAL_SECS: u32 = 1;
-/// Slot 3 of the same row.
+/// Flood check window, slot 3 of the same row.
 pub const CHAT_CHECK_WINDOW_SECS: u32 = 8;
-/// Slot 4 of the same row: one line more starts the cooldown.
+/// Lines allowed in the window, one more starts the cooldown. Slot 4 of the same row.
 pub const CHAT_CHECK_COUNT: u32 = 8;
-/// Slot 5 of the same row.
+/// Cooldown length, slot 5 of the same row.
 pub const CHAT_COOLDOWN_SECS: u32 = 60;
 
 /// The per-player chat flood check, kept apart for each channel.
@@ -85,7 +85,6 @@ impl ChatPace {
     /// `Some` is the end of the cooldown it starts.
     pub fn record(&mut self, now: u32) -> Option<u32> {
         self.last_secs = now;
-
         self.count += 1;
 
         if self.window_start_secs == 0 {
@@ -107,9 +106,7 @@ impl ChatPace {
         }
 
         self.cooldown_start_secs = now;
-
         self.count = 0;
-
         self.window_start_secs = 0;
 
         Some(now.saturating_add(CHAT_COOLDOWN_SECS))
