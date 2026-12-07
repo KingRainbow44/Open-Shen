@@ -43,6 +43,7 @@ fn every_elemental_monument_is_bound_to_an_element_controller_with_on_be_hurt() 
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let data = ResourcePack::load_from(&pack, &[Area::Gadget]).unwrap();
     let controllers = &data.gadget().controllers;
@@ -55,6 +56,7 @@ fn every_elemental_monument_is_bound_to_an_element_controller_with_on_be_hurt() 
                 .and_then(|row| row.controller());
             assert_eq!(bound, Some(*name), "gadget {gadget}");
         }
+
         let path = format!("Gadget/{name}.lua");
         let script = scripts.iter().find(|(held, _)| *held == path);
         let script = String::from_utf8_lossy(&script.unwrap().1);

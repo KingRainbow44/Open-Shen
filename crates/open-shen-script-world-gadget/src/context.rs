@@ -39,6 +39,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGearStopValue", get_gear_stop_value)?;
     bind(lua, lib, "SetGearStartValue", set_gear_start_value)?;
     bind(lua, lib, "SetGearStopValue", set_gear_stop_value)?;
+
     bind(lua, lib, "DropSubfield", drop_subfield)
 }
 
@@ -49,6 +50,7 @@ fn get_context_gadget_config_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, Scr
         .world
         .get::<FromGroup>(gadget)
         .map_or(0, |from| from.config_id.0);
+
     Ok(OrZero(config_id.into()))
 }
 
@@ -66,12 +68,14 @@ fn get_gadget_state(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
 fn set_gadget_state(cx: &mut ScriptCx, state: u32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     set_state(cx.world, gadget, state).map_err(refused)?;
+
     Ok(0)
 }
 
 fn reset_gadget_state(cx: &mut ScriptCx, state: u32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     reset_state(cx.world, gadget, state).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -99,6 +103,7 @@ fn get_gadget_arguments(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
                 .find(|script| script.config_id == from.config_id)
         })
         .map(|script| script.arguments.clone());
+
     Ok(arguments.unwrap_or_default())
 }
 
@@ -128,6 +133,7 @@ fn get_gear(cx: &mut ScriptCx, which: GearValue) -> Result<i64, ScriptError> {
 fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     let stored = value as u32;
+
     Ok(match set_gear_value(cx.world, gadget, which, stored) {
         Ok(GearSet::Changed) | Err(_) => 0,
         Ok(GearSet::Unchanged) => 1,
@@ -211,6 +217,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         harness.world.entity_mut(player).insert(presence);
         let plain = harness.gadget(group, 1).unwrap();
 

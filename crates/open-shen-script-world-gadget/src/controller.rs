@@ -33,6 +33,7 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
         Some(gadget) => gadget.gadget_id,
         None => world.get::<MonsterWeapon>(gadget)?.gadget_id,
     };
+
     let scene = world.get::<InScene>(gadget)?.scene;
     let data = &world.resource::<GameData>().0;
     let controller = data.gadget().controllers.get(gadget_id)?.controller()?;
@@ -56,6 +57,7 @@ pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
         return Retcode::FAIL;
     };
+
     match call_gadget(
         world,
         &call,
@@ -115,6 +117,7 @@ pub(crate) fn execute_gadget_lua_action(
     let ActionParams::GadgetLua(params) = action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if world.get::<Gadget>(ctx.entity).is_none() {
         debug!("ExecuteGadgetLua on {}, which is no gadget", ctx.entity);
         return Ok(());
@@ -126,6 +129,7 @@ pub(crate) fn execute_gadget_lua_action(
         .map_or(0, |in_scene| i64::from(in_scene.id));
     let params = [params.param1.into(), params.param2.into(), owner];
     execute_gadget_lua(world, ctx.entity, params);
+
     Ok(())
 }
 
@@ -134,6 +138,7 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
     let Some(call) = gadget_call(world, gadget) else {
         return;
     };
+
     // The die context carries no group.
     let call = GadgetCall { group: None, ..call };
     if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
@@ -152,6 +157,7 @@ pub(crate) fn on_monster_die(world: &mut World, monster: Entity, hit_element: Op
         Some(element) => (i64::from(element.code()), 0),
         None => (0, NO_HURT_STRIKE_TYPE),
     };
+
     let args = [CallArg::Int(element), CallArg::Int(strike)];
     if let Err(error) = call_monster(world, &call, ON_DIE, &args) {
         debug!("{ON_DIE} on {monster}: {error}");
@@ -173,6 +179,7 @@ pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(call) = gadget_call(world, hurt.target) else {
         return;
     };
+
     let call = GadgetCall { uid: hurt.attacker_uid, ..call };
     let is_host = hurt.attacker_uid == Some(world.resource::<WorldOwner>().uid);
     let args = [
@@ -190,6 +197,7 @@ pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
     let Some(call) = gadget_call(world, ticked.gadget) else {
         return;
     };
+
     // The timer context carries no group.
     let call = GadgetCall { group: None, ..call };
     let now_s = i64::from(ticked.now_s);
@@ -206,6 +214,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         let Value::Table(context) = context else {
             return Ok(-1);
         };
+
         let args = match ExecuteArgs::from_lua_multi(args, lua) {
             Ok(args) => args,
             Err(error) => {
@@ -213,8 +222,10 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
                 return Ok(-1);
             }
         };
+
         Ok(execute_in_call(lua, &context, args))
     })?;
+
     bind_function(lib, "ExecuteGadgetLua", function)
 }
 
@@ -229,9 +240,11 @@ fn execute_in_call(lua: &Lua, context: &Table, args: ExecuteArgs) -> i64 {
             _ => find_gadget(&mut cx, group_id, config_id)?,
         };
         let gadget_id = cx.world.get::<Gadget>(gadget).map(|held| held.gadget_id);
+
         gadget_call(cx.world, gadget)
             .ok_or_else(|| ScriptError::NoController(format!("of {gadget_id:?}").into()))
     };
+
     let params = [param1, param2, param3].map(|param| CallArg::Int(param.into()));
     match call_gadget_in_call(lua, context, resolve, ON_CLIENT_EXECUTE_REQ, &params) {
         Ok(true) => 0,
@@ -286,6 +299,7 @@ mod tests {
         );
         let mut harness = Harness::new(&[(7, group.as_str())]);
         let loaded = harness.load(7);
+
         (harness, loaded)
     }
 
@@ -353,6 +367,7 @@ mod tests {
             let retcode = execute_gadget_lua(&mut harness.world, gadget, [7, 8, 9]);
             assert_eq!(retcode, Retcode::FAIL);
         }
+
         assert_eq!(
             execute_gadget_lua(&mut harness.world, group, [7, 8, 9]),
             Retcode::FAIL
@@ -369,6 +384,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         harness.world.entity_mut(player).insert(presence);
         let ctx = HandlerCtx {
             uid: Uid(1),
@@ -376,6 +392,7 @@ mod tests {
             client_seq: ClientSeq::NONE,
             sent_ms: None,
         };
+
         let plain = harness.gadget(group, 1).unwrap();
         let req = |entity_id| ExecuteGadgetLuaReq {
             source_entity_id: entity_id,
@@ -407,6 +424,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::GadgetLua(GadgetLuaParams { param1: 5, param2: 6 }),
         };
+
         let payload = Default::default();
         let ctx = |entity, target, modifier| ExecCtx {
             entity,
@@ -417,6 +435,7 @@ mod tests {
             payload: &payload,
             sender: None,
         };
+
         let modifier = Some((ModifierScope::Ability, InstancedModifierId(1)));
 
         let calls = [
@@ -428,6 +447,7 @@ mod tests {
         for ctx in &calls {
             execute_gadget_lua_action(&mut harness.world, ctx, &action).unwrap();
         }
+
         let gear_id = harness.entity_id(gear).raw();
         assert_eq!(
             harness.log(),
@@ -515,6 +535,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
         let scripts = pack.read_scripts().unwrap();
         let fire = scripts
@@ -541,6 +562,7 @@ mod tests {
             let hurt = CreatureHurt { target: torch, attacker_uid: Some(OWNER), element };
             emit(&mut harness.world, hurt);
             harness.settle();
+
             harness.log()
         };
 
@@ -573,6 +595,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::GadgetLua(GadgetLuaParams::default()),
         };
+
         let payload = Default::default();
         let ctx = ExecCtx {
             entity: chest,
@@ -583,6 +606,7 @@ mod tests {
             payload: &payload,
             sender: None,
         };
+
         let state = |harness: &Harness| harness.world.get::<GadgetStateComp>(chest).unwrap().0;
         let wrapped = state(&harness);
 
@@ -611,6 +635,7 @@ mod tests {
         for _ in 0..2 {
             execute_gadget_lua(&mut harness.world, plain, [6, 0, 0]);
         }
+
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
         assert_eq!(harness.log(), ["1", "1", "1", "1"]);
     }

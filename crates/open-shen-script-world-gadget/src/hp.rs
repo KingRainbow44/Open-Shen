@@ -22,6 +22,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetMonsterHpPercent", get_monster_hp_percent)?;
     bind(lua, lib, "GetMonsterHp", get_monster_hp)?;
     bind(lua, lib, "LockMonsterHp", lock_monster_hp)?;
+
     bind(lua, lib, "UnlockMonsterHp", unlock_monster_hp)
 }
 
@@ -50,6 +51,7 @@ fn set_gadget_hp(
 
     let gadget = find_gadget(cx, group_id, config_id)?;
     set_hp_percent(cx.world, gadget, percent);
+
     Ok(0)
 }
 
@@ -63,6 +65,7 @@ fn set_monster_hp(
 
     let monster = find_monster(cx, GroupId(group_id), ConfigId(config_id))?;
     set_hp_percent(cx.world, monster, percent);
+
     Ok(0)
 }
 
@@ -88,6 +91,7 @@ fn get_monster_hp(
 ) -> Result<i64, ScriptError> {
     let monster = find_monster(cx, GroupId(group_id), ConfigId(config_id))?;
     let props = cx.world.get::<FightProps>(monster);
+
     Ok(props.map_or(0.0, FightProps::cur_hp).ceil() as i64)
 }
 
@@ -104,6 +108,7 @@ fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     let Some(props) = world.get::<FightProps>(entity) else {
         return;
     };
+
     let delta = props.max_hp() * percent / 100.0 - props.cur_hp();
     let outcome = change_hp(world, entity, HpChange::new(delta, HpReason::ByLua));
     debug!("script HP of {entity} to {percent}%: {outcome:?}");
@@ -117,6 +122,7 @@ fn hp_percent(world: &World, entity: Entity) -> f32 {
     let Some(props) = world.get::<FightProps>(entity) else {
         return 0.0;
     };
+
     let max_hp = props.max_hp();
     if max_hp.abs() < f32::EPSILON {
         return 0.0;
@@ -135,6 +141,7 @@ fn set_invincible(cx: &mut ScriptCx, config_id: u32, on: bool) -> Result<i64, Sc
     let mut entity = cx.world.entity_mut(monster);
     let mut guards = entity.entry::<HpGuards>().or_default().into_mut();
     guards.invincible.set(PileSlot::Base, on);
+
     Ok(0)
 }
 
@@ -179,6 +186,7 @@ mod tests {
         let gadget = harness.gadget(loaded, 1).unwrap();
         harness.give_hp(monster, 1000.0);
         harness.give_hp(gadget, 200.0);
+
         (harness, loaded, monster)
     }
 
@@ -224,6 +232,7 @@ mod tests {
             let change = HpChange::new(delta, HpReason::SubGm);
             change_hp(&mut harness.world, entity, change);
         };
+
         hurt(&mut harness, monster, -666.5);
         hurt(&mut harness, gadget, -200.0);
 

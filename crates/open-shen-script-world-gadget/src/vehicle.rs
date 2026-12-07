@@ -30,10 +30,12 @@ fn create_vehicle(
         pos: vector("pos", pos.as_ref())?,
         rot: vector("rot", rot.as_ref())?,
     };
+
     create_player_vehicle(cx.world, spawn).map_err(|error| ScriptError::BadArgument {
         name: "vehicle_id",
         message: error.to_string(),
     })?;
+
     Ok(OrZero(vehicle_id.into()))
 }
 
@@ -74,6 +76,7 @@ mod tests {
             scene_id: BIG_WORLD,
             kind: SceneKind::BigWorld,
         };
+
         harness.world.entity_mut(player).insert(presence);
 
         harness.notify(loaded);

@@ -113,6 +113,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetGadgetIdByEntityId",
         get_gadget_id_by_entity_id,
     )?;
+
     bind(
         lua,
         lib,
@@ -135,6 +136,7 @@ fn reset_gadget_state_by_config_id(
 ) -> Result<i64, ScriptError> {
     let gadget = find_gadget(cx, 0, config_id)?;
     reset_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
+
     Ok(0)
 }
 
@@ -144,6 +146,7 @@ fn set_group_gadget_state_by_config_id(
 ) -> Result<i64, ScriptError> {
     let gadget = find_gadget(cx, group_id, config_id)?;
     set_state(cx.world, gadget, state).map_err(|error| refused(cx, group_id, config_id, error))?;
+
     Ok(0)
 }
 
@@ -214,16 +217,19 @@ fn create_gather(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Err(refused("already spawned"));
     }
+
     let dead = cx.world.get::<GroupRecords>(group).is_some_and(|records| {
         records
             .oneoff_dead
             .contains_key(&(MemberKind::Gadget, config_id))
     });
+
     if dead {
         return Err(refused("a dead one-off"));
     }
 
     spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+
     Ok(0)
 }
 
@@ -236,16 +242,20 @@ fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
             .oneoff_dead
             .contains_key(&(MemberKind::Gadget, config_id))
     });
+
     if dead {
         return Ok(0);
     }
+
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Err(ScriptError::BadArgument {
             name: "config_id",
             message: "already spawned".into(),
         });
     }
+
     spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+
     Ok(0)
 }
 
@@ -259,12 +269,14 @@ fn create_gadget_with_global_value(
     if dead_oneoff_gadget(cx.world, group, config_id) {
         return Ok(0);
     }
+
     let values = global_values(values)?;
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Err(already_spawned());
     }
 
     spawn_script_gadget(cx.world, group, config_id, None, &values)?;
+
     Ok(0)
 }
 
@@ -288,12 +300,14 @@ fn create_gadget_by_param_table(cx: &mut ScriptCx, params: Table) -> Result<i64,
             message: format!("{} keys for {} values", keys.len(), values.len()),
         });
     }
+
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Err(already_spawned());
     }
 
     let values = keys.into_iter().zip(values).collect();
     spawn_script_gadget(cx.world, group, config_id, Some((pos, rot)), &values)?;
+
     Ok(0)
 }
 
@@ -308,6 +322,7 @@ pub(crate) fn global_values(values: Value) -> Result<BTreeMap<String, f32>, Scri
             message: format!("a {} is no table", values.type_name()),
         });
     };
+
     table
         .pairs::<String, f32>()
         .collect::<mlua::Result<_>>()
@@ -337,6 +352,7 @@ fn set_gadget_enable_interact(
     let value = Interactable::from_enabled(enable);
     set_interactable(cx.world, gadget, value)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
+
     Ok(0)
 }
 
@@ -348,6 +364,7 @@ fn set_worktop_options_by_group_id(
     let options = option_list(&options)?;
     set_options(cx.world, gadget, &options)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
+
     Ok(0)
 }
 
@@ -358,6 +375,7 @@ fn del_worktop_option_by_group_id(
     let gadget = find_gadget(cx, group_id, config_id)?;
     del_option(cx.world, gadget, option)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
+
     Ok(0)
 }
 
@@ -369,6 +387,7 @@ fn notify_quest_worktop_selection(
     let Some(uid) = cx.frame.uid else {
         return Err(ScriptError::BadArgument { name: "context", message: "no uid".into() });
     };
+
     let player = cx
         .world
         .resource::<PlayerIndex>()
@@ -389,6 +408,7 @@ fn notify_quest_worktop_selection(
         group_id: GroupId(group_id),
         config_id: ConfigId(config_id),
     };
+
     trigger(cx.world, player, selected);
 
     Ok(0)
@@ -412,6 +432,7 @@ fn check_remain_gadget_count_by_group_id(
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
         return Ok(0);
     };
+
     let count = members
         .of_kind(MemberKind::Gadget)
         .filter_map(|(_, gadget)| cx.world.get::<Gadget>(gadget))
@@ -433,17 +454,20 @@ fn create_gadget_by_config_id_by_pos(
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Ok(-2);
     }
+
     let dead = cx.world.get::<GroupRecords>(group).is_some_and(|records| {
         records
             .oneoff_dead
             .contains_key(&(MemberKind::Gadget, config_id))
     });
+
     if dead {
         return Ok(0);
     }
 
     let place = Some((pos, rot));
     spawn_script_gadget(cx.world, group, config_id, place, &BTreeMap::new())?;
+
     Ok(0)
 }
 
@@ -492,6 +516,7 @@ fn create_gadget_wave(
             RemoveMode::KillIfAlive,
         );
     }
+
     for (config, pos) in wave.into_iter().zip(layout) {
         // A dead one-off and a config still in the group are refused.
         if member(cx.world, group, MemberKind::Gadget, config).is_some()
@@ -500,6 +525,7 @@ fn create_gadget_wave(
             debug!("gadget wave: gadget {config} not created again");
             continue;
         }
+
         let place = Some((pos, center.rot));
         if let Err(error) = spawn_script_gadget(cx.world, group, config, place, &BTreeMap::new()) {
             debug!("gadget wave: {error}");
@@ -534,6 +560,7 @@ fn spawn_script_gadget(
 
     let level = script.level;
     let source = SpawnSource::Gadget(&script);
+
     spawn_member_with_values(world, group, level, source, values)
 }
 
@@ -542,12 +569,14 @@ fn set_worktop_options(cx: &mut ScriptCx, options: Table) -> Result<i64, ScriptE
     let gadget = source_gadget(cx)?;
     let options = option_list(&options)?;
     set_options(cx.world, gadget, &options).map_err(source_refused)?;
+
     Ok(0)
 }
 
 fn del_worktop_option(cx: &mut ScriptCx, option: u32) -> Result<i64, ScriptError> {
     let gadget = source_gadget(cx)?;
     del_option(cx.world, gadget, option).map_err(source_refused)?;
+
     Ok(0)
 }
 
@@ -561,9 +590,11 @@ fn get_gather_config_id_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, Scri
         debug!("GetGatherConfigIdList outside a gadget call answers no gathers");
         return Ok(Vec::new());
     };
+
     let (Ok(group), Some(caller)) = (cx.group(), cx.world.get::<FromGroup>(caller)) else {
         return Ok(Vec::new());
     };
+
     let Some(held) = cx.world.get::<Group>(group) else {
         return Ok(Vec::new());
     };
@@ -602,6 +633,7 @@ pub(crate) fn own_config_id(cx: &ScriptCx, params: &Table, key: &'static str) ->
     let (Ok(group), Ok(Some(entity_id))) = (cx.group(), params.get::<Option<u32>>(key)) else {
         return 0;
     };
+
     cx.scene_entity(EntityId::from_raw(entity_id))
         .and_then(|entity| cx.world.get::<FromGroup>(entity))
         .filter(|from| from.group == group)
@@ -752,6 +784,7 @@ mod tests {
     fn harness(body: &str) -> Harness {
         let own = own_group(body);
         let other = other_group();
+
         Harness::new(&[(7, own.as_str()), (8, other.as_str())])
     }
 
@@ -836,6 +869,7 @@ mod tests {
             stop_last_time: 6,
             ..Gear::default()
         };
+
         assert_eq!(harness.world.get::<Gear>(gear), Some(&expected));
     }
 
@@ -896,6 +930,7 @@ mod tests {
             let gadget = harness.gadget(group, 1).unwrap();
             harness.world.get::<TalkState>(gadget).copied()
         };
+
         assert_eq!(talk(other), Some(TalkState(6800101)));
         assert_eq!(talk(own), Some(TalkState(6800102)));
     }
@@ -1073,6 +1108,7 @@ mod tests {
             let lifted = if z == 151 { 4.0 } else { 3.0 };
             assert_eq!(transform.pos.y, lifted);
         }
+
         assert_ne!(cells[0], cells[1]);
         let inside = [149, 151];
         assert!(
@@ -1168,6 +1204,7 @@ mod tests {
             let evt = ScriptEvent { source_eid: source, ..ScriptEvent::default() };
             harness.raise(own, EventType::LuaNotify, evt);
         }
+
         assert_eq!(harness.log(), ["0", "0", "-1", "-1", "-1", "-1"]);
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options, &BTreeSet::from([8]));
@@ -1194,6 +1231,7 @@ mod tests {
             param1: eid(&harness, foreign).unwrap().raw().into(),
             ..ScriptEvent::default()
         };
+
         harness.raise(own, EventType::LuaNotify, evt);
         let plain = PLAIN.0.to_string();
         assert_eq!(

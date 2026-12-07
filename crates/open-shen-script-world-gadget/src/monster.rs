@@ -105,6 +105,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "EndPoolMonsterTide", end_pool_monster_tide)?;
     bind(lua, lib, "ClearPoolMonsterTide", clear_pool_monster_tide)?;
+
     bind(lua, lib, "GetMonsterID", get_monster_id)
 }
 
@@ -169,6 +170,7 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
     if dead_oneoff(cx.world, group, param.config_id) {
         return Ok(0);
     }
+
     if delay_s == 0 {
         spawn(cx.world, group, &param)?;
     } else {
@@ -198,7 +200,9 @@ fn create_monster_with_global_value(
         born: MonsterBornType::NONE,
         values: global_values(values)?,
     };
+
     spawn(cx.world, group, &param)?;
+
     Ok(0)
 }
 
@@ -209,6 +213,7 @@ fn create_monster_by_config_id_by_pos(
 ) -> Result<i64, ScriptError> {
     let born = MonsterBornType::DEFAULT.0 as u32;
     let created = create_monster_by_config_id_by_pos_by_born_type(cx, (config_id, pos, rot, born))?;
+
     Ok(if created == 0 { 0 } else { -1 })
 }
 
@@ -227,14 +232,17 @@ fn create_monster_by_config_id_by_pos_by_born_type(
         born: MonsterBornType(born_type as i32),
         values: BTreeMap::new(),
     };
+
     if member(cx.world, group, MemberKind::Monster, param.config_id).is_some() {
         return Ok(-2);
     }
+
     if dead_oneoff(cx.world, group, param.config_id) {
         return Ok(0);
     }
 
     spawn(cx.world, group, &param)?;
+
     Ok(0)
 }
 
@@ -254,23 +262,28 @@ fn create_monster_face_avatar(cx: &mut ScriptCx, params: Table) -> Result<i64, S
         Some(id) => cx.scene_entity(EntityId::from_raw(id)),
         None => None,
     };
+
     let Some(facing) = entity.and_then(|entity| cx.world.get::<Transform>(entity).copied()) else {
         return Ok(FaceAvatarRefusal::NoEntity.code());
     };
+
     let angle = params.get::<Option<f32>>("angle").ok().flatten();
     let Some(angle) = angle.filter(|angle| *angle > f32::EPSILON && *angle <= 360.0) else {
         return Ok(FaceAvatarRefusal::BadShape.code());
     };
+
     let monsters = params.get::<Option<Vec<u32>>>("monsters").ok().flatten();
     let Some(monsters) =
         monsters.filter(|ids| ids.iter().all(|&id| in_script(cx.world, group, id)))
     else {
         return Ok(FaceAvatarRefusal::BadMonsters.code());
     };
+
     let ranges = params.get::<Option<Vec<f32>>>("ranges").ok().flatten();
     let Some(&[near, far]) = ranges.as_deref() else {
         return Ok(FaceAvatarRefusal::BadShape.code());
     };
+
     if far - near <= f32::EPSILON {
         return Ok(FaceAvatarRefusal::BadShape.code());
     }
@@ -298,6 +311,7 @@ fn create_monster_face_avatar(cx: &mut ScriptCx, params: Table) -> Result<i64, S
             );
             return Ok(FaceAvatarRefusal::NoZone.code());
         }
+
         spawns.push(MonsterParam {
             config_id: ConfigId(config_id),
             level: 0,
@@ -370,6 +384,7 @@ fn face_placement(
         facing.pos.y,
         facing.pos.z - radians.cos() * length,
     );
+
     Transform { pos, rot: Vec3::new(0.0, yaw, 0.0) }
 }
 
@@ -398,6 +413,7 @@ fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
         return Ok(Vec::new());
     };
+
     let mut alive: Vec<(Option<EntityId>, u32)> = members
         .of_kind(MemberKind::Monster)
         .map(|(config_id, monster)| (cx.entity_id(monster), config_id.0))
@@ -450,6 +466,7 @@ fn set_monster_battle_by_group(
     )?;
 
     force_alert(cx.world, monster);
+
     Ok(0)
 }
 
@@ -490,6 +507,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     if member(world, group, MemberKind::Monster, param.config_id).is_some() {
         return Err(refused("already spawned"));
     }
+
     if dead_oneoff(world, group, param.config_id) {
         return Err(refused("a dead one-off"));
     }
@@ -509,6 +527,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     if !param.affixes.is_empty() {
         script.affix.clone_from(&param.affixes);
     }
+
     let level = if param.level == 0 {
         script.level
     } else {
@@ -520,7 +539,9 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         born: param.born,
         level_route_id: 0,
     };
+
     let monster = spawn_member_with_values(world, group, level, source, &param.values)?;
+
     Ok(monster)
 }
 
@@ -553,6 +574,7 @@ fn schedule_spawn(
         callback: spawn_delayed,
         payload,
     };
+
     schedule(world, spec).map_err(GroupError::from)?;
 
     let entry = Delayed { group, refreshed, param };
@@ -560,6 +582,7 @@ fn schedule_spawn(
         .resource_mut::<DelayedMonsters>()
         .pending
         .insert(payload, entry);
+
     Ok(())
 }
 
@@ -628,6 +651,7 @@ fn auto_monster_tide(
             message: "empty".into(),
         });
     }
+
     // A tide that could need more monsters alive than it has config ids is refused.
     if !usize::try_from(max_alive).is_ok_and(|max| max <= config_ids.len()) {
         return Err(ScriptError::BadArgument {
@@ -638,6 +662,7 @@ fn auto_monster_tide(
 
     let configs = config_ids.into_iter().map(ConfigId).collect();
     start_tide(cx.world, group, index, configs, total, min_alive, max_alive)?;
+
     Ok(0)
 }
 
@@ -667,6 +692,7 @@ fn end_monster_tide(
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     // Passed on as signed.
     let end_type = end_type as i32;
+
     tide_status(finish_tide(cx.world, group, index, end_type), index)
 }
 
@@ -689,10 +715,12 @@ fn auto_pool_monster_tide(
             message: "pool tide monster routes are unbuilt".into(),
         });
     }
+
     let count = |name: &'static str| -> Result<u32, ScriptError> {
         let value: Option<u32> = params.get(name).map_err(|error| bad(name, &error))?;
         value.ok_or_else(|| missing(name))
     };
+
     let (total, min_alive, max_alive) = (
         count("total_count")?,
         count("min_count")?,
@@ -713,6 +741,7 @@ fn auto_pool_monster_tide(
             .flatten()
             .unwrap_or(false)
     };
+
     let (tag, bit_match) = (number("tag"), flag("is_tag_bit_match"));
     let fill = match (number("fill_time"), number("fill_count")) {
         (0, _) => PoolFill::OnDeath,
@@ -724,6 +753,7 @@ fn auto_pool_monster_tide(
         }
         (every_s, count) => PoolFill::OnTimer { every_s, count },
     };
+
     let filter = match (tag, bit_match) {
         (0, false) => PointFilter::Any,
         (0, true) => PointFilter::BitMatch,
@@ -740,6 +770,7 @@ fn auto_pool_monster_tide(
     if bound == 0 {
         return Err(missing("pool_list"));
     }
+
     let pick = cx.world.resource_mut::<WorldRng>().below(bound);
     let spec = PoolTideSpec {
         pool: pools[pick as usize],
@@ -752,7 +783,9 @@ fn auto_pool_monster_tide(
         values,
         fill,
     };
+
     start_pool_tide(cx.world, group, index, spec)?;
+
     Ok(0)
 }
 
@@ -783,6 +816,7 @@ fn end_pool_monster_tide(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     finish_pool_tide(cx.world, group, index);
+
     Ok(0)
 }
 
@@ -793,6 +827,7 @@ fn clear_pool_monster_tide(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     clear_pool_tide(cx.world, group, index);
+
     Ok(0)
 }
 
@@ -803,6 +838,7 @@ fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
             message: format!("no tide {index} in that state"),
         });
     }
+
     Ok(0)
 }
 
@@ -882,6 +918,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, own.as_str()), (8, other.as_str())]);
         let own = harness.load(7);
         let other = harness.load(8);
+
         (harness, own, other)
     }
 
@@ -1045,10 +1082,12 @@ mod tests {
             climate_area_id: 0,
             mark_flag: 0,
         };
+
         let pool = MonsterPoolScript {
             pool_id: 5,
             monsters: vec![monster.clone(), monster],
         };
+
         let pools = BTreeMap::from([(5, pool)]);
         harness.world.insert_resource(MonsterPools(Arc::new(pools)));
         let own = harness.load(7);
@@ -1260,6 +1299,7 @@ mod tests {
                 _ => panic!("no monster member"),
             }
         };
+
         assert_eq!(born(11), MonsterBornType::RANDOM);
         assert_eq!(born(13), MonsterBornType::DEFAULT);
     }
@@ -1282,6 +1322,7 @@ mod tests {
             level1: AreaId(area),
             level2: AreaId(0),
         };
+
         let player = harness.player();
         harness.world.entity_mut(player).insert(area);
         if let Some(transform) = avatar {
@@ -1292,6 +1333,7 @@ mod tests {
         }
 
         harness.notify(own);
+
         (harness, own)
     }
 
@@ -1324,6 +1366,7 @@ mod tests {
                 Some(scene_entity_info::Entity::Monster(info)) => info.born_type,
                 _ => panic!("no monster member"),
             };
+
             assert_eq!(born, MonsterBornType::RANDOM);
         }
     }
@@ -1432,6 +1475,7 @@ mod tests {
             param1: entity_id(&harness, other_monster),
             ..ScriptEvent::default()
         };
+
         harness.raise(own, EventType::LuaNotify, evt);
         let hili = HILI.0.to_string();
         assert_eq!(

@@ -22,6 +22,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_platform_array_info_by_point_id,
     )?;
     bind(lua, lib, "GetPlatformPointArray", get_platform_point_array)?;
+
     bind(
         lua,
         lib,
@@ -33,12 +34,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 fn start(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     start_platform(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
 fn stop(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     stop_platform(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -48,6 +51,7 @@ fn set_platform_route_id(
 ) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     set_route(cx.world, gadget, route_id).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -85,6 +89,7 @@ fn point_array_setup(
         name: "route_type",
         message: "not a `RouteType`".into(),
     })?;
+
     Ok(PointArraySetup {
         point_array_id,
         point_ids,
@@ -106,6 +111,7 @@ fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Optio
     let Some(params) = params else {
         return Ok(None);
     };
+
     params
         .get::<Option<T>>(name)
         .map_err(|error| bad(name, &error))
@@ -127,8 +133,10 @@ impl IntoLuaMulti for PointInfo {
             table.set("x", v.x)?;
             table.set("y", v.y)?;
             table.set("z", v.z)?;
+
             Ok::<_, mlua::Error>(table)
         };
+
         (self.0, vector(self.1)?, vector(self.2)?).into_lua_multi(lua)
     }
 }
@@ -150,6 +158,7 @@ fn get_platform_array_info_by_point_id(
 fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32>, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     let at = platform_point_array(cx.world, gadget).map_err(refused)?;
+
     Ok(at.map_or_else(Vec::new, |(point_array_id, point_id)| {
         vec![point_array_id, point_id]
     }))
@@ -158,6 +167,7 @@ fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32
 fn set_platform_route_index_to_next(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     set_route_index_to_next(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -207,6 +217,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, source.as_str())]);
         let own = harness.load(7);
         harness.notify(own);
+
         (harness, own)
     }
 
@@ -330,6 +341,7 @@ mod tests {
             ));
             platform(&harness, own, 3).point_array.unwrap().record_mode
         };
+
         assert_eq!(
             record_mode("{ record_mode = RouteRecordMode.Prereach }"),
             RecordMode::Prereach

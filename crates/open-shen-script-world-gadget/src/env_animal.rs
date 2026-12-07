@@ -23,6 +23,7 @@ fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptEr
     }
 
     switch_scene_env_animals(cx.world, scene, kind);
+
     Ok(0)
 }
 
