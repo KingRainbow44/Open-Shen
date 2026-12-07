@@ -668,36 +668,8 @@ pub fn finish_repair(
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: Check the chosen cards, their cost and the team.
-    let stage = data
-        .activity()
-        .roguelike
-        .diary_stages
-        .get(progress.stage_id);
-    let stage = stage.ok_or(Retcode::FAIL)?;
-    if cards.len() > count(stage.chosen_card_count) {
-        return Err(Retcode::FAIL);
-    }
-
-    let kept = kept_cards(progress, cards)?;
-    let card_cost = data
-        .activity()
-        .rogue_diary
-        .resource_cost(RogueDiaryResourceType::GetBuycard);
-    let cost = card_cost.saturating_mul(u32::try_from(kept).unwrap_or(u32::MAX));
-    if progress.coin < cost {
-        return Err(Retcode::ROGUE_DIARY_COIN_NOT_ENOUGH);
-    }
-
-    let onstage = repair_team(&data, progress, team)?;
-    let old_cards = progress.chosen_cards.clone();
-
-    progress.coin -= cost;
-    progress.is_round_repair_finished = true;
-    progress.resume_optional_cards = std::mem::take(&mut progress.optional_cards);
-    progress.resume_chosen_cards = std::mem::replace(&mut progress.chosen_cards, cards.to_vec());
-    progress.onstage = onstage;
-    progress.optional_tired.clear();
+    // Step 2: Check the chosen cards, their cost and the team, then take them.
+    let old_cards = take_repair_choice(&data, progress, cards, team)?;
 
     // Step 3: Swap the buffs and raise the repair event.
     let place = Place::of(&data, progress, &runtime);
@@ -738,6 +710,46 @@ pub fn finish_repair(
     send_dungeon_info(world, player);
 
     Ok(())
+}
+
+/// Checks and applies a repair's cards and team, returning the cards it replaced.
+fn take_repair_choice(
+    data: &ResourcePack,
+    progress: &mut RogueDiaryProgressBin,
+    cards: &[u32],
+    team: &[RogueDiaryAvatar],
+) -> Result<Vec<u32>, Retcode> {
+    let stage = data
+        .activity()
+        .roguelike
+        .diary_stages
+        .get(progress.stage_id);
+    let stage = stage.ok_or(Retcode::FAIL)?;
+    if cards.len() > count(stage.chosen_card_count) {
+        return Err(Retcode::FAIL);
+    }
+
+    let kept = kept_cards(progress, cards)?;
+    let card_cost = data
+        .activity()
+        .rogue_diary
+        .resource_cost(RogueDiaryResourceType::GetBuycard);
+    let cost = card_cost.saturating_mul(u32::try_from(kept).unwrap_or(u32::MAX));
+    if progress.coin < cost {
+        return Err(Retcode::ROGUE_DIARY_COIN_NOT_ENOUGH);
+    }
+
+    let onstage = repair_team(data, progress, team)?;
+    let old_cards = progress.chosen_cards.clone();
+
+    progress.coin -= cost;
+    progress.is_round_repair_finished = true;
+    progress.resume_optional_cards = std::mem::take(&mut progress.optional_cards);
+    progress.resume_chosen_cards = std::mem::replace(&mut progress.chosen_cards, cards.to_vec());
+    progress.onstage = onstage;
+    progress.optional_tired.clear();
+
+    Ok(old_cards)
 }
 
 /// Clears a stage's saved progress, refused while a run is going.

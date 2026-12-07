@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     BuoyantCombatDailyInfo, BuoyantCombatDetailInfo, BuoyantCombatGallerySettleInfo,
     BuoyantCombatSettleInfo, BuoyantCombatSettleNotify,
 };
-use open_shen_resources::{NewActivityType, WatcherTriggerType};
+use open_shen_resources::{BuoyantCombatLevelRow, NewActivityType, WatcherTriggerType};
 use open_shen_types::Retcode;
 use tracing::debug;
 
@@ -121,14 +121,7 @@ pub fn gallery_settled(
     // Step 3: Record the best score.
     let mut detail =
         read_detail::<BuoyantCombatDetailBin>(world, player, activity).unwrap_or_default();
-    let best = detail.best_scores.entry(level.day_index).or_default();
-    let old_level = level.score_level(*best);
-    let is_new_record = settle.final_score > *best;
-    if is_new_record {
-        *best = settle.final_score;
-    }
-
-    let new_level = level.score_level(*best);
+    let (is_new_record, old_level, new_level) = record_best(&mut detail, level, settle.final_score);
     write_detail(world, player, activity, &detail);
 
     if new_level > old_level {
@@ -149,6 +142,22 @@ pub fn gallery_settled(
 
     send_to(world, player, notify);
     send_info(world, player, activity);
+}
+
+/// Books a score, returning whether it is a record and the score level before and after.
+fn record_best(
+    detail: &mut BuoyantCombatDetailBin,
+    level: &BuoyantCombatLevelRow,
+    score: u32,
+) -> (bool, u32, u32) {
+    let best = detail.best_scores.entry(level.day_index).or_default();
+    let old_level = level.score_level(*best);
+    let is_new_record = score > *best;
+    if is_new_record {
+        *best = score;
+    }
+
+    (is_new_record, old_level, level.score_level(*best))
 }
 
 /// `param[0]` the gallery, `param[1]` a score.

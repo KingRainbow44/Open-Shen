@@ -75,10 +75,10 @@ pub(crate) fn self_energy(world: &World, player: Entity, mode: SchemeMode) -> u3
     energy
 }
 
-fn band_energy(single: u32, mp: u32, mode: SchemeMode) -> u32 {
+fn band_energy(single: u32, mp_energy: u32, mode: SchemeMode) -> u32 {
     match mode {
         SchemeMode::Single => single,
-        SchemeMode::Mp => mp,
+        SchemeMode::Mp => mp_energy,
     }
 }
 
@@ -722,9 +722,9 @@ mod tests {
         let single = info.single_buff_scheme_info.unwrap();
         assert_eq!((single.self_energy, single.total_energy), (100, 230));
 
-        let mp = info.mp_buff_scheme_info.unwrap();
+        let mp_scheme = info.mp_buff_scheme_info.unwrap();
         assert_eq!(
-            (mp.self_energy, mp.total_energy),
+            (mp_scheme.self_energy, mp_scheme.total_energy),
             (110, SLAB_MP_ENERGY_LIMIT)
         );
 

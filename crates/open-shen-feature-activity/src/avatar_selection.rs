@@ -7,7 +7,7 @@ use open_shen_resources::{AvatarSelectionRow, reward};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId};
 
 use crate::ids::{ActivityCondId, ActivityId};
-use crate::record::{Activities, CondState};
+use crate::record::{Activities, ActivityRecord, CondState};
 
 /// Picks an avatar card for an activity, returning the retcode.
 pub(crate) fn select_avatar_card(
@@ -40,22 +40,7 @@ fn pick(
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().avatar_selections.get(record.schedule_id.0);
     let row = row.ok_or(Retcode::FAIL)?;
-    let met = record.conds.get(&ActivityCondId(row.cond_id)) == Some(&CondState::Met);
-    let watched = row
-        .watcher_id_list
-        .iter()
-        .all(|&id| record.is_watcher_finished(id));
-    if !met || !watched {
-        return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
-    }
-
-    if record.selected_avatar_reward.is_some() {
-        return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
-    }
-
-    if !row.avatar_reward_list.contains(&reward_id) {
-        return Err(Retcode::FAIL);
-    }
+    check_pick_allowed(&record, row, reward_id)?;
 
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let tables = data.activity();
@@ -86,6 +71,32 @@ fn pick(
 
     if item::check_and_record_reward(world, player, reward_id, limit) {
         item::grant(world, player, &items, reason);
+    }
+
+    Ok(())
+}
+
+/// The pick is open, not taken yet and one of the row's rewards.
+fn check_pick_allowed(
+    record: &ActivityRecord,
+    row: &AvatarSelectionRow,
+    reward_id: RewardId,
+) -> Result<(), Retcode> {
+    let met = record.conds.get(&ActivityCondId(row.cond_id)) == Some(&CondState::Met);
+    let watched = row
+        .watcher_id_list
+        .iter()
+        .all(|&id| record.is_watcher_finished(id));
+    if !met || !watched {
+        return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
+    }
+
+    if record.selected_avatar_reward.is_some() {
+        return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
+    }
+
+    if !row.avatar_reward_list.contains(&reward_id) {
+        return Err(Retcode::FAIL);
     }
 
     Ok(())
