@@ -645,7 +645,9 @@ fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear)
     built >= limit
 }
 
-/// Chess `getMaxTowerNum` and Irodori `getAllTowerLimit`, where a total 7.2 strips is no limit.
+/// Chess `getMaxTowerNum` and Irodori `getAllTowerLimit`.
+///
+/// A total 7.2 strips is no limit.
 fn total_limit(world: &World, play: Entity) -> u32 {
     if world.get::<ChessPlay>(play).is_some() {
         let data = &world.resource::<GameData>().0;

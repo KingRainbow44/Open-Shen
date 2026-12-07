@@ -80,7 +80,9 @@ pub struct CandidateCard {
     pub card_id: u32,
     pub is_attach_curse: bool,
     pub is_picked: bool,
-    /// The teach offer's own curse, where 0 draws one by weight.
+    /// The teach offer's own curse.
+    ///
+    /// 0 draws one by weight.
     pub curse_card_id: u32,
     pub is_free: bool,
 }

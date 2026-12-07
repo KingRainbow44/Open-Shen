@@ -290,6 +290,7 @@ pub(super) fn with_cards<R>(
     Some(result)
 }
 
+/// Sends the pick notifies and infos, then raises `MechanicusPickedCard` for each taken card.
 fn send_outbox(world: &mut World, play: Entity, mut out: Outbox) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;

@@ -146,6 +146,7 @@ fn section_owner(world: &World, scene: Entity, present: &[Uid]) -> Option<Uid> {
     owner.or_else(|| present.first().copied())
 }
 
+/// The dungeon row of `section_id` in `activity_id`.
 fn section_row(
     data: &ResourcePack,
     activity_id: u32,

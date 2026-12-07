@@ -152,7 +152,9 @@ pub(crate) const CHESS_CURSE: u32 = 3;
 /// The tower gadget `CHESS_CARD` strengthens.
 pub(crate) const CHESS_TOWER: u32 = 70350281;
 /// Chess gears: 1 builds `CHESS_TOWER` for 500 (400 back), 4 a rotating tower once per map for
-/// 300 (100 back), where 2 is banned in `DUNGEON` and the map holds `CHESS_TOWER_LIMIT` towers.
+/// 300 (100 back).
+///
+/// 2 is banned in `DUNGEON` and the map holds `CHESS_TOWER_LIMIT` towers.
 pub(crate) const CHESS_GEARS: [u32; 3] = [1, 4, 2];
 /// A chess gear whose gadget no table knows, so it never spawns.
 pub(crate) const CHESS_UNKNOWN_GEAR: u32 = 3;
@@ -209,8 +211,9 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
 pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records gallery, seal and multistage events with params, a seal end only while the seal
-/// is still listed.
+/// Group 9 records gallery, seal and multistage events with params.
+///
+/// A seal end records only while the seal is still listed.
 ///
 /// Holds the seal gadget and the chess escape limit variable. Its `will_unload` trigger joins the
 /// suite only in the `dynamic_load` variants.
@@ -534,8 +537,8 @@ fn vintage_hunts() -> ResourceTable<VintageHuntingRow> {
         boar_score_list: vec![50, 100, 300],
         ..stage(1, HUNT_FIRST)
     };
-
     let rows = vec![first, stage(2, HUNT_SECOND), stage(3, HUNT_THIRD)];
+
     ResourceTable::from_rows("vintage hunts", rows).unwrap()
 }
 
@@ -841,8 +844,8 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         gallery_weights: vec![BTreeMap::from([(6006, 50)]), BTreeMap::from([(6003, 0)])],
         ..section.clone()
     };
-
     let sections = vec![section, weightless_room];
+
     ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", sections).unwrap()
 }
 
@@ -1116,7 +1119,9 @@ fn pack() -> ResourcePack {
     pack
 }
 
-/// How block 1 lists group 9, where a `dynamic_load` group loads only while registered.
+/// How block 1 lists group 9.
+///
+/// A `dynamic_load` group loads only while registered.
 #[derive(Clone, Copy)]
 enum ControlGroupEntry {
     Static,

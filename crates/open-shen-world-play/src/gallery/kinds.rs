@@ -281,7 +281,9 @@ impl GalleryKind {
 
 pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retcode>;
 
-/// A kind's hooks on the base gallery, where `init` inserts its component or refuses the start.
+/// A kind's hooks on the base gallery.
+///
+/// `init` inserts the kind's component or refuses the start.
 #[derive(Clone, Copy)]
 pub struct GalleryKindDef {
     pub kind: GalleryKind,

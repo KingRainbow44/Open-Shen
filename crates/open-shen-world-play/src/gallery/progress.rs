@@ -19,7 +19,9 @@ impl ScoreType {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryProgress {
     pub key: String,
-    /// `GalleryProgressScoreUIType`, where 0 has no UI and sends no info notify.
+    /// `GalleryProgressScoreUIType`.
+    ///
+    /// 0 has no UI and sends no info notify.
     pub ui_form: u32,
     pub score_type: ScoreType,
     pub value: u32,

@@ -313,6 +313,9 @@ fn fresh_play(
     }
 }
 
+/// Claims the group and spawns a play on its idle stage.
+///
+/// Drops the play again if the stage refuses.
 fn spawn_play(
     world: &mut World,
     scene: Entity,

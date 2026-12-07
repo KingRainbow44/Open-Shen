@@ -66,7 +66,9 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// The uid set it started for, present or not, where only a home gallery drops a leaving guest.
+    /// The uid set it started for, present or not.
+    ///
+    /// Only a home gallery drops a guest who leaves.
     pub players: Vec<Uid>,
     /// How many of `players` stood in the scene at the start.
     pub player_count: u32,
@@ -414,7 +416,9 @@ const fn is_home(kind: SceneKind) -> bool {
     matches!(kind, SceneKind::HomeWorld | SceneKind::HomeRoom)
 }
 
-/// `spawn`, then `begin`, where a refused start takes the gallery away again.
+/// `spawn`, then `begin`.
+///
+/// A refused start takes the gallery away again.
 fn launch(
     world: &mut World,
     scene: Entity,
@@ -632,7 +636,9 @@ pub fn set_progress_score(
     change_progress(world, gallery, key, |progress| progress.set(value))
 }
 
-/// Lua `SetGalleryRevivePoint`, where the point must be in the loaded group's script `points`.
+/// Lua `SetGalleryRevivePoint`.
+///
+/// The point must be in the loaded group's script `points`.
 pub fn set_revive_point(
     world: &mut World,
     gallery: Entity,

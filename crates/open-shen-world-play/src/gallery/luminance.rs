@@ -79,7 +79,9 @@ impl LuminanceStone {
     }
 }
 
-/// `"7:100,9:100"`, where an empty list scores nothing and a malformed entry fails the row.
+/// `"7:100,9:100"`.
+///
+/// An empty list scores nothing and a malformed entry fails the row.
 fn scores(list: &str) -> Option<BTreeMap<MonsterId, u32>> {
     let mut scores = BTreeMap::new();
     for entry in list.split(',').filter(|entry| !entry.trim().is_empty()) {

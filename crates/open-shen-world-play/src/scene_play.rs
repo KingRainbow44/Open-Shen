@@ -132,7 +132,9 @@ impl BattleEnd {
     }
 }
 
-/// `PrestartScenePlayBattle`'s table, where stage thresholds rise strictly from 0.
+/// `PrestartScenePlayBattle`'s table.
+///
+/// Stage thresholds rise strictly from 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattleParam {
     pub duration: u32,
@@ -237,7 +239,9 @@ impl ScenePlayBattle {
     }
 }
 
-/// On the owner's main world scene, keyed by play id, where a cleared battle stays at `None`.
+/// On the owner's main world scene, keyed by play id.
+///
+/// A cleared battle stays at `None`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 
@@ -372,6 +376,7 @@ pub fn enable(
     Ok(())
 }
 
+/// The repeating count timer of a battle, left unset if it can't be scheduled.
 fn count_timers(world: &mut World, scene: Entity, play_id: u32) -> BattleTimers {
     let count = TimerSpec {
         clock: Clock::Wall,
@@ -388,6 +393,7 @@ fn count_timers(world: &mut World, scene: Entity, play_id: u32) -> BattleTimers 
     }
 }
 
+/// A battle in `Init` with nothing joined, counted or interrupted yet.
 fn fresh_battle(
     play: ScenePlayRef,
     kind: BattleKind,
@@ -776,6 +782,7 @@ pub fn stop(
     Ok(())
 }
 
+/// Emits `ScenePlayBattleSettled` with the score and each world player's values.
 fn emit_settled(world: &mut World, held: &ScenePlayBattle, is_win: bool, cost_time: u32) {
     let score = score(world, held.play.play_type, is_win, cost_time);
     let players = world_players(world)
@@ -2022,11 +2029,11 @@ mod tests {
         fn line(world: &mut World, line: String) {
             world.resource_mut::<Sequence>().0.push(line);
         }
-
         let watchers = BattleWatchers {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
+
         harness.world.insert_resource(watchers);
     }
 
@@ -2198,9 +2205,9 @@ mod tests {
                 Some(vec![item])
             },
         };
-
         harness.world.insert_resource(rewards);
     }
+
     fn reward_lines(harness: &mut Harness) -> Vec<(u32, Vec<(u32, u32)>)> {
         let results = harness.sent::<ScenePlayBattleResultNotify>();
         results[0]

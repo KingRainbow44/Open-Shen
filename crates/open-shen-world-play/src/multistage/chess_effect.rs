@@ -46,7 +46,9 @@ pub struct CardEffect {
     pub instant: bool,
 }
 
-/// The built effect types, where a type param the client enum lacks matches no card.
+/// The built effect types.
+///
+/// A type param the client enum lacks matches no card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EffectKind {
     SetSgv {
@@ -940,7 +942,6 @@ mod tests {
                 players: BTreeMap::from([(PICKER, player.clone()), (MATE, player)]),
                 ..ChessPlay::default()
             };
-
             let tables = ChessTables {
                 cards: ResourceTable::from_rows("cards", cards()).unwrap(),
                 ..ChessTables::default()
@@ -951,6 +952,7 @@ mod tests {
                 config: CardConfig::default(),
                 rng: WorldRng::from_seed(7),
                 present: BTreeSet::from([PICKER, MATE]),
+
             }
         }
 
