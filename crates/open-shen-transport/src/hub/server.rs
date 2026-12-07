@@ -269,19 +269,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     send(writer, &Frame::Challenge { nonce: hub_nonce })
         .await
         .ok()?;
-    let hello = match timeout(HELLO_TIMEOUT, reader.next()).await {
-        Err(_) => {
-            debug!("{peer} sent no HELLO within {HELLO_TIMEOUT:?}");
-            return None;
-        }
-        Ok(Ok(Some(frame))) => frame,
-        Ok(Ok(None)) => return None,
-        Ok(Err(error)) => {
-            refuse(writer, read_error_code(&error), &error.to_string()).await;
-            return None;
-        }
-    };
-
+    let hello = read_hello(reader, writer, peer).await?;
     let Frame::Hello { version, name, inbox, client_nonce, proof } = hello else {
         refuse(
             writer,
@@ -292,18 +280,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         return None;
     };
 
-    if !is_inbox(&inbox) {
-        refuse(writer, HubErrCode::BadFrame, "inbox is not _INBOX.<16 hex>").await;
-        return None;
-    }
-
-    if version != PROTOCOL_VERSION {
-        refuse(
-            writer,
-            HubErrCode::Version,
-            &format!("hub speaks version {PROTOCOL_VERSION}"),
-        )
-        .await;
+    if !hello_acceptable(writer, &inbox, version).await {
         return None;
     }
 
@@ -338,6 +315,50 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     send(writer, &hello_ok).await.ok()?;
 
     Some((lease, deliveries, name))
+}
+
+/// The first frame the peer sends, `None` after a timeout, a close or a refusal.
+async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
+    reader: &mut Reader<S>,
+    writer: &mut Writer<S>,
+    peer: &str,
+) -> Option<Frame> {
+    match timeout(HELLO_TIMEOUT, reader.next()).await {
+        Err(_) => {
+            debug!("{peer} sent no HELLO within {HELLO_TIMEOUT:?}");
+            None
+        }
+        Ok(Ok(Some(frame))) => Some(frame),
+        Ok(Ok(None)) => None,
+        Ok(Err(error)) => {
+            refuse(writer, read_error_code(&error), &error.to_string()).await;
+            None
+        }
+    }
+}
+
+/// Whether the HELLO names a valid inbox and our protocol version, refusing it if not.
+async fn hello_acceptable<S: AsyncRead + AsyncWrite + Unpin>(
+    writer: &mut Writer<S>,
+    inbox: &str,
+    version: u16,
+) -> bool {
+    if !is_inbox(inbox) {
+        refuse(writer, HubErrCode::BadFrame, "inbox is not _INBOX.<16 hex>").await;
+        return false;
+    }
+
+    if version != PROTOCOL_VERSION {
+        refuse(
+            writer,
+            HubErrCode::Version,
+            &format!("hub speaks version {PROTOCOL_VERSION}"),
+        )
+        .await;
+        return false;
+    }
+
+    true
 }
 
 async fn read_loop<R: AsyncRead + Unpin>(
