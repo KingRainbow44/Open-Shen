@@ -86,12 +86,10 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
-
     let notify = ActivityInfoNotify {
         activity_info: Some(info),
         ..ActivityInfoNotify::default()
     };
-
     crate::send_to(world, player, notify);
 }
 
@@ -100,14 +98,12 @@ pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: Activi
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
-
     let notify = ActivityCoinInfoNotify {
         activity_id: info.activity_id,
         schedule_id: info.schedule_id,
         activity_coin_map: info.activity_coin_map,
         ..ActivityCoinInfoNotify::default()
     };
-
     crate::send_to(world, player, notify);
 }
 

@@ -133,7 +133,6 @@ pub(crate) fn settle_challenge(
         ..EffigyChallengeDungeonResultInfo::default()
     };
 
-    // Step 3: Save and report.
     write_detail(world, player, activity, &saved);
     if raised {
         let total = saved.max_scores.values().sum::<u32>();

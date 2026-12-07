@@ -411,7 +411,6 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         delete = true;
     }
 
-    // Step 3: Save what changed.
     if records != held {
         world.entity_mut(player).insert(records);
     }
@@ -553,7 +552,6 @@ fn from_bin(
             finished: activity.finished_watchers.into_iter().collect(),
             progress: activity.watcher_progress.into_iter().collect(),
         };
-
         (activity.schedule_id, record)
     });
 
@@ -630,7 +628,6 @@ mod tests {
             watcher_row(ONCE, false, 1),
             watcher_row(LATER, false, 2),
         ];
-
         H5ActivityTables {
             activities: Table::from_rows("activities", vec![event]).unwrap(),
             watchers: Table::from_rows("watchers", watchers).unwrap(),
@@ -878,7 +875,6 @@ mod tests {
             }],
             ..H5ActivitiesCompBin::default()
         };
-
         let schedules = tables(10, vec![week()]).schedules;
 
         let (_, records) = from_bin(bin, &schedules);

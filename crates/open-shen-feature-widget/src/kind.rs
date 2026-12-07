@@ -140,7 +140,6 @@ fn class_core(name: &str) -> Option<&str> {
 pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     let recovered = kind_of_type(&row.type_name);
     let legacy = row.legacy_type.as_deref().and_then(kind_of_type);
-
     match (recovered, legacy) {
         (Some(recovered), Some(legacy)) if recovered != legacy => None,
         (Some(recovered), _) => Some(recovered),

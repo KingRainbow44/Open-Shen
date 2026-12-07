@@ -176,7 +176,6 @@ mod tests {
             new: false,
             by_overflow_transform: false,
         };
-
         let kind =
             PlayerEventKind::ItemsObtained { items: vec![item], reason: ActionReasonType::GM };
 

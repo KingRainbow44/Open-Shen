@@ -423,13 +423,11 @@ fn fireworks_row() -> FireworksRow {
         value_range: vec![50, 410],
         standard_value: 230,
     };
-
     let rotation = FireworksReformRow {
         kind: FireworksReformParam::Rotation,
         standard_value: 360,
         ..FireworksReformRow::default()
     };
-
     FireworksRow {
         material: FIREWORKS,
         reform_param_list: vec![color, rotation, FireworksReformRow::default()],
@@ -512,7 +510,6 @@ pub(crate) fn monster_tables(tag_configs: Vec<CaptureTagsRow>) -> MonsterTables 
         monster_id: CRAB,
         tags: vec![tag(1001), tag(1002), tag(0)],
     };
-
     let finch = CaptureRow {
         monster_id: FINCH,
         tags: vec![
@@ -521,7 +518,6 @@ pub(crate) fn monster_tables(tag_configs: Vec<CaptureTagsRow>) -> MonsterTables 
             CaptureTag { item_id: FINCH_TRIFLE, ..tag(1003) },
         ],
     };
-
     MonsterTables {
         captures: Table::from_rows("captures", vec![crab, finch]).unwrap(),
         capture_tag_configs: Table::from_rows("capture tags", tag_configs).unwrap(),

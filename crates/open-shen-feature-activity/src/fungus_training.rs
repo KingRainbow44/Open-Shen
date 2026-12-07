@@ -558,6 +558,7 @@ pub fn clear_snapshot(
     if world.get::<TrainingRuntime>(player).is_some() {
         return Err(Retcode::FAIL);
     }
+
     drop_snapshot(world, player, dungeon_id);
 
     Ok(())

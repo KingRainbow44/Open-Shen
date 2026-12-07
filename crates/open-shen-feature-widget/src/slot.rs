@@ -278,14 +278,12 @@ pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotCh
         WidgetSlotOp::DETACH => (ItemId(0), true),
         _ => (change.material, is_active),
     };
-
     let slot = WidgetSlotData {
         tag: tag_to_client(change.tag),
         material_id: material.0,
         is_active,
         ..WidgetSlotData::default()
     };
-
     WidgetSlotChangeNotify {
         slot: Some(slot),
         op: change.op,

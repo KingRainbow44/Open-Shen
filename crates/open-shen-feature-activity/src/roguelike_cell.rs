@@ -571,7 +571,6 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     count.coin_c = count.coin_c.saturating_add(coin_c);
     detail.coin_a = detail.coin_a.saturating_add(coin_a);
 
-    // Step 5: Save and tell the client.
     write_detail(world, player, activity, &detail);
     if coin_a > 0 {
         send_coin_info(world, player, activity);
@@ -1069,7 +1068,6 @@ mod tests {
     fn set_state(harness: &mut Harness, cell_id: u32, state: u32) -> Result<(), Retcode> {
         let player = harness.player;
         let event = script_state_event(&harness.world, player, group(cell_id), state)?;
-
         match event {
             Some(event) => change_cell_state(&mut harness.world, player, event, None),
             None => Ok(()),

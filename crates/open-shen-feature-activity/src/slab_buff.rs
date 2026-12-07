@@ -129,7 +129,6 @@ pub(crate) fn on_wear(
     } else {
         SchemeMode::Single
     };
-
     let worn = wear(world, ctx.player, mode, req.slot_id, req.buff_id);
     if let Err(retcode) = worn {
         debug!(
@@ -211,7 +210,6 @@ pub(crate) fn on_takeoff(
     } else {
         SchemeMode::Single
     };
-
     let taken = take_off(world, ctx.player, mode, req.slot_id, req.buff_id);
     if let Err(retcode) = taken {
         debug!(
@@ -393,7 +391,6 @@ pub(crate) fn buff_info(
         self_energy: self_energy(world, player, mode),
         ..ChannelerSlabBuffSchemeInfo::default()
     };
-
     let assists = saved.assists.iter().map(|assist| ChannelerSlabAssistInfo {
         uid: assist.uid,
         avatar_id: assist.avatar_id,

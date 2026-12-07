@@ -126,6 +126,7 @@ fn open_phase(
     if *open {
         return;
     }
+
     *open = true;
     if phase == LITTLE {
         accept_next_stage(world, player, activity, &mut detail);
@@ -459,6 +460,7 @@ fn cond(
     if item.cond_type != TypeName::Known(refreshable) {
         return None;
     }
+
     let detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
 
     Some(is_refreshable(world, &detail))

@@ -93,12 +93,10 @@ impl WidgetConfig {
             WidgetOccupyTag::FlyAttach => Some(SlotTag::AttachAvatar),
             WidgetOccupyTag::Unknown => None,
         });
-
         let consume = match row.is_consume_material {
             true => ConsumeMode::ConsumeOne,
             false => ConsumeMode::Keep,
         };
-
         let seconds = |value: u32| (value != 0).then(|| Duration::from_secs(value.into()));
         let named = |name: &str| (!name.is_empty()).then(|| name.to_owned());
 

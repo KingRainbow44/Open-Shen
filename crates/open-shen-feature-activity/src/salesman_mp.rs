@@ -133,6 +133,7 @@ fn pick_normal_reward(
     if candidates.is_empty() {
         return None;
     }
+
     let bound = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
 
     candidates.get(below(bound) as usize).copied()
@@ -462,7 +463,6 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-
     for activity in opening_salesmen(world, player) {
         record_talk(world, player, activity, event.talk_id.0);
     }

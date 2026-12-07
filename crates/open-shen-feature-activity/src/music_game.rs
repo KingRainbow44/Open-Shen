@@ -145,7 +145,6 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_unlock: saved.is_unlock,
         ..MusicGameRecord::default()
     };
-
     let music_game_record_map = saved
         .records
         .iter()
@@ -192,7 +191,6 @@ mod tests {
     fn reach_score(id: u32) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = "1".into();
-
         ActivityWatcherRow {
             id,
             trigger_config: TriggerConfig {

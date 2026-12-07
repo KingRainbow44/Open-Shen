@@ -111,6 +111,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         warn!("vintage bargain {bargain_id} refused, coin A would overflow");
         return;
     };
+
     *coin = total;
     bargain.rewarded = true;
     write_detail(world, player, activity, &detail);
@@ -419,7 +420,6 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         detail.coins.insert(COIN_A, total);
     }
 
-    // Step 4: Save, pay and tell the client.
     write_detail(world, player, activity, &detail);
 
     if let Some(total) = paid {
@@ -716,13 +716,11 @@ mod tests {
             count,
             ..ItemParam::default()
         };
-
         let req = VintageMarketDeliverItemReq {
             trader_id: TRADER,
             deliver_item_list: items.iter().map(param).collect(),
             ..VintageMarketDeliverItemReq::default()
         };
-
         let rsp: VintageMarketDeliverItemRsp = harness.request(req.into());
 
         rsp.retcode

@@ -420,6 +420,7 @@ pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, c
     let Some(added) = held.checked_add(count) else {
         return false;
     };
+
     *held = added;
     write_detail(world, player, activity, &saved);
 

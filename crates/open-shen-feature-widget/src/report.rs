@@ -246,7 +246,6 @@ pub(crate) fn detector_data(
             ..OneoffGatherPointDetectorData::default()
         };
     };
-
     OneoffGatherPointDetectorData {
         material_id: material.0,
         hint_center_pos: Some(to_vector(hint.centre)),

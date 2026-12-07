@@ -15,6 +15,7 @@ pub fn update_quest_content(world: &mut World, player: Entity, activity: Activit
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
+
     *record.quest_contents.entry(key).or_default() += 1;
 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {

@@ -137,7 +137,6 @@ pub fn gallery_settled(
         watcher::report_with(world, player, kind, &levels, score_level_step);
     }
 
-    // Step 4: Tell the client.
     let notify = BuoyantCombatSettleNotify {
         gallery_id: settle.gallery_id,
         settle_info: Some(BuoyantCombatSettleInfo {

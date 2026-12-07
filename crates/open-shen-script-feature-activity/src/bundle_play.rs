@@ -49,7 +49,6 @@ fn vintage_finish_group(cx: &mut ScriptCx, present_id: u32) -> Result<i64, Scrip
         return Ok(-5);
     }
     let (owner, activity) = opening(cx, opening_vintage)?;
-
     match vintage::finish_present(cx.world, owner, activity, present_id) {
         Ok(()) => Ok(0),
         Err(PresentRefusal::Grant(code)) => Ok(i64::from(code.0)),

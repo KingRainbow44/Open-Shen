@@ -57,7 +57,6 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         },
         ..CondStateBin::default()
     });
-
     let overrides = record
         .cond_overrides
         .iter()
@@ -129,7 +128,6 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         };
         (ActivityCondId(cond.cond_id), state)
     });
-
     let overrides = bin.cond_overrides.into_iter().map(|cond| {
         let active = if cond.active {
             CondActive::Active
@@ -198,7 +196,6 @@ mod tests {
         record.conds.insert(ActivityCondId(3), CondState::Met);
         record.score = 40;
         record.open_anim = OpenAnim::Pending;
-
         Activities {
             records: BTreeMap::from([(ActivityId(5072), record)]),
         }

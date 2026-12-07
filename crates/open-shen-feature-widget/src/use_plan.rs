@@ -174,10 +174,8 @@ fn creator_of(creator: &WidgetCreatorInfo) -> UseParam {
     let Some(op) = CreatorOp::from_client(creator.op_type) else {
         return UseParam::Other;
     };
-
     let location = creator.location_info.as_ref();
     let (pos, rot) = location.map(pos_rot).unwrap_or_default();
-
     UseParam::Creator { op, entity_id: creator.entity_id, pos, rot }
 }
 
@@ -505,6 +503,7 @@ fn check_consume(
     if config.consume == ConsumeMode::Keep || kind.toggles_ability_group() {
         return Ok(None);
     }
+
     let cost = Cost(vec![ItemCount { item: config.material, count: 1 }]);
     let token = item::check_cost(world, player, &cost, reason_of(kind));
 
@@ -597,7 +596,6 @@ pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId) {
     let Some(config) = WidgetConfig::find(&data, material) else {
         return;
     };
-
     cooldown::start_and_notify(world, player, config.group, UseOutcome::Fail);
 }
 

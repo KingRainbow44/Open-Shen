@@ -186,6 +186,7 @@ fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     if !owner_found(opening_roguelike(cx))? {
         return Ok(0);
     }
+
     let owner = scene_owner(cx)?;
     match roguelike_card::trigger_curse(cx.world, owner) {
         Ok(values) => set_run_values(cx.world, cx.frame.scene, cx.frame.owner_uid, &values),
@@ -221,6 +222,7 @@ fn disable_trap(cx: &mut ScriptCx, (sgv_key, _uid): (String, Value)) -> Result<i
         let card_id = data.activity().roguelike.card_of_sgv(&sgv_key);
         debug!("roguelike trap of card {card_id} disabled by {sgv_key}, not sent: no command");
     }
+
     Ok(0)
 }
 
@@ -302,7 +304,6 @@ fn opening(cx: &ScriptCx, activity_type: NewActivityType) -> Result<(), ScriptEr
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
-
     match opening_of_type(cx.world, owner, activity_type) {
         Some(_) => Ok(()),
         None => Err(refused("no such activity is opening for the scene owner")),

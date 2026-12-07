@@ -54,7 +54,6 @@ mod tests {
             in_dungeon_guid: copy,
             ..CrystalLinkMember::default()
         };
-
         let team = CrystalLinkTeam {
             avatars: vec![member],
             ..CrystalLinkTeam::default()

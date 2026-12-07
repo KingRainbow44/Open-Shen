@@ -517,7 +517,6 @@ fn fleur_fair_conds() -> Vec<ActivityCondRow> {
         }],
         ..ActivityCondRow::default()
     };
-
     let [first, second] = FLEUR_FAIR_CONDS;
 
     vec![open(first, "1", "1"), open(second, "4", "2")]
@@ -541,7 +540,6 @@ fn treasure_map_tables() -> TreasureMapTables {
         unit_token_drop_id: TREASURE_TOKEN_DROP,
         ..TreasureMapRow::default()
     };
-
     let region = TreasureMapRegionRow {
         id: 1,
         group_list: vec![GROUP],
@@ -549,15 +547,12 @@ fn treasure_map_tables() -> TreasureMapTables {
         token_num_list: vec![TREASURE_SPOT_TOKENS],
         ..TreasureMapRegionRow::default()
     };
-
     let bonus = TreasureMapBonusRegionRow {
         id: 1,
         group_id: GROUP,
         ..TreasureMapBonusRegionRow::default()
     };
-
     let solution = BonusTreasureSolutionRow { id: 1, solution: TREASURE_SOLUTION.to_vec() };
-
     TreasureMapTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         regions: ResourceTable::from_rows("regions", vec![region]).unwrap(),
@@ -596,7 +591,6 @@ fn winter_camp_tables() -> WinterCampTables {
         priority: id,
         drop_groups: vec![WinterCampDropGroup { drop_id: vec![21_801_001] }],
     };
-
     let battle = WinterCampBattleRow {
         id: 1,
         group_link_id: WINTER_BATTLE_BUNDLE,
@@ -604,7 +598,6 @@ fn winter_camp_tables() -> WinterCampTables {
         priority: 1,
         ..WinterCampBattleRow::default()
     };
-
     WinterCampTables {
         explores: ResourceTable::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
@@ -768,19 +761,16 @@ fn slab_tables() -> SlabTables {
         exclusive_id: 1,
         ..SlabConditionRow::default()
     };
-
     let camp = SlabCampRow {
         id: 33,
         group_id: GROUP,
         reward_id: RewardId(CAMP_REWARD),
         ..SlabCampRow::default()
     };
-
     let oneoff = SlabOneoffDungeonRow {
         dungeon_id: ONEOFF_DUNGEON,
         reward_id: RewardId(ONEOFF_REWARD),
     };
-
     SlabTables {
         loop_conditions: ResourceTable::from_rows("loop conditions", vec![limit]).unwrap(),
         camps: ResourceTable::from_rows("camps", vec![camp]).unwrap(),
@@ -796,7 +786,6 @@ fn dungeon_tables() -> DungeonTables {
         dungeon_type: dungeon_type.to_owned(),
         ..DungeonRow::default()
     };
-
     let dungeons = vec![
         dungeon(EFFIGY_DUNGEON, "DUNGEON_EFFIGY"),
         dungeon(V2_CHALLENGE_DUNGEON, "DUNGEON_EFFIGY_CHALLENGE_V2"),
@@ -815,13 +804,11 @@ fn dungeon_tables() -> DungeonTables {
         control_group_id: GROUP,
         ..GalleryRow::default()
     };
-
     let challenge = DungeonChallengeRow {
         id: CHALLENGE,
         challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
         ..DungeonChallengeRow::default()
     };
-
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         galleries: ResourceTable::from_rows("galleries", vec![gallery]).unwrap(),

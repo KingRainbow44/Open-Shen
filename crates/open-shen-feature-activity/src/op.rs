@@ -179,7 +179,6 @@ fn notify_op_activities(world: &mut World, player: Entity) {
         op_activity_info_list: op_activity_infos(&data.activity().op, &records),
         ..OpActivityDataNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -500,7 +499,6 @@ mod tests {
             bonus_value: 3,
             bonus_list,
         };
-
         let activities = vec![
             activity(201, vec![1001, 1005]),
             activity(202, vec![1006]),
@@ -516,7 +514,6 @@ mod tests {
             op_activities: Table::from_rows("activities", activities).unwrap(),
             ..op_tables(Vec::new(), ops)
         };
-
         ActivityTables {
             op,
             op_activity_bonuses: Table::from_rows("bonuses", bonuses).unwrap(),

@@ -104,6 +104,7 @@ impl CrystalLinkRun {
             true => &mut self.elite_kills[index],
             false => &mut self.normal_kills[index],
         };
+
         *kills = kills.saturating_add(1);
 
         self.total_score()
@@ -258,7 +259,6 @@ fn team_info(team: &CrystalLinkTeamBin) -> CrystalLinkTeamInfo {
         is_trial: avatar.is_trial,
         ..CrystalLinkAvatarInfo::default()
     };
-
     let buff = |buff: &CrystalLinkBuffBin| CrystalLinkBuffInfo {
         cond_buff_id: buff.cond_buff_id,
         effect_buff_id: buff.effect_buff_id,
@@ -316,7 +316,6 @@ fn team_of(info: &CrystalLinkTeamInfo) -> CrystalLinkTeam {
         is_trial: info.is_trial,
         in_dungeon_guid: Guid(0),
     };
-
     let buff = |info: &CrystalLinkBuffInfo| CrystalLinkBuff {
         cond_buff_id: info.cond_buff_id,
         effect_buff_id: info.effect_buff_id,
@@ -390,6 +389,7 @@ fn trial_avatar_id(data: &ResourcePack, level: &CrystalLinkLevelRow, id: u64) ->
     if !level.trial_avatar_list.contains(&id) {
         return None;
     }
+
     let trial = data.avatar().trials.get(id)?;
 
     Some(trial.avatar_id())
@@ -421,7 +421,6 @@ fn team_bin(team: &CrystalLinkTeam) -> CrystalLinkTeamBin {
         is_trial: member.is_trial,
         ..CrystalLinkAvatarBin::default()
     };
-
     let buff = |buff: &CrystalLinkBuff| CrystalLinkBuffBin {
         cond_buff_id: buff.cond_buff_id,
         effect_buff_id: buff.effect_buff_id,
@@ -494,7 +493,6 @@ pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32,
         let map = param.get(slot)?;
         monster_score(map, monster_id)
     };
-
     let scaled = |score: u32| (score as f32 * ratio) as u32;
 
     match score_in(0) {
@@ -601,7 +599,6 @@ pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
         is_trial: member.is_trial,
         ..CrystalLinkDungeonAvatarInfo::default()
     };
-
     let buff = |buff: &CrystalLinkBuff| CrystalLinkBuffInfo {
         cond_buff_id: buff.cond_buff_id,
         effect_buff_id: buff.effect_buff_id,

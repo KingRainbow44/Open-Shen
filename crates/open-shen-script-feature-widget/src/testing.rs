@@ -138,7 +138,6 @@ fn monsters() -> MonsterTables {
         monster_id: MonsterId(28030301),
         tags: vec![tag(1001), tag(1002), tag(0)],
     };
-
     MonsterTables {
         captures: ResourceTable::from_rows("captures", vec![crab]).unwrap(),
         ..MonsterTables::default()

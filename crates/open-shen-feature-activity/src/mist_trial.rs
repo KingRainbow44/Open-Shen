@@ -496,7 +496,6 @@ pub fn gallery_settled(
 fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialLevelBin) -> Win {
     let success = ExhibitionServerTrigger::MistTrialSuccess;
     let unseen = exhibition::server_accumulable_unset(world, player, dungeon.0, success);
-
     if record.success_times == 1 || unseen {
         Win::First
     } else {
@@ -1342,7 +1341,6 @@ mod tests {
         for (slot, param) in slots.iter_mut().zip(params) {
             *slot = param.into();
         }
-
         WatcherConfig {
             trigger: TypeName::Known(trigger),
             params: slots,

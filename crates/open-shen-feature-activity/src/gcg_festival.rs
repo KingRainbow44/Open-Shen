@@ -101,7 +101,6 @@ mod tests {
             open_day,
             close_day: 10,
         };
-
         pack.set_gcg(GcgTables {
             festivals: Table::from_rows("festivals", vec![row]).unwrap(),
             matches: Table::from_rows("matches", matches).unwrap(),
@@ -122,7 +121,6 @@ mod tests {
     fn artistry_open(harness: &Harness) -> Option<bool> {
         let activity = ActivityId(GCG_AUTO_BATTLE_CARD);
         let info = activity_info(&harness.world, harness.player, activity)?;
-
         match info.detail? {
             Detail::GcgAutoBattleCardDetailInfo(artistry) => Some(artistry.is_mode_open),
             _ => None,

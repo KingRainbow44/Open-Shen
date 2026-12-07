@@ -152,6 +152,7 @@ fn open_store(
         warn!("vintage store {store_id} not opened, coin B would overflow");
         return;
     };
+
     *coin = total;
 
     let defaults = row.attr_list.iter().map(|attr| attr.default_value);
@@ -1847,7 +1848,6 @@ pub(crate) mod tests {
             cond_type: TypeName::Known(NewActivityCondType::VintageStoreRound),
             params: vec![param.into()],
         };
-
         let detail = VintageDetailBin {
             market: Some(VintageMarketBin { round: 3, ..VintageMarketBin::default() }),
             ..VintageDetailBin::default()

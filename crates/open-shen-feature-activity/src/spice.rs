@@ -116,7 +116,6 @@ pub fn finish_make_spice(
     stage_id: u32,
     is_success: bool,
 ) -> Result<(), Retcode> {
-    // Step 1: Check the stage is open.
     let opening = opening_of_type(world, player, NewActivityType::Spice);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let data = world.resource::<GameData>().0.clone();
@@ -131,7 +130,7 @@ pub fn finish_make_spice(
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: Handle a failed make.
+    // Step 1: Handle a failed make.
     if !is_success {
         report(
             world,
@@ -146,7 +145,7 @@ pub fn finish_make_spice(
         return Err(Retcode::FAIL);
     }
 
-    // Step 3: Check the materials and the spice reward.
+    // Step 2: Check the materials and the spice reward.
     let materials = row.material_id_list.iter().zip(&row.material_num_list);
     let cost = materials
         .map(|(&item, &count)| ItemCount { item: ItemId(item), count })
@@ -163,7 +162,7 @@ pub fn finish_make_spice(
     let grant_reason = ActionReason::limited(reason, SPICE_LIMIT);
     item::check_grant(world, player, &made, grant_reason).map_err(|code| Retcode(code.0))?;
 
-    // Step 4: Pay, grant, then record and report.
+    // Step 3: Pay, grant, then record and report.
     item::pay(world, token);
     item::grant(world, player, &made, grant_reason);
     *detail.success_times.entry(stage_id).or_default() += 1;
@@ -269,7 +268,6 @@ mod tests {
     fn watcher(id: u32, trigger: WatcherTriggerType) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = FIRST_STAGE.to_string().into();
-
         ActivityWatcherRow {
             id,
             trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },

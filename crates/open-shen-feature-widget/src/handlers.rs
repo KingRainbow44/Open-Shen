@@ -206,7 +206,6 @@ pub(crate) fn on_change_background(
 ) -> ChangeWidgetBackgroundActiveStateRsp {
     let material = ItemId(req.material_id);
     let changed = change_background(world, ctx.player, material, req.is_active);
-
     ChangeWidgetBackgroundActiveStateRsp {
         material_id: req.material_id,
         retcode: changed.err().unwrap_or(Retcode::SUCC).0,

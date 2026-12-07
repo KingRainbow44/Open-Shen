@@ -175,7 +175,6 @@ fn cond(
         .finished_day_index;
     let finished = i64::from(finished);
     let param = item.param(0);
-
     match item.cond_type {
         TypeName::Known(NewActivityCondType::FinishFindHilichurlLevelEqual) => {
             Some(param.is_some_and(|param| finished == param))

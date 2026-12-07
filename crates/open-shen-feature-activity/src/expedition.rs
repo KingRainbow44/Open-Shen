@@ -331,7 +331,6 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-
     let register = RegisterDynamicGroup {
         uid,
         scene_id: MAIN_WORLD_SCENE,
@@ -339,7 +338,6 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
         revise_level: 0,
         suite: InitSuite::Keep,
     };
-
     request(world, register);
 }
 
@@ -407,12 +405,10 @@ fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
-
     let notify = ActivityInfoNotify {
         activity_info: Some(info),
         ..ActivityInfoNotify::default()
     };
-
     send_to(world, player, notify);
 }
 

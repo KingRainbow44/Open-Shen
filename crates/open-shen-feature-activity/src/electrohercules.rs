@@ -126,7 +126,6 @@ pub fn gallery_settled(
     record.is_finish = true;
     write_detail(world, player, activity, &detail);
 
-    // Step 4: Tell the client.
     let notify = ElectroherculesBattleSettleNotify {
         stage_id,
         gallery_id: level.gallery_id,

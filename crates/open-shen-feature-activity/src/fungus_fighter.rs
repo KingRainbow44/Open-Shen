@@ -724,12 +724,10 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
-
     let notify = ActivityInfoNotify {
         activity_info: Some(info),
         ..ActivityInfoNotify::default()
     };
-
     send_to(world, player, notify);
 }
 

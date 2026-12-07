@@ -407,7 +407,6 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::OpenStateChanged { id, .. } = event.kind else {
         return;
     };
-
     if id == OPEN_STATE {
         notify_data(world, event.player);
     }

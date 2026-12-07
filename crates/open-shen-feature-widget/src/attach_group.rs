@@ -23,9 +23,7 @@ pub(crate) fn toggle_effect(config: &WidgetConfig, attached: bool) -> WidgetEffe
     let Some(group) = config.ability_group_second.clone() else {
         return WidgetEffect::None;
     };
-
     let scope = AbilityScope::NoneFilter;
-
     match attached {
         true => WidgetEffect::DetachAbility { group, scope },
         false => WidgetEffect::AttachAbility { group, scope },
@@ -68,6 +66,7 @@ pub(crate) fn clear(
     if !state.attached_groups.remove(&config.material) {
         return None;
     }
+
     let group = config.ability_group_second.clone()?;
 
     Some(WidgetEffect::DetachAbility { group, scope: AbilityScope::NoneFilter })

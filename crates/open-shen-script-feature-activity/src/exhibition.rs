@@ -470,7 +470,6 @@ mod tests {
         } else {
             StopReason::LuaFail
         };
-
         GallerySettled {
             scene: harness.scene,
             gallery: live_gallery(harness),

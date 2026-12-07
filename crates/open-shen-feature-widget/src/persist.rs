@@ -173,7 +173,6 @@ fn widget_to_bin(slots: &WidgetSlots, cd: &Cooldowns, state: &WidgetState) -> Wi
         success: entry.outcome == UseOutcome::Success,
         ..CooldownBin::default()
     });
-
     let anchors = state.anchors.iter().map(|anchor| AnchorPointBin {
         id: anchor.id,
         scene_id: anchor.scene.0,
@@ -182,7 +181,6 @@ fn widget_to_bin(slots: &WidgetSlots, cd: &Cooldowns, state: &WidgetState) -> Wi
         end_ms: anchor.end.0,
         ..AnchorPointBin::default()
     });
-
     let detectors = state.detectors.iter();
 
     WidgetCompBin {
@@ -314,7 +312,6 @@ fn fireworks_to_bin(fireworks: &Fireworks) -> FireworksCompBin {
             params: params_to_bin(params),
             ..FireworksReformBin::default()
         });
-
     let schemes = fireworks
         .schemes
         .iter()

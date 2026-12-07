@@ -346,7 +346,6 @@ mod tests {
             row(SEA_LAMP, TypeName::Known(NewActivityType::SeaLamp)),
             row(NATLAN, TypeName::Unknown("NEW_ACTIVITY_NATLAN_TOUR".into())),
         ];
-
         ActivityTables {
             activities: Table::from_rows("activities", rows).unwrap(),
             ..ActivityTables::default()

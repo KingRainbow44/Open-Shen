@@ -247,7 +247,6 @@ fn on_bonus_activity_info(
     revert_and_notify(world, ctx.player);
     let records = world.get::<BonusActivities>(ctx.player).cloned();
     let records = records.unwrap_or_default().0;
-
     BonusActivityInfoRsp {
         bonus_activity_info_list: records
             .into_iter()
@@ -413,13 +412,11 @@ mod tests {
             progress: level / 10,
             reward_item_list: vec![ItemCount { item: GEM, count: 5 }],
         };
-
         let window = BonusActivityScheduleRow {
             bonus_activity_id: ABYSS,
             begin_time: UnixMillis(begin),
             end_time: UnixMillis(end),
         };
-
         OpActivityTables {
             bonus_activities: Table::from_rows("bonus", vec![row(ABYSS, 10), row(QUEST, 40)])
                 .unwrap(),

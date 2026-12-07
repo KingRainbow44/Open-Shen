@@ -143,6 +143,7 @@ fn stand_in_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId
     if !rules.retired_page_stand_in {
         return None;
     }
+
     let (_, schedule) = opening_of_type(world, player, NewActivityType::Delivery)?;
 
     Some(schedule)

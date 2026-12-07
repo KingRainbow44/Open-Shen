@@ -20,7 +20,6 @@ pub(crate) fn on_accept_give_pic(
         Some(_) => Retcode::FAIL,
         None => Retcode::ACTIVITY_CLOSE,
     };
-
     debug!(
         "{} cannot accept picture {} of {}: {retcode:?}",
         ctx.uid, req.index, req.uid

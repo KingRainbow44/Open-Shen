@@ -95,6 +95,7 @@ impl PendingExhibition {
         if self.0.len() >= MAX_PENDING_UIDS {
             return Err(ExhibitionRefusal::PendingFull);
         }
+
         let held = self.0.entry(uid).or_default();
         held.entry(key.to_owned()).or_default().add(field, value);
 
@@ -391,7 +392,6 @@ pub(crate) fn on_activity_started(world: &mut World, player: Entity, activity: A
             && row.open_param == activity.0
             && row.refresh_each_time
     });
-
     let ids: Vec<ExhibitionId> = refreshed
         .flat_map(|row| tables.series_exhibitions(row.series_id))
         .map(|&id| ExhibitionId(id))

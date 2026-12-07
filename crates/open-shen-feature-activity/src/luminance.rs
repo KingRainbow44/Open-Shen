@@ -219,7 +219,6 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;
     };
-
     detail.is_content_closed = true;
     write_detail(world, player, activity, &detail);
 }

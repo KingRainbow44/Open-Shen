@@ -612,7 +612,6 @@ mod tests {
             day_index: day,
             reward_id: vec![RewardId(3_006_400 + day)],
         });
-
         let watcher = |id, score, unlock_day, disused| ReunionWatcherRow {
             id,
             watcher_group_id: 1003,
@@ -623,7 +622,6 @@ mod tests {
             is_disuse: disused,
             ..ReunionWatcherRow::default()
         };
-
         let privilege = ReunionPrivilegeRow {
             id: 1,
             privilege_type: vec![
@@ -639,7 +637,6 @@ mod tests {
             total_num: 21,
             daily_num: 3,
         };
-
         let mission = ReunionMissionRow {
             id: 3,
             watcher_group_id: 1003,
@@ -780,7 +777,6 @@ mod tests {
             watcher_type: kind.to_owned(),
             ..ReunionV2WatcherRow::default()
         };
-
         let watchers = vec![
             watcher(53047, "REUNION_V2_WATCHER_TYPE_AREA"),
             watcher(53048, "REUNION_V2_WATCHER_TYPE_AREA"),
@@ -793,7 +789,6 @@ mod tests {
             area_ids: vec![15],
             ..ReunionV2ScheduleRow::default()
         };
-
         let area = ReunionV2PageRow { id: 15, watcher_list: vec![53047] };
 
         ReunionTables {

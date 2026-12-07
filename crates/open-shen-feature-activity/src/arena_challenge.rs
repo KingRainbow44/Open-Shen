@@ -202,6 +202,7 @@ fn level_finished(world: &World, player: Entity, activity: ActivityId, id: u32) 
     if record.is_some_and(|record| record.is_watcher_finished(id)) {
         return true;
     }
+
     let live = progress(world, player, WatcherId::new(WatcherKind::Activity, id));
 
     live.is_some_and(|watcher| watcher.status == WatcherStatus::Finished)

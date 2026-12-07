@@ -132,7 +132,6 @@ pub(crate) fn achievement_tables() -> AchievementTables {
         goal(STUCK_GOAL, GOAL_REWARD),
         goal(BARE_GOAL, RewardId(0)),
     ];
-
     AchievementTables {
         achievements: Table::from_rows("achievements", rows).unwrap(),
         goals: Table::from_rows("goals", goals).unwrap(),

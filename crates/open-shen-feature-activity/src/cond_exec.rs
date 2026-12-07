@@ -821,7 +821,6 @@ pub(crate) fn unregister_activity_bundles(
         schedule_id: record.schedule_id.0,
         force: unload == GroupUnload::Now,
     };
-
     request(world, unregister);
 }
 

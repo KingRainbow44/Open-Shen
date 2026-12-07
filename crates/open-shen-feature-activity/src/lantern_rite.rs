@@ -67,7 +67,6 @@ pub fn set_lua_use_value(world: &mut World, player: Entity, activity: ActivityId
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
     };
-
     let mut values = entity.entry::<LuaUseValues>().or_default();
     values.get_mut().0.insert(activity, value);
 }
@@ -606,7 +605,6 @@ fn challenge_info(challenge: &SalvageChallengeRow, stage_finished: bool) -> Salv
             ..SalvageScoreChallengeInfo::default()
         })
     };
-
     SalvageChallengeInfo {
         challenge_type: challenge.play_type.code(),
         is_unlock: is_unlocked(challenge.play_type, stage_finished),

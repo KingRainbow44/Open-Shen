@@ -106,6 +106,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     let Err(at) = ids.binary_search(&id) else {
         return false;
     };
+
     ids.insert(at, id);
 
     true
@@ -617,7 +618,6 @@ fn send_level_progress(world: &mut World, player: Entity, is_finish: bool, is_ne
     let Some(level) = world.get::<BartenderLevel>(player) else {
         return;
     };
-
     let notify = BartenderLevelProgressNotify {
         level_id: level.level_id,
         score: level.score,
@@ -794,7 +794,6 @@ mod tests {
     fn watcher(id: u32, trigger: WatcherTriggerType, param: &str) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = param.into();
-
         ActivityWatcherRow {
             id,
             trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },

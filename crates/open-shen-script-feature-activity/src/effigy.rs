@@ -220,7 +220,6 @@ fn slab_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<bool,
 fn effigy_picks(cx: &ScriptCx) -> Result<EffigyPicks, ScriptError> {
     dungeon_id(cx)?;
     effigy_opening(cx)?;
-
     match cx.world.get::<ActivityDungeon>(cx.frame.scene) {
         Some(ActivityDungeon::Effigy { challenge_id, difficulty, conditions }) => Ok(EffigyPicks {
             challenge_id: *challenge_id,

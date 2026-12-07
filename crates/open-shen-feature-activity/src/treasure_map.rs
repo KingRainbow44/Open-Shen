@@ -1584,7 +1584,6 @@ mod tests {
             regions: Table::from_rows("regions", vec![region(&[1, 2, 3, 4])]).unwrap(),
             ..TreasureMapTables::default()
         };
-
         let mut first = |_: u32| 0;
 
         let tokens = draw_spot_tokens(&tables, &mut first);

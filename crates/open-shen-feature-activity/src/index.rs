@@ -200,13 +200,11 @@ mod tests {
             cond_group,
             ..NewActivityRow::default()
         };
-
         let cond = |cond_id| ActivityCondRow { cond_id, ..ActivityCondRow::default() };
         let group = ActivityCondGroupRow {
             cond_group_id: GROUP,
             cond_ids: vec![CONDS[0], ROWLESS_COND, CONDS[1], CONDS[0]],
         };
-
         let conds = vec![cond(CONDS[0]), cond(CONDS[1]), cond(BARE_COND)];
 
         ActivityTables {

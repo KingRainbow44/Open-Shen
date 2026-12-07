@@ -230,7 +230,6 @@ mod tests {
             name: REUNION_PARAM.to_owned(),
             value: ["45", "14", "15", "", "", ""].map(str::to_owned).to_vec(),
         };
-
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
 
         let rules = Rules::from_consts(&values).unwrap();
@@ -326,7 +325,6 @@ mod tests {
             name: GIFT_PARAM.to_owned(),
             value: ["30", "45", "60", "", "", ""].map(str::to_owned).to_vec(),
         };
-
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
 
         let rules = GiftRules::from_consts(&values).unwrap();

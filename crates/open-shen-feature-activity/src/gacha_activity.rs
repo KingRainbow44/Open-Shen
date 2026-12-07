@@ -156,7 +156,6 @@ pub fn update_target(
         return;
     }
 
-    // Step 3: Add the progress, then save and report.
     let elem_time = if target_type == GachaTargetType::Elem {
         base.elem_time
     } else {
@@ -667,6 +666,7 @@ fn ratio(done: u32, need: u32) -> u32 {
     if need == 0 {
         return 0;
     }
+
     if done >= need {
         return FULL_PERCENT;
     }

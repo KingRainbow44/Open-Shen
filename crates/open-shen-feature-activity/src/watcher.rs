@@ -311,6 +311,7 @@ fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
+
     let id = ExhibitionId(config.param(0)?);
     let held = exhibition::value(cx.world, cx.player, id).accumulable;
 
@@ -352,6 +353,7 @@ fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> 
     if config.param(0) != Some(change.id.0) {
         return None;
     }
+
     let target = config.param(1)?;
     let crossed = change.before < target && target <= change.after;
 
@@ -362,13 +364,11 @@ fn send_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32
     let Some(info) = watcher_info(world, player, activity, id) else {
         return;
     };
-
     let notify = ActivityUpdateWatcherNotify {
         activity_id: activity.0,
         watcher_info: Some(info),
         ..ActivityUpdateWatcherNotify::default()
     };
-
     send_to(world, player, notify);
 }
 

@@ -971,7 +971,6 @@ pub(crate) fn add_cond(tables: &mut ActivityTables, activity: u32, row: Activity
 pub(crate) fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
     let mut params: [Box<str>; 5] = Default::default();
     params[0] = param.into();
-
     ActivityWatcherRow {
         id,
         trigger_config: TriggerConfig {
@@ -1133,7 +1132,6 @@ pub(crate) fn op_tables(
         kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
         param_list: vec![4],
     };
-
     let conds = vec![
         level_cond(1001, 10),
         level_cond(1002, 40),
@@ -2246,7 +2244,6 @@ fn bounce_conjuring_tables() -> BounceConjuringTables {
         open_day,
         watcher_id_list: vec![watcher],
     };
-
     let chapters = vec![
         chapter(1, BOUNCE_GALLERY, 1, BOUNCE_SCORE_WATCHER),
         chapter(2, LATE_BOUNCE_GALLERY, 3, LATE_BOUNCE_WATCHER),
@@ -2391,7 +2388,6 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
             is_extra_level: false,
         }
     };
-
     let extra = |id, schedule_id, level, gallery_id| ArenaChallengeRow {
         is_extra_level: true,
         ..row(id, schedule_id, level, gallery_id)
@@ -3258,13 +3254,11 @@ fn char_amusement_tables() -> CharAmusementTables {
         trial_avatar_list: trials.to_vec(),
         ..CharAmusementLevelRow::default()
     };
-
     let stage = |stage_id, day_index, level_list: &[u32]| CharAmusementStageRow {
         stage_id,
         day_index,
         level_list: level_list.to_vec(),
     };
-
     let stages = vec![
         stage(AMUSEMENT_STAGE, 1, &[9, 1]),
         stage(LATE_AMUSEMENT_STAGE, 2, &[1]),
@@ -3273,7 +3267,6 @@ fn char_amusement_tables() -> CharAmusementTables {
         stage(NO_TRIAL_AMUSEMENT_STAGE, 1, &[1, 9]),
     ];
     let overall = CharAmusementOverallRow { schedule_id: 1 };
-
     CharAmusementTables {
         levels: Table::from_rows(
             "levels",
@@ -3607,13 +3600,11 @@ fn gear_tables() -> GearTables {
         gear_ids: gear_ids.to_vec(),
         open_day_index,
     };
-
     let jigsaw = GearJigsawRow {
         id: 1,
         main_quest_id: 70_515,
         quest_state_trigger_id: GEAR_PICTURE_TRIGGER,
     };
-
     let gears = [1, 2].map(|id| GearGadgetRow { id }).to_vec();
 
     GearTables {

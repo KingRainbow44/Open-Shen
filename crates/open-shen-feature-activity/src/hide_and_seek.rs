@@ -155,12 +155,10 @@ pub fn count_identity(
     let Some(mut detail) = read_detail::<HideAndSeekDetailBin>(world, player, activity) else {
         return;
     };
-
     detail.hider_count = match camp {
         HideAndSeekCamp::Hunter => 0,
         _ => detail.hider_count.saturating_add(1),
     };
-
     write_detail(world, player, activity, &detail);
 }
 

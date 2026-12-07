@@ -237,7 +237,6 @@ fn on_sign_in_info(world: &mut World, ctx: &HandlerCtx, _: SignInInfoReq) -> Sig
         .get::<SignIns>(ctx.player)
         .cloned()
         .unwrap_or_default();
-
     SignInInfoRsp {
         sign_in_info_list: sign_in_infos(&data.activity().op, &sign_ins, level, now),
         ..SignInInfoRsp::default()
@@ -404,7 +403,6 @@ fn record_info(
 fn sign_in_info(tables: &OpActivityTables, row: &SignInScheduleRow) -> SignInInfo {
     let mut days: Vec<&SignInDayRow> = tables.sign_in_days.get(row.config_id).iter().collect();
     days.sort_by_key(|day| day.day_count);
-
     SignInInfo {
         schedule_id: row.schedule_id,
         config_id: row.config_id,
@@ -550,7 +548,6 @@ mod tests {
             day_count,
             reward_item_list: vec![ItemCount { item: GEM, count }],
         };
-
         OpActivityTables {
             sign_in_days: MultiTable::from_rows("days", vec![day(1, 5), day(2, 10)]),
             ..op_tables(rows, Vec::new())

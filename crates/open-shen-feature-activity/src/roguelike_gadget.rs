@@ -143,7 +143,6 @@ fn door_state(
     if adj.cell_type == RogueCellType::Init.code() {
         return RogueGadgetState::DoorOpen;
     }
-
     let shut = match kind {
         RogueCellType::Elite | RogueCellType::Normal => match cell.state {
             BATTLE | SUCCESS => true,

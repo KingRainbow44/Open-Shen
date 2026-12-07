@@ -222,7 +222,6 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         }),
         ..RogueDiaryStageInfo::default()
     };
-
     let progress = saved.progress.as_ref().map(progress_info);
 
     Some(Detail::RogueDiaryInfo(RogueDiaryActivityDetailInfo {

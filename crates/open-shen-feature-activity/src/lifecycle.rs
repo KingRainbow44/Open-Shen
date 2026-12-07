@@ -243,7 +243,6 @@ fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
-
     if let Some(record) = activities.records.get_mut(&entry.activity_id) {
         (record.begin, record.end) = (entry.begin, entry.end);
     }

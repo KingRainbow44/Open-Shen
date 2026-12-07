@@ -103,6 +103,7 @@ fn collect_orbs_notify(cx: &mut ScriptCx, (current, total): (u32, u32)) -> Resul
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return Err(ScriptError::NoPlayer(uid));
     }
+
     debug!("treasure seelie orbs {current} of {total} for {uid}, not sent: no command");
 
     Ok(())

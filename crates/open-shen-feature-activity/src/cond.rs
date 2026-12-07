@@ -297,7 +297,6 @@ fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
     else {
         return;
     };
-
     let notify = ActivityCondStateChangeNotify {
         activity_id: activity.0,
         schedule_id: record.schedule_id.0,

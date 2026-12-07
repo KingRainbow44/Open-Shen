@@ -57,7 +57,6 @@ fn active_to_bin(active: &Active) -> ActiveBin {
     let sign_in = &active.sign_in;
     let mission = &active.mission;
     let privilege = &active.privilege;
-
     ActiveBin {
         schedule_id: active.schedule_id,
         finish_ms: active.finish.0,
@@ -109,7 +108,6 @@ fn active_from_bin(bin: ActiveBin) -> Active {
     let mission = bin.mission.unwrap_or_default();
     let privilege = bin.privilege.unwrap_or_default();
     let gift_claims = bin.gift_claims.unwrap_or_default();
-
     Active {
         schedule_id: bin.schedule_id,
         finish: UnixMillis(bin.finish_ms),

@@ -168,9 +168,7 @@ fn cond(
     let TypeName::Known(cond_type) = &item.cond_type else {
         return None;
     };
-
     let detail = read_detail::<VintageDetailBin>(world, player, activity)?;
-
     match cond_type {
         NewActivityCondType::FinishSeekPresentStage => Some(seek_met(world, &detail, item)),
         NewActivityCondType::VintageMarketCoinA => Some(vintage_market::coin_a_met(&detail, item)),
@@ -335,7 +333,6 @@ pub(crate) fn register_revised(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-
     let register = RegisterDynamicGroup {
         uid,
         scene_id: group_scene(world, group),
@@ -343,7 +340,6 @@ pub(crate) fn register_revised(
         revise_level,
         suite: InitSuite::Keep,
     };
-
     request(world, register);
 }
 

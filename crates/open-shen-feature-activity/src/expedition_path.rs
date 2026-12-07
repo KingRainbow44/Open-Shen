@@ -182,7 +182,6 @@ fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start
         target_nick_name: summary(world, player).nickname,
         ..ExpeditionAssistRecordBin::default()
     };
-
     request(world, SendExpeditionAssist { to, record });
 }
 

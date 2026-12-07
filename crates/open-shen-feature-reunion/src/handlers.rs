@@ -670,7 +670,6 @@ fn mission_info(world: &World, player: Entity, active: &Active) -> ReunionMissio
         .watchers
         .iter()
         .filter(|id| watchers.get(**id).is_some_and(|row| !row.is_disuse));
-
     ReunionMissionInfo {
         mission_id: active.mission.mission_id,
         watcher_list: live.map(|id| watcher_info(world, player, *id)).collect(),
@@ -732,7 +731,6 @@ pub(crate) fn on_brief_info(
     let Some(active) = record(world, ctx.player).active else {
         return ReunionBriefInfoRsp::default();
     };
-
     if active.is_finished(now(world)) {
         return ReunionBriefInfoRsp {
             is_activate: true,
@@ -740,7 +738,6 @@ pub(crate) fn on_brief_info(
             ..ReunionBriefInfoRsp::default()
         };
     }
-
     ReunionBriefInfoRsp {
         is_activate: true,
         reunion_brief_info: Some(brief_info(world, ctx.player)),
@@ -759,7 +756,6 @@ pub(crate) fn on_sign_in_info(
             ..GetReunionSignInInfoRsp::default()
         };
     };
-
     GetReunionSignInInfoRsp {
         sign_in_info: Some(sign_in_info(&active)),
         ..GetReunionSignInInfoRsp::default()
@@ -863,7 +859,6 @@ pub(crate) fn on_mission_info(
             ..GetReunionMissionInfoRsp::default()
         };
     };
-
     GetReunionMissionInfoRsp {
         mission_info: Some(mission_info(world, ctx.player, &active)),
         ..GetReunionMissionInfoRsp::default()

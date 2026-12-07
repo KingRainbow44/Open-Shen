@@ -729,7 +729,6 @@ pub fn finish_repair(
         );
     }
 
-    // Step 5: Save and refresh the client.
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
     if is_new_record {
@@ -1453,6 +1452,7 @@ fn pick_one<'a>(world: &mut World, items: &'a [u32]) -> Option<&'a u32> {
     if bound == 0 {
         return None;
     }
+
     let index = world.resource_mut::<WorldRng>().below(bound);
 
     items.get(usize::try_from(index).ok()?)
@@ -1733,7 +1733,6 @@ fn avatar_list(avatars: &[&RogueDiaryAvatarBin]) -> Vec<RogueDiaryAvatar> {
 fn avatar_info(progress: &RogueDiaryProgressBin, key: &RogueDiaryAvatarKeyBin) -> RogueDiaryAvatar {
     let fresh = fresh_avatar(key.avatar_id, key.is_trial);
     let mut avatars = progress.avatars.iter();
-
     match avatars.find(|avatar| avatar.key.as_ref() == Some(key)) {
         Some(avatar) => with_status(fresh, avatar),
         None => fresh,
@@ -2066,7 +2065,6 @@ mod tests {
         for (slot, value) in params.iter_mut().zip(values) {
             *slot = value.to_string().into();
         }
-
         ActivityWatcherRow {
             id,
             trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },

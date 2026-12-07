@@ -88,7 +88,6 @@ fn opening(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
-
     match opening_dig(cx.world, owner) {
         Some(_) => Ok(owner),
         None => Err(ScriptError::BadArgument {

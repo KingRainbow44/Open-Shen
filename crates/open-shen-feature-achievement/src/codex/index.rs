@@ -476,7 +476,6 @@ pub(crate) mod tests {
             |id: MonsterId, describe_id| MonsterRow { id, describe_id, ..MonsterRow::default() };
         let describe = |id| MonsterDescribeRow { id, ..MonsterDescribeRow::default() };
         let animal = |id: MonsterId| AnimalDescribeRow { id: id.0 };
-
         MonsterTables {
             monsters: Table::from_rows(
                 "monsters",

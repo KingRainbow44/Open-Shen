@@ -553,7 +553,6 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
         return;
     };
 
-    // Step 2: Check the minigame is open yet.
     let data = world.resource::<GameData>().0.clone();
     let minigames = &data.activity().fleur_fair_minigames;
     let minigame = settle.minigame;
@@ -573,7 +572,7 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
         );
     }
 
-    // Step 3: Keep the best score and tell the players.
+    // Step 2: Keep the best score and tell the players.
     let new_record = settle.single && keep_best(world, player, activity, row.id, settle, owner);
     let is_new_record = |uid: Uid| new_record && uid == owner;
     let players = world.resource::<PlayerIndex>();
@@ -635,7 +634,6 @@ fn balloon_settle_notify(
             is_new_record: is_new_record(uid),
             ..FleurFairBalloonSettleInfo::default()
         };
-
         (uid.0, info)
     };
 
@@ -662,7 +660,6 @@ fn fall_settle_notify(
             is_new_record: is_new_record(uid),
             ..FleurFairFallSettleInfo::default()
         };
-
         (uid.0, info)
     };
 

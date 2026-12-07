@@ -505,6 +505,7 @@ pub fn team_value_changed(world: &mut World, player: Entity, key: &str, value: f
     if (*held - value).abs() <= f32::EPSILON {
         return;
     }
+
     *held = value;
 
     let stage = stage.clone();
@@ -578,7 +579,6 @@ fn pick_step(
         return None;
     }
     let is_replaceable = config.param(1) == Some(1);
-
     match (is_replaceable, picks) {
         (true, Picks::Settled) => Some(Step::Set(count)),
         (false, Picks::Picked) => Some(Step::Add(count)),
@@ -591,7 +591,6 @@ fn report_curses(world: &mut World, player: Entity, curses: u32) {
     if curses == 0 {
         return;
     }
-
     let kind = WatcherTriggerType::RogueCurseNum;
     watcher::report_with(world, player, kind, &curses, |_, &curses| {
         Some(Step::Add(curses))

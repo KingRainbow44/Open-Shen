@@ -168,13 +168,11 @@ mod tests {
             viewed: BTreeSet::from([BIRD_CODEX]),
             ..TypeData::default()
         };
-
         let weapon = TypeData {
             unlocked: BTreeSet::from([SWORD_CODEX]),
             weapon_max_promote: BTreeMap::from([(SWORD_CODEX, 3)]),
             ..TypeData::default()
         };
-
         Codex {
             types: BTreeMap::from([(CodexType::Animal, animal), (CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(SLIME_CODEX, 4)]),

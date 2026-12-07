@@ -313,7 +313,6 @@ fn best_score(detail: &IrodoriDetailBin, level_id: u32, is_hard_map: bool) -> u3
     let Some(level) = detail.chess_levels.get(&level_id) else {
         return 0;
     };
-
     if is_hard_map {
         level.hard_best_score
     } else {

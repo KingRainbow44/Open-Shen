@@ -608,13 +608,11 @@ mod tests {
             total_finish_count: 1,
             ..Default::default()
         };
-
         let book = QuestCompBin { parents: vec![parent], ..Default::default() };
         let blob = StoredBlob {
             schema: QUEST_BOOK.schema,
             data: book.encode_to_vec().into(),
         };
-
         SaveEnvelope {
             components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
         }

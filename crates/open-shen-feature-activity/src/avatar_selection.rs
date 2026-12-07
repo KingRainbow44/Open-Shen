@@ -57,7 +57,6 @@ fn pick(
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: Check the reward can be granted.
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let tables = data.activity();
     let limit = tables
@@ -70,7 +69,7 @@ fn pick(
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
-    // Step 3: Pay, then record the pick.
+    // Step 2: Pay, then record the pick.
     if !row.is_free() {
         let cost = cost(row).ok_or(Retcode::FAIL)?;
         let reason = ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD;
@@ -98,6 +97,7 @@ fn cost(row: &AvatarSelectionRow) -> Option<Vec<ItemCount>> {
     if ids.is_empty() || ids.len() != counts.len() || counts.contains(&0) {
         return None;
     }
+
     let lines = ids.iter().zip(counts);
 
     Some(

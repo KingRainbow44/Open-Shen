@@ -46,7 +46,6 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
             UseOutcome::Fail => DEFAULT_FAIL,
         };
     };
-
     let seconds = match outcome {
         UseOutcome::Success => row.success_s,
         UseOutcome::Fail => row.fail_s,

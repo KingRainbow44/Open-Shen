@@ -106,6 +106,7 @@ impl InstableSprayLevel {
         if score == 0 {
             return None;
         }
+
         self.score = self.score.saturating_add(score);
 
         Some(self.shown_score())
@@ -153,7 +154,6 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
             .collect(),
         ..InstableSprayDetailBin::default()
     };
-
     write_detail(world, player, activity, &detail);
 }
 
@@ -266,6 +266,7 @@ fn cond(
     if item.cond_type != finish_any {
         return None;
     }
+
     let detail = read_detail::<InstableSprayDetailBin>(world, player, activity).unwrap_or_default();
 
     Some(detail.stages.iter().any(|stage| stage.is_finished))
@@ -846,7 +847,6 @@ mod tests {
     ) -> InstableSprayDungeonSettleInfo {
         let detail = settle_dungeon(&mut harness.world, harness.player, run, success);
         harness.settle();
-
         match detail {
             Some(SettleDetail::InstableSpraySettleInfo(info)) => info,
             other => panic!("no instable spray settle: {other:?}"),

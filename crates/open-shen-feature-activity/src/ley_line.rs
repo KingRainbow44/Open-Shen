@@ -199,7 +199,6 @@ pub(crate) fn record_clear(clears: &mut Vec<LeyLineClearBin>, clear: LeyLineClea
     let same = |kept: &&mut LeyLineClearBin| {
         kept.schedule_id == clear.schedule_id && kept.difficulty == clear.difficulty
     };
-
     match clears.iter_mut().find(same) {
         Some(kept) if kept.cost_time_s <= clear.cost_time_s => false,
         Some(kept) => {
@@ -228,7 +227,6 @@ pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> Se
         .collect();
     season.sort_by_key(|clear| clear.difficulty);
     let by_difficulty: Vec<LeyLineChallengeRecord> = season.into_iter().map(record_of).collect();
-
     SeasonRecords { best: by_difficulty.last().cloned(), by_difficulty }
 }
 
@@ -631,6 +629,7 @@ pub fn roll_reliquary_items(
     if drops.claims == 0 {
         return Vec::new();
     }
+
     let landed = drops
         .items
         .iter()
@@ -701,7 +700,6 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
         popular_avatar_list: popular.into_iter().flatten().map(|id| id.0).collect(),
         ..LeyLineChallengePopularAvatarNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -1090,7 +1088,6 @@ mod tests {
             best: Some(record(3, 150)),
             by_difficulty: vec![record(1, 90), record(3, 150)],
         };
-
         assert_eq!(records, expected);
     }
 
@@ -1140,12 +1137,10 @@ mod tests {
             avatar_id: *avatar_id,
             ..LeyLineChallengeTeamSlot::default()
         };
-
         let team = |ids: &&[u32]| LeyLineChallengeTeam {
             slot_list: ids.iter().map(slot).collect(),
             ..LeyLineChallengeTeam::default()
         };
-
         LeyLineChallengeConfirmTeamReq {
             popular_avatar_list: popular.to_vec(),
             difficulty,
@@ -1544,7 +1539,6 @@ mod tests {
             popular_avatar_list: vec![10_000_089, 10_000_096],
             ..LeyLineChallengePopularAvatarNotify::default()
         };
-
         assert_eq!(sent, [expected]);
     }
 

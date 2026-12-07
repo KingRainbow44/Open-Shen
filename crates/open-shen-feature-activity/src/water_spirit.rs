@@ -79,14 +79,12 @@ fn ask_close_scene_play(world: &mut World, player: Entity, activity: ActivityId,
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-
     let close = ToggleScenePlay {
         uid,
         play_id,
         change: ScenePlayChange::Close,
         activity_id: activity.0,
     };
-
     request(world, close);
 }
 

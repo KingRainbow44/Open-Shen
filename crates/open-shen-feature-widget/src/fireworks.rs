@@ -64,7 +64,6 @@ pub fn launch(fireworks: &mut Fireworks, data: &FireworksLaunchSchemeData) {
         fireworks: data.fireworks_id_list.clone(),
         params: params.collect(),
     };
-
     fireworks.schemes.insert(data.scheme_id, scheme);
     fireworks.last_launch_scheme = data.scheme_id;
 }
@@ -267,7 +266,6 @@ pub fn notify_launch(world: &mut World, player: Entity) {
         last_use_scheme_id: fireworks.last_launch_scheme,
         ..FireworksLaunchDataNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -343,7 +341,6 @@ mod tests {
     ) -> ReformFireworksReq {
         let params = params.iter().map(|&(kind, value)| (kind.0, value));
         let data = reform_data(material.0, &params.collect::<Vec<_>>());
-
         ReformFireworksReq {
             fireworks_reform_data: Some(data),
             ..ReformFireworksReq::default()
@@ -360,14 +357,12 @@ mod tests {
             value,
             ..FireworksLaunchParam::default()
         });
-
         let scheme = FireworksLaunchSchemeData {
             scheme_id,
             fireworks_id_list: fireworks.iter().map(|material| material.0).collect(),
             launch_param_list: params.collect(),
             ..FireworksLaunchSchemeData::default()
         };
-
         LaunchFireworksReq {
             scheme_data: Some(scheme),
             ..LaunchFireworksReq::default()
