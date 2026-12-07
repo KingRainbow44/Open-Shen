@@ -19,10 +19,10 @@ use crate::keys::{KeyError, PatchKeys, parse_patch_config};
 
 const PATCH_CONFIG_PATH: &str = "/starlight/patchConfig";
 const FETCH_DEADLINE: Duration = Duration::from_secs(3);
-/// Per WinHTTP phase; with the read cutoff, an abandoned request ends within about 15 s.
+/// Per WinHTTP phase. With the read cutoff, an abandoned request ends within about 15 s.
 const PHASE_TIMEOUT_MS: i32 = 3000;
 const HTTP_OK: u32 = 200;
-/// The body is three short keys; anything past this is not the key endpoint's answer.
+/// The body is three short keys. Anything past this is not the key endpoint's answer.
 const MAX_BODY_LEN: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -41,7 +41,9 @@ pub(super) enum FetchError {
     Keys(#[from] KeyError),
 }
 
-/// Gives up at `FETCH_DEADLINE`; a request left behind stops at its next read after it.
+/// Gives up at `FETCH_DEADLINE`.
+///
+/// A request left behind stops at its next read after it.
 pub(super) fn fetch(config: &PatchConfig) -> Result<PatchKeys, FetchError> {
     let config = config.clone();
     let give_up = Instant::now() + FETCH_DEADLINE;
@@ -84,7 +86,9 @@ fn open_session() -> *mut c_void {
     session
 }
 
-/// Outer `Err`: no HTTP response at all; inner `Err`: one arrived but could not be read.
+/// Outer `Err`: no HTTP response at all.
+///
+/// Inner `Err`: one arrived but could not be read.
 fn request(
     session: &Handle,
     config: &PatchConfig,

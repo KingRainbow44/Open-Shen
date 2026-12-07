@@ -17,7 +17,9 @@ static_detour! {
         unsafe extern "system" fn(PCSTR, PCSTR, *const ADDRINFOA, *mut *mut ADDRINFOA) -> i32;
 }
 
-/// Builds the detour; `hooks` enables it with the others in one transaction.
+/// Builds the detour.
+///
+/// `hooks` enables it with the others in one transaction.
 ///
 /// # Safety
 /// `target` must be `ws2_32!getaddrinfo`.

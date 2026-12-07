@@ -77,7 +77,9 @@ pub fn embedded() -> PatchKeys {
     }
 }
 
-/// The JSON body of `/starlight/patchConfig`; `sdkKey` may be absent only with `useSdkRsa: false`.
+/// The JSON body of `/starlight/patchConfig`.
+///
+/// `sdkKey` may be absent only with `useSdkRsa: false`.
 pub fn parse_patch_config(body: &[u8]) -> Result<PatchKeys, KeyError> {
     let body: PatchConfigBody =
         serde_json::from_slice(body).map_err(|e| KeyError::Json(e.to_string()))?;
@@ -116,7 +118,9 @@ pub fn server_key_blob_from_pem(pem: &str) -> Result<ServerKeyBlob, KeyError> {
         .ok_or(KeyError::ServerKeyShape(der.len()))
 }
 
-/// Reads Modulus and Exponent in either order; used to check `sdkKey`'s shape.
+/// Reads Modulus and Exponent in either order.
+///
+/// Used to check `sdkKey`'s shape.
 pub fn check_sdk_key_xml(xml: &str) -> Result<(), KeyError> {
     let body = xml
         .strip_prefix("<RSAKeyValue>")

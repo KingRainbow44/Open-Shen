@@ -17,7 +17,9 @@ pub enum PatternError {
 }
 
 impl Pattern {
-    /// Hex bytes and `?`/`??` wildcards; a leading wildcard is refused (first byte filters).
+    /// Hex bytes and `?`/`??` wildcards.
+    ///
+    /// A leading wildcard is refused (first byte filters).
     pub fn parse(text: &str) -> Result<Self, PatternError> {
         let mut bytes = Vec::new();
         let mut mask = Vec::new();

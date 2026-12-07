@@ -9,7 +9,7 @@ use tracing::warn;
 /// A `System.String`: `i32` length at +16, then UTF-16LE units at +20.
 const LENGTH_OFFSET: usize = 16;
 const CHARS_OFFSET: usize = 20;
-/// No URL or key the hooks read comes near this; longer is not a string we want.
+/// No URL or key the hooks read comes near this. Longer is not a string we want.
 const MAX_UNITS: usize = 8192;
 
 /// `Marshal.PtrToStringAnsi(nint ptr)` as il2cpp compiles it: the trailing `MethodInfo*`.
@@ -46,7 +46,9 @@ pub(super) unsafe fn read_managed_string(string: *const c_void) -> Option<String
     String::from_utf16(units).ok()
 }
 
-/// A string on the game's managed heap; `None` before `hooks` resolved `PtrToStringAnsi`.
+/// A string on the game's managed heap.
+///
+/// `None` before `hooks` resolved `PtrToStringAnsi`.
 pub(super) fn new_managed_string(text: &CStr) -> Option<*mut c_void> {
     let address = *PTR_TO_STRING_ANSI.get()?;
     // SAFETY: `address` is the resolved `PtrToStringAnsi`, whose signature the alias spells out.

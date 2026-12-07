@@ -44,7 +44,9 @@ struct Exports {
     close_handle: winhttp::CloseHandleFn,
 }
 
-/// The client's sites as addresses; built only once every Required site resolved.
+/// The client's sites as addresses.
+///
+/// Built only once every Required site resolved.
 struct Sites<'a> {
     base: usize,
     report: &'a ScanReport,

@@ -48,7 +48,9 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     })
 }
 
-/// On disk the section starts at its raw offset; RVAs still count from its virtual address.
+/// On disk the section starts at its raw offset.
+///
+/// RVAs still count from its virtual address.
 fn view<'a>(
     image: &'a [u8],
     headers: &PeHeaders,

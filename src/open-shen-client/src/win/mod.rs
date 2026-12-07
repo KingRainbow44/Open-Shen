@@ -40,10 +40,10 @@ use crate::keys::{PatchKeys, embedded, fingerprint};
 
 use self::hooks::InstallError;
 
-/// Set once in `init` before any hook exists; the hooks read it.
+/// Set once in `init` before any hook exists. The hooks read it.
 static KEYS: OnceLock<PatchKeys> = OnceLock::new();
 
-/// Set by the CBT hook as the failure box activates; the watchdog stands down on it.
+/// Set by the CBT hook as the failure box activates. The watchdog stands down on it.
 static BOX_SHOWN: AtomicBool = AtomicBool::new(false);
 /// The watchdog's thread id once it runs, 0 before.
 static WATCHDOG: AtomicU32 = AtomicU32::new(0);
@@ -206,7 +206,9 @@ extern "system" fn on_cbt(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT 
     unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
 }
 
-/// Its thread id once it runs, so it is spared; `None` leaves the failure path unwatched.
+/// Its thread id once it runs, so it is spared.
+///
+/// `None` leaves the failure path unwatched.
 fn start_watchdog() -> Option<u32> {
     thread::Builder::new()
         .name("open-shen-patch-watchdog".into())

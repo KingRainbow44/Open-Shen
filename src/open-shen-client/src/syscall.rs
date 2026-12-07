@@ -8,7 +8,7 @@ pub fn is_stub_head(head: [u8; 8]) -> bool {
     head.starts_with(&STUB_PREFIX)
 }
 
-/// The neighbour's `mov r10, rcx; mov eax, <number>`, number one lower; `None` if it is no stub.
+/// The neighbour's `mov r10, rcx; mov eax, <number>`, number one lower. `None` if it is no stub.
 pub fn protect_stub_head(neighbour: [u8; 8]) -> Option<[u8; 8]> {
     if !is_stub_head(neighbour) {
         return None;

@@ -97,7 +97,9 @@ const MACHINE_AMD64: u16 = 0x8664;
 const COFF_HEADER_LEN: usize = 20;
 const SECTION_HEADER_LEN: usize = 40;
 
-/// `N` bytes at `at`; reading past the end names where the headers stopped.
+/// `N` bytes at `at`.
+///
+/// Reading past the end names where the headers stopped.
 fn read<const N: usize>(headers: &[u8], at: usize) -> Result<[u8; N], PeError> {
     at.checked_add(N)
         .and_then(|end| headers.get(at..end))

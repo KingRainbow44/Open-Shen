@@ -20,7 +20,9 @@ static_detour! {
     pub(super) static BrowserLoadUrl: unsafe extern "C" fn(*mut c_void, *mut c_void, u8, *const c_void);
 }
 
-/// Builds `MakeInitialUrl`'s detour; `hooks` enables it in its transaction.
+/// Builds `MakeInitialUrl`'s detour.
+///
+/// `hooks` enables it in its transaction.
 ///
 /// # Safety
 /// `target` must be the resolved `MakeInitialUrl` site.
@@ -40,7 +42,9 @@ pub(super) unsafe fn initialize_make_initial_url(
     Ok(())
 }
 
-/// Builds `Browser.LoadURL`'s detour; `hooks` enables it only when the site was found.
+/// Builds `Browser.LoadURL`'s detour.
+///
+/// `hooks` enables it only when the site was found.
 ///
 /// # Safety
 /// `target` must be the resolved `BrowserLoadUrl` site.

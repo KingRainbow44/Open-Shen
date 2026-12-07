@@ -50,7 +50,9 @@ pub(super) use open_request::OpenRequest;
 /// Connection handles `Connect` sent to the origin, as addresses.
 static REDIRECTED: LazyLock<Mutex<HashSet<usize>>> = LazyLock::new(Mutex::default);
 
-/// Builds the three detours; `hooks` enables them with the others in one transaction.
+/// Builds the three detours.
+///
+/// `hooks` enables them with the others in one transaction.
 ///
 /// # Safety
 /// The targets must be `winhttp!WinHttpConnect`, `WinHttpOpenRequest` and `WinHttpCloseHandle`.
@@ -122,7 +124,7 @@ fn redirected() -> std::sync::MutexGuard<'static, HashSet<usize>> {
     REDIRECTED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A host name runs a few hundred units at most; longer is not one.
+/// A host name runs a few hundred units at most. Longer is not one.
 const MAX_SERVER_NAME_UNITS: usize = 1024;
 
 fn read_wide(text: PCWSTR) -> Option<String> {

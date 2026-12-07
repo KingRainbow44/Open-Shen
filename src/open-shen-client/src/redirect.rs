@@ -54,7 +54,9 @@ pub fn is_blocked_dispatch_host(host: &str) -> bool {
         .any(|blocked| blocked.eq_ignore_ascii_case(host))
 }
 
-/// An https origin keeps TLS; only an http origin needs the client's secure flag cleared.
+/// An https origin keeps TLS.
+///
+/// Only an http origin needs the client's secure flag cleared.
 pub fn secure_flag(origin: Scheme) -> SecureFlag {
     match origin {
         Scheme::Http => SecureFlag::Strip,

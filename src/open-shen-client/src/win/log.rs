@@ -19,7 +19,9 @@ pub(super) fn path(game_dir: &Path) -> PathBuf {
     game_dir.join(LOG_FILE)
 }
 
-/// Truncates the log at each start; without a writable game folder only the console logs.
+/// Truncates the log at each start.
+///
+/// Without a writable game folder only the console logs.
 pub(super) fn init(game_dir: &Path, console: Console) -> PathBuf {
     let path = path(game_dir);
     let file = File::create(&path)

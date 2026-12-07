@@ -29,14 +29,16 @@ static_detour! {
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
 }
 
-/// Every GPR and the flags at the site; xmm0 to xmm5 are saved in the stub's frame, not exposed.
+/// Every GPR and the flags at the site.
+///
+/// Xmm0 to xmm5 are saved in the stub's frame, not exposed.
 #[repr(C)]
 pub(super) struct Registers {
     pub gpr: [u64; 16],
     pub rflags: u64,
 }
 
-/// The site's trampoline, set before the commit; atomic, as the stub jumps through it bare.
+/// The site's trampoline, set before the commit. Atomic, as the stub jumps through it bare.
 static SERVER_KEY_TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
 
 /// Saves GPRs, flags and xmm0-5, calls `on_server_key` on an aligned stack, then resumes.
@@ -140,7 +142,9 @@ pub(super) unsafe fn server_key_detour(site: usize) -> Result<&'static RawDetour
     Ok(Box::leak(Box::new(detour)))
 }
 
-/// Builds the `SignCheck` and `SdkRsaEncrypt` detours; `hooks` enables them in its transaction.
+/// Builds the `SignCheck` and `SdkRsaEncrypt` detours.
+///
+/// `hooks` enables them in its transaction.
 ///
 /// # Safety
 /// The targets must be the resolved `SignCheck` and `SdkRsaEncrypt` sites.
