@@ -245,15 +245,34 @@ pub(crate) fn spawn_monster_as(
     vision: VisionContext,
     sight_owner: Option<Entity>,
 ) -> Result<Entity, SpawnError> {
-    // Step 1: Look up the row and check its weapons exist.
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .monster()
         .monsters
         .get(spawn.monster_id)
         .ok_or(SpawnError::UnknownMonster(spawn.monster_id))?;
+    let equips = equipped_weapons(&data, row)?;
+    let resolved = resolve_spawn(world, &data, row, &spawn)?;
+    let (monster, weapons) = create_monster(world, &data, row, &spawn, &resolved, &equips);
+
+    init_monster(world, monster, row, &spawn, &resolved, &equips, &weapons);
+
+    enter_scene(
+        world,
+        monster,
+        &weapons,
+        &spawn,
+        resolved.level,
+        vision,
+        sight_owner,
+    )
+}
+
+/// The weapon gadgets the row equips.
+///
+/// One the pack cannot find fails the whole monster.
+fn equipped_weapons(data: &ResourcePack, row: &MonsterRow) -> Result<Vec<GadgetId>, SpawnError> {
     let equips: Vec<GadgetId> = row.equips.iter().copied().filter(|id| id.0 != 0).collect();
-    // A weapon gadget it cannot find fails the whole monster.
     if let Some(missing) = equips
         .iter()
         .find(|id| data.gadget().gadgets.get(**id).is_none())
@@ -261,7 +280,25 @@ pub(crate) fn spawn_monster_as(
         return Err(SpawnError::UnknownGadget(*missing));
     }
 
-    // Step 2: Resolve the level, affixes and names.
+    Ok(equips)
+}
+
+/// What a spawn resolves from its row, script and the world before anything is created.
+struct Resolved {
+    level: VisionLevel,
+    pose_id: u32,
+    affixes: Vec<u32>,
+    is_elite: bool,
+    names: MonsterNames,
+}
+
+/// Resolves the vision level, pose, affixes, elite flag and names.
+fn resolve_spawn(
+    world: &mut World,
+    data: &ResourcePack,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+) -> Result<Resolved, SpawnError> {
     let script = spawn.script;
     let level = script
         .and_then(|script| script.vision_level)
@@ -279,7 +316,19 @@ pub(crate) fn spawn_monster_as(
         None => MonsterNames::default(),
     };
 
-    // Step 3: Create the monster and its weapons with their components.
+    Ok(Resolved { level, pose_id, affixes, is_elite, names })
+}
+
+/// Creates the monster and its weapons, with the components a spawn carries.
+fn create_monster(
+    world: &mut World,
+    data: &ResourcePack,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+    resolved: &Resolved,
+    equips: &[GadgetId],
+) -> (Entity, Vec<Entity>) {
+    let script = spawn.script;
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
@@ -309,12 +358,12 @@ pub(crate) fn spawn_monster_as(
         kind: MonsterKind::from_name(&row.monster_type),
         born: spawn.born,
         level: spawn.level,
-        pose_id,
-        init_pose_id: pose_id,
-        affixes: affixes.clone(),
-        is_elite,
-        title_id: names.title_id,
-        special_name_id: names.special_name_id,
+        pose_id: resolved.pose_id,
+        init_pose_id: resolved.pose_id,
+        affixes: resolved.affixes.clone(),
+        is_elite: resolved.is_elite,
+        title_id: resolved.names.title_id,
+        special_name_id: resolved.names.special_name_id,
         ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
         drop,
         drop_tag,
@@ -322,14 +371,26 @@ pub(crate) fn spawn_monster_as(
         weapons: weapons.clone(),
     };
 
-    let slots = summon_slots(&data, row);
+    let slots = summon_slots(data, row);
     let kill_score = KillScore(script.map_or(0, |script| script.kill_score));
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos), slots, kill_score));
     insert_script_markers(world, monster, script);
 
-    // Step 4: Initialise props, abilities and tags.
+    (monster, weapons)
+}
+
+/// Initialises the props, abilities, weapons and tags.
+fn init_monster(
+    world: &mut World,
+    monster: Entity,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+    resolved: &Resolved,
+    equips: &[GadgetId],
+    weapons: &[Entity],
+) {
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -337,19 +398,29 @@ pub(crate) fn spawn_monster_as(
 
     let embryos = MonsterEmbryos {
         monster_id: spawn.monster_id,
-        affixes: &affixes,
-        is_elite,
-        is_light_config: script.is_some_and(|script| script.is_light_config),
+        affixes: &resolved.affixes,
+        is_elite: resolved.is_elite,
+        is_light_config: spawn.script.is_some_and(|script| script.is_light_config),
     };
 
     init_monster_abilities(world, monster, &embryos);
-    for (weapon, gadget_id) in weapons.iter().zip(&equips) {
+    for (weapon, gadget_id) in weapons.iter().zip(equips) {
         init_weapon(world, *weapon, *gadget_id, monster);
     }
 
     insert_init_tags(world, monster, row);
+}
 
-    // Step 5: Spawn into the scene, rolling back on failure.
+/// Spawns the monster and its weapons into the scene, rolling back on failure.
+fn enter_scene(
+    world: &mut World,
+    monster: Entity,
+    weapons: &[Entity],
+    spawn: &MonsterSpawn,
+    level: VisionLevel,
+    vision: VisionContext,
+    sight_owner: Option<Entity>,
+) -> Result<Entity, SpawnError> {
     let transform = Transform { pos: spawn.pos, rot: spawn.rot };
     let spec = |category, visibility| SpawnSpec {
         scene: spawn.scene,
@@ -372,14 +443,14 @@ pub(crate) fn spawn_monster_as(
         ..spec(EntityCategory::Weapon, Visibility::Hidden)
     };
 
-    for weapon in &weapons {
+    for weapon in weapons {
         specs.push((Some(*weapon), weapon_spec));
     }
 
     match spawn_entities(world, specs, vision) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
-            undo_spawn(world, monster, &weapons, spawn.entity.is_some());
+            undo_spawn(world, monster, weapons, spawn.entity.is_some());
 
             Err(error.into())
         }

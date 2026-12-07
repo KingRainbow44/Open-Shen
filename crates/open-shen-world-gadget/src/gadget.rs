@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_resources::{ChestDropFixRow, ConfigCommon};
+use open_shen_resources::{ChestDropFixRow, ConfigCommon, GadgetRow, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::exec::EntityTags;
 use open_shen_world_ability::init_gadget_abilities;
@@ -214,7 +214,6 @@ pub(crate) fn spawn_gadget_as(
     spawn: GadgetSpawn,
     appear: VisionContext,
 ) -> Result<Entity, SpawnError> {
-    // Step 1: Check the row and pick the vision level.
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .gadget()
@@ -222,7 +221,23 @@ pub(crate) fn spawn_gadget_as(
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    // Any gadget is refused here; drops and client gadgets still spawn bare.
+    let level = spawn_vision_level(world, &data, row, &spawn)?;
+    let (entity, saved_at) = create_gadget(world, row, kind, &spawn);
+
+    init_gadget_abilities(world, entity, spawn.gadget_id);
+    insert_init_tags(world, entity, spawn.gadget_id);
+
+    enter_scene(world, entity, &spawn, saved_at, level, appear)
+}
+
+/// Refuses a script gadget with no combat curve, then picks the vision level.
+fn spawn_vision_level(
+    world: &World,
+    data: &ResourcePack,
+    row: &GadgetRow,
+    spawn: &GadgetSpawn,
+) -> Result<VisionLevel, SpawnError> {
+    // Drops and client gadgets still spawn bare.
     let refused =
         spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
     if refused {
@@ -245,7 +260,18 @@ pub(crate) fn spawn_gadget_as(
         None => vision_level(world, &row.vision_level),
     };
 
-    // Step 2: Insert the gadget's state, kind and drop components.
+    Ok(level)
+}
+
+/// Creates the gadget entity with its state, kind and drop components.
+///
+/// Answers the entity and the pose a saved platform resumes at.
+fn create_gadget(
+    world: &mut World,
+    row: &GadgetRow,
+    kind: GadgetType,
+    spawn: &GadgetSpawn,
+) -> (Entity, Option<Pose>) {
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -308,11 +334,18 @@ pub(crate) fn spawn_gadget_as(
         world.entity_mut(entity).insert(GuestBanDrop(ban));
     }
 
-    // Step 3: Set up abilities and tags.
-    init_gadget_abilities(world, entity, spawn.gadget_id);
-    insert_init_tags(world, entity, spawn.gadget_id);
+    (entity, saved_at)
+}
 
-    // Step 4: Spawn into the scene, undoing a fresh entity on failure.
+/// Spawns the gadget into the scene, undoing a fresh entity on failure.
+fn enter_scene(
+    world: &mut World,
+    entity: Entity,
+    spawn: &GadgetSpawn,
+    saved_at: Option<Pose>,
+    level: VisionLevel,
+    appear: VisionContext,
+) -> Result<Entity, SpawnError> {
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,

@@ -44,124 +44,179 @@ pub(super) fn plan_refresh(
     live: &[LiveFish],
     below: &mut impl FnMut(u32) -> u32,
 ) -> RefreshPlan {
-    // Step 1: Collect the stocks in season and the fish owed from the cache.
+    let valid = valid_stocks(row, stocks, hour);
+    let mut refill = Refill {
+        owed: owed_fish(&valid, stocks, save),
+        plan: RefreshPlan::default(),
+        cur: 0,
+    };
+    let (kept, staying) = refill.keep_live(live);
+
+    refill.top_up_guaranteed(row, stocks, &valid, &kept, save, below);
+    refill.trim_and_refill(row, stocks, &valid, &staying, save, below);
+    refill.plan.add.retain(|_, count| *count != 0);
+
+    refill.plan
+}
+
+/// The pool's stocks that are in season at the hour.
+fn valid_stocks(row: &FishPoolRow, stocks: &Table<FishStockRow>, hour: u32) -> BTreeSet<u32> {
     let stock_ids: BTreeSet<u32> = row
         .stock_list
         .iter()
         .chain(row.stock_guarantee.keys())
         .copied()
         .collect();
-    let valid: BTreeSet<u32> = stock_ids
+
+    stock_ids
         .into_iter()
         .filter(|id| {
             stocks
                 .get(*id)
                 .is_some_and(|stock| valid_stock(stock.stock_type, hour))
         })
-        .collect();
+        .collect()
+}
+
+/// The fish the cache owes, among those of the valid stocks.
+fn owed_fish(
+    valid: &BTreeSet<u32>,
+    stocks: &Table<FishStockRow>,
+    save: &FishPoolSave,
+) -> BTreeMap<u32, u32> {
     let valid_fish: BTreeSet<u32> = valid
         .iter()
         .filter_map(|id| stocks.get(*id))
         .flat_map(|stock| stock.fish_weight.keys().copied())
         .collect();
-    let mut owed: BTreeMap<u32, u32> = save
-        .cached
+
+    save.cached
         .iter()
         .filter(|(fish_id, _)| valid_fish.contains(fish_id))
         .map(|(fish_id, count)| (*fish_id, *count))
-        .collect();
+        .collect()
+}
 
-    // Step 2: Keep the live fish the cache or a hook holds, drop the rest.
-    let mut plan = RefreshPlan::default();
-    let mut kept: BTreeMap<u32, u32> = BTreeMap::new();
-    let mut staying = Vec::new();
-    for fish in live {
-        match owed.get_mut(&fish.fish_id) {
-            Some(count) if *count > 0 => *count -= 1,
-            _ if fish.hooked => {}
-            _ => {
-                plan.leave.push(fish.entity);
-                continue;
+/// A refresh in progress: the fish still owed, the plan so far and the fish count it leads to.
+struct Refill {
+    owed: BTreeMap<u32, u32>,
+    plan: RefreshPlan,
+    cur: u32,
+}
+
+impl Refill {
+    /// Keeps the live fish the cache or a hook holds and drops the rest.
+    ///
+    /// Answers the kept count per fish id and the fish that stay.
+    fn keep_live(&mut self, live: &[LiveFish]) -> (BTreeMap<u32, u32>, Vec<LiveFish>) {
+        let mut kept: BTreeMap<u32, u32> = BTreeMap::new();
+        let mut staying = Vec::new();
+        for fish in live {
+            match self.owed.get_mut(&fish.fish_id) {
+                Some(count) if *count > 0 => *count -= 1,
+                _ if fish.hooked => {}
+                _ => {
+                    self.plan.leave.push(fish.entity);
+                    continue;
+                }
             }
+
+            *kept.entry(fish.fish_id).or_default() += 1;
+            staying.push(*fish);
         }
 
-        *kept.entry(fish.fish_id).or_default() += 1;
-        staying.push(*fish);
+        self.cur = kept.values().sum();
+
+        (kept, staying)
     }
 
-    // Step 3: Top up each guaranteed stock.
-    let mut cur: u32 = kept.values().sum();
-
-    for (&stock_id, &wanted) in &row.stock_guarantee {
-        let Some(stock) = stocks.get(stock_id).filter(|_| valid.contains(&stock_id)) else {
-            continue;
-        };
-
-        let mut have: u32 = stock
-            .fish_weight
-            .keys()
-            .filter_map(|fish_id| kept.get(fish_id))
-            .sum();
-        if have >= wanted {
-            continue;
-        }
-
-        for fish_id in stock.fish_weight.keys() {
-            let Some(count) = owed.get_mut(fish_id) else {
+    /// Tops up each guaranteed stock from the owed fish, then from fresh draws.
+    fn top_up_guaranteed(
+        &mut self,
+        row: &FishPoolRow,
+        stocks: &Table<FishStockRow>,
+        valid: &BTreeSet<u32>,
+        kept: &BTreeMap<u32, u32>,
+        save: &mut FishPoolSave,
+        below: &mut impl FnMut(u32) -> u32,
+    ) {
+        for (&stock_id, &wanted) in &row.stock_guarantee {
+            let Some(stock) = stocks.get(stock_id).filter(|_| valid.contains(&stock_id)) else {
                 continue;
             };
 
-            // Subtracts the wrong way round, so this wraps and takes every owed fish.
-            let taken = have.wrapping_sub(wanted).min(*count);
-            *count -= taken;
-            *plan.add.entry(*fish_id).or_default() += taken;
-            have += taken;
-            cur += taken;
+            let mut have: u32 = stock
+                .fish_weight
+                .keys()
+                .filter_map(|fish_id| kept.get(fish_id))
+                .sum();
             if have >= wanted {
+                continue;
+            }
+
+            for fish_id in stock.fish_weight.keys() {
+                let Some(count) = self.owed.get_mut(fish_id) else {
+                    continue;
+                };
+
+                // Subtracts the wrong way round, so this wraps and takes every owed fish.
+                let taken = have.wrapping_sub(wanted).min(*count);
+                *count -= taken;
+                *self.plan.add.entry(*fish_id).or_default() += taken;
+                have += taken;
+                self.cur += taken;
+                if have >= wanted {
+                    break;
+                }
+            }
+
+            if have < wanted {
+                for fish_id in draw(&stock.fish_weight, wanted - have, below) {
+                    *self.plan.add.entry(fish_id).or_default() += 1;
+                    *save.cached.entry(fish_id).or_default() += 1;
+                    self.cur += 1;
+                }
+            }
+        }
+    }
+
+    /// Trims to the pool's cap, then refills with the owed and drawn fish.
+    fn trim_and_refill(
+        &mut self,
+        row: &FishPoolRow,
+        stocks: &Table<FishStockRow>,
+        valid: &BTreeSet<u32>,
+        staying: &[LiveFish],
+        save: &mut FishPoolSave,
+        below: &mut impl FnMut(u32) -> u32,
+    ) {
+        for fish in staying {
+            if self.cur <= row.max_num {
                 break;
             }
+
+            if fish.fish_id == 0 || !fish.hooked {
+                self.plan.leave.push(fish.entity);
+                self.cur -= 1;
+            }
         }
 
-        if have < wanted {
-            for fish_id in draw(&stock.fish_weight, wanted - have, below) {
-                *plan.add.entry(fish_id).or_default() += 1;
-                *save.cached.entry(fish_id).or_default() += 1;
-                cur += 1;
+        for (&fish_id, &count) in &self.owed {
+            if self.cur >= row.max_num {
+                break;
+            }
+
+            let taken = (row.max_num - self.cur).min(count);
+            *self.plan.add.entry(fish_id).or_default() += taken;
+            self.cur += taken;
+        }
+
+        if row.max_num > self.cur {
+            for fish_id in select_fish(row, stocks, valid, row.max_num - self.cur, save, below) {
+                *self.plan.add.entry(fish_id).or_default() += 1;
             }
         }
     }
-
-    // Step 4: Trim to the pool's cap, then refill owed and drawn fish.
-    for fish in &staying {
-        if cur <= row.max_num {
-            break;
-        }
-
-        if fish.fish_id == 0 || !fish.hooked {
-            plan.leave.push(fish.entity);
-            cur -= 1;
-        }
-    }
-
-    for (&fish_id, &count) in &owed {
-        if cur >= row.max_num {
-            break;
-        }
-
-        let taken = (row.max_num - cur).min(count);
-        *plan.add.entry(fish_id).or_default() += taken;
-        cur += taken;
-    }
-
-    if row.max_num > cur {
-        for fish_id in select_fish(row, stocks, &valid, row.max_num - cur, save, below) {
-            *plan.add.entry(fish_id).or_default() += 1;
-        }
-    }
-
-    plan.add.retain(|_, count| *count != 0);
-
-    plan
 }
 
 /// Selects the fish per stock type, within that type's stock.

@@ -108,24 +108,52 @@ pub(crate) struct LocalGadgetOwner {
 
 /// The creator sees it too but gets no appear (`exclude_uid`).
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
-    // Step 1: Refuse a request the client should not have sent.
-    let Some((scene, scene_id)) = world
-        .get::<ScenePresence>(ctx.player)
-        .map(|at| (at.scene, at.scene_id))
-    else {
+    let Some(request) = checked_request(world, ctx, &notify) else {
         return;
     };
 
+    let (owner, life) = bind_owner_life(world, request.scene, &notify);
+    let (entity, spec) = create_client_gadget(world, ctx, &notify, &request, owner, life);
+
+    let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
+    if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
+        world.despawn(entity);
+        refuse(ctx.uid, &notify, &error.to_string());
+        return;
+    }
+
+    forward(world, ctx.uid, notify.forward_type, notify);
+}
+
+/// A create request that passed the checks.
+struct CreateRequest {
+    scene: Entity,
+    gadget_id: GadgetId,
+    kind: GadgetType,
+    level: VisionLevel,
+    transform: Transform,
+}
+
+/// Refuses a request the client should not have sent, logging why.
+fn checked_request(
+    world: &World,
+    ctx: &HandlerCtx,
+    notify: &EvtCreateGadgetNotify,
+) -> Option<CreateRequest> {
+    let (scene, scene_id) = world
+        .get::<ScenePresence>(ctx.player)
+        .map(|at| (at.scene, at.scene_id))?;
+
     let gadget_id = GadgetId(notify.config_id);
     let Some((kind, level)) = gadget_row(world, gadget_id) else {
-        refuse(ctx.uid, &notify, "names no gadget");
-        return;
+        refuse(ctx.uid, notify, "names no gadget");
+        return None;
     };
 
     let mark = sender_mark(world.get::<ProtocolVersion>(ctx.player));
     if !carries_client_mark(notify.entity_id, mark) {
-        refuse(ctx.uid, &notify, "has no client mark");
-        return;
+        refuse(ctx.uid, notify, "has no client mark");
+        return None;
     }
 
     let transform = Transform {
@@ -134,16 +162,26 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     };
 
     if !is_finite(transform.pos) || !is_finite(transform.rot) {
-        refuse(ctx.uid, &notify, "is not finite");
-        return;
+        refuse(ctx.uid, notify, "is not finite");
+        return None;
     }
 
     if !in_bounds(world, scene_id, transform.pos) {
-        refuse(ctx.uid, &notify, "is outside the scene");
-        return;
+        refuse(ctx.uid, notify, "is outside the scene");
+        return None;
     }
 
-    // Step 2: Bind its lifetime to the owner.
+    Some(CreateRequest { scene, gadget_id, kind, level, transform })
+}
+
+/// Finds the owner and binds the gadget's lifetime to it.
+///
+/// A `ByOwner` gadget marks its living owner, or tells the scene a gone one left.
+fn bind_owner_life(
+    world: &mut World,
+    scene: Entity,
+    notify: &EvtCreateGadgetNotify,
+) -> (Option<Entity>, ClientGadgetLife) {
     let owner = find(world, scene, notify.owner_entity_id);
     let life = if notify.is_true_life_time_by_owner {
         ClientGadgetLife::ByOwner
@@ -166,7 +204,19 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         }
     }
 
-    // Step 3: Create the entity with the client's own id.
+    (owner, life)
+}
+
+/// Creates the entity under the client's own id, with its spawn spec.
+fn create_client_gadget(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: &EvtCreateGadgetNotify,
+    request: &CreateRequest,
+    owner: Option<Entity>,
+    life: ClientGadgetLife,
+) -> (Entity, SpawnSpec) {
+    let CreateRequest { scene, gadget_id, kind, level, transform } = *request;
     let gadget = Gadget {
         gadget_id,
         kind,
@@ -180,7 +230,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         creator: ctx.uid,
         prop_owner: find(world, scene, notify.prop_owner_entity_id),
         life,
-        echo: ClientGadgetEcho::from_create(&notify),
+        echo: ClientGadgetEcho::from_create(notify),
     };
 
     let begin = StateBeginTime(now_s(world));
@@ -206,15 +256,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
 
-    // Step 4: Appear to everyone but the creator and relay the notify.
-    let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
-    if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
-        world.despawn(entity);
-        refuse(ctx.uid, &notify, &error.to_string());
-        return;
-    }
-
-    forward(world, ctx.uid, notify.forward_type, notify);
+    (entity, spec)
 }
 
 /// Forwarded even when gone.
