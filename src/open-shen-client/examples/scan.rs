@@ -20,6 +20,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     let headers = PeHeaders::parse(&image)?;
     let text = view(&image, &headers, Section::Text)?;
     let il2cpp = view(&image, &headers, Section::Il2cpp)?;
+
     let report = ScanReport::scan(&text, &il2cpp);
     for site in &report.sites {
         let signature = site.signature;
@@ -34,6 +35,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
                 format!("AMBIGUOUS {rvas:#x?} (candidate {candidate})")
             }
         };
+
         println!(
             "{:?} ({:?}, {}): {outcome}",
             signature.site,
@@ -41,6 +43,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             signature.section.name()
         );
     }
+
     Ok(if report.failed_required().next().is_some() {
         ExitCode::FAILURE
     } else {
@@ -61,6 +64,7 @@ fn view<'a>(
     let bytes = image
         .get(start..start + header.mapped_len())
         .ok_or(PeError::Truncated(image.len()))?;
+
     Ok(SectionView { bytes, rva: header.virtual_address })
 }
 
@@ -71,5 +75,6 @@ fn relocated_lengths(text: &SectionView<'_>, rva: u32) -> Vec<usize> {
     while lengths.iter().sum::<usize>() < PATCH_LEN && decoder.can_decode() {
         lengths.push(decoder.decode().len());
     }
+
     lengths
 }
