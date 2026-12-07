@@ -48,16 +48,7 @@ impl TokenAuth {
         let mut entries = Vec::with_capacity(tokens.len());
         for token in tokens {
             let name = &token.name;
-            let secret = match (&token.token, &token.token_env) {
-                (Some(secret), None) => secret.clone(),
-                (None, Some(variable)) => env(variable).ok_or_else(|| {
-                    config(format!("token {name}: variable {variable} is not set"))
-                })?,
-                _ => {
-                    let detail = format!("token {name}: set exactly one of token and token_env");
-                    return Err(config(detail));
-                }
-            };
+            let secret = token_secret(token, &env)?;
 
             if secret.len() < MIN_TOKEN_BYTES {
                 let detail = format!("token {name}: shorter than {MIN_TOKEN_BYTES} bytes");
@@ -82,6 +73,24 @@ impl TokenAuth {
         }
 
         Ok(Self { tokens: entries.into() })
+    }
+}
+
+/// The token's secret, written inline or read from its `token_env` variable.
+fn token_secret(
+    token: &TokenConfig,
+    env: &impl Fn(&str) -> Option<String>,
+) -> Result<String, AdminServerError> {
+    let name = &token.name;
+
+    match (&token.token, &token.token_env) {
+        (Some(secret), None) => Ok(secret.clone()),
+        (None, Some(variable)) => env(variable)
+            .ok_or_else(|| config(format!("token {name}: variable {variable} is not set"))),
+        _ => {
+            let detail = format!("token {name}: set exactly one of token and token_env");
+            Err(config(detail))
+        }
     }
 }
 
