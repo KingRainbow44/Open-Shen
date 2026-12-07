@@ -519,11 +519,7 @@ impl Node {
             .store
             .login_begin(gate, session, uid, intent, Instant::now());
 
-        let mut reply = LoginBeginRsp {
-            retcode: Retcode::SUCC.0,
-            ..LoginBeginRsp::default()
-        };
-        reply.outcome = begin_outcome(result, &mut reply);
+        let reply = begin_reply(result);
 
         metrics::login(reply.outcome);
         if reply.outcome == LoginOutcome::GRANTED {
@@ -965,12 +961,13 @@ fn login_intent(intent: Option<&login_begin_req::Intent>) -> Option<LoginIntent>
     })
 }
 
-/// The outcome for a begin result, with the game it names written into `reply`.
-fn begin_outcome(
-    result: Result<LoginGrant, LoginRefusal>,
-    reply: &mut LoginBeginRsp,
-) -> LoginOutcome {
-    match result {
+/// The reply for a begin result, naming the game a grant or a refusal points at.
+fn begin_reply(result: Result<LoginGrant, LoginRefusal>) -> LoginBeginRsp {
+    let mut reply = LoginBeginRsp {
+        retcode: Retcode::SUCC.0,
+        ..LoginBeginRsp::default()
+    };
+    reply.outcome = match result {
         Ok(grant) => {
             reply.game_server_id = grant.game.get();
             reply.login_epoch = grant.epoch.get();
@@ -984,7 +981,9 @@ fn begin_outcome(
         Err(LoginRefusal::NoGameServer) => LoginOutcome::NO_GAME_SERVER,
         Err(LoginRefusal::TargetOffline) => LoginOutcome::TARGET_OFFLINE,
         Err(LoginRefusal::Held) => LoginOutcome::HELD,
-    }
+    };
+
+    reply
 }
 
 fn announced_player(status: &PlayerStatus) -> Option<AnnouncedPlayer> {
