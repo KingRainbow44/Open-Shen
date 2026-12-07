@@ -164,11 +164,10 @@ pub(super) fn lose_hp(
         return Ok(());
     }
 
-    let caster = ctx.caster;
     let (amount, held) = loss_amount(world, ctx, &action.type_name, params);
 
     let change = HpChange {
-        source: Some(caster),
+        source: Some(ctx.caster),
         ability: held.then(|| ability_config(world, ctx)).flatten(),
         ..HpChange::new(-amount, HpReason::SubAbility)
     };
