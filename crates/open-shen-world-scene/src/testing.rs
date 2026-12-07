@@ -346,6 +346,7 @@ fn pack() -> ResourcePack {
     let shape = |area| {
         let road_points = road_points.clone();
         let level1 = [(area, AreaPolygon { road_points })].into();
+
         WorldAreaShapes { level1 }
     };
 
@@ -1000,6 +1001,7 @@ fn climate(areas: &[(u32, u32, f32)]) -> ClimateAreaTypes {
     let square = |low: f32| {
         let high = low + 100.0;
         let corners = [(low, low), (high, low), (high, high), (low, high)];
+
         ClimateAreaShape {
             polygon: AreaPolygon {
                 road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),

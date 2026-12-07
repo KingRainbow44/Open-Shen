@@ -25,7 +25,7 @@ use crate::{coop, daily, giving, personal_line, talk, time_var};
 pub struct CondCx<'w> {
     pub world: &'w World,
     pub player: Entity,
-    /// The quest whose accept conds run; `QUEST_COND_CITY_REPUTATION_REQUEST` reads it.
+    /// The quest whose accept conds run, which `QUEST_COND_CITY_REPUTATION_REQUEST` reads.
     pub quest: QuestId,
     /// The parent whose quest vars `QUEST_COND_QUEST_VAR_*` read.
     pub main: MainQuestId,

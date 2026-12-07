@@ -61,7 +61,7 @@ pub struct Placement {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvatarScript {
     pub point: ScriptPoint,
-    /// Zero for none; a point outside a player scene is reached only inside this dungeon.
+    /// Zero for none. A point outside a player scene is reached only inside this dungeon.
     pub offline_dungeon_id: DungeonId,
 }
 
@@ -93,7 +93,7 @@ pub struct EnterDungeonPointScript {
 }
 
 impl EnterDungeonPointScript {
-    /// Placed at startup.
+    /// Places the entry at startup.
     ///
     /// The loader has no dungeon rows, so the entry does.
     pub fn place(

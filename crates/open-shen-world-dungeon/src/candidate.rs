@@ -42,7 +42,7 @@ const SLOTS: u32 = 4;
 /// The match type of a team made at a dungeon entrance.
 pub const MATCH_TYPE_REQUEST: u32 = 1;
 
-/// Runtime only.
+/// A dungeon's candidate team, kept at runtime only.
 ///
 /// `dungeon_id` `None` means no team.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]

@@ -43,17 +43,7 @@ pub fn plan(
     times: u32,
 ) -> Result<StatuePlan, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
-    let state = world
-        .get::<GadgetStateComp>(gadget)
-        .map_or(0, |state| state.0);
-    if state != GadgetState::STATUE_ACTIVE {
-        return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
-    }
-
-    let claimed = world.get::<StatueClaims>(gadget);
-    if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
-        return Err(Retcode::GADGET_STATUE_OPENED);
-    }
+    check_claimable(world, gadget, uid)?;
 
     let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
@@ -76,16 +66,7 @@ pub fn plan(
         count: statue.cost_count.saturating_mul(times),
     };
 
-    let (cost, drop_count) = match cost_type {
-        ResinCostType::NORMAL => (ClaimCost::Items(original), times),
-        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
-        ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
-        ResinCostType::REUNION_PRIVILEGE => (ClaimCost::Items(original), PRIVILEGE_ROLLS),
-        _ => match stand_in_cost(world, cost_type, Some(original)) {
-            Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
-            None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
-        },
-    };
+    let (cost, drop_count) = claim_price(world, cost_type, original, times)?;
 
     Ok(StatuePlan {
         gadget,
@@ -95,6 +76,42 @@ pub fn plan(
         cost,
         drop: statue.drop,
         drop_count,
+    })
+}
+
+/// Refuses a statue that is not active or that `uid` already claimed.
+fn check_claimable(world: &World, gadget: Entity, uid: Uid) -> Result<(), Retcode> {
+    let state = world
+        .get::<GadgetStateComp>(gadget)
+        .map_or(0, |state| state.0);
+    if state != GadgetState::STATUE_ACTIVE {
+        return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
+    }
+
+    let claimed = world.get::<StatueClaims>(gadget);
+    if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
+        return Err(Retcode::GADGET_STATUE_OPENED);
+    }
+
+    Ok(())
+}
+
+/// What a claim costs and how many drop rolls it gives, by the way it is paid.
+fn claim_price(
+    world: &World,
+    cost_type: ResinCostType,
+    original: ItemCount,
+    times: u32,
+) -> Result<(ClaimCost, u32), Retcode> {
+    Ok(match cost_type {
+        ResinCostType::NORMAL => (ClaimCost::Items(original), times),
+        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
+        ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
+        ResinCostType::REUNION_PRIVILEGE => (ClaimCost::Items(original), PRIVILEGE_ROLLS),
+        _ => match stand_in_cost(world, cost_type, Some(original)) {
+            Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
+            None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+        },
     })
 }
 

@@ -3851,6 +3851,7 @@ mod tests {
             error: error.clone(),
             ..ProtoRemapRsp::default()
         };
+
         let gate = broker(bus, ServiceKind::Gate, id);
         let pick =
             move |gate: &Broker| gate.route_to(&gate::PROTO_REMAP, ServerId::new(id).unwrap());

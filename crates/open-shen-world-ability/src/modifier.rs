@@ -15,7 +15,7 @@ use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::props::{ModifierProperty, add_properties, remove_properties};
 use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
-/// `[game.ability]`.
+/// The `[game.ability]` settings.
 ///
 /// `u32::MAX` lifts the modifier id bound.
 #[derive(Resource, Clone, Copy, Debug)]

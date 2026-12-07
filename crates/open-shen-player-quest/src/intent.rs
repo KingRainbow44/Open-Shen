@@ -1,4 +1,4 @@
-//! Requests the quest crate pushes to the world; the game seam executes each.
+//! Requests the quest crate pushes to the world, each executed by the game seam.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use open_shen_types::{
     TalkId, Uid, Vec3,
 };
 
-/// Added on start.
+/// Registers a quest scene range when its quest starts.
 ///
 /// The world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -31,13 +31,13 @@ pub enum QuestTrigger {
     LeaveQuestSceneRange {
         quest: QuestId,
     },
-    /// To the scene owner; `state` is the gadget's new one.
+    /// To the scene owner, with `state` the gadget's new one.
     GadgetState {
         group_id: GroupId,
         config_id: ConfigId,
         state: u32,
     },
-    /// To the player whose avatar fired it; the `TriggerExcelConfigData` id, not the config id.
+    /// To the player whose avatar fired it, by `TriggerExcelConfigData` id, not the config id.
     GroupTrigger {
         trigger_id: u32,
     },
@@ -65,7 +65,7 @@ pub enum QuestTrigger {
     InteractGadget {
         gadget_id: GadgetId,
     },
-    /// To the scene owner; the chest group's block entry area, else 0.
+    /// To the scene owner, with the chest group's block entry area, else 0.
     ChestOpened {
         scene_id: SceneId,
         gadget_id: GadgetId,
@@ -113,7 +113,7 @@ pub enum QuestTrigger {
     },
     /// Only accept checks hear it.
     AranaraState,
-    /// On a new climate area id; only accept checks hear it.
+    /// On a new climate area id, heard only by accept checks.
     ClimateArea,
     /// A region entered, to the avatar's player.
     EnterRegion {
@@ -122,13 +122,13 @@ pub enum QuestTrigger {
     },
     /// An activity opened: the `PERSONAL_LINE_UNLOCK` accepts.
     ActivityStarted,
-    /// An activity settled; also the `ACTIVITY_END` content.
+    /// An activity settled, also the `ACTIVITY_END` content.
     ActivityEnded,
     /// One per recipe learned from its item.
     RecipeUnlocked {
         recipe_id: u32,
     },
-    /// To the player who passed it; the floor's 1-based index.
+    /// To the player who passed it, with the floor's 1-based index.
     FinishTowerLevel {
         floor_index: u32,
         level_index: u32,
@@ -147,7 +147,7 @@ pub enum QuestTrigger {
         exhibition_id: u32,
         accumulable: u32,
     },
-    /// Feature-widget's slot change after a `SetWidgetSlotReq`; the content reads the slots.
+    /// Feature-widget's slot change after a `SetWidgetSlotReq`, for the content to read the slots.
     WidgetSlotsChanged,
     /// After a bag or quick use went through.
     UseWidget {
@@ -175,7 +175,7 @@ pub enum QuestTrigger {
         level_id: u32,
         won: bool,
     },
-    /// Exp added at a level with a lock row; only accept checks hear it.
+    /// Exp added at a level with a lock row, heard only by accept checks.
     GcgExpOverflow,
     /// A kind counted `key` on its record.
     ActivityTriggerUpdate {

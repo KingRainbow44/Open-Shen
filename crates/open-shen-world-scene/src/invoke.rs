@@ -38,7 +38,7 @@ pub enum InvokeVerdict {
 
 pub type InvokeHandler = fn(&mut World, &InvokeCtx, &mut CombatInvokeEntry) -> InvokeVerdict;
 
-/// Handlers per argument.
+/// Combat invoke handlers by argument type.
 ///
 /// This crate owns the packet so higher crates register here.
 #[derive(Resource, Default)]

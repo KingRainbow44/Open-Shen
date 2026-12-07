@@ -201,6 +201,7 @@ mod tests {
             steps: &[step(2), step(1)],
             ..LEVEL
         };
+
         assert!(matches!(
             finish(&[SWAPPED]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(

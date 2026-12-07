@@ -962,6 +962,7 @@ impl Harness {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let level = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.world.entity_mut(level).insert(MpLevelEntity);
         self.settle();
@@ -978,6 +979,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let team = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.world
             .entity_mut(team)

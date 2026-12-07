@@ -386,7 +386,7 @@ const POST_3_4_OR_FAIL_STEPS: [u32; 18] = [
     1403406, 1403407, 1403410, 1403411, 1504005, 1504009, 1504706, 1504707, 4020606, 7501806,
     7507114, 7521004, 7521005, 7521006, 7521410, 7521411, 7521419, 7526703,
 ];
-/// 14034's branch where global var 1403201 is 2 and 1403203 is 0; 1403407 is the one at 1.
+/// 14034's branch where global var 1403201 is 2 and 1403203 is 0, with 1403407 the one at 1.
 const BRANCH_AT_0: QuestId = QuestId(1403406);
 const BRANCH_AT_1: QuestId = QuestId(1403407);
 const BRANCH_VAR: u32 = 1403201;
@@ -946,7 +946,7 @@ fn a_save_at_adventure_rank_25_accepts_the_first_ascension_at_login() {
 /// Main 398's talk steps, each adding 1 to the hidden counter 39805's progress as it finishes.
 const WIND_TALKS: [QuestId; 3] = [QuestId(39802), QuestId(39803), QuestId(39804)];
 
-/// Chapter 1003's `needPlayerLevel`; below it 398's steps stay `Unstarted`.
+/// Chapter 1003's `needPlayerLevel`, below which 398's steps stay `Unstarted`.
 const WIND_CHAPTER_LEVEL: i64 = 18;
 
 /// Main 999's step whose finish 3.4 accepts 398's counters on, long before 398 starts.
@@ -994,7 +994,7 @@ fn quest_398_s_counters_accept_on_99902_and_finish_once_its_three_talk_steps_hav
     assert_eq!(state_of(&world, 39807), Some(QuestState::Unfinished));
 }
 
-/// Main 356, Act I's glider main; 3.4 sets the glider flag only in its step 35604.
+/// Main 356, Act I's glider main, where 3.4 sets the glider flag only in its step 35604.
 const GLIDER_MAIN: MainQuestId = MainQuestId(356);
 const GLIDER_STEP: QuestId = QuestId(35604);
 
@@ -1346,7 +1346,7 @@ fn past_first_statue() -> SaveEnvelope {
     }
 }
 
-/// The 3.4 lines; 30 and later came after 3.4 and have no step waiting on their unlock yet.
+/// The 3.4 lines. 30 and later came after 3.4 and have no step waiting on their unlock yet.
 const LINES_OF_3_4: std::ops::RangeInclusive<u32> = 1..=29;
 /// 3.4 accepts its first step, 1302001, on 99902's finish, never on the unlock.
 const LINE_WITHOUT_UNLOCK: u32 = 26;
@@ -1367,7 +1367,7 @@ fn every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock() {
     }
 }
 
-/// 3.4's global var conds on a line's first step; a 7.2 finish exec sets each to 1.
+/// 3.4's global var conds on a line's first step, each of which a 7.2 finish exec sets to 1.
 const LINE_GLOBAL_VARS: [(u32, i64); 16] = [
     (1, 20001),
     (3, 20009),
@@ -1460,7 +1460,7 @@ const B3_MAINS: [u32; 40] = [
 /// Its 701139 and 701138 roll 701103 and 701105 back as they finish, so forced play loops.
 const ROLLBACK_LOOP_MAIN: MainQuestId = MainQuestId(7011);
 
-/// Main 371, which the 3.4 rows clear; 398, 1029 and 11014 keep only hints.
+/// Main 371, which the 3.4 rows clear, while 398, 1029 and 11014 keep only hints.
 const B2_OFFICIAL_MAIN: u32 = 371;
 
 /// Above every chapter's `needPlayerLevel`, so the chapter never holds a step back.
@@ -1920,13 +1920,13 @@ fn each_b9_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
-/// Mains whose anchor has no row, its steps waiting on it live (R8; 77128 R7 too).
+/// Mains whose anchor has no row, their steps waiting on it live (R8, and 77128 R7 too).
 const B10_MAINS: [u32; 18] = [
     4005, 11035, 13032, 15032, 16801, 71107, 71111, 71115, 71134, 73337, 74091, 74098, 75009,
     75103, 76031, 76131, 77128, 79065,
 ];
 
-/// Main 74091's entrance; it has no accept row.
+/// Main 74091's entrance, which has no accept row.
 const ROWLESS_ANCHOR: QuestId = QuestId(7409101);
 
 /// Fails once 7409101 finishes, so it has to be live alongside it.

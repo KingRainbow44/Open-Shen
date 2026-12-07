@@ -27,7 +27,7 @@ pub(crate) struct TransferPoint {
 /// `[game.home]`'s scene switches, inserted by the game.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeSceneConfig {
-    /// Lands at the main house instead of the exterior's born point; on by default.
+    /// Lands at the main house instead of the exterior's born point, on by default.
     pub leave_room_at_main_house: bool,
 }
 

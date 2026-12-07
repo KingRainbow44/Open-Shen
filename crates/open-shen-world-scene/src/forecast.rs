@@ -421,6 +421,7 @@ mod tests {
             next_climate_time: INTERVAL,
             forecast: alternating(SNOW),
         };
+
         assert_eq!(state, expected);
     }
 
@@ -707,6 +708,7 @@ mod tests {
             retcode: Retcode::SUCC.0,
             ..SceneWeatherForcastRsp::default()
         };
+
         assert_eq!(rsp, expected);
     }
 
@@ -735,6 +737,7 @@ mod tests {
             retcode: Retcode::FAIL.0,
             ..SceneWeatherForcastRsp::default()
         };
+
         for area in [testing::RAINY_ABOVE, WeatherAreaId(999)] {
             assert_eq!(query(&mut harness, area), failed, "{area:?}");
         }

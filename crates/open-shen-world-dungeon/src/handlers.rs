@@ -43,7 +43,7 @@ pub(crate) fn on_quit(
     }
 }
 
-/// Continue Challenge.
+/// Handles the Continue Challenge restart request.
 ///
 /// The 7.2 client reads only the retcode.
 pub(crate) fn on_restart(

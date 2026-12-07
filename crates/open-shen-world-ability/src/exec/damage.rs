@@ -137,7 +137,7 @@ fn recorded_applier(
     record.modifier_applier(scope == ModifierScope::ServerBuff, id.0)
 }
 
-/// World-combat's `KillHooks::dead_modifiers`.
+/// The modifiers on `entity` with a resolvable applier, for `KillHooks::dead_modifiers`.
 fn dead_modifiers(world: &World, entity: Entity) -> Vec<DeadModifier> {
     let Some(modifiers) = world.get::<Modifiers>(entity) else {
         return Vec::new();
@@ -1057,11 +1057,13 @@ mod tests {
             damage: Some(DamageWane { interval: 0.1, ratio: 0.1, min_ratio: 0.3 }),
             unnamed: Vec::new(),
         };
+
         let unnamed = BulletWane {
             wane_delay: 0.7,
             damage: None,
             unnamed: vec![0.05, 0.1],
         };
+
         let waned = |wane: BulletWane| AttackInfo { bullet_wane: Some(wane), ..lazer.clone() };
 
         ConfigEntity {
@@ -1434,6 +1436,7 @@ mod tests {
         let listed = |defaults: DefaultAbilities| {
             let mut stage = stage_listing(defaults);
             let ability = abilities(&mut stage, Vec::new(), Vec::new());
+
             recompute(&mut stage, ability)
         };
 

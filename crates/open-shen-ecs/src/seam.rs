@@ -120,7 +120,7 @@ pub enum AbilitySource {
     ActivityBuff,
 }
 
-/// Ability hashes only.
+/// The ability hashes granted to an entity, by source.
 ///
 /// Talent `AddAbility` hashes are already expanded here by player-core.
 #[derive(Component, Clone, Debug, Default)]

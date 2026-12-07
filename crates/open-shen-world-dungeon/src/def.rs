@@ -178,7 +178,7 @@ pub struct SettleCountdowns {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReviveRule {
-    /// Shared by every player of the instance; absent in the row is 0.
+    /// Shared by every player of the instance, 0 when the row has none.
     pub max: u32,
     pub interval: Duration,
     pub ban_after_settle: bool,

@@ -62,7 +62,7 @@ pub(super) fn unlocked_recipe_now(cx: &ContentCx, content: &QuestContent) -> Opt
     all_learned.then_some(1)
 }
 
-/// Never matches.
+/// Never matches a content event.
 ///
 /// Only the refresh moves it.
 pub(super) fn not_unlocked_recipe(
@@ -81,7 +81,7 @@ pub(super) fn not_unlocked_recipe_now(cx: &ContentCx, content: &QuestContent) ->
     none_learned.then_some(1)
 }
 
-/// The `param_str` list.
+/// Reads the recipe ids out of the `param_str` list.
 ///
 /// A bad one refuses to load.
 fn recipe_ids(content: &QuestContent) -> Option<Vec<u32>> {

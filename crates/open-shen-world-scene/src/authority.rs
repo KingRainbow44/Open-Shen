@@ -978,6 +978,7 @@ mod tests {
                     Some(scene_entity_info::Entity::Monster(monster)) => monster.authority_peer_id,
                     _ => 0,
                 };
+
                 shown.push((to.clone(), peer));
             }
         }
@@ -1299,6 +1300,7 @@ mod tests {
             let owner = harness.owner;
             set_rtt(&mut harness, owner, owner_rtt);
             set_rtt(&mut harness, Uid(30), third_rtt);
+
             re_pick(harness, guest, [plain, closest])
         };
 
@@ -1317,6 +1319,7 @@ mod tests {
             let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
             harness.join(guest, dungeon);
             refresh_authority(&mut harness.world);
+
             harness.world.get::<Authority>(plain).copied()
         };
 
@@ -1492,6 +1495,7 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]

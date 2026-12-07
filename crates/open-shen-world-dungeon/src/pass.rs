@@ -580,6 +580,7 @@ mod tests {
             play_index: 999,
             force_success: true,
         };
+
         assert_eq!(rule.conds, [cond]);
     }
 

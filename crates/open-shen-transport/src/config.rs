@@ -74,7 +74,7 @@ pub struct HubConfig {
     pub max_payload_bytes: usize,
 }
 
-/// `unix:<path>` or `tcp:<ip>:<port>`.
+/// A hub address, `unix:<path>` or `tcp:<ip>:<port>`.
 ///
 /// Parsed at config load, not on connect.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

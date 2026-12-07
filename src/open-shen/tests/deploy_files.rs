@@ -89,6 +89,7 @@ fn listen_port(config: &str, section: &[&str]) -> u16 {
             .get(key)
             .unwrap_or_else(|| panic!("no `{key}` in {section:?}"));
     }
+
     let listen = value["listen"].as_str().unwrap();
 
     listen.parse::<SocketAddr>().unwrap().port()

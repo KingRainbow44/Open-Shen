@@ -1099,6 +1099,7 @@ mod tests {
         let forced_at = |at: f32| {
             let low = (at / 20.0).floor() * 20.0;
             let (pos, cell) = (Vec3::new(at, 0.0, at), cell(low, low));
+
             climate_at(&tables, SCENE, pos, cell, &defaults, Some(&forced))
         };
 

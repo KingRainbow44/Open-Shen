@@ -182,7 +182,7 @@ fn run_in_dungeon(
     ran.map_err(|error| shift(error, 1))
 }
 
-/// `MODIFY_WEATHER_AREA`'s params.
+/// Sets the dungeon weather areas the `MODIFY_WEATHER_AREA` params name.
 ///
 /// A third number is unread.
 fn dungeon_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {

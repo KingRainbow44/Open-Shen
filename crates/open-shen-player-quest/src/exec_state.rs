@@ -32,12 +32,12 @@ pub struct ExecState {
     pub events_items: BTreeSet<(u32, u32)>,
     pub scene_vars: BTreeMap<(SceneId, Box<str>), i32>,
     pub holy_soil: HolySoil,
-    /// Weapon id to its mode; mode 0 is the default and not kept.
+    /// Weapon id to its mode, where mode 0 is the default and not kept.
     pub weapon_modes: BTreeMap<u32, u32>,
     pub finished_anecdotes: BTreeSet<u32>,
     /// The switch of the bored play.
     pub bored_open: bool,
-    /// In hold order; each runs once its dungeon is entered.
+    /// In hold order, each running once its dungeon is entered.
     pub held: Vec<HeldExec>,
     /// `MiscRenameExcelConfigData` id to the name `QuestRenameMiscReq` gave, trimmed.
     pub misc_names: BTreeMap<u32, String>,

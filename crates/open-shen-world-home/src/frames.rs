@@ -55,7 +55,7 @@ pub(crate) fn sync_frames(
     }
 }
 
-/// `HomeUpdatePictureFrameInfoReq` world half.
+/// The world half of `HomeUpdatePictureFrameInfoReq`.
 ///
 /// `check` is the seam's picture check on the owner.
 pub fn update_frame(

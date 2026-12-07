@@ -1,4 +1,4 @@
-//! Random task rewards; the encounter itself is the seam's.
+//! Random task rewards, while the encounter itself is the seam's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};

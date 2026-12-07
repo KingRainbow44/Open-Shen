@@ -5,7 +5,7 @@ use open_shen_resources::QuestCond;
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
 
-/// `params[0]` a level.
+/// Whether Invokation exp overflows at the level in `params[0]`.
 ///
 /// Holds below the player's level or at a full bar.
 pub(super) fn gcg_exp_overflow(cx: &CondCx, cond: &QuestCond) -> bool {

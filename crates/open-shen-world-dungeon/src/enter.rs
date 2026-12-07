@@ -35,9 +35,9 @@ const FALLBACK_SCENE: SceneId = SceneId(3);
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterPlan {
     pub dungeon_id: DungeonId,
-    /// The entrance's scene and point; its `tranPos` is where quit and a logout return to.
+    /// The entrance's scene and point, whose `tranPos` is where quit and a logout return to.
     pub entry_point: Option<(SceneId, PointId)>,
-    /// Position and rotation to arrive at; else the scene's born point.
+    /// Position and rotation to arrive at, else the scene's born point.
     pub arrival: Option<(Vec3, Vec3)>,
     /// The first is the creator.
     pub players: Vec<Entity>,
@@ -261,21 +261,7 @@ pub fn enter_led(
         .map_err(|error| DungeonError::Refused(id, error.retcode()))?;
     let created = world.get::<DungeonScene>(scene).is_none();
     if created {
-        let creator = world
-            .get::<PlayerUid>(plan.players[0])
-            .map(|uid| uid.0)
-            .unwrap_or_default();
-        create(world, scene, def, creator, plan.entry_point);
-        let team = plan
-            .players
-            .iter()
-            .filter_map(|player| world.get::<PlayerUid>(*player).map(|uid| uid.0))
-            .collect();
-        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-            instance.team = team;
-        }
-
-        put_dungeon_type(world, scene, id);
+        create_instance(world, scene, def, &plan);
     }
 
     // The requester enters alone first; only its refusal fails the request.
@@ -308,6 +294,25 @@ pub fn enter_led(
     }
 
     Ok(scene)
+}
+
+/// Makes the scene a dungeon instance led by the first player, its team all the players.
+fn create_instance(world: &mut World, scene: Entity, def: DungeonDef, plan: &EnterPlan) {
+    let creator = world
+        .get::<PlayerUid>(plan.players[0])
+        .map(|uid| uid.0)
+        .unwrap_or_default();
+    create(world, scene, def, creator, plan.entry_point);
+    let team = plan
+        .players
+        .iter()
+        .filter_map(|player| world.get::<PlayerUid>(*player).map(|uid| uid.0))
+        .collect();
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.team = team;
+    }
+
+    put_dungeon_type(world, scene, plan.dungeon_id);
 }
 
 /// The candidate team's chosen-avatar map, else 1.

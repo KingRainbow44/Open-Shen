@@ -42,7 +42,7 @@ pub struct ContentCx<'w> {
     pub start_game_minutes: u32,
 }
 
-/// Update modes.
+/// How a content event moves the quest counter.
 ///
 /// Nothing caps the counter at the content's `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,9 +67,9 @@ pub struct ContentHandler {
     pub kind: QuestContentType,
     pub needs: Needs,
     pub provenance: Provenance,
-    /// The param rule and the mode the caller passes; `None` leaves the counter alone.
+    /// The param rule and the mode the caller passes, where `None` leaves the counter alone.
     pub update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
-    /// Run on start and at login; `None` writes nothing.
+    /// Run on start and at login, where `None` writes nothing.
     pub refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
 }
 
@@ -90,7 +90,7 @@ pub enum ContentEvent {
     QuestVar {
         main: MainQuestId,
     },
-    /// A main begun, finished, failed, canceled or dropped; begun and dropped both read `None`.
+    /// A main begun, finished, failed, canceled or dropped, where begun and dropped read `None`.
     ParentQuestState {
         main: MainQuestId,
         state: ParentQuestState,
@@ -1010,7 +1010,7 @@ pub(crate) fn reach(world: &mut World, player: Entity, quest: QuestId, index: us
     check_state(world, player, quest);
 }
 
-/// Both lists whole.
+/// Sends a quest's progress with both lists whole.
 ///
 /// The 7.2 wire drops the fail list.
 fn send_progress(world: &mut World, player: Entity, quest: QuestId) {

@@ -80,7 +80,7 @@ impl VisionSpec {
     }
 }
 
-/// Inferred server-only spec.
+/// The half-remote vision spec, inferred.
 ///
 /// No pack row carries it yet.
 pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec { grid_width_m: 100, range_m: 400 };

@@ -318,6 +318,7 @@ mod tests {
             origin,
             vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(player).insert(entering);
     }
 

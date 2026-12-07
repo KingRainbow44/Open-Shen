@@ -20,7 +20,7 @@ use crate::tables;
 /// Where the pattern execs place and find their groups.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// `params[1]` is `group,suite;group,suite`.
+/// Refreshes the group suites in `params[1]`, written `group,suite;group,suite`.
 ///
 /// An odd trailing group is dropped.
 pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {

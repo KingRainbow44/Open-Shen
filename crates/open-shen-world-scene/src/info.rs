@@ -280,7 +280,7 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
 type LookQuery = (Entity, &'static AvatarSceneInfo, Option<&'static ShownLook>);
 type LookFilter = Changed<AvatarSceneInfo>;
 
-/// Holds `sync_team_resonance`.
+/// The system set holding `sync_team_resonance`.
 ///
 /// An embryo change must run before it or the resend goes out stale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SystemSet)]
@@ -549,6 +549,7 @@ mod tests {
             state: MotionState::STANDBY,
             ..InterpolateMoveInfo::default()
         };
+
         assert_eq!(motion, expected);
     }
 

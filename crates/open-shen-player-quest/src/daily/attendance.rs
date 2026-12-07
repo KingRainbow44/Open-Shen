@@ -9,7 +9,7 @@ pub(crate) struct Attendance {
     pub points: u32,
     /// Stages claimed today, each one commission reward.
     pub taken: u32,
-    /// Points earned past the daily max; never reset by the day.
+    /// Points earned past the daily max, which the day never resets.
     pub long_term: u32,
     /// When `points` and `taken` last started a day.
     pub day: UnixMillis,
@@ -213,6 +213,7 @@ mod tests {
             day: UnixMillis(2),
             ..Attendance::default()
         };
+
         assert_eq!(attendance, expected);
     }
 

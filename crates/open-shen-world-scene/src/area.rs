@@ -21,7 +21,7 @@ use crate::scene::{SceneRoot, scene_entity};
 use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
-/// `EnterWorldAreaReq.area_type`.
+/// The `EnterWorldAreaReq.area_type` value this crate records.
 ///
 /// Any other value is answered without recording.
 const AREA_TYPE_LEVEL1: u32 = 1;
@@ -225,9 +225,9 @@ pub(crate) fn on_enter_world_area(
 /// Batched avatar moves trail the client, which asks as soon as its own position crosses.
 const POLYGON_MARGIN_M: f32 = 10.0;
 
-/// The player's scene, then the polygon.
+/// Whether the player is in the area's scene and within the margin of its level-1 polygon.
 ///
-/// A missing one fails, as in `checkPointInLevel1Area`.
+/// A missing polygon or position counts as outside.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes

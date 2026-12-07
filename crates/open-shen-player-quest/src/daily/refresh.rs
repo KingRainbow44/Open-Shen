@@ -18,7 +18,7 @@ pub(crate) struct GenerateInput<'a> {
     /// `CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`: the tasks of the refresh with that index.
     pub custom: &'a [Vec<u32>],
     pub sure: &'a BTreeSet<u32>,
-    /// The front of the possible pool queue; `None` while the queue is empty.
+    /// The front of the possible pool queue, `None` while the queue is empty.
     pub possible: Option<&'a BTreeSet<u32>>,
     /// Quest tasks the common pool skips, by `cycle_spent`.
     pub cycle_spent: &'a BTreeSet<u32>,

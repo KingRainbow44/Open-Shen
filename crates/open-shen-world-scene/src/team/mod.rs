@@ -272,37 +272,17 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         return;
     };
 
-    let Some(&first) = team.avatars.first() else {
+    let Some(team) = with_valid_current(team) else {
         return;
     };
 
-    let current = if team.avatars.contains(&team.current) {
-        team.current
-    } else {
-        first
-    };
-
-    // Step 1: Work out the field the team asks for.
-    let players = field_players(world);
-    let host = world_host(world, uid);
-    let in_mp = field_in_mp(world, uid);
-    let allowed = allowed_avatars_now(world, players, host);
-    let held = on_field(world, player);
-    let desired = next_field(&held, &team.avatars, current, allowed, in_mp);
+    let (held, desired) = wanted_field(world, player, uid, &team);
     let old_current = current_avatar(world, player);
-    if held == desired && old_current == Some(current) {
+    if held == desired && old_current == Some(team.current) {
         return;
     }
 
-    // Step 2: Spawn the joining avatars where the current one stands.
-    let base = old_current
-        .and_then(|avatar| {
-            Some((
-                *world.get::<Transform>(avatar)?,
-                *world.get::<Motion>(avatar)?,
-            ))
-        })
-        .unwrap_or_default();
+    let base = pose_of(world, old_current);
     let joining: Vec<Entity> = desired
         .iter()
         .copied()
@@ -314,7 +294,6 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         return;
     }
 
-    // Step 3: Number the slots, then switch the current avatar.
     for (slot, avatar) in desired.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
             field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
@@ -322,34 +301,79 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     }
 
     // Team changes swap silently; the client takes the lead from the scene team update.
-    if old_current != Some(current) {
+    if old_current != Some(team.current) {
         let kind = if held == desired {
             VisionType::REPLACE
         } else {
             VisionType::REPLACE_NO_NOTIFY
         };
-        switch_current(world, uid, old_current, current, base.0, kind);
+        switch_current(world, uid, old_current, team.current, base.0, kind);
     }
 
     if held == desired {
         return;
     }
 
-    // Step 4: Take the leaving avatars off the field and tell the team.
     let leaving: Vec<Entity> = held
         .iter()
         .copied()
         .filter(|avatar| !desired.contains(avatar))
         .collect();
-    for avatar in &leaving {
-        take_off_field(world, *avatar, presence.scene);
+    retire_leavers(world, uid, presence.scene, &leaving);
+}
+
+/// The team with `current` reset to its first avatar when it is not a member.
+///
+/// `None` for a team with no avatars.
+fn with_valid_current(mut team: ActiveTeam) -> Option<ActiveTeam> {
+    let &first = team.avatars.first()?;
+    if !team.avatars.contains(&team.current) {
+        team.current = first;
+    }
+
+    Some(team)
+}
+
+/// The field now on the scene and the one the team asks for.
+fn wanted_field(
+    world: &World,
+    player: Entity,
+    uid: Uid,
+    team: &ActiveTeam,
+) -> (Vec<Entity>, Vec<Entity>) {
+    let players = field_players(world);
+    let host = world_host(world, uid);
+    let in_mp = field_in_mp(world, uid);
+    let allowed = allowed_avatars_now(world, players, host);
+    let held = on_field(world, player);
+    let desired = next_field(&held, &team.avatars, team.current, allowed, in_mp);
+
+    (held, desired)
+}
+
+/// Where the current avatar stands, or the default pose with none.
+fn pose_of(world: &World, avatar: Option<Entity>) -> (Transform, Motion) {
+    avatar
+        .and_then(|avatar| {
+            Some((
+                *world.get::<Transform>(avatar)?,
+                *world.get::<Motion>(avatar)?,
+            ))
+        })
+        .unwrap_or_default()
+}
+
+/// Takes the leaving avatars off the field and tells the team.
+fn retire_leavers(world: &mut World, uid: Uid, scene: Entity, leaving: &[Entity]) {
+    for avatar in leaving {
+        take_off_field(world, *avatar, scene);
     }
 
     send_team_change(world, None);
     emit(world, SceneTeamChanged { uid });
 
     let replace = VisionContext { kind: VisionType::REPLACE, param: 0 };
-    despawn_entities(world, &leaving, replace);
+    despawn_entities(world, leaving, replace);
 }
 
 /// The hooks, then the update to the world bar `except`.
@@ -1291,6 +1315,7 @@ mod tests {
             let Some(scene_entity_info::Entity::Avatar(avatar)) = entity else {
                 panic!("no avatar member");
             };
+
             avatar.team_resonance_list
         };
 

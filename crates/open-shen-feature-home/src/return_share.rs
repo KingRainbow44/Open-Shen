@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarDepots};
-use open_shen_resources::FurnitureMakeRow;
+use open_shen_resources::{FurnitureMakeRow, ResourcePack};
 use open_shen_types::{AvatarId, ItemCount, ItemId};
 use tracing::warn;
 
@@ -53,16 +53,49 @@ pub(crate) fn furniture_return(
         return Vec::new();
     };
 
+    let categories = furniture_categories(&data, row);
+    let ratio = best_rolled_ratio(world, &data, avatar, &categories);
+    if ratio <= 0.0 {
+        return Vec::new();
+    }
+
+    let mut cost = BTreeMap::new();
+    for line in &row.material_items {
+        *cost.entry(line.item).or_insert(0u32) += line.count;
+    }
+
+    let mut rng = world.resource_mut::<WorldRng>();
+    let Some(back) = share(&cost, ratio.min(1.0), &mut rng) else {
+        warn!("furniture return ratio {ratio} is outside 0..=1");
+        return Vec::new();
+    };
+
+    back.into_iter()
+        .map(|(item, count)| ItemCount { item, count })
+        .collect()
+}
+
+/// The type categories of the furniture a craft makes.
+fn furniture_categories(data: &ResourcePack, row: &FurnitureMakeRow) -> BTreeSet<u32> {
     let home = data.home();
-    let categories: BTreeSet<u32> = home
-        .furniture
+
+    home.furniture
         .get(row.furniture_item_id)
         .map(|furniture| &furniture.furn_types[..])
         .unwrap_or_default()
         .iter()
         .filter_map(|furn_type| home.furniture_types.get(*furn_type))
         .map(|furn_type| furn_type.type_category_id)
-        .collect();
+        .collect()
+}
+
+/// Rolls each of the avatar's return talents on `categories` and keeps the best ratio, 0 for none.
+fn best_rolled_ratio(
+    world: &mut World,
+    data: &ResourcePack,
+    avatar: Entity,
+    categories: &BTreeSet<u32>,
+) -> f32 {
     let skills: Vec<u32> = world
         .get::<AvatarDepots>(avatar)
         .and_then(AvatarDepots::current_state)
@@ -77,29 +110,13 @@ pub(crate) fn furniture_return(
     let mut rng = world.resource_mut::<WorldRng>();
     let mut ratio = 0.0_f32;
     for talent in talents {
-        let matches = !talent.categories.is_disjoint(&categories);
+        let matches = !talent.categories.is_disjoint(categories);
         if matches && rng.chance(talent.probability_per_10000, 10000) {
             ratio = ratio.max(talent.ratio);
         }
     }
 
-    if ratio <= 0.0 {
-        return Vec::new();
-    }
-
-    let mut cost = BTreeMap::new();
-    for line in &row.material_items {
-        *cost.entry(line.item).or_insert(0u32) += line.count;
-    }
-
-    let Some(back) = share(&cost, ratio.min(1.0), &mut rng) else {
-        warn!("furniture return ratio {ratio} is outside 0..=1");
-        return Vec::new();
-    };
-
-    back.into_iter()
-        .map(|(item, count)| ItemCount { item, count })
-        .collect()
+    ratio
 }
 
 /// Rolls the extra items for one craft.

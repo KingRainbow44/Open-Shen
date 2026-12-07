@@ -1099,6 +1099,7 @@ mod tests {
             lose_hp_config_idx: local.encode() as u32,
             ..AbilityMetaLoseHp::default()
         };
+
         stage.invoke_head(stage.monster, head, AbilityData::AbilityMetaLoseHp(lose));
     }
 

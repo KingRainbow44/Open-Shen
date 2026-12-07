@@ -73,29 +73,7 @@ pub fn move_avatar_by_point_array(
         return Err(refuse("no points, or too many"));
     }
 
-    let scene_id = world
-        .get::<SceneRoot>(scene)
-        .ok_or_else(|| refuse("not a scene"))?
-        .id;
-
-    let data = world.resource::<GameData>().0.clone();
-    let array = data
-        .scene()
-        .point_arrays
-        .get(scene_id, mv.point_array_id)
-        .ok_or_else(|| refuse("no such point array"))?;
-    let points: Vec<&PlatformPoint> = mv
-        .points
-        .iter()
-        .map(|point_id| array.point(*point_id))
-        .collect::<Option<_>>()
-        .ok_or_else(|| refuse("a point the array lacks"))?;
-
-    let route = Route {
-        route_points: route_points(transform.pos, &points, mv.speed),
-        ..Route::default()
-    };
-
+    let route = build_route(world, scene, &mv, transform.pos).map_err(refuse)?;
     let rtt_ms = world.get::<PlayerRtt>(player).map_or(0, |rtt| rtt.0);
     let start = world
         .get::<PausableClock>(scene)
@@ -114,6 +92,34 @@ pub fn move_avatar_by_point_array(
     send(world, Recipient::Players(viewers), notify);
 
     Ok(())
+}
+
+/// The route over the array's points, refused with the reason it cannot be built.
+fn build_route(
+    world: &World,
+    scene: Entity,
+    mv: &PointArrayMove,
+    from: Vec3,
+) -> Result<Route, &'static str> {
+    let scene_id = world.get::<SceneRoot>(scene).ok_or("not a scene")?.id;
+
+    let data = world.resource::<GameData>().0.clone();
+    let array = data
+        .scene()
+        .point_arrays
+        .get(scene_id, mv.point_array_id)
+        .ok_or("no such point array")?;
+    let points: Vec<&PlatformPoint> = mv
+        .points
+        .iter()
+        .map(|point_id| array.point(*point_id))
+        .collect::<Option<_>>()
+        .ok_or("a point the array lacks")?;
+
+    Ok(Route {
+        route_points: route_points(from, &points, mv.speed),
+        ..Route::default()
+    })
 }
 
 /// The array points, each led by a turn to face it.

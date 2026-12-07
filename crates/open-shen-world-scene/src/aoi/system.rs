@@ -539,7 +539,7 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only.
+/// Moves an entity to another room on its controller's request, in room scenes only.
 ///
 /// The sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(

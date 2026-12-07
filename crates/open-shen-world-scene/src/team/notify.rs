@@ -136,7 +136,24 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
         .copied()
         .find(|avatar| world.get::<CurrentAvatar>(*avatar).is_some());
 
-    let avatar_enter_info = field
+    let avatar_enter_info = avatar_enter_infos(world, &field);
+    let mp_level_entity_info = mp_level_info(world, presence.scene);
+
+    PlayerEnterSceneInfoNotify {
+        team_enter_info: Some(team_enter_info(world, team)),
+        mp_level_entity_info,
+        avatar_enter_info,
+        cur_avatar_entity_id: current.map_or(0, |avatar| entity_id_of(world, avatar)),
+        enter_scene_token: world
+            .get::<Entering>(player)
+            .map_or(0, |entering| entering.token.0),
+        ..PlayerEnterSceneInfoNotify::default()
+    }
+}
+
+/// One enter info per field avatar, each through the `avatar_enter` hooks.
+fn avatar_enter_infos(world: &World, field: &[Entity]) -> Vec<AvatarEnterSceneInfo> {
+    field
         .iter()
         .map(|avatar| {
             let mut info = AvatarEnterSceneInfo {
@@ -155,9 +172,12 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             }
             info
         })
-        .collect();
+        .collect()
+}
 
-    let mp_level_entity_info = mp_level(world, presence.scene).map(|level| {
+/// The scene's multiplayer level entity, through the `mp_level_enter` hooks.
+fn mp_level_info(world: &World, scene: Entity) -> Option<MPLevelEntityInfo> {
+    mp_level(world, scene).map(|level| {
         let mut info = MPLevelEntityInfo {
             entity_id: entity_id_of(world, level),
             authority_peer_id: host_peer(world).map_or(0, |peer| peer.0),
@@ -168,18 +188,7 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             hook(world, level, &mut info);
         }
         info
-    });
-
-    PlayerEnterSceneInfoNotify {
-        team_enter_info: Some(team_enter_info(world, team)),
-        mp_level_entity_info,
-        avatar_enter_info,
-        cur_avatar_entity_id: current.map_or(0, |avatar| entity_id_of(world, avatar)),
-        enter_scene_token: world
-            .get::<Entering>(player)
-            .map_or(0, |entering| entering.token.0),
-        ..PlayerEnterSceneInfoNotify::default()
-    }
+    })
 }
 
 /// The other players' teams, by uid, never the receiver's own.

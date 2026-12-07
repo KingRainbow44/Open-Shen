@@ -282,6 +282,7 @@ mod tests {
                 state: QuestState::Unstarted,
                 ..SubQuest::default()
             };
+
             book.quests.insert(TALKED_INTO, held);
         } else {
             crate::lifecycle::run(world, player, op);

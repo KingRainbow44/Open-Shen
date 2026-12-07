@@ -1,4 +1,4 @@
-//! The owner's copy of the weekend merchant's refresh and spots; the goods live in the home.
+//! The owner's copy of the weekend merchant's refresh and spots, while the goods live in the home.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{SceneId, UnixMillis};

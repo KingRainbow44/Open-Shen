@@ -229,7 +229,7 @@ impl Silence {
         self.forgiven = Duration::ZERO;
     }
 
-    /// Called every `LIVENESS_CHECK`.
+    /// Whether the peer timed out, checked every `LIVENESS_CHECK`.
     ///
     /// A check later than `STALL` is our stall, not silence.
     fn timed_out(&mut self, now: Instant) -> bool {

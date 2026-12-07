@@ -37,23 +37,25 @@ pub struct DungeonScene {
     pub started_ms: Option<u64>,
     pub pass: PassTracker,
     pub revive: BTreeMap<Uid, ReviveState>,
-    /// Entry order; a player drops out on quitting or leaving the scene.
+    /// Entry order, a player dropping out on quitting or leaving the scene.
     pub players: Vec<Uid>,
     /// Where `quit` returns to, kept for a restart.
     pub entry_point: Option<(SceneId, PointId)>,
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
-    /// Unix seconds of each list's newest activation; a save keeps neither.
+    /// Unix seconds of each list's newest activation.
+    ///
+    /// A save keeps neither.
     pub way_stamp: u64,
     pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
     /// The creating candidate team chose avatars for more than one.
     pub multi_player: bool,
-    /// Made at create; a reset keeps it.
+    /// Made at create and kept by a reset.
     pub transaction: String,
-    /// The creating plan's players; nobody drops out of it.
+    /// The creating plan's players, none of whom drop out of it.
     pub team: BTreeSet<Uid>,
     /// A reset blocks way points, client and script, until the next arrival.
     pub reset_ban: bool,
@@ -63,7 +65,7 @@ pub struct DungeonScene {
     pub level_config_ids: BTreeMap<u32, u32>,
     /// The dungeon `enter_from` left, which every quit re-enters.
     pub quit_to: Option<DungeonId>,
-    /// This persistent instance is not stored; a restart clears it.
+    /// This persistent instance is not stored, so a restart clears it.
     pub mark_reset: bool,
 }
 

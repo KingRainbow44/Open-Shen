@@ -773,6 +773,7 @@ mod tests {
             apply_entity_id: applier,
             ..crate::testing::modifier(holder, id, 3)
         };
+
         apply_modifier(&mut stage.harness.world, holder, modifier).unwrap();
 
         AbilityInvokeEntryHead {

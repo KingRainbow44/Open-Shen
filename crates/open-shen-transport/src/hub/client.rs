@@ -630,6 +630,7 @@ mod tests {
                 let connection =
                     serve_connection(server, "test".into(), hub, CancellationToken::new());
                 lock(&test_hub.connections).push(tokio::spawn(connection).abort_handle());
+
                 ready(Ok(client))
             }
         }

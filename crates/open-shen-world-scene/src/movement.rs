@@ -98,13 +98,13 @@ pub fn speed_step(state: MotionState) -> SpeedStep {
     SpeedStep::Check(move_type)
 }
 
-/// The pack's `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`.
+/// The speed limits from the pack's `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`.
 ///
 /// Without it no speed is checked.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct MoveSpeedLimits(pub SpeedLimits);
 
-/// One clock's window.
+/// One clock's speed-check window.
 ///
 /// `last_ms` 0 is unseeded.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1130,6 +1130,7 @@ mod tests {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(testing::OWNER, msg);
     }
 
@@ -1849,6 +1850,7 @@ mod tests {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(harness.owner, msg);
     }
 
@@ -2170,6 +2172,7 @@ mod tests {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(testing::OWNER, msg);
     }
 

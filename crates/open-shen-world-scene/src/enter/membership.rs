@@ -352,37 +352,19 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         keep_world_share(world, player, uid, &avatars);
     }
 
-    let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
-    let mut owned: Vec<(u32, Entity)> = owned
-        .iter(world)
-        .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == presence.scene)
-        .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
-        .collect();
-    owned.sort_unstable();
-
     let mut leaving = avatars.clone();
-    leaving.extend(owned.into_iter().map(|(_, entity)| entity));
+    leaving.extend(owned_in_scene(world, uid, presence.scene));
 
     reset_view(world, player);
 
     let members = players_in_scene(world, presence.scene);
-    if let Some(team) = team_entity(world, uid, presence.scene) {
-        // The whole scene is told, the leaver included.
-        let dropped = DelTeamEntityNotify {
-            del_entity_id_list: world
-                .get::<InScene>(team)
-                .map(|at| at.id.raw())
-                .into_iter()
-                .collect(),
-            scene_id: presence.scene_id.0,
-            ..DelTeamEntityNotify::default()
-        };
-        send(world, Recipient::Players(members.clone()), dropped);
-    }
+    tell_team_entity_gone(world, uid, presence, &members);
 
     let mut remaining = members;
     remaining.retain(|other| *other != uid);
+
     despawn_entities(world, &leaving, vision);
+
     let hooks = world.resource::<InfoHooks>().player_leaving.clone();
     for hook in hooks {
         hook(world, player);
@@ -410,6 +392,36 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
 
     emit(world, LeftScene { uid, scene_id: presence.scene_id });
     despawn_if_unused(world, presence.scene);
+}
+
+/// The entities `uid` owns in the scene, in entity id order.
+fn owned_in_scene(world: &mut World, uid: Uid, scene: Entity) -> Vec<Entity> {
+    let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
+    let mut owned: Vec<(u32, Entity)> = owned
+        .iter(world)
+        .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == scene)
+        .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
+        .collect();
+    owned.sort_unstable();
+
+    owned.into_iter().map(|(_, entity)| entity).collect()
+}
+
+/// Tells the whole scene, the leaver included, that the player's team entity is gone.
+fn tell_team_entity_gone(world: &mut World, uid: Uid, presence: ScenePresence, members: &[Uid]) {
+    let Some(team) = team_entity(world, uid, presence.scene) else {
+        return;
+    };
+    let dropped = DelTeamEntityNotify {
+        del_entity_id_list: world
+            .get::<InScene>(team)
+            .map(|at| at.id.raw())
+            .into_iter()
+            .collect(),
+        scene_id: presence.scene_id.0,
+        ..DelTeamEntityNotify::default()
+    };
+    send(world, Recipient::Players(members.to_vec()), dropped);
 }
 
 /// A `WhileOccupied` scene goes once nobody is in it or on the way in.

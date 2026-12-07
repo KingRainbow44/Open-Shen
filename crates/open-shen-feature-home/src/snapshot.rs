@@ -20,9 +20,9 @@ use crate::{companion, resource, watchers};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSnapshot {
     pub cur_module: Option<HomeModuleId>,
-    /// Every realm's comfort; the jar reads the best.
+    /// Every realm's comfort, of which the jar reads the best.
     pub comfort: BTreeMap<HomeModuleId, u32>,
-    /// 0 until world-home's first `HomeLevelChanged`; read through `level`.
+    /// 0 until world-home's first `HomeLevelChanged`, so read it through `level`.
     pub trust_level: u32,
     /// Companions placed anywhere in the current realm.
     pub deployed: Vec<AvatarId>,

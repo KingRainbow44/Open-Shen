@@ -425,6 +425,7 @@ mod tests {
                 node_incarnation: node,
                 ..RegisterServerRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
 
             seen
@@ -443,6 +444,7 @@ mod tests {
                 node_incarnation: node,
                 ..ServerHeartbeatRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
 
             seen
@@ -462,6 +464,7 @@ mod tests {
             address: "203.0.113.5:22101".into(),
             ..Endpoint::default()
         };
+
         let endpoints = vec![kcp];
         let (presence, events) = Presence::start(
             broker.clone(),

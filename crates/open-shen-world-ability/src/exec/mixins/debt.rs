@@ -307,6 +307,7 @@ mod tests {
         ) else {
             unreachable!();
         };
+
         switch.predicates = predicates;
 
         Site::Mixin(switch)

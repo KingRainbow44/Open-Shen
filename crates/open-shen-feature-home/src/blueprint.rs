@@ -38,12 +38,12 @@ pub struct BlueprintSlotId(pub u32);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Blueprints {
-    /// Filled slots only; the empty ones are the rest of the slot table.
+    /// Filled slots only, as the rest of the slot table is empty.
     pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot>,
     pub friend_copy: FriendCopyOption,
 }
 
-/// Off by default.
+/// Whether friends may copy a blueprint, off by default.
 ///
 /// 3.4 has no owner confirmation, 7.2 does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -192,7 +192,7 @@ struct HomeFriendCopy(FriendCopyOption);
 pub struct AwayOwnerCall {
     pub owner: Uid,
     pub requester: Uid,
-    /// To the owner's world; `owner_unreachable` when no world here holds the owner.
+    /// Sent to the owner's world, or `owner_unreachable` when no world here holds the owner.
     pub ask: PlayerApplyCreateBlueprintNotify,
 }
 
@@ -661,7 +661,7 @@ fn search_answer(result: Result<HomeBlueprintSearchInfo, Retcode>) -> HomeSearch
     }
 }
 
-/// `HomeSaveBlueprintToSlotReq`, 7.2 only.
+/// Handles `HomeSaveBlueprintToSlotReq`, which only 7.2 sends.
 ///
 /// The code is looked up again, as a preview's is.
 pub(crate) fn on_save(world: &mut World, ctx: &HandlerCtx, req: HomeSaveBlueprintToSlotReq) {

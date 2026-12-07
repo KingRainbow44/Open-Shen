@@ -27,7 +27,7 @@ pub(super) fn revive_stamina(
     Ok(())
 }
 
-/// The vehicle branch.
+/// The vehicle branch of the stamina revive.
 ///
 /// A target that is neither an avatar nor a vehicle is only logged.
 fn revive_vehicle_stamina(world: &mut World, target: Entity, points: f32) {

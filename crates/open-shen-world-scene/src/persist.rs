@@ -165,38 +165,8 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = OwnedWorldCompBin::decode(bytes)?;
     let mut scenes = BTreeMap::new();
     for scene in bin.scenes {
-        let tag_ops = tag_ops_from_bin(&scene.tag_ops);
-        let owner_location = scene.owner_location.map(|location| SceneLocation {
-            pos: vec3(location.pos),
-            rot: vec3(location.rot),
-            last_valid_pos: vec3(location.last_valid_pos),
-            last_valid_rot: vec3(location.last_valid_rot),
-        });
-
-        let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
-            open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
-            closed: areas.closed_weather_areas.into_iter().collect(),
-            climate_types: areas
-                .climate_areas
-                .iter()
-                .map(|area| (area.area_id, area.climate_type))
-                .collect(),
-            closed_climates: areas.closed_climate_areas.into_iter().collect(),
-            forecasts: areas.forecasts.into_iter().map(forecast_from_bin).collect(),
-        });
-
-        let owned_scene = OwnedScene {
-            owner_location,
-            tag_ops,
-            weather_areas,
-            room_locked: scene.room_locked,
-            spring: SpringPool {
-                cur: scene.cur_spring_volume,
-                last_recover_ms: scene.last_spring_recover_ms,
-            },
-        };
-
-        scenes.insert(SceneId(scene.scene_id), owned_scene);
+        let (scene_id, owned_scene) = owned_scene_from_bin(scene);
+        scenes.insert(scene_id, owned_scene);
     }
 
     let owned = OwnedWorld {
@@ -219,6 +189,42 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world().entity_mut(root).insert(owned);
 
     Ok(())
+}
+
+/// The scene id and owned state a saved `OwnedSceneBin` stands for.
+fn owned_scene_from_bin(scene: OwnedSceneBin) -> (SceneId, OwnedScene) {
+    let tag_ops = tag_ops_from_bin(&scene.tag_ops);
+    let owner_location = scene.owner_location.map(|location| SceneLocation {
+        pos: vec3(location.pos),
+        rot: vec3(location.rot),
+        last_valid_pos: vec3(location.last_valid_pos),
+        last_valid_rot: vec3(location.last_valid_rot),
+    });
+
+    let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
+        open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
+        closed: areas.closed_weather_areas.into_iter().collect(),
+        climate_types: areas
+            .climate_areas
+            .iter()
+            .map(|area| (area.area_id, area.climate_type))
+            .collect(),
+        closed_climates: areas.closed_climate_areas.into_iter().collect(),
+        forecasts: areas.forecasts.into_iter().map(forecast_from_bin).collect(),
+    });
+
+    let owned_scene = OwnedScene {
+        owner_location,
+        tag_ops,
+        weather_areas,
+        room_locked: scene.room_locked,
+        spring: SpringPool {
+            cur: scene.cur_spring_volume,
+            last_recover_ms: scene.last_spring_recover_ms,
+        },
+    };
+
+    (SceneId(scene.scene_id), owned_scene)
 }
 
 fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
@@ -340,6 +346,7 @@ mod tests {
             weather_lock: WeatherLock::Locked,
             ..OwnedWorld::default()
         };
+
         owned.level_tags.extend([LevelTagId(12), LevelTagId(4)]);
         owned.scenes.insert(
             SceneId(1001),

@@ -10,7 +10,7 @@ use tracing::warn;
 use crate::state::QuestBook;
 use crate::tables;
 
-/// The main's `rewardIdList[reward_index]`.
+/// Grants the main's `rewardIdList[reward_index]`.
 ///
 /// An index past the list or a zero id grants nothing.
 pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {

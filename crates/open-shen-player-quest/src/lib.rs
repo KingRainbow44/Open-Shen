@@ -81,7 +81,7 @@ pub use vars::{quest_global_var, quest_var, set_global_var};
 
 pub const PLUGIN: Plugin = Plugin { name: "player-quest", api: 1, build };
 
-/// The game's `RANK_QUEST`.
+/// The burst rank quests run at, the game's `RANK_QUEST`.
 ///
 /// A test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(700);

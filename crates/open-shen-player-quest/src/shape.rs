@@ -39,7 +39,7 @@ pub enum ShapeKind {
 pub enum Strength {
     /// Client data settles it offline.
     Derived,
-    /// Picks a server-only data target or backs a rule; never settles a row alone.
+    /// Picks a server-only data target or backs a rule, but never settles a row alone.
     Hint,
 }
 

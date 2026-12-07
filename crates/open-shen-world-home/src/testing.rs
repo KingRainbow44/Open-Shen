@@ -1,4 +1,4 @@
-//! Home tables, arrangements and a bare home world for unit tests; no copied game data.
+//! Home tables, arrangements and a bare home world for unit tests, with no copied game data.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -70,7 +70,7 @@ pub(crate) const RACING_GROUP: GroupId = GroupId(420010001);
 pub(crate) const UNIT: ItemId = ItemId(376102);
 pub(crate) const GROUP_RADIUS: f32 = 10.0;
 pub(crate) const GROUP_HEIGHT: f32 = 3.0;
-/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`; its row's record type is stake.
+/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`, its row's record type being stake.
 pub(crate) const STAKE_PIECE: ItemId = ItemId(376161);
 pub(crate) const STAKE_GROUP: GroupId = GroupId(420070001);
 /// The balloon range's piece: `BALLOON_GROUP` in `EXTERIOR`, record type balloon.
@@ -79,7 +79,7 @@ pub(crate) const BALLOON_GROUP: GroupId = GroupId(420020001);
 /// The seek piece: `SEEK_GROUP` in `EXTERIOR`, record type seek.
 pub(crate) const SEEK_PIECE: ItemId = ItemId(376171);
 pub(crate) const SEEK_GROUP: GroupId = GroupId(420080001);
-/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here; 20 in 7.2.
+/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here, which is 20 in 7.2.
 pub(crate) const RECORD_LIMIT: usize = 3;
 pub(crate) const FRAME: ItemId = ItemId(373001);
 /// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
@@ -121,7 +121,7 @@ pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
 /// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
 pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
 pub(crate) const SECOND_COMPANION: AvatarId = AvatarId(10000048);
-/// Both companions have a summon row on this suite; `COMPANION` has one on the other too.
+/// Both companions have a summon row on this suite, and `COMPANION` has one on the other too.
 pub(crate) const SUMMON_SUITE: u32 = 31;
 pub(crate) const OTHER_SUMMON_SUITE: u32 = 33;
 pub(crate) const SUMMON_EVENT: u32 = 5;

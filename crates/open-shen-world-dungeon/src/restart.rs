@@ -22,7 +22,7 @@ const REPLY_GRACE_S: u32 = 5;
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct RestartInvite {
     pub dungeon_id: DungeonId,
-    /// Unix seconds; a reply after it is refused.
+    /// Unix seconds after which a reply is refused.
     pub deadline_s: u32,
     /// Everyone in the run when the owner asked, who must all agree.
     pub players: Vec<Uid>,
