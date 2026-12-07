@@ -67,7 +67,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
 
-    let Some(found) = find(registry, input.remote, &line.name) else {
+    let Some(found) = lookup_command(registry, input.remote, &line.name) else {
         return LineResult::Unknown(line.name);
     };
 
@@ -116,7 +116,8 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
     })
 }
 
-fn find<'a>(
+/// The local or remote command `name` names, if any.
+fn lookup_command<'a>(
     registry: &'a CommandRegistry,
     remote: &'a RemoteCommands,
     name: &str,
