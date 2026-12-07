@@ -6,7 +6,9 @@ use open_shen_types::{Guid, Uid};
 
 use super::*;
 
-/// One `u32` on the root, 4 bytes little-endian; `N` keeps each scope's counter apart.
+/// One `u32` on the root, 4 bytes little-endian.
+///
+/// `N` keeps each scope's counter apart.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counter<const N: u8>(pub u32);
 
@@ -40,7 +42,9 @@ pub const REALM: PersistEntry = counter::<1>("test/realm", PersistScope::WorldOw
 pub const SUITE: PersistEntry = counter::<2>("test/suite", PersistScope::Group);
 pub const FURNISH: PersistEntry = counter::<3>("test/furnish", PersistScope::Home);
 
-/// `LEVEL` at schema 2; version 1 stored the level in one byte.
+/// `LEVEL` at schema 2.
+///
+/// Version 1 stored the level in one byte.
 pub const LEVEL_V2: PersistEntry = PersistEntry {
     schema: SchemaVersion(2),
     steps: &[MigrationStep { from: SchemaVersion(1), run: widen_level }],
@@ -76,7 +80,9 @@ pub const FAVOURITE: PersistEntry = PersistEntry {
     load: load_favourite,
 };
 
-/// `BAG`'s layout with a tint for the count; attaches with `object`, claims nothing.
+/// `BAG`'s layout with a tint for the count.
+///
+/// Attaches with `object`, claims nothing.
 pub const TINT: PersistEntry = PersistEntry {
     tag: "test/tint",
     scope: PersistScope::Player,
@@ -87,7 +93,7 @@ pub const TINT: PersistEntry = PersistEntry {
     load: load_tint,
 };
 
-/// A guid it links, then a guid it claims only when that link resolves; saves nothing.
+/// A guid it links, then a guid it claims only when that link resolves, saves nothing.
 pub const GIFT: PersistEntry = PersistEntry {
     tag: "test/gift",
     scope: PersistScope::Player,
@@ -116,7 +122,7 @@ pub const DEEP_NEST: PersistEntry = PersistEntry {
     ..NEST
 };
 
-/// How many `Members` hold an `Item`, 4 bytes little-endian; loads nothing.
+/// How many `Members` hold an `Item`, 4 bytes little-endian, loads nothing.
 pub const CROWD: PersistEntry = PersistEntry {
     tag: "test/crowd",
     scope: PersistScope::Group,

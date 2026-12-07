@@ -73,7 +73,9 @@ impl LoadCx<'_> {
         Ok(entity)
     }
 
-    /// Same, and records that this tag defines the object; unclaimed ones are dropped or disabled.
+    /// Same, and records that this tag defines the object.
+    ///
+    /// Unclaimed ones are dropped or disabled.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError> {
         let entity = self.object(guid)?;
         self.claimed.insert(guid);
@@ -129,7 +131,9 @@ pub fn restore_player(
     Ok(player)
 }
 
-/// Group and home roots: the root already exists, there is no uid and no role; inserts the cursor.
+/// Group and home roots: the root already exists, there is no uid and no role.
+///
+/// Inserts the cursor.
 pub fn restore_into(
     world: &mut World,
     registry: &PersistRegistry,
@@ -190,7 +194,9 @@ impl Pass {
     }
 }
 
-/// A fresh player root with every tag loaded; on error the root is despawned.
+/// A fresh player root with every tag loaded.
+///
+/// On error the root is despawned.
 fn load_player(
     world: &mut World,
     registry: &PersistRegistry,
@@ -209,7 +215,9 @@ fn load_player(
     }
 }
 
-/// Loads every tag of `scopes` onto `root`; on error despawns the objects it spawned.
+/// Loads every tag of `scopes` onto `root`.
+///
+/// On error despawns the objects it spawned.
 fn load_pass(
     world: &mut World,
     registry: &PersistRegistry,
@@ -359,7 +367,9 @@ fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, G
     }
 }
 
-/// Caches the blobs that loaded without migration; the rest are re-encoded next save.
+/// Caches the blobs that loaded without migration.
+///
+/// The rest are re-encoded next save.
 fn load_tags(
     cx: &mut LoadCx,
     registry: &PersistRegistry,

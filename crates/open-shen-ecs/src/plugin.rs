@@ -21,7 +21,9 @@ use crate::signal::{Event, Intent, Routes, SignalQueue};
 use crate::timer::Timers;
 use crate::world::{GameData, RegistryRef, WorldInit, WorldOwner, WorldParts};
 
-/// Bumped on every breaking change to the plugin contract; the facade changelog names each bump.
+/// Bumped on every breaking change to the plugin contract.
+///
+/// The facade changelog names each bump.
 pub const PLUGIN_API: u16 = 1;
 
 /// A player hook at least this slow names its plugin in the log.
@@ -38,7 +40,9 @@ pub struct Plugin {
     pub build: fn(&mut Registrar),
 }
 
-/// Chained in this order in both schedules; bridges run in `Bridge`.
+/// Chained in this order in both schedules.
+///
+/// Bridges run in `Bridge`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SystemSet)]
 pub enum Phase {
     World,
@@ -66,11 +70,13 @@ pub struct HandlerCtx {
     pub uid: Uid,
     pub player: Entity,
     pub client_seq: ClientSeq,
-    /// The client head's `sent_ms` as the gate forwarded it; `None` when it had none.
+    /// The client head's `sent_ms` as the gate forwarded it. `None` when it had none.
     pub sent_ms: Option<UnixMillis>,
 }
 
-/// Position of a plugin's full-state notifies in the login burst; the game owns the rank table.
+/// Position of a plugin's full-state notifies in the login burst.
+///
+/// The game owns the rank table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LoginRank(pub u16);
 
@@ -316,7 +322,9 @@ fn insert_handler(
     }
 }
 
-/// Immutable once built; every world task shares it through an `Arc`.
+/// Immutable once built.
+///
+/// Every world task shares it through an `Arc`.
 pub struct Registry {
     plugins: Vec<&'static str>,
     init_world: Vec<InitWorldFn>,
@@ -426,7 +434,9 @@ impl Registry {
         persist::snapshot(world, &self.persist, player)
     }
 
-    /// `PlayerPhase::Leaving` hooks first; a failure is `LeaveAborted` if the player still exists.
+    /// `PlayerPhase::Leaving` hooks first.
+    ///
+    /// A failure is `LeaveAborted` if the player still exists.
     pub fn extract_player(
         &self,
         world: &mut World,

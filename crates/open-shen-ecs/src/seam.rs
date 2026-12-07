@@ -1,4 +1,6 @@
-//! Components both sides of the seam share; each has exactly one writer side.
+//! Components both sides of the seam share.
+//!
+//! Each has exactly one writer side.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -17,7 +19,9 @@ pub struct WorldLevel(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRtt(pub u32);
 
-/// Runtime only: stamped at login, on a rebind and on any client packet; none never times out.
+/// Runtime only: stamped at login, on a rebind and on any client packet.
+///
+/// None never times out.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastPing(pub UnixMillis);
 
@@ -25,7 +29,9 @@ pub struct LastPing(pub UnixMillis);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Disconnected;
 
-/// The session's manifest version name from the gate ("v72"); empty when the gate named none.
+/// The session's manifest version name from the gate ("v72").
+///
+/// Empty when the gate named none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProtocolVersion(pub String);
 
@@ -114,7 +120,9 @@ pub enum AbilitySource {
     ActivityBuff,
 }
 
-/// Ability hashes only; talent `AddAbility` hashes are already expanded here by player-core.
+/// Ability hashes only.
+///
+/// Talent `AddAbility` hashes are already expanded here by player-core.
 #[derive(Component, Clone, Debug, Default)]
 pub struct GrantedAbilities(BTreeMap<AbilitySource, Vec<AbilityHash>>);
 
@@ -159,7 +167,9 @@ impl GrantedTalents {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StaminaValue(pub u32);
 
-/// World-combat drains and saves it; player-core fills a missing one on `Spawned`.
+/// World-combat drains and saves it.
+///
+/// Player-core fills a missing one on `Spawned`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stamina {
     pub cur_persist: StaminaValue,
@@ -214,7 +224,9 @@ impl SkillCooldown {
     }
 }
 
-/// World-ability queues and changes them; player-core saves them and lists them in `AvatarInfo`.
+/// World-ability queues and changes them.
+///
+/// Player-core saves them and lists them in `AvatarInfo`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillCooldowns(pub BTreeMap<SkillId, SkillCooldown>);
 
@@ -232,7 +244,9 @@ impl AffixCooldown {
     }
 }
 
-/// Equip affix id to its cooldown; world-ability starts them, player-core saves them.
+/// Equip affix id to its cooldown.
+///
+/// World-ability starts them, player-core saves them.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AffixCooldowns(pub BTreeMap<u32, AffixCooldown>);
 

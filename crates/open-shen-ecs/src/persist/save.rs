@@ -169,7 +169,9 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
         })
 }
 
-/// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
+/// `C` on `entities` (outside the tree) changed, or the list did.
+///
+/// Whole list, never skipped.
 pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> bool {
     let key = (cx.tag.get(), TypeId::of::<C>());
     cx.asked.borrow_mut().insert(key, entities.to_vec());
@@ -199,7 +201,7 @@ pub struct SaveCursor {
     pub(super) scopes: &'static [PersistScope],
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
-    /// Links that gave `None` while a part not loaded may own the object; saves write them back.
+    /// Links that gave `None` while a part not loaded may own the object. Saves write them back.
     pub(super) unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
     /// Linked objects the restore despawned unclaimed after its restart, with their guids.
     pub(super) gone: HashMap<Entity, Guid>,
@@ -318,7 +320,9 @@ pub fn mark_dirty(world: &mut World, root: Entity) {
     }
 }
 
-/// Bevy clamps only its own ticks to `Tick::MAX` old; an unclamped `last` wraps and hides changes.
+/// Bevy clamps only its own ticks to `Tick::MAX` old.
+///
+/// An unclamped `last` wraps and hides changes.
 pub(crate) fn clamp_save_cursors(
     mut cursors: Query<&mut SaveCursor, Allow<Disabled>>,
     ticks: SystemChangeTick,
@@ -331,7 +335,9 @@ pub(crate) fn clamp_save_cursors(
     }
 }
 
-/// Lists asked this snapshot are re-read; one not asked keeps its record, pending removals too.
+/// Lists asked this snapshot are re-read.
+///
+/// One not asked keeps its record, pending removals too.
 fn record_outside(
     world: &World,
     old: &OutsideLists,
@@ -359,7 +365,9 @@ pub(super) fn archetypes_of(world: &World, objects: &[(Guid, Entity)]) -> Vec<(G
         .collect()
 }
 
-/// `ObjectGuid` descendants over `Children`, by guid; a child without one hides its subtree.
+/// `ObjectGuid` descendants over `Children`, by guid.
+///
+/// A child without one hides its subtree.
 pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)> {
     let mut objects = Vec::new();
     let mut parents = vec![root];

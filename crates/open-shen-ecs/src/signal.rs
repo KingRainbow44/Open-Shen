@@ -8,7 +8,7 @@ use tracing::{error, trace, warn};
 use crate::plugin::RegistryError;
 use crate::prelude::*;
 
-/// A fact; any number of subscribers, run in registration order.
+/// A fact with any number of subscribers, run in registration order.
 pub trait Event: fmt::Debug + Send + Sync + 'static {
     /// False only for an event whose subscriber caps its own loops, as world-group does per group.
     const COUNTS_TOWARD_CAP: bool = true;
@@ -62,7 +62,9 @@ impl SignalQueue {
         self.pending.is_empty()
     }
 
-    /// Counts `clear` calls; a signal pending at a clear was never delivered.
+    /// Counts `clear` calls.
+    ///
+    /// A signal pending at a clear was never delivered.
     pub fn clears(&self) -> u64 {
         self.clears
     }

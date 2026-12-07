@@ -2,7 +2,9 @@ use std::borrow::Cow;
 
 use super::{PartError, PersistEntry};
 
-/// A part's payload version; the first is 1.
+/// A part's payload version.
+///
+/// The first is 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SchemaVersion(pub u16);
 

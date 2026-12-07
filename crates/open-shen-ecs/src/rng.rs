@@ -21,7 +21,9 @@ impl WorldRng {
         self.0.next_u64()
     }
 
-    /// Unbiased value in `0..bound` (widening multiply with rejection); 0 when `bound` is 0.
+    /// Unbiased value in `0..bound` (widening multiply with rejection).
+    ///
+    /// 0 when `bound` is 0.
     pub fn below(&mut self, bound: u32) -> u32 {
         let value = self.below_u64(u64::from(bound));
         u32::try_from(value).expect("below_u64 stays under a u32 bound")
@@ -45,7 +47,9 @@ impl WorldRng {
         denominator != 0 && self.below(denominator) < numerator
     }
 
-    /// `None` when every weight is 0; a zero-weight item is never picked.
+    /// `None` when every weight is 0.
+    ///
+    /// A zero-weight item is never picked.
     pub fn pick_weighted<'a, T>(&mut self, items: &'a [(T, u32)]) -> Option<&'a T> {
         let total: u64 = items.iter().map(|(_, weight)| u64::from(*weight)).sum();
         let mut roll = self.below_u64(total);

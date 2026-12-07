@@ -27,7 +27,9 @@ pub struct Outbound {
     pub client_seq: Option<ClientSeq>,
 }
 
-/// Client messages in push order; nothing is coalesced or reordered.
+/// Client messages in push order.
+///
+/// Nothing is coalesced or reordered.
 #[derive(Resource, Default, Debug)]
 pub struct Outbox(Vec<Outbound>);
 

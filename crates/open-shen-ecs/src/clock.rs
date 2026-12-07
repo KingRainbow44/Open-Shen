@@ -127,7 +127,9 @@ pub fn advance_clocks(world: &mut World) {
     });
 }
 
-/// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.
+/// Moves the wall clock back to `now`, wall timers and clock anchors with it.
+///
+/// Returns how far.
 pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
     let back = world.resource::<WallClock>().now().saturating_since(now);
     if back.is_zero() {

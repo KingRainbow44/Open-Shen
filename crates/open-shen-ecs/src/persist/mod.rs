@@ -29,15 +29,15 @@ use crate::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct PersistEntry {
-    /// Grammar `"<crate>/<component>"`; never changes once released.
+    /// Grammar `"<crate>/<component>"`. Never changes once released.
     pub tag: &'static str,
     pub scope: PersistScope,
     pub schema: SchemaVersion,
     pub steps: &'static [MigrationStep],
-    /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
+    /// What this entry writes changed since the last snapshot. Only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes without a blob; may rerun on a fresh root, so it writes only under the root.
+    /// Empty bytes without a blob. May rerun on a fresh root, so it writes only under the root.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 

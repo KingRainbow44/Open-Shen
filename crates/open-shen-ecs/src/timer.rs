@@ -102,7 +102,9 @@ pub fn cancel(world: &mut World, id: TimerId) -> bool {
     world.resource_mut::<Timers>().remove(id).is_some()
 }
 
-/// Wall time of the earliest due timer; paused clocks contribute nothing.
+/// Wall time of the earliest due timer.
+///
+/// Paused clocks contribute nothing.
 pub fn next_deadline(world: &World) -> Option<UnixMillis> {
     earliest(world, None).map(|(at, _)| at)
 }
