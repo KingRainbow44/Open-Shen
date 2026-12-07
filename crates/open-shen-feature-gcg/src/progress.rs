@@ -765,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_without_a_row_or_a_reward_refuses_in_officials_order() {
+    fn a_level_without_a_row_or_a_reward_refuses_in_a_fixed_order() {
         let progress = at(3, 0);
 
         assert_eq!(
