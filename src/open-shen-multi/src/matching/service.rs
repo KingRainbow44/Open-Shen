@@ -72,6 +72,7 @@ impl MatchService {
         let Some(kind) = MatchKind::from_bin(request.kind, request.target_id) else {
             return Err(Fail::bad_request(format!("match kind {:?}", request.kind)));
         };
+
         let mut players: Vec<MatchPlayer> = request
             .players
             .into_iter()
@@ -80,12 +81,14 @@ impl MatchService {
         if players.is_empty() {
             return Err(Fail::bad_request("a match unit without players"));
         }
+
         let distinct: HashSet<Uid> = players.iter().map(|player| player.uid).collect();
         if distinct.contains(&Uid(0)) || distinct.len() < players.len() {
             return Err(Fail::bad_request(
                 "a match unit with a zero or repeated uid",
             ));
         }
+
         let Some(rules) = self.rules(kind) else {
             return Ok(refused(Retcode::MP_MATCH_PLAY_NOT_OPEN));
         };
@@ -96,12 +99,17 @@ impl MatchService {
 
         let now = now();
         let host = players.remove(0);
-        let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
         let pick_ai_after = Duration::from_millis(self.config.gcg_pick_ai_ms);
+        let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
         unit.gcg = request.gcg.map(|deck| gcg_unit(deck, pick_ai_after));
         unit.params = request.params.into_iter().collect();
-        let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
-        let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
+
+        let player_games: Vec<(Uid, ServerId)> = unit
+            .players
+            .iter()
+            .map(|player| (player.uid, player.game))
+            .collect();
+        let host_deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
         let pool = self
             .pools
             .entry(kind)
@@ -111,12 +119,14 @@ impl MatchService {
             Err(error) => return Ok(refused(retcode(&error))),
         };
 
-        self.games.extend(uids);
-        self.gcg_decks.extend(deck);
+        self.games.extend(player_games);
+        self.gcg_decks.extend(host_deck);
+
         let estimate = effects.iter().find_map(|effect| match effect {
             MatchEffect::Started { estimate, .. } => Some(*estimate),
             _ => None,
         });
+
         Ok(AddMatchUnitRsp {
             estimate_ms: estimate.map_or(0, millis),
             ..AddMatchUnitRsp::default()

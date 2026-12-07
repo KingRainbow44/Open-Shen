@@ -67,13 +67,18 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
     Ok(ServerTlsConfig::new().identity(identity))
 }
 
-/// A self-signed P-256 pair for `names` and its SHA-256 fingerprint; `None` if a file beat it.
+/// Writes a self-signed P-256 certificate and key for `names` into `dir`.
+///
+/// Returns the certificate's SHA-256 fingerprint as colon-separated hex.
+/// `None` when another process wrote the pair first.
 fn generate(dir: &Path, names: &[String]) -> Result<Option<String>, AdminServerError> {
     let failed = |error: rcgen::Error| AdminServerError::Config(format!("certificate: {error}"));
-    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
+
     let mut params = rcgen::CertificateParams::new(names.to_vec()).map_err(failed)?;
     params.not_before = time::OffsetDateTime::now_utc();
     params.not_after = params.not_before + time::Duration::days(GENERATED_VALID_DAYS);
+
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let cert = params.self_signed(&key).map_err(failed)?;
 
     let written = fs::create_dir_all(dir)

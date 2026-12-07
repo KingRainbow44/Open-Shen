@@ -338,11 +338,15 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 #[derive(Component, Debug, Default)]
 pub(crate) struct SavedMonsters(pub Vec<ConfigId>);
 
-/// Official `initEntity`'s "create dynamic monster": saved, outside the suite, not a dead one-off.
+/// Spawns saved monsters the main suite lacks.
+///
+/// Consumes `SavedMonsters`.
 pub(crate) fn respawn_saved_monsters(world: &mut World, group: Entity) {
+    // Step 1: Pick the saved monsters to respawn.
     let Some(SavedMonsters(saved)) = world.entity_mut(group).take::<SavedMonsters>() else {
         return;
     };
+
     let (Some(held), Some(state), Some(records)) = (
         world.get::<Group>(group),
         world.get::<SuiteState>(group),
@@ -350,19 +354,22 @@ pub(crate) fn respawn_saved_monsters(world: &mut World, group: Entity) {
     ) else {
         return;
     };
-    let in_suite = |config: &ConfigId| {
-        suite_script(&held.script, state.main).is_some_and(|suite| suite.monsters.contains(config))
+
+    let suite = suite_script(&held.script, state.main);
+    let in_suite = |config: &ConfigId| suite.is_some_and(|script| script.monsters.contains(config));
+
+    // Filter out dead one-off monsters.
+    let dead_oneoff = |config: &ConfigId| {
+        records.oneoff_dead.contains_key(&(MemberKind::Monster, *config))
     };
-    let outside: Vec<ConfigId> = saved
+
+    let respawn: Vec<ConfigId> = saved
         .into_iter()
-        .filter(|config| !in_suite(config))
-        .filter(|config| {
-            !records
-                .oneoff_dead
-                .contains_key(&(MemberKind::Monster, *config))
-        })
+        .filter(|config| !in_suite(config) && !dead_oneoff(config))
         .collect();
-    for config in outside {
+
+    // Step 2: Spawn them.
+    for config in respawn {
         if let Err(error) = spawn_by_config(world, group, MemberKind::Monster, config) {
             debug!("saved monster {config} dropped: {error}");
         }

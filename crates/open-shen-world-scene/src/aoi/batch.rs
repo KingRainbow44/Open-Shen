@@ -121,7 +121,9 @@ pub(crate) fn push_disappear(
     if gone.is_empty() {
         return;
     }
+
     world.resource_mut::<AoiStats>().disappears += gone.len() as u64;
+
     if vision.kind != VisionType::REPLACE_NO_NOTIFY {
         let notify = SceneEntityDisappearNotify {
             entity_list: gone.iter().map(|(_, id)| id.raw()).collect(),
@@ -131,6 +133,7 @@ pub(crate) fn push_disappear(
         };
         send(world, Recipient::Player(to), notify);
     }
+
     let entities: Vec<Entity> = gone.iter().map(|(entity, _)| *entity).collect();
     let hooks = world.resource::<ViewHooks>().exited.clone();
     for hook in hooks {

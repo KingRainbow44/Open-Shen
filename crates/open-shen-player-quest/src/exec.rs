@@ -546,7 +546,9 @@ pub fn exec_handler(kind: QuestExecType) -> Option<&'static ExecHandler> {
     Handlers::BUILT.exec(kind)
 }
 
-/// Data order; a failing exec warns and the rest still run, as official `Quest::execAction`.
+/// Runs in data order.
+///
+/// If an exec fails, it is warned.
 pub(crate) fn run_execs(
     world: &mut World,
     player: Entity,
@@ -557,6 +559,7 @@ pub(crate) fn run_execs(
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let handlers = Handlers::of(world);
     for (index, exec) in execs.iter().enumerate() {
         let Some(handler) = exec.kind.known().and_then(|kind| handlers.exec(kind)) else {
@@ -566,6 +569,7 @@ pub(crate) fn run_execs(
             );
             continue;
         };
+
         let mut cx = ExecCx {
             world,
             player,

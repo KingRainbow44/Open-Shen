@@ -143,8 +143,9 @@ impl ScenePoints {
     }
 }
 
-/// Official `DungeonJsonConfig::entry_point_id`: an exit's entry, for each dungeon it lists.
+/// Each dungeon's entry point, found through the dungeon exits whose entry lists it.
 pub fn dungeon_entrances(scenes: &HashMap<SceneId, ScenePoints>) -> BTreeMap<DungeonId, PointId> {
+    // Sorted for consistent loading.
     let mut scenes: Vec<_> = scenes.iter().collect();
     scenes.sort_by_key(|(scene, _)| **scene);
 
@@ -155,10 +156,13 @@ pub fn dungeon_entrances(scenes: &HashMap<SceneId, ScenePoints>) -> BTreeMap<Dun
             let Some(entry) = file.get(exit.entry_point_id) else {
                 continue;
             };
-            if entry.kind == ScenePointKind::DungeonEntry {
-                for &dungeon in &entry.dungeon_ids {
-                    entrances.insert(dungeon, exit.entry_point_id);
-                }
+
+            if entry.kind != ScenePointKind::DungeonEntry {
+                continue;
+            }
+
+            for &dungeon in &entry.dungeon_ids {
+                entrances.insert(dungeon, exit.entry_point_id);
             }
         }
     }

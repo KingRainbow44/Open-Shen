@@ -169,8 +169,6 @@ pub fn attach_ability_groups<'a>(
     added
 }
 
-/// Official `delNoneFilterAbilityGroup` or `delTeamAbilityGroup` over the list, then one refresh;
-/// false when none was held.
 pub fn detach_ability_groups<'a>(
     world: &mut World,
     player: Entity,
@@ -181,6 +179,7 @@ pub fn detach_ability_groups<'a>(
     let Some(mut groups) = world.get_mut::<AbilityGroups>(player) else {
         return false;
     };
+
     let mut removed = false;
     for name in names {
         if !groups.held_mut(target).remove(name) {
@@ -195,6 +194,7 @@ pub fn detach_ability_groups<'a>(
     if removed {
         refresh(world, player, target);
     }
+
     removed
 }
 

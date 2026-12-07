@@ -243,10 +243,12 @@ fn claim_before_appear(
                 entering.push(*uid);
             }
         }
+
         if !entering.is_empty() {
             claims.push((*entity, entering));
         }
     }
+
     claim_authority(world, &claims);
 }
 

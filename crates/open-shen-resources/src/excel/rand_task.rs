@@ -67,7 +67,7 @@ pub struct RandTaskTables {
 }
 
 impl RandTaskTables {
-    /// Official `findGroupReviseLevel`: 0 below the first band, the last band's past the end.
+    /// 0 below the first band; a zone level past the last band keeps the last band's.
     pub fn revise_level(&self, zone_level: u32) -> u32 {
         let Some(first) = self.levels.first() else {
             return 0;
@@ -80,6 +80,7 @@ impl RandTaskTables {
             .levels
             .iter()
             .find(|band| (band.min_zone_level..=band.max_zone_level).contains(&zone_level));
+
         band.or(self.levels.last())
             .map_or(0, |band| band.revise_level)
     }

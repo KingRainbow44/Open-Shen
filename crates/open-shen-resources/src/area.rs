@@ -2067,7 +2067,7 @@ impl DungeonTables {
             .find(|row| row.holds_group(group))
     }
 
-    /// Official `randomOneMpConfigId`; every 7.2 play has one entry, so the first is taken.
+    /// Always the play's first entry; no play in the 7.2 data has a second to pick from.
     pub fn mp_play_entry(&self, play_id: u32) -> Option<&MpPlayGroupRow> {
         self.mp_play_groups
             .iter()

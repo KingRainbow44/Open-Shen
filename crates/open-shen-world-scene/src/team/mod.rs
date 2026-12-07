@@ -187,17 +187,19 @@ pub(crate) fn field_in_mp(world: &World, uid: Uid) -> bool {
     world_host(world, uid) == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi
 }
 
-/// The player's avatars on the field, in slot order.
+/// Resolves the player's avatar entities, sorted by slot.
 pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
-    let Some(mut fielded) = world.try_query::<(Entity, &OnField)>() else {
+    let Some(mut query) = world.try_query::<(Entity, &OnField)>() else {
         return Vec::new();
     };
-    let mut fielded: Vec<(u8, Entity)> = fielded
+
+    let mut fielded: Vec<(u8, Entity)> = query
         .iter(world)
         .filter(|(avatar, _)| owner_of(world, *avatar).map(|(owner, _)| owner) == Some(player))
         .map(|(avatar, field)| (field.slot, avatar))
         .collect();
     fielded.sort_by_key(|(slot, _)| *slot);
+
     fielded.into_iter().map(|(_, avatar)| avatar).collect()
 }
 

@@ -77,7 +77,8 @@ pub fn home_root(world: &World) -> Option<Entity> {
     world.get_resource::<HomeRootEntity>().map(|root| root.0)
 }
 
-/// Called by `init_world` for a home world; `restore_home` loads the saved aggregate into it.
+/// Called by `init_world` for a home world.
+/// `restore_home` loads the saved aggregate into it.
 pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
     let now = world.resource::<WallClock>().now();
     let root = world
@@ -103,6 +104,7 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
         ))
         .id();
     world.insert_resource(HomeRootEntity(root));
+
     root
 }
 

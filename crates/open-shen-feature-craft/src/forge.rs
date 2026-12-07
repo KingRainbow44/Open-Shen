@@ -588,16 +588,18 @@ fn max_queue_num(world: &World, player: Entity) -> u32 {
     max_queues(&data.craft().forge_updates, basic::level(world, player))
 }
 
-/// Official `notifyAllData`: unlocked and default-shown forges, the cap, every queue.
+/// Unlocked forges, then the default-shown rest, plus the queue cap and every queue.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let unlocked = world
         .get::<ForgeQueues>(player)
         .map(|queues| queues.unlocked.clone())
         .unwrap_or_default();
+
     let mut forge_id_list: Vec<u32> = unlocked.iter().copied().collect();
     let shown = data
         .craft()
@@ -605,12 +607,14 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .iter()
         .filter(|row| row.is_default_show && !unlocked.contains(&row.id));
     forge_id_list.extend(shown.map(|row| row.id));
+
     let notify = ForgeDataNotify {
         forge_id_list,
         max_queue_num: max_queue_num(world, player),
         forge_queue_map: all_queue_data(world, player).into_iter().collect(),
         ..ForgeDataNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 

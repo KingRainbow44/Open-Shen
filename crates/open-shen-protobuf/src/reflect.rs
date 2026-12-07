@@ -694,7 +694,7 @@ fn encode_value(
 }
 
 fn encode_repeated(
-    n: &Numbering<'_>,
+    numbering: &Numbering<'_>,
     field: &FieldDescriptor,
     value: Option<&Value>,
     out: &mut Vec<u8>,
@@ -703,19 +703,22 @@ fn encode_repeated(
     let Some(Value::List(items)) = value else {
         return;
     };
-    let t = Transform::of(field);
+
+    let transform = Transform::of(field);
     if wire_type_of_kind(field.kind) == WireType::LengthDelimited {
         for item in items {
-            encode_value(n, field.number, field.kind, t, item, out, drops);
+            encode_value(numbering, field.number, field.kind, transform, item, out, drops);
         }
         return;
     }
+
     let mut packed = Vec::new();
     for item in items {
-        if let Some(scalar) = scalar(n, field.kind, t, item, drops) {
+        if let Some(scalar) = scalar(numbering, field.kind, transform, item, drops) {
             scalar.put(&mut packed);
         }
     }
+
     if !packed.is_empty() {
         put_varint(out, u64::from(tag(field.number, WireType::LengthDelimited)));
         put_bytes(out, &packed);

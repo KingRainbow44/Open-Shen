@@ -144,7 +144,9 @@ impl Control {
         if self.rcv_queue.len() <= usize::from(first.frg) {
             return None;
         }
+
         let recover = self.rcv_whole >= usize::from(self.rcv_wnd);
+
         let mut message = Vec::new();
         let mut popped = 0;
         while let Some(segment) = self.rcv_queue.pop_front() {
@@ -158,11 +160,13 @@ impl Control {
                 break;
             }
         }
+
         self.rcv_whole = self.rcv_whole.saturating_sub(popped);
         self.move_buf();
         if recover && self.rcv_whole < usize::from(self.rcv_wnd) {
             self.probe.ask_tell = true;
         }
+
         Some(message)
     }
 

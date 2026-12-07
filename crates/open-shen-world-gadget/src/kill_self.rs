@@ -23,7 +23,7 @@ const TYPE_MASK: u64 = 0xFF;
 const BAN_DROP_BIT: u64 = 1 << 8;
 const BAN_HP_PERCENTAGE_DROP_BIT: u64 = 1 << 9;
 
-/// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
+/// Kills at once, or after `duration` on a wall timer the target owns.
 pub(crate) fn kill_self(
     world: &mut World,
     ctx: &ExecCtx,
@@ -32,11 +32,12 @@ pub(crate) fn kill_self(
     let ActionParams::KillSelf(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    // Official leaves a client gadget to its creator's destroy; its hits in this union need it.
+    // A client gadget waits for its creator's destroy; its hits in the same union need it.
     if world.get::<ClientGadget>(ctx.target).is_some() {
         return Ok(());
     }
-    // Official truncates to whole milliseconds and kills at once when that is 0.
+
+    // Truncated to whole milliseconds, so a duration under 1 ms kills at once.
     let delay_ms = (params.duration * 1000.0) as i64;
     if params.duration <= 0.0 || delay_ms == 0 {
         kill_now(world, ctx.target, params);
@@ -54,6 +55,7 @@ pub(crate) fn kill_self(
     if let Err(error) = schedule(world, spec) {
         warn!("{}: kill self timer not scheduled: {error}", ctx.target);
     }
+
     Ok(())
 }
 

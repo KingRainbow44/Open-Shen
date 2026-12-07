@@ -217,13 +217,8 @@ pub fn check_wear_skin(
     })
 }
 
-/// Sets the skin, then sends `AvatarWeaponSkinDataNotify`, which goes before the response.
 pub fn wear_skin(world: &mut World, plan: SkinPlan) {
-    let SkinPlan {
-        player,
-        avatars,
-        skin,
-    } = plan;
+    let SkinPlan { player, avatars, skin } = plan;
     for avatar in avatars {
         let mut fashion = world
             .get::<AvatarFashion>(avatar)

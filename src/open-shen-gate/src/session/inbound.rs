@@ -56,6 +56,7 @@ fn process(
 ) -> Result<(), CloseReason> {
     static TOO_LARGE: Throttle = Throttle::new();
     static COMPRESSED: Throttle = Throttle::new();
+
     if message.len() > core.shared.max_inbound_bytes {
         if let Some(count) = TOO_LARGE.hit() {
             let len = message.len();
@@ -64,6 +65,7 @@ fn process(
         actions.push(dropped(DropReason::TooLarge));
         return Ok(());
     }
+
     let shared = core.shared.clone();
     let staged = core.cipher.inbound() == InboundKey::Staged;
     let frame = match core.cipher.open(&mut message, &shared.limits) {
@@ -73,12 +75,14 @@ fn process(
     if staged && core.cipher.inbound() == InboundKey::Session {
         debug!("first frame under the session pad, inbound moved to it");
     }
+
     let head = match PacketHead::decode(frame.head) {
         Ok(head) => head,
         Err(error) => return bad_frame(core, DropReason::Head, &error, actions),
     };
     core.bad_frames = 0;
     count_hit(core, now, actions)?;
+
     let packed = if head.decompressed_len > 0 {
         Some(DropReason::Compressed)
     } else if head.total_chunks_count > 1 {
@@ -97,9 +101,11 @@ fn process(
         actions.push(dropped(reason));
         return Ok(());
     }
+
     if head.flags != 0 {
         trace!("packet head flags {:#x}", head.flags);
     }
+
     let head = ClientHead {
         seq: ClientSeq(head.client_sequence_id),
         sent_ms: (head.sent_ms != 0).then_some(UnixMillis(head.sent_ms)),
@@ -108,13 +114,12 @@ fn process(
     let Some(&version) = core.handle.version.get() else {
         return detect_first(core, frame.cmd_id, frame.body, head, now, actions);
     };
+
+    let wire = Wire::of(frame.cmd_id, frame.body);
     match version.decode(frame.cmd_id, frame.body) {
-        Ok(packet) => {
-            let wire = Wire::of(frame.cmd_id, frame.body);
-            deliver(core, version, packet, wire, head, now, actions)
-        }
+        Ok(packet) => deliver(core, version, packet, wire, head, now, actions),
         Err(error) => {
-            log_undecodable(core, Wire::of(frame.cmd_id, frame.body), frame.body, false);
+            log_undecodable(core, wire, frame.body, false);
             actions.push(undecodable(version, &error));
             Ok(())
         }

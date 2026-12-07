@@ -31,11 +31,14 @@ const SCRIPT_DROP_BANNED: [(GroupId, ConfigId); 3] = [
 
 /// The script drop, then the excel kill drop, each for its own owners and under its own limit.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    // Step 1: Resolve the drops for the monster.
     let data = world.resource::<GameData>().0.clone();
     let banned = SCRIPT_DROP_BANNED.contains(&(died.group_id, died.config_id));
     let script =
         script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level).filter(|_| !banned);
     let kill = died.kill_drop.map(|drop| (drop, 1));
+
+    // Step 2: Roll drops for players.
     let rolls = [
         (script, &died.script_drop_owners, died.drop_limit),
         (
@@ -44,10 +47,12 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
             ItemLimitType::MONSTER_EXCEL_DROP,
         ),
     ];
+
     for (roll, owners, item_limit) in rolls {
         let Some((drop, count)) = roll else {
             continue;
         };
+
         for owner in owners {
             let origin = DropOrigin {
                 scene: died.scene,
@@ -60,6 +65,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
                 item_limit,
                 room: died.room,
             };
+
             let level = player_level(world, *owner);
             drop_for(world, &origin, drop, count, level);
         }

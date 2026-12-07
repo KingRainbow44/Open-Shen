@@ -711,6 +711,7 @@ fn append(
 ) -> Result<Planned<AppendOfflineOpRsp>, InvalidRequest> {
     let op = convert::new_offline_op(req)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(op.uid), async move {
         let (seq, result) = match ops::append(&store, op, UnixMillis::now()).await? {
             AppendOutcome::Appended(seq) => (seq.0, AppendResult::APPENDED),

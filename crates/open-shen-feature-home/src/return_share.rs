@@ -21,15 +21,28 @@ struct ReturnTalent {
 }
 
 fn parse(params: &[String]) -> Option<ReturnTalent> {
-    let num = |index: usize| params.get(index)?.trim().parse().ok();
-    let categories = params
-        .get(1)?
+    let [probability, categories, ratio, ..] = params else {
+        warn!("return talent wants 3 params, got {params:?}");
+        return None;
+    };
+
+    let categories: Option<BTreeSet<u32>> = categories
         .split(',')
-        .map(|part| part.trim().parse().ok());
+        .map(|category| category.trim().parse().ok())
+        .collect();
+    let (Ok(probability_per_10000), Some(categories), Ok(ratio)) = (
+        probability.trim().parse::<u32>(),
+        categories,
+        ratio.trim().parse::<f32>(),
+    ) else {
+        warn!("return talent params {params:?} do not parse");
+        return None;
+    };
+
     Some(ReturnTalent {
-        probability_per_10000: num(0)?,
-        categories: categories.collect::<Option<_>>()?,
-        ratio: params.get(2)?.trim().parse().ok()?,
+        probability_per_10000,
+        categories,
+        ratio,
     })
 }
 

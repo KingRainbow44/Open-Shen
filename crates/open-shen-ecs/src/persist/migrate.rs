@@ -44,17 +44,19 @@ pub enum MigrateError {
     },
 }
 
-/// Runs `entry.steps` from `stored` up to `entry.schema`; borrows when nothing ran.
+/// Runs `entry.steps` from `stored` up to `entry.schema`.
 pub fn migrate<'a>(
     entry: &PersistEntry,
     stored: SchemaVersion,
     bytes: &'a [u8],
 ) -> Result<Cow<'a, [u8]>, MigrateError> {
     check_steps(entry)?;
+
     let tag = entry.tag;
     if stored.0 == 0 {
         return Err(MigrateError::ZeroVersion { tag });
     }
+
     if stored > entry.schema {
         return Err(MigrateError::Newer {
             tag,
@@ -62,8 +64,10 @@ pub fn migrate<'a>(
             current: entry.schema,
         });
     }
+
+    let pending = &entry.steps[usize::from(stored.0 - 1)..];
     let mut bytes = Cow::Borrowed(bytes);
-    for step in &entry.steps[usize::from(stored.0 - 1)..] {
+    for step in pending {
         let upgraded = (step.run)(&bytes).map_err(|source| MigrateError::Step {
             tag,
             from: step.from,
@@ -71,6 +75,7 @@ pub fn migrate<'a>(
         })?;
         bytes = Cow::Owned(upgraded);
     }
+
     Ok(bytes)
 }
 

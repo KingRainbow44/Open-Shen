@@ -103,6 +103,7 @@ fn spawn_animals(world: &mut World, scene: Entity, arrangement: &SceneArrangemen
         let Some(row) = data.home().animals.get(animal.furniture_id) else {
             continue;
         };
+
         let entity = marker(world, arrangement.scene_id, SpawnSource::Animal);
         let spawn = MonsterSpawn {
             entity: Some(entity),
@@ -116,6 +117,7 @@ fn spawn_animals(world: &mut World, scene: Entity, arrangement: &SceneArrangemen
             affixes: &[],
             is_elite: false,
         };
+
         if let Err(error) = spawn_monster(world, spawn) {
             debug!("home animal {} not spawned: {error}", animal.furniture_id);
             world.despawn(entity);

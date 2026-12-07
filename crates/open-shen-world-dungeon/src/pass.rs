@@ -189,7 +189,7 @@ impl PassTracker {
         timed
     }
 
-    /// Official checks the result only when a condition changed, so a final state sticks.
+    /// The result is rechecked only when a condition changed, so a final state sticks.
     pub fn apply(&mut self, input: &PassInput) -> PassState {
         if self.state != PassState::Pending {
             return self.state;
@@ -205,6 +205,7 @@ impl PassTracker {
                 changed = true;
             }
         }
+
         if changed {
             self.state = self.result();
         }

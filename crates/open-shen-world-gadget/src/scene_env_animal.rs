@@ -199,7 +199,7 @@ fn players_in(world: &mut World, scene: Entity) -> Vec<(Entity, Vec3)> {
         .collect()
 }
 
-/// Official `randomAnimal` and `createAnimal` for one avatar.
+/// Spawns one env animal on a random ring around `at`, if the zone there has room.
 fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Entity, at: Vec3) {
     let Some((scene_id, owner)) = world
         .get::<SceneRoot>(scene)
@@ -207,65 +207,121 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
     else {
         return;
     };
-    let now_s = world.resource::<WallClock>().now().as_secs();
-    let (radius_m, angle) = {
-        let mut rng = world.resource_mut::<WorldRng>();
-        let radius_m = rng.range(rules.min_radius_m..=rules.max_radius_m);
-        let unit = (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32;
-        (radius_m, unit * 360.0)
-    };
-    let pos = ring_point(at, radius_m, angle);
+
+    let pos = roll_ring_point(world, rules, at);
     if !in_bounds(world, scene_id, pos) {
         return;
     }
-    let area = world
-        .get::<CurrentArea>(player)
-        .map_or(0, |area| area.level1.0);
+
     let data = world.resource::<GameData>().0.clone();
-    let Some(zones) = data.scene().environment_zones.get(&scene_id) else {
+    let Some((index, zone)) = animal_zone(world, &data, player, scene_id, pos) else {
         return;
     };
-    let Some(index) = zones.position(area, pos, ZONE_ANIMAL) else {
-        return;
+
+    let slot = ZoneSlot {
+        scene,
+        scene_id,
+        index,
     };
-    let zone = &zones.zones[index];
-    let admitted = with_scene_zones(world, scene, |counts| {
-        let count = counts.entry(index).or_default();
-        let admitted = count.admit(now_s, zone.refresh_time_s, zone.animal_max_num);
-        (admitted, *count)
-    });
-    let Some((admitted, count)) = admitted else {
-        return;
-    };
-    debug!(
-        "env animal zone {index} of scene {scene_id} holds {} of {} since {}s, admitted {admitted}",
-        count.animals, zone.animal_max_num, count.last_refresh_s
-    );
-    if !admitted {
+    if !admit_to_zone(world, slot, zone) {
         return;
     }
 
     let Some(animal) = draw(world, &data, owner, &zone.env_type) else {
         return;
     };
-    // Official still counts an empty draw against the zone's cap.
-    let spawned = match animal {
+
+    match spawn_drawn(world, scene, animal, pos) {
+        Ok(entity) => record_spawn(world, slot, animal, entity),
+        Err(error) => debug!("env animal {animal:?} in zone {index} of scene {scene_id}: {error}"),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ZoneSlot {
+    scene: Entity,
+    scene_id: SceneId,
+    index: usize,
+}
+
+fn roll_ring_point(world: &mut World, rules: &SpawnRules, at: Vec3) -> Vec3 {
+    let mut rng = world.resource_mut::<WorldRng>();
+    let radius_m = rng.range(rules.min_radius_m..=rules.max_radius_m);
+    let unit = (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32;
+    ring_point(at, radius_m, unit * 360.0)
+}
+
+fn animal_zone<'a>(
+    world: &World,
+    data: &'a ResourcePack,
+    player: Entity,
+    scene_id: SceneId,
+    pos: Vec3,
+) -> Option<(usize, &'a open_shen_resources::EnvironmentZone)> {
+    let area = world
+        .get::<CurrentArea>(player)
+        .map_or(0, |area| area.level1.0);
+    let zones = data.scene().environment_zones.get(&scene_id)?;
+    let index = zones.position(area, pos, ZONE_ANIMAL)?;
+
+    Some((index, &zones.zones[index]))
+}
+
+fn admit_to_zone(
+    world: &mut World,
+    slot: ZoneSlot,
+    zone: &open_shen_resources::EnvironmentZone,
+) -> bool {
+    let ZoneSlot { scene, scene_id, index } = slot;
+
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let admitted = with_scene_zones(world, scene, |counts| {
+        let count = counts.entry(index).or_default();
+        let admitted = count.admit(now_s, zone.refresh_time_s, zone.animal_max_num);
+        (admitted, *count)
+    });
+
+    let Some((admitted, count)) = admitted else {
+        return false;
+    };
+
+    debug!(
+        "env animal zone {index} of scene {scene_id} holds {} of {} since {}s, admitted {admitted}",
+        count.animals, zone.animal_max_num, count.last_refresh_s
+    );
+
+    admitted
+}
+
+/// An empty draw spawns nothing but still counts against the zone's cap.
+fn spawn_drawn(
+    world: &mut World,
+    scene: Entity,
+    animal: Option<(AnimalEntity, u32)>,
+    pos: Vec3,
+) -> Result<Option<Entity>, SpawnError> {
+    match animal {
         Some(animal) => spawn_animal(world, scene, animal, pos),
         None => Ok(None),
-    };
-    let entity = match spawned {
-        Ok(entity) => entity,
-        Err(error) => {
-            debug!("env animal {animal:?} in zone {index} of scene {scene_id}: {error}");
-            return;
-        }
-    };
+    }
+}
+
+fn record_spawn(
+    world: &mut World,
+    slot: ZoneSlot,
+    animal: Option<(AnimalEntity, u32)>,
+    entity: Option<Entity>,
+) {
+    let ZoneSlot { scene, scene_id, index } = slot;
+
     let counted = with_scene_zones(world, scene, |counts| {
         let count = counts.entry(index).or_default();
         count.animals += 1;
         count.animals
     });
+
     debug!("env animal zone {index} of scene {scene_id} drew {animal:?}, now holds {counted:?}");
+
     if let Some(entity) = entity {
         track(world, scene, entity);
     }
