@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     TowerMonthlyDetail, TowerRecordHandbookReq, TowerRecordHandbookRsp, TowerTeam,
 };
 use open_shen_resources::{ResourcePack, TowerTables};
-use open_shen_types::UnixMillis;
+use open_shen_types::{Retcode, UnixMillis};
 
 use crate::progress::TowerProgress;
 use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
@@ -33,20 +33,16 @@ pub(crate) fn on_all_data(
     record::check_and_refresh(world, player);
 
     let is_first_interact = req.is_interact && !first_interact_done(world, player);
-    let mut visit = FirstVisit::default();
-    if is_first_interact {
-        visit = match skip::try_skip_floor_and_grant_reward(world, player) {
-            Ok(visit) => visit,
-            Err(retcode) => {
-                return TowerAllDataRsp {
-                    retcode: retcode.0,
-                    is_first_interact,
-                    ..TowerAllDataRsp::default()
-                };
-            }
-        };
-        set_first_interact_done(world, player);
-    }
+    let visit = match run_first_interact(world, player, is_first_interact) {
+        Ok(visit) => visit,
+        Err(retcode) => {
+            return TowerAllDataRsp {
+                retcode: retcode.0,
+                is_first_interact,
+                ..TowerAllDataRsp::default()
+            };
+        }
+    };
 
     open_next_floor(world, player);
 
@@ -94,6 +90,21 @@ pub(crate) fn on_all_data(
         commemorative_reward_id: visit.commemorative_reward.map_or(0, |reward| reward.0),
         ..TowerAllDataRsp::default()
     }
+}
+
+fn run_first_interact(
+    world: &mut World,
+    player: Entity,
+    is_first_interact: bool,
+) -> Result<FirstVisit, Retcode> {
+    if !is_first_interact {
+        return Ok(FirstVisit::default());
+    }
+
+    let visit = skip::try_skip_floor_and_grant_reward(world, player)?;
+    set_first_interact_done(world, player);
+
+    Ok(visit)
 }
 
 /// Finished months past the corridor.
