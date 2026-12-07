@@ -87,7 +87,7 @@ pub struct CardGameCheck {
 /// The player and the match id; `Err` refuses the start.
 pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 
-/// Set by the game to check a chess dungeon start; none is closed.
+/// Set by the game to check a chess dungeon start, none being closed.
 #[derive(Resource, Clone, Copy, Default)]
 pub struct ChessMatchCheck {
     pub check: Option<ChessMatchCheckFn>,
@@ -96,7 +96,7 @@ pub struct ChessMatchCheck {
 /// The player and the dungeon; `Err` refuses the start.
 pub type ChessMatchCheckFn = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
-/// Set by the game to check a general match of an activity's sub type; none is closed.
+/// Set by the game to check a general match of an activity's sub type, none being closed.
 #[derive(Resource, Clone, Copy, Default)]
 pub struct ActivityMatchCheck {
     pub check: Option<ActivityMatchCheckFn>,

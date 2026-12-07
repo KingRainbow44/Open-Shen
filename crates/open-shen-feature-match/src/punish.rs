@@ -9,7 +9,7 @@ use open_shen_proto::game::{PlayerGetForceQuitBanInfoReq, PlayerGetForceQuitBanI
 use open_shen_resources::{MatchPunishRow, Table};
 use open_shen_types::UnixMillis;
 
-/// Force quit counts forgiven per daily reset; the real value is unknown, so all of them.
+/// Force quit counts forgiven per daily reset, the real value being unknown, so all of them.
 pub const DAILY_RECOVER: u32 = u32::MAX;
 
 /// Keyed by general match id.
@@ -99,7 +99,7 @@ fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     Duration::from_secs(row.map_or(0, |row| u64::from(row.punish_secs)))
 }
 
-/// The match id of the scene owner's running hide and seek play, 0 for none; set by the game.
+/// The match id of the scene owner's running hide and seek play, 0 for none, set by the game.
 #[derive(Resource, Clone, Copy)]
 pub struct HideAndSeekMatch(pub fn(&World, Entity) -> u32);
 

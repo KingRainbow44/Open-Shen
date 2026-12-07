@@ -16,11 +16,13 @@ use crate::mp_play::{MpPlayInvite, check_skip_match};
 use crate::play::{PlayPhase, PlayRecord, PlayRecords};
 use crate::request;
 
-/// The scene play's invite, counted as the mp play's; no start opens one yet.
+/// The scene play's invite, counted as the mp play's.
+///
+/// No start opens one yet.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayInvite(pub MpPlayInvite);
 
-/// A skipped match enables the scene play battle directly; world-play runs it.
+/// A skipped match enables the scene play battle directly, and world-play runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnableDirectBattle {
     pub owner: Uid,
@@ -211,7 +213,7 @@ fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity,
     Ok((owner, host))
 }
 
-/// Tells the others, then the result, then the start.
+/// Takes a guest's reply to the invite and starts the play once the answers allow.
 fn guest_reply(
     world: &mut World,
     uid: Uid,

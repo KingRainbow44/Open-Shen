@@ -243,7 +243,8 @@ fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
 
 /// Back to `Idle`.
 ///
-/// The others of the world get the stop; enter after apply.
+/// The others of the world get the stop.
+/// Enter after apply.
 pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

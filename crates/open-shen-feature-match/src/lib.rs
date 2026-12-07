@@ -23,7 +23,7 @@ use open_shen_proto::game::PlayerStartMatchReq;
 /// Most players a world holds.
 pub const MAX_WORLD_PLAYERS: usize = 4;
 
-/// Login rank of the scene play burst; a test pins it to the table.
+/// Login rank of the scene play burst, pinned to the table by a test.
 const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-match", api: 1, build };

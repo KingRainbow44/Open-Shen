@@ -15,7 +15,9 @@ use crate::match_state::{MatchReply, MatchState, MatchTarget};
 use crate::play::{PlayRecord, PlayRecords};
 use crate::request;
 
-/// The owner's open invite; no start opens one until the countdown data exists.
+/// The owner's open invite.
+///
+/// No start opens one until the countdown data exists.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct MpPlayInvite {
     pub play_id: u32,
@@ -289,7 +291,7 @@ fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity,
     Ok((owner, host))
 }
 
-/// Tells the others, then runs the start and the result.
+/// Takes a guest's reply to the invite and starts the play once the answers allow.
 fn guest_reply(
     world: &mut World,
     uid: Uid,

@@ -228,7 +228,7 @@ fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
     }
 }
 
-/// Sends the match-success notify to every member of a general or card game team.
+/// Asks every member of a general or card game team to confirm the match.
 fn team_confirm(
     world: &mut World,
     player: Entity,
@@ -329,7 +329,7 @@ fn relay_agrees(
         .insert(MatchState::Confirming(confirming));
 }
 
-/// Every member hears each answer, a refusal too.
+/// Tells `uid` what `member` answered, a refusal too.
 fn send_confirm(world: &mut World, uid: Uid, target: MatchTarget, member: Uid, is_agree: bool) {
     let match_id = target.match_id();
     if let MatchTarget::General { .. } = target {
@@ -446,7 +446,8 @@ fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
 
 /// A team that all agreed.
 ///
-/// A card game team stops; a general team's first member starts play.
+/// A card game team stops.
+/// A general team's first member starts play.
 fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, members: Vec<Uid>) {
     let target = confirming.target;
     // A card game team gets no agreed result, which the 7.2 client answers with a join.

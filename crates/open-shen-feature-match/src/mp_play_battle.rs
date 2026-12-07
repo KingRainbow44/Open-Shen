@@ -19,7 +19,7 @@ pub enum MpPlayState {
     Battle,
 }
 
-/// The battle's runtime half; never saved.
+/// The battle's runtime half, never saved.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MpPlayBattle {
     pub state: MpPlayState,
@@ -129,9 +129,7 @@ impl PlayRecord {
         cleared
     }
 
-    /// Drops a battle whose gadget never started.
-    ///
-    /// Returns the count timer to cancel.
+    /// Drops a battle whose gadget never started, giving the count timer to cancel.
     pub fn revert_middle_state(&mut self, now_s: u32) -> Option<TimerId> {
         if self.battle.state == MpPlayState::Jump {
             self.battle.state = MpPlayState::None;
