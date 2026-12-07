@@ -117,6 +117,35 @@ async fn registration_while_closed_answers_404() {
 }
 
 #[tokio::test]
+async fn the_clients_register_link_lands_on_a_page_that_forwards_to_the_form() {
+    let harness = open_with(serde_json::json!({"success": true})).await;
+    let url = harness
+        .base
+        .replace("/account/register", "/login-platform/index.html");
+    let page = reqwest::get(format!("{url}?lang=en#/email-register"))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert!(
+        page.text()
+            .await
+            .unwrap()
+            .contains(r#"location.replace("/account/register")"#)
+    );
+}
+
+#[tokio::test]
+async fn the_clients_register_link_answers_404_while_registration_is_closed() {
+    let (url, seen) = siteverify(serde_json::json!({"success": true})).await;
+    let harness = harness("closed", Some(url), seen).await;
+    let url = harness
+        .base
+        .replace("/account/register", "/login-platform/index.html");
+    let page = reqwest::get(url).await.unwrap();
+    assert_eq!(page.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn the_form_shows_the_site_key() {
     let harness = open_with(serde_json::json!({"success": true})).await;
     let page = reqwest::get(&harness.base).await.unwrap();
