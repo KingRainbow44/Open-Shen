@@ -185,6 +185,7 @@ impl GlobalMail {
         let Some(id) = NonZeroU32::new(bin.id).map(GlobalMailId) else {
             return Ok(None);
         };
+
         let body = bin.mail.unwrap_or_default();
         let mail = NewMail::from_body(body, MailSource::Global(id), default_days)?;
 

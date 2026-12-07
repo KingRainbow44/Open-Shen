@@ -26,7 +26,7 @@ use crate::config::MatchConfig;
 use crate::limits::MatchSizes;
 use crate::service::Fail;
 
-/// Official `GCGMatchTeam` pairs two players.
+/// A card game team is two players.
 const GCG_PLAYERS: u8 = 2;
 
 /// The pools of every match kind and the game each queued player is on.
@@ -92,6 +92,7 @@ impl MatchService {
         let Some(rules) = self.rules(kind) else {
             return Ok(refused(Retcode::MP_MATCH_PLAY_NOT_OPEN));
         };
+
         if let Some(queued) = self.queued(&players) {
             debug!("{queued} is already matching");
             return Ok(refused(Retcode::MATCH_ALREADY_IN_MATCH));
@@ -146,6 +147,7 @@ impl MatchService {
 
         let uid = Uid(request.uid);
         let removed = self.in_pool(uid, |pool, _| pool.remove(uid, reason)).await;
+
         Ok(RemoveMatchUnitRsp {
             retcode: removed.0,
             ..RemoveMatchUnitRsp::default()
@@ -173,6 +175,7 @@ impl MatchService {
             debug!("member report for {uid} dropped: {error}");
             return;
         }
+
         if let Some(&game) = self.games.get(&host).filter(|_| notify.joined) {
             self.games.insert(uid, game);
         }
@@ -215,10 +218,11 @@ impl MatchService {
         }
     }
 
-    /// One official `dealMatch` pass over every pool.
+    /// One placement pass over every pool.
     pub(super) async fn tick(&mut self) {
         let now = now();
         let mut effects = Vec::new();
+
         for (&kind, pool) in &mut self.pools {
             let ticked = pool.tick(now, &mut self.rng);
             effects.extend(ticked.into_iter().map(|effect| (kind, effect)));
@@ -263,6 +267,7 @@ impl MatchService {
     /// Publishes each notify to the player's game.
     async fn push(&mut self, effects: Vec<(MatchKind, MatchEffect)>, now: Instant) {
         let clock = Clock { now, unix: self.clock.now() };
+
         for (kind, effect) in effects {
             let mut addressed = notifies(&effect, kind, clock);
             if let (MatchKind::Gcg(match_id), MatchEffect::TeamFormed { members, .. }) =
@@ -275,6 +280,7 @@ impl MatchService {
                     }
                 }
             }
+
             for notify in addressed {
                 self.publish(Uid(notify.uid), &notify).await;
             }
@@ -316,6 +322,7 @@ impl MatchService {
         match_id: u32,
     ) -> Result<(Uid, CreateGcgDuelReq), Retcode> {
         let mut players = Vec::new();
+
         for uid in members {
             let decoded = self
                 .gcg_decks
@@ -325,13 +332,16 @@ impl MatchService {
                 warn!("card game team member {uid} has no readable deck");
                 return Err(Retcode::GCG_CUR_DECK_INVALID);
             };
+
             player.uid = uid.0;
             player.game = self.games.get(uid).map_or(0, |game| game.get());
             players.push(player);
         }
+
         let Some(&first) = members.first() else {
             return Err(Retcode::FAIL);
         };
+
         let game_id = self.gcg_decks.get(&first).map_or(0, |unit| unit.game_id);
         let pick = self.gcg_decks.get(&first).is_some_and(|unit| unit.pick);
         let (ai_deck, ai_match_id) = match members {
@@ -432,7 +442,7 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// A pick match's lone player meets the AI seat after `pick_ai_after`, 0 never (079 fallback).
+/// A pick match's lone player meets the AI seat after `pick_ai_after`, 0 never.
 fn gcg_unit(deck: GcgMatchDeck, pick_ai_after: Duration) -> GcgUnit {
     let ai_after = (deck.pick && !pick_ai_after.is_zero()).then_some(pick_ai_after);
 

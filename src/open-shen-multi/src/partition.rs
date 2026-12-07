@@ -14,6 +14,7 @@ pub(crate) fn served(serve: &[Partition], map: PartitionMap) -> Vec<Partition> {
 
     let mut served = serve.to_vec();
     served.sort_unstable();
+
     served
 }
 

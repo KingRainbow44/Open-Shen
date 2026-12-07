@@ -11,6 +11,7 @@ impl ShareCode {
         if text.len() != 10 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
+
         text.parse().ok().map(Self)
     }
 

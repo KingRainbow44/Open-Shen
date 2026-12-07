@@ -9,6 +9,8 @@ use super::service::{MailService, bins, loaded};
 use crate::metrics;
 use crate::service::Fail;
 
+const TRIES_PER_ROUND: u32 = 1;
+
 /// Resends the appends of claims left `Claiming` every `every`, until each settles.
 pub(super) async fn run(service: Arc<MailService>, every: Duration) {
     let mut ticks = tokio::time::interval(every);
@@ -34,7 +36,9 @@ async fn settle(service: &MailService, uid: Uid) -> Result<(), Fail> {
     let mut guard = service.lock(uid).await?;
     let mut mailbox = loaded(&guard).clone();
     let claims = mailbox.pending_claims();
-    let settled = service.settle_claims(uid, &mut mailbox, claims, 1).await;
+    let settled = service
+        .settle_claims(uid, &mut mailbox, claims, TRIES_PER_ROUND)
+        .await;
     let claiming = mailbox.is_claiming();
     service.save_if_changed(uid, &mut guard, mailbox).await?;
     if !claiming {

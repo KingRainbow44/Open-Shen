@@ -126,9 +126,11 @@ impl BlueprintService {
         let Some(code) = ShareCode::parse(&request.share_code) else {
             return Ok(Retcode::SUCC);
         };
+
         let Some(record) = self.find(code).await? else {
             return Ok(Retcode::SUCC);
         };
+
         if record.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }
@@ -154,6 +156,7 @@ impl BlueprintService {
         let Some(code) = ShareCode::parse(&request.share_code) else {
             return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
         };
+
         let mut record = self
             .store
             .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
@@ -161,6 +164,7 @@ impl BlueprintService {
         if record.version == DataVersion(0) {
             return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
         }
+
         if record.value.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }

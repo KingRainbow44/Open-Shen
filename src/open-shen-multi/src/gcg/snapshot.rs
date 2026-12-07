@@ -132,23 +132,19 @@ pub(crate) fn restore(
 
     let id = NonZeroU32::new(bin.duel_id).ok_or(RestoreError::Invalid("duel id 0"))?;
     let setup = DuelSetup::from_bin(DuelSetupBin::decode(bin.setup.as_slice())?)?;
+
     let [first, second]: [SeatBin; 2] = bin
         .seats
         .try_into()
         .map_err(|_| RestoreError::Invalid("a room has two seats"))?;
     let shows = [show(&first), show(&second)];
     let seats = [seat(&first)?, seat(&second)?];
+
     let server_seq: [u32; 2] = bin
         .server_seq
         .try_into()
         .map_err(|_| RestoreError::Invalid("one server seq per seat"))?;
-    let mut ops = Vec::with_capacity(bin.ops.len());
-    for logged in bin.ops {
-        let controller =
-            Controller::from_wire(logged.controller).ok_or(RestoreError::Invalid("controller"))?;
-        let op = Operation::from_bin(OperationBin::decode(logged.op.as_slice())?)?;
-        ops.push((controller, op));
-    }
+    let ops = replayed_ops(bin.ops)?;
 
     let new = NewRoom {
         id: DuelId(id),
@@ -168,7 +164,21 @@ pub(crate) fn restore(
         seed: bin.seed,
     };
     let room = Room::replayed(new, ops, server_seq, catalog, now)?;
+
     Ok(Restored::Room(Box::new(room)))
+}
+
+fn replayed_ops(logged: Vec<OpBin>) -> Result<Vec<(Controller, Operation)>, RestoreError> {
+    let mut ops = Vec::with_capacity(logged.len());
+
+    for entry in logged {
+        let controller =
+            Controller::from_wire(entry.controller).ok_or(RestoreError::Invalid("controller"))?;
+        let op = Operation::from_bin(OperationBin::decode(entry.op.as_slice())?)?;
+        ops.push((controller, op));
+    }
+
+    Ok(ops)
 }
 
 /// A room that cannot be replayed ends for its players with no winner, as a disconnect.

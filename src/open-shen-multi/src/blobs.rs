@@ -146,6 +146,7 @@ impl BlobStore {
         let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
             return Err(StoreError::VersionExhausted { kind, owner, key });
         };
+
         let blob = MultiBlob {
             kind: u32::from(kind as u16),
             owner,

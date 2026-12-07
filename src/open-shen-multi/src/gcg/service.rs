@@ -44,6 +44,8 @@ const SETTLE_TRIES: u32 = 3;
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(60);
 const MILLIS_PER_SECOND: u64 = 1000;
+const MAX_BACKOFF_DOUBLINGS: u32 = 16;
+const DRAFT_SEATS: usize = 2;
 
 /// What every shard of a process shares: the pack, the config and who sits where.
 pub(super) struct Shared {
@@ -213,9 +215,10 @@ impl Shard {
         request: CreateGcgDuelReq,
         sender: ServerId,
     ) -> CreateGcgDuelRsp {
-        if request.pick_match_id != 0 && request.players.len() == 2 {
+        if request.pick_match_id != 0 && request.players.len() == DRAFT_SEATS {
             return self.open_draft(id, &request, sender);
         }
+
         if request.pick_match_id != 0 {
             self.free(id);
             return self.pick_start(&request);
@@ -242,10 +245,12 @@ impl Shard {
             groups,
             ..GcgPickStart::default()
         };
+
         CreateGcgDuelRsp { pick: Some(pick), ..CreateGcgDuelRsp::default() }
     }
 
     /// Two players draft here under `id`, which their duel takes over once both have picked.
+    ///
     /// A seat already in a draft or a duel refuses it, so no uid is in two drafts.
     fn open_draft(
         &mut self,
@@ -278,6 +283,7 @@ impl Shard {
             draft_id: id.0.get(),
             ..GcgPickStart::default()
         };
+
         CreateGcgDuelRsp { pick: Some(pick), ..CreateGcgDuelRsp::default() }
     }
 
@@ -302,6 +308,7 @@ impl Shard {
         let (rsp, deliveries, state) = room.call(&request, now_s, &mut below);
         self.deliver(id, deliveries).await;
         self.after_draft(id, state).await;
+
         rsp
     }
 
@@ -309,10 +316,12 @@ impl Shard {
     async fn expire_drafts(&mut self) {
         let now_s = self.now_s();
         let ids: Vec<DuelId> = self.drafts.keys().copied().collect();
+
         for id in ids {
             let Some(room) = self.drafts.get_mut(&id) else {
                 continue;
             };
+
             let (deliveries, state) = room.expire(now_s, &mut below);
             self.deliver(id, deliveries).await;
             self.after_draft(id, state).await;
@@ -324,6 +333,7 @@ impl Shard {
         if state == DraftState::Running {
             return;
         }
+
         let Some(room) = self.drop_draft(id) else {
             return;
         };
@@ -335,10 +345,12 @@ impl Shard {
                 None
             }
         };
+
         for (uid, game) in room.seats() {
             let Some(game) = game else {
                 continue;
             };
+
             let push = GcgPushNotify {
                 uid: uid.0,
                 duel_id: id.0.get(),
@@ -453,6 +465,7 @@ impl Shard {
         let brief = brief_payload(&room, true);
         self.rooms.insert(id, room);
         self.write(id);
+
         CreateGcgDuelRsp {
             duel_id: id.0.get(),
             verify_code: verify.0,
@@ -478,6 +491,7 @@ impl Shard {
         let Some(room) = verified(&mut self.rooms, notify.duel_id, notify.verify_code) else {
             return;
         };
+
         let request = notify.request.as_ref().map(GamePayload::to_packet);
         let Some(Ok(Packet::GCGOperationReq(request))) = request else {
             debug!(
@@ -509,6 +523,7 @@ impl Shard {
                 ..GcgAskDuelRsp::default()
             };
         };
+
         self.after_change(id, started).await;
 
         GcgAskDuelRsp {
@@ -540,6 +555,7 @@ impl Shard {
         let deliveries = room.give_up(Uid(request.uid), &self.shared.catalog, now());
         let id = room.id;
         self.after_change(id, deliveries).await;
+
         GcgGiveUpRsp::default()
     }
 
@@ -548,12 +564,14 @@ impl Shard {
         let Some(room) = verified(&mut self.rooms, request.duel_id, request.verify_code) else {
             return answer(Retcode::GCG_BACK_DUEL_NO_GAME);
         };
+
         let Some(change) = &request.change else {
             return answer(Retcode::GCG_OPERATION_PARAM_ERROR);
         };
 
         let changed = room.gm(Uid(request.uid), change, &self.shared.catalog, now());
         let id = room.id;
+
         match changed {
             Ok(deliveries) => {
                 self.after_change(id, deliveries).await;
@@ -598,6 +616,7 @@ impl Shard {
             let Some(room) = self.rooms.get_mut(&id) else {
                 continue;
             };
+
             let deliveries = room.tick(catalog, &self.shared.ai, now);
             self.after_change(id, deliveries).await;
         }
@@ -630,6 +649,7 @@ impl Shard {
             let Some(id) = self::key(key) else {
                 continue;
             };
+
             let bin = stored.value;
             let failed = failed_settles(&bin);
             let restored = restore(
@@ -640,6 +660,7 @@ impl Shard {
                 now(),
             );
             let mut writes = Writes { version: stored.version, ..Writes::default() };
+
             match restored {
                 Ok(Restored::Room(room)) => {
                     shared.seat(&room);
@@ -697,13 +718,16 @@ impl Shard {
             }
         }
         self.send_settles(id);
+
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
         };
+
         if writes.settled {
             self.delete_snapshot(id);
             return;
         }
+
         self.write(id);
     }
 
@@ -742,6 +766,7 @@ impl Shard {
             self.settle(id, settles);
             return;
         }
+
         self.write(id);
     }
 
@@ -773,6 +798,7 @@ impl Shard {
         if room.is_none() && !self.writes.contains_key(&id) {
             return;
         }
+
         let writes = self.writes.entry(id).or_default();
         let key = match room {
             _ if !writes.pending.is_empty() => WriteKey::Settles(writes.pending.len()),
@@ -781,6 +807,7 @@ impl Shard {
             }
             _ => return,
         };
+
         let backing_off = writes.retry_at.is_some_and(|at| now() < at);
         let stopped = writes.halted || writes.settled;
         if writes.in_flight || backing_off || stopped || writes.written == Some(key) {
@@ -853,16 +880,18 @@ impl Shard {
         self.send_settles(id);
     }
 
-    /// Appends each settle through dbgate, as official `sendGameSettle`, then tells the game.
+    /// Appends each settle through dbgate, then tells the game.
     fn send_settles(&mut self, id: DuelId) {
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
         };
+
         let stored = writes.written == Some(WriteKey::Settles(writes.pending.len()));
         let given_up = writes.halted || writes.failures >= SETTLE_TRIES;
         if !(stored || given_up || writes.pending.is_empty()) {
             return;
         }
+
         let Some(settles) = writes.unsent.take() else {
             return;
         };
@@ -917,7 +946,7 @@ fn settle_request(settle: &GcgSettle) -> OfflineOpRequestId {
 }
 
 fn retry_backoff(failures: u32) -> Duration {
-    let doublings = failures.saturating_sub(1).min(16);
+    let doublings = failures.saturating_sub(1).min(MAX_BACKOFF_DOUBLINGS);
     RETRY_FIRST.saturating_mul(1 << doublings).min(RETRY_MAX)
 }
 

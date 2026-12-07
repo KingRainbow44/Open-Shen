@@ -59,6 +59,7 @@ impl DraftRoom {
         let [first, second] = request.players.as_slice() else {
             return Err(Retcode::FEATURE_CLOSED);
         };
+
         let key = DraftKey::Match {
             match_id: request.pick_match_id,
             game_id: request.game_id,
@@ -147,6 +148,7 @@ impl DraftRoom {
         };
         let other = self.draft.humans().find(|&seat| seat != uid);
         let deliveries = other.map_or_else(Vec::new, |other| self.to_seat(other, &shown));
+
         (
             reply(Retcode::SUCC, list.to_vec()),
             deliveries,
@@ -177,6 +179,7 @@ impl DraftRoom {
         }
 
         self.draft.expire(now_s, below);
+
         (self.updates(now_s), self.state())
     }
 
@@ -197,6 +200,7 @@ impl DraftRoom {
         let Some(seat) = self.players.iter_mut().find(|player| player.uid == uid.0) else {
             return;
         };
+
         if self
             .logins
             .get(&uid)
@@ -229,6 +233,7 @@ impl DraftRoom {
     pub(crate) fn duel_request(&self, tables: &GcgTables, below: Below<'_>) -> CreateGcgDuelReq {
         let shown = self.draft.candidate_ids();
         let mut players = Vec::new();
+
         for player in &self.players {
             let mut picked = picked_deck(tables, self.draft.picks(Uid(player.uid)));
             add_random_cards(&mut picked, tables, &shown, below);
@@ -266,6 +271,7 @@ impl DraftRoom {
     /// The round updates since the last call, then the finish once every round is in.
     fn updates(&mut self, now_s: u32) -> Vec<Delivery> {
         let mut deliveries = Vec::new();
+
         for round in self.draft.take_updates() {
             let update = GCGPickRoundInfoUpdateNotify {
                 round_info: Some(round_info(round)),
@@ -273,6 +279,7 @@ impl DraftRoom {
             };
             deliveries.extend(self.to_both(&update));
         }
+
         if self.draft.is_finished() {
             let finish = GCGPickFinishNotify {
                 close_time: now_s,

@@ -18,7 +18,7 @@ pub(crate) struct StoredBrief {
     pub(crate) show_avatars: Option<Vec<Vec<u8>>>,
 }
 
-/// Official `onServerGetFriendShowAvatarInfoReq`; a row stored before the list is its read `FAIL`.
+/// The avatar details a player shows; a row stored before the list answers `FAIL`.
 pub(crate) fn show_avatars(stored: Option<StoredBrief>) -> Result<Vec<Vec<u8>>, Retcode> {
     let stored = stored.ok_or(Retcode::PLAYER_NOT_EXIST)?;
     if !shows_avatar_details(&stored.brief) {
@@ -42,6 +42,7 @@ pub(crate) fn merge(
     if older(&published, &stored.brief) {
         return None;
     }
+
     if published.home.is_none() {
         published.home = stored.brief.home.clone();
     }
@@ -56,6 +57,7 @@ pub(crate) fn merge(
 pub(crate) fn entry(brief: PlayerBrief, viewer: &SocialRecord, online: bool) -> PlayerBriefEntry {
     let uid = Uid(brief.uid);
     let friendship = viewer.friends.get(&uid);
+
     PlayerBriefEntry {
         brief: Some(brief),
         online,

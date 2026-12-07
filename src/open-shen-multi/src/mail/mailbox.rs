@@ -11,9 +11,9 @@ use tracing::warn;
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
-/// Agent cap: official `addRedisMailByGame` checks none.
+/// Our own cap on a game mail's items.
 const MAX_GAME_ITEMS: usize = 50;
-/// Official `addRedisMailByMuip`, so admin and global mails.
+/// Cap on an admin or global mail's items.
 const MAX_ADMIN_ITEMS: usize = 20;
 /// Under `BlobStore`'s 1 MiB by enough for a later read and claim mark on every mail.
 const MAX_MAILBOX_BYTES: usize = 960 * 1024;
@@ -24,7 +24,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 pub(crate) struct GrantReason(pub(crate) u32);
 
 impl GrantReason {
-    /// Official `takeMailAttachment`'s reason for a mail sent with none.
+    /// The reason a claim grants under when the mail names none.
     pub(crate) const MAIL_ATTACHMENT: Self = Self(12);
 
     /// A body's `reason_type`; none, or one past `i32` the game would park, is `MAIL_ATTACHMENT`.
@@ -32,6 +32,7 @@ impl GrantReason {
         if reason_type == 0 {
             return Self::MAIL_ATTACHMENT;
         }
+
         if i32::try_from(reason_type).is_err() {
             warn!("mail reason {reason_type} is out of range; its claim grants as an attachment");
             return Self::MAIL_ATTACHMENT;
@@ -192,6 +193,7 @@ impl NewMail {
         if body.items.len() > source.max_items() {
             return Err(MailError::TooManyItems(body.items.len()));
         }
+
         if let Some(mail_body::Content::Text(text)) = &body.content {
             check_text(text)?;
         }
@@ -222,9 +224,11 @@ fn check_text(text: &MailText) -> Result<(), MailError> {
     if text.title.len() > MAIL_TITLE_MAX_BYTES {
         return Err(MailError::TitleTooLong(text.title.len()));
     }
+
     if text.content.len() > MAIL_CONTENT_MAX_BYTES {
         return Err(MailError::ContentTooLong(text.content.len()));
     }
+
     if text.sender.len() > MAIL_SENDER_MAX_BYTES {
         return Err(MailError::SenderTooLong(text.sender.len()));
     }
@@ -266,7 +270,9 @@ impl Mailbox {
             if claiming || mail.expire_at > now {
                 return true;
             }
+
             expired.push(id);
+
             false
         });
 
@@ -284,6 +290,7 @@ impl Mailbox {
         let mut delivered = Vec::new();
         let mut first_pending = None;
         let mut highest = self.global_cursor;
+
         for global in globals {
             let id = global.id.0.get();
             highest = highest.max(id);
@@ -300,9 +307,11 @@ impl Mailbox {
                         delivered.push(mail);
                         true
                     }
+                    // Only `Full` fails; the global stays pending until a read finds room.
                     Err(_) => false,
                 },
             };
+
             if settled {
                 self.globals_above_cursor.insert(id);
             } else {
@@ -331,11 +340,14 @@ impl Mailbox {
             let MailSource::Global(global) = mail.source else {
                 return true;
             };
+
             let claiming = matches!(mail.attachment, Attachment::Claiming(_));
             if claiming || !revoked.contains(&global) {
                 return true;
             }
+
             dropped.push(id);
+
             false
         });
 
@@ -386,7 +398,7 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Soonest expiry first, as official `ensureSpaceForNewMail`: all picked before any goes.
+    /// Soonest expiry first; all are picked before any goes.
     fn room_for(
         &self,
         mut counted: usize,
@@ -437,6 +449,7 @@ impl Mailbox {
             let Some(mail) = self.mails.get_mut(&id) else {
                 continue;
             };
+
             if apply_update(op, mail) {
                 changed.push(id);
             }
@@ -451,7 +464,7 @@ impl Mailbox {
         changed
     }
 
-    /// `[multi.mail] strict_delete`'s filter, stricter than official: no unclaimed or starred mail.
+    /// `[multi.mail] strict_delete`'s filter: no unclaimed or starred mail.
     pub(crate) fn strictly_deletable(&self, ids: &[MailId]) -> Vec<MailId> {
         let deletable = |mail: &Mail| {
             mail.attachment != Attachment::Unclaimed && mail.importance != Importance::Starred
@@ -459,6 +472,7 @@ impl Mailbox {
         let kept = ids
             .iter()
             .filter(|id| self.mails.get(*id).is_some_and(deletable));
+
         kept.copied().collect()
     }
 
@@ -474,6 +488,7 @@ impl Mailbox {
             let Some(mail) = self.mails.get_mut(&id) else {
                 continue;
             };
+
             if mail.attachment != Attachment::Unclaimed || mail.expire_at <= now {
                 continue;
             }
@@ -501,6 +516,7 @@ impl Mailbox {
             let Attachment::Claiming(request) = mail.attachment else {
                 continue;
             };
+
             let index = match claims.iter().position(|claim| claim.request == request) {
                 Some(index) => index,
                 None => {
@@ -521,7 +537,7 @@ impl Mailbox {
         claims
     }
 
-    /// `Claiming(request)` to `Claimed` once appended; read unless starred, as official.
+    /// `Claiming(request)` to `Claimed` once appended; read unless starred.
     pub(crate) fn confirm(&mut self, request: OfflineOpRequestId) -> Vec<MailId> {
         let confirmed = self.settle(request, Attachment::Claimed);
         for id in &confirmed {
@@ -701,7 +717,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_text_over_the_official_byte_limits_is_refused() {
+    fn a_text_over_the_byte_limits_is_refused() {
         let text = |title: usize, content: usize, sender: usize| MailBody {
             content: Some(mail_body::Content::Text(MailText {
                 title: "t".repeat(title),

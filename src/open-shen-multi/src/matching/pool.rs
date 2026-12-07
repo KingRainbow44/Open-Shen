@@ -37,7 +37,7 @@ pub(crate) enum MatchEffect {
         param: u32,
         ai_seat: bool,
     },
-    /// `agreed` just agreed; `Uid(0)` is the AI seat, as officially.
+    /// `agreed` just agreed; `Uid(0)` is the AI seat.
     Agreed {
         team: TeamId,
         uids: Vec<Uid>,
@@ -91,14 +91,17 @@ pub(crate) enum MatchError {
     NotHosting(Uid),
 }
 
-/// Official `processMatchUnitWithoutTeam` stops collecting at this many waiting units.
+/// A placement pass stops collecting at this many waiting units.
 const MAX_WAITING_PER_PASS: usize = 2000;
-/// Official `selectSuitableMatchTeam` draws this many candidate hosts.
+/// A guest draws this many candidate hosts.
 const CANDIDATE_SAMPLE: usize = 20;
-/// The AI seat's uid in `Agreed`, as official `aiConfirm` sends it.
+/// The AI seat's uid in `Agreed`.
 const AI_SEAT: Uid = Uid(0);
+const GCG_UNIT_PLAYERS: u8 = 1;
+/// How long the AI seat takes to agree, drawn per team.
+const AI_AGREE_SECS: std::ops::RangeInclusive<u64> = 1..=3;
 
-/// Official `MatchCostTimeInfo`: the last 100 waits, guessed at 30 min below 50 samples.
+/// The last 100 waits, guessed at 30 min below 50 samples.
 #[derive(Debug, Default)]
 struct Waits {
     samples: VecDeque<Duration>,
@@ -142,7 +145,7 @@ struct AiSeat {
     agreed: bool,
 }
 
-/// One official match pool: host and guest placement, or team confirmation.
+/// One match pool: host and guest placement, or team confirmation.
 #[derive(Debug)]
 pub(crate) struct Pool {
     kind: MatchKind,
@@ -192,6 +195,7 @@ impl Pool {
         if let Some(queued) = unit.players.iter().find(|player| self.holds(player.uid)) {
             return Err(MatchError::AlreadyQueued(queued.uid));
         }
+
         let cap = self.unit_cap();
         if unit.players.len() > usize::from(cap) {
             return Err(MatchError::TooManyPlayers(unit.players.len(), cap));
@@ -255,6 +259,7 @@ impl Pool {
         let Some(unit) = self.units.get_mut(&MatchUnitId(host)) else {
             return Err(MatchError::NoSuchUnit(host));
         };
+
         if unit.identity != Identity::Host {
             return Err(MatchError::NotHosting(host));
         }
@@ -313,9 +318,10 @@ impl Pool {
         Ok(())
     }
 
-    /// Expiries first, then placement, as one official `dealMatch` pass.
+    /// Expiries first, then placement.
     pub(crate) fn tick(&mut self, now: Instant, rng: &mut impl Rng) -> Vec<MatchEffect> {
         let mut effects = Vec::new();
+
         if self.kind.forms_teams() {
             self.expire_waiting(now, &mut effects);
             self.refresh_teams(now, &mut effects);
@@ -328,10 +334,10 @@ impl Pool {
         effects
     }
 
-    /// A card game unit is one player, as official `GCGMatchUnit::initMaxPlayers`.
+    /// A card game unit is one player.
     fn unit_cap(&self) -> u8 {
         match self.kind {
-            MatchKind::Gcg(_) => 1,
+            MatchKind::Gcg(_) => GCG_UNIT_PLAYERS,
             _ => self.rules.max_players,
         }
     }
@@ -345,6 +351,7 @@ impl Pool {
         if let Identity::Guest(host) = unit.identity {
             self.withdraw_offer(host, id);
         }
+
         effects.push(MatchEffect::Removed { uids: vec![id.0], reason });
     }
 
@@ -356,6 +363,7 @@ impl Pool {
 
     fn expire_hosts_and_guests(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let ids: Vec<MatchUnitId> = self.units.keys().copied().collect();
+
         for id in ids {
             let Some(unit) = self.units.get_mut(&id) else {
                 continue;
@@ -365,6 +373,7 @@ impl Pool {
                 self.drop_unit(id, RemoveReason::Failed, effects);
                 continue;
             }
+
             match unit.identity {
                 Identity::None => {}
                 Identity::Host => {
@@ -374,6 +383,7 @@ impl Pool {
                     let full = unit.players.len() >= usize::from(self.rules.max_players);
                     let waited = now > unit.begin + self.rules.host_timeout;
                     let no_slots = unit.slots.is_empty();
+
                     if alone && full {
                         self.drop_unit(id, RemoveReason::Finished, effects);
                     } else if alone && waited && no_slots {
@@ -385,6 +395,7 @@ impl Pool {
                     if now <= offered + self.rules.guest_confirm {
                         continue;
                     }
+
                     if unit.rematches > self.rules.rematch_limit {
                         self.drop_unit(id, RemoveReason::Failed, effects);
                         continue;
@@ -457,7 +468,7 @@ impl Pool {
         });
     }
 
-    /// Official `selectSuitableMatchTeam` then `computeBestMatchTeam`; `None` hosts alone.
+    /// The best host among a sample of fitting ones; `None` hosts alone.
     fn best_host(
         &self,
         guest: MatchUnitId,
@@ -507,7 +518,7 @@ impl Pool {
         Some(host.id)
     }
 
-    /// World level, room and blacklists both ways, as official `selectSuitableMatchTeam`.
+    /// World level, room and blacklists both ways.
     fn fits(&self, guest: &MatchUnit, host: &MatchUnit) -> bool {
         if host.host().world_level > guest.host().world_level
             || host.possible_players() >= usize::from(self.rules.max_players)
@@ -643,6 +654,7 @@ impl Pool {
         for id in &formed.members {
             self.units.remove(id);
         }
+
         effects.push(MatchEffect::TeamFormed {
             team,
             kind: self.kind,
@@ -672,7 +684,7 @@ impl Pool {
         });
     }
 
-    /// Official `isMatchTimeout` and sync check; `updateMatchTeam` skips a confirming team.
+    /// A waiting unit fails on a missed sync or times out; a confirming team is skipped.
     fn expire_waiting(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let expired: Vec<(MatchUnitId, RemoveReason)> = self
             .units
@@ -688,6 +700,7 @@ impl Pool {
                 }
             })
             .collect();
+
         for (id, reason) in expired {
             self.drop_unit(id, reason, effects);
         }
@@ -696,6 +709,7 @@ impl Pool {
     /// The AI seat agrees once its delay passed; a deadline drops whoever did not agree.
     fn refresh_teams(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let teams: Vec<TeamId> = self.teams.keys().copied().collect();
+
         for team in teams {
             let uids = self.member_uids(team);
             let confirming = self.teams.get_mut(&team).expect("listed above");
@@ -712,6 +726,7 @@ impl Pool {
             if now <= confirming.deadline {
                 continue;
             }
+
             let late: Vec<MatchUnitId> = confirming
                 .members
                 .iter()
@@ -722,7 +737,7 @@ impl Pool {
         }
     }
 
-    /// Official `processSingleMatchUnit` in uid order; leftovers confirm from the minimum.
+    /// Fills teams in uid order; leftovers confirm from the minimum size.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -734,12 +749,14 @@ impl Pool {
             .collect();
 
         let mut forming: Vec<Forming> = Vec::new();
+
         for id in waiting {
             let unit = &self.units[&id];
             let count = unit.players.len();
             if count > size {
                 continue;
             }
+
             let index = match join_forming(&mut forming, id, count, &unit.params, size) {
                 Some(index) => index,
                 None => {
@@ -751,6 +768,7 @@ impl Pool {
                     forming.len() - 1
                 }
             };
+
             if forming[index].players == size {
                 let team = forming.remove(index);
                 self.open_forming(team, now, rng, effects);
@@ -758,6 +776,7 @@ impl Pool {
         }
 
         let min = usize::from(self.rules.min_players);
+
         for team in forming {
             if team.players >= min {
                 self.open_forming(team, now, rng, effects);
@@ -796,7 +815,7 @@ impl Pool {
             return;
         }
 
-        let delay = Duration::from_secs(rng.random_range(1..=3));
+        let delay = Duration::from_secs(rng.random_range(AI_AGREE_SECS));
         let seat = AiSeat { agrees_at: now + delay, agreed: false };
         self.open_confirm(vec![alone], 0, Some(seat), now, effects);
     }
@@ -835,7 +854,7 @@ struct Forming {
     params: BTreeSet<u32>,
 }
 
-/// Official `joinCandidateTeam`: the unit joins the first team with room sharing a param.
+/// The unit joins the first team with room sharing a param.
 fn join_forming(
     forming: &mut [Forming],
     id: MatchUnitId,
@@ -847,9 +866,11 @@ fn join_forming(
         if team.players + count > size {
             continue;
         }
+
         let Some(shared) = shared_params(&team.params, params) else {
             continue;
         };
+
         team.members.push(id);
         team.players += count;
         team.params = shared;
@@ -859,7 +880,7 @@ fn join_forming(
     None
 }
 
-/// Official `GeneralMatchTeam::addMatchUnit`: a team with params keeps only units sharing one.
+/// A team with params keeps only units sharing one.
 fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<u32>> {
     let shared: BTreeSet<u32> = team.intersection(unit).copied().collect();
     if !team.is_empty() && shared.is_empty() {
@@ -869,13 +890,13 @@ fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<
     Some(shared)
 }
 
-/// Official `GeneralMatchTeam::onMatchSucc`'s random pick; 0 without params.
+/// A random pick among the params; 0 without any.
 fn draw_param(params: BTreeSet<u32>, rng: &mut impl Rng) -> u32 {
     let params: Vec<u32> = params.into_iter().collect();
     params.choose(rng).copied().unwrap_or(0)
 }
 
-/// A host's team as `DungeonMatchPool::computeBestMatchTeam` compares it.
+/// A host's team as the dungeon pool compares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TeamView {
     wait_secs: u64,
@@ -891,7 +912,7 @@ struct NewRuleContext {
     guest_is_old: bool,
 }
 
-/// `lhs` ranks strictly before `rhs`, the official lambda ported as written.
+/// `lhs` ranks strictly before `rhs` in the new player rule's order.
 fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> bool {
     let boundary = context.time_boundary_secs;
     let last = context.max_players - 1;
@@ -916,6 +937,7 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     if lhs_waited != rhs_waited {
         return lhs_waited;
     }
+
     if lhs_waited {
         return final_compare();
     }
@@ -924,6 +946,7 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     if lhs_room != rhs_room {
         return lhs_room;
     }
+
     if lhs_room || lhs.old_players == rhs.old_players {
         return final_compare();
     }
@@ -931,9 +954,10 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     by_old_players()
 }
 
-/// Official `MatchPoolBase::computeBestMatchTeam`: highest world level, then fewest players.
+/// Highest world level, then fewest players.
 fn best_by_world_level(hosts: &[&MatchUnit]) -> Option<MatchUnitId> {
     let mut best: Option<&MatchUnit> = None;
+
     for &host in hosts {
         let before = best.is_none_or(|leader| {
             let (level, leading) = (host.host().world_level, leader.host().world_level);
@@ -1390,9 +1414,8 @@ mod tests {
         TeamView { wait_secs, possible, old_players }
     }
 
-    /// Golden cases read off `DungeonMatchPool::computeBestMatchTeam`'s lambdas in hk4e-sources.
     #[test]
-    fn the_new_player_comparator_matches_the_official_lambdas() {
+    fn the_new_player_comparator_orders_the_golden_cases() {
         let new_guest = NewRuleContext {
             max_players: 4,
             time_boundary_secs: 5,

@@ -41,7 +41,7 @@ pub(crate) struct SeatShow {
     pub(crate) head_costume_id: u32,
     /// The player's level challenges its bag cannot take; multi only carries them.
     pub(crate) forbid_finish_challenges: Vec<u32>,
-    /// Shown in the duel and updated through it; official `challenge_type_2_challenge_map_`.
+    /// Shown in the duel and updated through it.
     pub(crate) challenges: Vec<GcgDuelChallenge>,
 }
 
@@ -58,10 +58,13 @@ pub(crate) struct RoomMeta {
     pub(crate) epoch_ms: u64,
 }
 
+/// What an allowed controller maps to in the client's allow lists and maps.
+const ALLOWED: u32 = 1;
+
 /// The one challenge type a duel updates as it goes; the rest are judged at the settle.
 const ROUND_NUM: &str = "GCG_CHALLENGE_ROUND_NUM";
 
-/// Official `GCGChallengeRoundNum::updateProgress`: the round; other types stay at 0.
+/// A round challenge progresses with the round; other types stay at 0.
 pub(crate) fn challenge_progress(challenge: &GcgDuelChallenge, round: u32) -> u32 {
     match challenge.challenge_type.as_str() {
         ROUND_NUM => round,
@@ -69,7 +72,7 @@ pub(crate) fn challenge_progress(challenge: &GcgDuelChallenge, round: u32) -> u3
     }
 }
 
-/// Official `GCGChallenge::toClient`.
+/// The challenge as the duel shows it, with its progress so far.
 pub(crate) fn duel_challenge(challenge: &GcgDuelChallenge, round: u32) -> GCGDuelChallenge {
     GCGDuelChallenge {
         challenge_id: challenge.id,
@@ -416,7 +419,7 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
     }
 }
 
-/// Official `GCGMsgPVEIntentionInfo::toClient`: keyed by guid, each value naming it again.
+/// Keyed by guid, each value naming it again.
 fn intention_info(intentions: &[(CardGuid, Vec<SkillId>)]) -> GCGMsgPVEIntentionInfo {
     GCGMsgPVEIntentionInfo {
         intention_map: intentions
@@ -446,7 +449,7 @@ fn msg_intention(card: CardGuid, skills: &[SkillId]) -> GCGMsgPVEIntention {
     }
 }
 
-/// Official `GCGMonsterController::toClient`: both sides' current intentions.
+/// Both sides' current intentions.
 fn intention_list(duel: &Duel) -> Vec<GCGPVEIntention> {
     let mut list = Vec::new();
     for controller in Controller::ALL {
@@ -462,7 +465,7 @@ fn intention_list(duel: &Duel) -> Vec<GCGPVEIntention> {
     list
 }
 
-/// 7.2 reads only the pair lists; official 3.4 filled only the maps, which 7.2 dropped.
+/// The 7.2 client reads only the pair lists, so the old maps stay empty.
 fn cost_revise(revise: &CostRevise) -> GCGCostReviseInfo {
     GCGCostReviseInfo {
         select_on_stage_cost_list: revise
@@ -508,7 +511,7 @@ fn cost_revise(revise: &CostRevise) -> GCGCostReviseInfo {
     }
 }
 
-/// Official `getCostRevise` keeps a switch's unaligned count even at 0.
+/// A switch keeps its unaligned count even at 0.
 fn switch_pair(cost: &Cost) -> Uint32Pair {
     let count = u32::try_from(cost.dice_count()).unwrap_or(u32::MAX);
 
@@ -519,7 +522,7 @@ fn switch_pair(cost: &Cost) -> Uint32Pair {
     }
 }
 
-/// Official `getCostRevise` leaves out a zero count.
+/// A zero count is left out.
 fn cost_pairs(cost: &Cost) -> Vec<Uint32Pair> {
     cost.0
         .iter()
@@ -532,7 +535,7 @@ fn cost_pairs(cost: &Cost) -> Vec<Uint32Pair> {
         .collect()
 }
 
-/// A stop (official `tryStop`) carries only its controller and a zero deadline.
+/// A stop carries only its controller and a zero deadline.
 fn op_timer(
     controller: Controller,
     timed: Phase,
@@ -556,7 +559,7 @@ fn op_timer(
     }
 }
 
-/// Official `doSpecificControllerSkillPreview`'s notify.
+/// The previews of every option a controller can pick.
 pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNotify {
     let skill_preview_list: Vec<GCGSkillPreviewInfo> = preview
         .skills
@@ -601,7 +604,7 @@ fn switch_preview(option: &SwitchPreview) -> GCGChangeOnstageInfo {
     }
 }
 
-/// Official `GCGSkillPreviewInfo::toClient`; `extra_info` stays empty.
+/// One option's preview; `extra_info` stays empty.
 fn preview_info(result: &PreviewResult) -> GCGSkillPreviewInfo {
     GCGSkillPreviewInfo {
         reaction_info_map: result
@@ -634,7 +637,7 @@ fn preview_info(result: &PreviewResult) -> GCGSkillPreviewInfo {
     }
 }
 
-/// Official pairs the consumed element as the source and the incoming one as the target.
+/// The consumed element is the source and the incoming one the target.
 fn reaction_info(reaction: &ReactionPreview) -> GCGSkillPreviewElementReactionInfo {
     GCGSkillPreviewElementReactionInfo {
         source_list: reaction.kept.iter().map(|token| token.0).collect(),
@@ -905,7 +908,7 @@ fn bare_card(card: &CardSnapshot) -> GCGCard {
     }
 }
 
-/// Skills (7.2 reads Techniques there) and tags, as official `GCGCardDetailInfo::toClient`.
+/// Skills (7.2 reads Techniques there) and tags.
 pub(crate) fn shown_card(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
     let (skills, tags) = match catalog.character(card.id) {
         Some(character) => (character.skills.as_slice(), character.tags.as_slice()),
@@ -915,7 +918,7 @@ pub(crate) fn shown_card(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard 
             .unwrap_or_default(),
     };
 
-    // Official keeps the tags in a `std::set`: ascending, each once.
+    // The client expects the tags ascending, each once.
     let mut tag_list: Vec<u32> = tags.iter().filter_map(CardTag::wire).collect();
     tag_list.sort_unstable();
     tag_list.dedup();
@@ -966,7 +969,7 @@ fn sides(faces: &[DieFace]) -> Vec<GCGDiceSideType> {
         .collect()
 }
 
-/// Each die at its client slot, `INVALID` where a cost emptied one, as official `getDiceVec`.
+/// Each die at its client slot, `INVALID` where a cost emptied one.
 fn slot_sides(dice: &[(u32, DieFace)]) -> Vec<GCGDiceSideType> {
     let len = dice
         .iter()
@@ -977,10 +980,11 @@ fn slot_sides(dice: &[(u32, DieFace)]) -> Vec<GCGDiceSideType> {
     for &(slot, face) in dice {
         sides[slot as usize] = GCGDiceSideType(enum_value(face.wire()));
     }
+
     sides
 }
 
-/// Official `setDice` and `addDice` name only the slots they changed.
+/// Names only the slots that changed.
 fn side_map(
     dice: &[(u32, DieFace)],
     keep: impl Fn(u32, DieFace) -> bool,
@@ -991,7 +995,7 @@ fn side_map(
         .collect()
 }
 
-/// Official GM `setDice` names each slot up to the dice limit, `INVALID` past the new dice.
+/// Names each slot up to the dice limit, `INVALID` past the new dice.
 fn every_slot(dice: &[(u32, DieFace)]) -> BTreeMap<u32, GCGDiceSideType> {
     let mut map = side_map(dice, |_, _| true);
     for slot in 0..u32::try_from(DICE_MAX).expect("16 fits") {
@@ -1007,14 +1011,15 @@ fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bo
     face(after) != face(before)
 }
 
-/// Allowed controllers map to 1; official `isAllowController` reads a missing key as 0.
+/// Allowed controllers map to 1; the client reads a missing key as 0.
+///
 /// The 7.2 client reads the allowed sides from the list, the base field the map.
 fn allowed_list(allowed: &[Controller]) -> Vec<Uint32Pair> {
     allowed
         .iter()
         .map(|controller| Uint32Pair {
             key: controller.wire(),
-            value: 1,
+            value: ALLOWED,
             ..Uint32Pair::default()
         })
         .collect()
@@ -1034,7 +1039,7 @@ fn discover(offered: &[CardGuid], can_refresh: bool) -> GCGPhaseDetail {
 fn allowed_map(allowed: &[Controller]) -> BTreeMap<u32, u32> {
     allowed
         .iter()
-        .map(|controller| (controller.wire(), 1))
+        .map(|controller| (controller.wire(), ALLOWED))
         .collect()
 }
 
@@ -1059,7 +1064,7 @@ fn count_change(before: usize, after: usize) -> i32 {
     i32::try_from(signed(after) - signed(before)).unwrap_or(0)
 }
 
-/// A negative token value never reaches the client; official tokens are unsigned.
+/// A negative token value never reaches the client, whose tokens are unsigned.
 fn token_value(value: i32) -> u32 {
     u32::try_from(value).unwrap_or(0)
 }
@@ -1955,7 +1960,7 @@ mod tests {
     }
 
     #[test]
-    fn a_skill_preview_fills_each_option_as_official_to_client_does() {
+    fn a_skill_preview_fills_each_option_the_way_the_client_reads_it() {
         let hit = HpChange { sum: -2, damaged: true, healed: true };
         let frozen = ReactionPreview {
             reactions: vec![(TokenKey::ATTACH_HYDRO, TokenKey::ATTACH_CRYO)],

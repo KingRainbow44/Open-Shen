@@ -76,8 +76,10 @@ impl OfflineService {
         let Some(op) = request.op.filter(|op| op.op.is_some()) else {
             return Err(Fail::bad_request("no op to queue"));
         };
+
         let request_id =
             NonZeroU64::new(request.request_id).map_or_else(random_request, OfflineOpRequestId);
+
         // One short try, so the answer lands inside the caller's own request timeout.
         let reply = send(
             &self.broker,
@@ -222,6 +224,7 @@ async fn send(
     let route = broker.route(&dbgate::OFFLINE_OP_APPEND);
     let tries = tries.max(1);
     let mut left = tries;
+
     loop {
         let context = Context::default();
         let reply = match timeout {

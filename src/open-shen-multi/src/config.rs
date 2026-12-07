@@ -58,7 +58,7 @@ pub struct MailConfig {
     pub default_expire_days: u32,
     /// How often the retry task resends the appends of claims still `Claiming`.
     pub claim_retry_ms: u64,
-    /// Stricter than official, which deletes any mail asked: unclaimed and starred mails stay.
+    /// On keeps unclaimed and starred mails out of a delete; off deletes any mail asked.
     pub strict_delete: bool,
 }
 
@@ -79,9 +79,9 @@ pub struct SocialConfig {
     pub max_friends: Option<usize>,
     pub max_asks: Option<usize>,
     pub max_blacklist: Option<BlacklistCap>,
-    /// Messages kept per conversation, the official `appendPrivateChat` trim.
+    /// Messages kept per conversation; older ones are trimmed.
     pub chat_history: usize,
-    /// Also refuse an ask on either side's friend cap; official 3.4 checks it only at accept.
+    /// Also refuse an ask on either side's friend cap; off checks it only at accept.
     pub friend_caps_at_ask: bool,
 }
 
@@ -119,7 +119,7 @@ mod unlimited {
     }
 }
 
-/// `[multi.match]`: the official timings, which operators may tune.
+/// `[multi.match]`: the matching timings the client expects, which operators may tune.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MatchConfig {
@@ -178,7 +178,7 @@ impl Default for GcgConfig {
     }
 }
 
-/// `[multi.gcg.operation_timers]`: the official `turnTime` and its three bonus pools.
+/// `[multi.gcg.operation_timers]`: the `turnTime` and its three bonus pools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OperationTimers {
@@ -196,6 +196,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
         key,
         detail,
     })?;
+
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {
@@ -430,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn the_match_section_defaults_to_the_official_timings_and_refuses_zero() {
+    fn the_match_section_defaults_to_the_client_timings_and_refuses_zero() {
         let rules = load("").unwrap().r#match;
         assert_eq!((rules.guest_confirm_ms, rules.rematch_limit), (30_000, 4));
         assert_eq!((rules.slot_ms, rules.host_timeout_ms), (360_000, 3_600_000));

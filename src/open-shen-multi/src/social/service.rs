@@ -31,7 +31,7 @@ use crate::push::Pusher;
 use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
-/// The official multi caps `pull_num` at 100.
+/// Caps a pull's `pull_num`.
 const MAX_PULL: usize = 100;
 const PEER_TRIES: u32 = 3;
 
@@ -188,6 +188,7 @@ impl SocialService {
                 ..SetFriendRemarkRsp::default()
             });
         }
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(SetFriendRemarkRsp::default())
@@ -289,6 +290,7 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, deleted).await;
+
         Ok(DeleteFriendRsp { retcode: retcode.0, ..DeleteFriendRsp::default() })
     }
 
@@ -306,6 +308,7 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, blocked).await;
+
         Ok(AddBlacklistRsp { retcode: retcode.0, ..AddBlacklistRsp::default() })
     }
 
@@ -317,6 +320,7 @@ impl SocialService {
     ) -> Result<PeerEditRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let Some(half) = Half::from_peer(request.kind, UnixMillis(request.at_ms)) else {
             return Err(Fail::bad_request(format!(
                 "unknown peer edit {}",
@@ -355,6 +359,7 @@ impl SocialService {
     ) -> Result<GetPlayerBriefsRsp, Fail> {
         let viewer = Uid(request.viewer);
         self.check_owner(partition, viewer)?;
+
         if request.uids.len() > MAX_BRIEF_UIDS {
             return Err(Fail::bad_request(format!(
                 "{} uids asked, over {MAX_BRIEF_UIDS}",
@@ -446,6 +451,7 @@ impl SocialService {
         let (from, to) = (Uid(request.from), Uid(request.to));
         let key = ChatKey::new(from, to);
         self.check_owner(partition, key.low())?;
+
         let body = match request.body {
             Some(send_private_chat_req::Body::Text(text)) => ChatBody::Text(text),
             Some(send_private_chat_req::Body::Icon(icon)) => ChatBody::Icon(icon),
@@ -462,6 +468,7 @@ impl SocialService {
         if from == to || !loaded(&low).friends.contains_key(&key.high()) {
             return Ok(chat_refused(ChatError::NotFriend));
         }
+
         let message = self.append_chat(key, from, body).await?;
         if !loaded(&low).chat_peers.contains(&key.high()) {
             self.add_chat_peers(partition, key, &mut low).await;
@@ -486,6 +493,7 @@ impl SocialService {
     ) -> Result<PullPrivateChatRsp, Fail> {
         let key = ChatKey::new(Uid(request.uid), Uid(request.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             return Ok(PullPrivateChatRsp {
                 retcode: ChatError::NotFriend.retcode().0,
@@ -504,7 +512,7 @@ impl SocialService {
         })
     }
 
-    /// Dropped between non-friends, where official 3.4 answers `PRIVATE_CHAT_READ_NOT_FRIEND`.
+    /// Dropped between non-friends; a notify has no reply to refuse with.
     pub(crate) async fn chat_read(
         &self,
         partition: Partition,
@@ -513,6 +521,7 @@ impl SocialService {
         let reader = Uid(notify.uid);
         let key = ChatKey::new(reader, Uid(notify.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             debug!("read of uid {}'s chat with a non-friend dropped", reader.0);
             return Ok(());
@@ -534,6 +543,7 @@ impl SocialService {
     ) -> Result<PullRecentChatRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let peers = loaded(&self.record(uid).await?).chat_peers.clone();
 
         let mut grouped: BTreeMap<Partition, Vec<Uid>> = BTreeMap::new();
@@ -612,6 +622,7 @@ impl SocialService {
             ((b, b_half), (a, a_half))
         };
         self.check_owner(partition, low)?;
+
         if matches!(low_half, Some(Half::Asked { .. })) && self.stored_brief(low).await?.is_none() {
             return Ok(Err(SocialError::NoSuchPlayer));
         }
@@ -723,6 +734,7 @@ impl SocialService {
             Ok(applied) => applied,
             Err(refused) => return Ok(Err(refused)),
         };
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(Ok(applied))
@@ -871,6 +883,7 @@ impl SocialService {
     async fn stored_brief(&self, uid: Uid) -> Result<Option<PlayerBrief>, Fail> {
         let guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
+
         Ok((stored.version != DataVersion(0)).then(|| stored.value.brief.clone()))
     }
 

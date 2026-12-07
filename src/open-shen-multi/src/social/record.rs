@@ -106,7 +106,7 @@ impl SocialError {
         Self::AlreadyBlocked,
     ];
 
-    /// 066's table; the game hands it to the client as is.
+    /// The game hands it to the client as is.
     pub(crate) const fn retcode(self) -> Retcode {
         match self {
             Self::SelfTarget => Retcode::CANNOT_ADD_SELF_FRIEND,
@@ -147,9 +147,11 @@ impl SocialRecord {
                 if self.friends.contains_key(&other) {
                     return Err(SocialError::AlreadyFriends);
                 }
+
                 if !self.asks_in.contains_key(&other) {
                     return Err(SocialError::NoRequest);
                 }
+
                 self.befriend(other, at, limits, SocialError::OwnListFull)
             }
             Half::Accepted { at } => self.befriend(other, at, limits, SocialError::TargetListFull),
@@ -195,6 +197,7 @@ impl SocialRecord {
         let Some(friendship) = self.friends.get_mut(&other) else {
             return Err(SocialError::NotFriends);
         };
+
         if friendship.remark == remark {
             return Ok(false);
         }
@@ -212,9 +215,11 @@ impl SocialRecord {
         if self.friends.contains_key(&other) {
             return Err(SocialError::AlreadyFriends);
         }
+
         if self.blacklist.contains(&other) {
             return Err(SocialError::TargetBlocked);
         }
+
         if limits.friend_caps_at_ask && self.friends.len() >= limits.max_friends {
             return Err(SocialError::OwnListFull);
         }
@@ -222,7 +227,7 @@ impl SocialRecord {
         Ok(Applied::Unchanged)
     }
 
-    /// Official 3.4's order: the target's blacklist, its ask cap, then a repeat ask.
+    /// Checks the target's blacklist, then its ask cap, then a repeat ask.
     fn take_ask(
         &mut self,
         other: Uid,
@@ -232,15 +237,19 @@ impl SocialRecord {
         if self.blacklist.contains(&other) {
             return Err(SocialError::BlockedByTarget);
         }
+
         if self.friends.contains_key(&other) {
             return Err(SocialError::AlreadyFriends);
         }
+
         if limits.friend_caps_at_ask && self.friends.len() >= limits.max_friends {
             return Err(SocialError::TargetListFull);
         }
+
         if self.asks_in.len() >= limits.max_asks {
             return Err(SocialError::TargetAsksFull);
         }
+
         if self.asks_in.contains_key(&other) {
             return Err(SocialError::AlreadyAsked);
         }
@@ -261,6 +270,7 @@ impl SocialRecord {
         if self.friends.contains_key(&other) {
             return Ok(changed(self.asks_in.remove(&other).is_some()));
         }
+
         if self.friends.len() >= limits.max_friends {
             return Err(full);
         }
@@ -272,11 +282,12 @@ impl SocialRecord {
         Ok(Applied::Changed)
     }
 
-    /// A full blacklist is checked before a repeat block, as official 3.4 does.
+    /// A full blacklist is refused before a repeat block.
     fn block(&mut self, other: Uid, limits: &SocialLimits) -> Result<Applied, SocialError> {
         if self.blacklist.len() >= limits.max_blacklist {
             return Err(SocialError::BlacklistFull);
         }
+
         if self.blacklist.contains(&other) {
             return Err(SocialError::AlreadyBlocked);
         }
@@ -294,6 +305,7 @@ impl SocialRecord {
     fn drop_pair(&mut self, other: Uid) -> Applied {
         let unfriended = self.friends.remove(&other).is_some();
         let unasked = self.asks_in.remove(&other).is_some();
+
         match (unfriended, unasked) {
             (true, _) => Applied::Unfriended,
             (false, true) => Applied::Changed,

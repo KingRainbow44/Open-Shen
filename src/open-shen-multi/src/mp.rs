@@ -161,7 +161,7 @@ impl MpDirectory {
         self.host_of.get(&uid).copied()
     }
 
-    /// All but the viewer and its blacklist, as official; at most `limit`, `below(n)` in `0..n`.
+    /// All but the viewer and its blacklist; at most `limit`, `below(n)` in `0..n`.
     pub(crate) fn joinable(
         &self,
         viewer: Uid,
@@ -220,6 +220,7 @@ impl MpListing {
         if bin.uid == 0 {
             return Err(Fail::bad_request("listing without a uid"));
         }
+
         let role = match (bin.host_uid, bin.guests.is_empty()) {
             (0, true) => WorldRole::Solo,
             (0, false) => WorldRole::Hosting { guests: bin.guests.into_iter().map(Uid).collect() },
@@ -369,6 +370,7 @@ async fn ask(sender: &mpsc::Sender<Command>, command: Command) -> Result<(), Fai
 async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<Vec<Offline>>) {
     let mut directory = MpDirectory::default();
     let mut expiry = tokio::time::interval(EXPIRE_EVERY);
+
     loop {
         tokio::select! {
             command = inbox.recv() => {

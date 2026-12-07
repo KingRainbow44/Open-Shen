@@ -74,6 +74,7 @@ fn pack_entry(
     if !activities.contains(row.activity_id) {
         return Err(EntryError::UnknownActivity { id: row.schedule_id, ref_id: row.activity_id });
     }
+
     check(&entry, &BTreeSet::new())?;
 
     Ok(entry)
@@ -140,6 +141,7 @@ fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryE
     if CalendarKind::from_code(kind).is_none() {
         return Err(EntryError::UnknownKind { kind, id });
     }
+
     if entry.begin_ms >= entry.end_ms {
         return Err(EntryError::EmptyWindow {
             kind,

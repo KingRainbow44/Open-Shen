@@ -132,8 +132,10 @@ where
     let mut requests = broker.serve(&route, delivery).await?;
     let limit = Arc::clone(limit);
     let tag = (service, partition);
+
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
+
         while let Some(request) = requests.next().await {
             metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
@@ -160,6 +162,7 @@ where
                 }
                 drop((permit, counted));
             });
+
             while inflight.try_join_next().is_some() {}
         }
 
@@ -188,8 +191,10 @@ where
     let mut messages = broker.subscribe(&route, delivery).await?;
     let limit = Arc::clone(limit);
     let tag = (service, partition);
+
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
+
         while let Some(delivered) = messages.next().await {
             metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
@@ -205,6 +210,7 @@ where
                 }
                 drop((permit, counted));
             });
+
             while inflight.try_join_next().is_some() {}
         }
 
@@ -230,6 +236,7 @@ where
     let route = broker.topic_part(topic, partition.0);
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut messages = broker.subscribe(&route, delivery).await?;
+
     tasks.spawn(async move {
         while let Some(delivered) = messages.next().await {
             if let Err(fail) = handle(delivered.message).await {
@@ -249,6 +256,7 @@ pub(crate) fn assignments(
     served: &[Partition],
 ) -> Vec<(MultiService, Partition)> {
     let mut assignments = Vec::new();
+
     for &service in services {
         for &partition in served {
             if !service.is_region_wide() || partition == PartitionMap::REGION {
@@ -266,6 +274,7 @@ pub(crate) async fn ensure_alone(
     assignments: &[(MultiService, Partition)],
 ) -> Result<(), MultiError> {
     let request = ServiceAliveReq::default();
+
     for &(service, partition) in assignments {
         let route = broker.route_part(&service.alive(), partition.0);
         let context = Context::default();
@@ -295,6 +304,7 @@ pub(crate) async fn serve_alive(
     let route = broker.route_part(&service.alive(), partition.0);
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut alive = broker.serve(&route, delivery).await?;
+
     tasks.spawn(async move {
         while let Some(request) = alive.next().await {
             if let Err(error) = request.reply(&ServiceAliveRsp::default()).await {

@@ -78,9 +78,11 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
             if Arc::strong_count(slot) > 1 {
                 return true;
             }
+
             let Ok(slot) = slot.try_lock() else {
                 return true;
             };
+
             now.saturating_duration_since(slot.touched) < self.idle
         });
 
@@ -100,6 +102,7 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
                 touched: Instant::now(),
             }))
         });
+
         Arc::clone(slot)
     }
 }

@@ -76,6 +76,7 @@ impl Pusher {
             Ok(Pushed::Offline) => {}
             Err(_) => metrics::push_dropped(self.service),
         }
+
         pushed
     }
 
@@ -89,6 +90,7 @@ impl Pusher {
             metrics::push_dropped(self.service);
             return Ok(Pushed::Offline);
         };
+
         let Some(&game) = online.get(&uid) else {
             return Ok(Pushed::Offline);
         };
