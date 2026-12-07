@@ -20,10 +20,10 @@ pub const WORLD_PROP_IS_MP: u32 = 2;
 pub struct WorldState {
     pub owner: Uid,
     pub mode: WorldMode,
-    /// Scene 3 in a big world; None in a home world, whose main scene the owner picks.
+    /// Scene 3 in a big world. None in a home world, whose main scene the owner picks.
     pub main_scene: Option<SceneId>,
     pub root: Entity,
-    /// What the owner last asked for; it counts only in `WorldMode::Single`.
+    /// What the owner last asked for. It counts only in `WorldMode::Single`.
     pub owner_pause: ClockState,
 }
 

@@ -41,7 +41,9 @@ impl SceneKind {
         }
     }
 
-    /// A room scene adds room sight; dungeons use the grid like the big world.
+    /// A room scene adds room sight.
+    ///
+    /// Dungeons use the grid like the big world.
     pub const fn sight(self) -> SightMode {
         match self {
             Self::Room | Self::HomeRoom => SightMode::Room,

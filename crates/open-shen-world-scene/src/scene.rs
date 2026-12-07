@@ -56,12 +56,16 @@ pub struct SceneLayout {
     pub die_y: f32,
 }
 
-/// Filled by the game from the scene scripts; a scene without one has no bounds.
+/// Filled by the game from the scene scripts.
+///
+/// A scene without one has no bounds.
 #[derive(Resource, Clone, Default)]
 pub struct SceneLayouts(pub Arc<HashMap<SceneId, SceneLayout>>);
 
 impl SceneLayout {
-    /// Edges count as inside; at or below `die_y` is the void.
+    /// Edges count as inside.
+    ///
+    /// At or below `die_y` is the void.
     pub fn contains(&self, pos: Vec3) -> bool {
         let end = self.begin + self.size;
         (self.begin.x..=end.x).contains(&pos.x)
@@ -80,7 +84,9 @@ pub struct DummyPoint {
 #[derive(Resource, Clone, Default)]
 pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
 
-/// Each scene's first `born_point_list` pose, filled by the game; only a dungeon enters at it.
+/// Each scene's first `born_point_list` pose, filled by the game.
+///
+/// Only a dungeon enters at it.
 #[derive(Resource, Clone, Default)]
 pub struct SceneBornPoints(pub Arc<HashMap<SceneId, DummyPoint>>);
 
@@ -93,7 +99,9 @@ pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<SceneIndex>().0.get(&scene_id).copied()
 }
 
-/// The kind from the scene row's type; a type this server does not run is refused.
+/// The kind from the scene row's type.
+///
+/// A type this server does not run is refused.
 pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity, SceneError> {
     let scene_type = world
         .resource::<GameData>()
@@ -108,7 +116,9 @@ pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity
     get_or_spawn_scene_of_kind(world, scene_id, kind)
 }
 
-/// As `get_or_spawn_scene` with the kind given; tests and fixtures pick one the row lacks.
+/// As `get_or_spawn_scene` with the kind given.
+///
+/// Tests and fixtures pick one the row lacks.
 pub fn get_or_spawn_scene_of_kind(
     world: &mut World,
     scene_id: SceneId,
@@ -266,7 +276,9 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     world.despawn(scene);
 }
 
-/// Players whose `ScenePresence` is `scene`, by peer id; a world holds four at most.
+/// Players whose `ScenePresence` is `scene`, by peer id.
+///
+/// A world holds four at most.
 pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid> {
     let Some(mut players) = world.try_query::<(&PlayerUid, &ScenePresence, Option<&Peer>)>() else {
         return Vec::new();

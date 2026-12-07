@@ -37,11 +37,15 @@ pub struct ConfigRef {
     pub config: ConfigId,
 }
 
-/// Team entity, client gadgets, summons; avatars hang off their player with `ChildOf` instead.
+/// Team entity, client gadgets, summons.
+///
+/// Avatars hang off their player with `ChildOf` instead.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerOwned(pub Uid);
 
-/// Inserted from `SpawnSpec.category`; crates below world-gadget filter by it.
+/// Inserted from `SpawnSpec.category`.
+///
+/// Crates below world-gadget filter by it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityKind(pub EntityCategory);
 
@@ -69,7 +73,9 @@ pub struct VisionContext {
     pub param: u32,
 }
 
-/// All or nothing; inserts onto the given entity when Some, places it and shows it to its viewers.
+/// All or nothing.
+///
+/// Inserts onto the given entity when Some, places it and shows it to its viewers.
 pub fn spawn_entities(
     world: &mut World,
     specs: Vec<(Option<Entity>, SpawnSpec)>,
@@ -135,7 +141,9 @@ fn spawn(
     Ok(spawned)
 }
 
-/// Set for monsters, NPCs and gadgets; avatars and client gadgets keep 0.
+/// Set for monsters, NPCs and gadgets.
+///
+/// Avatars and client gadgets keep 0.
 fn born_pos(spec: &SpawnSpec) -> Option<BornPos> {
     let kind = matches!(
         spec.category,
@@ -211,7 +219,9 @@ fn allocate_ids(
     Ok((ids, allocs))
 }
 
-/// Sends each viewer its disappear, then removes `InScene`; despawns all but avatars.
+/// Sends each viewer its disappear, then removes `InScene`.
+///
+/// Despawns all but avatars.
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext) {
     despawn(world, entities, vision, None);
 }

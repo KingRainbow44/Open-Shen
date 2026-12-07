@@ -19,7 +19,9 @@ impl EnterToken {
     }
 }
 
-/// `ENTER_SCENE_NOTIFY` to `DONE`; none and post are the absence of `Entering`.
+/// `ENTER_SCENE_NOTIFY` to `DONE`.
+///
+/// None and post are the absence of `Entering`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnterState {
     Notified,
@@ -61,7 +63,9 @@ impl EnterError {
     }
 }
 
-/// Pure transition; the token is checked before the state.
+/// Pure transition.
+///
+/// The token is checked before the state.
 pub fn advance(
     state: EnterState,
     token: EnterToken,

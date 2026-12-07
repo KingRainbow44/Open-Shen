@@ -155,7 +155,9 @@ pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
     }
 }
 
-/// -1 for another cutscene or a player not waited on; nothing is sent either way.
+/// -1 for another cutscene or a player not waited on.
+///
+/// Nothing is sent either way.
 fn finish(world: &mut World, scene: Entity, uid: Uid, cutscene_id: u32) {
     let Some(mut wait) = world.get_mut::<CutSceneWait>(scene) else {
         debug!("{uid} finished cutscene {cutscene_id}, but {scene} waits on none");

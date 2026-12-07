@@ -5,7 +5,9 @@ use open_shen_proto::game::{AreaPlayInfoNotify, AreaPlayType};
 
 use crate::config::WorldSceneConfig;
 
-/// The last play type for `detail_play_type`, filled by the seam; 0 without it.
+/// The last play type for `detail_play_type`, filled by the seam.
+///
+/// 0 without it.
 #[derive(Resource, Clone, Copy)]
 pub struct LastRegionalPlayType(pub fn(&World, Entity) -> u32);
 
@@ -53,7 +55,9 @@ impl AreaPlay {
         }
     }
 
-    /// An enabled play takes the panel in its region or over none; only the last one clears it.
+    /// An enabled play takes the panel in its region or over none.
+    ///
+    /// Only the last one clears it.
     const fn after_regional_play(self, status: RegionalPlayStatus) -> Option<Self> {
         match (status.enabled, self) {
             (true, Self::None) => Some(Self::RegionalPlay),

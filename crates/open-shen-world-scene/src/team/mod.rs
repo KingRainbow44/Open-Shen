@@ -42,11 +42,15 @@ pub enum Host {
     No,
 }
 
-/// On a co-op guest from its arrival until its `join_scene`; field sizes leave it out till then.
+/// On a co-op guest from its arrival until its `join_scene`.
+///
+/// Field sizes leave it out till then.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Unentered;
 
-/// The player count every field size reads; only the scene team's players count.
+/// The player count every field size reads.
+///
+/// Only the scene team's players count.
 pub fn field_players(world: &World) -> u32 {
     let players = world.resource::<PlayerIndex>().iter();
     let entered = players
@@ -85,7 +89,9 @@ pub fn allowed_avatars_now(world: &World, players: u32, host: Host) -> u32 {
     allowed_avatars(players, host)
 }
 
-/// Team order truncated to `allowed`; a current avatar past the cut replaces the last kept one.
+/// Team order truncated to `allowed`.
+///
+/// A current avatar past the cut replaces the last kept one.
 pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
     let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
     let mut kept: Vec<Entity> = team.iter().copied().take(allowed).collect();
@@ -102,7 +108,9 @@ pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Enti
 /// A leave never grows a field past this.
 const GROWN_FIELD_MAX: u32 = 4;
 
-/// The field kept in order, topped up from the team to `allowed` capped at four; it never shrinks.
+/// The field kept in order, topped up from the team to `allowed` capped at four.
+///
+/// It never shrinks.
 pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entity> {
     let allowed = usize::try_from(allowed.min(GROWN_FIELD_MAX)).unwrap_or(usize::MAX);
     let mut grown = field.to_vec();
@@ -131,7 +139,9 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
     lead.chain(rest).take(allowed).collect()
 }
 
-/// In mp the held field survives a switch; mp switches only move the lead.
+/// In mp the held field survives a switch.
+///
+/// Mp switches only move the lead.
 fn next_field(
     held: &[Entity],
     team: &[Entity],
@@ -208,7 +218,9 @@ pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
     fielded.into_iter().map(|(_, avatar)| avatar).collect()
 }
 
-/// The new id for a field avatar's weapon; off the field, none.
+/// The new id for a field avatar's weapon.
+///
+/// Off the field, none.
 pub fn renew_weapon_id(
     world: &mut World,
     avatar: Entity,
@@ -342,7 +354,9 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     despawn_entities(world, &leaving, replace);
 }
 
-/// The hooks, then the update to the world bar `except`; its avatars' lists are marked shown.
+/// The hooks, then the update to the world bar `except`.
+///
+/// Its avatars' lists are marked shown.
 pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>) {
     run_team_changed(world);
     let notify = scene_team_update(world);

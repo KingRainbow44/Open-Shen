@@ -26,7 +26,9 @@ use crate::team::{current_avatar, sync_player_team};
 use crate::weather::weather_notify;
 use crate::world::WorldState;
 
-/// The step's check; an error answers with the server's token and changes nothing.
+/// The step's check.
+///
+/// An error answers with the server's token and changes nothing.
 fn step(
     world: &World,
     ctx: &HandlerCtx,

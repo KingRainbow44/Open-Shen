@@ -14,10 +14,12 @@ use crate::team::current_avatar;
 /// Unlock reach in metres.
 pub const POINT_REACH: f32 = 20.0;
 
-/// Metres; a last valid position closer than this to where the player stands is not used.
+/// Distance in metres below which a last valid position is not used.
 const LAST_VALID_MIN_DISTANCE: f32 = 0.1;
 
-/// Any point with the current avatar within `POINT_REACH`; its scene only if strict.
+/// Any point with the current avatar within `POINT_REACH`.
+///
+/// Its scene only if strict.
 pub fn check_point_reach(
     world: &World,
     player: Entity,
@@ -97,7 +99,9 @@ pub const fn is_no_hurt_die(die_type: PlayerDieType) -> bool {
     matches!(die_type, PlayerDieType::Drawn | PlayerDieType::Abyss)
 }
 
-/// Nearest point by horizontal distance; ties go to the lower id.
+/// Nearest point by horizontal distance.
+///
+/// Ties go to the lower id.
 pub fn nearest_point(points: &[(PointId, Vec3)], from: Vec3) -> Option<PointId> {
     points
         .iter()
@@ -106,7 +110,9 @@ pub fn nearest_point(points: &[(PointId, Vec3)], from: Vec3) -> Option<PointId> 
         .map(|(_, id)| id)
 }
 
-/// The reborn position and rotation; the quest rewind position is not read.
+/// The reborn position and rotation.
+///
+/// The quest rewind position is not read.
 pub fn revive_destination(
     world: &World,
     player: Entity,

@@ -98,11 +98,15 @@ pub fn speed_step(state: MotionState) -> SpeedStep {
     SpeedStep::Check(move_type)
 }
 
-/// The pack's `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`; without it no speed is checked.
+/// The pack's `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`.
+///
+/// Without it no speed is checked.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct MoveSpeedLimits(pub SpeedLimits);
 
-/// One clock's window; `last_ms` 0 is unseeded.
+/// One clock's window.
+///
+/// `last_ms` 0 is unseeded.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sample {
     pub last_ms: u64,
@@ -181,7 +185,9 @@ pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3,
     player.remove::<SpeedSamples>();
 }
 
-/// Records the last valid position; false outside the scene layout or for a bad rotation.
+/// Records the last valid position.
+///
+/// False outside the scene layout or for a bad rotation.
 pub fn set_last_valid(
     world: &mut World,
     player: Entity,
@@ -273,7 +279,9 @@ fn is_dead(world: &World, avatar: Entity) -> bool {
     hooks.iter().any(|dead| dead(world, avatar))
 }
 
-/// Where a landing is recorded; negative x and z count as zero too.
+/// Where a landing is recorded.
+///
+/// Negative x and z count as zero too.
 pub fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
     let landing = matches!(
         state,
@@ -419,7 +427,9 @@ fn is_monster(world: &World, entity: Entity) -> bool {
         .is_some_and(|kind| kind.0 == EntityCategory::Monster)
 }
 
-/// Reports the monster out of bounds; world-combat decides whether it dies.
+/// Reports the monster out of bounds.
+///
+/// World-combat decides whether it dies.
 fn report_monster_out_of_bounds(world: &mut World, entity: Entity) {
     if is_monster(world, entity) {
         emit(world, MonsterOutOfBounds { monster: entity });
@@ -558,7 +568,9 @@ fn force_sync(
     })
 }
 
-/// The current avatar or a movable non-avatar; `strict_force_sync` adds the control check.
+/// The current avatar or a movable non-avatar.
+///
+/// `strict_force_sync` adds the control check.
 fn force_sync_target(
     world: &World,
     ctx: &HandlerCtx,
@@ -757,11 +769,15 @@ pub(crate) fn on_force_drag_back_transfer(
 /// How far a client's scene time may run ahead of the scene clock before it is ignored.
 const SCENE_TIME_SLACK_MS: u64 = 5000;
 
-/// The player's `SpeedKick` is out; the kick lands after more moves may arrive.
+/// The player's `SpeedKick` is out.
+///
+/// The kick lands after more moves may arrive.
 #[derive(Component, Clone, Copy, Debug)]
 struct SpeedKicked;
 
-/// Checks the move speed; always logged, enforced by config.
+/// Checks the move speed.
+///
+/// Always logged, enforced by config.
 fn check_speed(
     world: &mut World,
     ctx: &InvokeCtx,

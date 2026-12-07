@@ -31,7 +31,9 @@ pub(crate) const GAME_MS_PER_MINUTE: u64 = 1000;
 
 pub(crate) const TIME_SYNC_PERIOD: Duration = Duration::from_secs(10);
 
-/// Total game minutes since the world began; `% MINUTES_PER_DAY` for the time of day.
+/// Total game minutes since the world began.
+///
+/// `% MINUTES_PER_DAY` for the time of day.
 pub fn game_minutes(world: &World) -> u64 {
     game_clock(world).now_ms() / GAME_MS_PER_MINUTE
 }
@@ -67,7 +69,9 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     refresh_weather_on_time(world);
 }
 
-/// GM `CHANGE_GAME_TIME`: refused to a guest; returns the new total minutes.
+/// GM `CHANGE_GAME_TIME`: refused to a guest.
+///
+/// Returns the new total minutes.
 pub fn set_game_time_by_gm(
     world: &mut World,
     player: Entity,
@@ -146,7 +150,9 @@ fn move_game_time(world: &mut World, minutes: u64) {
     emit(world, GameTimeChanged { owner, minutes });
 }
 
-/// The owner's `IS_GAME_TIME_LOCKED` mirror; unchanged or with the owner away it does nothing.
+/// The owner's `IS_GAME_TIME_LOCKED` mirror.
+///
+/// Unchanged or with the owner away it does nothing.
 pub fn lock_game_time(world: &mut World, lock: TimeLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("game time lock {lock:?} with the owner away, ignored");
@@ -194,7 +200,9 @@ pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock) {
     }
 }
 
-/// Only the owner's counts; kept in multi mode and applied back in single.
+/// Only the owner's counts.
+///
+/// Kept in multi mode and applied back in single.
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState) {
     if uid != world.resource::<WorldState>().owner {
         debug!("pause {state:?} from {uid} ignored");
@@ -207,7 +215,9 @@ pub fn set_paused(world: &mut World, uid: Uid, state: ClockState) {
     notify_scene_time(world);
 }
 
-/// The game clock runs unless locked or paused; scene clocks run unless paused.
+/// The game clock runs unless locked or paused.
+///
+/// Scene clocks run unless paused.
 pub(crate) fn sync_clocks(world: &mut World) {
     advance_clocks(world);
     let now = world.resource::<WallClock>().now();
@@ -239,7 +249,7 @@ const MAX_EXTRA_DAYS: u32 = 2;
 /// A request inside the cooldown is only logged.
 const SET_GAME_TIME_COOLDOWN_MS: u64 = 1000;
 
-/// Wall ms of the player's last accepted `ChangeGameTimeReq`; runtime only.
+/// Wall ms of the player's last accepted `ChangeGameTimeReq`, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct LastGameTimeSet(u64);
 
@@ -271,7 +281,9 @@ pub(crate) fn on_change_game_time(
     }
 }
 
-/// The 7.2 wait-until clock; `game_time` is an absolute minute, not a minute of the day.
+/// The 7.2 wait-until clock.
+///
+/// `game_time` is an absolute minute, not a minute of the day.
 pub(crate) fn on_client_set_game_time(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -373,7 +385,7 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     restore_game_clock(world);
 }
 
-/// `(int)(hours * 60)`; 0 for a pack without the row.
+/// `(int)(hours * 60)`, 0 for a pack without the row.
 fn init_game_minutes(consts: &ConstValues) -> u32 {
     let hours = consts
         .get(INIT_GAME_TIME)

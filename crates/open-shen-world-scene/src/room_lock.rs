@@ -13,11 +13,15 @@ use crate::world::{WorldState, owned_world, owned_world_mut};
 /// How often a room is checked.
 pub(crate) const ROOM_LOCK_PERIOD: Duration = Duration::from_secs(1);
 
-/// Locks asked for while a guest, by room; they land once the player holds its own world.
+/// Locks asked for while a guest, by room.
+///
+/// They land once the player holds its own world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingRoomLocks(pub BTreeMap<SceneId, bool>);
 
-/// Locks or unlocks the room on the own world from anywhere; false for -1.
+/// Locks or unlocks the room on the own world from anywhere.
+///
+/// False for -1.
 pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool) -> bool {
     if world.resource::<WorldState>().main_scene == Some(scene_id) {
         debug!("the main scene is never locked");
@@ -42,7 +46,9 @@ pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, loc
     lock_owned_room(world, scene_id, locked)
 }
 
-/// The world owner's room; a refusal leaves the save untouched.
+/// The world owner's room.
+///
+/// A refusal leaves the save untouched.
 fn lock_owned_room(world: &mut World, scene_id: SceneId, locked: bool) -> bool {
     let Some(mut owned) = owned_world_mut(world) else {
         return false;

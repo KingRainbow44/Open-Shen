@@ -19,7 +19,9 @@ use crate::team::on_field;
 use crate::time::{game_time_notify, scene_time_notify};
 use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, world_prop};
 
-/// The 7.2 init burst; world rows go out only on a new scene or relog.
+/// The 7.2 init burst.
+///
+/// World rows go out only on a new scene or relog.
 pub(crate) fn scene_init_burst(
     world: &World,
     player: Entity,

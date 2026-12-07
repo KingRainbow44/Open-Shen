@@ -20,7 +20,9 @@ const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// A group region as the eye point notify describes it; the script crate fills it.
+/// A group region as the eye point notify describes it.
+///
+/// The script crate fills it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EyeRegion {
     pub entity: Entity,
@@ -35,7 +37,7 @@ pub struct EyeRegion {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EyePointSpec {
     pub region: EyeRegion,
-    /// Config id of the related big region in `region.group_id`; never spawned.
+    /// Config id of the related big region in `region.group_id`, never spawned.
     pub big_region: ConfigId,
     pub stream: EyeStream,
     /// -1 for none.
@@ -107,7 +109,9 @@ pub fn set_eye_point(
     Ok(eye)
 }
 
-/// Clears only a point set from `region`; false when there was none to clear.
+/// Clears only a point set from `region`.
+///
+/// False when there was none to clear.
 pub fn clear_eye_point(world: &mut World, player: Entity, region: Entity) -> bool {
     let held = eye_point(world, player).is_some_and(|held| held.spec.region.entity == region);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -156,7 +160,9 @@ pub(crate) fn drop_eye_point(world: &mut World, player: Entity) {
     }
 }
 
-/// The eye entity goes without a notify; the caller says what replaces it.
+/// The eye entity goes without a notify.
+///
+/// The caller says what replaces it.
 fn drop_held(world: &mut World, player: Entity) {
     let Some(held) = world.entity_mut(player).take::<PlayerEyePoint>() else {
         return;

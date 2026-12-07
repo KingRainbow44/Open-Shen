@@ -97,7 +97,9 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     Ok(scene)
 }
 
-/// Cleared on a scene change; a login works it out from the spot, as relogs mostly go unreported.
+/// Cleared on a scene change.
+///
+/// A login works it out from the spot, as relogs mostly go unreported.
 fn reset_area(world: &mut World, player: Entity, entering: &Entering) {
     let held = world.entity_mut(player).take::<CurrentArea>();
     let Origin::Login(_) = entering.origin else {
@@ -129,7 +131,9 @@ fn follow_current(world: &mut World, player: Entity) {
     world.entity_mut(current).insert(CurrentAvatar);
 }
 
-/// `prev_*` going from a big world into anything else; a big-world entry clears the resume flag.
+/// `prev_*` going from a big world into anything else.
+///
+/// A big-world entry clears the resume flag.
 fn save_presence(
     world: &mut World,
     player: Entity,
@@ -175,7 +179,9 @@ fn spawn_scene_team(
     placed
 }
 
-/// Fits the field to the team, hidden until `EnterSceneDoneReq`; avatars kept keep their ids.
+/// Fits the field to the team, hidden until `EnterSceneDoneReq`.
+///
+/// Avatars kept keep their ids.
 fn place_field_avatars(
     world: &mut World,
     player: Entity,
@@ -267,7 +273,9 @@ fn spawn_joining(
     Ok(())
 }
 
-/// Puts each desired avatar in its slot at `transform`; only `current` stays the current avatar.
+/// Puts each desired avatar in its slot at `transform`.
+///
+/// Only `current` stays the current avatar.
 fn place_in_slots(world: &mut World, desired: &[Entity], current: Entity, transform: Transform) {
     for (slot, avatar) in desired.iter().enumerate() {
         let slot = u8::try_from(slot).expect("a team holds at most four avatars");
@@ -283,7 +291,9 @@ fn place_in_slots(world: &mut World, desired: &[Entity], current: Entity, transf
     }
 }
 
-/// The field here, else the world's share; a dungeon's own scene team starts empty.
+/// The field here, else the world's share.
+///
+/// A dungeon's own scene team starts empty.
 fn held_share(world: &World, player: Entity, held: &[Entity], dest: SceneKind) -> Vec<Entity> {
     if !held.is_empty() || dest == SceneKind::Dungeon {
         return held.to_vec();

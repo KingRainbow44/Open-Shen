@@ -75,7 +75,9 @@ impl EntityIdAlloc {
     }
 }
 
-/// Scene membership and runtime id together; immutable, replaced on every scene change.
+/// Scene membership and runtime id together.
+///
+/// Immutable, replaced on every scene change.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(immutable, on_insert = index_entity, on_discard = unindex_entity)]
 pub struct InScene {
@@ -118,7 +120,9 @@ pub(crate) const fn unmarked(id: EntityId) -> EntityId {
     EntityId::from_raw(id.raw() & !CLIENT_ID_BIT)
 }
 
-/// The 7.2 client's hard-coded `SceneEntity` id; 3.4's `0x13800001` reads as a monster at shift 27.
+/// The 7.2 client's hard-coded `SceneEntity` id.
+///
+/// 3.4's `0x13800001` reads as a monster at shift 27.
 pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x9810_0001);
 
 /// The entity for a client-sent id (already decoded by the gate), only if it is in `scene`.
@@ -129,7 +133,9 @@ pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity
     world.resource::<EntityIndex>().get(scene, id)
 }
 
-/// Entities out of a query, put in one order whatever the archetype layout; unplaced ones last.
+/// Entities out of a query, put in one order whatever the archetype layout.
+///
+/// Unplaced ones last.
 pub fn sort_by_entity_id(world: &World, entities: &mut [Entity]) {
     entities.sort_unstable_by_key(|&entity| entity_id_order(world, entity));
 }

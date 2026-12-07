@@ -29,7 +29,7 @@ pub struct PointArrayMove {
     pub point_array_id: u32,
     /// Point ids of the array, in travel order.
     pub points: Vec<u32>,
-    /// The script's `speed`; 0 keeps each point's own velocity.
+    /// The script's `speed`. 0 keeps each point's own velocity.
     pub speed: f32,
     /// 0 for `MoveAvatarByPointArray`.
     pub template_id: u32,
@@ -170,7 +170,9 @@ fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> Route
     }
 }
 
-/// A direction as a rotation in radians. Not a look rotation; don't make it one.
+/// A direction as a rotation in radians. Not a look rotation.
+///
+/// Don't make it one.
 fn facing(dir: Vec3) -> Vec3 {
     let length = dir.length();
     let unit = if length <= f32::EPSILON {

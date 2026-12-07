@@ -201,7 +201,7 @@ fn sync_view(world: &mut World, player: Entity, uid: Uid) {
     apply_diff(world, player, uid, diff, MEET, MISS);
 }
 
-/// Each active viewer of `scene` gains or loses `entities` and sight groups; `except` unnotified.
+/// Each active viewer of `scene` gains or loses `entities` and sight groups, `except` unnotified.
 pub(crate) fn refresh_entities(
     world: &mut World,
     scene: Entity,
@@ -328,7 +328,9 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
     sync_view(world, player, uid);
 }
 
-/// Misses the whole view; the 7.2 client keeps old entities on a goto otherwise.
+/// Misses the whole view.
+///
+/// The 7.2 client keeps old entities on a goto otherwise.
 pub fn reset_view(world: &mut World, player: Entity) {
     drop_eye_point(world, player);
     clear_group_vision_types(world, player);
@@ -444,7 +446,9 @@ pub(crate) fn remove_despawned(
 
 type MovedQuery = (Entity, &'static InScene, &'static Transform);
 
-/// Moves each changed entity in its scene's sight; the entities whose sight moved, by scene.
+/// Moves each changed entity in its scene's sight.
+///
+/// The entities whose sight moved, by scene.
 fn relocate_moved(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,
@@ -533,7 +537,9 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only; the sender must control the entity, as for a move. Room 0 is ignored.
+/// Room scenes only.
+///
+/// The sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(
     world: &mut World,
     ctx: &HandlerCtx,

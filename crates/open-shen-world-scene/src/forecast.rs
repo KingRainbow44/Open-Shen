@@ -21,7 +21,9 @@ use crate::world::{WorldState, owned_world};
 
 const WEATHER_INTERVAL: &str = "CONST_VALUE_WEATHER_INTERVAL";
 
-/// How many forecasts an area holds; 12 is inferred, not read from data.
+/// How many forecasts an area holds.
+///
+/// 12 is inferred, not read from data.
 pub(crate) const FORECAST_COUNT: usize = 12;
 
 /// Game time counts minutes.
@@ -31,7 +33,7 @@ const GAME_HOUR_MINUTES: f32 = 60.0;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaForecast {
     pub climate: ClimateType,
-    /// Game minutes; 0 before the first refresh.
+    /// Game minutes. 0 before the first refresh.
     pub next_climate_time: u64,
     pub forecast: VecDeque<ClimateType>,
 }
@@ -90,7 +92,9 @@ pub(crate) fn roll(
     }
 }
 
-/// The template's odds after `prev`; the default without any.
+/// The template's odds after `prev`.
+///
+/// The default without any.
 pub(crate) fn rand_next_weather(
     tables: &SceneTables,
     row: &WeatherRow,
@@ -111,7 +115,6 @@ pub(crate) fn rand_next_weather(
         return fallback;
     }
 
-    // Draws in `0..total`, then takes the first climate whose odds cover what is left.
     let mut left = (f64::from(rng.next_u32()) / f64::from(u32::MAX)) * f64::from(total);
     for (code, prob) in (1..).zip(probs) {
         if f64::from(prob) >= left {
@@ -123,7 +126,9 @@ pub(crate) fn rand_next_weather(
     fallback
 }
 
-/// The weather change interval in game minutes; `None` for a zero interval.
+/// The weather change interval in game minutes.
+///
+/// `None` for a zero interval.
 fn interval_minutes(consts: &ConstValues) -> Option<u64> {
     let hours: f32 = consts.get(WEATHER_INTERVAL)?.first()?.parse().ok()?;
     let minutes = (GAME_HOUR_MINUTES * hours) as u64;
@@ -298,7 +303,9 @@ pub(crate) fn on_scene_weather_forcast(
     }
 }
 
-/// GM `WEATHER`'s count: the area's first `count` forecasts turn `climate`; how many did.
+/// GM `WEATHER`'s count: the area's first `count` forecasts turn `climate`.
+///
+/// How many did.
 pub fn force_forecast(
     world: &mut World,
     player: Entity,

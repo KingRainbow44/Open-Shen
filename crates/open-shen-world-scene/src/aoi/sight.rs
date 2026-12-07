@@ -48,7 +48,7 @@ pub struct SceneSight {
     placed: HashMap<Entity, Placement>,
     always: Vec<Entity>,
     followers: HashMap<Entity, Vec<Entity>>,
-    /// Group members with a non-zero vision type; kept across a re-place, dropped on `remove`.
+    /// Group members with a non-zero vision type. Kept across a re-place, dropped on `remove`.
     group_vision: HashMap<Entity, u32>,
 }
 
@@ -59,7 +59,7 @@ enum SightIndex {
         /// None without a `VisionTable`: ranged entities are then never seen.
         levels: Option<Box<[LevelGrid; LEVELS]>>,
     },
-    /// The lobby holds everything not moved yet; `room_of` covers unlisted entities too.
+    /// The lobby holds everything not moved yet. `room_of` covers unlisted entities too.
     Room {
         rooms: HashMap<u32, Vec<Entity>>,
         room_of: HashMap<Entity, u32>,
@@ -154,7 +154,9 @@ impl SceneSight {
         Some(placement)
     }
 
-    /// The old and new slot when it changed; None while it stays in its cell or room.
+    /// The old and new slot when it changed.
+    ///
+    /// None while it stays in its cell or room.
     pub fn relocate(&mut self, entity: Entity, pos: Vec3) -> Option<(Slot, Slot)> {
         let placement = *self.placed.get(&entity)?;
         let Slot::Cell(old) = placement.at else {
@@ -178,7 +180,9 @@ impl SceneSight {
         Some((placement.at, at))
     }
 
-    /// Room sight only; any entity's room is kept, so an avatar's room can be an eye.
+    /// Room sight only.
+    ///
+    /// Any entity's room is kept, so an avatar's room can be an eye.
     pub fn move_room(&mut self, entity: Entity, room: u32) -> Option<(Slot, Slot)> {
         let SightIndex::Room { room_of, .. } = &mut self.index else {
             return None;
@@ -202,7 +206,9 @@ impl SceneSight {
         Some((placement.at, at))
     }
 
-    /// Adds a ranged entity to its cell or room list; Unplaced without a vision table.
+    /// Adds a ranged entity to its cell or room list.
+    ///
+    /// Unplaced without a vision table.
     fn list(&mut self, entity: Entity, level: Option<VisionLevel>, pos: Vec3) -> Slot {
         match &mut self.index {
             SightIndex::Grid { origin, levels: Some(levels) } => {

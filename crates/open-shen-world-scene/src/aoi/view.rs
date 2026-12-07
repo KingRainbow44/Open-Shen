@@ -7,7 +7,9 @@ use crate::aoi::group_vision::{DEFAULT_TYPE, GroupVisionTypes};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 
-/// On the player; inactive from scene join until `EnterSceneDoneReq`, and then not a viewer.
+/// On the player.
+///
+/// Inactive from scene join until `EnterSceneDoneReq`, and then not a viewer.
 #[derive(Component, Debug, Default)]
 pub struct PlayerView {
     pub scene: Option<Entity>,
@@ -65,7 +67,9 @@ impl Viewer<'_> {
     }
 }
 
-/// The per-player filter over one entity placed in `sight`; a member's vision type comes first.
+/// The per-player filter over one entity placed in `sight`.
+///
+/// A member's vision type comes first.
 pub fn can_see(viewer: &Viewer, sight: &SceneSight, entity: Entity) -> bool {
     let Some(placement) = sight.placement(entity) else {
         return false;

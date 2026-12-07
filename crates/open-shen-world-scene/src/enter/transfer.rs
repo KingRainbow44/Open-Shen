@@ -58,11 +58,13 @@ pub enum SameScene {
     No,
 }
 
-/// A transfer out of this world is under way; the game removes it if that move fails.
+/// A transfer out of this world is under way.
+///
+/// The game removes it if that move fails.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct LeavingWorld;
 
-/// The token of the player's last transfer, kept so the next one differs; runtime only.
+/// The token of the player's last transfer, kept so the next one differs, runtime only.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct LastEnterToken(pub EnterToken);
 
@@ -90,7 +92,9 @@ pub struct Arrival {
     pub from: ArrivalFrom,
 }
 
-/// Where an arrival comes from; `enter_type` reads it in the own big world and on a home relogin.
+/// Where an arrival comes from.
+///
+/// `enter_type` reads it in the own big world and on a home relogin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrivalFrom {
     OwnHome,
@@ -124,7 +128,9 @@ pub fn can_transfer_replacing(world: &World, player: Entity) -> Result<(), Retco
     can_transfer(world, player)
 }
 
-/// An unfinished entry only warns; an unanswered one is replaced.
+/// An unfinished entry only warns.
+///
+/// An unanswered one is replaced.
 pub fn begin_transfer_replacing(
     world: &mut World,
     player: Entity,
@@ -283,7 +289,9 @@ pub fn begin_arrival(
     begin_entry(world, player, &arrival.dest, arrival.reason, origin)
 }
 
-/// Re-enters the current scene where the player stands; None when skipped mid-entry.
+/// Re-enters the current scene where the player stands.
+///
+/// None when skipped mid-entry.
 pub fn jump_in_place(world: &mut World, player: Entity) -> Result<Option<EnterToken>, Retcode> {
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return Err(Retcode::CUR_SCENE_IS_NULL);

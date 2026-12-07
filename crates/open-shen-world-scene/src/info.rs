@@ -30,7 +30,7 @@ pub struct InfoHooks {
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
     /// Run on each avatar right after it gains `InScene`.
     pub avatar_entered: Vec<fn(&mut World, Entity)>,
-    /// Asked for each field avatar on a full entry; sent after `PlayerGameTimeNotify`.
+    /// Asked for each field avatar on a full entry. Sent after `PlayerGameTimeNotify`.
     pub entry_avatar_rows: Vec<fn(&World, Entity) -> Option<Packet>>,
     /// Run on each avatar right before it loses `InScene`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
@@ -44,7 +44,7 @@ pub struct InfoHooks {
     pub leaving_with: Vec<fn(&World, Entity) -> Vec<Entity>>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
-    /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
+    /// Asked by `begin_transfer` for the destination scene. One false refuses with `FAIL`.
     pub may_enter: Vec<fn(&World, Entity, SceneId) -> bool>,
     /// Run on the player at `SceneInitFinishReq` before its field avatars are placed.
     pub joining: Vec<fn(&mut World, Entity, SceneId)>,
@@ -52,7 +52,7 @@ pub struct InfoHooks {
     pub joined: Vec<fn(&mut World, Entity)>,
     /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
-    /// Asked by a non-avatar force sync; one false refuses it.
+    /// Asked by a non-avatar force sync. One false refuses it.
     pub movable: Vec<fn(&World, Entity) -> bool>,
     /// One true drops the current avatar's own move.
     pub dead: Vec<fn(&World, Entity) -> bool>,
@@ -153,7 +153,9 @@ fn authority_info(world: &World, entity: Entity) -> EntityAuthorityInfo {
     }
 }
 
-/// The gadget appears that fill `interpolate_move_info`; other gadgets go without.
+/// The gadget appears that fill `interpolate_move_info`.
+///
+/// Other gadgets go without.
 fn carries_int_motion(info: &SceneEntityInfo) -> bool {
     use scene_entity_info::Entity;
     use scene_gadget_info::Content;
@@ -278,7 +280,9 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
 type LookQuery = (Entity, &'static AvatarSceneInfo, Option<&'static ShownLook>);
 type LookFilter = Changed<AvatarSceneInfo>;
 
-/// Holds `sync_team_resonance`; an embryo change must run before it or the resend goes out stale.
+/// Holds `sync_team_resonance`.
+///
+/// An embryo change must run before it or the resend goes out stale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SystemSet)]
 pub struct ResonanceResend;
 

@@ -168,7 +168,9 @@ impl TransferReason {
         reason.0 as u32
     }
 
-    /// The reason whose `code` this is; carries a cross-world move's reason across the gate.
+    /// The reason whose `code` this is.
+    ///
+    /// Carries a cross-world move's reason across the gate.
     pub fn from_code(code: u32) -> Option<Self> {
         Self::ALL.into_iter().find(|reason| reason.code() == code)
     }
@@ -240,7 +242,9 @@ fn born(world: &World, scene_id: SceneId) -> Result<(Vec3, Vec3), Retcode> {
     Ok((layout.born_pos, layout.born_rot))
 }
 
-/// A dungeon's born point; its co-op turn through the list is not built.
+/// A dungeon's born point.
+///
+/// Its co-op turn through the list is not built.
 fn dungeon_born_point(world: &World, scene_id: SceneId) -> Option<DummyPoint> {
     if scene_kind(world, scene_id) != Ok(SceneKind::Dungeon) {
         return None;
@@ -278,7 +282,9 @@ fn point(
     }
 }
 
-/// Last valid spot; a dungeon or return takes this world's `prev_*`.
+/// Last valid spot.
+///
+/// A dungeon or return takes this world's `prev_*`.
 fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcode> {
     let saved = world
         .get::<SavedPresence>(player)
@@ -322,7 +328,9 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     }
 }
 
-/// A reconnect finds the player still in the scene; `owner_location` is only written on leaving.
+/// A reconnect finds the player still in the scene.
+///
+/// `owner_location` is only written on leaving.
 fn live_last_valid(world: &World, player: Entity, scene_id: SceneId) -> Option<(Vec3, Vec3)> {
     let presence = world.get::<ScenePresence>(player)?;
     if presence.scene_id != scene_id {

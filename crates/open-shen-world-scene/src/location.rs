@@ -21,11 +21,13 @@ pub struct PlayerLocation {
     pub rot: Vec3,
     pub last_valid_pos: Vec3,
     pub last_valid_rot: Vec3,
-    /// The scene `last_valid_*` belongs to; None until `place_player`.
+    /// The scene `last_valid_*` belongs to. None until `place_player`.
     pub last_valid_scene: Option<Entity>,
 }
 
-/// Wall ms the next ground move may become the last valid position; 0 is unset.
+/// Wall ms the next ground move may become the last valid position.
+///
+/// 0 is unset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastValidTimer(pub u64);
 
@@ -40,7 +42,7 @@ pub struct SavedPresence {
     pub resume_at_prev: bool,
 }
 
-/// Ranges a quest registered for this player; runtime only.
+/// Ranges a quest registered for this player, runtime only.
 #[derive(Component, Clone, Debug, Default)]
 pub struct QuestSceneRanges(pub Vec<QuestSceneRange>);
 

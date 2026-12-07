@@ -21,7 +21,9 @@ use crate::scene::{SceneRoot, scene_entity};
 use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
-/// `EnterWorldAreaReq.area_type`; any other value is answered without recording.
+/// `EnterWorldAreaReq.area_type`.
+///
+/// Any other value is answered without recording.
 const AREA_TYPE_LEVEL1: u32 = 1;
 const AREA_TYPE_LEVEL2: u32 = 2;
 
@@ -132,11 +134,13 @@ pub struct SceneUnlockFacts {
     pub map_layer_groups: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
-/// The unlocked forces of a scene no save keeps; dies with it.
+/// The unlocked forces of a scene no save keeps.
+///
+/// Dies with it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct InstanceForces(BTreeSet<u32>);
 
-/// The owner's facts as of the last resend, so a change sends only what moved; runtime only.
+/// The owner's facts as of the last resend, so a change sends only what moved, runtime only.
 #[derive(Component, Debug, Default)]
 pub(crate) struct ShownUnlocks(SceneUnlockFacts);
 
@@ -221,7 +225,9 @@ pub(crate) fn on_enter_world_area(
 /// Batched avatar moves trail the client, which asks as soon as its own position crosses.
 const POLYGON_MARGIN_M: f32 = 10.0;
 
-/// The player's scene, then the polygon; a missing one fails, as in `checkPointInLevel1Area`.
+/// The player's scene, then the polygon.
+///
+/// A missing one fails, as in `checkPointInLevel1Area`.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes
@@ -314,7 +320,9 @@ fn find_area(
     })
 }
 
-/// React: the owner's unlock facts changed; an owner between scenes gets them from its burst.
+/// React: the owner's unlock facts changed.
+///
+/// An owner between scenes gets them from its burst.
 pub(crate) fn resend_unlock_facts(
     world: &mut World,
     facts: &mut QueryState<FactsQuery, FactsFilter>,
@@ -386,7 +394,9 @@ pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
         .unwrap_or_default()
 }
 
-/// Unlocks a force on a scene no save keeps; false when it already was.
+/// Unlocks a force on a scene no save keeps.
+///
+/// False when it already was.
 pub fn unlock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
     let mut forces = world
         .entity_mut(scene)
@@ -401,7 +411,9 @@ pub fn unlock_instance_force(world: &mut World, scene: Entity, force: u32) -> bo
     added
 }
 
-/// Locks a force on a scene no save keeps; false when it was not unlocked.
+/// Locks a force on a scene no save keeps.
+///
+/// False when it was not unlocked.
 pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
     let removed = world
         .get_mut::<InstanceForces>(scene)

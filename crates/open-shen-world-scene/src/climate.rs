@@ -23,7 +23,9 @@ const CLIMATE_TICK: Duration = Duration::from_secs(1);
 /// What the damping counts down by, one tick's worth.
 const TICK_MS: u64 = 1000;
 
-/// The player's climate fields; a player without one reads as fresh.
+/// The player's climate fields.
+///
+/// A player without one reads as fresh.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ClimateMeter {
     /// The type the meter fills for.
@@ -37,7 +39,9 @@ pub struct ClimateMeter {
     check: Option<Vec3>,
 }
 
-/// The rest damping time; the client's -1 is `Unarmed`.
+/// The rest damping time.
+///
+/// The client's -1 is `Unarmed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Damping {
     Unarmed,
@@ -67,7 +71,9 @@ pub struct ResistQuery {
 
 pub type ClimateResistFn = fn(&World, Entity, ResistQuery) -> f32;
 
-/// The player's resist ratio, which world-ability sums from its mixins; unset reads as 1.
+/// The player's resist ratio, which world-ability sums from its mixins.
+///
+/// Unset reads as 1.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ClimateResistHook(pub Option<ClimateResistFn>);
 
@@ -81,7 +87,9 @@ pub enum ClimateCause {
 }
 
 impl ClimateMeter {
-    /// From the saved props; the area is looked up again on the first tick.
+    /// From the saved props.
+    ///
+    /// The area is looked up again on the first tick.
     pub fn restored(climate_type: u32, meter_prop: i64, area_id: u32, area_type: u32) -> Self {
         Self {
             climate_type,
@@ -97,7 +105,9 @@ impl ClimateMeter {
         i64::from((100.0 * self.meter) as i32)
     }
 
-    /// Moves the meter by the current area's climate under resist `ratio`; true on a change.
+    /// Moves the meter by the current area's climate under resist `ratio`.
+    ///
+    /// True on a change.
     pub(crate) fn update_by_area(
         &mut self,
         rates: &ClimateConfig,
@@ -128,7 +138,9 @@ impl ClimateMeter {
         self.add(rise * speed, rates)
     }
 
-    /// An empty meter drops its type; a filled one waits out the damping, then fades.
+    /// An empty meter drops its type.
+    ///
+    /// A filled one waits out the damping, then fades.
     fn settle_outside(
         &mut self,
         rates: &ClimateConfig,
@@ -190,7 +202,9 @@ impl ClimateMeter {
         (self.climate_type, self.meter) != old
     }
 
-    /// Resets the meter once it is full; true when it was.
+    /// Resets the meter once it is full.
+    ///
+    /// True when it was.
     fn take_trans_full(&mut self, rates: &ClimateConfig) -> bool {
         let trans = JsonClimateType::is_trans(self.climate_type)
             && JsonClimateType::is_trans(self.area_type);
@@ -234,7 +248,9 @@ pub struct TransCandidate {
     pub unlocked: bool,
 }
 
-/// The unlocked point nearest on the plane, else the first listed; ties keep the first.
+/// The unlocked point nearest on the plane, else the first listed.
+///
+/// Ties keep the first.
 pub fn trans_target(candidates: &[TransCandidate], pos: Vec3) -> Option<PointId> {
     let plane = |point: Vec3| (point.x - pos.x).hypot(point.z - pos.z);
     let mut nearest: Option<(PointId, f32)> = None;
@@ -422,7 +438,9 @@ fn tick_climate(world: &mut World, fired: Fired) {
     update_climate(world, fired.owner, ClimateCause::Tick);
 }
 
-/// Ticks the meter; any change emits `ClimateChanged` for the game's props and buffs.
+/// Ticks the meter.
+///
+/// Any change emits `ClimateChanged` for the game's props and buffs.
 pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCause) {
     if world.get::<Entering>(player).is_some() {
         return;
@@ -519,7 +537,9 @@ fn emit_type_changes(world: &mut World, uid: Uid, moves: Vec<u32>) {
     }
 }
 
-/// Stores the meter and emits a change; a full trans meter's event comes back to go last.
+/// Stores the meter and emits a change.
+///
+/// A full trans meter's event comes back to go last.
 fn store_meter(
     world: &mut World,
     player: Entity,
@@ -583,7 +603,9 @@ mod tests {
         1.0
     }
 
-    /// Half the rise and double the fade of `COLD`; every other type unresisted.
+    /// Half the rise and double the fade of `COLD`.
+    ///
+    /// Every other type unresisted.
     fn cold_resist(climate_type: u32, trend: ClimateTrendType) -> f32 {
         match (climate_type, trend) {
             (COLD, ClimateTrendType::Rise) => 0.5,

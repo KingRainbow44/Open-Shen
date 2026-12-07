@@ -5,7 +5,9 @@ use open_shen_ecs::prelude::*;
 /// The default own set.
 pub(crate) const DEFAULT_TYPE: u32 = 1;
 
-/// On a group member: its group's vision type; absent means none (the group crate inserts it).
+/// On a group member: its group's vision type.
+///
+/// Absent means none (the group crate inserts it).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupVisionType(pub u32);
 
@@ -19,7 +21,7 @@ pub struct GroupVisionTypes {
     regions: BTreeMap<Entity, BTreeSet<u32>>,
     /// The region types the scene's mutex table leaves standing.
     active: BTreeSet<u32>,
-    /// Region sets join the final set; a new scene starts with it on.
+    /// Region sets join the final set. A new scene starts with it on.
     region_vision: bool,
     final_set: BTreeSet<u32>,
 }
@@ -78,7 +80,9 @@ fn active_region_types(
     types.difference(&hidden).copied().collect()
 }
 
-/// Whether `player`'s final set holds `vision_type`; a player never given a set holds only 1.
+/// Whether `player`'s final set holds `vision_type`.
+///
+/// A player never given a set holds only 1.
 pub fn holds_group_vision_type(world: &World, player: Entity, vision_type: u32) -> bool {
     match world.get::<GroupVisionTypes>(player) {
         Some(types) => types.contains(vision_type),
@@ -130,7 +134,9 @@ pub fn reset_group_vision_types(world: &mut World, player: Entity) {
     });
 }
 
-/// While an avatar of the player stands in `region`; `mutex` is the scene's table.
+/// While an avatar of the player stands in `region`.
+///
+/// `mutex` is the scene's table.
 pub fn add_region_group_vision_types(
     world: &mut World,
     player: Entity,
@@ -161,7 +167,9 @@ pub fn set_region_group_vision(world: &mut World, player: Entity, active: bool) 
     update(world, player, |held| held.region_vision = active);
 }
 
-/// On a goto: the default sets; the region switch stays.
+/// On a goto: the default sets.
+///
+/// The region switch stays.
 pub(crate) fn clear_group_vision_types(world: &mut World, player: Entity) {
     update(world, player, |held| {
         *held = GroupVisionTypes {

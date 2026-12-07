@@ -53,7 +53,9 @@ pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
     )
 }
 
-/// `isDefaultValid` rows with the owner's ops applied, ascending; `cond` is ignored here.
+/// `isDefaultValid` rows with the owner's ops applied, ascending.
+///
+/// `cond` is ignored here.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {
     let ops = owned_world(world)
         .and_then(|owned| owned.scenes.get(&scene_id))
@@ -102,7 +104,9 @@ pub fn apply_tag_ops(defaults: &[SceneTagId], ops: &[SceneTagOp]) -> Vec<SceneTa
     active.into_iter().collect()
 }
 
-/// Keeps one op per tag; `Reload` only drops the earlier one, so the default applies again.
+/// Keeps one op per tag.
+///
+/// `Reload` only drops the earlier one, so the default applies again.
 pub fn record_tag_op(ops: &mut Vec<SceneTagOp>, op: SceneTagOp) {
     ops.retain(|earlier| earlier.tag != op.tag);
     if op.op != TagOp::Reload {
@@ -155,7 +159,9 @@ pub(crate) fn is_transient_dungeon(world: &World, scene_id: SceneId) -> bool {
         .is_some_and(SceneRow::is_transient_dungeon)
 }
 
-/// Intent `SetSceneTag`; `UnreachableTags` per `scene_tags_reachable`, `ForeignTag` per row.
+/// Intent `SetSceneTag`.
+///
+/// `UnreachableTags` per `scene_tags_reachable`, `ForeignTag` per row.
 pub fn set_scene_tag(
     world: &mut World,
     scene_id: SceneId,
@@ -213,7 +219,9 @@ pub struct TerrainJump {
     pub rot: Vec3,
 }
 
-/// Its subgroup's tag gives way; a tag in no series drops none.
+/// Its subgroup's tag gives way.
+///
+/// A tag in no series drops none.
 pub fn change_level_tag(
     world: &mut World,
     scene_id: SceneId,
@@ -222,7 +230,9 @@ pub fn change_level_tag(
     change_level_tag_jumping(world, scene_id, tag, None)
 }
 
-/// `change_level_tag`; a `jump` reloads `scene_id` when the tag changes a scene tag there.
+/// `change_level_tag`.
+///
+/// A `jump` reloads `scene_id` when the tag changes a scene tag there.
 pub fn change_level_tag_jumping(
     world: &mut World,
     scene_id: SceneId,

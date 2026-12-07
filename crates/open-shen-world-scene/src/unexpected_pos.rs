@@ -54,7 +54,9 @@ pub(crate) fn on_unexpected_pos_timer(world: &mut World, _: Fired) {
     }
 }
 
-/// A world scene only, the current avatar's position, never mid-transfer; the jump is a GM one.
+/// A world scene only, the current avatar's position, never mid-transfer.
+///
+/// The jump is a GM one.
 fn check_unexpected_pos(world: &mut World, player: Entity) {
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;

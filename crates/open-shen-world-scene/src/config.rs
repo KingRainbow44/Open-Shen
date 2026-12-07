@@ -1,6 +1,8 @@
 use open_shen_ecs::prelude::*;
 
-/// `[game.world]`, inserted by the game; every switch is off by default.
+/// `[game.world]`, inserted by the game.
+///
+/// Every switch is off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct WorldSceneConfig {
     /// Refuse an area entry from a position outside the area's polygon, beyond the table check.

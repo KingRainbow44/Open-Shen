@@ -31,14 +31,16 @@ pub enum InvokeVerdict {
     Forward {
         about: Option<Entity>,
     },
-    /// Handled; the handlers after it still run, but the entry is never forwarded.
+    /// Handled. The handlers after it still run, but the entry is never forwarded.
     Withhold,
     Drop,
 }
 
 pub type InvokeHandler = fn(&mut World, &InvokeCtx, &mut CombatInvokeEntry) -> InvokeVerdict;
 
-/// Handlers per argument; this crate owns the packet so higher crates register here.
+/// Handlers per argument.
+///
+/// This crate owns the packet so higher crates register here.
 #[derive(Resource, Default)]
 pub struct CombatInvokeRoutes(HashMap<CombatTypeArgument, Vec<InvokeHandler>>);
 
@@ -118,7 +120,9 @@ pub(crate) fn on_combat_invocations(
     }
 }
 
-/// Runs the argument's handlers; None drops the entry, else what it is about.
+/// Runs the argument's handlers.
+///
+/// None drops the entry, else what it is about.
 fn route_entry(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -187,7 +191,9 @@ pub(crate) enum OfficialForward {
     Never,
 }
 
-/// Hits forward from anyone; the `default` drops.
+/// Hits forward from anyone.
+///
+/// The `default` drops.
 pub(crate) fn official_forward(argument: CombatTypeArgument) -> OfficialForward {
     match argument {
         CombatTypeArgument::EVT_BEING_HIT => OfficialForward::Anyone,
@@ -253,7 +259,9 @@ pub fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     world.get::<Authority>(entity) == Some(&Authority(ctx.peer))
 }
 
-/// The players a forward goes to; also for hit and ability forwards in higher crates.
+/// The players a forward goes to.
+///
+/// Also for hit and ability forwards in higher crates.
 pub fn recipients(
     world: &World,
     sender: Uid,

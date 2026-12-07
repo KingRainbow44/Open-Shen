@@ -6,7 +6,9 @@ use tracing::warn;
 use crate::info::InfoHooks;
 use crate::scene::SceneRoot;
 
-/// The scene row's config first, then each one added; only names the pack holds.
+/// The scene row's config first, then each one added.
+///
+/// Only names the pack holds.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelConfigs(pub Vec<String>);
 

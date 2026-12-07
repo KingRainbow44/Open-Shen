@@ -47,7 +47,9 @@ impl Default for SpringRules {
 }
 
 impl SpringRules {
-    /// `None` when a row is missing; the defaults are the 7.2 values.
+    /// `None` when a row is missing.
+    ///
+    /// The defaults are the 7.2 values.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let number = |name: &str, slot: usize| consts.get(name)?.get(slot)?.parse::<f32>().ok();
         let seconds = |name: &str, slot: usize| number(name, slot).map(Duration::from_secs_f32);
@@ -76,7 +78,9 @@ pub struct SpringHeal {
     pub hp: f32,
 }
 
-/// The amounts a spring use gives; `None` heals nothing and leaves the pool alone.
+/// The amounts a spring use gives.
+///
+/// `None` heals nothing and leaves the pool alone.
 pub fn spring_heal(
     pool: f32,
     cur_hp: f32,
@@ -109,7 +113,9 @@ pub fn spring_heal(
     Some(SpringHeal { volume, hp: volume * rules.hp_per_volume + EPSILON })
 }
 
-/// Keeps the pool within 0 and `max`; false for a zero delta.
+/// Keeps the pool within 0 and `max`.
+///
+/// False for a zero delta.
 pub fn change_pool(pool: &mut SpringPool, delta: f32, max: f32) -> bool {
     if delta == 0.0 {
         return false;
@@ -120,7 +126,9 @@ pub fn change_pool(pool: &mut SpringPool, delta: f32, max: f32) -> bool {
     true
 }
 
-/// Refills the pool, whole intervals only; true when `cur` moved.
+/// Refills the pool, whole intervals only.
+///
+/// True when `cur` moved.
 pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules) -> bool {
     let interval = rules.recover_interval.as_millis() as u64;
     if interval == 0 || now_ms < pool.last_recover_ms + interval {
@@ -144,14 +152,18 @@ pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules
     change_pool(pool, count as f32 * step, max)
 }
 
-/// The pool of one of the owner's scenes; the default while the owner is away.
+/// The pool of one of the owner's scenes.
+///
+/// The default while the owner is away.
 pub fn spring_pool(world: &World, scene: SceneId) -> SpringPool {
     owned_world(world)
         .and_then(|owned| owned.scenes.get(&scene))
         .map_or_else(SpringPool::default, |owned| owned.spring)
 }
 
-/// Runs `edit` on the scene's saved pool; false while the owner is away.
+/// Runs `edit` on the scene's saved pool.
+///
+/// False while the owner is away.
 pub fn edit_spring_pool(
     world: &mut World,
     scene: SceneId,

@@ -30,7 +30,9 @@ pub struct PlayTeamEntity {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct MpLevelEntity;
 
-/// A fresh team entity per scene entry; spawned hooks run before the burst names it.
+/// A fresh team entity per scene entry.
+///
+/// Spawned hooks run before the burst names it.
 pub(crate) fn spawn_team_entity(
     world: &mut World,
     player: Entity,
@@ -136,7 +138,9 @@ pub fn play_team_entity_info(world: &World, entity: Entity) -> Option<PlayTeamEn
     })
 }
 
-/// Every player of the scene; nothing for an empty list.
+/// Every player of the scene.
+///
+/// Nothing for an empty list.
 pub fn sync_play_team_entities(world: &mut World, scene: Entity, entities: &[Entity]) {
     if entities.is_empty() {
         return;

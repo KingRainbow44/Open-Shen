@@ -175,7 +175,9 @@ pub fn guard_refuses_jump(world: &World, player: Entity, reason: TransferReason)
         .is_some_and(|presence| refuses(world, presence.scene, player, reason))
 }
 
-/// Whether the destination scene's guard refuses the entry; it is asked first.
+/// Whether the destination scene's guard refuses the entry.
+///
+/// It is asked first.
 pub fn guard_refuses_entry(
     world: &World,
     player: Entity,

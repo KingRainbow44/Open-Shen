@@ -78,30 +78,42 @@ pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
 pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
 pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
-/// Removes `COND_TAG`; with `NIGHT` the one subgroup of series 1, and its initial tag.
+/// Removes `COND_TAG`.
+///
+/// With `NIGHT` the one subgroup of series 1, and its initial tag.
 pub(crate) const DAY: LevelTagId = LevelTagId(2);
-/// Series 2 with `CLEAR`, its initial tag; neither touches a scene tag.
+/// Series 2 with `CLEAR`, its initial tag.
+///
+/// Neither touches a scene tag.
 pub(crate) const RAIN: LevelTagId = LevelTagId(3);
 pub(crate) const CLEAR: LevelTagId = LevelTagId(4);
-/// Scene 3's, in no series; removes `COND_TAG`.
+/// Scene 3's, in no series, removes `COND_TAG`.
 pub(crate) const SERIESLESS: LevelTagId = LevelTagId(5);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
 pub(crate) const SUB_AREA: u32 = 5;
 /// Scene 5's, shaped like `AREA`, so only the scene refuses it.
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
-/// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
+/// Scene 3's level 1 area with no polygon.
+///
+/// `AREA`'s is a 20 m square around the born point.
 pub(crate) const UNSHAPED_AREA: u32 = 7;
-/// Scene 3's level 1 area in no city; every other level 1 area is in one.
+/// Scene 3's level 1 area in no city.
+///
+/// Every other level 1 area is in one.
 pub(crate) const CITYLESS_AREA: u32 = 8;
-/// Scene 3, raining and closed by default; `LOCKED_WORLD_WEATHER` is scene 5's.
+/// Scene 3, raining and closed by default.
+///
+/// `LOCKED_WORLD_WEATHER` is scene 5's.
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
 pub(crate) const DUNGEON_WEATHER: WeatherAreaId = WeatherAreaId(3);
 pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
 /// `RAINY`'s second height area, above `RAINY_TOP`, so opening `RAINY` alone leaves it shut.
 pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
-/// Scene 3's, `Cold` (1) by config; `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
+/// Scene 3's, `Cold` (1) by config.
+///
+/// `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
 pub(crate) const CLIMATE_AREA: u32 = 2;
 pub(crate) const DUNGEON_CLIMATE_AREA: u32 = 1;
 /// Scene 3's `HotMonster` (4) area, over `CLIMATE_AREA`'s far corner.
@@ -893,7 +905,9 @@ impl Harness {
         self.walk(uid, avatar, then, MotionState::RUN);
     }
 
-    /// Takes the messages of kind `M` pushed so far; other kinds wait for their own call.
+    /// Takes the messages of kind `M` pushed so far.
+    ///
+    /// Other kinds wait for their own call.
     pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);

@@ -21,7 +21,9 @@ use crate::world::{WorldMode, WorldState};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Authority(pub PeerId);
 
-/// Which client simulates the entity; the server only picks the holder.
+/// Which client simulates the entity.
+///
+/// The server only picks the holder.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityRule {
     /// Never moves: avatars, team entities, client gadgets.
@@ -67,7 +69,9 @@ struct ForcedAuthority;
 #[derive(Component, Clone, Debug, Default)]
 struct ForcedRefreshes(BTreeMap<Uid, UnixMillis>);
 
-/// Each spawn's first holder; a seeded one is held as forced until its player sees it.
+/// Each spawn's first holder.
+///
+/// A seeded one is held as forced until its player sees it.
 pub(crate) fn seat_spawned(world: &mut World, spawned: &[Entity]) {
     let players = Players::read(world);
     for entity in spawned {
@@ -167,7 +171,9 @@ fn starting_authority(
     }
 }
 
-/// The holder of the member's sight group; a member joins on it.
+/// The holder of the member's sight group.
+///
+/// A member joins on it.
 fn group_holder(world: &World, entity: Entity) -> Option<PeerId> {
     leader_holder(world, group_root(world, entity)?)
 }
@@ -179,7 +185,9 @@ fn group_root(world: &World, entity: Entity) -> Option<Entity> {
     }
 }
 
-/// Moves a held force-to-host entity to the owner coming into view; earlier viewers hear it.
+/// Moves a held force-to-host entity to the owner coming into view.
+///
+/// Earlier viewers hear it.
 pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Entity]) {
     let Some(peer) = peer_of(world, uid) else {
         return;
@@ -475,7 +483,9 @@ fn refresh_sight_group(
     }
 }
 
-/// A re-pick's move, which drops any forced hold; None leaves it and its followers to nobody.
+/// A re-pick's move, which drops any forced hold.
+///
+/// None leaves it and its followers to nobody.
 fn re_hold(
     world: &mut World,
     followers: &Followers,
@@ -567,7 +577,9 @@ impl Players {
     }
 }
 
-/// Sends each viewer one notify; a follower's change goes with its leader's.
+/// Sends each viewer one notify.
+///
+/// A follower's change goes with its leader's.
 fn announce(world: &mut World, players: &Players, changed: Vec<(EntityId, Entity, PeerId)>) {
     let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for change in changed {
@@ -608,7 +620,9 @@ fn change_notify(
     }
 }
 
-/// Hands the entity and its followers to `peer`; true only for an unlocked `Viewer`.
+/// Hands the entity and its followers to `peer`.
+///
+/// True only for an unlocked `Viewer`.
 pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool {
     let viewer_ruled = world.get::<AuthorityRule>(entity) == Some(&AuthorityRule::Viewer);
     if !viewer_ruled || world.get::<AuthorityLocked>(entity).is_some() {
@@ -641,7 +655,9 @@ pub fn unlock_authority(world: &mut World, entity: Entity) {
         .remove::<(AuthorityLocked, ForcedAuthority)>();
 }
 
-/// A longer list is dropped whole; the 7.2 client warns past this many.
+/// A longer list is dropped whole.
+///
+/// The 7.2 client warns past this many.
 const MAX_CLIENT_REFRESH: usize = 20;
 
 /// Re-picks each listed closest-preferring entity in order.
@@ -836,7 +852,9 @@ fn connected(world: &World, viewers: &[Uid]) -> (Vec<Uid>, Vec<Uid>) {
     (fresh, stale)
 }
 
-/// A client packet within 2 whole seconds; none yet counts.
+/// A client packet within 2 whole seconds.
+///
+/// None yet counts.
 fn pinged_lately(world: &World, player: Entity) -> bool {
     let Some(LastPing(at)) = world.get::<LastPing>(player).copied() else {
         return true;
@@ -846,7 +864,9 @@ fn pinged_lately(world: &World, player: Entity) -> bool {
     now.as_secs().saturating_sub(at.as_secs()) <= VALID_PING_SECS
 }
 
-/// The lowest RTT, unmeasured last and ties in peer order; the closest for a flagged entity.
+/// The lowest RTT, unmeasured last and ties in peer order.
+///
+/// The closest for a flagged entity.
 fn best(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
     let closest = world
         .get::<AuthorityPrefs>(entity)
@@ -886,7 +906,9 @@ fn claimant(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -
         .or_else(|| host_in_scene(world, players, entity))
 }
 
-/// The viewer standing closest; none when the entity has no position.
+/// The viewer standing closest.
+///
+/// None when the entity has no position.
 fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
     let at = world.get::<Transform>(entity)?.pos;
     let index = world.resource::<PlayerIndex>();
@@ -901,7 +923,9 @@ fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
         .map(|(_, uid)| uid)
 }
 
-/// Whether nobody sees a `Viewer` entity, so peer 0 holds it; a hidden one never enters a view.
+/// Whether nobody sees a `Viewer` entity, so peer 0 holds it.
+///
+/// A hidden one never enters a view.
 fn unseen(world: &World, entity: Entity, viewers: &[Uid]) -> bool {
     viewers.is_empty() && world.get::<Visibility>(entity) != Some(&Visibility::Hidden)
 }
@@ -1054,7 +1078,9 @@ mod tests {
         harness.world.entity_mut(player).insert(PlayerRtt(rtt_ms));
     }
 
-    /// Guest 20 holds both monsters by the origin; the owner and guest 30 stay in view.
+    /// Guest 20 holds both monsters by the origin.
+    ///
+    /// The owner and guest 30 stay in view.
     fn three_viewers() -> (testing::Harness, Entity, Entity, Entity) {
         let mut harness = testing::harness();
         let scene = harness.big_world();
@@ -1309,7 +1335,9 @@ mod tests {
         assert_eq!(successor(Some(120)), Some(Authority(PeerId(3))));
     }
 
-    /// Guest 20 leaves `three_viewers`; the plain and the closest monster's new holders.
+    /// Guest 20 leaves `three_viewers`.
+    ///
+    /// The plain and the closest monster's new holders.
     fn re_pick(mut harness: testing::Harness, guest: Entity, monsters: [Entity; 2]) -> [u32; 2] {
         let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
         harness.join(guest, dungeon);

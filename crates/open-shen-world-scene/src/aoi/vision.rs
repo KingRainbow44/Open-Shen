@@ -12,7 +12,7 @@ pub enum VisionLevel {
     Super = 3,
     Nearby = 4,
     SuperNearby = 5,
-    /// Post-3.4; the 7.2 client knows only its code.
+    /// Post-3.4. The 7.2 client knows only its code.
     HalfRemote = 6,
 }
 
@@ -68,7 +68,9 @@ pub struct VisionSpec {
 }
 
 impl VisionSpec {
-    /// Cells on each side of the eye cell; never below 1.
+    /// Cells on each side of the eye cell.
+    ///
+    /// Never below 1.
     pub const fn radius_cells(self) -> i32 {
         match self.range_m.checked_div(self.grid_width_m) {
             Some(0) | None => 1,
@@ -78,15 +80,21 @@ impl VisionSpec {
     }
 }
 
-/// Inferred server-only spec; no pack row carries it yet.
+/// Inferred server-only spec.
+///
+/// No pack row carries it yet.
 pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec { grid_width_m: 100, range_m: 400 };
 
-/// Inserted by the game from the pack's vision overlay; without it nothing ranged is seen.
+/// Inserted by the game from the pack's vision overlay.
+///
+/// Without it nothing ranged is seen.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisionTable([VisionSpec; LEVELS]);
 
 impl VisionTable {
-    /// Rejects a missing level or a zero width; half remote has an inferred default.
+    /// Rejects a missing level or a zero width.
+    ///
+    /// Half remote has an inferred default.
     pub fn from_rows(rows: &[(VisionLevel, VisionSpec)]) -> Result<Self, AoiError> {
         let mut specs = [None; LEVELS];
         specs[VisionLevel::HalfRemote.index()] = Some(RECORDED_HALF_REMOTE);

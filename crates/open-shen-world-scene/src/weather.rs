@@ -23,7 +23,7 @@ pub enum WeatherLock {
     Locked,
 }
 
-/// A climate code; the base schema has no such enum.
+/// A climate code, as the base schema has no such enum.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClimateType(pub u32);
 
@@ -57,7 +57,7 @@ impl ClimateType {
     }
 }
 
-/// The open height area the player stands in; runtime only.
+/// The open height area the player stands in, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayerWeather {
     /// 0 outside every open area.
@@ -73,7 +73,9 @@ pub struct ClimateCheck(pub Vec3);
 
 pub type WeatherCellFn = fn(&World, SceneId, Vec2) -> Option<MeshCell>;
 
-/// The scene script's Normal mesh cell of a position; the crate loading scene scripts installs it.
+/// The scene script's Normal mesh cell of a position.
+///
+/// The crate loading scene scripts installs it.
 #[derive(Resource, Default)]
 pub struct WeatherCells(pub Option<WeatherCellFn>);
 
@@ -81,15 +83,17 @@ pub struct WeatherCells(pub Option<WeatherCellFn>);
 #[derive(Component, Clone, Debug, Default)]
 pub struct SceneWeather(pub WeatherAreas);
 
-/// GM `WEATHER`'s climate on a height area, in place of its default; runtime only.
+/// GM `WEATHER`'s climate on a height area, in place of its default, runtime only.
 #[derive(Resource, Default)]
 pub struct ForcedClimates(pub HashMap<WeatherAreaId, ClimateType>);
 
-/// The climate and transition time an ability set on a height area; runtime only.
+/// The climate and transition time an ability set on a height area, runtime only.
 #[derive(Resource, Default)]
 pub struct AbilityClimates(pub HashMap<WeatherAreaId, AbilityClimate>);
 
-/// What `ChangeEnviroWeather` left on a height area; `NONE` shows the area's own climate.
+/// What `ChangeEnviroWeather` left on a height area.
+///
+/// `NONE` shows the area's own climate.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AbilityClimate {
     pub climate: ClimateType,
@@ -110,7 +114,7 @@ pub struct WeatherAreas {
     pub climate_types: BTreeMap<u32, u32>,
     /// Climate areas that are closed.
     pub closed_climates: BTreeSet<u32>,
-    /// Open height areas a forecast refresh rolled; one never rolled reads its default.
+    /// Open height areas a forecast refresh rolled. One never rolled reads its default.
     pub forecasts: BTreeMap<WeatherAreaId, AreaForecast>,
 }
 
@@ -134,7 +138,9 @@ impl WeatherAreas {
     }
 }
 
-/// The scene's stored state, else what `init` gives a fresh scene; a room inits none.
+/// The scene's stored state, else what `init` gives a fresh scene.
+///
+/// A room inits none.
 pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
     if let Some(stored) = stored_weather_areas(world, scene) {
         return stored;
@@ -149,7 +155,9 @@ pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
     WeatherAreas::default().init(tables, scene)
 }
 
-/// Gives the saved state its defaults, then refreshes each area; a room has none.
+/// Gives the saved state its defaults, then refreshes each area.
+///
+/// A room has none.
 pub(crate) fn init_scene_weather(world: &mut World, scene: SceneId) {
     if scene_type(world, scene) == Some(SceneType::Room) {
         return;
@@ -190,7 +198,9 @@ pub fn open_weather_area(
     Ok(())
 }
 
-/// Closes the area and drops its GM climate; players standing in it look again.
+/// Closes the area and drops its GM climate.
+///
+/// Players standing in it look again.
 pub fn close_weather_area(
     world: &mut World,
     scene: SceneId,
@@ -303,7 +313,9 @@ pub struct MeshCell {
     pub high: Vec2,
 }
 
-/// The climate at `pos` within `areas`; `NONE` with no open area.
+/// The climate at `pos` within `areas`.
+///
+/// `NONE` with no open area.
 pub fn climate_at(
     tables: &SceneTables,
     scene: SceneId,
@@ -479,7 +491,9 @@ fn refresh_weather(world: &mut World, player: Entity, prev: Option<u32>) {
     update_current_weather(world, player, area);
 }
 
-/// The area at `pos`; none without a mesh cell there.
+/// The area at `pos`.
+///
+/// None without a mesh cell there.
 fn area_at(world: &World, scene: SceneId, pos: Vec3, prev: Option<u32>) -> Option<WeatherAreaId> {
     let cell_of = world.get_resource::<WeatherCells>()?.0?;
     let cell = cell_of(world, scene, Vec2::new(pos.x, pos.z))?;
@@ -490,7 +504,9 @@ fn area_at(world: &World, scene: SceneId, pos: Vec3, prev: Option<u32>) -> Optio
     Some(WeatherAreaId(row.area_id))
 }
 
-/// Switches the player's area; a change notifies the player while it is in a scene.
+/// Switches the player's area.
+///
+/// A change notifies the player while it is in a scene.
 fn update_current_weather(world: &mut World, player: Entity, area: Option<WeatherAreaId>) {
     let current = world
         .get::<PlayerWeather>(player)
@@ -570,7 +586,9 @@ fn notify_weather(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Forces `climate` on the player's height area; `None` clears it, and no area returns `None`.
+/// Forces `climate` on the player's height area.
+///
+/// `None` clears it, and no area returns `None`.
 pub fn force_climate(
     world: &mut World,
     player: Entity,
@@ -599,7 +617,9 @@ pub(crate) fn retune_standing(world: &mut World, area: WeatherAreaId) {
     }
 }
 
-/// The area's climate onto each player standing in it, who are returned; nothing is sent.
+/// The area's climate onto each player standing in it, who are returned.
+///
+/// Nothing is sent.
 pub(crate) fn set_standing_climate(world: &mut World, area: WeatherAreaId) -> Vec<Entity> {
     let climate = area_climate(world, area);
 
@@ -647,7 +667,9 @@ pub fn lock_weather(world: &mut World, lock: WeatherLock) {
     owned.weather_lock = lock;
 }
 
-/// The player's weather notify; no area in the player's scene gives the empty one.
+/// The player's weather notify.
+///
+/// No area in the player's scene gives the empty one.
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify {
     let weather = world
         .get::<PlayerWeather>(player)
@@ -693,7 +715,9 @@ mod tests {
     use crate::team::current_avatar;
     use crate::testing;
 
-    /// The open and closed sets alone; `forecast.rs` covers the forecasts.
+    /// The open and closed sets alone.
+    ///
+    /// `forecast.rs` covers the forecasts.
     fn sets(world: &World, scene: SceneId) -> WeatherAreas {
         WeatherAreas {
             forecasts: BTreeMap::new(),
