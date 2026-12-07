@@ -185,7 +185,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// The owner and a guest restored, in no scene yet; group 7's `action_call` runs `call`.
+    /// The owner and a guest restored, in no scene yet.
+    ///
+    /// Group 7's `action_call` runs `call`.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
