@@ -18,6 +18,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use protox::prost_reflect::DescriptorPool;
+
 pub use diag::{Diagnostic, DiagnosticKind, Scope, Severity};
 
 use crate::correlate::Numbering;
@@ -163,12 +165,7 @@ impl ProtocolBuild {
         let (base_files, paths) = load::read_proto_dir(&base_dir)?;
         report.inputs.push(base_dir);
         report.inputs.extend(paths);
-        for shared in &manifest.base.shared {
-            if !base_files.iter().any(|file| file.name == *shared) {
-                let text = format!("shared file {shared} is not in the base directory");
-                diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
-            }
-        }
+        check_shared_present(&manifest.base.shared, &base_files, &mut diags);
 
         let schema = load_base(&base_files, &manifest.base.shared, &mut diags);
         if let Some(schema) = &schema {
@@ -480,6 +477,15 @@ impl InternalBuild {
     }
 }
 
+fn check_shared_present(shared: &[String], base_files: &[SourceFile], diags: &mut Diagnostics) {
+    for shared in shared {
+        if !base_files.iter().any(|file| file.name == *shared) {
+            let text = format!("shared file {shared} is not in the base directory");
+            diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
+        }
+    }
+}
+
 /// The package name and generated source of one internal schema directory.
 fn compile_internal(
     files: &[SourceFile],
@@ -491,27 +497,7 @@ fn compile_internal(
     }
 
     let pool = load::compile(files, common, diags)?;
-    let mut packages: Vec<String> = pool
-        .files()
-        .filter(|file| files.iter().any(|own| own.name == file.name()))
-        .map(|file| file.package_name().to_owned())
-        .collect();
-    packages.sort_unstable();
-    packages.dedup();
-    let [package] = &packages[..] else {
-        let text = format!("an internal build needs exactly one package, found {packages:?}");
-        diags.error(DiagnosticKind::Parse, "proto", text);
-
-        return None;
-    };
-
-    let crate_name = package.strip_prefix("open_shen.").unwrap_or_default();
-    if crate_name.is_empty() || crate_name.contains('.') {
-        let text = format!("internal package `{package}` is not `open_shen.<crate>`");
-        diags.error(DiagnosticKind::Parse, "proto", text);
-
-        return None;
-    }
+    let package = internal_package(&pool, files, diags)?;
 
     let roles: HashMap<String, Role> = files
         .iter()
@@ -541,7 +527,38 @@ fn compile_internal(
         emit::literal(&lock::render(&schema))
     ));
 
-    Some((package.clone(), w.finish()))
+    Some((package, w.finish()))
+}
+
+/// The one `open_shen.<crate>` package an internal directory defines.
+fn internal_package(
+    pool: &DescriptorPool,
+    files: &[SourceFile],
+    diags: &mut Diagnostics,
+) -> Option<String> {
+    let mut packages: Vec<String> = pool
+        .files()
+        .filter(|file| files.iter().any(|own| own.name == file.name()))
+        .map(|file| file.package_name().to_owned())
+        .collect();
+    packages.sort_unstable();
+    packages.dedup();
+    let [package] = &packages[..] else {
+        let text = format!("an internal build needs exactly one package, found {packages:?}");
+        diags.error(DiagnosticKind::Parse, "proto", text);
+
+        return None;
+    };
+
+    let crate_name = package.strip_prefix("open_shen.").unwrap_or_default();
+    if crate_name.is_empty() || crate_name.contains('.') {
+        let text = format!("internal package `{package}` is not `open_shen.<crate>`");
+        diags.error(DiagnosticKind::Parse, "proto", text);
+
+        return None;
+    }
+
+    Some(package.clone())
 }
 
 /// Prints rerun-if-changed per input, errors one per line and a warning summary per version.

@@ -243,6 +243,29 @@ fn loaded_schema(
     files: &Files,
 ) -> LoadedSchema {
     let mut set = compiled.clone();
+    renumber(&mut set, base, view, pairing);
+
+    let appended = Appended::new(base, pairing, pool, files);
+    appended.push_into(&mut set);
+    let mut cmd_ids: Vec<(u32, u16)> = pairing
+        .numbering
+        .cmd_ids
+        .iter()
+        .map(|(id, &cmd_id)| (id.0 as u32, cmd_id))
+        .collect();
+    for (name, cmd_id) in &pairing.version_only_commands {
+        if let Some(&index) = appended.message_index.get(name.as_str()) {
+            cmd_ids.push((index, *cmd_id));
+        }
+    }
+
+    cmd_ids.sort_unstable();
+
+    LoadedSchema { set, cmd_ids }
+}
+
+/// Gives paired messages the version's field numbers and masks, and trims payload targets.
+fn renumber(set: &mut DescriptorSet, base: &DescriptorSet, view: &BaseView, pairing: &Pairing) {
     let kept = |index: usize| {
         view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))
     };
@@ -277,24 +300,6 @@ fn loaded_schema(
             }
         }
     }
-
-    let appended = Appended::new(base, pairing, pool, files);
-    appended.push_into(&mut set);
-    let mut cmd_ids: Vec<(u32, u16)> = pairing
-        .numbering
-        .cmd_ids
-        .iter()
-        .map(|(id, &cmd_id)| (id.0 as u32, cmd_id))
-        .collect();
-    for (name, cmd_id) in &pairing.version_only_commands {
-        if let Some(&index) = appended.message_index.get(name.as_str()) {
-            cmd_ids.push((index, *cmd_id));
-        }
-    }
-
-    cmd_ids.sort_unstable();
-
-    LoadedSchema { set, cmd_ids }
 }
 
 /// Version messages and enums base lacks, numbered after base's own.

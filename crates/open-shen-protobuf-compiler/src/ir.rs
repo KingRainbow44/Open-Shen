@@ -361,17 +361,7 @@ pub(crate) fn build_schema(
 
     enums.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
 
-    let package = messages
-        .iter()
-        .find(|(_, role)| *role != Role::Common)
-        .map(|(message, _)| message.package_name().to_owned())
-        .or_else(|| {
-            enums
-                .iter()
-                .find(|(_, role)| *role != Role::Common)
-                .map(|(enumeration, _)| enumeration.package_name().to_owned())
-        })
-        .unwrap_or_default();
+    let package = primary_package(&messages, &enums);
 
     let by_name: HashMap<String, MessageId> = messages
         .iter()
@@ -413,6 +403,24 @@ pub(crate) fn build_schema(
     check_command_ids(&schema, diags);
 
     schema
+}
+
+/// The package of the first message or enum that is not common, else empty.
+fn primary_package(
+    messages: &[(MessageDescriptor, Role)],
+    enums: &[(EnumDescriptor, Role)],
+) -> String {
+    messages
+        .iter()
+        .find(|(_, role)| *role != Role::Common)
+        .map(|(message, _)| message.package_name().to_owned())
+        .or_else(|| {
+            enums
+                .iter()
+                .find(|(_, role)| *role != Role::Common)
+                .map(|(enumeration, _)| enumeration.package_name().to_owned())
+        })
+        .unwrap_or_default()
 }
 
 struct Builder<'a> {
@@ -757,19 +765,12 @@ fn mark_modules(schema: &mut Schema) {
 
 /// Types, modules and oneof enums sharing one Rust scope must not collide.
 fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
-    let mut scopes: HashMap<Vec<String>, HashSet<String>> = HashMap::new();
-    let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
-        let (name, scope) = path.split_last().expect("rust paths are never empty");
-        let key = name.trim_start_matches("r#").to_owned();
-        if key.is_empty() {
-            let text = format!("{location} is empty once the marker is stripped");
-            diags.error(DiagnosticKind::NameCollision, location, text);
-        } else if !scopes.entry(scope.to_vec()).or_default().insert(key) {
-            let text = format!("`{}` collides with another item", path.join("::"));
-            diags.error(DiagnosticKind::NameCollision, location, text);
-        }
-    };
+    check_generated_names(schema, diags);
+    check_rust_scopes(schema, diags);
+}
 
+/// Codec suffixes and `MessageKind` and `StandaloneRef` variants must be unique.
+fn check_generated_names(schema: &Schema, diags: &mut Diagnostics) {
     let mut codecs = HashSet::new();
     let mut kinds = HashSet::new();
     let mut standalones = HashSet::new();
@@ -811,6 +812,21 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             );
         }
     }
+}
+
+fn check_rust_scopes(schema: &Schema, diags: &mut Diagnostics) {
+    let mut scopes: HashMap<Vec<String>, HashSet<String>> = HashMap::new();
+    let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
+        let (name, scope) = path.split_last().expect("rust paths are never empty");
+        let key = name.trim_start_matches("r#").to_owned();
+        if key.is_empty() {
+            let text = format!("{location} is empty once the marker is stripped");
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        } else if !scopes.entry(scope.to_vec()).or_default().insert(key) {
+            let text = format!("`{}` collides with another item", path.join("::"));
+            diags.error(DiagnosticKind::NameCollision, location, text);
+        }
+    };
 
     for message in &schema.messages {
         if message.role == Role::Common {
