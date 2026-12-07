@@ -36,7 +36,7 @@ One Cargo workspace. Every crate is named `open-shen-<name>` and lives in one of
   the root `open-shen` library crate of shared components.
 
 Outside the workspace: `docs/agents/` holds agent plans, `docs/wiki/` the human guides,
-`resources/` the compose files.
+`resources/` the compose files, `tools/` any helper scripts.
 
 ## Conventions
 

@@ -4,7 +4,11 @@ target/
 .idea/
 .vscode/*
 
-AGENTS.local.md
 !.vscode/extensions.json
+
+NOTES.txt
+RC_GOAL.md
+HANDOFF.md
+AGENTS.local.md
 
 /resources/*.env
