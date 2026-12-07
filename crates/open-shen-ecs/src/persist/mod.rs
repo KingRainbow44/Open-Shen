@@ -196,7 +196,6 @@ mod tests {
                 run: |bytes| Ok(bytes.to_vec()),
             }
         }
-
         const SWAPPED: PersistEntry = PersistEntry {
             schema: SchemaVersion(3),
             steps: &[step(2), step(1)],

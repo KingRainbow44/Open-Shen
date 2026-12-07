@@ -63,7 +63,6 @@ async fn try_start_listener(
         advertise,
         max_handshakes: DEFAULT_MAX_HANDSHAKES,
     };
-
     let identity = TunnelIdentity::generate().unwrap();
 
     TunnelListener::start(&game, &config, identity, CancellationToken::new()).await

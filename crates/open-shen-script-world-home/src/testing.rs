@@ -107,7 +107,6 @@ fn home_tables() -> HomeTables {
         group_record_type: "GROUP_RECORD_TYPE_STAKE".to_owned(),
         ..HomeFurnitureRow::default()
     };
-
     let config = HomeGroupConfig {
         scene_groups: [(SCENE, GroupId(GROUP))].into(),
         ..HomeGroupConfig::default()

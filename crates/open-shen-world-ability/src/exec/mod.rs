@@ -1095,7 +1095,6 @@ mod tests {
             instanced_modifier_id: modifier,
             ..AbilityInvokeEntryHead::default()
         };
-
         let lose = AbilityMetaLoseHp {
             lose_hp_config_idx: local.encode() as u32,
             ..AbilityMetaLoseHp::default()

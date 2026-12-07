@@ -636,7 +636,6 @@ mod tests {
             (HOT_MONSTER, ClimateTrendType::Rise) => 0.0,
             _ => 1.0,
         };
-
         let mut moved = meter(COLD, HOT_MONSTER, 80.0);
 
         assert!(!moved.update_by_area(&test_rates(), 0.5, immune));

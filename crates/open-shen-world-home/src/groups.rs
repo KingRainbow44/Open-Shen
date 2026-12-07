@@ -324,13 +324,11 @@ mod tests {
             group_record_type: "GROUP_RECORD_TYPE_BALLOON".to_owned(),
             ..HomeFurnitureRow::default()
         };
-
         let tables = HomeTables {
             furniture: Table::from_rows("furniture", vec![balloon]).unwrap(),
             furniture_groups: configs(),
             ..HomeTables::default()
         };
-
         assert_eq!(record_type(&tables, GROUP), GroupRecordType::Balloon);
         assert_eq!(record_type(&tables, GroupId(1)), GroupRecordType::None);
     }

@@ -974,7 +974,6 @@ mod tests {
                 if info.entity_id != id {
                     continue;
                 }
-
                 let peer = match info.entity {
                     Some(scene_entity_info::Entity::Monster(monster)) => monster.authority_peer_id,
                     _ => 0,
@@ -1040,7 +1039,6 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
-
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
@@ -1056,7 +1054,6 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
-
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]

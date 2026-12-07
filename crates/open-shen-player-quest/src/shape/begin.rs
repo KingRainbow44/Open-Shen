@@ -337,7 +337,6 @@ mod tests {
             kind: TypeName::Known(kind),
             params: params.iter().map(|&param| param.into()).collect(),
         };
-
         let talk = TalkRow {
             finish_exec: vec![
                 exec(TalkExecType::SetQuestVar, &["0", "1"]),
@@ -346,7 +345,6 @@ mod tests {
             ],
             ..talk(LogicType::None, Vec::new())
         };
-
         let quest_var = Var::Quest { main: MAIN, index: 0 };
         assert_eq!(
             writes(&talk),

@@ -410,7 +410,6 @@ fn tell_team_entity_gone(world: &mut World, uid: Uid, presence: ScenePresence, m
     let Some(team) = team_entity(world, uid, presence.scene) else {
         return;
     };
-
     let dropped = DelTeamEntityNotify {
         del_entity_id_list: world
             .get::<InScene>(team)

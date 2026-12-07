@@ -530,7 +530,6 @@ mod tests {
         let Some(instance) = world.get::<DungeonScene>(scene) else {
             return BTreeMap::new();
         };
-
         let point = StrengthenPointData {
             base_point: instance.def.id.0,
             cur_point: uid.0,

@@ -287,7 +287,6 @@ mod tests {
             level1: AreaId(level1),
             level2: AreaId(0),
         };
-
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(area);
         standing.harness.settle();

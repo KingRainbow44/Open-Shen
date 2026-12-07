@@ -719,7 +719,6 @@ mod tests {
             session: session(1),
             transfer: TunnelSessionTransfer::default(),
         };
-
         gate.write(&transfer).await.unwrap();
         assert_eq!(expect_lost(&mut game).await, LostReason::Protocol);
     }

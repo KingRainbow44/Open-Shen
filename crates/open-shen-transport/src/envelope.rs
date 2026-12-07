@@ -348,7 +348,6 @@ mod tests {
             sender_region: "dev".into(),
             ..Envelope::default()
         };
-
         envelope.error = "e".repeat(MAX_HEADER_LEN - envelope.encoded_len() - 3);
         assert_eq!(envelope.encoded_len(), MAX_HEADER_LEN);
         assert!(decode_header(&payload_with_header(&envelope)).is_ok());

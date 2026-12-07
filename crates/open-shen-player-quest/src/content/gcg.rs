@@ -65,7 +65,6 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
-
         let settle = ContentEvent::World(QuestTrigger::GcgLevelSettle { level_id, won });
 
         gcg_level_win(

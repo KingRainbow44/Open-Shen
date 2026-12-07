@@ -2356,7 +2356,6 @@ mod tests {
             damage_extra: Some(DynamicFloat::Const(50.0)),
             ..ModifyDamageParams::default()
         };
-
         let ability = abilities(
             &mut stage,
             Vec::new(),
@@ -2375,7 +2374,6 @@ mod tests {
             true_damage: true,
             ..ModifyDamageParams::default()
         };
-
         let ability = abilities(
             &mut stage,
             Vec::new(),
@@ -2393,7 +2391,6 @@ mod tests {
             min_value: DynamicFloat::Const(0.0),
             max_value: DynamicFloat::Const(0.05),
         };
-
         let ability = abilities(
             &mut stage,
             Vec::new(),

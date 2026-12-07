@@ -1091,13 +1091,11 @@ mod tests {
             }],
             ..step(90102, &[ENTRANCE])
         };
-
         let counter = SubQuestRow {
             finish_cond: vec![content(QuestContentType::AddQuestProgress, &[90103, 0])],
             finish_parent: true,
             ..step(90103, &[90102])
         };
-
         let counter = match rows {
             Rows::Chain => counter,
             Rows::CoAccepted => reshaped(counter, &[ENTRANCE]),
@@ -1135,7 +1133,6 @@ mod tests {
             Rows::Chain => step(90103, &[90102]),
             Rows::CoAccepted => reshaped(step(90103, &[90102]), &[ENTRANCE]),
         };
-
         let talks = vec![talk(90110, LogicType::Or, &[90102, 90103])];
         let subs = vec![step(ENTRANCE, &[]), step(90102, &[ENTRANCE]), second];
 
@@ -1150,7 +1147,6 @@ mod tests {
             finish_cond: vec![state_content(90103, QuestState::Finished)],
             ..step(90102, &[ENTRANCE])
         };
-
         let watched = step(90103, &[90102]);
         let subs = match rows {
             Rows::Chain => vec![step(ENTRANCE, &[]), watcher, watched],
@@ -1185,12 +1181,10 @@ mod tests {
             fail_cond: vec![talk_content(90105)],
             ..step(90102, &[ENTRANCE])
         };
-
         let sibling = SubQuestRow {
             finish_cond: vec![talk_content(90105)],
             ..step(90103, &[90102])
         };
-
         let sibling = match rows {
             Rows::Chain => sibling,
             Rows::CoAccepted => reshaped(sibling, &[ENTRANCE]),
@@ -1219,7 +1213,6 @@ mod tests {
             fail_cond: vec![state_content(90103, QuestState::Finished)],
             ..step(90102, &[ENTRANCE])
         };
-
         let watched = match rows {
             Rows::Chain => step(90103, &[90102]),
             Rows::CoAccepted => reshaped(step(90103, &[90102]), &[ENTRANCE]),
@@ -1247,7 +1240,6 @@ mod tests {
             finish_cond: vec![content(QuestContentType::LuaNotify, &[0, 0])],
             ..step(90102, &[ENTRANCE])
         };
-
         let hidden = match rows {
             Rows::Chain => hidden,
             Rows::CoAccepted => reshaped(hidden, &[ENTRANCE]),
@@ -1342,7 +1334,6 @@ mod tests {
             fail_cond: vec![state_content(90103, QuestState::Unfinished)],
             ..step(90102, &[ENTRANCE])
         };
-
         let other = SubQuestRow { finish_parent: true, ..step(90103, &[90102]) };
         let other = match rows {
             Rows::Chain => other,
@@ -1383,7 +1374,6 @@ mod tests {
             )),
             ..step(90104, &[])
         };
-
         let subs = vec![
             step(ENTRANCE, &[]),
             step(90102, &[ENTRANCE]),
@@ -1602,7 +1592,6 @@ mod tests {
             fail_cond: vec![state_content(90103, QuestState::Unfinished)],
             ..step(90102, &[ENTRANCE])
         };
-
         let subs = vec![step(ENTRANCE, &[]), failing, step(90103, &[90102])];
 
         let found = of_kind(&tables(subs, Vec::new()), ShapeKind::FailOnCoAccepted);
@@ -1728,7 +1717,6 @@ mod tests {
             ],
             ..branching_step(LogicType::None)
         };
-
         let tables = tables(vec![step(ENTRANCE, &[]), three], talks);
         assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
     }

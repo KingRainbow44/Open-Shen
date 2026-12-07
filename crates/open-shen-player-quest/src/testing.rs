@@ -1680,14 +1680,12 @@ fn test_givings() -> GivingTables {
         is_reset: is_repeatable,
         ..GivingRow::default()
     };
-
     let gadget = GivingRow {
         giving_type: GivingType::Gadget,
         is_take_back: true,
         is_reset: false,
         ..giving(GIVE_GADGET, 1, true, true)
     };
-
     let givings = vec![
         giving(GIVE_EXACT, 2, true, false),
         giving(GIVE_RESET, 1, true, true),
@@ -1966,7 +1964,6 @@ fn dungeon_tables() -> DungeonTables {
         dungeon_type: dungeon_type.to_owned(),
         ..DungeonRow::default()
     };
-
     let dungeons = vec![
         dungeon(DungeonId(1001), "DUNGEON_FIGHT"),
         dungeon(DAILY_DUNGEON, "DUNGEON_DAILY_FIGHT"),
@@ -1989,7 +1986,6 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_quest_id: RENAME_QUEST,
         ..Default::default()
     };
-
     let manekin = AvatarRenameRow {
         id: 3,
         related_avatar_id: AvatarId(10_000_117),

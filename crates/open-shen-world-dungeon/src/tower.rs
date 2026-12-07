@@ -1862,7 +1862,6 @@ mod tests {
             param_index: 1,
             params: vec![limit_s],
         };
-
         let cx = InitCx {
             now_ms: scene_ms,
             is_child: false,

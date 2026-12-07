@@ -2260,7 +2260,6 @@ mod tests {
             name: "Q905Player".into(),
             placed: None,
         };
-
         let avatar = AvatarScript {
             point,
             offline_dungeon_id: DungeonId(offline_dungeon_id),

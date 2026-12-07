@@ -333,7 +333,6 @@ mod tests {
             schema: SchemaVersion(2),
             data: b"\x08\x01".as_slice().into(),
         };
-
         let envelope = SaveEnvelope {
             components: [("world-group/state".to_owned(), blob)].into(),
         };

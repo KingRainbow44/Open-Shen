@@ -131,7 +131,6 @@ fn quests() -> QuestTables {
         param_str: "Q90101".into(),
         count: 1,
     };
-
     let sub = SubQuestRow {
         id: QUEST,
         main: MAIN,
@@ -145,7 +144,6 @@ fn quests() -> QuestTables {
         finish_cond: vec![notified],
         ..SubQuestRow::default()
     };
-
     let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
 
     QuestTables::new(

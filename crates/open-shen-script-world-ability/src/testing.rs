@@ -106,7 +106,6 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos),
     };
-
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
