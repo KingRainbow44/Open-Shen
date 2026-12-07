@@ -214,6 +214,7 @@ fn exterior_save() -> DefaultArrangement {
         }],
         ..DefaultBlock::default()
     };
+
     let mut first = block(1);
     first.deploy_furniture_list = vec![default_piece(MAIN_HOUSE)];
 
@@ -470,6 +471,7 @@ fn events() -> Vec<HomeEventRow> {
         duration_secs: SUMMON_SECS,
         ..HomeEventRow::default()
     };
+
     let reward = HomeEventRow {
         event_id: 1,
         event_type: HomeEventType::Reward,
@@ -492,6 +494,7 @@ fn bgms() -> Vec<HomeBgmRow> {
         is_room_scene_usable: false,
         ..bgm(EXTERIOR_ONLY_BGM, true)
     };
+
     let room_only = HomeBgmRow {
         is_world_scene_usable: false,
         ..bgm(ROOM_ONLY_BGM, true)
@@ -626,6 +629,7 @@ pub(crate) fn custom_gadgets() -> GadgetTables {
         json_name: json_name.to_owned(),
         ..GadgetRow::default()
     };
+
     let rows = vec![
         gadget(POT_GADGET.0, "CustomGadget", "Pot"),
         gadget(70290175, "CustomGadget", "Shelf"),

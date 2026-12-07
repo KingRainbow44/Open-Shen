@@ -286,6 +286,7 @@ mod tests {
             nickname: nickname.to_owned(),
             ..OnlinePlayerInfo::default()
         };
+
         world.entity_mut(player).insert(PlayerCard(card));
 
         player
@@ -309,6 +310,7 @@ mod tests {
             rot: Vec3::ZERO,
             dungeon: None,
         };
+
         let entering = Entering {
             token: EnterToken(1000),
             state: EnterState::Initialized,
@@ -318,6 +320,7 @@ mod tests {
             origin,
             vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(player).insert(entering);
     }
 

@@ -234,6 +234,7 @@ mod tests {
             special_furniture_type: special.to_owned(),
             ..HomeFurnitureRow::default()
         };
+
         let furniture = vec![
             row(TELEPORT, "TeleportPoint"),
             row(PAIMON, "Paimon"),
