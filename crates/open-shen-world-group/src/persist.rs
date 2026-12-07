@@ -51,7 +51,9 @@ impl DeadGroups {
     }
 }
 
-/// The host's block rows; guests' blocks are never loaded.
+/// The host's block rows.
+///
+/// Guests' blocks are never loaded.
 #[derive(Resource, Debug, Default)]
 pub struct BlockStore(BTreeMap<BlockId, BlockState>);
 
@@ -91,7 +93,9 @@ impl BlockStore {
     }
 }
 
-/// 031 calls it with the owner's block rows at each login; a block already held is newer.
+/// Called with the owner's block rows at each login.
+///
+/// A block already held is newer.
 pub fn insert_loaded_blocks(
     world: &mut World,
     blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>,
@@ -115,9 +119,11 @@ pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupE
             .map(|(entity, group)| (entity, group.block))
             .collect()
     };
+
     for (group, block) in roots {
         crate::load::store_group(world, group, block)?;
     }
+
     let mut store = world.resource_mut::<BlockStore>();
     let mut dirty = Vec::new();
     for (block, state) in &mut store.0 {
@@ -126,6 +132,7 @@ pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupE
             dirty.push(DirtyBlock { block: *block, groups: state.groups.clone() });
         }
     }
+
     Ok(dirty)
 }
 
@@ -158,6 +165,7 @@ pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, G
         let envelope = snapshot(world, registry.persist(), group)?.envelope;
         seeds.0.insert(group_id, envelope);
     }
+
     Ok(seeds)
 }
 
@@ -176,15 +184,17 @@ pub fn reset_instance_groups(world: &mut World, scene: Entity) {
     }
 }
 
-/// Official keeps the dead set on the scene, so a new dungeon scene starts without one.
+/// The dead set lives on the scene, so a new dungeon scene starts without one.
 fn forget_dead_groups(world: &mut World, scene: Entity) {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     if let Some(mut dead) = world.get_mut::<DeadGroups>(player) {
         dead.0.remove(&scene_id);
     }
@@ -198,30 +208,8 @@ fn group_state_changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<GroupMembers>(cx)
 }
 
-fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let root = cx.root();
-    let state = root.get::<SuiteState>().cloned().unwrap_or_default();
-    let records = root.get::<GroupRecords>().cloned().unwrap_or_default();
-    let flow = root
-        .get::<Group>()
-        .is_some_and(|group| group.script.init_config.is_flow());
-    if flow {
-        // Official `flowToBin`: the suite enters its disk again at load, so nothing else stays.
-        let bin = GroupStateCompBin {
-            suite: state.main,
-            last_refresh_ms: records.last_refresh.0,
-            revise_level: records.revise_level,
-            is_replaceable: records.is_replaceable,
-            replaceable_version: records.replaceable_version,
-            ..GroupStateCompBin::default()
-        };
-        bin.encode(out);
-        return Ok(());
-    }
-    let mut trigger_counts = records.trigger_counts.clone();
-    if let Some(table) = root.get::<TriggerTable>() {
-        trigger_counts.extend(table.counts());
-    }
+/// The variables whose value differs from what the group script declares.
+fn changed_variables(root: &EntityRef) -> BTreeMap<String, i64> {
     let mut variables = BTreeMap::new();
     if let (Some(held), Some(group)) = (root.get::<Variables>(), root.get::<Group>()) {
         for (name, value) in &held.0 {
@@ -236,6 +224,39 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             }
         }
     }
+
+    variables
+}
+
+fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
+    let state = root.get::<SuiteState>().cloned().unwrap_or_default();
+    let records = root.get::<GroupRecords>().cloned().unwrap_or_default();
+    let flow = root
+        .get::<Group>()
+        .is_some_and(|group| group.script.init_config.is_flow());
+    if flow {
+        // The suite enters its disk again at load, so nothing else stays.
+        let bin = GroupStateCompBin {
+            suite: state.main,
+            last_refresh_ms: records.last_refresh.0,
+            revise_level: records.revise_level,
+            is_replaceable: records.is_replaceable,
+            replaceable_version: records.replaceable_version,
+            ..GroupStateCompBin::default()
+        };
+        bin.encode(out);
+
+        return Ok(());
+    }
+
+    let mut trigger_counts = records.trigger_counts.clone();
+    if let Some(table) = root.get::<TriggerTable>() {
+        trigger_counts.extend(table.counts());
+    }
+
+    let variables = changed_variables(&root);
+
     let bin = GroupStateCompBin {
         suite: state.main,
         target_suite: state.target,
@@ -282,7 +303,9 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .unwrap_or_default(),
         ..GroupStateCompBin::default()
     };
+
     bin.encode(out);
+
     Ok(())
 }
 
@@ -293,6 +316,7 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         target: bin.target_suite,
         extra: bin.extra_suites.iter().copied().collect(),
     };
+
     let records = GroupRecords {
         dead: bin.dead.iter().filter_map(member_key).collect(),
         oneoff_dead: bin
@@ -322,16 +346,18 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         is_replaceable: bin.is_replaceable,
         replaceable_version: bin.replaceable_version,
     };
+
     let variables = Variables(bin.variables.into_iter().collect());
     let monsters = SavedMonsters(bin.persistent_extra.into_iter().map(ConfigId).collect());
     let root = cx.root();
     cx.world()
         .entity_mut(root)
         .insert((state, records, variables, monsters));
+
     Ok(())
 }
 
-/// Official `monster_bin_map_`: read at load, gone once `initEntity` or `cleanBin` ran.
+/// Read at load, gone once the entities or the clean ran.
 #[derive(Component, Debug, Default)]
 pub(crate) struct SavedMonsters(pub Vec<ConfigId>);
 
@@ -392,6 +418,7 @@ fn save_scene_groups(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..SceneGroupsCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -408,6 +435,7 @@ fn load_scene_groups(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     );
     let root = cx.root();
     cx.world().entity_mut(root).insert(dead);
+
     Ok(())
 }
 
@@ -442,6 +470,7 @@ mod tests {
     use super::*;
     use crate::api::{is_group_dead, set_group_dead};
     use crate::load::{UnloadReason, unload_group};
+    use crate::proto::SCHEMA_LOCK;
     use crate::spawn::RemoveMode;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
@@ -463,6 +492,7 @@ function action_once(context, evt) Record(context, "once") end
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
+
         (harness, scene)
     }
 
@@ -474,6 +504,7 @@ function action_once(context, evt) Record(context, "once") end
         };
         let mut harness = Harness::new(setup);
         let home = harness.home();
+
         (harness, home)
     }
 
@@ -485,7 +516,7 @@ function action_once(context, evt) Record(context, "once") end
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     #[test]
@@ -536,6 +567,7 @@ function action_once(context, evt) Record(context, "once") end
             )],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -569,6 +601,7 @@ function action_once(context, evt) Record(context, "once") end
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), FLOW)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -598,6 +631,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
+
         (harness, scene)
     }
 
@@ -614,6 +648,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
             )
             .unwrap();
         }
+
         let three = harness.member(group, MemberKind::Monster, 3).unwrap();
         harness.kill(three);
         unload(&mut harness, group);
@@ -645,6 +680,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
+
         (harness, scene)
     }
 
@@ -678,6 +714,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -700,6 +737,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -717,6 +755,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -738,6 +777,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -752,6 +792,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             );
             assert!(removed);
         }
+
         harness.settle();
 
         let records = harness.world.get::<GroupRecords>(group).unwrap();
@@ -768,6 +809,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -776,6 +818,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         let dead = |harness: &Harness, config| {
             crate::load::is_monster_dead(&harness.world, BIG_WORLD, GroupId(7), ConfigId(config))
         };
+
         assert!(dead(&harness, 1));
 
         unload(&mut harness, group);

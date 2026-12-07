@@ -1,4 +1,4 @@
-//! World drop items, official `TrifleComp`: the drop split, spawning, pickup and expiry.
+//! World drop items: the drop split, spawning, pickup and expiry.
 
 use std::f32::consts::TAU;
 use std::time::Duration;
@@ -25,7 +25,9 @@ use crate::gadget::{
 };
 use crate::monster::Monster;
 
-/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, inferred as 30.
+/// `[game.world.drop]`.
+///
+/// `max_split_count` is inferred as 30.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DropConfig {
     pub max_split_count: u32,
@@ -37,10 +39,10 @@ impl Default for DropConfig {
     }
 }
 
-/// Official reads the gadget config's `timer.life_time`, which nothing parses yet.
+/// The gadget config's `timer.life_time` would give this, but nothing parses it yet.
 pub const TRIFLE_LIFETIME: Duration = Duration::from_secs(600);
 
-/// Avatar, adventure and fetter exp, hard-coded in official `checkIsDirectAddDropItem`.
+/// Avatar, adventure and fetter exp, which go straight to the bag.
 const BAG_ITEMS: [ItemId; 3] = [ItemId(101), ItemId(102), ItemId(105)];
 
 const DEFAULT_GADGET: &str = "CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID";
@@ -64,7 +66,9 @@ pub struct Landed {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trifle {
     pub item: ItemCount,
-    /// What dropped it; it may be gone already.
+    /// What dropped it.
+    ///
+    /// It may be gone already.
     pub source: EntityId,
     /// The drop's reason, which the pickup grants under.
     pub reason: ActionReasonType,
@@ -73,7 +77,9 @@ pub struct Trifle {
     pub fake: bool,
 }
 
-/// Official `TrifleEvent`, fake trifles too; only official's gacha activity reads it, by item.
+/// Fake trifles too.
+///
+/// Only the gacha activity reads it, by item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriflePicked {
     pub uid: Uid,
@@ -92,13 +98,15 @@ pub struct DropOrigin {
     pub born: GadgetBornType,
     pub owner: Uid,
     pub reason: ActionReasonType,
-    /// The item limit type the drop counts under; `drop_origin` leaves it none.
+    /// The item limit type the drop counts under.
+    ///
+    /// `drop_origin` leaves it none.
     pub item_limit: ItemLimitType,
-    /// Official `Scene::dropItem` takes the source's room.
+    /// The source's room.
     pub room: u32,
 }
 
-/// Official `checkIsDirectAddDropItem`, plus its fake trifle for absorbates and wood.
+/// Plus a fake trifle for absorbates and wood.
 pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     if BAG_ITEMS.contains(&item) {
         return Landing::Bag;
@@ -112,7 +120,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     }
 }
 
-/// Official `dropAndSplitItems`, then `createItemBatch`'s one item per equipment piece, in order.
+/// Splits the drops into items, then one item per equipment piece, in order.
 pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u32) -> Vec<Landed> {
     let mut lines = Vec::with_capacity(items.len());
     for line in items {
@@ -151,7 +159,9 @@ pub fn bag_items(drops: &[Landed]) -> Vec<ItemCount> {
         .collect()
 }
 
-/// Official `getBornTypeFromSourceEntity` picks the born type; `None` off the scene.
+/// Picks the born type from the source entity.
+///
+/// `None` off the scene.
 pub fn drop_origin(
     world: &World,
     source: Entity,
@@ -188,13 +198,16 @@ pub fn drop_origin(
     })
 }
 
-/// One owner-only trifle per ground or shown line; a gadget the excel lacks is skipped.
+/// One owner-only trifle per ground or shown line.
+///
+/// A gadget the excel lacks is skipped.
 pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed]) -> Vec<Entity> {
     let mut spawned = Vec::new();
     for (index, drop) in drops.iter().enumerate() {
         if drop.landing == Landing::Bag {
             continue;
         }
+
         let at = DropOrigin { pos: scatter(world, origin.pos, index), ..*origin };
         let fake = drop.landing == Landing::ShownInBag;
         let lifetime = Some(TRIFLE_LIFETIME);
@@ -204,7 +217,9 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
     spawned
 }
 
-/// Official `createTrifle` at `origin.pos`; None for an unknown gadget, kept without `lifetime`.
+/// Spawns a trifle at `origin.pos`.
+///
+/// None for an unknown gadget, kept without `lifetime`.
 pub fn spawn_trifle(
     world: &mut World,
     origin: &DropOrigin,
@@ -231,6 +246,7 @@ pub fn spawn_trifle(
         mark_flag: 0,
         interact_id: None,
     };
+
     let trifle = Trifle {
         item,
         source: origin.source,
@@ -238,6 +254,7 @@ pub fn spawn_trifle(
         item_limit: origin.item_limit,
         fake,
     };
+
     let begin = StateBeginTime(now_s(world));
     let entity = world
         .spawn((
@@ -258,9 +275,11 @@ pub fn spawn_trifle(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
         warn!("item {} not dropped: {error}", item.item);
         world.despawn(entity);
+
         return None;
     }
 
@@ -271,7 +290,7 @@ pub fn spawn_trifle(
     Some(entity)
 }
 
-/// Official `createTrifle`: the item's own gadget, else the default material gadget.
+/// The item's own gadget, else the default material gadget.
 fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
     let own = if let Some(weapon) = pack.weapon().weapons.get(item) {
         weapon.gadget_id
@@ -286,10 +305,11 @@ fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
     if own.0 != 0 {
         return own;
     }
+
     GadgetId(pack.item().const_values.u32(DEFAULT_GADGET).unwrap_or(0))
 }
 
-/// Official `randDropItemPoint`: the ring widens with the line's place in the drop.
+/// The ring widens with the line's place in the drop.
 pub fn scatter(world: &mut World, origin: Vec3, index: usize) -> Vec3 {
     let outer = 6.0 - 5.0 / (index as f32 + 1.0);
     let mut rng = world.resource_mut::<WorldRng>();
@@ -322,7 +342,7 @@ fn schedule_expiry(world: &mut World, trifle: Entity, lifetime: Duration) {
     }
 }
 
-/// Official `TrifleComp::onUpdateTimer`.
+/// The trifle's timer expired.
 fn expire(world: &mut World, fired: Fired) {
     leave_dead(world, fired.owner);
 }
@@ -334,12 +354,12 @@ pub(crate) fn picked(world: &mut World, trifle: Entity, uid: Uid) {
     }
 }
 
-/// Official `TrifleComp::interact` ends in `changeLifeState(LIFE_DEAD)` and `VISION_DIE`.
+/// Ends the life with `VISION_DIE`.
 pub(crate) fn pick_up(world: &mut World, trifle: Entity) {
     leave_dead(world, trifle);
 }
 
-/// Guid 0 and a level 1 piece: official sends the created item's guid and rolled stats.
+/// Guid 0 and a level 1 piece, with no rolled stats.
 pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info::Content {
     let ItemCount { item, count } = trifle.item;
     let equip = |detail| item::Detail::Equip(Equip { detail: Some(detail), ..Equip::default() });
@@ -358,6 +378,7 @@ pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info
     } else {
         item::Detail::Material(Material { count, ..Material::default() })
     };
+
     scene_gadget_info::Content::TrifleGadget(TrifleGadget {
         item: Some(Item {
             item_id: item.0,
@@ -370,6 +391,7 @@ pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::MonsterBornType;
     use open_shen_proto::game::{
         SceneEntityAppearNotify, TrifleGadget, VisionType, equip, item, scene_entity_info,
     };
@@ -382,11 +404,13 @@ mod tests {
     use crate::gadget::{Gadget, Interactable};
     use crate::gather::Gather;
     use crate::interact::{
-        InteractEffect, InteractKind, InteractLogRecord, InteractOp, InteractReward, apply, plan,
+        InteractEffect, InteractKind, InteractLogRecord, InteractOp, InteractPlan, InteractReward,
+        ItemLimit, apply, plan,
     };
+    use crate::monster::MonsterKind;
     use crate::testing::{
-        COIN, DEFAULT_DROP, FAKE, FAKE_DROP, GUEST, Harness, LOST, MORA, MORA_DROP, ORE, ORE_DROP,
-        OWNER, PARTICLE, RELIC, RELIC_DROP, SIGIL, SWORD, SWORD_DROP, pack,
+        COIN, DEFAULT_DROP, FAKE, FAKE_DROP, GUEST, HILI, Harness, LOST, MORA, MORA_DROP, ORE,
+        ORE_DROP, OWNER, PARTICLE, RELIC, RELIC_DROP, SIGIL, SWORD, SWORD_DROP, pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 7.0, 150.0);
@@ -417,6 +441,7 @@ mod tests {
             auto_enter_bag: Some(false),
             ..MaterialRow::default()
         };
+
         let materials = ResourceTable::from_rows("MaterialExcelConfigData.json", vec![row]);
         let mut pack = pack();
         pack.set_item(ItemTables {
@@ -526,12 +551,14 @@ mod tests {
             let origin = self.origin();
             let spawned = spawn_world_drops(&mut self.harness.world, &origin, drops);
             self.harness.settle();
+
             spawned
         }
 
         fn sees(&self, uid: Uid, entity: Entity) -> bool {
             let player = self.harness.player(uid);
             let view = self.harness.world.get::<PlayerView>(player).unwrap();
+
             view.visible.contains_key(&entity)
         }
     }
@@ -540,9 +567,9 @@ mod tests {
     fn a_monster_drops_born_from_its_death_or_while_alive_from_a_hit() {
         let mut fixture = fixture();
         let monster = Monster {
-            monster_id: crate::testing::HILI,
-            kind: crate::monster::MonsterKind::Ordinary,
-            born: open_shen_proto::game::MonsterBornType::DEFAULT,
+            monster_id: HILI,
+            kind: MonsterKind::Ordinary,
+            born: MonsterBornType::DEFAULT,
             level: 1,
             pose_id: 0,
             init_pose_id: 0,
@@ -556,6 +583,7 @@ mod tests {
             drop_limit: ItemLimitType::NONE,
             weapons: Vec::new(),
         };
+
         let in_scene = InScene { scene: fixture.scene, id: SOURCE };
         let world = &mut fixture.harness.world;
         let source = world.spawn((monster, in_scene)).id();
@@ -593,6 +621,7 @@ mod tests {
                 Some(&Interactable::Enabled)
             );
         }
+
         let trifle = fixture.harness.world.get::<Trifle>(spawned[0]).unwrap();
         assert_eq!(
             *trifle,
@@ -671,11 +700,14 @@ mod tests {
             let [info] = notify.entity_list.as_slice() else {
                 panic!("one entity per notify: {notify:?}");
             };
+
             let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
                 panic!("not a gadget: {info:?}");
             };
+
             gadgets.push(gadget.clone());
         }
+
         assert_eq!(gadgets[0].gadget_id, ORE_DROP.0);
         assert_eq!(gadgets[0].owner_entity_id, SOURCE.raw());
         assert_eq!(gadgets[0].born_type, GadgetBornType::GADGET);
@@ -686,10 +718,12 @@ mod tests {
         else {
             panic!("no trifle content: {:?}", gadgets[0].content);
         };
+
         assert_eq!(ore.item_id, ORE.0);
         let Some(item::Detail::Material(material)) = &ore.detail else {
             panic!("not a material: {ore:?}");
         };
+
         assert_eq!(material.count, 1);
         let Some(scene_gadget_info::Content::TrifleGadget(TrifleGadget {
             item: Some(sword), ..
@@ -697,12 +731,15 @@ mod tests {
         else {
             panic!("no trifle content");
         };
+
         let Some(item::Detail::Equip(equip)) = &sword.detail else {
             panic!("not equipment: {sword:?}");
         };
+
         let Some(equip::Detail::Weapon(weapon)) = &equip.detail else {
             panic!("not a weapon: {equip:?}");
         };
+
         assert_eq!(weapon.level, 1);
     }
 
@@ -747,9 +784,10 @@ mod tests {
         assert!(world.get::<Trifle>(spawned[0]).unwrap().fake);
     }
 
-    fn pick(fixture: &Fixture, trifle: Entity, op: InteractOp) -> crate::interact::InteractPlan {
+    fn pick(fixture: &Fixture, trifle: Entity, op: InteractOp) -> InteractPlan {
         let player = fixture.harness.player(OWNER);
         let id = fixture.harness.entity_id(trifle);
+
         plan(&fixture.harness.world, player, id, op).unwrap()
     }
 
@@ -770,7 +808,7 @@ mod tests {
         assert_eq!(planned.kind, InteractKind::PickItem);
         assert_eq!(planned.effect, InteractEffect::PickUp);
         let items = vec![count(ORE, 1)];
-        let limit = crate::interact::ItemLimit::Trifle(LIMIT);
+        let limit = ItemLimit::Trifle(LIMIT);
         assert_eq!(planned.reward, InteractReward::Items { items, limit });
     }
 
@@ -819,6 +857,7 @@ mod tests {
             let planned = pick(&fixture, trifle, InteractOp::Finish);
             apply(&mut fixture.harness.world, planned);
         }
+
         fixture.harness.settle();
 
         let picked = [
@@ -892,6 +931,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let source = spawn_gadget(&mut harness.world, spawn).unwrap();
         move_room(&mut harness.world, source, 2);
 

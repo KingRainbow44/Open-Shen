@@ -1,4 +1,4 @@
-//! The gadget play calls over world-gadget's `GadgetPlay`, official `GadgetPlayComp`.
+//! The gadget play calls over world-gadget's `GadgetPlay`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::CallArg;
@@ -32,6 +32,7 @@ fn start_gadget_play(
 ) -> Result<i64, ScriptError> {
     let gadget = play_gadget(cx, group_id, config_id)?;
     play::start(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -41,6 +42,7 @@ fn stop_gadget_play(
 ) -> Result<i64, ScriptError> {
     let gadget = play_gadget(cx, group_id, config_id)?;
     play::stop(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -65,7 +67,7 @@ fn get_stage_begin(
     read_play(cx, group_id, config_id, GadgetPlay::stage_begin)
 }
 
-/// Official refuses a zero amount before it looks for the gadget.
+/// A zero amount is refused before the gadget is looked up.
 fn add_gadget_play_progress(
     cx: &mut ScriptCx,
     (group_id, config_id, amount): (u32, u32, i32),
@@ -80,7 +82,7 @@ fn add_gadget_play_progress(
     Ok(0)
 }
 
-/// Official answers 0 without a play, -1 for a value past the int32 range.
+/// Answers 0 without a play, -1 for a value past the int32 range.
 fn get_gadget_play_uid_value(
     cx: &mut ScriptCx,
     (group_id, config_id, uid, key): (u32, u32, u32, String),
@@ -99,6 +101,7 @@ fn set_gadget_play_uid_value(
 ) -> Result<i64, ScriptError> {
     let gadget = play_gadget(cx, group_id, config_id)?;
     play::set_uid_value(cx.world, gadget, Uid(uid), &key, value).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -114,16 +117,20 @@ fn gadget_play_uid_op(
         params: u32_list("param_list", params)?,
     };
     play::notify_uid_op(cx.world, gadget, op).map_err(refused)?;
+
     Ok(0)
 }
 
-/// Official `findGadgetComp`: config id 0 is the calling gadget, whatever the group id says.
+/// Finds a gadget play by group and config id.
+///
+/// Config id 0 is the calling gadget, whatever the group id says.
 fn play_gadget(cx: &mut ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
     let gadget = match config_id {
         0 => cx.context_gadget()?,
         _ => find_gadget(cx, group_id, config_id)?,
     };
     play::play(cx.world, gadget).map_err(refused)?;
+
     Ok(gadget)
 }
 
@@ -135,6 +142,7 @@ fn read_play(
 ) -> Result<i64, ScriptError> {
     let gadget = play_gadget(cx, group_id, config_id)?;
     let held = play::play(cx.world, gadget).map_err(refused)?;
+
     Ok(read(held).into())
 }
 
@@ -142,6 +150,7 @@ fn u32_list(name: &'static str, value: Value) -> Result<Vec<u32>, ScriptError> {
     let Value::Table(table) = value else {
         return Err(ScriptError::BadArgument { name, message: "not a table".to_owned() });
     };
+
     table
         .sequence_values()
         .collect::<mlua::Result<_>>()
@@ -152,11 +161,12 @@ fn refused(error: PlayError) -> ScriptError {
     ScriptError::BadArgument { name: "config_id", message: error.to_string() }
 }
 
-/// Official `onStageChange`: the controller's `OnPlayStageChange(context, old, cur, final)`.
+/// Calls the controller's `OnPlayStageChange(context, old, cur, final)`.
 pub(crate) fn on_stage_changed(world: &mut World, changed: &GadgetPlayStageChanged) {
     let Some(call) = gadget_call(world, changed.gadget) else {
         return;
     };
+
     let args = [changed.old_stage, changed.cur_stage, changed.final_stage]
         .map(|stage| CallArg::Int(stage.into()));
     if let Err(error) = call_gadget(world, &call, ON_PLAY_STAGE_CHANGE, &args) {
@@ -191,7 +201,9 @@ function OnPlayStageChange(context, old_stage, cur_stage, final_stage)
 end
 ";
 
-    /// Group 7: plain gadget 1, crucible gadget 2 when `crucible`; `LUA_NOTIFY` runs `body`.
+    /// Group 7: plain gadget 1, crucible gadget 2 when `crucible`.
+    ///
+    /// `LUA_NOTIFY` runs `body`.
     fn harness(body: &str, crucible: bool) -> Harness {
         let config = if crucible {
             "crucible_config = { duration = 300, start_cd = 3, progress_stage = { 0, 300, 3300 }, \
@@ -212,6 +224,7 @@ end
              function action_call(context, evt)\n{body}\nend\n"
         );
         let controllers = [(PLAIN, "stage_probe", STAGE_PROBE)];
+
         Harness::with_controllers(&[(7, group.as_str())], &controllers)
     }
 
@@ -219,6 +232,7 @@ end
         let mut harness = harness(body, false);
         let loaded = harness.load(7);
         harness.notify(loaded);
+
         harness.log()
     }
 
@@ -255,6 +269,7 @@ end
                    'clear_energy', {{}}))\n"
             );
         }
+
         let answers = ["-1", "-1", "-1", "-1", "-1", "-1", "-1", "0", "-1", "-1"];
         assert_eq!(run(&body), answers.repeat(4));
     }

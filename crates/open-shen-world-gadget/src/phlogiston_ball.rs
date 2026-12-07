@@ -16,7 +16,7 @@ use crate::operate::operating;
 use crate::trifle::{Trifle, pick_up};
 use crate::vehicle::{DRIVER_SEAT, Vehicle, on_phlogiston_changed, riding};
 
-/// Built on 079's assumed answer: the ball item's param onto the saurian the sender drives.
+/// Built on an assumed answer: the ball item's param onto the saurian the sender drives.
 pub(crate) fn pick_ball(
     world: &mut World,
     ctx: &ExecCtx,
@@ -27,6 +27,7 @@ pub(crate) fn pick_ball(
         debug!("{}: phlogiston ball pick without its payload", ctx.entity);
         return Ok(());
     };
+
     let MixinParams::PickPhlogistonBall(params) = mixin.params else {
         debug!(
             "{}: phlogiston ball pick on a mixin without its gadget",
@@ -34,13 +35,16 @@ pub(crate) fn pick_ball(
         );
         return Ok(());
     };
+
     let Some(uid) = ctx.sender else {
         return Ok(());
     };
+
     let Some(saurian) = refilled_saurian(world, uid) else {
         debug!("{uid}: phlogiston ball pick while driving or operating no saurian, refused");
         return Ok(());
     };
+
     let id = payload.ball_entity_id;
     let named = EntityId::from_raw(id);
     let Some((ball, amount)) = phlogiston_ball(world, saurian, named, params.ball_gadget, uid)
@@ -55,6 +59,7 @@ pub(crate) fn pick_ball(
         vehicle: saurian,
         change: PhlogistonChange::By(amount),
     };
+
     on_phlogiston_changed(world, &change);
 
     Ok(())
@@ -67,6 +72,7 @@ fn refilled_saurian(world: &World, uid: Uid) -> Option<Entity> {
         _ => operating(world, uid)?,
     };
     world.get::<Vehicle>(vehicle)?.cur_phlogiston?;
+
     Some(vehicle)
 }
 
@@ -84,10 +90,12 @@ fn phlogiston_ball(
     if world.get::<Gadget>(ball)?.gadget_id != gadget {
         return None;
     }
+
     let owner = match world.get::<Visibility>(ball)? {
         Visibility::OwnerOnly { uid, .. } => *uid,
         _ => return None,
     };
+
     if owner != uid {
         return None;
     }
@@ -97,6 +105,7 @@ fn phlogiston_ball(
     if item_use.use_op != ItemUseOp::AddPhlogiston {
         return None;
     }
+
     let per_ball: f32 = item_use.use_param.first()?.trim().parse().ok()?;
 
     Some((ball, per_ball * item.count as f32))
@@ -178,6 +187,7 @@ mod tests {
                 item_limit: ItemLimitType::NONE,
                 room: 0,
             };
+
             let ball = ItemCount { item, count: 1 };
             let ball = spawn_trifle(&mut self.harness.world, &origin, ball, false, None).unwrap();
             self.harness.settle();
@@ -203,6 +213,7 @@ mod tests {
                 payload: &payload,
                 sender: Some(sender),
             };
+
             let kind = MixinKind::HumanDragonCollabPickPhlogistonBall;
             let params = PickPhlogistonBallParams { ball_gadget: PHLOGISTON_BALL_DROP };
             let mixin = ConfigMixin {
@@ -211,6 +222,7 @@ mod tests {
                 predicates: Vec::new(),
                 params: MixinParams::PickPhlogistonBall(params),
             };
+
             let slot = MixinSlot {
                 source: MixinSource::Ability(InstancedAbilityId(1)),
                 local_id: 1,
@@ -220,12 +232,14 @@ mod tests {
             self.harness.settle();
 
             let told = self.harness.sent::<VehiclePhlogistonNotify>();
+
             told.into_iter()
                 .map(|(to, notify)| {
                     let Recipient::Player(uid) = to else {
                         panic!("told {to:?}");
                     };
                     assert_eq!(notify.entity_id, self.harness.entity_id(saurian).raw());
+
                     (uid, notify.cur_phlogiston)
                 })
                 .collect()

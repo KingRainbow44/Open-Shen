@@ -64,6 +64,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             monster::install(lua, &lib)?;
             platform::install(lua, &lib)?;
             play::install(lua, &lib)?;
+
             vehicle::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

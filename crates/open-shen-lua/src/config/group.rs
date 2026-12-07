@@ -26,7 +26,7 @@ pub struct GroupScript {
     pub garbage_gadgets: Vec<GadgetScript>,
     /// Pools of the scene's `monster.pool.lua` this group may spawn from.
     pub monster_pools: Vec<GroupMonsterPool>,
-    /// Official `pos_follow_config_id_map`: a member to the member whose position it takes.
+    /// A member to the member whose position it takes.
     pub pos_follow: BTreeMap<ConfigId, ConfigId>,
 }
 
@@ -38,7 +38,9 @@ pub struct MonsterScript {
     pub rot: Vec3,
     pub level: u32,
     pub area_id: Option<u32>,
-    /// Lua `room`, official `room_id`: the room of a room scene it spawns in; 0 is the lobby.
+    /// Lua `room` or `room_id`: the room of a room scene it spawns in.
+    ///
+    /// 0 is the lobby.
     pub room: u32,
     pub drop_id: Option<u32>,
     pub drop_tag: Option<String>,
@@ -57,13 +59,17 @@ pub struct MonsterScript {
     pub vision_level: Option<u32>,
     /// A pool monster takes only group points whose tag matches this one.
     pub tag: u32,
-    /// What its kill charges an energy charge seal; 0 leaves the seal's `default_kill_charge`.
+    /// What its kill charges an energy charge seal.
+    ///
+    /// 0 leaves the seal's `default_kill_charge`.
     pub kill_score: u32,
-    /// Official `MonsterGuestBanDrop` bits: the drops a co-op guest gets none of.
+    /// Bits of the drops a co-op guest gets none of.
     pub guest_ban_drop: u32,
-    /// Official `is_ban_txt_drop`: neither the excel kill drop nor the HP drops fall.
+    /// Neither the excel kill drop nor the HP drops fall.
     pub ban_excel_drop: bool,
-    /// Official `lua_climate_area_id_`, an activity drop subject; 0 without one.
+    /// An activity drop subject.
+    ///
+    /// 0 without one.
     pub climate_area_id: u32,
     pub mark_flag: u32,
 }
@@ -83,13 +89,15 @@ pub struct GadgetScript {
     pub drop_id: Option<u32>,
     pub chest_drop_id: Option<u32>,
     pub drop_count: Option<u32>,
-    /// A `boss_chest` table with a nonzero `monster_config_id`, official `BossChestComp`.
+    /// A `boss_chest` table with a nonzero `monster_config_id`.
     pub boss_chest: Option<BossChestConfig>,
     pub is_blossom_chest: bool,
     pub route_id: Option<u32>,
-    /// Absent is true, as official `GadgetScriptConfig` starts it.
+    /// Absent is true.
     pub start_route: bool,
-    /// A flow disk's `platform_info`, official `is_platform_use_last_index`; never a script's.
+    /// A flow disk's `platform_info`.
+    ///
+    /// Never a script's.
     pub flow_platform: Option<FlowPlatform>,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
@@ -98,47 +106,49 @@ pub struct GadgetScript {
     pub is_oneoff: bool, // Lua key `isOneoff`
     pub persistent: bool,
     pub showcutscene: bool,
-    /// Official `is_auto_pick`: a chest's whole roll goes to the bag when it fits.
+    /// A chest's whole roll goes to the bag when it fits.
     pub autopick: bool,
     pub is_use_point_array: bool,
     pub mark_flag: Option<u32>,
-    /// The draft a board's start opens, sent to the client as official `set_draft_id`.
+    /// The draft a board's start opens, sent to the client.
     pub draft_id: Option<u32>,
-    /// Official `offering_config.offering_id`; 0 without one.
+    /// 0 without an `offering_config`.
     pub offering_id: u32,
     pub vision_level: Option<u32>,
-    /// Absent is true, as official `GadgetScriptConfig` starts it.
+    /// Absent is true.
     pub is_enable_interact: bool,
     pub talk_state: u32,
     pub worktop_config: Option<WorktopConfig>,
-    /// Official `argument_vec`, read by `GetGadgetArguments`.
+    /// Read by `GetGadgetArguments`.
     pub arguments: Vec<u32>,
     pub is_guest_can_operate: bool,
     /// A fish pool's `FishPoolExcelConfigData` id.
     pub fishing_id: Option<u32>,
     pub fishing_areas: Vec<u32>,
-    /// Official `GadgetGuestBanDrop` bits, as `MonsterScript::guest_ban_drop`.
+    /// Bits of the drops a co-op guest gets none of, as `MonsterScript::guest_ban_drop`.
     pub guest_ban_drop: u32,
-    /// Only with a `progress_stage`, as official adds `GadgetPlayComp` only then.
+    /// Only with a `progress_stage`: the play component exists only then.
     pub crucible_config: Option<CrucibleConfig>,
 }
 
-/// Official `GadgetScriptConfig::crucible_config`, a gadget play's numbers.
+/// A gadget play's numbers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrucibleConfig {
     pub duration_s: u32,
     pub start_cd_s: u32,
-    /// Stage thresholds of the play's progress; official needs a first 0 and two or more.
+    /// Stage thresholds of the play's progress.
+    ///
+    /// Needs a first 0 and two or more.
     pub progress_stage: Vec<u32>,
     pub mp_play_id: u32,
 }
 
-/// Official `GadgetScriptConfig::boss_chest`; `life_time` and `take_num` 0 when absent.
+/// `life_time` and `take_num` are 0 when absent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BossChestConfig {
     pub monster_config_id: ConfigId,
     pub resin: u32,
-    /// 0 is official's week.
+    /// 0 is a week.
     pub life_time_s: u32,
     pub take_num: u32,
 }
@@ -146,7 +156,7 @@ pub struct BossChestConfig {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorktopConfig {
     pub init_options: BTreeSet<u32>,
-    /// Official saves the options only when the gadget is `persistent` too.
+    /// Saved only when the gadget is `persistent` too.
     pub is_persistent: bool,
 }
 
@@ -213,7 +223,10 @@ pub struct TriggerScript {
     pub source: String,
     pub condition: Option<String>, // "" is None
     pub action: Option<String>,    // "" is None
-    /// Absent is 1; 0 means unlimited; -1 wraps to `u32::MAX`, as official luabind casts it.
+    /// Absent is 1.
+    ///
+    /// 0 means unlimited.
+    /// -1 wraps to `u32::MAX`.
     pub trigger_count: u32,
     pub forbid_guest: bool,
     pub tag: Option<String>,
@@ -225,11 +238,13 @@ pub struct VariableScript {
     pub name: String,
     pub value: i64,
     pub no_refresh: bool,
-    /// Official `GroupVariableType`: 0 normal, 1 logic state; anything else fails the group.
+    /// 0 normal, 1 logic state.
+    ///
+    /// Anything else fails the group.
     pub variable_type: u32,
 }
 
-/// One `suite_disk[n]` of a flow group, official `SuiteDiskScriptConfig`.
+/// One `suite_disk[n]` of a flow group.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SuiteDiskScript {
     pub monsters: Vec<ConfigId>,
@@ -237,7 +252,7 @@ pub struct SuiteDiskScript {
     pub regions: Vec<ConfigId>,
     pub npcs: Vec<ConfigId>,
     pub triggers: Vec<String>,
-    /// Official `variable_value_map`: written when the suite is entered.
+    /// Written when the suite is entered.
     pub variables: BTreeMap<String, i64>,
 }
 
@@ -245,7 +260,9 @@ pub struct SuiteDiskScript {
 pub struct FlowGadgetScript {
     pub config_id: ConfigId,
     pub state: i64,
-    /// Lua `platform_info`; official applies it only for `MOVING_PLATFORM_USE_CONFIG`.
+    /// Lua `platform_info`.
+    ///
+    /// Applied only for `MOVING_PLATFORM_USE_CONFIG`.
     pub platform: Option<FlowPlatform>,
 }
 
@@ -265,7 +282,7 @@ pub struct SuiteScript {
     pub regions: Vec<ConfigId>,
     pub npcs: Vec<ConfigId>,
     pub triggers: Vec<String>,
-    /// Absent is 10, as official `SuiteScriptConfig` starts it.
+    /// Absent is 10.
     pub rand_weight: u32,
     pub ban_refresh: bool,
 }
@@ -275,12 +292,12 @@ pub struct InitConfig {
     pub suite: u32,
     pub end_suite: u32,
     pub rand_suite: bool,
-    /// Official `GroupIOType`: 0 default, 1 flow.
+    /// 0 default, 1 flow.
     pub io_type: u32,
     pub sub_flow_type: SubFlowType,
 }
 
-/// Official `GroupSubFlowType`; Lua writes 1 for a world quest.
+/// Lua writes 1 for a world quest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SubFlowType {
     #[default]
@@ -288,9 +305,9 @@ pub enum SubFlowType {
     WorldQuest,
 }
 
-/// Official `GROUP_IO_TYPE_FLOW`.
+/// The `io_type` of a flow group.
 pub const GROUP_IO_TYPE_FLOW: u32 = 1;
-/// Official `MovingPlatformType::MOVING_PLATFORM_USE_CONFIG`.
+/// The platform type that takes its route from the config.
 pub const MOVING_PLATFORM_USE_CONFIG: u32 = 1;
 
 impl InitConfig {
@@ -304,22 +321,27 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
     let monsters = unique(id, "monster", read_list(root, "monsters", monster)?, |m| {
         m.config_id
     });
+
     let npcs = unique(id, "npc", read_list(root, "npcs", npc)?, |n| n.config_id);
     let gadgets = unique(id, "gadget", read_list(root, "gadgets", gadget)?, |g| {
         g.config_id
     });
+
     let regions = unique(id, "region", read_list(root, "regions", region)?, |r| {
         r.config_id
     });
+
     let points = unique(id, "point", read_list(root, "points", point)?, |p| {
         p.config_id
     });
+
     let triggers = read_list(root, "triggers", trigger)?;
     let variables = read_list(root, "variables", variable)?;
     let garbage_gadgets = match root.child("garbages")? {
         Some(garbages) => read_list(&garbages, "gadgets", gadget)?,
         None => Vec::new(),
     };
+
     let monster_pools = read_list(root, "monster_pools", monster_pool)?;
     let pos_follow = pos_follow(root)?;
     let init_config = match root.child("init_config")? {
@@ -341,10 +363,12 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         npcs: npcs.iter().map(|n| n.config_id).collect(),
         triggers: triggers.iter().map(|t| t.name.as_str()).collect(),
     };
+
     let mut suites = Vec::new();
     for (index, reader) in root.list("suites")?.iter().enumerate() {
         suites.push(suite(reader, index + 1, &defined)?);
     }
+
     let mut suite_disk = BTreeMap::new();
     for (number, reader) in root.numbered("suite_disk")? {
         suite_disk.insert(number, disk_suite(&reader, number, &defined)?);
@@ -368,7 +392,9 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
     })
 }
 
-/// `follow_entity` is a guess at the key (079 "Home group follow members"); 3.4 names none.
+/// `follow_entity` is a guess at the key.
+///
+/// 3.4 names none.
 fn pos_follow(root: &TableReader) -> Result<BTreeMap<ConfigId, ConfigId>, LuaError> {
     let mut follow = BTreeMap::new();
     for kind in ["monsters", "gadgets", "regions"] {
@@ -402,6 +428,7 @@ fn unique<T>(group: GroupId, kind: &str, items: Vec<T>, id: fn(&T) -> ConfigId) 
             warn!("group {group}: duplicate {kind} config id {config_id}, keeping the first");
         }
     }
+
     kept
 }
 
@@ -456,6 +483,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         None => None,
     };
     let boss_chest = boss_chest(reader)?;
+
     Ok(GadgetScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         gadget_id: reader.req::<u32>("gadget_id")?.into(),
@@ -514,6 +542,7 @@ fn crucible_config(reader: &TableReader) -> Result<Option<CrucibleConfig>, LuaEr
     let Some(crucible) = reader.child("crucible_config")? else {
         return Ok(None);
     };
+
     let progress_stage = crucible.array("progress_stage")?;
     if progress_stage.is_empty() {
         return Ok(None);
@@ -531,6 +560,7 @@ fn boss_chest(reader: &TableReader) -> Result<Option<BossChestConfig>, LuaError>
     let Some(boss_chest) = reader.child("boss_chest")? else {
         return Ok(None);
     };
+
     let monster = boss_chest.opt::<u32>("monster_config_id")?.unwrap_or(0);
     if monster == 0 {
         return Ok(None);
@@ -548,6 +578,7 @@ fn worktop_config(reader: &TableReader) -> Result<Option<WorktopConfig>, LuaErro
     let Some(config) = reader.child("worktop_config")? else {
         return Ok(None);
     };
+
     Ok(Some(WorktopConfig {
         init_options: config.ids::<u32>("init_options")?.into_iter().collect(),
         is_persistent: config.flag("is_persistent")?,
@@ -574,6 +605,7 @@ fn region(reader: &TableReader) -> Result<RegionScript, LuaError> {
     for point in reader.list("point_array")? {
         point_array.push(point.as_vec2("y")?);
     }
+
     Ok(RegionScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         shape: reader.opt("shape")?.unwrap_or_default(),
@@ -604,7 +636,7 @@ fn monster_pool(reader: &TableReader) -> Result<GroupMonsterPool, LuaError> {
     })
 }
 
-/// Official `SceneScriptConfig::loadMonstersPool`: a level 0 monster spawns at 1.
+/// A level 0 monster spawns at 1.
 pub(crate) fn extract_pools(root: &TableReader) -> Result<Vec<MonsterPoolScript>, LuaError> {
     let mut pools = Vec::new();
     for pool in root.list("pools")? {
@@ -614,6 +646,7 @@ pub(crate) fn extract_pools(root: &TableReader) -> Result<Vec<MonsterPoolScript>
             monster.level = monster.level.max(1);
             monsters.push(monster);
         }
+
         pools.push(MonsterPoolScript { pool_id: pool.req("pool_id")?, monsters });
     }
 
@@ -650,7 +683,7 @@ fn variable(reader: &TableReader) -> Result<VariableScript, LuaError> {
     })
 }
 
-/// Official `GroupVariableType_IsValid` fails the group's load on anything but 0 and 1.
+/// Fails the group's load on anything but 0 and 1.
 fn variable_type(reader: &TableReader) -> Result<u32, LuaError> {
     match reader.opt::<u32>("variable_type")?.unwrap_or_default() {
         kind @ (0 | 1) => Ok(kind),
@@ -665,7 +698,9 @@ fn sub_flow_type(reader: &TableReader) -> Result<SubFlowType, LuaError> {
     }
 }
 
-/// What a suite may name; anything else is dropped from it with a warning.
+/// What a suite may name.
+///
+/// Anything else is dropped from it with a warning.
 struct Defined<'a> {
     group: GroupId,
     monsters: HashSet<ConfigId>,
@@ -692,6 +727,7 @@ impl Defined<'_> {
                 warn!("group {group}: suite {suite} names undefined {kind} {id}, dropped");
             }
         }
+
         kept
     }
 
@@ -705,6 +741,7 @@ impl Defined<'_> {
                 warn!("group {group}: suite {suite} names undefined trigger {name}, dropped");
             }
         }
+
         kept
     }
 }
@@ -743,14 +780,17 @@ fn disk_suite(
             warn!("group {group}: suite disk {number} names undefined gadget {id}, dropped");
         }
     }
+
     let mut variables = BTreeMap::new();
     for variable in reader.members("variables")? {
         variables.insert(variable.req("name")?, variable.req("value")?);
     }
+
     let mut monsters = Vec::new();
     for monster in reader.members("monsters")? {
         monsters.push(monster.req::<u32>("config_id")?.into());
     }
+
     Ok(SuiteDiskScript {
         monsters: defined.keep_ids(suite, "monster", monsters, &defined.monsters),
         gadgets,
@@ -821,6 +861,7 @@ pools = {
     ) -> Result<std::sync::Arc<GroupScript>, LuaError> {
         let mut sources = vec![(PATH, source)];
         sources.extend_from_slice(common);
+
         test_vm(&sources).load_group(SceneId(3), GroupId(133001004))
     }
 
@@ -1401,15 +1442,18 @@ suite_disk = {
             route_index: 5,
             is_started: true,
         };
+
         let seelie = FlowGadgetScript {
             config_id: ConfigId(3),
             state: 201,
             platform: Some(platform),
         };
+
         let plain = FlowGadgetScript {
             config_id: ConfigId(2),
             ..FlowGadgetScript::default()
         };
+
         assert_eq!(first.gadgets, [plain, seelie]);
 
         let third = &group.suite_disk[&3];

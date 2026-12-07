@@ -1,4 +1,4 @@
-//! Official `CustomGadgetComp`: a custom gadget's part tree, shown with it and saved with it.
+//! A custom gadget's part tree, shown with it and saved with it.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -11,31 +11,37 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::custom_tree::{CUSTOM_GADGET, TreeNode};
 
-/// On every `CustomGadget` gadget; the client builds the gadget's parts from it.
+/// On every `CustomGadget` gadget.
+///
+/// The client builds the gadget's parts from it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomGadgetTree(pub Vec<TreeNode>);
 
-/// Official `initCustomGadgetInfo`: each slot's `initPartsId`, breadth first from `root`.
+/// The default tree: each slot's `initPartsId`, breadth first from `root`.
 pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -> Vec<TreeNode> {
     let mut nodes = Vec::new();
     let mut walked = BTreeSet::new();
     let mut queue = VecDeque::from([(root, -1)]);
     while let Some((gadget_id, index)) = queue.pop_front() {
-        // Official stops at a gadget seen twice or a row it lacks, keeping the nodes so far.
+        // Stops at a gadget seen twice or a row it lacks, keeping the nodes so far.
         if !walked.insert(gadget_id) {
             break;
         }
+
         let Some(row) = gadgets.gadgets.get(gadget_id) else {
             break;
         };
+
         let slots = gadgets.configs.custom_slots(&row.json_name);
         for (slot, slot_id) in slots.into_iter().flatten() {
             let Some(slot_row) = home.custom_slots.get(*slot_id) else {
                 return nodes;
             };
+
             if slot_row.init_parts_id == 0 {
                 continue;
             }
+
             let part = home.custom_configs.get(slot_row.init_parts_id);
             let Some(child) = part.and_then(|part| gadgets.gadgets.get(part.gadget_id)) else {
                 return nodes;
@@ -45,6 +51,7 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
                 let child_index = i32::try_from(nodes.len()).unwrap_or(i32::MAX);
                 queue.push_back((child.id, child_index));
             }
+
             nodes.push(TreeNode {
                 parent_index: index,
                 config_id: slot_row.init_parts_id,
@@ -56,7 +63,9 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
     nodes
 }
 
-/// At spawn: the saved tree, else the default, as official `init` fills only an empty one.
+/// At spawn: the saved tree, else the default.
+///
+/// Only an empty one is filled.
 pub(crate) fn attach(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let saved = world.get::<CustomGadgetTree>(entity);
     if saved.is_some_and(|tree| !tree.0.is_empty()) {
@@ -68,7 +77,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     world.entity_mut(entity).insert(CustomGadgetTree(tree));
 }
 
-/// Official `updateCustomGadgetInfo`: the tree replaced, then shown to the gadget's viewers.
+/// The tree replaced, then shown to the gadget's viewers.
 pub fn update_tree(world: &mut World, gadget: Entity, nodes: Vec<TreeNode>) {
     let tree = CustomGadgetTree(nodes);
     let info = tree_info(&tree);
@@ -77,11 +86,13 @@ pub fn update_tree(world: &mut World, gadget: Entity, nodes: Vec<TreeNode>) {
     let Some(in_scene) = world.get::<InScene>(gadget) else {
         return;
     };
+
     let notify = GadgetCustomTreeInfoNotify {
         gadget_entity_id: in_scene.id.raw(),
         custom_gadget_tree_info: Some(info),
         ..GadgetCustomTreeInfoNotify::default()
     };
+
     let viewers = viewers_of(world, gadget);
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
@@ -126,6 +137,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.load(scene, 7);
         let booth = harness.gadget(group, 1).expect("spawned by the builder");
+
         (harness, booth)
     }
 
@@ -155,9 +167,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
             panic!("no gadget member");
         };
+
         let Some(Content::CustomGadgetTreeInfo(shown)) = &gadget.content else {
             panic!("no tree shown: {:?}", gadget.content);
         };
+
         assert_eq!(shown.node_list.len(), 2);
         assert_eq!(shown.node_list[1].slot_identifier, "Deco1");
     }
@@ -179,6 +193,7 @@ mod tests {
         let [(recipient, notify)] = sent.as_slice() else {
             panic!("one notify expected, got {sent:?}");
         };
+
         assert_eq!(*recipient, Recipient::Players(vec![OWNER]));
         assert_eq!(notify.gadget_entity_id, id);
         let info = notify.custom_gadget_tree_info.as_ref().unwrap();

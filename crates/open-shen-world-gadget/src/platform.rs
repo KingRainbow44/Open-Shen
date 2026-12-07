@@ -24,19 +24,21 @@ use crate::error::GadgetError;
 use crate::gadget::Gadget;
 use crate::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_delay_ms};
 
-/// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
+/// The most points a route holds.
 const MAX_ROUTE_POINTS: usize = 1000;
 
-/// Official `rotateBySpeedAndAngle`'s lone route point.
+/// The lone route point of a rotation.
 const ROTATION_POINT_ID: u32 = 1;
 const ROTATION_ARRIVE_RANGE: f32 = 2.0;
 
-/// Official `MovingPlatformType` `USE_CONFIG`, `ROUTE` and `ABILITY`.
+/// The moving platform types `USE_CONFIG`, `ROUTE` and `ABILITY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
     Config,
     PointArray,
-    /// `CreateMovingPlatform`'s; official routes it by its config's `move.route`, not read here.
+    /// `CreateMovingPlatform`'s.
+    ///
+    /// Routed by its config's `move.route`, not read here.
     Ability,
 }
 
@@ -46,7 +48,7 @@ pub enum PlatformRun {
     Running,
 }
 
-/// Official `PlatformStartMoveEvent`: a `StartPlatform` call that set a stopped platform moving.
+/// A `StartPlatform` call that set a stopped platform moving.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformStarted {
     pub gadget: Entity,
@@ -93,21 +95,23 @@ impl RouteType {
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Platform {
     pub kind: PlatformKind,
-    /// The scene route a `Config` platform follows; 0 is none.
+    /// The scene route a `Config` platform follows.
+    ///
+    /// 0 is none.
     pub route_id: u32,
     pub start_route: bool,
     pub run: PlatformRun,
-    /// Official `route_index_`: the last point reached.
+    /// The last point reached.
     pub start_index: i32,
-    /// Official `route_time_`: since leaving `start_index`.
+    /// Since leaving `start_index`.
     pub route_time_ms: u32,
     pub start_scene_ms: u32,
     pub last_update_ms: u32,
     pub temp_start_ms: u32,
-    /// Official `platform_transform_`'s position, where the current leg began.
+    /// The position where the current leg began.
     pub from: Vec3,
     pub from_rot: Vec3,
-    /// Official `point_id_`: the point array point last reached, 0 before any.
+    /// The point array point last reached, 0 before any.
     pub point_id: u32,
     pub first_trigger_remains: bool,
     pub stop_scene_ms: u32,
@@ -116,7 +120,7 @@ pub struct Platform {
     pub reach_timer: Option<TimerId>,
 }
 
-/// The `RouteRecordMode` Lua table: which point official `getPointIdToSave` saves.
+/// The `RouteRecordMode` Lua table: which point is saved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RecordMode {
     /// The point last reached.
@@ -129,7 +133,7 @@ pub enum RecordMode {
 }
 
 impl RecordMode {
-    /// Official saves the point last reached for any code but these two.
+    /// The point last reached is saved for any code but these two.
     pub const fn from_code(code: i64) -> Self {
         match code {
             1 => Self::Prereach,
@@ -153,20 +157,26 @@ pub struct PointArraySetup {
     pub point_ids: Vec<u32>,
     pub route_type: RouteType,
     pub turn_mode: bool,
-    /// Sent with a monster route only; a platform's route has no field for it.
+    /// Sent with a monster route only.
+    ///
+    /// A platform's route has no field for it.
     pub speed_level: u32,
     pub arrive_range: f32,
     pub record_mode: RecordMode,
 }
 
-/// Official `PlatformParam` offsets of an `Ability` platform; `rot` is None for the identity.
+/// Offsets of an `Ability` platform.
+///
+/// `rot` is None for the identity.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct PlatformOffset {
     pub pos: Vec3,
     pub rot: Option<Vec3>,
 }
 
-/// A saved platform, official `GadgetPlatformBin`; on the entity only until its spawn.
+/// A saved platform.
+///
+/// On the entity only until its spawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformPart {
     /// 0 keeps the script's route, index and run state.
@@ -177,7 +187,7 @@ pub struct PlatformPart {
 }
 
 impl Platform {
-    /// Official `genGroupEntityParam`: `is_use_point_array` first, then the excel type.
+    /// Picks the platform for a script: `is_use_point_array` first, then the excel type.
     pub(crate) fn for_script(kind: GadgetType, script: &GadgetScript) -> Option<Self> {
         let kind = if script.is_use_point_array {
             PlatformKind::PointArray
@@ -186,6 +196,7 @@ impl Platform {
         } else {
             return None;
         };
+
         Some(Self {
             kind,
             route_id: script.route_id.unwrap_or(0),
@@ -210,7 +221,7 @@ impl Platform {
         })
     }
 
-    /// Official `createMovingPlatformHandler`'s `PlatformParam`: stopped, no route.
+    /// A platform that is stopped, with no route.
     pub(crate) fn ability(at: Vec3, rot: Vec3) -> Self {
         Self {
             kind: PlatformKind::Ability,
@@ -234,7 +245,7 @@ impl Platform {
     }
 }
 
-/// Official `toBin`: a scene route only past point 0 and off its temp route, simulated to now.
+/// A scene route only past point 0 and off its temp route, simulated to now.
 pub(crate) fn part(world: &World, gadget: Entity) -> Option<PlatformPart> {
     let platform = world.get::<Platform>(gadget)?;
     if platform.kind == PlatformKind::PointArray {
@@ -259,7 +270,7 @@ pub(crate) fn part(world: &World, gadget: Entity) -> Option<PlatformPart> {
     })
 }
 
-/// Official `getPointIdToSave`.
+/// The point id a platform saves.
 fn point_id_to_save(array: &PointArrayRoute, current: u32) -> u32 {
     let saved = match array.record_mode {
         RecordMode::None => None,
@@ -269,7 +280,9 @@ fn point_id_to_save(array: &PointArrayRoute, current: u32) -> u32 {
     saved.unwrap_or(current)
 }
 
-/// Official `fromBin`: the point id always, a saved route id its index and run; true for those.
+/// The point id always, a saved route id its index and run.
+///
+/// True for those.
 pub(crate) fn restore(platform: &mut Platform, part: PlatformPart) -> bool {
     platform.point_id = part.point_id;
     if part.route_id == 0 {
@@ -283,7 +296,7 @@ pub(crate) fn restore(platform: &mut Platform, part: PlatformPart) -> bool {
     true
 }
 
-/// Official `initRouteState` with `is_use_last_index`: a config platform moves to `start_index`.
+/// A config platform moves to `start_index`.
 pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) -> Option<Pose> {
     if platform.kind != PlatformKind::Config {
         return None;
@@ -303,12 +316,13 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     Some(at)
 }
 
-/// Official `startMove` by `ScriptLib`: a platform first travels to its current point.
+/// Starts the platform from a script: it first travels to its current point.
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let route = route(world, gadget)?;
     let Some(platform) = world.get::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     if platform.run == PlatformRun::Running {
         return Ok(());
     }
@@ -317,16 +331,18 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     if let Some(gadget_id) = world.get::<Gadget>(gadget).map(|held| held.gadget_id) {
         emit(world, PlatformStarted { gadget, gadget_id });
     }
+
     Ok(())
 }
 
-/// The rest of official `startMove`, which also restarts a running platform on a new route.
+/// Begins the route, also restarting a running platform on a new route.
 fn begin(world: &mut World, gadget: Entity, route: &SimRoute, notify_start: bool) {
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
     if let Some(mut platform) = world.get_mut::<Platform>(gadget) {
         start_temp_route(&mut platform, route, at, now);
     }
+
     if notify_start {
         notify(world, gadget, Notify::Start, now);
     }
@@ -335,7 +351,7 @@ fn begin(world: &mut World, gadget: Entity, route: &SimRoute, notify_start: bool
     check_reach_and_stop(world, gadget, route, &simulated, false);
 }
 
-/// Official `stopMove`: the platform stops where the simulation puts it.
+/// The platform stops where the simulation puts it.
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let route = route(world, gadget)?;
     let now = scene_time(world, gadget);
@@ -343,6 +359,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let Some(platform) = world.get::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     if platform.run == PlatformRun::Stopped {
         return Ok(());
     }
@@ -358,20 +375,24 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
         platform.route_time_ms = simulated.route_time_ms;
         platform.point_id = simulated.point_id;
     }
+
     let timer = platform.reach_timer.take();
     if !simulated.failed {
         move_to(world, gadget, &simulated);
     }
+
     if let Some(timer) = timer {
         cancel(world, timer);
     }
+
     check_reach(world, gadget, &route, &simulated, true);
 
     notify(world, gadget, Notify::Stop, now);
+
     Ok(())
 }
 
-/// Official `changeRouteId`; a running platform restarts on the new route without a start notify.
+/// A running platform restarts on the new route without a start notify.
 pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(), GadgetError> {
     let platform = world
         .get::<Platform>(gadget)
@@ -379,9 +400,11 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if platform.route_id == route_id {
         return Ok(());
     }
+
     if platform.kind != PlatformKind::Config {
         return Err(GadgetError::FixedRoute(gadget));
     }
+
     if route_id == 0 {
         return Err(GadgetError::UnknownRoute(route_id));
     }
@@ -389,13 +412,15 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if let Ok(old) = route(world, gadget) {
         update_and_check(world, gadget, &old);
     }
+
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.route_id = route_id;
-    // Official keeps the new id, even a half built route, when `initRouteState` fails.
+    // The new id is kept, even a half built route, when the route init fails.
     let new = route(world, gadget)?;
     if new.half_built {
         return Err(GadgetError::UnknownRoute(route_id));
     }
+
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
@@ -410,10 +435,11 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     }
 
     notify(world, gadget, Notify::Change, now);
+
     Ok(())
 }
 
-/// Official `setRouteIndexToNext`: a stopped platform's next start heads for the following point.
+/// A stopped platform's next start heads for the following point.
 pub fn set_route_index_to_next(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let route = route(world, gadget)?;
     let mut platform = world
@@ -426,10 +452,11 @@ pub fn set_route_index_to_next(world: &mut World, gadget: Entity) -> Result<(), 
     platform.start_index = route
         .next_route_index(platform.start_index)
         .ok_or(GadgetError::UnknownRoute(platform.route_id))?;
+
     Ok(())
 }
 
-/// Official `GetPlatformPointArray`: a `PointArray` platform's array and point after an update.
+/// A `PointArray` platform's array and point after an update.
 pub fn platform_point_array(
     world: &mut World,
     gadget: Entity,
@@ -444,6 +471,7 @@ pub fn platform_point_array(
     if let Ok(route) = route(world, gadget) {
         update_and_check(world, gadget, &route);
     }
+
     let platform = world.get::<Platform>(gadget).unwrap();
     let array_id = platform
         .point_array
@@ -469,10 +497,13 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
 
     let scene = scene_id(world, gadget).ok_or(GadgetError::NotAPlatform(gadget))?;
     let data = &world.resource::<GameData>().0;
+
     scene_route(data, scene, platform.route_id, pose(world, gadget).rot).ok_or(unknown)
 }
 
-/// Rebuilt on each use, so `rot` is the gadget's current rotation, not official's at init.
+/// Builds the scene route, fresh on each use.
+///
+/// So `rot` is the gadget's current rotation, not its init rotation.
 fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32, rot: Vec3) -> Option<SimRoute> {
     let route = data.scene().routes.get(scene, route_id)?;
     Some(SimRoute::new(route, rot))
@@ -489,7 +520,7 @@ fn start_temp_route(platform: &mut Platform, route: &SimRoute, at: Pose, now: u3
     platform.start_scene_ms = now.saturating_add(delay);
 }
 
-/// Official `update(result)`: simulate to now, move there, and arm the next reach check.
+/// Simulates to now, moves there, and arms the next reach check.
 fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
@@ -507,6 +538,7 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     } else {
         (simulated.from, simulated.from_rot)
     };
+
     platform.point_id = simulated.point_id;
     let arm = platform.run == PlatformRun::Running && platform.reach_timer.is_none();
     move_to(world, gadget, &simulated);
@@ -514,10 +546,13 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     if arm && let Some(delay) = next_check_ms(route, &simulated) {
         arm_reach_timer(world, gadget, delay);
     }
+
     simulated
 }
 
-/// Official no-argument `update`: only arrivals are raised, as on a view change or route change.
+/// Updates the route and checks arrivals.
+///
+/// Only arrivals are raised, as on a view change or route change.
 fn update_and_check(world: &mut World, gadget: Entity, route: &SimRoute) {
     let running = world
         .get::<Platform>(gadget)
@@ -532,6 +567,7 @@ fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
     let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Game(scene),
         delay: Duration::from_millis(delay_ms.into()),
@@ -540,6 +576,7 @@ fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
         callback: on_reach_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(timer) => {
             if let Some(mut platform) = world.get_mut::<Platform>(gadget) {
@@ -550,15 +587,17 @@ fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
     }
 }
 
-/// Official `onReachTriggerTimer`.
+/// The reach trigger timer fired.
 fn on_reach_timer(world: &mut World, fired: Fired) {
     let gadget = fired.owner;
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return;
     };
+
     if platform.reach_timer != Some(fired.id) {
         return;
     }
+
     platform.reach_timer = None;
 
     if let Ok(route) = route(world, gadget) {
@@ -567,7 +606,7 @@ fn on_reach_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `checkReachTriggerAndCheckStop`.
+/// Checks the reach trigger, then whether the platform stops.
 fn check_reach_and_stop(
     world: &mut World,
     gadget: Entity,
@@ -583,7 +622,9 @@ fn check_reach_and_stop(
     }
 }
 
-/// Official `checkReachTrigger`: run before any stop notify; a point array names array and point.
+/// Runs before any stop notify.
+///
+/// A point array names array and point.
 fn check_reach(
     world: &mut World,
     gadget: Entity,
@@ -594,6 +635,7 @@ fn check_reach(
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return;
     };
+
     platform.first_trigger_remains &= simulated.reached.is_empty() && !simulated.stop;
     let route_id = platform.route_id;
     let (Some(from), Some(in_scene)) = (
@@ -608,6 +650,7 @@ fn check_reach(
             Some(array_id) => (array_id, route.point_id(*index).unwrap_or(0).into()),
             None => (route_id, i64::from(*index)),
         };
+
         let evt = ScriptEvent {
             param1: from.config_id.0.into(),
             param2: param2.into(),
@@ -616,11 +659,13 @@ fn check_reach(
             source_name: from.config_id.0.to_string(),
             ..ScriptEvent::default()
         };
+
         let target = GroupTarget::Group(from.group);
         if !only_arrival {
             let reach = GroupEvent::new(EventType::PlatformReachPoint, target, evt.clone());
             raise_now(world, reach);
         }
+
         raise_now(
             world,
             GroupEvent::new(EventType::PlatformArrival, target, evt),
@@ -637,20 +682,22 @@ fn pose(world: &World, gadget: Entity) -> Pose {
         })
 }
 
-/// Official `entityMoveTo` and `setRotation`.
+/// Moves and rotates the entity.
 fn move_to(world: &mut World, gadget: Entity, simulated: &Simulated) {
     let Some(mut transform) = world.get_mut::<Transform>(gadget) else {
         return;
     };
+
     if transform.pos != simulated.pos {
         transform.pos = simulated.pos;
     }
+
     if transform.rot != simulated.rot {
         transform.rot = simulated.rot;
     }
 }
 
-/// Official `SetPlatformPointArray`: a point array platform's listed points of its scene's array.
+/// A point array platform's listed points of its scene's array.
 pub fn set_point_array(
     world: &mut World,
     gadget: Entity,
@@ -674,7 +721,7 @@ pub fn set_point_array(
     setup_route_and_start(world, gadget, setup, &points, by_time)
 }
 
-/// Official `setupRouteAndStartMove`: starts even when already running.
+/// Starts even when already running.
 fn setup_route_and_start(
     world: &mut World,
     gadget: Entity,
@@ -703,21 +750,24 @@ fn setup_route_and_start(
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     platform.point_array = Some(PointArrayRoute {
         point_array_id: setup.point_array_id,
         route,
         record_mode: setup.record_mode,
         sim: sim.clone(),
     });
+
     platform.start_index = 0;
     platform.route_time_ms = 0;
     platform.first_trigger_remains = true;
 
     begin(world, gadget, &sim, true);
+
     Ok(())
 }
 
-/// Official `rotateBySpeedAndAngle`: turns in place to `angle` more yaw on a one point array.
+/// Turns in place to `angle` more yaw on a one point array.
 pub fn rotate_by_speed_and_angle(
     world: &mut World,
     gadget: Entity,
@@ -739,6 +789,7 @@ pub fn rotate_by_speed_and_angle(
         arrive_range: ROTATION_ARRIVE_RANGE,
         ..PlatformPoint::default()
     };
+
     let setup = PointArraySetup {
         point_array_id: 0,
         point_ids: vec![ROTATION_POINT_ID],
@@ -752,7 +803,7 @@ pub fn rotate_by_speed_and_angle(
     setup_route_and_start(world, gadget, setup, &[&point], false)
 }
 
-/// Official `findScenePointArray`: the listed points in order, at most `MAX_ROUTE_POINTS`.
+/// The listed points in order, at most `MAX_ROUTE_POINTS`.
 pub(crate) fn array_points<'a>(
     data: &'a ResourcePack,
     scene: SceneId,
@@ -768,6 +819,7 @@ pub(crate) fn array_points<'a>(
         .point_arrays
         .get(scene, setup.point_array_id)
         .ok_or_else(unknown)?;
+
     setup
         .point_ids
         .iter()
@@ -775,7 +827,7 @@ pub(crate) fn array_points<'a>(
         .collect()
 }
 
-/// Official `findScenePointArrayPoint`, in the scene `scene` roots.
+/// Finds one point of an array, in the scene `scene` roots.
 pub fn point_array_point(
     world: &World,
     scene: Entity,
@@ -792,7 +844,9 @@ pub fn point_array_point(
         .point(point_id)
 }
 
-/// Official `initByPointArray`, `toClient` (no `has_reach_event`); `None`: loop under two points.
+/// Builds the route for the client info.
+///
+/// `None`: loop under two points.
 pub(crate) fn build_route(
     points: &[&PlatformPoint],
     route_type: RouteType,
@@ -814,6 +868,7 @@ pub(crate) fn build_route(
             .collect::<Vec<_>>();
         route_points.extend(inner);
     }
+
     if turn_mode {
         for point in &mut route_points {
             point.position = Some(to_vector(at));
@@ -859,7 +914,7 @@ fn route_point(point: &PlatformPoint) -> RoutePoint {
     }
 }
 
-/// Official `getPlatformInfo`; `start_rot` is the gadget's, not a simulated start transform.
+/// `start_rot` is the gadget's, not a simulated start transform.
 pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInfo> {
     let platform = world.get::<Platform>(gadget)?;
     let rot = world
@@ -875,7 +930,7 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
     };
 
     let offset = world.get::<PlatformOffset>(gadget);
-    // Official's `PlatformParam` default, `w` 0 included, not the identity.
+    // The default offset, `w` 0 included, not the identity.
     let rot_offset = match offset {
         None => MathQuaternion::default(),
         Some(PlatformOffset { rot: Some(rot), .. }) => quaternion(*rot),
@@ -904,7 +959,7 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
     })
 }
 
-/// Official `Quaternion::fromEuler`: degrees, applied as `y * x * z`, like Unity.
+/// Degrees, applied as `y * x * z`, like Unity.
 pub(crate) fn quaternion(euler: Vec3) -> MathQuaternion {
     let (sx, cx) = (euler.x.to_radians() / 2.0).sin_cos();
     let (sy, cy) = (euler.y.to_radians() / 2.0).sin_cos();
@@ -919,12 +974,13 @@ pub(crate) fn quaternion(euler: Vec3) -> MathQuaternion {
     }
 }
 
-/// 040's `ViewHooks::entered`: official `onEnterPlayerView`, a first sight start then an update.
+/// A first sight starts the platform, then an update.
 pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
     for entity in entities {
         let Some(mut platform) = world.get_mut::<Platform>(*entity) else {
             continue;
         };
+
         let first_sight = !platform.entered_sight;
         platform.entered_sight = true;
         if first_sight
@@ -941,7 +997,7 @@ pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
     }
 }
 
-/// 040's `ViewHooks::exited`: official `onExitPlayerView` updates a platform still in the scene.
+/// A platform still in the scene updates.
 pub(crate) fn on_exited_view(world: &mut World, _: Uid, entities: &[Entity]) {
     for entity in entities {
         if !in_sight(world, *entity) {
@@ -953,7 +1009,7 @@ pub(crate) fn on_exited_view(world: &mut World, _: Uid, entities: &[Entity]) {
     }
 }
 
-/// Official `isOnScene`: a despawn takes the entity out of its scene's sight before the exit hooks.
+/// A despawn takes the entity out of its scene's sight before the exit hooks.
 fn in_sight(world: &World, entity: Entity) -> bool {
     world
         .get::<InScene>(entity)
@@ -975,6 +1031,7 @@ fn notify(world: &mut World, gadget: Entity, kind: Notify, scene_time: u32) {
     ) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -1034,8 +1091,10 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::VisionType;
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
     use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_scene::entity::VisionContext;
 
     use super::*;
     use crate::testing::{
@@ -1061,6 +1120,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+
         (harness, gadget)
     }
 
@@ -1073,6 +1133,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1120,6 +1181,7 @@ mod tests {
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1204,6 +1266,7 @@ mod tests {
             let gadget = harness.gadget(group, 1).unwrap();
             (harness, gadget)
         };
+
         let kinds = harness.sent_kinds();
         let starts: Vec<usize> = kinds
             .iter()
@@ -1521,6 +1584,7 @@ mod tests {
             start(&mut harness.world, gadget).unwrap();
             harness.advance(Duration::from_secs(5));
         }
+
         harness.log();
         harness.sent_kinds();
 
@@ -1546,6 +1610,7 @@ mod tests {
             run: PlatformRun::Running,
             point_id: 0,
         };
+
         let mut held = platform(&harness, gadget);
         assert!(restore(&mut held, part));
         let saved_at = last_point(&harness.world, scene, &mut held).map(|at| at.pos);
@@ -1602,6 +1667,7 @@ mod tests {
             point_array_id: 901,
             ..setup(&[1], RouteType::OneWay)
         };
+
         let error = set_point_array(world, gadget, unknown_array);
         assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         let error = set_point_array(world, gadget, setup(&[1, 9], RouteType::OneWay));
@@ -1616,6 +1682,7 @@ mod tests {
             point_array_id: 901,
             ..setup(&[], RouteType::OneWay)
         };
+
         let error = set_point_array(world, gadget, unknown_empty);
         assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
@@ -1632,6 +1699,7 @@ mod tests {
             rotation: Vec3::new(0.0, 1.0, 0.0),
             ..point(Vec3::ZERO)
         };
+
         let still = PlatformPoint {
             velocity: 0.0,
             rot_axis: Vec3::new(1.0, 0.0, 0.0),
@@ -1639,6 +1707,7 @@ mod tests {
             arrive_range: 0.5,
             ..point(Vec3::ZERO)
         };
+
         let route = build_route(
             &[&by_velocity, &by_time, &still],
             RouteType::Loop,
@@ -1650,6 +1719,7 @@ mod tests {
         let [velocity, time, axis] = route.route_points.as_slice() else {
             panic!("three points");
         };
+
         assert_eq!(
             velocity.move_params,
             Some(route_point::MoveParams::Velocity(2.0))
@@ -1664,6 +1734,7 @@ mod tests {
             w: std::f32::consts::FRAC_PI_2,
             ..MathQuaternion::default()
         };
+
         assert_eq!(
             time.rotate_params,
             Some(route_point::RotateParams::RotationSpeed(half_turn))
@@ -1674,6 +1745,7 @@ mod tests {
             w: std::f32::consts::PI,
             ..MathQuaternion::default()
         };
+
         assert_eq!(
             axis.rotate_params,
             Some(route_point::RotateParams::AxisSpeed(turn))
@@ -1741,6 +1813,7 @@ mod tests {
                 assert!((got - want).abs() < 1e-5, "{rot:?}: {got} vs {want}");
             }
         };
+
         let half = std::f32::consts::FRAC_1_SQRT_2;
         close(Vec3::ZERO, [0.0, 0.0, 0.0, 1.0]);
         close(Vec3::new(0.0, 90.0, 0.0), [0.0, half, 0.0, half]);
@@ -1818,6 +1891,7 @@ mod tests {
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1880,12 +1954,14 @@ mod tests {
         let [point] = route.route_points.as_slice() else {
             panic!("one point: {route:?}");
         };
+
         assert_eq!(point.position, Some(to_vector(AT)));
         let turned = MathQuaternion {
             y: 30.0,
             w: 180f32.to_radians(),
             ..MathQuaternion::default()
         };
+
         let rotate = Some(route_point::RotateParams::RotationSpeed(turned));
         assert_eq!(point.rotate_params, rotate);
         let held = platform(&harness, gadget);
@@ -1981,10 +2057,8 @@ mod tests {
         harness.log();
         harness.sent_kinds();
 
-        let removed = open_shen_world_scene::entity::VisionContext {
-            kind: open_shen_proto::game::VisionType::REMOVE,
-            param: 0,
-        };
+        let removed = VisionContext { kind: VisionType::REMOVE, param: 0 };
+
         open_shen_world_scene::entity::despawn_entities(&mut harness.world, &[gadget], removed);
         harness.settle();
         assert!(
@@ -2039,6 +2113,7 @@ mod tests {
             let times = (info.start_route_time, info.start_scene_time);
             (info.is_started, info.start_index, times)
         };
+
         assert_eq!(timing(&appeared), (true, 2, (0, 0)));
         let seen = platform_info(&harness.world, gadget).unwrap();
         assert_eq!(seen.start_scene_time, now(&harness, gadget));
@@ -2054,6 +2129,7 @@ mod tests {
             let gadget = harness.gadget(group, 1).unwrap();
             (harness, gadget)
         };
+
         let held = platform(&harness, gadget);
         assert_eq!(
             (held.route_id, held.start_index, held.run, held.start_route),

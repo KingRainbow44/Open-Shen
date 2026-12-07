@@ -40,7 +40,7 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     load: load_parts,
 };
 
-/// Official `GroupMonsterBin.dropped_hp_percent` is the percent times 100, truncated.
+/// A saved drop percent is the percent times 100, truncated.
 const HUNDREDTHS: f32 = 100.0;
 
 pub const MONSTER_PARTS: PersistEntry = PersistEntry {
@@ -75,7 +75,7 @@ pub struct GadgetPart {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct SavedMonsters(pub BTreeMap<ConfigId, f32>);
 
-/// Official `GroupGadgetBin`: script `persistent` gadgets and chests.
+/// Keeps the part of a script `persistent` gadget or chest.
 pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, GadgetPart)> {
     let from = world.get::<FromGroup>(gadget)?;
     let script = &world.get::<Group>(from.group)?.script;
@@ -87,6 +87,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     if !persistent && world.get::<Chest>(gadget).is_none() && blossom_chest.is_none() {
         return None;
     }
+
     let part = GadgetPart {
         state: world.get::<GadgetStateComp>(gadget)?.0,
         interact: *world.get::<Interactable>(gadget)?,
@@ -104,10 +105,11 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|tree| tree.0.clone()),
         general_reward: world.get::<GeneralReward>(gadget).cloned(),
     };
+
     Some((from.config_id, part))
 }
 
-/// `GroupLoadHooks::created`, official `initEntity`: a part no suite took spawns, the rest go.
+/// Spawns the saved parts no suite took, as the `GroupLoadHooks::created` hook, and the rest go.
 pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     let configs: Vec<ConfigId> = world
         .get::<SavedGadgets>(group)
@@ -128,7 +130,7 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     forget_parts(world, group);
 }
 
-/// Not live, not in the main suite and not a dead one-off, as official `initEntity` checks.
+/// Whether the config is not live, not in the main suite and not a dead one-off.
 fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
     let (Some(held), Some(state), Some(records)) = (
         world.get::<Group>(group),
@@ -145,7 +147,9 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !records.oneoff_dead.contains_key(&key)
 }
 
-/// Not official: a save from before field 104 lost the reward; the group's trigger remakes it.
+/// A save from before field 104 lost the reward.
+///
+/// The group's trigger remakes it.
 fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -> bool {
     let unrewarded = world
         .get::<SavedGadgets>(group)
@@ -168,7 +172,7 @@ fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -
         })
 }
 
-/// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
+/// Forgets the parts, also as the `GroupLoadHooks::cleaned` hook on a load onto another suite.
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
         && !saved.0.is_empty()
@@ -193,7 +197,7 @@ fn member_gadgets(root: EntityRef) -> Vec<Entity> {
         .unwrap_or_default()
 }
 
-/// Every component is asked on every call, so 021 records each list for the next one.
+/// Every component is asked on every call, so each list is recorded for the next one.
 fn parts_changed(cx: &DirtyCx) -> bool {
     let members = member_gadgets(cx.save_cx().root());
     let state = changed_on_entities::<GadgetStateComp>(cx, &members);
@@ -210,6 +214,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
+
     state
         | interact
         | worktop
@@ -231,7 +236,7 @@ fn moving_config_platform(world: &World, gadget: Entity) -> bool {
     })
 }
 
-/// Live members only, and the group's pending boss deaths, as official `toBin`.
+/// Saves the live members only, and the group's pending boss deaths.
 fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let deaths = cx.root().get::<BossDeaths>().map(|deaths| &deaths.0);
     let bin = GroupGadgetsCompBin {
@@ -248,6 +253,7 @@ fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..GroupGadgetsCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -290,7 +296,9 @@ fn monsters_changed(cx: &DirtyCx) -> bool {
     changed_on_entities::<DroppedHpPercent>(cx, &members)
 }
 
-/// Official `Group::toBin` keeps each live non-pool monster; one at 100 restores the default.
+/// Keeps each live non-pool monster.
+///
+/// One at 100 restores the default.
 fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let world = cx.world();
     let mut bin = GroupMonstersCompBin::default();
@@ -298,18 +306,22 @@ fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         if world.get::<FromMonsterPool>(monster).is_some() {
             continue;
         }
+
         let (Some(from), Some(dropped)) = (
             world.get::<FromGroup>(monster),
             world.get::<DroppedHpPercent>(monster),
         ) else {
             continue;
         };
+
         let part = MonsterPartBin {
             dropped_hp_percent: (dropped.0 * HUNDREDTHS) as u32,
             ..MonsterPartBin::default()
         };
+
         bin.monsters.insert(from.config_id.0, part);
     }
+
     bin.encode(out);
 
     Ok(())
@@ -358,11 +370,12 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
     }
 }
 
-/// Official's form: each qualified player's reward and drop, `drop` already folded in.
+/// Builds each qualified player's reward and drop, with `drop` already folded in.
 fn general_reward_bin(reward: GeneralReward) -> GeneralRewardPartBin {
     let reward_bin = |uid: &Uid| {
         let drop = reward.player_drops.get(uid).or(reward.drop.as_ref());
         let drop = drop.cloned().unwrap_or_default();
+
         RewardPartBin {
             drop_id: drop.drop_id,
             reward_id: reward.reward_id.0,
@@ -596,6 +609,8 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
+    use crate::platform::{PointArraySetup, RecordMode, RouteType};
+    use crate::proto::SCHEMA_LOCK;
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
@@ -607,7 +622,7 @@ mod tests {
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     fn source() -> String {
@@ -630,6 +645,7 @@ mod tests {
     fn reload(harness: &mut Harness, scene: Entity, group: Entity) -> Entity {
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+
         harness.load(scene, 7)
     }
 
@@ -795,6 +811,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
+
         (harness, scene, group, platform)
     }
 
@@ -802,6 +819,7 @@ mod tests {
         let group = reload(harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let pos = harness.world.get::<Transform>(platform).unwrap().pos;
+
         (
             harness.world.get::<Platform>(platform).unwrap().clone(),
             pos,
@@ -814,6 +832,7 @@ mod tests {
         for _ in 0..2 {
             crate::platform::set_route_index_to_next(&mut harness.world, platform).unwrap();
         }
+
         crate::platform::start(&mut harness.world, platform).unwrap();
         harness.advance(Duration::from_secs(1));
 
@@ -846,15 +865,16 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
-        let setup = crate::platform::PointArraySetup {
+        let setup = PointArraySetup {
             point_array_id: POINT_ARRAY,
             point_ids: vec![1, 2],
-            route_type: crate::platform::RouteType::Loop,
+            route_type: RouteType::Loop,
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
-            record_mode: crate::platform::RecordMode::None,
+            record_mode: RecordMode::None,
         };
+
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(6));
         crate::platform::stop(&mut harness.world, platform).unwrap();
@@ -864,7 +884,7 @@ mod tests {
     }
 
     /// Saved a second into the leg towards point 2 of points 2 and 3, before reaching either.
-    fn point_id_saved_mid_leg(record_mode: crate::platform::RecordMode) -> u32 {
+    fn point_id_saved_mid_leg(record_mode: RecordMode) -> u32 {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
@@ -876,15 +896,16 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
-        let setup = crate::platform::PointArraySetup {
+        let setup = PointArraySetup {
             point_array_id: POINT_ARRAY,
             point_ids: vec![2, 3],
-            route_type: crate::platform::RouteType::OneWay,
+            route_type: RouteType::OneWay,
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
             record_mode,
         };
+
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(1));
 
@@ -893,23 +914,17 @@ mod tests {
 
     #[test]
     fn a_prereach_point_array_platform_saves_its_last_point() {
-        assert_eq!(
-            point_id_saved_mid_leg(crate::platform::RecordMode::Prereach),
-            3
-        );
+        assert_eq!(point_id_saved_mid_leg(RecordMode::Prereach), 3);
     }
 
     #[test]
     fn a_reach_point_array_platform_saves_its_first_point() {
-        assert_eq!(
-            point_id_saved_mid_leg(crate::platform::RecordMode::Reach),
-            2
-        );
+        assert_eq!(point_id_saved_mid_leg(RecordMode::Reach), 2);
     }
 
     #[test]
     fn a_point_array_platform_without_a_record_mode_saves_the_point_last_reached() {
-        assert_eq!(point_id_saved_mid_leg(crate::platform::RecordMode::None), 0);
+        assert_eq!(point_id_saved_mid_leg(RecordMode::None), 0);
     }
 
     #[test]
@@ -950,6 +965,7 @@ mod tests {
         harness.settle();
         let gear = harness.gadget(group, 1).unwrap();
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
         (harness, scene, group)
     }
 
@@ -989,6 +1005,7 @@ mod tests {
         let (kind, config) = (MemberKind::Gadget, ConfigId(1));
         spawn_by_config_with(&mut harness.world, group, kind, config, reward).unwrap();
         harness.settle();
+
         (harness, scene, group)
     }
 
@@ -996,6 +1013,7 @@ mod tests {
         let (mut harness, scene, group) = rewarded_outside_suites(reward);
         let group = reload(&mut harness, scene, group);
         let gadget = harness.gadget(group, 1)?;
+
         harness.world.get::<GeneralReward>(gadget).cloned()
     }
 
@@ -1016,6 +1034,7 @@ mod tests {
             drop_num: 2,
             drop_map: BTreeMap::from([(8, 3)]),
         };
+
         let reward = GeneralReward::for_drop(drop.clone(), BTreeSet::from([OWNER]));
 
         let restored = reward_after_reload(reward).unwrap();
@@ -1074,10 +1093,11 @@ mod tests {
 
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+
         (harness, scene)
     }
 
-    /// A target alone keeps a stored suite until its refresh (official), so none is stored here.
+    /// A target alone keeps a stored suite until its refresh, so none is stored here.
     fn pick_suite_one_afresh(world: &mut World, group: Entity) {
         let mut state = world.get_mut::<SuiteState>(group).unwrap();
         (state.main, state.target) = (0, 1);
@@ -1291,6 +1311,7 @@ mod tests {
             custom_tree: None,
             general_reward: None,
         };
+
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);
         set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
@@ -1330,6 +1351,7 @@ mod tests {
             let gadget = harness.gadget(group, config).unwrap();
             interact(&mut harness, gadget);
         }
+
         let saved = collect_dirty_blocks(&mut harness.world).unwrap();
         let rows = saved
             .into_iter()
@@ -1391,6 +1413,7 @@ mod tests {
             climate_area_id: 0,
             mark_flag: 0,
         };
+
         let pool = MonsterPoolScript { pool_id: 5, monsters: vec![slime] };
         let pools = MonsterPools(Arc::new(BTreeMap::from([(5, pool)])));
         harness.world.insert_resource(pools);
@@ -1407,6 +1430,7 @@ mod tests {
             values: BTreeMap::new(),
             fill: PoolFill::OnDeath,
         };
+
         start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
         harness.settle();
         let monster = harness.monster(group, 21).unwrap();
@@ -1477,6 +1501,7 @@ mod tests {
             config_id,
             slot: slot.to_owned(),
         };
+
         let tree = vec![node(-1, 10092, "Shed"), node(0, 374702, "Deco2")];
 
         let bin = custom_tree_bin(tree.clone());

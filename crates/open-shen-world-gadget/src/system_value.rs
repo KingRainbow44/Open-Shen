@@ -30,7 +30,7 @@ use crate::monster::Monster;
 use crate::monster::level::{dungeon_revise_level, owner_world_level};
 use crate::vehicle::top_owner;
 
-/// Where an `ElementLevelCo` target stands, which official reads its level from.
+/// Where an `ElementLevelCo` target stands, which its level is read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
     OffScene,
@@ -43,11 +43,11 @@ enum Place {
     },
     /// A pack without level layouts, where a monster's own level stands in.
     OpenWorldMonster,
-    /// No area (official's 0 has no row), or a non-monster without layouts: the client's stands.
+    /// No area (0 has no row), or a non-monster without layouts: the client's stands.
     OpenWorld,
 }
 
-/// Whose level an overgrow core's caster reads, as official `getElementLevel` sorts it.
+/// Whose level an overgrow core's caster reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CasterSide {
     Avatar,
@@ -55,7 +55,7 @@ enum CasterSide {
     Other,
 }
 
-/// Official `setSystemValueToOverrideMapHandler`, with 7.2's configured `level`.
+/// Sets the system value override, with 7.2's configured `level`.
 pub(crate) fn set_system_value_to_override_map(
     world: &mut World,
     ctx: &ExecCtx,
@@ -64,6 +64,7 @@ pub(crate) fn set_system_value_to_override_map(
     let ActionParams::SystemValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
     let at = layout_position(world, ctx.sender, ctx.target);
@@ -72,6 +73,7 @@ pub(crate) fn set_system_value_to_override_map(
         debug!("{}: no level for {}", ctx.target, params.key);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.target);
@@ -82,10 +84,11 @@ pub(crate) fn set_system_value_to_override_map(
     let value = row.system_value(params.value_type, add_hurt);
     debug!("{}: {} at level {level}", ctx.target, params.key);
     set_server_override(world, ctx, &params.key, value);
+
     Ok(())
 }
 
-/// Official `setCrystalShieldHpToOverrideMapHandler`, at the target's own level.
+/// Sets the crystal shield HP override, at the target's own level.
 pub(crate) fn set_crystal_shield_hp_to_override_map(
     world: &mut World,
     ctx: &ExecCtx,
@@ -94,10 +97,12 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
     let ActionParams::CrystalShieldHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(level) = creature_level(world, ctx.target) else {
         debug!("{}: a crystal shield on a target with no level", ctx.target);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.target);
@@ -107,10 +112,11 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
     let delta = mastery_or_zero(world, ctx.target, MasteryCurve::CrystalShieldHp);
     let value = (delta + 1.0) * row.player_shield_level_co;
     set_server_override(world, ctx, &params.override_map_key, value);
+
     Ok(())
 }
 
-/// Official `setOvergrowDamgeToGlobalValueHandler`; the reaction criticals are never set here.
+/// The reaction criticals are never set here.
 pub(crate) fn set_overgrow_damage_to_global_value(
     world: &mut World,
     ctx: &ExecCtx,
@@ -119,17 +125,21 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let ActionParams::OvergrowDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(sender_avatar) = sender_avatar(world, ctx.sender) else {
         return Ok(());
     };
+
     if world.get::<Gadget>(ctx.entity).is_none() {
         return Ok(());
     }
+
     let trigger = params.reaction_trigger_type;
     let Some(caster) = overgrow_caster(world, ctx, trigger) else {
         debug!("{}: an overgrow core with no caster", ctx.entity);
         return Ok(());
     };
+
     let (caster, is_avatar) = avatar_side(world, caster);
     let own = creature_level(world, caster);
     let place = place(world, ctx.entity, position(world, sender_avatar), caster);
@@ -138,10 +148,12 @@ pub(crate) fn set_overgrow_damage_to_global_value(
         false if world.get::<MpLevelEntity>(caster).is_some() => CasterSide::MpLevel,
         false => CasterSide::Other,
     };
+
     let Some(level) = overgrow_level(side, place, own) else {
         debug!("{}: no element level for the overgrow core", ctx.entity);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.entity);
@@ -158,20 +170,24 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let key = format!("{name}{REACTION_DAMAGE_SUFFIX}");
     let value = overgrow_damage(row, is_avatar, bonus);
     set_server_dynamic_value(world, ctx.entity, key_hash(&key), value);
+
     Ok(())
 }
 
-/// The prop owner, as official `Gadget::getPropOwner`; for Burgeon the modifier's applier.
+/// The prop owner.
+///
+/// For Burgeon the modifier's applier.
 fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Option<Entity> {
     if trigger == OvergrowTrigger::Fire && ctx.modifier.is_some() {
         return modifier_applier(world, ctx);
     }
+
     world
         .get::<ClientGadget>(ctx.entity)
         .and_then(|client| client.prop_owner)
 }
 
-/// An avatar, or `findTopOwnerOrSelf` when that is one, reads the player column.
+/// An avatar, or the top owner when that is one, reads the player column.
 fn avatar_side(world: &World, caster: Entity) -> (Entity, bool) {
     if world.get::<Avatar>(caster).is_some() {
         return (caster, true);
@@ -183,7 +199,7 @@ fn avatar_side(world: &World, caster: Entity) -> (Entity, bool) {
     }
 }
 
-/// The ability name official prefixes the suffix with, and the reaction its bonus is for.
+/// The ability name the suffix is prefixed with, and the reaction its bonus is for.
 fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
     match trigger {
         OvergrowTrigger::Fire => (
@@ -200,11 +216,11 @@ fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
     }
 }
 
-/// Official `getElementLevel`: an avatar side's own level, else the place's as for system values.
+/// An avatar side's own level, else the place's as for system values.
 fn overgrow_level(side: CasterSide, place: Place, own: Option<u32>) -> Option<u32> {
     match side {
         CasterSide::Avatar => own,
-        // Official clamps its world level by `bigWorldEnvironmentDamageClamp`, still unrecovered.
+        // The world level is clamped by a rule not recovered yet.
         CasterSide::MpLevel => match place {
             Place::Dungeon { revise_level } => Some(revise_level),
             _ => None,
@@ -215,7 +231,7 @@ fn overgrow_level(side: CasterSide, place: Place, own: Option<u32>) -> Option<u3
     }
 }
 
-/// Official B1: the reaction's add hurt and the mastery curve, plus a variation core's deltas.
+/// The reaction's add hurt and the mastery curve, plus a variation core's deltas.
 fn overgrow_bonus(
     props: &DamageProps,
     reaction: ReactionType,
@@ -264,7 +280,9 @@ fn sender_avatar(world: &World, sender: Option<Uid>) -> Option<Entity> {
     current_avatar(world, player)
 }
 
-/// The 7.2 client reads the layout area its own avatar stands in; unsent, official's target's.
+/// The 7.2 client reads the layout area its own avatar stands in.
+///
+/// Unsent, the target's.
 fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option<Vec3> {
     match sender {
         Some(_) => sender_avatar(world, sender).and_then(|avatar| position(world, avatar)),
@@ -272,7 +290,9 @@ fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option
     }
 }
 
-/// Official reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
+/// Reads the scene of `in_scene`'s entity at `pos`.
+///
+/// `subject` is whose level stands in.
 fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) -> Place {
     let Some(at) = world.get::<InScene>(in_scene) else {
         return Place::OffScene;
@@ -311,11 +331,13 @@ fn area_level(
     let level = held.level.or(laid_out)?;
     let world_level = held.world_level.unwrap_or(owner_world_level);
 
-    // The 7.2 client's `getAdjustedLevel` never goes below the base; official 3.4's can.
+    // The 7.2 client's `getAdjustedLevel` never goes below the base; 3.4's can.
     Some(adjust_monster_level(data, world_level, level).max(level))
 }
 
-/// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing; below 0, official's.
+/// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing.
+///
+/// Below 0 is 3.4's.
 fn system_value_level(
     value_type: SystemValueType,
     configured: Option<f32>,
@@ -326,6 +348,7 @@ fn system_value_level(
     if configured >= 0.0 {
         return Some(configured as u32);
     }
+
     if value_type != SystemValueType::ElementLevelCo {
         return own;
     }
@@ -369,6 +392,7 @@ mod tests {
             level_layouts: [(BIG_WORLD, layout)].into(),
             ..scene_tables()
         });
+
         data
     }
 
@@ -391,6 +415,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let slime = harness.monster(group, 1).unwrap();
+
         (harness, slime)
     }
 

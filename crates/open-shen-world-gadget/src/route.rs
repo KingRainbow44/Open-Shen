@@ -1,4 +1,4 @@
-//! Official `PlatformRoute` for a scene route or a point array, and the `PlatformComp` simulation.
+//! A scene route or a point array as a platform route, and the platform simulation.
 
 use open_shen_resources::{PlatformPoint, RotType, RouteWaypoint, SceneRoute, SceneRouteType};
 use open_shen_types::Vec3;
@@ -8,14 +8,14 @@ use crate::rotation::{
     AxisAngle, angle_axis, delta_degrees, round_turn, spin, turn_towards, turned,
 };
 
-/// Official `FLT_EPSILON`: a slower waypoint fails `PlatformRoute::init`.
+/// A slower waypoint fails the route's init.
 const MIN_VELOCITY: f32 = f32::EPSILON;
-/// Official `simulateRoute` gives up after this many points.
+/// The simulation gives up after this many points.
 const MAX_STEPS: usize = 1000;
-/// Official `checkNextReachTriggerPoint` never waits longer.
+/// The next reach check never waits longer.
 const MAX_CHECK_MS: u32 = 10_000;
 
-/// Official `Transform`: a position and euler degrees.
+/// A position and euler degrees.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Pose {
     pub pos: Vec3,
@@ -31,15 +31,17 @@ struct SimPoint {
     reach_event: bool,
     reach_stop: bool,
     point_id: u32,
-    /// A point array point's pace and turn; a scene waypoint has neither.
+    /// A point array point's pace and turn.
+    ///
+    /// A scene waypoint has neither.
     array: Option<ArrayMotion>,
-    /// Official `rotation`: the reach dir under a rot type, else the gadget's rotation.
+    /// The reach dir under a rot type, else the gadget's rotation.
     rot: Vec3,
-    /// Official `dir_leave_the_point`, chosen the same way.
+    /// The leave dir, chosen the same way.
     leave_rot: Vec3,
-    /// Official `axis_angle_wait_the_point`.
+    /// The turn while waiting at the point.
     wait_turn: AxisAngle,
-    /// Official `axis_angle_to_next_point`.
+    /// The turn to the next point.
     move_turn: AxisAngle,
 }
 
@@ -49,7 +51,7 @@ struct ArrayMotion {
     turn: Turn,
 }
 
-/// Official `ArrayRoutePoint::move_params`.
+/// How a point array point moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pace {
     Velocity(f32),
@@ -57,7 +59,7 @@ enum Pace {
     Still,
 }
 
-/// Official `ArrayRoutePoint::rotate_params`, speeds in degrees a second.
+/// How a point array point rotates, speeds in degrees a second.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Turn {
     Face(Vec3),
@@ -66,7 +68,9 @@ enum Turn {
 }
 
 impl ArrayMotion {
-    /// Official `initByPointArray`: velocity, else time; a still axis faces or turns to `rotation`.
+    /// Picks the axis motion: velocity, else time.
+    ///
+    /// A still axis faces or turns to `rotation`.
     fn of(point: &PlatformPoint) -> Self {
         let pace = if point.velocity > 0.0 {
             Pace::Velocity(point.velocity)
@@ -98,15 +102,17 @@ pub(crate) struct SimRoute {
     by_time: bool,
     reach_trigger: bool,
     rot_type: RotType,
-    /// Official `getAxisByRotAngleType` of the route's `rotAngleType`.
+    /// The axis of the route's `rotAngleType`.
     angle_axis: Vec3,
-    /// Official `init` failed: only the points before the failure, no legs, never advancing.
+    /// The init failed: only the points before the failure, no legs, never advancing.
     pub half_built: bool,
     /// The point array a `PointArray` platform's route was built from.
     pub array_id: Option<u32>,
 }
 
-/// Official `PlatformSimulateResult`; `from` is its `platform_transform`.
+/// What a simulation reports.
+///
+/// `from` is the platform transform.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Simulated {
     pub index: i32,
@@ -119,13 +125,15 @@ pub(crate) struct Simulated {
     pub point_id: u32,
     pub reached: Vec<i32>,
     pub stop: bool,
-    /// Official `simulatePlatformFromStartTime` failed on a missing point: the platform's state.
+    /// A missing point made the simulation fail: the platform's state.
     pub failed: bool,
     ignore_reach: bool,
 }
 
 impl SimRoute {
-    /// Official `PlatformRoute::init`, gadget at `init_rot`; a still waypoint or none half builds.
+    /// Builds the route with the gadget at `init_rot`.
+    ///
+    /// A still waypoint or none half builds.
     pub(crate) fn new(route: &SceneRoute, init_rot: Vec3) -> Self {
         let kept = route
             .points
@@ -148,6 +156,7 @@ impl SimRoute {
             half_built: true,
             array_id: None,
         };
+
         if points.is_empty() || points.len() < route.points.len() {
             built.points = points.into_iter().map(|(point, _)| point).collect();
             return built;
@@ -156,32 +165,37 @@ impl SimRoute {
         if !route.is_forward {
             points.reverse();
         }
+
         if route.route_type == SceneRouteType::Reciprocate && points.len() > 2 {
             let back: Vec<_> = points[1..points.len() - 1].iter().rev().cloned().collect();
             points.extend(back);
         }
+
         let count = points.len();
         for index in 0..count {
             let next = &points[(index + 1) % count].0;
             points[index].0.to_next_ms = travel_ms(points[index].0.pos, next);
         }
+
         built.turn_points(&mut points);
         let legs = match route.route_type {
             SceneRouteType::OneWay => count - 1,
             SceneRouteType::Loop | SceneRouteType::Reciprocate => count,
         };
+
         built.points = points.into_iter().map(|(point, _)| point).collect();
         built.total_ms = built.points[..legs].iter().fold(0u32, |total, point| {
             total
                 .saturating_add(point.wait_ms)
                 .saturating_add(point.to_next_ms)
         });
+
         built.half_built = false;
 
         built
     }
 
-    /// Official `init`'s last pass: `calcAxisAngleWait` and `calcAxisAngleMove` for each point.
+    /// The last init pass: wait and move turns for each point.
     fn turn_points(&self, points: &mut [(SimPoint, &RouteWaypoint)]) {
         let count = points.len();
         for index in 0..count {
@@ -194,6 +208,7 @@ impl SimRoute {
                     round_turn(point.rot, point.leave_rot, config.rot_round_wait_rounds)
                 }
             };
+
             let (to, to_config) = &points[next];
             let move_turn = match self.rot_type {
                 _ if next == index => AxisAngle::default(),
@@ -203,12 +218,13 @@ impl SimRoute {
                     round_turn(point.leave_rot, to.rot, to_config.rot_round_reach_rounds)
                 }
             };
+
             points[index].0.wait_turn = wait_turn;
             points[index].0.move_turn = move_turn;
         }
     }
 
-    /// Official `calcAxisAngle(angle_type, speed, time)`: `(int)time * speed / 1000` degrees.
+    /// The turn in degrees, `(int)time * speed / 1000`.
     fn angle_turn(&self, time_ms: u32, degrees_per_s: f32) -> AxisAngle {
         AxisAngle {
             axis: self.angle_axis,
@@ -216,7 +232,9 @@ impl SimRoute {
         }
     }
 
-    /// Official `initByPointArray` from `at`; `None` for a loop or reciprocate under two points.
+    /// Builds the route from the point array at `at`.
+    ///
+    /// `None` for a loop or reciprocate under two points.
     pub(crate) fn from_point_array(
         array_id: u32,
         points: &[&PlatformPoint],
@@ -234,7 +252,7 @@ impl SimRoute {
                 velocity: 0.0,
                 wait_ms: 0,
                 to_next_ms: 0,
-                // Official `is_trigger_one_way_end`, which nothing turns off.
+                // The one-way-end trigger flag, which nothing turns off.
                 reach_event: point.is_reach_event
                     || (kind == SceneRouteType::OneWay && index == last),
                 reach_stop: false,
@@ -250,6 +268,7 @@ impl SimRoute {
             let back: Vec<SimPoint> = route[1..route.len() - 1].iter().rev().cloned().collect();
             route.extend(back);
         }
+
         let cyclic = kind != SceneRouteType::OneWay;
         if cyclic && route.len() < 2 {
             return None;
@@ -264,12 +283,14 @@ impl SimRoute {
                 route[index - 1].to_next_ms = time_ms;
             }
         }
+
         if cyclic {
             let mut time_ms = 0;
             arrive(&route[0], motion(&route[0]), prev, &mut time_ms);
             let end = route.len() - 1;
             route[end].to_next_ms = time_ms;
         }
+
         if turn_mode {
             for point in &mut route {
                 point.pos = at.pos;
@@ -297,23 +318,27 @@ impl SimRoute {
             .and_then(|index| self.points.get(index))
     }
 
-    /// Official `getNextIndex`: wraps on every route type, a one way end included; empty stays.
+    /// Wraps on every route type, a one way end included.
+    ///
+    /// Empty stays.
     pub(crate) fn next(&self, index: i32) -> i32 {
         let count = self.points.len() as i32;
         if count == 0 {
             return index;
         }
+
         (index + 1) % count
     }
 
-    /// Official `getNextPoint()->route_index`, 0 on a half built route, which never set one.
+    /// The next route index, 0 on a half built route, which never set one.
     pub(crate) fn next_route_index(&self, index: i32) -> Option<i32> {
         let next = self.next(index);
         self.point(next)?;
+
         Some(if self.half_built { 0 } else { next })
     }
 
-    /// Official `getPositionAndRotationByIndex`, turned only on a `ROT_ROUND` route.
+    /// The pose at an index, turned only on a `ROT_ROUND` route.
     pub(crate) fn pose(&self, index: i32, rot: Vec3) -> Option<Pose> {
         let point = self.point(index)?;
         let rot = match self.rot_type {
@@ -337,11 +362,12 @@ impl SimRoute {
         self.kind == SceneRouteType::OneWay && index + 1 >= self.points.len() as i32
     }
 
-    /// Official `simulateTowardsThisPointByTime`, `RoutePoint`'s or `ArrayRoutePoint`'s.
+    /// Simulates towards a point of either kind.
     fn towards(&self, index: i32, prev: Pose, time_ms: u32, temp: bool, out: &mut Simulated) {
         let Some(target) = self.point(index) else {
             return;
         };
+
         if let Some(motion) = target.array {
             self.towards_array(index, motion, prev, time_ms, temp, out);
             return;
@@ -352,6 +378,7 @@ impl SimRoute {
         } else {
             travel_ms(prev.pos, target)
         };
+
         if time_ms < travel {
             let progress = (time_ms as f32 / travel as f32).min(1.0);
             out.pos = prev.pos + (target.pos - prev.pos) * progress;
@@ -360,6 +387,7 @@ impl SimRoute {
             out.from = prev.pos;
             return;
         }
+
         out.pos = target.pos;
         out.rot = self.arrived_rot(target, prev.rot, time_ms);
         let done = target.wait_ms.saturating_add(travel);
@@ -372,13 +400,14 @@ impl SimRoute {
         self.reach(index, out);
     }
 
-    /// Moving to `target`: official reads the target's own next leg, not the leg travelled.
+    /// The rotation moving to `target`: the target's own next leg is read, not the leg travelled.
     fn moving_rot(&self, target: &SimPoint, prev: Vec3, progress: f32) -> Vec3 {
         match self.rot_type {
             RotType::None => prev,
             RotType::Angle => {
                 let angle = target.wait_turn.angle + progress * target.move_turn.angle;
                 let turn = AxisAngle { axis: self.angle_axis, angle };
+
                 turned(target.rot, turn)
             }
             RotType::Round => {
@@ -391,7 +420,7 @@ impl SimRoute {
         }
     }
 
-    /// At `target`: official's wait progress counts the whole `time_ms`, travel included.
+    /// The rotation at `target`: the wait progress counts the whole `time_ms`, travel included.
     fn arrived_rot(&self, target: &SimPoint, prev: Vec3, time_ms: u32) -> Vec3 {
         if target.wait_ms == 0 {
             return target.rot;
@@ -403,12 +432,13 @@ impl SimRoute {
             RotType::Angle => self.angle_axis,
             RotType::Round => target.wait_turn.axis,
         };
+
         let turn = AxisAngle { axis, angle: progress * target.wait_turn.angle };
 
         turned(target.rot, turn)
     }
 
-    /// Official `ArrayRoutePoint::simulateTowardsThisPointByTime`, from `out.route_time_ms`.
+    /// Moves towards the array from `out.route_time_ms`.
     fn towards_array(
         &self,
         index: i32,
@@ -421,6 +451,7 @@ impl SimRoute {
         let Some(target) = self.point(index) else {
             return;
         };
+
         let base = out.route_time_ms;
         let total = if temp && self.by_time {
             base.saturating_add(time_ms)
@@ -436,11 +467,12 @@ impl SimRoute {
                 Pace::Velocity(velocity) => {
                     ms(base as f32 + prev.pos.distance(target.pos) * 1000.0 / velocity)
                 }
-                // Official replaces the elapsed time here instead of adding to it.
+                // The elapsed time is replaced here instead of added to.
                 Pace::Seconds(seconds) => ms(1000.0 * seconds),
                 Pace::Still => base,
             }
         };
+
         out.route_time_ms = base.saturating_add(time_ms).min(total);
 
         let rest = total.saturating_sub(base);
@@ -449,6 +481,7 @@ impl SimRoute {
         } else {
             (time_ms as f32 / rest as f32).clamp(0.0, 1.0)
         };
+
         out.rot = match motion.turn {
             Turn::Face(to) | Turn::Towards { to, .. } => turn_towards(prev.rot, to, progress),
             Turn::Spin { axis, degrees_per_s } => {
@@ -456,6 +489,7 @@ impl SimRoute {
                 spin(prev.rot, axis, 0.001 * (degrees_per_s * spun_ms as f32))
             }
         };
+
         out.pos = prev.pos + (target.pos - prev.pos) * progress;
         out.from = prev.pos;
         out.from_rot = prev.rot;
@@ -465,7 +499,7 @@ impl SimRoute {
         }
     }
 
-    /// Official `RoutePoint::onReachThisPoint`.
+    /// Runs on reaching the point.
     fn reach(&self, index: i32, out: &mut Simulated) {
         out.index = index;
         out.route_time_ms = 0;
@@ -474,6 +508,7 @@ impl SimRoute {
         if out.ignore_reach {
             return;
         }
+
         if let Some(target) = self.point(index) {
             if target.reach_event {
                 out.reached.push(index);
@@ -482,7 +517,7 @@ impl SimRoute {
         }
     }
 
-    /// Official `PlatformRoute::simulateRoute`.
+    /// Walks the route to the end.
     fn walk(
         &self,
         mut from: Pose,
@@ -500,6 +535,7 @@ impl SimRoute {
             let Some(point) = self.point(index) else {
                 return;
             };
+
             out.pos = from.pos;
             out.rot = from.rot;
             out.route_time_ms = 0;
@@ -520,6 +556,7 @@ impl SimRoute {
                 }
                 return;
             }
+
             let wait = self.point(next).map_or(0, |point| point.wait_ms);
             span -= span.min(leg.saturating_add(wait));
             from = Pose { pos: out.pos, rot: out.rot };
@@ -528,7 +565,7 @@ impl SimRoute {
     }
 }
 
-/// One of official `init`'s `RoutePoint`s, before the route reverses or mirrors it.
+/// Builds one init point, before the route reverses or mirrors it.
 fn scene_point(point: &RouteWaypoint, rot_type: RotType, init_rot: Vec3) -> SimPoint {
     let (rot, leave_rot) = match rot_type {
         RotType::None => (init_rot, init_rot),
@@ -551,7 +588,7 @@ fn scene_point(point: &RouteWaypoint, rot_type: RotType, init_rot: Vec3) -> SimP
     }
 }
 
-/// Official `ArrayRoutePoint::simulateTowardsThisPointByPositionAndRotation` from `prev`.
+/// Arrives at a point from `prev`.
 fn arrive(point: &SimPoint, motion: ArrayMotion, prev: Pose, time_ms: &mut u32) -> Pose {
     match motion.pace {
         Pace::Velocity(velocity) => *time_ms = ms(prev.pos.distance(point.pos) * 1000.0 / velocity),
@@ -564,6 +601,7 @@ fn arrive(point: &SimPoint, motion: ArrayMotion, prev: Pose, time_ms: &mut u32) 
             if degrees_per_s != 0.0 {
                 *time_ms = ms(1000.0 * delta_degrees(prev.rot, to) / degrees_per_s);
             }
+
             to
         }
         Turn::Spin { axis, degrees_per_s } => {
@@ -574,20 +612,21 @@ fn arrive(point: &SimPoint, motion: ArrayMotion, prev: Pose, time_ms: &mut u32) 
     Pose { pos: point.pos, rot }
 }
 
-/// Official `(int)` of a float time.
+/// A float time truncated to whole milliseconds.
 fn ms(value: f32) -> u32 {
     value as u32
 }
 
-/// Official `(int)(distance * 1000 / velocity)`, 0 for a point that does not move.
+/// The travel time, `(int)(distance * 1000 / velocity)`, 0 for a point that does not move.
 fn travel_ms(from: Vec3, to: &SimPoint) -> u32 {
     if to.velocity == 0.0 {
         return 0;
     }
+
     (from.distance(to.pos) * 1000.0 / to.velocity) as u32
 }
 
-/// Official `simulatePlatformFromStartTime` from the platform's state, the gadget at `at`.
+/// Simulates the route from the platform's state, with the gadget at `at`.
 pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32) -> Simulated {
     let mut out = Simulated {
         index: platform.start_index,
@@ -603,9 +642,11 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
         failed: false,
         ignore_reach: false,
     };
+
     if platform.run != PlatformRun::Running {
         return out;
     }
+
     if route.point(platform.start_index).is_none() {
         out.failed = true;
         return out;
@@ -623,8 +664,10 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
         out.route_time_ms = last.saturating_sub(platform.temp_start_ms);
         route.towards(platform.start_index, leg_start, time_ms, true, &mut out);
         out.route_time_ms = platform.route_time_ms;
+
         Pose { pos: out.pos, rot: out.rot }
     };
+
     if start <= now {
         out.ignore_reach = false;
         let passed = now - start.max(last);
@@ -636,25 +679,28 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
             &mut out,
         );
     }
+
     out
 }
 
-/// Official `startMove`'s delay: the travel from `at` to point `index`, a waypoint's wait included.
+/// The travel from `at` to point `index`, a waypoint's wait included.
 pub(crate) fn temp_delay_ms(route: &SimRoute, index: i32, at: Pose) -> u32 {
     let Some(point) = route.point(index) else {
         return 0;
     };
+
     match point.array {
         Some(motion) => {
             let mut time_ms = 0;
             arrive(point, motion, at, &mut time_ms);
+
             time_ms
         }
         None => travel_ms(at.pos, point).saturating_add(point.wait_ms),
     }
 }
 
-/// Official `checkNextReachTriggerPoint`: when to look for the next reach, if ever.
+/// When to look for the next reach, if ever.
 pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u32> {
     if !route.reach_trigger {
         return None;
@@ -669,17 +715,20 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
         let left = if current.to_next_ms.saturating_add(next.wait_ms) < simulated.route_time_ms {
             0
         } else {
-            // Official subtracts unsigned and adds the current wait, not the next one's.
+            // Unsigned subtraction, and the current wait is added, not the next one's.
             current
                 .wait_ms
                 .wrapping_add(current.to_next_ms)
                 .wrapping_sub(simulated.route_time_ms)
         };
+
         if route.at_one_way_end(index) {
             return None;
         }
+
         left
     };
+
     Some(left.clamp(1, MAX_CHECK_MS))
 }
 
@@ -929,6 +978,7 @@ mod tests {
             is_forward: false,
             ..scene_route(SceneRouteType::Reciprocate, points)
         };
+
         let half = SimRoute::new(&route, Vec3::ZERO);
         assert_eq!(xs(&half), [0.0, 10.0]);
         assert!(half.half_built && half.total_ms == 0);
@@ -964,7 +1014,7 @@ mod tests {
         let route = sim(&route);
         let platform = running(0, 0, Vec3::ZERO);
 
-        // Official's wait progress counts from the leg's start: 3 s of 4, not 1 s.
+        // The wait progress counts from the leg's start: 3 s of 4, not 1 s.
         let waiting = simulate(&route, &platform, still(Vec3::ZERO), 3000);
         assert_eq!((waiting.index, waiting.route_time_ms), (0, 3000));
         assert_yaw(&waiting, 10.0 + 80.0 * 0.75);
@@ -987,6 +1037,7 @@ mod tests {
             rot_type: RotType::Round,
             ..scene_route(SceneRouteType::OneWay, points)
         });
+
         let platform = running(0, 0, Vec3::ZERO);
 
         // From point 1's leave dir by its own turn to point 2, not point 0's turn to point 1.
@@ -1066,6 +1117,7 @@ mod tests {
             run: PlatformRun::Stopped,
             ..running(1, 0, Vec3::ZERO)
         };
+
         let at = Vec3::new(12.0, 0.0, 0.0);
 
         let held = simulate(&route, &platform, still(at), 9000);
@@ -1188,11 +1240,11 @@ mod tests {
 
         assert_eq!(next_check_ms(&route, &at(0, 0, 700)), Some(700));
         assert_eq!(next_check_ms(&route, &at(0, 400, 0)), Some(600));
-        // Official adds the current point's wait, not the next one's.
+        // The current point's wait is added, not the next one's.
         assert_eq!(next_check_ms(&route, &at(1, 0, 0)), Some(4000));
         assert_eq!(next_check_ms(&route, &at(0, 1000, 0)), Some(1));
         assert_eq!(next_check_ms(&route, &at(0, 1500, 0)), Some(10_000));
-        // Past the leg as official checks it, so it looks again at once.
+        // Past the leg, so it looks again at once.
         assert_eq!(next_check_ms(&route, &at(1, 5000, 0)), Some(1));
         assert_eq!(next_check_ms(&route, &at(3, 0, 0)), None);
 

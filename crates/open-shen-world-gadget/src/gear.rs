@@ -9,7 +9,7 @@ use tracing::warn;
 use crate::error::GadgetError;
 use crate::gadget::now_s;
 
-/// Official `GearComp` minus its `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
+/// Without the `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub start_value: u32,
@@ -21,11 +21,13 @@ pub struct Gear {
     pub stop_last_time: u32,
 }
 
-/// Official `GearComp::start`'s one-second timer; 053 runs the controller's `OnTimer` from it.
+/// The one-second timer.
+///
+/// The script crate runs the controller's `OnTimer` from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GearTicked {
     pub gadget: Entity,
-    /// Unix seconds, official `now_ms / 1000`, the base of `StateBeginTime`.
+    /// Unix seconds, the base of `StateBeginTime`.
     pub now_s: u32,
 }
 
@@ -33,7 +35,7 @@ impl Event for GearTicked {}
 
 const TICK_EVERY: Duration = Duration::from_secs(1);
 
-/// Official `GearComp::start` at spawn: the timer lives as long as the gadget.
+/// Starts the gear timer at spawn, living as long as the gadget.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -62,7 +64,7 @@ pub enum GearValue {
     Stop,
 }
 
-/// Official `setStartValue` returns 1 for `Unchanged`, 0 for `Changed`.
+/// Set returns 1 for `Unchanged`, 0 for `Changed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GearSet {
     Changed,
@@ -70,7 +72,7 @@ pub enum GearSet {
 }
 
 impl GearValue {
-    /// Official `PROP_GEAR_START_VAL` and `PROP_GEAR_STOP_VAL`.
+    /// The prop type: `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL`.
     const fn prop_type(self) -> u32 {
         match self {
             Self::Start => 2001,
@@ -87,7 +89,7 @@ pub fn gear_value(world: &World, gadget: Entity, which: GearValue) -> Option<u32
     })
 }
 
-/// Official `setStartValue`: clamped to its maximum, `EntityPropNotify` to viewers on a change.
+/// Sets a gear value, clamped to its maximum, with `EntityPropNotify` to viewers on a change.
 pub fn set_gear_value(
     world: &mut World,
     gadget: Entity,
@@ -97,26 +99,31 @@ pub fn set_gear_value(
     let Some(mut held) = world.get_mut::<Gear>(gadget) else {
         return Err(GadgetError::NotAGear(gadget));
     };
+
     let gear: &mut Gear = &mut held;
     let (held, max) = match which {
         GearValue::Start => (&mut gear.start_value, gear.max_start_value),
         GearValue::Stop => (&mut gear.stop_value, gear.max_stop_value),
     };
+
     if *held == value {
         return Ok(GearSet::Unchanged);
     }
+
     *held = value.min(max);
     let stored = *held;
 
     notify_value(world, gadget, which, stored);
+
     Ok(GearSet::Changed)
 }
 
-/// Official `shouldBroadcast` sends both gear props to every viewer, not only the owner.
+/// Notifies both gear props to every viewer, not only the owner.
 fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -128,11 +135,13 @@ fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
         value: Some(prop_value::Value::Ival(value.into())),
         ..PropValue::default()
     };
+
     let notify = EntityPropNotify {
         entity_id: in_scene.id.raw(),
         prop_map: [(which.prop_type(), prop)].into(),
         ..EntityPropNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -165,6 +174,7 @@ mod tests {
         let gear = harness.gadget(group, 1).unwrap();
         let plain = harness.gadget(group, 2).unwrap();
         harness.sent::<EntityPropNotify>();
+
         (harness, gear, plain)
     }
 
@@ -203,7 +213,7 @@ mod tests {
             [(Recipient::Players(vec![OWNER]), start)]
         );
 
-        // Official compares before clamping, so 1 against 0 changes, then clamps to a 0 maximum.
+        // Compares before clamping, so 1 against 0 changes, then clamps to a 0 maximum.
         let set = set_gear_value(&mut harness.world, gear, GearValue::Stop, 1);
         assert_eq!(set.unwrap(), GearSet::Changed);
         assert_eq!(gear_value(&harness.world, gear, GearValue::Stop), Some(0));

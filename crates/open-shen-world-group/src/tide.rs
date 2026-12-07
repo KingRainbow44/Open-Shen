@@ -11,7 +11,7 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::{Group, GroupMembers, MemberKind};
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
-/// Official `checkAndAddTideMonster` caps one refill at this many spawns.
+/// One refill spawns at most this many.
 const MAX_SPAWNS_PER_FILL: usize = 100;
 
 /// By tide index.
@@ -42,17 +42,20 @@ pub enum TideState {
 pub(crate) struct TidePlan {
     pub configs: Vec<ConfigId>,
     pub next: usize,
-    /// Official finishes once the total has spawned and the live count is below `min_alive`.
+    /// Set once the total has spawned and the live count is below `min_alive`.
     pub finish: bool,
 }
 
-/// Official `checkAndAddTideMonster`: round robin past ids live monsters hold; total 0 is endless.
+/// Plans the spawn, round robin past the ids live monsters hold.
+///
+/// Total 0 is endless.
 pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan {
     let mut plan = TidePlan {
         configs: Vec::new(),
         next: tide.next,
         finish: false,
     };
+
     let below_min = tide.alive.len() < usize::try_from(tide.min_alive).unwrap_or(usize::MAX);
     if tide.state != TideState::Running || !below_min || tide.configs.is_empty() {
         return plan;
@@ -65,9 +68,11 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) ->
             plan.finish = true;
             break;
         }
+
         let Some(index) = next_free_config(tide, &plan, taken) else {
             break;
         };
+
         plan.configs.push(tide.configs[index]);
         plan.next = (index + 1) % tide.configs.len();
         alive += 1;
@@ -92,7 +97,7 @@ fn next_free_config(
         })
 }
 
-/// Official `addMonsterTide`; official deletes a finished tide once its last monster is gone.
+/// A finished tide is deleted once its last monster is gone.
 pub fn start_tide(
     world: &mut World,
     group: Entity,
@@ -120,6 +125,7 @@ pub fn start_tide(
         next: 0,
         state: TideState::Running,
     };
+
     tides.0.insert(index, tide);
     fill(world, group, index);
 
@@ -135,17 +141,20 @@ pub fn resume_tide(world: &mut World, group: Entity, index: u32) -> bool {
     if resumed {
         fill(world, group, index);
     }
+
     resumed
 }
 
-/// Official `finishMonsterTide`: false for no held tide or one already finished.
+/// Finishes a tide, answering false for no held tide or one already finished.
 pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
     };
+
     let Some(tide) = tides.0.get_mut(&index) else {
         return false;
     };
+
     if tide.state == TideState::Finished {
         return false;
     }
@@ -158,17 +167,21 @@ pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) 
         param2: gone.into(),
         ..ScriptEvent::default()
     };
+
     let over = GroupEvent::new(EventType::MonsterTideOver, GroupTarget::Group(group), evt);
     raise(world, over);
 
     true
 }
 
-/// Official `delMonsterTide`: false for no held tide; live members leave with `VISION_MISS`.
+/// Kills a tide, answering false for no held tide.
+///
+/// Live members leave with `VISION_MISS`.
 pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
     };
+
     if !tides.0.get(&index).is_some_and(held) {
         return false;
     }
@@ -177,10 +190,11 @@ pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {
     for member in tide.alive.into_values() {
         remove_member(world, member, RemoveMode::Silent);
     }
+
     true
 }
 
-/// Official deletes a finished tide once its last member is gone.
+/// A finished tide is deleted once its last member is gone.
 fn held(tide: &MonsterTide) -> bool {
     tide.state != TideState::Finished || !tide.alive.is_empty()
 }
@@ -203,6 +217,7 @@ pub(crate) fn on_tide_member_died(world: &mut World, group: Entity, member: Enti
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return;
     };
+
     let found = tides.0.iter_mut().find_map(|(index, tide)| {
         let config = tide
             .alive
@@ -211,11 +226,14 @@ pub(crate) fn on_tide_member_died(world: &mut World, group: Entity, member: Enti
             .map(|(config, _)| *config)?;
         tide.alive.remove(&config);
         tide.killed += 1;
+
         Some((*index, tide.killed, tide.state))
     });
+
     let Some((index, killed, state)) = found else {
         return;
     };
+
     let source_name = index.to_string();
     raise_tide(
         world,
@@ -236,10 +254,12 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     else {
         return;
     };
+
     let plan = tide_spawn_plan(tide, &live_monster_configs(world, group));
     let Some(group_ref) = world.get::<Group>(group) else {
         return;
     };
+
     let script = group_ref.script.clone();
     let (scene, group_id) = (group_ref.key.scene, group_ref.key.group);
     let vision_type = group_ref.entry.vision_type.unwrap_or_default();
@@ -248,6 +268,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     {
         tide.next = plan.next;
     }
+
     let mut spawned_all = true;
     for config in plan.configs {
         let Some(monster) = script
@@ -259,6 +280,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
             spawned_all = false;
             continue;
         };
+
         let source = SpawnSource::TideMonster { script: monster, tide: index };
         let spawned = spawn_member(
             world,
@@ -277,12 +299,14 @@ fn fill(world: &mut World, group: Entity, index: u32) {
                 continue;
             }
         };
+
         if let Some(mut tides) = world.get_mut::<MonsterTides>(group)
             && let Some(tide) = tides.0.get_mut(&index)
         {
             tide.alive.insert(config, entity);
             tide.created += 1;
         }
+
         let source_name = index.to_string();
         raise_tide(
             world,
@@ -298,7 +322,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     }
 }
 
-/// Official `findEntityByConfigId<Monster>`: ids a live monster member holds, a tide's own too.
+/// Ids a live monster member holds, a tide's own too.
 pub(crate) fn live_monster_configs(world: &World, group: Entity) -> BTreeSet<ConfigId> {
     world
         .get::<GroupMembers>(group)
@@ -440,9 +464,11 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         (harness, group)
     }
 
@@ -550,9 +576,11 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ENDED)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         (harness, group)
     }
 
@@ -631,11 +659,7 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
         let log = group_log(&mut harness);
         assert_eq!(log.len(), 2);
         assert!(log.iter().all(|line| line.starts_with("remove Silent")));
-        assert!(
-            harness
-                .member(group, crate::group::MemberKind::Monster, 1)
-                .is_none()
-        );
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
         assert!(
             !harness
                 .world
@@ -658,6 +682,7 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -679,6 +704,7 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
             );
             harness.kill(member);
         }
+
         let tide = &harness.world.get::<MonsterTides>(group).unwrap().0[&1];
         assert_eq!(
             (tide.state, tide.killed, tide.created),

@@ -62,10 +62,12 @@ impl Link {
         else {
             panic!("not an establish");
         };
+
         while server.poll_event().is_some() {}
 
         let wire = Wire::default();
         let client = ys_client(conv, token, form, wire.clone());
+
         Self { server, epoch, conv, client, wire }
     }
 
@@ -93,6 +95,7 @@ impl Link {
                 other => panic!("unexpected {other:?}"),
             }
         }
+
         messages
     }
 
@@ -102,6 +105,7 @@ impl Link {
         while let Ok(len) = self.client.recv(&mut buffer) {
             messages.push(buffer[..len].to_vec());
         }
+
         messages
     }
 }
@@ -112,11 +116,13 @@ fn ys_client(conv: Conv, token: Token, form: HeaderForm, wire: Wire) -> Kcp<Wire
         HeaderForm::Plain => 28,
         HeaderForm::Checked => 32,
     };
+
     client.set_header_len(header_len);
     client.set_mtu(MTU).unwrap();
     client.set_nodelay(true, 10, 2, true);
     client.set_wndsize(256, 256);
     client.update(0).unwrap();
+
     client
 }
 
@@ -131,6 +137,7 @@ fn ys_kcp_checked_output_is_accepted_and_reassembled() {
     for message in &messages {
         link.client.send(message).unwrap();
     }
+
     link.client.flush().unwrap();
     let datagrams = link.wire.take();
     link.deliver(10, &datagrams);
@@ -179,6 +186,7 @@ fn our_checked_output_is_accepted_by_ys_kcp() {
     for datagram in link.server_output() {
         link.client.input(&datagram).unwrap();
     }
+
     assert_eq!(link.client_messages(), [reply]);
     assert_eq!(link.client.wait_snd(), 0);
 }
@@ -201,6 +209,7 @@ fn our_plain_output_is_accepted_by_ys_kcp() {
     for datagram in link.server_output() {
         link.client.input(&datagram).unwrap();
     }
+
     assert_eq!(link.client_messages(), [reply]);
 }
 
@@ -224,6 +233,7 @@ impl Lossy {
     fn arrived(&mut self, now_ms: u32) -> Vec<Vec<u8>> {
         let (due, later) = self.in_flight.drain(..).partition(|(at, _)| *at <= now_ms);
         self.in_flight = later;
+
         due.into_iter().map(|(_, datagram)| datagram).collect()
     }
 }
@@ -242,6 +252,7 @@ fn lossy_link_between_the_two_delivers_every_message_in_order() {
     for message in &up {
         link.client.send(message).unwrap();
     }
+
     // The client speaks first, so the server knows the form before it sends.
     link.client.flush().unwrap();
     let first = link.wire.take();
@@ -254,10 +265,12 @@ fn lossy_link_between_the_two_delivers_every_message_in_order() {
         rng: StdRng::seed_from_u64(6),
         in_flight: VecDeque::new(),
     };
+
     let mut to_client = Lossy {
         rng: StdRng::seed_from_u64(7),
         in_flight: VecDeque::new(),
     };
+
     let (mut got_up, mut got_down) = (Vec::new(), Vec::new());
     for now_ms in (10..20_000).step_by(10) {
         link.client.update(now_ms).unwrap();
@@ -271,6 +284,7 @@ fn lossy_link_between_the_two_delivers_every_message_in_order() {
         for datagram in to_client.arrived(now_ms) {
             link.client.input(&datagram).unwrap();
         }
+
         let datagrams = link.server_output();
         to_client.carry(now_ms, datagrams);
         got_up.extend(link.server_messages());
@@ -279,6 +293,7 @@ fn lossy_link_between_the_two_delivers_every_message_in_order() {
             break;
         }
     }
+
     assert_eq!(got_up, up);
     assert_eq!(got_down, down);
 }

@@ -21,7 +21,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetChainLevel", set_chain_level)
 }
 
-/// Official: the owner's record for the owner's uid, else that online player's; 0 on a miss.
+/// The owner's record for the owner's uid, else that online player's.
+///
+/// 0 on a miss.
 fn get_chain_level(cx: &mut ScriptCx, (uid, chain_id): (u32, u32)) -> Result<OrZero, ScriptError> {
     let uid = Uid(uid);
     let player = if uid == cx.frame.owner_uid {
@@ -30,15 +32,19 @@ fn get_chain_level(cx: &mut ScriptCx, (uid, chain_id): (u32, u32)) -> Result<OrZ
         let player = cx.world.resource::<PlayerIndex>().get(uid);
         player.ok_or(ScriptError::NoPlayer(uid))?
     };
+
     chain_row(cx, chain_id)?;
     let level = chain_level(cx.world, player, chain_id).ok_or(ScriptError::BadArgument {
         name: "chain_id",
         message: format!("{uid} has no record of chain {chain_id}"),
     })?;
+
     Ok(OrZero(level.into()))
 }
 
-/// Official -1 without the owner, the row or its `isAllowLuaRevise`; past `maxLevel` only logs.
+/// Answers -1 without the owner, the row or its `isAllowLuaRevise`.
+///
+/// Past `maxLevel` only logs.
 fn set_chain_level(
     cx: &mut ScriptCx,
     (chain_id, target_level, is_notify): (u32, u32, bool),
@@ -51,6 +57,7 @@ fn set_chain_level(
             message: format!("chain {chain_id} does not allow a Lua revise"),
         });
     }
+
     if target_level > row.max_level {
         debug!(
             "chain {chain_id} level {target_level} past its max {}",
@@ -63,24 +70,28 @@ fn set_chain_level(
     } else {
         ChainNotify::Silent
     };
+
     set(cx.world, owner, chain_id, target_level, notify);
+
     Ok(0)
 }
 
 fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError> {
     let data = &cx.world.resource::<GameData>().0;
     let row = data.gadget().chains.get(chain_id);
+
     row.cloned().ok_or(ScriptError::BadArgument {
         name: "chain_id",
         message: format!("no gadget chain row {chain_id}"),
     })
 }
 
-/// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for the chain.
+/// Raises `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on each group a block registers for the chain.
 pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level } = event.kind else {
         return;
     };
+
     if event.uid != world.resource::<WorldOwner>().uid {
         return;
     }
@@ -145,7 +156,9 @@ mod tests {
     const REVISABLE: u32 = 100004;
     const GUEST: Uid = Uid(2);
 
-    /// Group 7 runs `calls` on a Lua notify; 8 and 9 record chain changes, only 8 registers 3101.
+    /// Group 7 runs `calls` on a Lua notify.
+    ///
+    /// 8 and 9 record chain changes, only 8 registers 3101.
     fn harness(calls: &str) -> Harness {
         let caller = group_script(
             &[],
@@ -166,11 +179,13 @@ mod tests {
             is_allow_lua_revise,
             ..GadgetChainRow::default()
         };
+
         let rows = vec![row(SEEDED, 5, false), row(REVISABLE, 5, true)];
         harness.set_gadget_tables(GadgetTables {
             chains: ResourceTable::from_rows("chains", rows).unwrap(),
             ..GadgetTables::default()
         });
+
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         let chains = GadgetChains(BTreeMap::from([(SEEDED, 2), (REVISABLE, 1)]));
         harness.world.entity_mut(owner).insert(chains);
@@ -179,12 +194,14 @@ mod tests {
         harness.load(9);
         let mut group = harness.world.get_mut::<Group>(registered).unwrap();
         group.entry.register_events = vec![EventType::GadgetChainLevelChange.code()];
+
         harness
     }
 
     fn call(harness: &mut Harness) -> Vec<String> {
         let group = harness.group(7);
         harness.notify(group);
+
         harness.log()
     }
 

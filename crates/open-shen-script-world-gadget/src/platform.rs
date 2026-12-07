@@ -33,12 +33,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 fn start(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     start_platform(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
 fn stop(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     stop_platform(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -48,10 +50,11 @@ fn set_platform_route_id(
 ) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     set_route(cx.world, gadget, route_id).map_err(refused)?;
+
     Ok(0)
 }
 
-/// Official `findEntityByConfigId`: a gadget takes a point array platform, a monster a route.
+/// A gadget takes a point array platform, a monster a route.
 fn set_platform_point_array(
     cx: &mut ScriptCx,
     (config_id, point_array_id, point_ids, params): (u32, u32, Table, Option<Table>),
@@ -85,6 +88,7 @@ fn point_array_setup(
         name: "route_type",
         message: "not a `RouteType`".into(),
     })?;
+
     Ok(PointArraySetup {
         point_array_id,
         point_ids,
@@ -97,7 +101,7 @@ fn point_array_setup(
     })
 }
 
-/// Official ignores `getTableValue`'s result, so a wrong type keeps the default.
+/// A wrong type keeps the default.
 fn lenient_param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Option<T> {
     params?.get::<Option<T>>(name).ok().flatten()
 }
@@ -106,12 +110,15 @@ fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Optio
     let Some(params) = params else {
         return Ok(None);
     };
+
     params
         .get::<Option<T>>(name)
         .map_err(|error| bad(name, &error))
 }
 
-/// Official `(retcode, pos, rot)`; the vectors are `{ x, y, z }` tables, zero on failure.
+/// Answers `(retcode, pos, rot)`.
+///
+/// The vectors are `{ x, y, z }` tables, zero on failure.
 struct PointInfo(i64, Vec3, Vec3);
 
 impl Ret for PointInfo {
@@ -127,8 +134,10 @@ impl IntoLuaMulti for PointInfo {
             table.set("x", v.x)?;
             table.set("y", v.y)?;
             table.set("z", v.z)?;
+
             Ok::<_, mlua::Error>(table)
         };
+
         (self.0, vector(self.1)?, vector(self.2)?).into_lua_multi(lua)
     }
 }
@@ -146,10 +155,11 @@ fn get_platform_array_info_by_point_id(
     Ok(PointInfo(0, point.position, point.rotation))
 }
 
-/// Official `{ point_array_id, point_id }`, empty for any platform not on a point array.
+/// Answers `{ point_array_id, point_id }`, empty for any platform not on a point array.
 fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32>, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     let at = platform_point_array(cx.world, gadget).map_err(refused)?;
+
     Ok(at.map_or_else(Vec::new, |(point_array_id, point_id)| {
         vec![point_array_id, point_id]
     }))
@@ -158,6 +168,7 @@ fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32
 fn set_platform_route_index_to_next(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     set_route_index_to_next(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -207,6 +218,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, source.as_str())]);
         let own = harness.load(7);
         harness.notify(own);
+
         (harness, own)
     }
 
@@ -330,6 +342,7 @@ mod tests {
             ));
             platform(&harness, own, 3).point_array.unwrap().record_mode
         };
+
         assert_eq!(
             record_mode("{ record_mode = RouteRecordMode.Prereach }"),
             RecordMode::Prereach

@@ -15,7 +15,7 @@ pub struct SceneScript {
     pub born_rot: Vec3,
     /// `scene_config.born_point_list`, in order: pos, rot.
     pub born_points: Vec<(Vec3, Vec3)>,
-    /// Absent is -100, as official `SceneScriptConfig` starts it.
+    /// Absent is -100.
     pub die_y: f32,
     pub vision_anchor: Vec2,
     pub blocks: Vec<BlockId>,
@@ -23,7 +23,9 @@ pub struct SceneScript {
     pub block_rects: Vec<(Vec2, Vec2)>,
 }
 
-/// One `dummy_points["name"] = { pos = {..}, rot = {..} }` entry; both vectors are required.
+/// One `dummy_points["name"] = { pos = {..}, rot = {..} }` entry.
+///
+/// Both vectors are required.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DummyPointScript {
     pub name: String,
@@ -61,9 +63,11 @@ pub struct BlockGroupEntry {
     pub is_load_by_vision_type: bool,
     /// Lua `group_register_event_type_list`: these events reach only the groups listing them.
     pub register_events: Vec<u32>,
-    /// Lua `event_condition[3101]`, the chains this group hears change; `None` hears every chain.
+    /// Lua `event_condition[3101]`, the chains this group hears change.
+    ///
+    /// `None` hears every chain.
     pub chain_condition: Option<Vec<u32>>,
-    /// Official `is_force_clean_sub_entity`: the group tracks what its members' summons spawn.
+    /// The group tracks what its members' summons spawn.
     pub force_clean_sub_entity: bool,
     /// Lua `group_tag_list`, read by the exhibition write check.
     pub group_tags: Vec<u32>,
@@ -88,6 +92,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
             rect.vec2_or_zero("max", "z")?,
         ));
     }
+
     if blocks.len() != block_rects.len() {
         let message = format!("{} rects for {} blocks", block_rects.len(), blocks.len());
         return Err(root.error("block_rects", message));
@@ -112,7 +117,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
     })
 }
 
-/// Official `loadDummyPointScriptConfig`: every entry of the `dummy_points` global, by name.
+/// Reads every entry of the `dummy_points` global, by name.
 pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointScript>, LuaError> {
     let mut points = Vec::new();
     for (name, entry) in root.named("dummy_points")? {
@@ -127,7 +132,7 @@ pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointS
 /// A scene's `mutex_table`: each source vision type and the region types it hides.
 pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
 
-/// Official `loadVisionTypeMutex`: a repeated source, a target twice or a cycle fails the load.
+/// A repeated source, a target twice or a cycle fails the load.
 pub(crate) fn extract_vision_type_mutex(root: &TableReader) -> Result<VisionTypeMutex, LuaError> {
     if root.child("mutex_table")?.is_none() {
         return Err(root.error("mutex_table", "missing"));
@@ -139,15 +144,18 @@ pub(crate) fn extract_vision_type_mutex(root: &TableReader) -> Result<VisionType
         if entry.child("target")?.is_none() {
             return Err(entry.error("target", "missing"));
         }
+
         if mutex.contains_key(&source) {
             return Err(entry.error("source", format!("{source} is listed twice")));
         }
+
         for target in entry.array::<u32>("target")? {
             if !mutex.entry(source).or_default().insert(target) {
                 return Err(entry.error("target", format!("{target} is listed twice")));
             }
         }
     }
+
     if let Some(source) = cycle_member(&mutex) {
         return Err(root.error("mutex_table", format!("cycle through {source}")));
     }
@@ -168,6 +176,7 @@ fn cycle_member(mutex: &VisionTypeMutex) -> Option<u32> {
                 pending.extend(mutex.get(&next).into_iter().flatten().copied());
             }
         }
+
         false
     })
 }
@@ -177,6 +186,7 @@ pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockS
     for entry in root.list("groups")? {
         groups.push(group_entry(&entry)?);
     }
+
     Ok(BlockScript { block, groups })
 }
 
@@ -189,14 +199,17 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
         }),
         None => None,
     };
+
     let business_type = match reader.child("business")? {
         Some(business) => business.opt("type")?,
         None => None,
     };
+
     let mut life_cycle = Vec::new();
     for span in reader.list("life_cycle")? {
         life_cycle.push((span.req("from")?, span.req("to")?));
     }
+
     Ok(BlockGroupEntry {
         id: reader.req::<u32>("id")?.into(),
         pos: reader.vec3("pos")?,
@@ -221,7 +234,7 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
     })
 }
 
-/// Official reads `event_condition` for 3101 only and fails on any other event.
+/// Reads `event_condition` for 3101 only and fails on any other event.
 fn chain_condition(reader: &TableReader) -> Result<Option<Vec<u32>>, LuaError> {
     for (event, chains) in reader.numbered("event_condition")? {
         if event == GADGET_CHAIN_LEVEL_CHANGE {
@@ -243,6 +256,7 @@ pub(crate) fn extract_replacements(
         let id = GroupId(entry.req("id")?);
         replacements.push((id, entry.ids("replace_groups")?));
     }
+
     Ok(replacements)
 }
 

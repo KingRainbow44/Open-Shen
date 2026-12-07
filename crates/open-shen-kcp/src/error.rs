@@ -10,7 +10,9 @@ pub enum KcpError {
     EmptyMessage,
 }
 
-/// Why a whole inbound datagram, or one segment of it, was dropped; only ever a counter.
+/// Why a whole inbound datagram, or one segment of it, was dropped.
+///
+/// Only ever a counter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejection {
     TooShort,

@@ -18,7 +18,9 @@ use crate::error::{BudgetExhausted, Failure, LuaError, classify};
 use crate::extract::TableReader;
 use crate::sandbox::{self, SandboxSpec};
 
-/// `[game.lua]`; a zero `memory_bytes` is mlua's no limit, zero instructions fails every call.
+/// `[game.lua]`.
+///
+/// A zero `memory_bytes` is mlua's no limit, zero instructions fails every call.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default)]
 pub struct VmLimits {
@@ -40,7 +42,7 @@ impl Default for VmLimits {
 pub enum CallArg {
     Int(i64),
     Bool(bool),
-    /// An ability call's evaluated param, official `float`.
+    /// An ability call's evaluated param.
     Float(f32),
 }
 
@@ -83,7 +85,9 @@ struct ChunkLoader {
     limits: VmLimits,
 }
 
-/// One per world task; every chunk runs in its own environment over one sandboxed state.
+/// One per world task.
+///
+/// Every chunk runs in its own environment over one sandboxed state.
 pub struct Vm {
     lua: Lua,
     cache: Arc<ScriptCache>,
@@ -114,16 +118,21 @@ impl Vm {
                 if hook_budget.fetch_sub(step, Ordering::Relaxed) - step < 0 {
                     return Err(mlua::Error::external(BudgetExhausted));
                 }
+
                 Ok(VmState::Continue)
             })?;
+
             sandbox::guard_protected_calls(&lua, budget.clone())?;
             lua.set_memory_limit(limits.memory_bytes)?;
+
             Ok((lua, env_meta))
         };
+
         let sandbox_error = |error: mlua::Error| LuaError::Runtime {
             path: "sandbox".into(),
             message: error.to_string(),
         };
+
         let (lua, env_meta) = build().map_err(sandbox_error)?;
         let loader = ChunkLoader { cache: cache.clone(), env_meta, limits };
         lua.set_app_data(loader.clone());
@@ -136,17 +145,23 @@ impl Vm {
             limits,
             sandbox: sandbox.clone(),
         };
+
         vm.seal_globals()?;
+
         Ok(vm)
     }
 
-    /// Library, constant and installed tables turn read-only; call after the last `install_global`.
+    /// Library, constant and installed tables turn read-only.
+    ///
+    /// Call after the last `install_global`.
     pub fn seal_globals(&self) -> Result<(), LuaError> {
         self.reset_budget();
         sandbox::seal_globals(&self.lua).map_err(|error| self.load_error(&error, "sandbox"))
     }
 
-    /// Lands in the base table every environment reads through; call before the first load.
+    /// Lands in the base table every environment reads through.
+    ///
+    /// Call before the first load.
     pub fn install_global(&self, name: &str, value: Value) -> Result<(), LuaError> {
         self.lua
             .globals()
@@ -158,7 +173,9 @@ impl Vm {
         &self.lua
     }
 
-    /// A fresh `Vm` on the same cache, sandbox and limits; `install_global` values stay behind.
+    /// A fresh `Vm` on the same cache, sandbox and limits.
+    ///
+    /// `install_global` values stay behind.
     pub fn fork(&self) -> Result<Self, LuaError> {
         Self::new(self.cache.clone(), &self.sandbox, self.limits)
     }
@@ -168,26 +185,29 @@ impl Vm {
         let result = self
             .run(&path)
             .and_then(|env| extract_scene(scene, &TableReader::root(env, &path)));
+
         self.reported(&path, result)
     }
 
-    /// No file is no points, as official `loadDummyPointScriptConfig` skips a missing one.
+    /// Loads a scene's dummy points, none without a file.
     pub fn load_dummy_points(&mut self, scene: SceneId) -> Result<Vec<DummyPointScript>, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_dummy_points.lua");
         let result = match self.run(&path) {
             Err(LuaError::NotFound { .. }) => return Ok(Vec::new()),
             ran => ran.and_then(|env| extract_dummy_points(&TableReader::root(env, &path))),
         };
+
         self.reported(&path, result)
     }
 
-    /// No file is no table, as official `loadAllSceneScript` skips a missing one.
+    /// Loads a scene's vision type mutex table, an empty one without a file.
     pub fn load_vision_type_mutex(&mut self, scene: SceneId) -> Result<VisionTypeMutex, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_vision_type_mutex.lua");
         let result = match self.run(&path) {
             Err(LuaError::NotFound { .. }) => return Ok(VisionTypeMutex::new()),
             ran => ran.and_then(|env| extract_vision_type_mutex(&TableReader::root(env, &path))),
         };
+
         self.reported(&path, result)
     }
 
@@ -198,10 +218,13 @@ impl Vm {
             Err(error @ LuaError::NotFound { .. }) => return Err(error),
             ran => ran.and_then(|env| extract_block(block, &TableReader::root(env, &path))),
         };
+
         self.reported(&path, result)
     }
 
-    /// A failure is already logged once per path; callers skip the group and carry on.
+    /// A failure is already logged once per path.
+    ///
+    /// Callers skip the group and carry on.
     pub fn load_group(
         &mut self,
         scene: SceneId,
@@ -222,10 +245,11 @@ impl Vm {
             return Ok(script);
         }
         let result = self.load_group_from(key, group, path);
+
         self.reported(path, result)
     }
 
-    /// A lookup, not a load: 046's `group_script` outside a call, under a fresh budget.
+    /// A lookup, not a load: the group script outside a call, under a fresh budget.
     pub fn group_script(
         &mut self,
         scene: SceneId,
@@ -247,6 +271,7 @@ impl Vm {
         };
         let script = group_script(&self.cache, group, path, env.clone())?;
         self.keep(key, path, env, Some(script.clone()))?;
+
         Ok(script)
     }
 
@@ -256,6 +281,7 @@ impl Vm {
         let result = self
             .run(path)
             .and_then(|env| extract_replacements(&TableReader::root(env, path)));
+
         self.reported(path, result)
     }
 
@@ -268,6 +294,7 @@ impl Vm {
         let result = self
             .run(&path)
             .and_then(|env| extract_pools(&TableReader::root(env, &path)));
+
         self.reported(&path, result)
     }
 
@@ -280,6 +307,7 @@ impl Vm {
             self.keep(key, path, env.clone(), None)?;
             Ok(TableReader::root(env, path))
         });
+
         self.reported(path, result)
     }
 
@@ -295,6 +323,7 @@ impl Vm {
         if self.chunks.remove(key).is_none() {
             return;
         }
+
         let unset = self
             .lua
             .named_registry_value::<Table>(ENVS_REGISTRY)
@@ -338,7 +367,9 @@ impl Vm {
         Ok(integer_return(key, function, value))
     }
 
-    /// Calls `function(context, args...)`, the gadget controller shape; returns read as `action`'s.
+    /// Calls `function(context, args...)`, the gadget controller shape.
+    ///
+    /// Returns read as `action`'s.
     pub fn call_with_args<C: 'static>(
         &mut self,
         key: &ChunkKey,
@@ -369,6 +400,7 @@ impl Vm {
                 function: function.to_owned(),
             });
         };
+
         self.reset_budget();
         let lua = &self.lua;
         let result = lua.scope(|scope| {
@@ -381,6 +413,7 @@ impl Vm {
                 }
             }
         });
+
         result.map_err(|error| match classify(&error) {
             Failure::Budget => LuaError::Budget {
                 key: key.clone(),
@@ -416,6 +449,7 @@ impl Vm {
             .map_err(|error| self.load_error(&error, path))?;
         let chunk = LoadedChunk { path: path.to_owned(), env, group };
         self.chunks.insert(key, chunk);
+
         Ok(())
     }
 
@@ -436,6 +470,7 @@ impl Vm {
         if let Err(error) = &result {
             self.cache.report(path, error);
         }
+
         result
     }
 
@@ -452,6 +487,7 @@ pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table,
     else {
         return Err(LuaError::NotLoaded(key.clone()));
     };
+
     let result = run_chunk(lua, &loader, path);
     if let Err(error) = &result {
         loader.cache.report(path, error);
@@ -460,7 +496,9 @@ pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table,
     result
 }
 
-/// A group chunk run from a binding holding `&Lua`, in the call's budget; `load_group` adopts it.
+/// A group chunk run from a binding holding `&Lua`, in the call's budget.
+///
+/// `load_group` adopts it.
 pub fn load_group_chunk(
     lua: &Lua,
     scene: SceneId,
@@ -470,7 +508,9 @@ pub fn load_group_chunk(
     load_group_chunk_at(lua, group, &path)
 }
 
-/// `load_group_chunk` from a script outside the scene folders; `load_group_at` adopts it.
+/// `load_group_chunk` from a script outside the scene folders.
+///
+/// `load_group_at` adopts it.
 pub fn load_group_chunk_at(
     lua: &Lua,
     group: GroupId,
@@ -483,6 +523,7 @@ pub fn load_group_chunk_at(
     else {
         return Err(LuaError::NotLoaded(key));
     };
+
     let result = registered_env(lua, &key)
         .map_err(|error| loader.load_error(&error, path))
         .and_then(|env| match env {
@@ -492,6 +533,7 @@ pub fn load_group_chunk_at(
                 lua.named_registry_value::<Table>(ENVS_REGISTRY)
                     .and_then(|envs| envs.raw_set(format!("{key:?}"), env.clone()))
                     .map_err(|error| loader.load_error(&error, path))?;
+
                 Ok(env)
             }
         })
@@ -499,10 +541,13 @@ pub fn load_group_chunk_at(
     if let Err(error) = &result {
         loader.cache.report(path, error);
     }
+
     result
 }
 
-/// The cache's struct, else one from a fresh env nobody keeps, in the call's budget; then cached.
+/// The cache's struct, else one from a fresh env nobody keeps, in the call's budget.
+///
+/// Then cached.
 pub fn group_script_in_call(
     lua: &Lua,
     scene: SceneId,
@@ -515,6 +560,7 @@ pub fn group_script_in_call(
     else {
         return Err(LuaError::NotLoaded(ChunkKey::Group(group)));
     };
+
     if let Some(script) = loader.cache.group(&path) {
         return Ok(script);
     }
@@ -524,6 +570,7 @@ pub fn group_script_in_call(
     if let Err(error) = &result {
         loader.cache.report(&path, error);
     }
+
     result
 }
 
@@ -540,6 +587,7 @@ fn group_script(
 
     let script = Arc::new(extract_group(group, &TableReader::root(env, path))?);
     cache.set_group(path, script.clone());
+
     Ok(script)
 }
 
@@ -548,7 +596,9 @@ fn registered_env(lua: &Lua, key: &ChunkKey) -> mlua::Result<Option<Table>> {
         .raw_get(format!("{key:?}"))
 }
 
-/// Runs a chunk into a fresh environment; the caller owns the budget.
+/// Runs a chunk into a fresh environment.
+///
+/// The caller owns the budget.
 fn run_chunk(lua: &Lua, loader: &ChunkLoader, path: &str) -> Result<Table, LuaError> {
     let script = loader.cache.get(path)?;
     let env =
@@ -557,6 +607,7 @@ fn run_chunk(lua: &Lua, loader: &ChunkLoader, path: &str) -> Result<Table, LuaEr
         .load(lua, &env)
         .and_then(|chunk| chunk.call::<()>(()))
         .map_err(|error| loader.load_error(&error, path))?;
+
     Ok(env)
 }
 
@@ -614,6 +665,7 @@ fn integer_return(key: &ChunkKey, function: &str, value: Value) -> i64 {
                     other.type_name()
                 );
             }
+
             0
         }
     }
@@ -653,6 +705,7 @@ fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
             ConstTable { name: "VisionLevelType", members: &[] },
         ],
     };
+
     Vm::new(cache, &spec, limits).unwrap()
 }
 
@@ -670,6 +723,7 @@ mod tests {
     fn group_vm(source: &str, limits: VmLimits) -> Vm {
         let mut vm = test_vm_with(&[(PATH, source)], limits);
         vm.load_group(SceneId(1), GroupId(7)).unwrap();
+
         vm
     }
 
@@ -736,6 +790,7 @@ end";
         let LuaError::Budget { key, function, budget } = error else {
             panic!("{error}");
         };
+
         assert_eq!(
             (key, function.as_str(), budget),
             (KEY, "action_spin", 30_000)
@@ -786,6 +841,7 @@ end";
             let result = act(&mut vm, function, 0);
             assert!(matches!(result, Err(LuaError::Budget { .. })), "{result:?}");
         }
+
         assert_eq!(act(&mut vm, "action_caught", 0).unwrap(), 1);
     }
 
@@ -795,6 +851,7 @@ end";
             memory_bytes: 4 << 20,
             instructions_per_call: 50_000_000,
         };
+
         let mut vm = group_vm(
             "function action_hoard(context, evt)\n\
                  hoard = {}\n\
@@ -974,6 +1031,7 @@ function action_bump(context, evt) count = count + 1 return count end";
                 let script = group_script_in_call(lua, SceneId(1), GroupId(8))
                     .map_err(mlua::Error::external)?;
                 assert!(registered_env(lua, &ChunkKey::Group(GroupId(8)))?.is_none());
+
                 Ok(script.suites.len())
             })
             .unwrap();
@@ -1031,7 +1089,9 @@ function action_bump(context, evt) count = count + 1 return count end";
                         .map_err(mlua::Error::external)?;
                     total += env.get::<mlua::Function>("Bump")?.call::<i64>(())?;
                 }
+
                 assert!(registered_env(lua, &key)?.is_none());
+
                 Ok(total)
             })
             .unwrap();
@@ -1111,6 +1171,7 @@ function action_bump(context, evt) count = count + 1 return count end";
             vm.call_with_args(&key, "OnBeHurt", &mut (), &context(), &args)
                 .unwrap()
         };
+
         assert_eq!(hurt(&mut vm, true), 1);
         assert_eq!(hurt(&mut vm, false), -1);
     }

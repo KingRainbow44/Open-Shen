@@ -36,7 +36,7 @@ use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision
 use crate::kill_self::leave;
 use crate::monster::level::dungeon_revise_level;
 
-/// Official `GadgetClientComp`; the gadget's owner is `Gadget::owner`, as for server gadgets.
+/// The gadget's owner is `Gadget::owner`, as for server gadgets.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ClientGadget {
     pub creator: Uid,
@@ -51,12 +51,12 @@ pub enum ClientGadgetLife {
     ByOwner,
 }
 
-/// Official `GadgetClientComp`'s copy of the create, only echoed back in `ClientGadgetInfo`.
+/// A copy of the create, only echoed back in `ClientGadgetInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClientGadgetEcho {
     pub target: Option<EntityId>,
     pub targets: Vec<EntityId>,
-    /// Not in official 3.4's copy; its `ClientGadgetInfo` had no lock points.
+    /// 3.4's `ClientGadgetInfo` had no lock points.
     pub lock_points: Vec<u32>,
     pub camp_id: u32,
     pub camp_type: u32,
@@ -82,7 +82,7 @@ impl ClientGadgetEcho {
         }
     }
 
-    /// Official `GadgetClientComp::toClient`; `guid` is never sent back.
+    /// Builds the viewers' info, with `guid` never sent back.
     pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo {
         ClientGadgetInfo {
             camp_id: self.camp_id,
@@ -98,7 +98,7 @@ impl ClientGadgetEcho {
     }
 }
 
-/// Official `is_local_gadget_owner_`: on removal, despawn included, the scene hears it left.
+/// On removal, despawn included, tells the scene the owner left.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(on_remove = owner_left_scene)]
 pub(crate) struct LocalGadgetOwner {
@@ -106,45 +106,89 @@ pub(crate) struct LocalGadgetOwner {
     id: EntityId,
 }
 
-/// Official `onEvtCreateGadgetNotify`; the creator sees it too but gets no appear (`exclude_uid`).
+/// The creator sees it too but gets no appear (`exclude_uid`).
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
-    let Some((scene, scene_id)) = world
-        .get::<ScenePresence>(ctx.player)
-        .map(|at| (at.scene, at.scene_id))
-    else {
+    let Some(request) = checked_request(world, ctx, &notify) else {
         return;
     };
 
+    let (owner, life) = bind_owner_life(world, request.scene, &notify);
+    let (entity, spec) = create_client_gadget(world, ctx, &notify, &request, owner, life);
+
+    let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
+    if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
+        world.despawn(entity);
+        refuse(ctx.uid, &notify, &error.to_string());
+        return;
+    }
+
+    forward(world, ctx.uid, notify.forward_type, notify);
+}
+
+/// A create request that passed the checks.
+struct CreateRequest {
+    scene: Entity,
+    gadget_id: GadgetId,
+    kind: GadgetType,
+    level: VisionLevel,
+    transform: Transform,
+}
+
+/// Refuses a request the client should not have sent, logging why.
+fn checked_request(
+    world: &World,
+    ctx: &HandlerCtx,
+    notify: &EvtCreateGadgetNotify,
+) -> Option<CreateRequest> {
+    let (scene, scene_id) = world
+        .get::<ScenePresence>(ctx.player)
+        .map(|at| (at.scene, at.scene_id))?;
+
     let gadget_id = GadgetId(notify.config_id);
     let Some((kind, level)) = gadget_row(world, gadget_id) else {
-        refuse(ctx.uid, &notify, "names no gadget");
-        return;
+        refuse(ctx.uid, notify, "names no gadget");
+        return None;
     };
+
     let mark = sender_mark(world.get::<ProtocolVersion>(ctx.player));
     if !carries_client_mark(notify.entity_id, mark) {
-        refuse(ctx.uid, &notify, "has no client mark");
-        return;
+        refuse(ctx.uid, notify, "has no client mark");
+        return None;
     }
 
     let transform = Transform {
         pos: vec3(notify.init_pos.as_ref()),
         rot: vec3(notify.init_euler_angles.as_ref()),
     };
+
     if !is_finite(transform.pos) || !is_finite(transform.rot) {
-        refuse(ctx.uid, &notify, "is not finite");
-        return;
-    }
-    if !in_bounds(world, scene_id, transform.pos) {
-        refuse(ctx.uid, &notify, "is outside the scene");
-        return;
+        refuse(ctx.uid, notify, "is not finite");
+        return None;
     }
 
+    if !in_bounds(world, scene_id, transform.pos) {
+        refuse(ctx.uid, notify, "is outside the scene");
+        return None;
+    }
+
+    Some(CreateRequest { scene, gadget_id, kind, level, transform })
+}
+
+/// Finds the owner and binds the gadget's lifetime to it.
+///
+/// A `ByOwner` gadget marks its living owner, or tells the scene a gone one left.
+fn bind_owner_life(
+    world: &mut World,
+    scene: Entity,
+    notify: &EvtCreateGadgetNotify,
+) -> (Option<Entity>, ClientGadgetLife) {
     let owner = find(world, scene, notify.owner_entity_id);
     let life = if notify.is_true_life_time_by_owner {
         ClientGadgetLife::ByOwner
     } else {
         ClientGadgetLife::UntilDestroyed
     };
+
     let living_owner = owner.filter(|owner| is_alive(world, *owner));
     if life == ClientGadgetLife::ByOwner {
         let owner_id = EntityId::from_raw(notify.owner_entity_id);
@@ -160,6 +204,19 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         }
     }
 
+    (owner, life)
+}
+
+/// Creates the entity under the client's own id, with its spawn spec.
+fn create_client_gadget(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: &EvtCreateGadgetNotify,
+    request: &CreateRequest,
+    owner: Option<Entity>,
+    life: ClientGadgetLife,
+) -> (Entity, SpawnSpec) {
+    let CreateRequest { scene, gadget_id, kind, level, transform } = *request;
     let gadget = Gadget {
         gadget_id,
         kind,
@@ -168,12 +225,14 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         mark_flag: 0,
         interact_id: None,
     };
+
     let client = ClientGadget {
         creator: ctx.uid,
         prop_owner: find(world, scene, notify.prop_owner_entity_id),
         life,
-        echo: ClientGadgetEcho::from_create(&notify),
+        echo: ClientGadgetEcho::from_create(notify),
     };
+
     let begin = StateBeginTime(now_s(world));
     let room = SpawnRoom(notify.room_id);
     let entity = world
@@ -182,6 +241,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     if let Some(owner) = owner {
         inherit_origin_owner(world, entity, owner);
     }
+
     init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
@@ -195,17 +255,13 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         authority: AuthorityRule::Owner(holder),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
-    let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
-    if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
-        world.despawn(entity);
-        refuse(ctx.uid, &notify, &error.to_string());
-        return;
-    }
 
-    forward(world, ctx.uid, notify.forward_type, notify);
+    (entity, spec)
 }
 
-/// Official `onEvtDestroyGadgetNotify`, forwarded even when gone; only its creator despawns it.
+/// Forwarded even when gone.
+///
+/// Only its creator despawns it.
 pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
@@ -222,13 +278,14 @@ pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroy
             );
             return;
         }
+
         despawn_entities_except(world, &[gadget], MISS, ctx.uid);
     }
 
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Official `onEvtDestroyServerGadgetNotify`: neither creator nor authority is checked.
+/// Destroys a client gadget on a server request, with neither creator nor authority checked.
 pub(crate) fn on_destroy_server(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -237,6 +294,7 @@ pub(crate) fn on_destroy_server(
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let Some(gadget) = find(world, scene, notify.entity_id) else {
         debug!(
             "{} destroys entity {}, not found",
@@ -267,19 +325,22 @@ pub(crate) fn on_destroy_server(
     }
 }
 
-/// Official `ConfigGadget::can_remove_by_client`; a monster or avatar is no gadget.
+/// A monster or avatar is no gadget.
 fn removable_by_client(world: &World, entity: Entity) -> bool {
     let Some(gadget) = world.get::<Gadget>(entity) else {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.gadget()
         .gadgets
         .get(gadget.gadget_id)
         .is_some_and(|row| data.gadget().configs.can_remove_by_client(&row.json_name))
 }
 
-/// Official destroy-on-leave and destroy-on-disconnect lists; a disconnect leaves the scene too.
+/// The destroy-on-leave and destroy-on-disconnect lists.
+///
+/// A disconnect leaves the scene too.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let created = client_gadgets(world, |_, client| client.creator == left.uid);
     despawn_entities(world, &created, MISS);
@@ -296,12 +357,12 @@ pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
     despawn_entities(world, &owned, MISS);
 }
 
-/// 039's `InfoHooks::avatar_left`: an avatar owner leaving in view notifies, as `entityDisappear`.
+/// An avatar owner leaving in view notifies, as a disappear does.
 pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<LocalGadgetOwner>();
 }
 
-/// 039's `InfoHooks::avatar_hidden`: official never clears the flag, so each switch-out tells.
+/// The flag is never cleared, so each switch-out tells.
 pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
     let Some(owner) = world.get::<LocalGadgetOwner>(avatar).copied() else {
         return;
@@ -309,15 +370,17 @@ pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
     notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
-/// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
+/// Runs from the entity disappear.
 fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
     let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
         return;
     };
-    // A hidden avatar told the scene when it was hidden; official has it off the scene since.
+
+    // A hidden avatar told the scene when it was hidden, and is off the scene since.
     if world.get::<Visibility>(context.entity) == Some(&Visibility::Hidden) {
         return;
     }
+
     notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
@@ -348,13 +411,14 @@ fn client_gadgets(
 fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionLevel)> {
     let data = &world.resource::<GameData>().0;
     let row = data.gadget().gadgets.get(gadget_id)?;
+
     Some((
         GadgetType::from_name(&row.gadget_type),
         vision_level(world, &row.vision_level),
     ))
 }
 
-/// Official `onEvtCreateGadgetNotify`'s level; `creator_level` is set only when there is an owner.
+/// Picks the gadget's level, where `creator_level` exists only with an owner.
 fn client_gadget_level(
     property: Option<&GadgetCombatProperty>,
     creator_level: Option<u32>,
@@ -370,10 +434,11 @@ fn client_gadget_level(
         LevelOption::DungeonLevel => dungeon_level.unwrap_or(property.level),
         LevelOption::None => property.level,
     };
+
     level.max(1)
 }
 
-/// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
+/// An owner already in a group shares that group, not its own.
 pub(crate) fn sight_visibility(
     world: &World,
     owner: Option<Entity>,
@@ -388,11 +453,12 @@ pub(crate) fn sight_visibility(
     }
 }
 
-/// Official `createClientGadget`: the sender, or a non-avatar owner's holder (official 0 if none).
+/// The sender, or a non-avatar owner's holder (0 if none).
 fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player: bool) -> Uid {
     let Some(owner) = owner.filter(|_| !peer_from_player) else {
         return sender;
     };
+
     let category = world.get::<InScene>(owner).and_then(|at| at.id.category());
     if category == Some(EntityCategory::Avatar) {
         return sender;
@@ -404,7 +470,7 @@ fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player
         .unwrap_or(sender)
 }
 
-/// Official `Gadget::init` at the sender's level; `assignProp` copies the prop owner, else owner.
+/// Sets the gadget's props at the sender's level, owned by the prop owner, else the owner.
 fn init_props(
     world: &mut World,
     gadget: Entity,
@@ -431,35 +497,40 @@ fn init_props(
     init_gadget_props(world, gadget, row, level, prop_owner.or(owner));
 }
 
-/// The sender's version mark; the common one when the gate named no version this manifest has.
+/// The sender's version mark.
+///
+/// The common one when the gate named no version this manifest has.
 fn sender_mark(version: Option<&ProtocolVersion>) -> u32 {
     version
         .and_then(|version| client_entity_mark(&version.0))
         .unwrap_or(ENTITY_CLIENT_MARK)
 }
 
-/// Official refuses an id whose peer is 0; while no mark is recovered (0) any id passes.
+/// An id whose peer is 0 is refused.
+///
+/// While no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
 
-/// Official `Scene::findEntity`: a switched-out avatar is off the scene, so it is not found.
+/// A switched-out avatar is off the scene, so it is not found.
 fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
     if raw_id == 0 {
         return None;
     }
+
     entity_by_id(world, scene, EntityId::from_raw(raw_id))
         .filter(|entity| world.get::<Visibility>(*entity) != Some(&Visibility::Hidden))
 }
 
-/// Official `Creature::getLifeState`: a creature without HP counts as alive.
+/// A creature without HP counts as alive.
 fn is_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<Life>(entity)
         .is_none_or(|life| life.state == LifeState::Alive)
 }
 
-/// Official `SceneScriptConfig::isPosValid`; a scene without a script has no bounds.
+/// A scene without a script has no bounds.
 pub(crate) fn in_bounds(world: &World, scene_id: SceneId, pos: Vec3) -> bool {
     world
         .resource::<SceneLayouts>()
@@ -476,7 +547,9 @@ fn is_finite(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 
-/// Official `forwardSendPacket` over the sender's scene; `ONLY_SERVER` reaches nobody.
+/// Over the sender's scene.
+///
+/// `ONLY_SERVER` reaches nobody.
 fn forward<M: Command>(world: &mut World, sender: Uid, forward: ForwardType, msg: M) {
     let receivers = recipients(world, sender, None, forward, &[]);
     if !receivers.is_empty() {
@@ -580,6 +653,7 @@ mod tests {
             let scene = Recipient::Scene { scene: self.scene, except: None };
             let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
             assert!(sent.iter().all(|(to, _)| *to == scene));
+
             sent.into_iter().map(|(_, left)| left.entity_id).collect()
         }
 
@@ -597,12 +671,15 @@ mod tests {
             avatar
         }
 
-        /// `entity_id`'s arrow from a sender on `version`; the spawned gadget, if any.
+        /// `entity_id`'s arrow from a sender on `version`.
+        ///
+        /// The spawned gadget, if any.
         fn sent_by(&mut self, version: &str, entity_id: u32) -> Option<Entity> {
             let owner = self.harness.player(OWNER);
             let version = ProtocolVersion(version.to_owned());
             self.harness.world.entity_mut(owner).insert(version);
             self.harness.notify(OWNER, self.arrow(entity_id));
+
             self.gadget(entity_id)
         }
 
@@ -704,12 +781,14 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
             panic!("the arrow appears as no gadget: {info:?}");
         };
+
         let client = ClientGadgetInfo {
             owner_entity_id: field.harness.entity_id(field.monster).raw(),
             target_entity_id: field.harness.entity_id(field.avatar).raw(),
             is_peer_id_from_player: true,
             ..ClientGadgetInfo::default()
         };
+
         assert_eq!(
             (info.entity_id, gadget.content.clone()),
             (
@@ -746,6 +825,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
             panic!("the arrow appears as no gadget: {info:?}");
         };
+
         let client = ClientGadgetInfo {
             camp_id: 1001,
             camp_type: 2,
@@ -756,6 +836,7 @@ mod tests {
             target_entity_id_list: vec![avatar, monster],
             ..ClientGadgetInfo::default()
         };
+
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::ClientGadget(client))
@@ -784,9 +865,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &arrow.entity else {
             panic!("the arrow appears as no gadget: {arrow:?}");
         };
+
         let Some(scene_gadget_info::Content::ClientGadget(client)) = &gadget.content else {
             panic!("the arrow appears as no client gadget: {gadget:?}");
         };
+
         assert_eq!(client.target_lock_point_index_list, [1, 3]);
     }
 
@@ -810,6 +893,7 @@ mod tests {
             forward_type: ForwardType::TO_ALL,
             ..CombatInvokeEntry::default()
         };
+
         let ability = AbilityInvokeEntry {
             entity_id: ARROW,
             forward_type: ForwardType::TO_ALL,
@@ -820,11 +904,13 @@ mod tests {
             invoke_list: vec![flight],
             ..CombatInvocationsNotify::default()
         };
+
         field.harness.notify(OWNER, moves);
         let abilities = AbilityInvocationsNotify {
             invokes: vec![ability],
             ..AbilityInvocationsNotify::default()
         };
+
         field.harness.notify(OWNER, abilities);
 
         let reached = |to: &Recipient| match to {
@@ -832,6 +918,7 @@ mod tests {
             Recipient::Player(uid) => vec![*uid],
             other => panic!("sent to {other:?}"),
         };
+
         let combat = field.harness.sent::<CombatInvocationsNotify>();
         assert_eq!(reached(&combat[0].0), [OWNER, GUEST]);
         let mut ability = field.harness.sent::<AbilityInvocationsNotify>();
@@ -852,6 +939,7 @@ mod tests {
             state: MotionState::RUN,
             ..MotionInfo::default()
         };
+
         let flight = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: ARROW,
@@ -861,6 +949,7 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let moves = CombatInvocationsNotify {
             invoke_list: vec![flight],
             ..CombatInvocationsNotify::default()
@@ -908,6 +997,7 @@ mod tests {
             let arrow = 20 << 27 | peer << 21 | 0x10_0000 | 0x444;
             assert!(carries_client_mark(arrow, ENTITY_CLIENT_MARK), "{arrow:#x}");
         }
+
         for index in [1, ENTITY_MAX_INDEX] {
             let server = EntityId::new(EntityCategory::Gadget, index).unwrap().raw();
             assert!(
@@ -924,6 +1014,7 @@ mod tests {
         for name in ["v65", "v66", "v70"] {
             assert_eq!(named(name), 0, "{name}");
         }
+
         assert_eq!(named("v71"), ENTITY_CLIENT_MARK);
         assert_eq!(named(""), ENTITY_CLIENT_MARK);
         assert_eq!(sender_mark(None), ENTITY_CLIENT_MARK);
@@ -965,6 +1056,7 @@ mod tests {
             let gadget = field.gadget(id).unwrap();
             field.harness.world.get::<Authority>(gadget).copied()
         };
+
         assert_eq!(held(ARROW), Some(Authority(guest_peer)));
         assert_eq!(held(ARROW + 1), Some(Authority(sender_peer)));
         assert_eq!(held(ARROW + 2), Some(Authority(sender_peer)));
@@ -981,6 +1073,7 @@ mod tests {
             scene: field.scene,
             peer: PeerId(1),
         };
+
         let attack = AttackResult {
             attacker_id: ARROW,
             defense_id: field.harness.entity_id(field.avatar).raw(),
@@ -998,6 +1091,7 @@ mod tests {
         let HitVerdict::Apply(AcceptedHit { attacker, reason, .. }) = verdict else {
             panic!("the arrow's hit is refused: {verdict:?}");
         };
+
         assert_eq!((attacker, reason), (Some(arrow), HpReason::SubMonster));
     }
 
@@ -1015,6 +1109,7 @@ mod tests {
             scene: field.scene,
             peer: PeerId(1),
         };
+
         let attack = AttackResult {
             attacker_id: ARROW,
             defense_id: field.harness.entity_id(field.monster).raw(),
@@ -1032,6 +1127,7 @@ mod tests {
         let HitVerdict::Apply(accepted) = verdict else {
             panic!("the skill gadget's hit is refused: {verdict:?}");
         };
+
         assert_eq!(
             (accepted.attacker_uid, accepted.reason),
             (Some(OWNER), HpReason::SubAvatar)
@@ -1067,6 +1163,7 @@ mod tests {
         for bad in [outside, unknown, not_finite] {
             field.harness.notify(OWNER, bad);
         }
+
         assert_eq!(field.gadget(ARROW), None);
 
         field.harness.notify(OWNER, field.arrow(ARROW));
@@ -1392,6 +1489,7 @@ mod tests {
             entity_id: gone,
             ..EvtLocalGadgetOwnerLeaveSceneNotify::default()
         };
+
         let scene = Recipient::Scene { scene: field.scene, except: None };
         assert_eq!(
             field.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>(),
@@ -1627,6 +1725,7 @@ mod tests {
                 ..AttackInfo::default()
             })),
         };
+
         let modifier = ConfigModifier {
             name: "A".to_owned(),
             state: None,
@@ -1636,6 +1735,7 @@ mod tests {
             is_limited_properties: false,
             element: None,
         };
+
         let config = ConfigAbility {
             name: SUPERCONDUCT.to_owned(),
             hash: AbilityHash::of(SUPERCONDUCT),
@@ -1651,6 +1751,7 @@ mod tests {
         ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
         let mut data = crate::testing::pack();
         data.set_ability(ability);
+
         data
     }
 
@@ -1703,6 +1804,7 @@ mod tests {
             }),
             ..AbilityMetaModifierChange::default()
         };
+
         let entry = AbilityInvokeEntry {
             head: Some(AbilityInvokeEntryHead {
                 instanced_ability_id: instance.0,
@@ -1715,10 +1817,12 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..AbilityInvokeEntry::default()
         };
+
         let invokes = AbilityInvocationsNotify {
             invokes: vec![entry],
             ..AbilityInvocationsNotify::default()
         };
+
         field.harness.notify(OWNER, invokes);
 
         let chain = AttackResult {
@@ -1735,18 +1839,21 @@ mod tests {
             }),
             ..AttackResult::default()
         };
+
         let ctx = InvokeCtx {
             uid: OWNER,
             player: field.harness.player(OWNER),
             scene,
             peer: PeerId(1),
         };
+
         let mut appliers = Vec::new();
         for victim in [first, second] {
             let attack = AttackResult {
                 defense_id: field.harness.entity_id(victim).raw(),
                 ..chain.clone()
             };
+
             let verdict = validate_hit(
                 &field.harness.world,
                 &ctx,
@@ -1756,6 +1863,7 @@ mod tests {
             let HitVerdict::Apply(accepted) = verdict else {
                 panic!("the chain's hit is refused: {verdict:?}");
             };
+
             appliers.push(accepted.source.applier);
 
             let entry = CombatInvokeEntry {
@@ -1766,10 +1874,12 @@ mod tests {
                 forward_type: ForwardType::TO_ALL,
                 ..CombatInvokeEntry::default()
             };
+
             let hits = CombatInvocationsNotify {
                 invoke_list: vec![entry],
                 ..CombatInvocationsNotify::default()
             };
+
             field.harness.notify(OWNER, hits);
             field.harness.settle();
         }

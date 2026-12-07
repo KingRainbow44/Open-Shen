@@ -1,12 +1,14 @@
-//! Official `Quaternion` math for routes: Unity euler degrees in and out.
+//! Quaternion math for routes: Unity euler degrees in and out.
 
 use open_shen_resources::RotAngleType;
 use open_shen_types::Vec3;
 
-/// Official `Quaternion::toAxisAngle` treats a smaller sine as no axis.
+/// A smaller sine is no axis.
 const MIN_SINE: f32 = f32::EPSILON;
 
-/// Official `RouteAxisAngle`: a turn of `angle` degrees about `axis`; the default turns nothing.
+/// A turn of `angle` degrees about `axis`.
+///
+/// The default turns nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct AxisAngle {
     pub axis: Vec3,
@@ -22,7 +24,7 @@ pub(crate) struct Quat {
 }
 
 impl Quat {
-    /// Official `Quaternion::fromEuler`: degrees, applied as `y * x * z`, like Unity.
+    /// Degrees, applied as `y * x * z`, like Unity.
     pub(crate) fn from_euler(euler: Vec3) -> Self {
         let (sx, cx) = (euler.x.to_radians() / 2.0).sin_cos();
         let (sy, cy) = (euler.y.to_radians() / 2.0).sin_cos();
@@ -36,19 +38,21 @@ impl Quat {
         }
     }
 
-    /// Official `Quaternion::toEuler`, degrees, not wrapped into `[0, 360)`.
+    /// Degrees, not wrapped into `[0, 360)`.
     pub(crate) fn to_euler(self) -> Vec3 {
         let Self { x, y, z, w } = self;
         let pitch_sine = y * z - w * x;
         let pitch = -(2.0 * pitch_sine).clamp(-1.0, 1.0).asin();
-        // Official's gimbal lock branch: all the turn goes on y, none on z.
+        // Gimbal lock: all the turn goes on y, none on z.
         let euler = if pitch_sine.abs() >= 0.499_999 {
             let (a, b) = (w * z + x * y, w * x - y * z);
             let (c, e) = (x * y - w * z, w * x + y * z);
+
             Vec3::new(pitch, (b * c + a * e).atan2(b * e - a * c), 0.0)
         } else {
             let yaw = (2.0 * (w * y + x * z)).atan2(w * w + z * z - x * x - y * y);
             let roll = (2.0 * (w * z + x * y)).atan2(w * w + y * y - z * z - x * x);
+
             Vec3::new(pitch, yaw, roll)
         };
 
@@ -59,13 +63,13 @@ impl Quat {
         )
     }
 
-    /// Official `Quaternion::fromAxisAngle`, the angle in degrees.
+    /// The angle in degrees.
     pub(crate) fn from_axis_angle(axis: Vec3, angle: f32) -> Self {
         let (s, c) = (angle.to_radians() / 2.0).sin_cos();
         Self { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: c }
     }
 
-    /// Official `Quaternion::toAxisAngle`: the angle in degrees, `[0, 360]`.
+    /// The angle in degrees, `[0, 360]`.
     fn to_axis_angle(self) -> (Vec3, f32) {
         let w = self.w.clamp(-1.0, 1.0);
         let angle = (2.0 * w.acos()).to_degrees();
@@ -101,17 +105,18 @@ impl std::ops::Mul for Quat {
     }
 }
 
-/// Official `Quaternion::calcDeltaRotation`: the angle between two euler rotations, `[0, 180]`.
+/// The angle between two euler rotations, `[0, 180]`.
 pub(crate) fn delta_degrees(from: Vec3, to: Vec3) -> f32 {
     let turn = Quat::from_euler(from).inverse() * Quat::from_euler(to);
     let angle = turn.to_axis_angle().1 % 360.0;
     if angle > 180.0 { 360.0 - angle } else { angle }
 }
 
-/// Official `RoutePoint::calcQuaternion`: `progress` of the short turn from `from` to `to`.
+/// Turns `from` towards `to` by `progress` of the short turn.
 pub(crate) fn turn_towards(from: Vec3, to: Vec3, progress: f32) -> Vec3 {
     let (axis, angle) = short_turn(from, to);
     let step = Quat::from_axis_angle(axis, progress.clamp(0.0, 1.0) * angle);
+
     (Quat::from_euler(from) * step).to_euler()
 }
 
@@ -126,7 +131,7 @@ fn short_turn(from: Vec3, to: Vec3) -> (Vec3, f32) {
     (axis, angle)
 }
 
-/// Official `createHomeGatherBundle`: a child's offset turned by its parent, rotations composed.
+/// A child's offset turned by its parent, rotations composed.
 pub fn child_pose(
     parent_pos: Vec3,
     parent_rot: Vec3,
@@ -141,7 +146,7 @@ pub fn child_pose(
     (pos, (parent * Quat::from_euler(local_rot)).to_euler())
 }
 
-/// Official `RoutePoint::calcAxisAngle` with `round_n`: the short turn, then whole rounds more.
+/// The short turn, then whole rounds more.
 pub(crate) fn round_turn(from: Vec3, to: Vec3, rounds: i32) -> AxisAngle {
     let (axis, angle) = short_turn(from, to);
     let rounds = match rounds {
@@ -153,7 +158,7 @@ pub(crate) fn round_turn(from: Vec3, to: Vec3, rounds: i32) -> AxisAngle {
     AxisAngle { axis, angle: angle + 360.0 * rounds }
 }
 
-/// Official `RoutePoint::getAxisByRotAngleType`.
+/// The axis of a rotation angle type.
 pub(crate) fn angle_axis(kind: RotAngleType) -> Vec3 {
     match kind {
         RotAngleType::X => Vec3::new(1.0, 0.0, 0.0),
@@ -167,13 +172,14 @@ pub(crate) fn turned(base: Vec3, turn: AxisAngle) -> Vec3 {
     (Quat::from_euler(base) * Quat::from_axis_angle(turn.axis, turn.angle)).to_euler()
 }
 
-/// Official `RouteAxisAngle::canonicalize` then `fromAxisAngle`, applied after `from`.
+/// Canonicalizes the turn, then applies it after `from`.
 pub(crate) fn spin(from: Vec3, axis: Vec3, angle: f32) -> Vec3 {
     let (mut axis, mut angle) = (axis, angle % 360.0);
     if angle < 0.0 {
         axis = -axis;
         angle = -angle;
     }
+
     if angle > 180.0 {
         angle = 360.0 - angle;
         axis = -axis;
@@ -257,6 +263,7 @@ mod tests {
                 angle(rounds)
             );
         }
+
         close(
             round_turn(Vec3::ZERO, quarter, 0).axis,
             Vec3::new(0.0, 1.0, 0.0),

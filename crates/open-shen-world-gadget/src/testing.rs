@@ -37,6 +37,8 @@ use open_shen_types::{
 };
 use open_shen_world_ability::{InstancedModifierId, ModifierScope};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
+use open_shen_world_group::consts::SANDBOX_TABLES;
+use open_shen_world_group::event::GroupMonstersCleared;
 use open_shen_world_group::group::{Group, GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -50,13 +52,34 @@ use open_shen_world_scene::aoi::{
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+use crate::blossom_chest::BlossomChestOpened;
+use crate::chest::ChestOpened;
+use crate::death::GadgetDied;
+use crate::gather::Gathered;
+use crate::gear::GearTicked;
+use crate::interact::{EnvAnimalCaught, GadgetInteracted};
+use crate::monster::death::{BossKilledByHate, MonsterDied};
+use crate::monster::hp_drop::MonsterHpDropped;
+use crate::monster::watcher::WatcherProgressAdded;
 use crate::operate::Operator;
+use crate::platform::PlatformStarted;
+use crate::play::GadgetPlayStageChanged;
+use crate::reward::{GeneralRewardDestroyed, GeneralRewardTaken};
+use crate::state::{GadgetStateChanged, InteractEnabled};
+use crate::subfield::SubfieldDropped;
+use crate::trifle::TriflePicked;
+use crate::vehicle::{
+    VehicleDashEnded, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
+};
+use crate::view::SceneryViewed;
+use crate::worktop::WorktopSelected;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -96,7 +119,9 @@ pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// 7.2's Thunder Sakura seed, on chain `SAKURA_CHAIN`.
 pub(crate) const THUNDER_SEED: GadgetId = GadgetId(70330064);
 pub(crate) const SAKURA_CHAIN: u32 = 100002;
-/// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
+/// Typed `ViewPoint`, 7.2's only viewpoint gadget.
+///
+/// Its config gives it 20 HP.
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `EchoShell`, 7.2's dream conch.
 pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
@@ -126,7 +151,7 @@ pub(crate) const ALONG_Z: u32 = 8;
 pub(crate) const SEELIE_ROUTE: u32 = 9;
 /// Has a `GadgetPropExcelConfigData` row whose HP curve exists at level 1 only.
 pub(crate) const LEVELED: GadgetId = GadgetId(70000010);
-/// Fails official `PlatformRoute::init` at its still second point, keeping (160, 0, 150) only.
+/// Fails the route init at its still second point, keeping (160, 0, 150) only.
 pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
 /// A route with no points, half built as well.
 pub(crate) const EMPTY_ROUTE: u32 = 11;
@@ -141,10 +166,12 @@ pub(crate) const CRATE: GadgetId = GadgetId(70220013);
 pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
 pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
-/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
+/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein.
+///
+/// Gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
-/// 7.2's highest monster curve level, where official caps a group monster's level.
+/// 7.2's highest monster curve level, where a group monster's level is capped.
 pub(crate) const TOP_CURVE_LEVEL: u32 = 200;
 /// A custom gadget whose `Shed` slot starts with `SHED_PART`, like 7.2's Vintage booth.
 pub(crate) const BOOTH: GadgetId = GadgetId(70800253);
@@ -153,23 +180,27 @@ pub(crate) const SHED_PART: u32 = 10092;
 pub(crate) const PLAIN_PART: u32 = 10111;
 pub(crate) const DECO_PART: u32 = 374702;
 const SHED: GadgetId = GadgetId(70800254);
-/// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
+/// Attaches to `equip01`, by its config's `equipment.attachTo`.
+///
+/// Its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
-/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`, no rain.
+/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one wing, no rain.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
 /// Typed `EnvAnimal` without a gather row.
 pub(crate) const ROWLESS_BUTTERFLY: GadgetId = GadgetId(70590007);
-/// The fireworm official blinks away, typed `EnvAnimal` with a gather row.
+/// The fireworm that blinks away, typed `EnvAnimal` with a gather row.
 pub(crate) const FIREFLY: GadgetId = GadgetId(70590008);
 
 /// `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID`, 7.2's value.
 pub(crate) const DEFAULT_DROP: GadgetId = GadgetId(70600065);
 pub(crate) const MORA: ItemId = ItemId(202);
 pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
-/// `isSplitDrop`; its drop gadget is a `GatherObject` that a gather row also names.
+/// `isSplitDrop`.
+///
+/// Its drop gadget is a `GatherObject` that a gather row also names.
 pub(crate) const ORE: ItemId = ItemId(101003);
 pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
 /// `autoEnterBag`, like the Anemo Sigil.
@@ -195,7 +226,9 @@ pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
 /// A material whose `gadgetId` the gadget excel lacks.
 pub(crate) const LOST: ItemId = ItemId(104013);
 
-/// Excel affix 9009, `VISION_LEVEL_REMOTE` and an AI config; the other monsters have none.
+/// Excel affix 9009, `VISION_LEVEL_REMOTE` and an AI config.
+///
+/// The other monsters have none.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 /// An AI config with friendliness 1, as 7.2's wild boar.
 pub(crate) const FRIENDLY: MonsterId = MonsterId(28020301);
@@ -210,7 +243,9 @@ pub(crate) const LIZARD: MonsterId = MonsterId(28010201);
 pub(crate) const LIZARD_TAIL: ItemId = ItemId(100083);
 /// `MONSTER_ENV_ANIMAL` without a gather row.
 pub(crate) const ROWLESS_ANIMAL: MonsterId = MonsterId(28010202);
-/// Curves at level 1 give 100 HP and 10 attack; mp row 1 adds 50 and 10 percent for two players.
+/// Curves at level 1 give 100 HP and 10 attack.
+///
+/// Mp row 1 adds 50 and 10 percent for two players.
 pub(crate) const MP_HILI: MonsterId = MonsterId(21020101);
 pub(crate) const NPC: NpcId = NpcId(1);
 /// A `BlossomChestExcelConfigData` row costing 20 original resin, refresh type 1.
@@ -263,6 +298,7 @@ fn record<E: Clone + Send + Sync + 'static>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
+
     world.resource_mut::<Recorded<E>>().0.push(event.clone());
 
     let name = std::any::type_name::<E>()
@@ -277,39 +313,39 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
-        r.on_event(record::<crate::gear::GearTicked>);
-        r.on_event(record::<crate::state::GadgetStateChanged>);
-        r.on_event(record::<crate::state::InteractEnabled>);
-        r.on_event(record::<crate::chest::ChestOpened>);
-        r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
-        r.on_event(record::<crate::gather::Gathered>);
-        r.on_event(record::<crate::platform::PlatformStarted>);
-        r.on_event(record::<crate::play::GadgetPlayStageChanged>);
-        r.on_event(record::<crate::worktop::WorktopSelected>);
-        r.on_event(record::<crate::interact::GadgetInteracted>);
-        r.on_event(record::<crate::interact::EnvAnimalCaught>);
-        r.on_event(record::<crate::trifle::TriflePicked>);
-        r.on_event(record::<crate::reward::GeneralRewardTaken>);
-        r.on_event(record::<crate::reward::GeneralRewardDestroyed>);
-        r.on_event(record::<crate::view::SceneryViewed>);
-        r.on_event(record::<crate::monster::death::MonsterDied>);
-        r.on_event(record::<crate::monster::death::BossKilledByHate>);
-        r.on_event(record::<crate::death::GadgetDied>);
-        r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
-        r.on_event(record::<crate::monster::watcher::WatcherProgressAdded>);
-        r.on_event(record::<crate::subfield::SubfieldDropped>);
-        r.on_event(record::<crate::vehicle::VehicleDashEnded>);
-        r.on_event(record::<crate::vehicle::VehicleEntered>);
-        r.on_event(record::<crate::vehicle::VehicleKilled>);
+        r.on_event(record::<GearTicked>);
+        r.on_event(record::<GadgetStateChanged>);
+        r.on_event(record::<InteractEnabled>);
+        r.on_event(record::<ChestOpened>);
+        r.on_event(record::<BlossomChestOpened>);
+        r.on_event(record::<Gathered>);
+        r.on_event(record::<PlatformStarted>);
+        r.on_event(record::<GadgetPlayStageChanged>);
+        r.on_event(record::<WorktopSelected>);
+        r.on_event(record::<GadgetInteracted>);
+        r.on_event(record::<EnvAnimalCaught>);
+        r.on_event(record::<TriflePicked>);
+        r.on_event(record::<GeneralRewardTaken>);
+        r.on_event(record::<GeneralRewardDestroyed>);
+        r.on_event(record::<SceneryViewed>);
+        r.on_event(record::<MonsterDied>);
+        r.on_event(record::<BossKilledByHate>);
+        r.on_event(record::<GadgetDied>);
+        r.on_event(record::<MonsterHpDropped>);
+        r.on_event(record::<WatcherProgressAdded>);
+        r.on_event(record::<SubfieldDropped>);
+        r.on_event(record::<VehicleDashEnded>);
+        r.on_event(record::<VehicleEntered>);
+        r.on_event(record::<VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
-        r.on_event(record::<open_shen_world_group::event::GroupMonstersCleared>);
+        r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<open_shen_world_combat::WatchedReaction>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
         r.on_event(record::<open_shen_world_ability::PlayerTrainCalled>);
 
         r.init_world(|world, _| {
-            let mut hooks = world.resource_mut::<crate::vehicle::VehicleExitHooks>();
-            hooks.0.push(record::<crate::vehicle::VehicleExited>);
+            let mut hooks = world.resource_mut::<VehicleExitHooks>();
+            hooks.0.push(record::<VehicleExited>);
         });
     },
 };
@@ -349,6 +385,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
+
     vm.install_global("Refresh", Value::Function(refresh))
 }
 
@@ -515,6 +552,7 @@ fn gadget_tables() -> GadgetTables {
             ..GatherRow::default()
         });
     }
+
     gathers.push(GatherRow {
         point_type: IN_AIR_POINT,
         gadget_id: FLOWER,
@@ -522,6 +560,7 @@ fn gadget_tables() -> GadgetTables {
         point_location: "POINT_AIR".into(),
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: EXTRA_POINT,
         gadget_id: FLOWER,
@@ -529,24 +568,28 @@ fn gadget_tables() -> GadgetTables {
         extra_item_ids: vec![EXTRA_ITEM],
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: NEARBY_POINT,
         gadget_id: NEARBY_PLANT,
         item_id: FLOWER_ITEM,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 7001,
         gadget_id: ORE_DROP,
         item_id: ORE,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: ORE_VEIN_POINT,
         gadget_id: ORE_VEIN,
         item_id: ORE,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 1008,
         gadget_id: SHY_PLANT,
@@ -554,20 +597,24 @@ fn gadget_tables() -> GadgetTables {
         init_disable_interact: true,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 9111,
         gadget_id: SEARCH_POINT,
         item_id: ItemId(100467),
         ..GatherRow::default()
     });
+
     let state = InteractAction {
         action_type: "INTERACT_ACTION_STATE".into(),
         param: vec![201, 0],
     };
+
     let widget = InteractCond {
         cond_type: "INTERACT_COND_WIDGET_ON".into(),
         param: vec!["1".into(), String::new()],
     };
+
     let interacts = vec![
         GadgetInteractRow {
             interact_id: 1,
@@ -608,6 +655,7 @@ fn gadget_tables() -> GadgetTables {
             ..GadgetInteractRow::default()
         },
     ];
+
     GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
@@ -670,6 +718,7 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             Vec3::new(170.0, 0.0, 170.0),
         ],
     };
+
     SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
@@ -678,7 +727,9 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
     }
 }
 
-/// The booth's slots and parts; `Deco2` has no start part.
+/// The booth's slots and parts.
+///
+/// `Deco2` has no start part.
 fn custom_home_tables() -> HomeTables {
     let slot = |slot_id, init_parts_id, optional: &[u32]| CustomSlotRow {
         slot_id,
@@ -776,6 +827,7 @@ fn const_values() -> ConstValues {
         ),
         row("CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT", &["50", ""]),
     ];
+
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
@@ -812,6 +864,7 @@ fn exploration_tables() -> ExplorationTables {
             ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP,
         ),
     ];
+
     ExplorationTables {
         blossom_chests: ResourceTable::from_rows("BlossomChestExcelConfigData.json", chests)
             .unwrap(),
@@ -832,16 +885,19 @@ fn monster_tables() -> MonsterTables {
         equips: vec![GadgetId(0), GadgetId(0)],
         ..MonsterRow::default()
     };
+
     let hili = MonsterRow {
         affix: vec![9009],
         kill_drop_id: HILI_KILL_DROP,
         combat_config_hash: HILI_CONFIG.0,
         ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
     };
+
     let weapon_hili = MonsterRow {
         equips: vec![MONSTER_WEAPON, GadgetId(0)],
         ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
     };
+
     let slime = MonsterRow {
         hp_drops: SLIME_HP_DROPS
             .iter()
@@ -850,10 +906,12 @@ fn monster_tables() -> MonsterTables {
             .collect(),
         ..monster(SLIME, "MONSTER_ORDINARY", "")
     };
+
     let grow = |prop_type, grow_curve: &str| PropGrowCurve {
         prop_type,
         grow_curve: grow_curve.to_owned(),
     };
+
     let mp_hili = MonsterRow {
         hp_base: 100.0,
         attack_base: 10.0,
@@ -866,10 +924,12 @@ fn monster_tables() -> MonsterTables {
         mp_prop_id: 1,
         ..monster(MP_HILI, "MONSTER_ORDINARY", "")
     };
+
     let friendly = MonsterRow {
         combat_config_hash: FRIENDLY_CONFIG.0,
         ..monster(FRIENDLY, "MONSTER_ORDINARY", "")
     };
+
     let rows = vec![
         hili,
         friendly,
@@ -886,6 +946,7 @@ fn monster_tables() -> MonsterTables {
             .map(info)
             .into(),
     };
+
     let mp_prop = |prop_type, prop_value| MultiPlayerProp { prop_type, prop_value };
     let mp = EntityMultiPlayerRow {
         id: 1,
@@ -894,6 +955,7 @@ fn monster_tables() -> MonsterTables {
             mp_prop(FightProp::AttackMpPercent, vec![0.1, 0.25, 0.4]),
         ],
     };
+
     let tail = ItemCount { item: LIZARD_TAIL, count: 1 };
     let unset = ItemCount { item: ItemId(100084), count: 0 };
     let lizard = EnvAnimalGatherRow {
@@ -902,12 +964,14 @@ fn monster_tables() -> MonsterTables {
         gather_items: vec![tail, unset],
         ..EnvAnimalGatherRow::default()
     };
+
     let same_id_gadget = EnvAnimalGatherRow {
         animal_id: ROWLESS_ANIMAL.0,
         entity_type: AnimalEntity::Gadget,
         gather_items: vec![tail],
         ..EnvAnimalGatherRow::default()
     };
+
     let wing = ItemCount { item: BUTTERFLY_WING, count: 1 };
     let butterfly = EnvAnimalGatherRow {
         animal_id: BUTTERFLY.0,
@@ -918,6 +982,7 @@ fn monster_tables() -> MonsterTables {
         escape_time_s: 1,
         exclude_weathers: "雨,雷雨".to_owned(),
     };
+
     let firefly = EnvAnimalGatherRow {
         animal_id: FIREFLY.0,
         entity_type: AnimalEntity::Gadget,
@@ -927,11 +992,13 @@ fn monster_tables() -> MonsterTables {
         escape_time_s: 3,
         ..EnvAnimalGatherRow::default()
     };
+
     let hilichurl_relationship = MonsterRelationshipRow {
         tag_str: "丘丘人".to_owned(),
         monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".to_owned(),
         ..MonsterRelationshipRow::default()
     };
+
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
         curves: ResourceTable::from_rows(
@@ -1039,6 +1106,7 @@ fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
         policy(990020, RefreshType::DayBeginInterval, 2),
         policy(990030, RefreshType::DayBeginInterval, 3),
     ];
+
     ResourceTable::from_rows("RefreshPolicyExcelConfigData.json", rows).unwrap()
 }
 
@@ -1058,6 +1126,7 @@ pub(crate) fn monster_configs() -> AbilityTables {
         (HILI_CONFIG.1.to_owned(), ConfigEntity::default()),
         (FRIENDLY_CONFIG.1.to_owned(), friendly),
     ];
+
     AbilityTables {
         entities: entities.into(),
         ..AbilityTables::default()
@@ -1090,6 +1159,7 @@ pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1102,6 +1172,7 @@ pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1117,6 +1188,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
         specials: BTreeMap::new(),
         sites: Sites::default(),
     };
+
     let gadget = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: WEAPON_ABILITY.to_owned(),
@@ -1124,6 +1196,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
         }],
         ..ConfigEntity::default()
     };
+
     let mut ability = monster_configs();
     ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
     for name in json_names {
@@ -1132,6 +1205,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1152,6 +1226,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         cost_type: FrigidCostType::Cost,
         target_type: PhlogistonTarget::Vehicle,
     };
+
     let spend = Site::Action(ConfigAction {
         kind: ActionKind::ChangePhlogiston,
         type_name: ConfigTypeName("ChangePhlogiston".into()),
@@ -1159,6 +1234,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         predicates: Vec::new(),
         params: ActionParams::ChangePhlogiston(params),
     });
+
     let site = LocalId::AbilityAction { config: 0, action: 0 };
     let config = ConfigAbility {
         name: PHLOGISTON_ABILITY.to_owned(),
@@ -1168,6 +1244,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         specials: BTreeMap::new(),
         sites: [(site, spend)].into_iter().collect(),
     };
+
     let gadget = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: PHLOGISTON_ABILITY.to_owned(),
@@ -1175,6 +1252,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         }],
         ..ConfigEntity::default()
     };
+
     let mut ability = monster_configs();
     ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
     for name in json_names {
@@ -1183,6 +1261,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1193,7 +1272,9 @@ fn tagged_config(tags: &[&str]) -> ConfigEntity {
     ConfigEntity { entity_tags, ..ConfigEntity::default() }
 }
 
-/// The pack every harness world loads; drop tests read it directly too.
+/// The pack every harness world loads.
+///
+/// Drop tests read it directly too.
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(monster_configs());
@@ -1204,6 +1285,7 @@ pub(crate) fn pack() -> ResourcePack {
         gadget_id: RELIC_DROP,
         ..ReliquaryRow::default()
     };
+
     let skiff_buff = BuffRow {
         server_buff_id: SKIFF_BUFF.0,
         server_buff_type: ServerBuffType::Team,
@@ -1211,6 +1293,7 @@ pub(crate) fn pack() -> ResourcePack {
         is_del_when_leave_scene: true,
         ..BuffRow::default()
     };
+
     pack.set_item(ItemTables {
         const_values: const_values(),
         buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", vec![skiff_buff])
@@ -1221,15 +1304,18 @@ pub(crate) fn pack() -> ResourcePack {
             .unwrap(),
         ..ItemTables::default()
     });
+
     let sword = WeaponRow {
         id: SWORD,
         gadget_id: SWORD_DROP,
         ..WeaponRow::default()
     };
+
     pack.set_weapon(WeaponTables {
         weapons: ResourceTable::from_rows("WeaponExcelConfigData.json", vec![sword]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_gadget(gadget_tables());
     pack.set_home(custom_home_tables());
     pack.set_monster(monster_tables());
@@ -1239,6 +1325,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });
+
     let fix = ChestDropFixRow {
         scene_id: BIG_WORLD,
         group_id: GroupId(FIXED_GROUP),
@@ -1246,21 +1333,25 @@ pub(crate) fn pack() -> ResourcePack {
         chest_drop_id: None,
         drop_tag: Some("low chest".to_owned()),
     };
+
     pack.set_drops(DropTables {
         chest_drops: chest_drops(),
         chest_drop_fixes: ChestDropFixes::from_rows("Server/ChestDropFix.json", vec![fix]).unwrap(),
         ..DropTables::default()
     });
+
     let kills = DungeonChallengeRow {
         id: 1,
         challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -1268,6 +1359,7 @@ pub(crate) fn pack() -> ResourcePack {
 fn world_levels() -> ResourceTable<WorldLevelRow> {
     let row = |level, monster_level| WorldLevelRow { level, monster_level };
     let rows = vec![row(1, 26), row(8, 90)];
+
     ResourceTable::from_rows("WorldLevelExcelConfigData.json", rows).unwrap()
 }
 
@@ -1289,6 +1381,7 @@ fn point_arrays() -> ScenePointArrays {
     arrays
         .insert("scene3_point_array.json", BIG_WORLD, vec![array])
         .unwrap();
+
     arrays
 }
 
@@ -1298,6 +1391,7 @@ fn routes() -> SceneRoutes {
         target_velocity: velocity,
         ..RouteWaypoint::default()
     };
+
     let route = |local_id, points| SceneRoute { local_id, points, ..SceneRoute::default() };
     let mut seelie: Vec<RouteWaypoint> = [150.0, 160.0, 170.0, 180.0, 190.0]
         .into_iter()
@@ -1336,6 +1430,7 @@ fn routes() -> SceneRoutes {
             },
         ],
     };
+
     SceneRoutes::from_files(
         "BinOutput/LevelDesign/Routes",
         vec![("scene3_routes.json".to_owned(), file)],
@@ -1367,6 +1462,7 @@ fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -1382,6 +1478,7 @@ fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
             (*source).to_owned(),
         ));
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -1411,6 +1508,7 @@ fn levels() -> MemberLevels {
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
     }
+
     for monster in [
         HILI,
         FRIENDLY,
@@ -1424,6 +1522,7 @@ fn levels() -> MemberLevels {
             .monsters
             .insert(monster, RowLevel::Level(VisionLevel::Normal));
     }
+
     levels
 }
 
@@ -1445,12 +1544,9 @@ impl Harness {
     pub fn with_data(groups: &[(u32, Vec3, &str)], data: ResourcePack) -> Self {
         let cache = ScriptCache::preload(sources(groups));
         let sandbox = SandboxSpec {
-            constants: [
-                open_shen_world_group::consts::SANDBOX_TABLES,
-                crate::SANDBOX_TABLES,
-            ]
-            .concat(),
+            constants: [SANDBOX_TABLES, crate::SANDBOX_TABLES].concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels(), &table(), &config);
@@ -1465,6 +1561,7 @@ impl Harness {
             data: Arc::new(data),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -1472,6 +1569,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -1482,6 +1580,7 @@ impl Harness {
             world.insert_resource(Sequence::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
@@ -1489,7 +1588,9 @@ impl Harness {
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness.restore(OWNER, WorldRole::Owner);
+
         harness
     }
 
@@ -1545,6 +1646,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let avatar = spawn_object(&mut self.world, player, Guid::new(uid, 1)).unwrap();
         let spec = SpawnSpec {
             scene,
@@ -1554,6 +1656,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(uid.0 as u16)).unwrap();
@@ -1567,6 +1670,7 @@ impl Harness {
         activate_view(&mut self.world, player, None);
         set_anchor(&mut self.world, player, scene, pos);
         self.tick();
+
         avatar
     }
 
@@ -1578,10 +1682,12 @@ impl Harness {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
             panic!("no notify handler for {:?}", M::KIND);
         };
+
         handler(&mut self.world, &ctx, msg.into());
         self.settle();
     }
@@ -1603,6 +1709,7 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((props, Life::ALIVE, HpGuards::default()));
     }
 
@@ -1618,6 +1725,7 @@ impl Harness {
         let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
         let group = loaded.unwrap();
         self.settle();
+
         group
     }
 
@@ -1640,10 +1748,7 @@ impl Harness {
     }
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {
-        self.world
-            .get::<open_shen_world_scene::ids::InScene>(entity)
-            .unwrap()
-            .id
+        self.world.get::<InScene>(entity).unwrap().id
     }
 
     pub fn log(&mut self) -> Vec<String> {
@@ -1659,6 +1764,7 @@ impl Harness {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);
         let unread = std::mem::take(&mut self.unread);
+
         unread.iter().map(|entry| entry.packet.kind()).collect()
     }
 
@@ -1704,7 +1810,7 @@ impl Harness {
         }
     }
 
-    /// Asserts `id` died to `OWNER` then left with `VISION_DIE`, nothing between, as official.
+    /// Asserts `id` died to `OWNER` then left with `VISION_DIE`, nothing between.
     pub fn assert_died_then_left(&mut self, id: EntityId) {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);
@@ -1722,6 +1828,7 @@ impl Harness {
             life_state: LifeState::Dead.code(),
             ..LifeStateChangeNotify::default()
         };
+
         assert_eq!(
             self.sent::<LifeStateChangeNotify>(),
             [(Recipient::Players(vec![OWNER]), died)]
@@ -1741,6 +1848,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {

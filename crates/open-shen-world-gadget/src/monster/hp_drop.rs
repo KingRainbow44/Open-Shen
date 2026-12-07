@@ -1,4 +1,4 @@
-//! Official `Monster::dropChangeHp`: the excel `hpDrops` fall as a monster's HP crosses them.
+//! The excel `hpDrops` fall as a monster's HP crosses them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -18,40 +18,49 @@ use crate::monster::summon::BanAllDrop;
 use crate::monster::{BanExcelDrop, Monster};
 use crate::trifle::{DropOrigin, drop_origin};
 
-/// Percent of max HP at full health, official's starting `dropped_hp_percent_`.
+/// Percent of max HP at full health.
 const FULL: f32 = 100.0;
 
 /// `SPECIFIC_MONSTER_HP_CHANGE` fires when `percent / BAND` changes.
 const BAND: u32 = 10;
 
-/// Official `dropped_hp_percent_`: the lowest percent dropped so far; absent means 100.
+/// The lowest percent dropped so far.
+///
+/// Absent means 100.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct DroppedHpPercent(pub f32);
 
 /// One HP drop, rolled once for each owner by the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterHpDropped {
-    /// `owner` is the first of `owners`; the route lands a copy for each.
+    /// `owner` is the first of `owners`.
+    ///
+    /// The route lands a copy for each.
     pub origin: DropOrigin,
     pub monster_id: MonsterId,
     pub drop: DropId,
-    /// The engaged players, else the world owner; with the script's ban, the world owner only.
+    /// The engaged players, else the world owner.
+    ///
+    /// With the script's ban, the world owner only.
     pub owners: Vec<Uid>,
 }
 
 impl Event for MonsterHpDropped {}
 
-/// World-combat's `HpRatioChanged`; a script kill raised its killing change's event at the kill.
+/// World-combat's `HpRatioChanged`.
+///
+/// A script kill raised its killing change's event at the kill.
 pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged) {
     let killed = changed.cur_hp <= 0.0;
     if killed && world.get::<ScriptDeath>(changed.entity).is_some() {
         return;
     }
+
     let hp = (changed.old_hp, changed.cur_hp, changed.max_hp);
     raise_hp_change(world, changed.entity, hp);
 }
 
-/// Official `Monster::onChangeHp` on `(old, cur, max)` HP: `SPECIFIC_MONSTER_HP_CHANGE` per ten.
+/// Raises `SPECIFIC_MONSTER_HP_CHANGE` per ten, on `(old, cur, max)` HP.
 pub(crate) fn raise_hp_change(
     world: &mut World,
     monster: Entity,
@@ -63,9 +72,11 @@ pub(crate) fn raise_hp_change(
     ) else {
         return;
     };
+
     if max_hp < f32::EPSILON {
         return;
     }
+
     let kind = state.kind.code();
     let old = percent(old_hp, max_hp) as u32;
     let new = percent(cur_hp, max_hp) as u32;
@@ -82,6 +93,7 @@ pub(crate) fn raise_hp_change(
         source_name: from.config_id.0.to_string(),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -89,7 +101,7 @@ pub(crate) fn raise_hp_change(
     );
 }
 
-/// Official `hp * 100 / max` in f32, which `onChangeHp` truncates and `dropChangeHp` keeps.
+/// The HP percent, `hp * 100 / max` in f32, which the HP change truncates and the drops keep.
 fn percent(hp: f32, max_hp: f32) -> f32 {
     hp * FULL / max_hp
 }
@@ -99,20 +111,25 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     if changed.ban_hp_percentage_drop {
         return;
     }
+
     let monster = changed.entity;
     let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
         return;
     };
+
     if world.get::<BanAllDrop>(monster).is_some() || world.get::<BanExcelDrop>(monster).is_some() {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.monster().monsters.get(monster_id) else {
         return;
     };
+
     if changed.max_hp < f32::EPSILON {
         return;
     }
+
     let dropped = world
         .get::<DroppedHpPercent>(monster)
         .map_or(FULL, |dropped| dropped.0);
@@ -121,6 +138,7 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     if drops.is_empty() {
         return;
     }
+
     world.entity_mut(monster).insert(DroppedHpPercent(lowest));
 
     let owners = drop_owners(world, monster, None);
@@ -128,11 +146,13 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     if owners.is_empty() {
         return;
     }
+
     let reason = ActionReasonType::MONSTER_CHANGE_HP;
     let Some(mut origin) = drop_origin(world, monster, owners[0], reason) else {
         return;
     };
-    // Official drops on HP before the death, but our killing hit is Dead by the time we run.
+
+    // Drops on HP come before the death, but our killing hit is Dead by the time we run.
     origin.born = GadgetBornType::MONSTER_HIT;
     origin.item_limit = ItemLimitType::MONSTER_EXCEL_DROP;
 
@@ -147,6 +167,7 @@ fn crossed(drops: &[HpDrop], dropped: f32, hp: f32) -> (Vec<DropId>, f32) {
     if hp >= dropped {
         return (Vec::new(), dropped);
     }
+
     let mut by_percent: Vec<&HpDrop> = drops.iter().collect();
     by_percent.sort_by(|a, b| b.hp_percent.total_cmp(&a.hp_percent));
 
@@ -156,6 +177,7 @@ fn crossed(drops: &[HpDrop], dropped: f32, hp: f32) -> (Vec<DropId>, f32) {
         if hp > drop.hp_percent {
             break;
         }
+
         if drop.hp_percent < lowest {
             lowest = drop.hp_percent;
             fired.push(drop.drop_id);
@@ -237,6 +259,7 @@ mod tests {
             invoke_list: damages.iter().copied().map(entry).collect(),
             ..CombatInvocationsNotify::default()
         };
+
         harness.notify(OWNER, hits);
     }
 

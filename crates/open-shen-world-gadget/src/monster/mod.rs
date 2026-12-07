@@ -55,7 +55,9 @@ pub use summon::{SummonSlots, Summoned};
 
 macro_rules! monster_kinds {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
-        /// The excel `type`, coded as official 3.4 `MonsterType`; a newer name reads as `Unknown`.
+        /// The excel `type`, coded as 3.4's `MonsterType`.
+        ///
+        /// A newer name reads as `Unknown`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum MonsterKind {
             $($variant,)*
@@ -70,7 +72,7 @@ macro_rules! monster_kinds {
                 }
             }
 
-            /// 0 is official `MONSTER_NONE`.
+            /// The wire code, where 0 is `MONSTER_NONE`.
             pub const fn code(self) -> u32 {
                 match self {
                     $(Self::$variant => $code,)*
@@ -95,7 +97,9 @@ pub struct Monster {
     pub monster_id: MonsterId,
     pub kind: MonsterKind,
     pub born: MonsterBornType,
-    /// A group member's script level is lifted by the world level; other spawns keep theirs.
+    /// A group member's script level is lifted by the world level.
+    ///
+    /// Other spawns keep theirs.
     pub level: u32,
     pub pose_id: u32,
     pub init_pose_id: u32,
@@ -108,7 +112,7 @@ pub struct Monster {
     pub drop: Option<DropId>,
     /// The script's `drop_tag`, read only without `drop`.
     pub drop_tag: Option<String>,
-    /// Official `getMonsterItemLimitType`, resolved at spawn: the script drop counts under it.
+    /// Resolved at spawn: the script drop counts under it.
     pub drop_limit: ItemLimitType,
     pub weapons: Vec<Entity>,
 }
@@ -121,7 +125,7 @@ pub(crate) struct KillScore(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ClimateArea(pub u32);
 
-/// The script's `ban_excel_drop`, official `is_ban_txt_drop_`: no kill drop, no HP drops.
+/// The script's `ban_excel_drop`: no kill drop, no HP drops.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
 
@@ -137,14 +141,18 @@ pub(crate) struct MarkFlag(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelRoute(pub u32);
 
-/// On each weapon entity of a monster; the weapon rides in its `SceneMonsterInfo`, never alone.
+/// On each weapon entity of a monster.
+///
+/// The weapon rides in its `SceneMonsterInfo`, never alone.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterWeapon {
     pub gadget_id: GadgetId,
     pub monster: Entity,
 }
 
-/// `script` is the group entry for group monsters; `entity` an entity to spawn onto.
+/// `script` is the group entry for group monsters.
+///
+/// `entity` an entity to spawn onto.
 pub struct MonsterSpawn<'a> {
     pub entity: Option<Entity>,
     pub scene: Entity,
@@ -154,13 +162,17 @@ pub struct MonsterSpawn<'a> {
     pub level: u32,
     pub born: MonsterBornType,
     pub script: Option<&'a MonsterScript>,
-    /// Official GM `-X` or `Summon` affixes, joining the script's.
+    /// GM `-X` or `Summon` affixes, joining the script's.
     pub affixes: &'a [u32],
-    /// Official `MonsterParam.is_elite` of a `Summon`; a script's own flag also makes it elite.
+    /// A `Summon`'s elite flag.
+    ///
+    /// A script's own flag also makes it elite.
     pub is_elite: bool,
 }
 
-/// Official `affix_set_`, a sorted set of the excel, script and GM affixes; 0 is padding.
+/// A sorted set of the excel, script and GM affixes.
+///
+/// 0 is padding.
 pub fn affix_list(excel: &[u32], extra: &[u32]) -> Vec<u32> {
     let set: BTreeSet<u32> = excel.iter().chain(extra).copied().collect();
     set.into_iter().filter(|affix| *affix != 0).collect()
@@ -172,7 +184,9 @@ pub(crate) struct MonsterNames {
     pub special_name_id: u32,
 }
 
-/// Official `Group::createMonster`: describe title, random lab name; nonzero script values win.
+/// Picks the group names: describe title, random lab name.
+///
+/// Nonzero script values win.
 pub(crate) fn group_names(
     tables: &MonsterTables,
     monster_id: MonsterId,
@@ -184,13 +198,16 @@ pub(crate) fn group_names(
         None => (0, 0),
     };
     let scripted = |id: Option<u32>| id.filter(|id| *id != 0);
+
     Ok(MonsterNames {
         title_id: scripted(script.title_id).unwrap_or(title_id),
         special_name_id: scripted(script.special_name_id).unwrap_or(special_name_id),
     })
 }
 
-/// Official's digit rule, else the 7.2 `describeId` column for the few group monsters it misses.
+/// Names a monster by digit rule.
+///
+/// The 7.2 `describeId` column covers the few group monsters the rule misses.
 fn name_describe(tables: &MonsterTables, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
     let by_type = tables.type_describe(monster_id);
     by_type.or_else(|| {
@@ -199,7 +216,7 @@ fn name_describe(tables: &MonsterTables, monster_id: MonsterId) -> Option<&Monst
     })
 }
 
-/// Official `randSpecialNameId` fails on a lab with no names, before any script name can win.
+/// Fails on a lab with no names, before any script name can win.
 fn lab_name(
     tables: &MonsterTables,
     describe: &MonsterDescribeRow,
@@ -212,6 +229,7 @@ fn lab_name(
             lab: describe.special_name_lab_id,
         });
     }
+
     Ok(lab[pick(lab.len() as u32) as usize].special_name_id)
 }
 
@@ -233,14 +251,54 @@ pub(crate) fn spawn_monster_as(
         .monsters
         .get(spawn.monster_id)
         .ok_or(SpawnError::UnknownMonster(spawn.monster_id))?;
+    let equips = equipped_weapons(&data, row)?;
+    let resolved = resolve_spawn(world, &data, row, &spawn)?;
+    let (monster, weapons) = create_monster(world, &data, row, &spawn, &resolved, &equips);
+
+    init_monster(world, monster, row, &spawn, &resolved, &equips, &weapons);
+
+    enter_scene(
+        world,
+        monster,
+        &weapons,
+        &spawn,
+        resolved.level,
+        vision,
+        sight_owner,
+    )
+}
+
+/// The weapon gadgets the row equips.
+///
+/// One the pack cannot find fails the whole monster.
+fn equipped_weapons(data: &ResourcePack, row: &MonsterRow) -> Result<Vec<GadgetId>, SpawnError> {
     let equips: Vec<GadgetId> = row.equips.iter().copied().filter(|id| id.0 != 0).collect();
-    // Official `addWeaponGadget` fails the whole monster on a weapon gadget it cannot find.
     if let Some(missing) = equips
         .iter()
         .find(|id| data.gadget().gadgets.get(**id).is_none())
     {
         return Err(SpawnError::UnknownGadget(*missing));
     }
+
+    Ok(equips)
+}
+
+/// What a spawn resolves from its row, script and the world before anything is created.
+struct Resolved {
+    level: VisionLevel,
+    pose_id: u32,
+    affixes: Vec<u32>,
+    is_elite: bool,
+    names: MonsterNames,
+}
+
+/// Resolves the vision level, pose, affixes, elite flag and names.
+fn resolve_spawn(
+    world: &mut World,
+    data: &ResourcePack,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+) -> Result<Resolved, SpawnError> {
     let script = spawn.script;
     let level = script
         .and_then(|script| script.vision_level)
@@ -257,10 +315,25 @@ pub(crate) fn spawn_monster_as(
         }
         None => MonsterNames::default(),
     };
+
+    Ok(Resolved { level, pose_id, affixes, is_elite, names })
+}
+
+/// Creates the monster and its weapons, with the components a spawn carries.
+fn create_monster(
+    world: &mut World,
+    data: &ResourcePack,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+    resolved: &Resolved,
+    equips: &[GadgetId],
+) -> (Entity, Vec<Entity>) {
+    let script = spawn.script;
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
     };
+
     let weapons: Vec<Entity> = equips
         .iter()
         .map(|gadget_id| {
@@ -285,56 +358,69 @@ pub(crate) fn spawn_monster_as(
         kind: MonsterKind::from_name(&row.monster_type),
         born: spawn.born,
         level: spawn.level,
-        pose_id,
-        init_pose_id: pose_id,
-        affixes: affixes.clone(),
-        is_elite,
-        title_id: names.title_id,
-        special_name_id: names.special_name_id,
+        pose_id: resolved.pose_id,
+        init_pose_id: resolved.pose_id,
+        affixes: resolved.affixes.clone(),
+        is_elite: resolved.is_elite,
+        title_id: resolved.names.title_id,
+        special_name_id: resolved.names.special_name_id,
         ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
         drop,
         drop_tag,
         drop_limit,
         weapons: weapons.clone(),
     };
-    let slots = summon_slots(&data, row);
+
+    let slots = summon_slots(data, row);
     let kill_score = KillScore(script.map_or(0, |script| script.kill_score));
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos), slots, kill_score));
-    let ban = script.map(|script| script.guest_ban_drop);
-    if let Some(ban) = ban.filter(|ban| *ban != 0) {
-        world.entity_mut(monster).insert(GuestBanDrop(ban));
-    }
-    if script.is_some_and(|script| script.ban_excel_drop) {
-        world.entity_mut(monster).insert(BanExcelDrop);
-    }
-    let climate_area = script.map_or(0, |script| script.climate_area_id);
-    if climate_area != 0 {
-        world.entity_mut(monster).insert(ClimateArea(climate_area));
-    }
-    if script.is_some_and(|script| script.is_light_config) {
-        world.entity_mut(monster).insert(LightConfig);
-    }
-    let mark_flag = script.map_or(0, |script| script.mark_flag);
-    if mark_flag != 0 {
-        world.entity_mut(monster).insert(MarkFlag(mark_flag));
-    }
+    insert_script_markers(world, monster, script);
+
+    (monster, weapons)
+}
+
+/// Initialises the props, abilities, weapons and tags.
+fn init_monster(
+    world: &mut World,
+    monster: Entity,
+    row: &MonsterRow,
+    spawn: &MonsterSpawn,
+    resolved: &Resolved,
+    equips: &[GadgetId],
+    weapons: &[Entity],
+) {
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
     }
+
     let embryos = MonsterEmbryos {
         monster_id: spawn.monster_id,
-        affixes: &affixes,
-        is_elite,
-        is_light_config: script.is_some_and(|script| script.is_light_config),
+        affixes: &resolved.affixes,
+        is_elite: resolved.is_elite,
+        is_light_config: spawn.script.is_some_and(|script| script.is_light_config),
     };
+
     init_monster_abilities(world, monster, &embryos);
-    for (weapon, gadget_id) in weapons.iter().zip(&equips) {
+    for (weapon, gadget_id) in weapons.iter().zip(equips) {
         init_weapon(world, *weapon, *gadget_id, monster);
     }
+
     insert_init_tags(world, monster, row);
+}
+
+/// Spawns the monster and its weapons into the scene, rolling back on failure.
+fn enter_scene(
+    world: &mut World,
+    monster: Entity,
+    weapons: &[Entity],
+    spawn: &MonsterSpawn,
+    level: VisionLevel,
+    vision: VisionContext,
+    sight_owner: Option<Entity>,
+) -> Result<Entity, SpawnError> {
     let transform = Transform { pos: spawn.pos, rot: spawn.rot };
     let spec = |category, visibility| SpawnSpec {
         scene: spawn.scene,
@@ -344,6 +430,7 @@ pub(crate) fn spawn_monster_as(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     let mut specs = vec![(
         Some(monster),
         spec(
@@ -355,28 +442,67 @@ pub(crate) fn spawn_monster_as(
         authority: AuthorityRule::Follow(monster),
         ..spec(EntityCategory::Weapon, Visibility::Hidden)
     };
-    for weapon in &weapons {
+
+    for weapon in weapons {
         specs.push((Some(*weapon), weapon_spec));
     }
+
     match spawn_entities(world, specs, vision) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
-            for weapon in weapons {
-                world.despawn(weapon);
-            }
-            if spawn.entity.is_none() {
-                world.despawn(monster);
-            } else {
-                world
-                    .entity_mut(monster)
-                    .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
-            }
+            undo_spawn(world, monster, weapons, spawn.entity.is_some());
+
             Err(error.into())
         }
     }
 }
 
-/// Official `Monster::initAbility`'s summon slots from the monster's config.
+/// Inserts the marker components a script row asks for.
+///
+/// All stay off when its field is zero or false.
+fn insert_script_markers(world: &mut World, monster: Entity, script: Option<&MonsterScript>) {
+    let ban = script.map(|script| script.guest_ban_drop);
+    if let Some(ban) = ban.filter(|ban| *ban != 0) {
+        world.entity_mut(monster).insert(GuestBanDrop(ban));
+    }
+
+    if script.is_some_and(|script| script.ban_excel_drop) {
+        world.entity_mut(monster).insert(BanExcelDrop);
+    }
+
+    let climate_area = script.map_or(0, |script| script.climate_area_id);
+    if climate_area != 0 {
+        world.entity_mut(monster).insert(ClimateArea(climate_area));
+    }
+
+    if script.is_some_and(|script| script.is_light_config) {
+        world.entity_mut(monster).insert(LightConfig);
+    }
+
+    let mark_flag = script.map_or(0, |script| script.mark_flag);
+    if mark_flag != 0 {
+        world.entity_mut(monster).insert(MarkFlag(mark_flag));
+    }
+}
+
+/// Rolls a failed spawn back.
+///
+/// A monster entity handed in by the caller is kept, stripped.
+fn undo_spawn(world: &mut World, monster: Entity, weapons: &[Entity], caller_owned: bool) {
+    for weapon in weapons {
+        world.despawn(*weapon);
+    }
+
+    if caller_owned {
+        world
+            .entity_mut(monster)
+            .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
+    } else {
+        world.despawn(monster);
+    }
+}
+
+/// The summon slots from the monster's config.
 fn summon_slots(data: &ResourcePack, row: &MonsterRow) -> SummonSlots {
     let config = data
         .path_hashes()
@@ -387,7 +513,7 @@ fn summon_slots(data: &ResourcePack, row: &MonsterRow) -> SummonSlots {
     })
 }
 
-/// Official `initWithParam`'s `changeTag(.., false)` (no notify) and authority flags.
+/// Changes the tag without a notify, and sets the authority flags.
 fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
     let data = world.resource::<GameData>().0.clone();
     let config = data
@@ -400,23 +526,27 @@ fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
     }
 }
 
-/// `MemberBuilders::spawn` for a monster entry; raises `ANY_MONSTER_LIVE`.
+/// `MemberBuilders::spawn` for a monster entry.
+///
+/// Raises `ANY_MONSTER_LIVE`.
 pub(crate) fn build_member(
     world: &mut World,
     spec: &MemberSpec,
     script: &MonsterScript,
 ) -> Result<Entity, GroupSpawnError> {
-    // Official `is_from_script`: set by the `ScriptLib` creates and tides, never by a suite.
+    // Set by the `ScriptLib` creates and tides, never by a suite.
     let (from_script, born, level_route_id) = match spec.source {
         SpawnSource::ScriptMonster { born, level_route_id, .. } => (true, born, level_route_id),
         SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE, 0),
         _ => (false, MonsterBornType::NONE, 0),
     };
+
     let born = if born == MonsterBornType::NONE {
         MonsterBornType::DEFAULT
     } else {
         born
     };
+
     let spawn = MonsterSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
@@ -429,6 +559,7 @@ pub(crate) fn build_member(
         affixes: &[],
         is_elite: false,
     };
+
     let monster = spawn_monster(world, spawn)?;
     let saved = world
         .get_mut::<SavedMonsters>(spec.group)
@@ -436,9 +567,11 @@ pub(crate) fn build_member(
     if let Some(dropped) = saved {
         world.entity_mut(monster).insert(DroppedHpPercent(dropped));
     }
+
     if level_route_id != 0 {
         world.entity_mut(monster).insert(LevelRoute(level_route_id));
     }
+
     let kind = world
         .get::<Monster>(monster)
         .map_or(0, |state| state.kind.code());
@@ -449,11 +582,13 @@ pub(crate) fn build_member(
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(spec.group);
     raise(
         world,
         GroupEvent::new(EventType::AnyMonsterLive, target, evt),
     );
+
     Ok(monster)
 }
 
@@ -472,7 +607,7 @@ pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode
     }
 }
 
-/// Official `SetMonsterBattleByGroup`: `MonsterForceAlertNotify` to its group's viewers.
+/// Sends `MonsterForceAlertNotify` to its group's viewers.
 pub fn force_alert(world: &mut World, monster: Entity) {
     let (Some(in_scene), Some(from)) = (
         world.get::<InScene>(monster),
@@ -489,16 +624,17 @@ pub fn force_alert(world: &mut World, monster: Entity) {
         monster_entity_id: in_scene.id.raw(),
         ..MonsterForceAlertNotify::default()
     };
+
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
     }
 }
 
-/// Official `onBeforeLeaveScene`: the monster, its weapons, its living summons alive by it.
+/// The monster, its weapons, its living summons alive by it.
 pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
     let mut entities = vec![monster];
     if let Some(state) = world.get::<Monster>(monster) {
-        // A dead weapon leaves through its own death, as official runs it first.
+        // A dead weapon leaves through its own death, which runs first.
         let alive = |weapon: &&Entity| {
             world.get::<Dying>(**weapon).is_none()
                 && world
@@ -507,9 +643,11 @@ pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
         };
         entities.extend(state.weapons.iter().filter(alive));
     }
+
     for summon in summons_alive_by(world, monster) {
         entities.extend(leaving_with(world, summon));
     }
+
     entities
 }
 
@@ -518,11 +656,13 @@ pub(crate) fn summons_alive_by(world: &World, summoner: Entity) -> Vec<Entity> {
     let Some(mut summons) = world.try_query::<(Entity, &Summoned)>() else {
         return Vec::new();
     };
+
     let living = |summon: Entity| {
         world
             .get::<Life>(summon)
             .is_none_or(|life| life.state == LifeState::Alive)
     };
+
     let mut alive: Vec<Entity> = summons
         .iter(world)
         .filter(|(summon, link)| {
@@ -535,11 +675,12 @@ pub(crate) fn summons_alive_by(world: &World, summoner: Entity) -> Vec<Entity> {
     alive
 }
 
-/// 039's `InfoHooks::entity`: the monster member of appear notifies.
+/// Runs after the gadget's own info: the monster member of appear notifies.
 pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(monster) = world.get::<Monster>(entity) else {
         return;
     };
+
     let from = world.get::<FromGroup>(entity);
     let block_id = from
         .and_then(|from| world.get::<Group>(from.group))
@@ -550,6 +691,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         .filter_map(|weapon| {
             let in_scene = world.get::<InScene>(*weapon)?;
             let gadget = world.get::<MonsterWeapon>(*weapon)?;
+
             Some(SceneWeaponInfo {
                 entity_id: in_scene.id.raw(),
                 gadget_id: gadget.gadget_id.0,
@@ -585,6 +727,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             .map_or(0, |target| target.0.raw()),
         ..SceneMonsterInfo::default()
     };
+
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
     // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
     if let Some(authority) = info.entity_authority_info.as_mut() {
@@ -632,6 +775,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Monster(monster)) = info.entity else {
             panic!("no monster member");
         };
+
         monster
     }
 
@@ -641,6 +785,7 @@ mod tests {
             title_id,
             special_name_lab_id,
         };
+
         let name =
             |special_name_id| MonsterSpecialNameRow { special_name_id, special_name_lab_id: 1201 };
         let monster = |id, describe_id| MonsterRow {
@@ -648,12 +793,14 @@ mod tests {
             describe_id,
             ..MonsterRow::default()
         };
+
         let describes = vec![
             describe(201, 1201, 1201),
             describe(10101, 3001, 4040),
             describe(60501, 8003, 1201),
         ];
         let monsters = vec![monster(20020101, 60501), monster(26050501, 60501)];
+
         MonsterTables {
             monsters: ResourceTable::from_rows("monsters", monsters).unwrap(),
             describes: ResourceTable::from_rows("describes", describes).unwrap(),
@@ -932,6 +1079,7 @@ mod tests {
                    pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
             )
         };
+
         let source = format!(
             "monsters = {{ {}, {}, {} }}\n\
              triggers = {{ {{ config_id = 11, name = \"live\", \
@@ -994,6 +1142,7 @@ mod tests {
             affixes: &[],
             is_elite: false,
         };
+
         let error = spawn_monster(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownMonster(MonsterId(1))));
         assert_eq!(harness.world.entities().len(), before);
@@ -1157,6 +1306,7 @@ mod tests {
         let [(_, notify)] = &gone[..] else {
             panic!("one disappear: {gone:?}");
         };
+
         assert_eq!(notify.entity_list, [monster_id.raw()]);
         assert_eq!(notify.disappear_type, VisionType::REFRESH);
     }
@@ -1186,6 +1336,7 @@ mod tests {
                 master: EntityId::from_raw(0),
                 born_slot_index: 0,
             };
+
             harness.world.entity_mut(summon).insert(link);
 
             open_shen_world_group::spawn::remove_member(

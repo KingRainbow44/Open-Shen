@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::{WorldRole, restore_player};
 use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::Error;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
@@ -25,6 +26,7 @@ use open_shen_world_scene::aoi::{
 };
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::VisionContext;
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec as SceneSpawnSpec, Transform, spawn_entities,
 };
@@ -34,16 +36,21 @@ use open_shen_world_scene::scene::{
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+use crate::challenge::mark::ChallengeMarked;
+use crate::challenge::{ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeStarted};
 use crate::consts::{EventType, SANDBOX_TABLES};
 use crate::event::{
     GroupEvent, GroupMonstersCleared, GroupTarget, GroupTriggerFired, GroupsReplaced,
     PlayerEnteredRegion, raise,
 };
+use crate::group::MemberKind;
 use crate::group::{FromGroup, GroupIndex, GroupKey, GroupOrigin};
 use crate::load::{GroupLoadConfig, load_group};
 use crate::records::{DeathKind, on_member_died};
 use crate::scripts::{MemberLevels, RowLevel, load_scene_scripts};
 use crate::spawn::{MEET, MISS, MemberBuilders, RemoveMode, SpawnError, SpawnSource, SpawnSpec};
+use crate::suite::ChestRecords;
+use crate::variable::GroupVariableSet;
 use crate::vm::{CurrentCall, ScriptInputs, VmInstallers};
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -57,7 +64,9 @@ pub(crate) const TEAM_GROUP_ABILITY: &str = "TeamAbility_Test_Challenge_Ability"
 pub(crate) const SOURCE_GROUP: &str = "AvatarAbility_Test_Source";
 pub(crate) const SOURCE_GROUP_ABILITY: &str = "AvatarAbility_Test_Source_Ability";
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
-/// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
+/// Big world weather area over x and z 0 to 300, raining.
+///
+/// `NEAR` in load tests is inside.
 const RAINY_AREA: u32 = 10;
 
 /// Scene 3: a 2 km square from the origin, one block, anchored at the origin.
@@ -79,7 +88,9 @@ pub(crate) struct Log(pub Vec<String>);
 #[derive(Component, Debug)]
 pub(crate) struct TestMember;
 
-/// What the test builder spawned a gadget with; `state` follows `MemberBuilders::set_state`.
+/// What the test builder spawned a gadget with.
+///
+/// `state` follows `MemberBuilders::set_state`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TestGadget {
     pub state: u32,
@@ -123,6 +134,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                     world.resource_mut::<Log>().0.push(line);
                     let state = gadget.state.and_then(|state| u32::try_from(state).ok());
                     test_set_state(world, entity, state.unwrap_or_default());
+
                     true
                 },
                 remove: test_remove,
@@ -132,14 +144,15 @@ const TEST_PLUGIN: Plugin = Plugin {
                 arrival_point: |_, _, index| (index == 2).then_some((40, 41)),
             });
         });
-        r.on_event(record::<crate::challenge::ChallengeFinished>);
-        r.on_event(record::<crate::challenge::ChallengeStarted>);
-        r.on_event(record::<crate::challenge::mark::ChallengeMarked>);
+
+        r.on_event(record::<ChallengeFinished>);
+        r.on_event(record::<ChallengeStarted>);
+        r.on_event(record::<ChallengeMarked>);
         r.on_event(record::<GroupTriggerFired>);
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);
         r.on_event(record::<PlayerEnteredRegion>);
-        r.on_event(record::<crate::variable::GroupVariableSet>);
+        r.on_event(record::<GroupVariableSet>);
     },
 };
 
@@ -153,6 +166,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos, "npc"),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos, "region"),
     };
+
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
@@ -161,6 +175,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     world.entity_mut(spawned).insert(TestMember);
     if let SpawnSource::Gadget(script) = &spec.source {
@@ -172,6 +187,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         };
         world.entity_mut(spawned).insert(gadget);
     }
+
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
     if category == EntityCategory::Gadget {
@@ -182,6 +198,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         let created = GroupEvent::new(EventType::GadgetCreate, GroupTarget::Group(spec.group), evt);
         raise(world, created);
     }
+
     Ok(spawned)
 }
 
@@ -196,6 +213,7 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     if let Some(from) = killed {
         crate::challenge::on_monster_died(world, from);
     }
+
     open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
@@ -206,9 +224,11 @@ fn test_set_state(world: &mut World, entity: Entity, state: u32) {
     let Some(mut gadget) = world.get_mut::<TestGadget>(entity) else {
         return;
     };
+
     if gadget.state == state {
         return;
     }
+
     gadget.state = state;
     let config = world
         .get::<FromGroup>(entity)
@@ -219,20 +239,19 @@ fn test_set_state(world: &mut World, entity: Entity, state: u32) {
         .push(format!("state {config} {state}"));
 }
 
-/// Monsters live, gadgets have no HP, as in the official server.
+/// Monsters live, gadgets have no HP.
 fn test_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)
-        .is_some_and(|from| from.kind == crate::group::MemberKind::Monster)
+        .is_some_and(|from| from.kind == MemberKind::Monster)
 }
 
 /// Lua probes: `Record(context, tag)` logs `"<group> <tag>"`, `SetVar` writes a variable.
 fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
-    let probe = |error: open_shen_lua::mlua::Error| LuaError::Runtime {
-        path: "probe".into(),
-        message: error.to_string(),
-    };
+    let probe =
+        |error: Error| LuaError::Runtime { path: "probe".into(), message: error.to_string() };
+
     let record = lua
         .create_function(|_, (context, tag): (Table, String)| {
             let group: u32 = context.get("group_id")?;
@@ -255,7 +274,8 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, suite): (Table, u32)| {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
-                let chest = crate::suite::ChestRecords::Keep;
+                let chest = ChestRecords::Keep;
+
                 crate::suite::set_suite(world, group, suite, chest).is_ok()
             })
         })
@@ -274,7 +294,8 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, index, success): (Table, u32, u32)| {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
-                let index = crate::challenge::ChallengeIndex(index);
+                let index = ChallengeIndex(index);
+
                 crate::challenge::stop(world, group, index, success != 0).is_ok()
             })
         })
@@ -285,10 +306,8 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             |_, (context, index, id, params): (Table, u32, u32, Vec<u32>)| {
                 host(&context, |world: &mut World| {
                     let group = world.resource::<CurrentCall>().group;
-                    let (index, id) = (
-                        crate::challenge::ChallengeIndex(index),
-                        crate::challenge::ChallengeId(id),
-                    );
+                    let (index, id) = (ChallengeIndex(index), ChallengeId(id));
+
                     crate::challenge::begin(world, group, index, id, params).is_ok()
                 })
             },
@@ -303,6 +322,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(probe)?;
+
     vm.install_global("FindOrLoad", Value::Function(find_or_load))
 }
 
@@ -319,13 +339,15 @@ pub(crate) struct Setup<'a> {
     /// Extra keys of each block entry, by group id, as Lua text.
     pub entry_keys: &'a [(u32, &'a str)],
     pub replacements: &'a str,
-    /// Scene 3's `scene3_vision_type_mutex.lua`; empty is no file.
+    /// Scene 3's `scene3_vision_type_mutex.lua`.
+    ///
+    /// Empty is no file.
     pub vision_mutex: &'a str,
     pub limits: VmLimits,
     pub config: GroupLoadConfig,
     pub levels: MemberLevels,
     pub world: WorldKind,
-    /// 040's layout begin, so its sight cells can sit apart from the load mesh's.
+    /// The layout begin, so the sight cells can sit apart from the load mesh's.
     pub layout_begin: Vec2,
     /// Scene 3's `SceneNpcBorn` groups and the suites their entries list.
     pub npc_born: &'a [(u32, &'a [u32])],
@@ -342,6 +364,7 @@ impl Default for Setup<'_> {
                 .gadgets
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
+
         Self {
             groups: &[],
             entry_keys: &[],
@@ -384,18 +407,21 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         is_default_valid: true,
         ..WeatherRow::default()
     };
+
     let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
     let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
     let shape = WeatherAreaShape {
         polygon: AreaPolygon { road_points },
         ..WeatherAreaShape::default()
     };
+
     let areas = [(RAINY_AREA, shape)].into();
     let every_five_minutes = RefreshPolicyRow {
         id: 1,
         refresh_type: RefreshType::Interval,
         time: vec![300],
     };
+
     pack.set_scene(SceneTables {
         refresh_policies: ResourceTable::from_rows(
             "RefreshPolicyExcelConfigData.json",
@@ -408,6 +434,7 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         npc_born: [(BIG_WORLD, npc_born_groups(npc_born))].into(),
         ..SceneTables::default()
     });
+
     let source = ConfigAbility {
         name: SOURCE_GROUP_ABILITY.to_owned(),
         hash: AbilityHash::of(SOURCE_GROUP_ABILITY),
@@ -416,14 +443,17 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         specials: Default::default(),
         sites: Sites::default(),
     };
+
     pack.set_ability(AbilityTables {
         configs: AbilityConfigs::from_configs("test", [source]).unwrap(),
         ..AbilityTables::default()
     });
+
     pack.set_avatar(AvatarTables {
         ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
+
     pack.set_item(ItemTables::default());
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
@@ -432,6 +462,7 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -453,6 +484,7 @@ fn ability_groups() -> AbilityGroupTable {
     };
     let team = group("ABILITY_GROUP_TARGET_TEAM", TEAM_GROUP_ABILITY);
     let source = group("ABILITY_GROUP_TARGET_AVATAR", SOURCE_GROUP_ABILITY);
+
     AbilityGroupTable::from_files(vec![
         [
             (TEAM_GROUP.to_owned(), team),
@@ -469,6 +501,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         challenge_type: kind.to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     let mut timed = row(1, "CHALLENGE_KILL_COUNT_IN_TIME");
     timed.record_type = "CHALLENGE_RECORD_TYPE_IN_TIME".to_owned();
     let mut settles = row(6, "CHALLENGE_KILL_COUNT");
@@ -481,6 +514,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
     let mut trans_back = row(16, "CHALLENGE_KILL_COUNT");
     trans_back.interrupt_button_type = "INTERRUPT_BUTTON_TYPE_ALL".to_owned();
     trans_back.is_trans_back_when_interrupt = true;
+
     vec![
         timed,
         row(2, "CHALLENGE_KILL_COUNT"),
@@ -519,6 +553,7 @@ fn challenge_counts() -> Vec<ChallengeCountRow> {
         param_index: 1,
         other_group: None,
     };
+
     let gadget_died = count(ChallengeCountEvent::GadgetDie, 41, None);
     let entered_201 = count(ChallengeCountEvent::GadgetState, 42, Some(201));
     let monster_died = count(ChallengeCountEvent::MonsterDie, 43, None);
@@ -551,6 +586,7 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -566,12 +602,14 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
         let path = "Scene/3/scene3_vision_type_mutex.lua".to_owned();
         files.push((path, setup.vision_mutex.to_owned()));
     }
+
     for (id, _, source) in setup.groups {
         for scene in [3, 1001] {
             let path = format!("Scene/{scene}/scene{scene}_group{id}.lua");
             files.push((path, (*source).to_owned()));
         }
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -601,6 +639,7 @@ impl Harness {
             data: Arc::new(pack(setup.npc_born)),
             now: START,
         };
+
         let config = setup.config;
         let layout = SceneLayout {
             begin: setup.layout_begin,
@@ -609,6 +648,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -620,6 +660,7 @@ impl Harness {
                 [(BIG_WORLD, layout), (DUNGEON, layout)].into(),
             )));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
@@ -627,6 +668,7 @@ impl Harness {
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness
             .registry
             .restore_player(
@@ -636,6 +678,7 @@ impl Harness {
                 WorldRole::Owner,
             )
             .unwrap();
+
         harness
     }
 
@@ -656,7 +699,9 @@ impl Harness {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Room).unwrap()
     }
 
-    /// Scene 1001 spawned as a home exterior; needs a `WorldKind::Home` setup.
+    /// Scene 1001 spawned as a home exterior.
+    ///
+    /// Needs a `WorldKind::Home` setup.
     pub fn home(&mut self) -> Entity {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::HomeWorld).unwrap()
     }
@@ -674,8 +719,10 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         activate_view(&mut self.world, player, None);
         set_anchor(&mut self.world, player, scene, pos);
+
         player
     }
 
@@ -698,8 +745,8 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
-        let vision =
-            open_shen_world_scene::entity::VisionContext { kind: VisionType::MEET, param: 0 };
+
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
@@ -711,6 +758,7 @@ impl Harness {
             CurrentAvatar,
         ));
         activate_view(&mut self.world, player, None);
+
         avatar
     }
 
@@ -724,6 +772,7 @@ impl Harness {
                 .entity_mut(*avatar)
                 .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
+
         let team = ActiveTeam { avatars: avatars.to_vec(), current: avatars[0] };
         let player = self.player(uid);
         self.world.entity_mut(player).insert(team);
@@ -749,6 +798,7 @@ impl Harness {
         let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
         let group = loaded.unwrap();
         self.settle();
+
         group
     }
 
@@ -758,12 +808,7 @@ impl Harness {
             .get(GroupKey { scene, group: GroupId(group) })
     }
 
-    pub fn member(
-        &self,
-        group: Entity,
-        kind: crate::group::MemberKind,
-        config: u32,
-    ) -> Option<Entity> {
+    pub fn member(&self, group: Entity, kind: MemberKind, config: u32) -> Option<Entity> {
         crate::api::member(&self.world, group, kind, ConfigId(config))
     }
 
@@ -836,6 +881,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {
@@ -863,6 +909,7 @@ impl Harness {
             WorldRole::Owner,
         )
         .unwrap();
+
         (world, owner)
     }
 }

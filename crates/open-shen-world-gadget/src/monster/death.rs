@@ -1,4 +1,4 @@
-//! The death pipeline in official `Monster::onDie` order; the seam rolls the drops it names.
+//! The monster death pipeline, whose drops the seam rolls.
 
 use std::collections::BTreeSet;
 
@@ -31,13 +31,19 @@ use crate::monster::{
     BanExcelDrop, ClimateArea, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
 };
 
-/// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
+/// The kill event quests (`KillMonster`) and the watcher read.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterDied {
     pub scene: Entity,
-    /// Gone from the scene by `ANY_MONSTER_DIE`; drops name it as their source.
+    /// Gone from the scene by `ANY_MONSTER_DIE`.
+    ///
+    /// Drops name it as their source.
     pub entity_id: EntityId,
-    /// Where it stood, or its born position after an abyss death; the drops land here.
+    /// Where it stood, or its born position after an abyss death.
+    ///
+    /// The drops land here.
     pub pos: Vec3,
     pub rot: Vec3,
     /// 0 outside a room scene, as `room_of`.
@@ -52,12 +58,16 @@ pub struct MonsterDied {
     pub script_drop_owners: Vec<Uid>,
     /// Who rolls `kill_drop`, as `script_drop_owners`.
     pub kill_drop_owners: Vec<Uid>,
-    /// Who rolls the scene owner's activity drops, as `script_drop_owners`; none on a ban drop.
+    /// Who rolls the scene owner's activity drops, as `script_drop_owners`.
+    ///
+    /// None on a ban drop.
     pub activity_drop_owners: Vec<Uid>,
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
-    /// The script's `drop_tag`, a poly drop type's picked at death; read only without `drop`.
+    /// The script's `drop_tag`, a poly drop type's picked at death.
+    ///
+    /// Read only without `drop`.
     pub drop_tag: Option<String>,
     /// The item limit type `drop` or `drop_tag` counts under, `Monster::drop_limit`.
     pub drop_limit: ItemLimitType,
@@ -72,7 +82,9 @@ pub struct MonsterDied {
 
 impl Event for MonsterDied {}
 
-/// Official `MonsterBeKilledByHateListEvent`, raised for each of `uids`; never for a `Disappear`.
+/// Raised for each of `uids`.
+///
+/// Never for a `Disappear`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BossKilledByHate {
     pub monster_id: MonsterId,
@@ -84,17 +96,19 @@ pub struct BossKilledByHate {
 
 impl Event for BossKilledByHate {}
 
-/// Run with a dying monster still in the scene and the killing hit's element; 053's `OnDie`.
+/// Hooks run with a dying monster still in the scene, given the killing hit's element.
+///
+/// The script crate registers the controller's `OnDie` here.
 #[derive(Resource, Default)]
 pub struct MonsterDieHooks(pub Vec<fn(&mut World, Entity, Option<ElementType>)>);
 
-/// How a monster died, as official `ChangeHpContext` carries it into `onDie`.
+/// How a monster died, as the hit context carries it into the death.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Death {
     killer: Option<Uid>,
     reason: HpReason,
     kill_self_type: KillSelfType,
-    /// Official `is_ban_all_drop_`: `dropDie` rolls none of the die drops.
+    /// The death rolls none of the die drops.
     ban_drop: bool,
     hit_element: Option<ElementType>,
 }
@@ -131,7 +145,7 @@ impl Event for MonsterDying {
     }
 }
 
-/// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
+/// Kills the monster: HP to zero when it has some, else the pipeline at once.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
     let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
@@ -144,7 +158,7 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     }
 }
 
-/// Official `onChangeHp` then `Monster::onDie` inside a script kill from `old_hp` to zero.
+/// Kills the monster for a script, from `old_hp` to zero: the HP change, then the death.
 pub(crate) fn die_by_script(world: &mut World, monster: Entity, death: Death, old_hp: f32) {
     let max_hp = world
         .get::<FightProps>(monster)
@@ -155,6 +169,7 @@ pub(crate) fn die_by_script(world: &mut World, monster: Entity, death: Death, ol
     if let Some(from) = world.get::<FromGroup>(monster).copied() {
         record_oneoff_death(world, from);
     }
+
     die(world, monster, death, Leave::Queued);
 }
 
@@ -164,7 +179,9 @@ pub(crate) fn on_monster_dying(world: &mut World, dying: &MonsterDying) {
     leave(world, dying.monster, from);
 }
 
-/// A death whose queued `MonsterDying` a signal queue clear dropped; the hit element is lost.
+/// A death whose queued `MonsterDying` a signal queue clear dropped.
+///
+/// The hit element is lost.
 pub(crate) fn finish_dying(world: &mut World, monster: Entity) {
     let dying = MonsterDying { monster, hit_element: None };
     on_monster_dying(world, &dying);
@@ -177,29 +194,25 @@ fn run_die_hooks(world: &mut World, monster: Entity, hit_element: Option<Element
     }
 }
 
-/// Official `Monster::onDie`; `when` says if `OnDie` and the leaving run inline or queued.
-fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
-    let Death {
-        killer,
-        reason,
-        kill_self_type,
-        ban_drop,
-        hit_element,
-    } = death;
-    let (Some(state), Some(in_scene)) = (
-        world.get::<Monster>(monster).cloned(),
-        world.get::<InScene>(monster).copied(),
-    ) else {
-        return;
-    };
+/// The death record drops, scripts and listeners read, with every drop owner resolved.
+fn died_record(
+    world: &mut World,
+    monster: Entity,
+    state: &Monster,
+    in_scene: InScene,
+    from: Option<FromGroup>,
+    death: Death,
+) -> MonsterDied {
+    let Death { killer, reason, ban_drop, .. } = death;
+
     let mut at = world.get::<Transform>(monster).copied().unwrap_or_default();
-    // Official `buildDropParamForPlayer` drops an abyss death's loot at its born position.
+    // An abyss death's loot drops at its born position.
     if reason == HpReason::SubAbyss
         && let Some(born) = world.get::<BornPos>(monster)
     {
         at.pos = born.0;
     }
-    let from = world.get::<FromGroup>(monster).copied();
+
     let owners = drop_owners(world, monster, killer);
     let script_drop_owners = drop_players(
         world,
@@ -223,9 +236,10 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
             owners.clone(),
         )
     };
+
     let data = world.resource::<GameData>().0.clone();
     let value = |key: &str| dynamic_value(world, monster, key_hash(key));
-    let (drop_tag, drop_limit) = death_drop(data.monster(), &state, value);
+    let (drop_tag, drop_limit) = death_drop(data.monster(), state, value);
     let (drop, drop_tag, kill_drop) = if ban_drop {
         (None, None, None)
     } else {
@@ -235,7 +249,8 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
             kill_drop(world, monster, state.monster_id),
         )
     };
-    let died = MonsterDied {
+
+    MonsterDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
         pos: at.pos,
@@ -257,7 +272,22 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         kill_drop,
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
         climate_area: world.get::<ClimateArea>(monster).map_or(0, |area| area.0),
+    }
+}
+
+/// `when` says if `OnDie` and the leaving run inline or queued.
+fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
+    let Death { killer, reason, kill_self_type, hit_element, .. } = death;
+    let (Some(state), Some(in_scene)) = (
+        world.get::<Monster>(monster).cloned(),
+        world.get::<InScene>(monster).copied(),
+    ) else {
+        return;
     };
+
+    let from = world.get::<FromGroup>(monster).copied();
+    let died = died_record(world, monster, &state, in_scene, from, death);
+
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
     match when {
@@ -268,6 +298,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
             emit(world, MonsterDying { monster, hit_element });
         }
     }
+
     if kill_self_type != KillSelfType::Disappear {
         let hated = BossKilledByHate {
             monster_id: state.monster_id,
@@ -277,6 +308,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         };
         emit(world, hated);
     }
+
     kill_summons(world, monster);
     on_summon_died(world, monster);
     let event = |param2: i64| ScriptEvent {
@@ -287,6 +319,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         source_eid: Some(in_scene.id),
         ..ScriptEvent::default()
     };
+
     let killer_uid = killer.map_or(0, |uid| uid.0.into());
     if let Some(from) = from {
         let before = event(killer_uid);
@@ -296,15 +329,19 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
             GroupEvent::new(EventType::MonsterDieBeforeLeaveScene, target, before),
         );
     }
+
     if let Some(from) = from {
         challenge::on_monster_died(world, from);
     }
+
     if when == Leave::Now {
         leave(world, monster, from);
     }
+
     let Some(from) = from else {
         return;
     };
+
     let died = ScriptEvent { uid: killer, ..event(kill_self_type.code().into()) };
     let target = GroupTarget::Group(from.group);
     raise(
@@ -329,6 +366,7 @@ fn leave(world: &mut World, monster: Entity, from: Option<FromGroup>) {
     } else {
         DeathKind::Killed
     };
+
     on_member_died(world, monster, from, death);
 }
 
@@ -351,28 +389,30 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     }
 }
 
-/// Official `getEngagedPlayerOnScene` with the killer, who counts while in the scene.
+/// The engaged players with the killer, who counts while in the scene.
 pub(crate) fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let mut uids: BTreeSet<Uid> = engaged_players(world, monster).into_iter().collect();
     if let Some(killer) = killer.filter(|uid| in_monster_scene(world, monster, *uid)) {
         uids.insert(killer);
     }
+
     uids.into_iter().collect()
 }
 
-/// Official `onDie` step: each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
+/// Kills each living summon of its owner with `CHANGE_HP_SUB_SUMMON`.
 fn kill_summons(world: &mut World, summoner: Entity) {
     for summon in summons_alive_by(world, summoner) {
         open_shen_world_combat::kill(world, summon, HpReason::SubSummon, None);
     }
 }
 
-/// Stand-in for official `getDropSurroundPlayers`, whose range is unrecovered.
+/// Lists the drop owners, standing in for the drop surround players whose range is unrecovered.
 pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let engaged = hated_by(world, monster, killer);
     if !engaged.is_empty() {
         return engaged;
     }
+
     vec![killer.unwrap_or(world.resource::<WorldOwner>().uid)]
 }
 
@@ -382,6 +422,7 @@ fn kill_drop(world: &World, monster: Entity, monster_id: MonsterId) -> Option<Dr
     }
     let data = world.resource::<GameData>();
     let row = data.0.monster().monsters.get(monster_id)?;
+
     Some(row.kill_drop_id).filter(|drop| drop.0 != 0)
 }
 
@@ -447,6 +488,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
+
         harness.sent::<SceneEntityDisappearNotify>();
         (harness, group, monster)
     }
@@ -474,6 +516,7 @@ mod tests {
                 .unwrap(),
             ..DropTables::default()
         });
+
         data
     }
 
@@ -579,6 +622,7 @@ mod tests {
         for monster in hit {
             open_shen_world_combat::kill(&mut harness.world, monster, HpReason::SubAvatar, None);
         }
+
         harness.settle();
 
         let hooks: Vec<String> = harness
@@ -770,6 +814,7 @@ mod tests {
             pos: AT + Vec3::new(5.0, 0.0, 0.0),
             rot: Vec3::ZERO,
         };
+
         harness.world.entity_mut(monster).insert(moved);
         let died = CreatureDied {
             entity: monster,
@@ -935,6 +980,7 @@ mod tests {
             damage: 150.0,
             ..AttackResult::default()
         };
+
         let entry = CombatInvokeEntry {
             combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
                 attack_result: Some(attack),
@@ -943,6 +989,7 @@ mod tests {
             forward_type: ForwardType::TO_ALL,
             ..CombatInvokeEntry::default()
         };
+
         let hits = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
@@ -1044,6 +1091,7 @@ mod tests {
             hit_element: None,
             ability: None,
         };
+
         on_creature_died(&mut harness.world, &died);
         harness.settle();
 
@@ -1109,6 +1157,7 @@ mod tests {
             config_id: ConfigId(1),
             uids: vec![OWNER, GUEST],
         };
+
         assert_eq!(harness.events::<BossKilledByHate>(), [hated]);
     }
 
@@ -1247,6 +1296,7 @@ mod tests {
                 master: EntityId::from_raw(0),
                 born_slot_index: 0,
             };
+
             harness.world.entity_mut(summon).insert(link);
 
             kill_monster(&mut harness.world, summoner, None);
@@ -1264,6 +1314,7 @@ mod tests {
             } else {
                 &[HpReason::SubSummon]
             };
+
             assert_eq!(reasons, expected);
         }
     }
@@ -1284,6 +1335,7 @@ mod tests {
             master: EntityId::from_raw(0),
             born_slot_index: 0,
         };
+
         harness.world.entity_mut(summon).insert(link);
 
         kill_monster(&mut harness.world, summoner, None);
@@ -1331,6 +1383,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).unwrap();
         let monster = harness.monster(group, 1).unwrap();
+
         (harness, monster)
     }
 
@@ -1405,6 +1458,7 @@ mod tests {
             let monster = harness.monster(group, config).unwrap();
             kill_monster(&mut harness.world, monster, Some(OWNER));
         }
+
         harness.settle();
 
         let died = harness.events::<MonsterDied>();

@@ -1,4 +1,4 @@
-//! Official `EchoShellComp`: a shell picked up, or played, for the echo shell activity.
+//! A shell picked up, or played, for the echo shell activity.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -12,7 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::gadget::{leave_dead, report_death};
 use crate::interact::is_guest;
 
-/// The shell's row id, official `voice_id`: the script's first argument, else 0.
+/// The shell's row id: the script's first argument, else 0.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EchoShell {
     pub voice_id: u32,
@@ -23,23 +23,29 @@ pub struct EchoShell {
 pub enum ShellAct {
     /// A plain echo: the gadget dies out of its group.
     Picked,
-    /// `EVENT_ECHO_SHELL_INTERACT` on its group; the gadget stays.
+    /// `EVENT_ECHO_SHELL_INTERACT` on its group.
+    ///
+    /// The gadget stays.
     Played { shell_type: u32, reminder: u32 },
 }
 
-/// Official `interactCheck`'s first half: only the scene's owner (else -1); the seam asks 860.
+/// Checks the actor: only the scene's owner passes, else -1.
+///
+/// The seam asks the activity.
 pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     if is_guest(world, uid) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
-/// Official `interact` past its activity checks, which the seam has already run.
+/// Acts on the shell, past the activity checks the seam has already run.
 pub(crate) fn act(world: &mut World, gadget: Entity, uid: Uid, act: ShellAct) {
     let Some(from) = world.get::<FromGroup>(gadget).copied() else {
         return;
     };
+
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
 
     match act {
@@ -146,6 +152,7 @@ mod tests {
         let Some(Content::ShellInfo(shell_info)) = gadget.content else {
             panic!("an echo shell's info");
         };
+
         assert_eq!(shell_info.shell_id, VOICE);
     }
 
@@ -153,11 +160,7 @@ mod tests {
     fn the_owner_plans_an_echo_shell_interact_and_a_guest_fails() {
         let (mut harness, _, shell) = harness();
         harness.add_guest();
-        let scene = harness
-            .world
-            .get::<open_shen_world_scene::ids::InScene>(shell)
-            .unwrap()
-            .scene;
+        let scene = harness.world.get::<InScene>(shell).unwrap().scene;
         harness.enter(GUEST, scene, AT);
         let id = harness.entity_id(shell);
 

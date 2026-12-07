@@ -24,7 +24,7 @@ use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
-/// Official `SetPlayerEyePointImpl`'s `fix_lod_level` when the script names none.
+/// The `fix_lod_level` when the script names none.
 const NO_LOD: i32 = -1;
 
 /// `TrySetPlayerEyePoint`'s `opt_type` that also sets the player's group vision types.
@@ -105,7 +105,7 @@ fn set_player_eye_point_lod(
     eye_point_impl(cx, small, big, EyeStream::Stream, lod)
 }
 
-/// Official `SetPlayerEyePointImpl`: the small region of the own group, the big one its config.
+/// The small region of the own group, the big one its config.
 fn eye_point_impl(
     cx: &mut ScriptCx,
     small: u32,
@@ -125,6 +125,7 @@ fn eye_point_impl(
         stream,
         fix_lod_level,
     };
+
     let set = hold_eye_point(cx.world, player, spec, big_shape);
     if let Err(error) = &set {
         debug!("eye point of region {small} not set: {error}");
@@ -133,7 +134,7 @@ fn eye_point_impl(
     Ok(status(set.is_ok()))
 }
 
-/// Official `ClearPlayerEyePoint`: 0 whether or not the frame's player held that region's point.
+/// Answers 0 whether or not the frame's player held that region's point.
 fn clear_player_eye_point(cx: &mut ScriptCx, region: u32) -> Result<i64, ScriptError> {
     let entity = own_region(cx, region)?;
     let player = frame_player(cx)?;
@@ -158,6 +159,7 @@ fn try_set_player_eye_point(
     let shape = |config| {
         dummy_region(cx.world, group, ConfigId(config)).ok_or_else(|| no_region(cx, config))
     };
+
     let (small_shape, big_shape) = (shape(small)?, shape(big)?);
 
     let uid = cx.frame.uid.unwrap_or(Uid(0));
@@ -168,15 +170,18 @@ fn try_set_player_eye_point(
         if let Err(error) = eye_point_impl(cx, small, big, EyeStream::Stream, NO_LOD) {
             debug!("eye point of region {small} not set: {error}");
         }
+
         vision_types
     } else if helper_contains(&big_shape, pos) == Some(false) {
         if let Err(error) = clear_player_eye_point(cx, small) {
             debug!("eye point of region {small} not cleared: {error}");
         }
+
         Some(vec![RESET_VISION_TYPE])
     } else {
         return Ok(0);
     };
+
     if let (Some(SETS_VISION_TYPE), Some(types)) = (opt_type, types) {
         set_player_group_vision_type(cx, (vec![uid.0], types))?;
     }
@@ -212,7 +217,7 @@ fn del_player_group_vision_type(
     for_each_player(cx, &uids, &types, del_group_vision_types)
 }
 
-/// Official: an empty list fails, a uid not in the scene is skipped.
+/// An empty list fails, a uid not in the scene is skipped.
 fn for_each_player(
     cx: &mut ScriptCx,
     uids: &[u32],
@@ -223,6 +228,7 @@ fn for_each_player(
     if uids.is_empty() {
         return Err(empty("uid_list"));
     }
+
     if types.is_empty() {
         return Err(empty("type_list"));
     }
@@ -238,7 +244,7 @@ fn for_each_player(
     Ok(0)
 }
 
-/// Official `getGroupVisionTypeSet` reads the final set, region types included.
+/// Reads the final set, region types included.
 fn get_player_group_vision_type(cx: &mut ScriptCx, uid: u32) -> Result<Vec<u32>, ScriptError> {
     let player = scene_player(cx, uid).ok_or(ScriptError::NoPlayer(Uid(uid)))?;
     let types = match cx.world.get::<GroupVisionTypes>(player) {
@@ -261,7 +267,7 @@ fn revert_player_region_vision(cx: &mut ScriptCx, uid: u32) -> Result<i64, Scrip
     region_vision(cx, uid, true)
 }
 
-/// Official `setRegionGroupVisionActive` on `uid`'s view in the frame's scene.
+/// Sets the region group vision on `uid`'s view in the frame's scene.
 fn region_vision(cx: &mut ScriptCx, uid: u32, active: bool) -> Result<i64, ScriptError> {
     let player = scene_player(cx, uid).ok_or(ScriptError::NoPlayer(Uid(uid)))?;
     set_region_group_vision(cx.world, player, active);
@@ -269,7 +275,7 @@ fn region_vision(cx: &mut ScriptCx, uid: u32, active: bool) -> Result<i64, Scrip
     Ok(0)
 }
 
-/// Official `findPlayerViewMgr(context.uid)`.
+/// The view of the frame's player.
 fn frame_player(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.uid.unwrap_or(Uid(0));
     scene_player(cx, uid.0).ok_or(ScriptError::NoPlayer(uid))
@@ -309,7 +315,7 @@ fn eye_region(cx: &ScriptCx, region: Entity, config: u32) -> Result<EyeRegion, S
     })
 }
 
-/// Official `notifyEyePointState`'s size, by shape.
+/// The eye point size, by shape.
 fn region_size(region: &ScriptRegion) -> Option<RegionSize> {
     match region.shape {
         RegionShape::None => None,
@@ -358,7 +364,9 @@ init_config = { suite = 1 }
 suites = { { regions = { 1, 2, 4 }, triggers = { "enter" }, rand_weight = 100 } }
 "#;
 
-    /// The owner's avatar walks into region 1; `body` runs in its enter action.
+    /// The owner's avatar walks into region 1.
+    ///
+    /// `body` runs in its enter action.
     fn entered(body: &str) -> Harness {
         let script = format!("{EYE}\nfunction action_enter(context, evt)\n{body}\nend");
         let mut harness = Harness::new(&[(7, &script)]);
@@ -368,6 +376,7 @@ suites = { { regions = { 1, 2, 4 }, triggers = { "enter" }, rand_weight = 100 } 
         harness.tick();
         harness.log();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness
     }
 

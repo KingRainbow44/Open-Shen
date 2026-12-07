@@ -15,7 +15,7 @@ use crate::vm::{ErrorThrottle, TriggerCall, call_action, call_condition};
 
 #[derive(Component, Debug, Default)]
 pub struct TriggerTable {
-    /// Names in byte order, as official.
+    /// Names in byte order.
     by_event: BTreeMap<EventType, BTreeSet<String>>,
     slots: HashMap<String, TriggerSlot>,
 }
@@ -57,6 +57,7 @@ impl TriggerTable {
             slot.suites.insert(suite);
             return;
         }
+
         match EventType::from_code(script.event) {
             Some(kind) => {
                 self.by_event
@@ -75,15 +76,19 @@ impl TriggerTable {
                 }
             }
         }
+
         let slot = TriggerSlot {
             script: Arc::new(script.clone()),
             suites: BTreeSet::from([suite]),
             count,
         };
+
         self.slots.insert(script.name.clone(), slot);
     }
 
-    /// Drops `suite` from every slot; a slot no suite holds any more goes.
+    /// Drops `suite` from every slot.
+    ///
+    /// A slot no suite holds any more goes.
     pub(crate) fn remove_suite(&mut self, suite: u32) {
         let mut gone = Vec::new();
         for (name, slot) in &mut self.slots {
@@ -92,12 +97,13 @@ impl TriggerTable {
                 gone.push(name.clone());
             }
         }
+
         for name in gone {
             self.remove(&name);
         }
     }
 
-    /// Official deletes triggers by name, so a default one `keep` refuses stops being held.
+    /// Deletes triggers by name, so a default one `keep` refuses stops being held.
     pub(crate) fn drop_defaults(&mut self, keep: impl Fn(&str) -> bool) {
         let mut gone = Vec::new();
         for (name, slot) in &mut self.slots {
@@ -105,17 +111,18 @@ impl TriggerTable {
                 gone.push(name.clone());
             }
         }
+
         for name in gone {
             self.remove(&name);
         }
     }
 
-    /// Official `delTrigger`: by name, whichever suites hold it.
+    /// Deletes a trigger by name, whichever suites hold it.
     pub(crate) fn delete(&mut self, name: &str) {
         self.remove(name);
     }
 
-    /// Official `clearTriggers(keep)`: every trigger `keep` refuses goes by name.
+    /// Deletes by name every trigger `keep` refuses.
     pub(crate) fn retain(&mut self, keep: impl Fn(&str) -> bool) {
         let gone: Vec<String> = self
             .slots
@@ -152,7 +159,7 @@ impl TriggerTable {
     }
 }
 
-/// Official `Group::addDefaultTrigger`: a script trigger by name, held by no suite, count 0.
+/// A script trigger by name, held by no suite, count 0.
 pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)
@@ -174,6 +181,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
     if table.slot(name).is_some() {
         return Err(GroupError::TriggerExists { group: group_id, name: name.to_owned() });
     }
+
     table.add(&script, NO_SUITE, 0);
 
     Ok(())
@@ -182,7 +190,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
 /// The suite a default trigger is held by: none, so it goes only by name (`drop_defaults`).
 const NO_SUITE: u32 = 0;
 
-/// Official `isTriggerEventMatch` and `isRegionEventMatch`.
+/// Whether the event matches a trigger or region source.
 pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool {
     match kind {
         EventType::EnterRegion | EventType::LeaveRegion => match source {
@@ -194,7 +202,9 @@ pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -
     }
 }
 
-/// Official `internalHandleEvent`: every condition runs before the first action; returns fires.
+/// Evaluates the triggers for an event, running every condition before the first action.
+///
+/// Returns how many fired.
 pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError> {
     let collected = collect(world, group, event)?;
     let mut fired = 0;
@@ -205,6 +215,7 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
         if !held {
             continue;
         }
+
         let mut returned = None;
         if let Some(action) = &script.action {
             let target = TriggerCall { trigger: &script.name, function: action };
@@ -216,9 +227,11 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
                 }
             }
         }
+
         let Some(group_ref) = world.get::<Group>(group) else {
             break;
         };
+
         let fired_event = GroupTriggerFired {
             owner: world.resource::<WorldOwner>().uid,
             uid: event.evt.uid,
@@ -227,6 +240,7 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
             trigger_config_id: script.config_id,
             trigger_name: script.name.as_str().into(),
         };
+
         let (scene, group_id) = (fired_event.scene_id, fired_event.group_id);
         let (kind, evt) = (event.kind, &event.evt);
         debug!(
@@ -241,9 +255,11 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
         {
             slot.count += 1;
         }
+
         emit(world, fired_event);
         fired += 1;
     }
+
     Ok(fired)
 }
 
@@ -269,12 +285,15 @@ fn collect(
         if script.trigger_count > 0 && count >= script.trigger_count {
             continue;
         }
+
         if script.forbid_guest && event.evt.uid.is_some_and(|uid| uid != owner) {
             continue;
         }
+
         if !matches_source(event.kind, &script.source, &event.evt) {
             continue;
         }
+
         if let Some(condition) = &script.condition {
             let target = TriggerCall { trigger: &script.name, function: condition };
             match call_condition(world, group, target, &event.evt) {
@@ -286,23 +305,29 @@ fn collect(
                 }
             }
         }
+
         collected.push(script);
     }
+
     Ok(collected)
 }
 
-/// A spent budget is `error!` (likely an infinite loop); either way only this call fails.
+/// A spent budget is `error!` (likely an infinite loop).
+///
+/// Either way only this call fails.
 fn log_call_failure(world: &mut World, error: &GroupError, function: &str) {
     let GroupError::Lua(group_id, lua) = error else {
         warn!("{function}: {error}");
         return;
     };
+
     let Some(count) = world
         .get_resource_or_init::<ErrorThrottle>()
         .hit(*group_id, function)
     else {
         return;
     };
+
     match lua {
         LuaError::Budget { .. } => error!("{error} ({count} so far)"),
         _ => warn!("{error} ({count} so far)"),
@@ -360,10 +385,12 @@ function action_unknown(context, evt) Record(context, "unknown") end
             limits,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         harness.log();
+
         (harness, group)
     }
 
@@ -374,6 +401,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
             ..ScriptEvent::default()
         };
         harness.raise(group, EventType::TimerEvent, evt);
+
         harness.log()
     }
 
@@ -472,6 +500,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
         for _ in 0..3 {
             fire(&mut harness, group, "twice", None);
         }
+
         assert_eq!(fired(&harness), ["twice", "twice"]);
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert_eq!(table.slot("twice").unwrap().count, 2);
@@ -521,6 +550,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
             instructions_per_call: 50_000,
             ..VmLimits::default()
         };
+
         let (mut harness, group) = harness(limits);
         assert_eq!(fire(&mut harness, group, "spin", None), ["7 spin"]);
         assert_eq!(fire(&mut harness, group, "spin", None), ["7 spin"]);
@@ -552,6 +582,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
             let table = harness.world.get::<TriggerTable>(group).unwrap();
             table.slot("b_removed").is_some()
         };
+
         add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
         remove_extra_suite(&mut harness.world, group, 2).unwrap();
         assert!(!held(&harness));
@@ -570,6 +601,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
         for kind in EventType::ALL {
             harness.raise(group, *kind, ScriptEvent::default());
         }
+
         assert!(!harness.log().contains(&"7 unknown".to_owned()));
     }
 }

@@ -1,4 +1,4 @@
-//! Official `getEngagedPlayerOnScene`: the players a monster's death credits.
+//! The players a monster's death credits.
 
 use std::collections::BTreeSet;
 
@@ -10,7 +10,9 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::monster::alert::MonsterAlert;
 
-/// The owners of the alert set and the players it killed last, while in its scene; never damage.
+/// The owners of the alert set and the players it killed last, while in its scene.
+///
+/// Never damage.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
     let alerted = world
         .get::<MonsterAlert>(monster)
@@ -26,7 +28,7 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
         .collect()
 }
 
-/// Official `isKilledByEntity`; `LastDeath.murderer` is one owner hop, not the top owner.
+/// Lists who killed the monster: `LastDeath.murderer` is one owner hop, not the top owner.
 fn killed_by(world: &World, monster: Entity) -> Vec<Uid> {
     let index = world.resource::<PlayerIndex>();
     let mut killed = Vec::new();
@@ -44,6 +46,7 @@ pub(crate) fn in_monster_scene(world: &World, monster: Entity, uid: Uid) -> bool
     let Some(in_scene) = world.get::<InScene>(monster) else {
         return false;
     };
+
     world
         .resource::<PlayerIndex>()
         .get(uid)
@@ -73,6 +76,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
+
         (harness, scene, monster)
     }
 
@@ -91,6 +95,7 @@ mod tests {
             critical: false,
             ability: None,
         };
+
         emit(&mut harness.world, damaged);
         harness.settle();
 

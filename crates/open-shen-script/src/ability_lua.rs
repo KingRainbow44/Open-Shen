@@ -1,4 +1,4 @@
-//! 045's `AbilityLuaCall`, official `Scene::handleAbilityLuaCall` from `getLuaCallScriptAndCtxVec`.
+//! Runs the Lua an ability call names: its scripts and contexts, one call per script.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{CallArg, ChunkKey};
@@ -13,7 +13,7 @@ use crate::error::ScriptError;
 use crate::frame::{CallFrame, FrameSource};
 use crate::gadget::{CallIds, GadgetCall, gadget_frame, run_controller, with_frame};
 
-/// One script `getLuaCallScriptAndCtxVec` hands back, with its `context.uid`.
+/// One script an ability's Lua call resolves to, with its `context.uid`.
 enum Script {
     Gadget(GadgetCall),
     Group {
@@ -23,7 +23,9 @@ enum Script {
     },
 }
 
-/// Runs `function(context, params...)` on every script the call type names; misses only log.
+/// Runs `function(context, params...)` on every script the call type names.
+///
+/// Misses only log.
 pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     let scripts = scripts(world, &call);
     if scripts.is_empty() {
@@ -42,6 +44,7 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
         source: Some(call.source_id),
         target: call.target_id,
     };
+
     for script in scripts {
         let ran = match script {
             Script::Gadget(gadget) => {
@@ -61,13 +64,16 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     }
 }
 
-/// The scripts of the call type; only the types that read `src` need one, as official.
+/// The scripts of the call type.
+///
+/// Only the types that read `src` need one.
 fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
     match call.call_type {
         LuaCallType::Gadget | LuaCallType::OwnerGadget => {
             let Some(src) = &call.src else {
                 return Vec::new();
             };
+
             gadget_script(world, call, src).into_iter().collect()
         }
         LuaCallType::FromGroup | LuaCallType::OwnerFromGroup => {
@@ -75,6 +81,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 return Vec::new();
             };
             let group = source_group(world, call.scene, src);
+
             group_scripts(group.into_iter().collect(), call.uid)
         }
         LuaCallType::SpecificGroup => {
@@ -86,14 +93,16 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 return Vec::new();
             }
             let groups = loaded_groups(world, call.scene, call.source_group);
+
             group_scripts(groups, call.uid)
         }
-        // Official logs "[GALLERY] src_ptr is null" and runs nothing.
+        // Logs "[GALLERY] src_ptr is null" and runs nothing.
         LuaCallType::CurGalleryControlGroup => {
             let Some(src) = &call.src else {
                 return Vec::new();
             };
             let groups = cur_play_groups(world, call.scene, call.call_type);
+
             group_scripts(groups, src.owner_uid)
         }
         LuaCallType::CurScenePlay | LuaCallType::CurChallengeGroup => {
@@ -104,7 +113,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
     }
 }
 
-/// Official `Gadget::getScript`: the controller its `GadgetController` row names, if any.
+/// The controller its `GadgetController` row names, if any.
 fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Option<Script> {
     let gadget_id = src.gadget_id?;
     let data = &world.resource::<GameData>().0;
@@ -117,16 +126,19 @@ fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Opti
         uid: call.uid,
         controller: controller.into(),
     };
+
     Some(Script::Gadget(gadget))
 }
 
-/// Official `Entity::getGroup` of the source: none once the group is gone.
+/// The source's group.
+///
+/// None once the group is gone.
 fn source_group(world: &World, scene: Entity, src: &LuaCallSrc) -> Option<(GroupId, Entity)> {
     let group_id = src.config?.group;
     Some((group_id, find_group(world, scene, group_id)?))
 }
 
-/// Official `Scene::findGroup` on each id, loading a registered group not yet loaded.
+/// Finds each id's group, loading a registered group not yet loaded.
 fn loaded_groups(
     world: &mut World,
     scene: Entity,
@@ -144,7 +156,9 @@ fn group_scripts(groups: Vec<(GroupId, Entity)>, uid: Option<Uid>) -> Vec<Script
         .collect()
 }
 
-/// Official `executeFuncWithErrorNotify` on a group's script; `None` without the function.
+/// Runs a group's script.
+///
+/// `None` without the function.
 fn run_group(
     world: &mut World,
     call: &AbilityLuaCall,
@@ -228,10 +242,12 @@ end
             gadget_id: PROBE,
             server_controller: "probe".to_owned(),
         };
+
         let controllers = Table::from_rows("Server/GadgetController.json", vec![row]).unwrap();
         harness.set_gadget_tables(GadgetTables { controllers, ..GadgetTables::default() });
         harness.load(7);
         let gadget = harness.gadget();
+
         (harness, gadget)
     }
 
@@ -243,6 +259,7 @@ end
             gadget_id: Some(PROBE),
             owner_uid: None,
         };
+
         AbilityLuaCall {
             call_type,
             scene: harness.scene,
@@ -278,6 +295,7 @@ end
             function: "Notify".to_owned(),
             ..call(&harness, gadget, LuaCallType::OwnerGadget)
         };
+
         despawn_entities(&mut harness.world, &[gadget], MEET);
 
         execute(&mut harness.world, call);
@@ -324,6 +342,7 @@ end
             source_group: Some(GroupId(8)),
             ..call(&harness, gadget, LuaCallType::AbilityGroupSourceGroup)
         };
+
         let unmarked = call.clone();
 
         execute(&mut harness.world, call);
@@ -351,6 +370,7 @@ end
             gallery_control: Some(|_, _| [GroupId(8), GroupId(7)].into()),
             scene_play: None,
         });
+
         let mut call = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
         call.src = call
             .src
@@ -368,6 +388,7 @@ end
             gallery_control: None,
             scene_play: Some(|_, _| [GroupId(7)].into()),
         });
+
         let call = AbilityLuaCall {
             uid: Some(Uid(42)),
             ..call(&harness, gadget, LuaCallType::CurScenePlay)
@@ -385,6 +406,7 @@ end
             gallery_control: Some(|_, _| [GroupId(8)].into()),
             scene_play: Some(|_, _| [GroupId(8)].into()),
         });
+
         let without_src =
             |call_type| AbilityLuaCall { src: None, ..call(&harness, gadget, call_type) };
         let calls = [

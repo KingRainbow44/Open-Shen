@@ -1,4 +1,4 @@
-//! Father and child challenges: official `createFatherChallenge` and its family.
+//! Father and child challenges.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -18,7 +18,7 @@ pub struct ChildPoints {
     pub fail: u32,
 }
 
-/// Official `createFatherChallenge`: the father waits for `start_father`.
+/// Creates a father that waits for `start_father`.
 pub fn create_father(
     world: &mut World,
     group: Entity,
@@ -32,19 +32,25 @@ pub fn create_father(
     if slots(world, group).is_some_and(|slots| slots.get(index).is_some()) {
         return Err(ChallengeError::AlreadyExists(index));
     }
+
     let mut father = new_challenge(world, index, id, index.0)?;
     if father.kind != ChallengeType::FatherSuccInTime {
         return Err(ChallengeError::Unsupported(father.kind));
     }
+
     father.trans_no = next_trans_no(world)?;
     father.display = vec![points.success, points.fail, duration_s];
     father.fail_on_wipe = fail_on_wipe;
     insert(world, group, father);
+
     Ok(())
 }
 
-/// Official `attachChildChallenge`; a child of a running father begins at once.
-#[allow(clippy::too_many_arguments)] // official's own argument list, one per script argument
+/// Attaches a child.
+///
+/// A child of a running father begins at once.
+// One argument per script argument.
+#[allow(clippy::too_many_arguments)]
 pub fn attach_child(
     world: &mut World,
     group: Entity,
@@ -61,15 +67,18 @@ pub fn attach_child(
     if !held.is_father() {
         return Err(ChallengeError::NotFather(father));
     }
+
     let (father_started, hide_unrelated) = (held.start_ms.is_some(), held.hide_unrelated);
     if slots(world, group).is_some_and(|slots| slots.get(index).is_some()) {
         return Err(ChallengeError::AlreadyExists(index));
     }
+
     owner_present(world)?;
     let mut child = new_challenge(world, index, id, father.0)?;
     if child.kind == ChallengeType::FatherSuccInTime {
         return Err(ChallengeError::Unsupported(child.kind));
     }
+
     build_conds(world, group, &mut child, params)?;
     child.trans_no = next_trans_no(world)?;
     child.uid_set = uids.iter().copied().collect();
@@ -81,6 +90,7 @@ pub fn attach_child(
         child.display.clear();
         child.conds.clear();
     }
+
     insert(world, group, child);
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
         && let Some(father) = slots.challenges.get_mut(&father)
@@ -90,13 +100,15 @@ pub fn attach_child(
             father.uid_set.extend(uids);
         }
     }
+
     if father_started {
         on_challenge_begin(world, group, index);
     }
+
     Ok(())
 }
 
-/// Official `startFatherChallenge`: the father's conditions, then every attached child.
+/// Starts the father's conditions, then every attached child.
 pub fn start_father(
     world: &mut World,
     group: Entity,
@@ -110,6 +122,7 @@ pub fn start_father(
     let [success, fail, duration_s] = father.display[..] else {
         return Err(ChallengeError::BadParams(index));
     };
+
     let fail_on_wipe = father.fail_on_wipe;
     let now_ms = scene_ms(world, group);
     let mut specs = vec![
@@ -119,9 +132,11 @@ pub fn start_father(
     if duration_s != 0 {
         specs.push(spec(CondKind::InTime, 3, vec![duration_s]));
     }
+
     if fail_on_wipe {
         specs.push(spec(CondKind::Survive, 0, Vec::new()));
     }
+
     let cx = InitCx { now_ms, is_child: false, guarded_hp: None };
     let conds: Option<Vec<Cond>> = specs.iter().map(|spec| Cond::new(spec, cx)).collect();
     let conds = conds.ok_or(ChallengeError::BadParams(index))?;
@@ -137,16 +152,19 @@ pub fn start_father(
             .ok_or(ChallengeError::NotRunning(index))?;
         father.conds = conds;
         father.start_ms = Some(now_ms);
+
         father.children.clone()
     };
+
     on_challenge_begin(world, group, index);
     for child in children {
         start_child(world, group, index, child);
     }
+
     Ok(())
 }
 
-/// Official `modifyFatherChallengeProperty`, on the father's own conditions.
+/// Modifies a property on the father's own conditions.
 pub fn modify_father(
     world: &mut World,
     group: Entity,
@@ -160,16 +178,19 @@ pub fn modify_father(
     if !father.is_father() {
         return Err(ChallengeError::NotFather(index));
     }
+
     if father.start_ms.is_none() {
         return Err(ChallengeError::NotRunning(index));
     }
+
     for_conds(world, group, &[index], |cond, now| {
         cond.on_modify(property, value, true, now)
     });
+
     Ok(())
 }
 
-/// Official `onChildSettle`: the father's `ChildSucc` and `ChildFail` count the child's points.
+/// The father's `ChildSucc` and `ChildFail` count the child's points.
 pub(crate) fn on_child_settle(world: &mut World, group: Entity, child: &Challenge, success: bool) {
     let father = ChallengeIndex(child.father_index);
     let (succ_points, fail_points) = (child.succ_points, child.fail_points);
@@ -178,7 +199,7 @@ pub(crate) fn on_child_settle(world: &mut World, group: Entity, child: &Challeng
     });
 }
 
-/// Official `startAllChildren` for one child: rebuilt from its kept params, then begun.
+/// Rebuilds a child from its kept params, then begins it.
 fn start_child(world: &mut World, group: Entity, father: ChallengeIndex, index: ChallengeIndex) {
     let Some(mut child) = slots(world, group)
         .and_then(|slots| slots.get(index))
@@ -187,6 +208,7 @@ fn start_child(world: &mut World, group: Entity, father: ChallengeIndex, index: 
     else {
         return;
     };
+
     let params = child.params.clone();
     if let Err(error) = build_conds(world, group, &mut child, params) {
         tracing::warn!(
@@ -196,6 +218,7 @@ fn start_child(world: &mut World, group: Entity, father: ChallengeIndex, index: 
         );
         return;
     }
+
     child.start_ms = Some(scene_ms(world, group));
     insert(world, group, child);
     on_challenge_begin(world, group, index);

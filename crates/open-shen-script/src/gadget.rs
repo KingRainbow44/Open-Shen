@@ -1,4 +1,4 @@
-//! Controller calls: gadgets' (official `Gadget::executeGadgetLua`), monsters' `OnDie`.
+//! Controller calls: a gadget's `ExecuteGadgetLua` action, a monster's `OnDie`.
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
@@ -26,24 +26,30 @@ use crate::frame::{CallFrame, CallStack, FrameSource};
 pub struct GadgetCall {
     pub gadget: Entity,
     pub scene: Entity,
-    /// The context's group; `None` for the gear timer, which official leaves unset.
+    /// The context's group.
+    ///
+    /// `None` for the gear timer.
     pub group: Option<(Entity, GroupId)>,
-    /// The context's uid; only `OnBeHurt` sets it, to the attacker's owning player.
+    /// The context's uid.
+    ///
+    /// Only `OnBeHurt` sets it, to the attacker's owning player.
     pub uid: Option<Uid>,
-    /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
+    /// The excel `server_script`, run from `Gadget/<controller>.lua`.
     pub controller: Arc<str>,
 }
 
-/// The monster a controller call runs on; official `Monster::getScript`.
+/// The monster a controller call runs on.
 #[derive(Clone, Debug)]
 pub struct MonsterCall {
     pub monster: Entity,
     pub scene: Entity,
-    /// Official `MonsterExcelConfig::server_script`, run from `Monster/<controller>.lua`.
+    /// The excel `server_script`, run from `Monster/<controller>.lua`.
     pub controller: Arc<str>,
 }
 
-/// Official `Monster::onDie`'s call: a context of the scene and owner uid; false without it.
+/// A context of the scene and owner uid.
+///
+/// False without it.
 pub fn call_monster(
     world: &mut World,
     call: &MonsterCall,
@@ -69,7 +75,9 @@ pub fn call_monster(
     Ok(returned.is_some())
 }
 
-/// Runs `function(context, args...)` on a fresh controller run outside any call; false without it.
+/// Runs `function(context, args...)` on a fresh controller run outside any call.
+///
+/// False without it.
 pub fn call_gadget(
     world: &mut World,
     call: &GadgetCall,
@@ -89,7 +97,9 @@ pub(crate) struct CallIds {
     pub target: Option<EntityId>,
 }
 
-/// `call_gadget` with `frame` pushed, giving the function's return; a Lua error returns 0.
+/// `call_gadget` with `frame` pushed, giving the function's return.
+///
+/// A Lua error returns 0.
 pub(crate) fn run_controller(
     world: &mut World,
     call: &GadgetCall,
@@ -100,7 +110,9 @@ pub(crate) fn run_controller(
     run_script(world, &call.controller, &path, frame, args)
 }
 
-/// Runs `frame`'s chunk fresh from `path`, then its function; a Lua error returns 0.
+/// Runs `frame`'s chunk fresh from `path`, then its function.
+///
+/// A Lua error returns 0.
 fn run_script(
     world: &mut World,
     controller: &Arc<str>,
@@ -112,9 +124,11 @@ fn run_script(
         if vm.reload_chunk(key.clone(), path).is_err() {
             return Err(ScriptError::NoController(controller.clone()));
         }
+
         if !vm.has_function(key, function) {
             return Ok(None);
         }
+
         match vm.call_with_args(key, function, world, fields, args) {
             Ok(returned) => Ok(Some(returned)),
             Err(error) => {
@@ -134,6 +148,7 @@ pub(crate) fn with_frame<T>(
     if lua_running(world) {
         return Err(GroupError::LuaRunning.into());
     }
+
     let fields = context_fields(&frame);
     let key = frame.chunk.clone();
     let function = frame.function.clone();
@@ -142,6 +157,7 @@ pub(crate) fn with_frame<T>(
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         run_lua_call(world, |vm, world| body(vm, world, &key, &function, &fields))
     }));
+
     world.resource_mut::<CallStack>().pop();
     let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
 
@@ -166,6 +182,7 @@ pub fn call_gadget_in_call(
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         run_in_call(lua, &host, &call, &fields, function, args)
     }));
+
     host.borrow_mut_scoped(|world: &mut World| world.resource_mut::<CallStack>().pop())
         .map_err(nested)?;
 
@@ -181,6 +198,7 @@ fn enter(
     if world.get_resource_or_init::<CallStack>().depth() >= CallStack::MAX_DEPTH {
         return Err(ScriptError::TooDeep(CallStack::MAX_DEPTH));
     }
+
     let call = resolve(world)?;
     let frame = gadget_frame(world, &call, function, CallIds::default());
     let fields = context_fields(&frame);
@@ -204,6 +222,7 @@ fn run_in_call(
     let Ok(env) = run_chunk_in_call(lua, &key, &path) else {
         return Err(ScriptError::NoController(call.controller.clone()));
     };
+
     let Value::Function(body) = env.raw_get::<Value>(function).map_err(nested)? else {
         return Ok(false);
     };
@@ -213,10 +232,11 @@ fn run_in_call(
     if let Err(error) = called {
         log_controller_failure(&call.controller, function, &error.to_string());
     }
+
     Ok(true)
 }
 
-/// Official `executeGadgetLua` context: scene, owner and gadget, the group and uid when given.
+/// The context of a gadget call: scene, owner and gadget, the group and uid when given.
 pub(crate) fn gadget_frame(
     world: &World,
     call: &GadgetCall,
@@ -248,7 +268,7 @@ fn context_fields(frame: &CallFrame) -> ContextFields {
     }
 }
 
-/// Official `gadget_lua_base_dir + server_script + ".lua"`.
+/// The controller's script path under the gadget Lua folder.
 fn controller_path(controller: &str) -> String {
     format!("Gadget/{controller}.lua")
 }
@@ -270,7 +290,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GadgetLuaNotifyGroup", gadget_lua_notify_group)
 }
 
-/// Official raises `EVENT_GADGET_LUA_NOTIFY` on the context's group, the gadget as source.
+/// Raises `EVENT_GADGET_LUA_NOTIFY` on the context's group, the gadget as source.
 fn gadget_lua_notify_group(
     cx: &mut ScriptCx,
     (param1, param2, param3): (i32, i32, i32),
@@ -284,6 +304,7 @@ fn gadget_lua_notify_group(
         source_eid: cx.entity_id(gadget),
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(EventType::GadgetLuaNotify, GroupTarget::Group(group), evt);
     raise(cx.world, event);
 
@@ -331,6 +352,7 @@ function Fail(context) error('boom') end
             uid: None,
             controller: "probe".into(),
         };
+
         (harness, group, call)
     }
 

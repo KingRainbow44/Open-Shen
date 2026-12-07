@@ -43,7 +43,9 @@ fn init(world: &mut World, _: &WorldInit) {
     world.resource_mut::<VmInstallers>().0.push(install);
 }
 
-/// The `ScriptLib` global the core's installer created; binding crates install after it.
+/// The `ScriptLib` global the core's installer created.
+///
+/// Binding crates install after it.
 pub fn script_lib(lua: &Lua) -> mlua::Result<Table> {
     lua.globals().raw_get(SCRIPT_LIB)
 }
@@ -51,6 +53,7 @@ pub fn script_lib(lua: &Lua) -> mlua::Result<Table> {
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lib = unimplemented::new_script_lib(vm.lua()).map_err(install_error)?;
     fns::install(vm.lua(), &lib).map_err(install_error)?;
+
     vm.install_global(SCRIPT_LIB, Value::Table(lib))
 }
 

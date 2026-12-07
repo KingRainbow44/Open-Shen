@@ -1,4 +1,4 @@
-//! Subfield drops, official `dropSubfield`: an ore vein's chunks, a gadget's or monster's drop.
+//! Subfield drops: an ore vein's chunks, a gadget's or monster's drop.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
@@ -19,7 +19,9 @@ use crate::trifle::{DropOrigin, drop_origin};
 /// One subfield drop, rolled once for each owner by the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SubfieldDropped {
-    /// `owner` is the first of `owners`; the seam lands a copy for each.
+    /// `owner` is the first of `owners`.
+    ///
+    /// The seam lands a copy for each.
     pub origin: DropOrigin,
     pub drop: DropId,
     /// The entity's scene players, less guests the script bans: the surround range is unrecovered.
@@ -28,11 +30,11 @@ pub struct SubfieldDropped {
 
 impl Event for SubfieldDropped {}
 
-/// Official `subfield_drop_num_`: the subfield drops this entity has made.
+/// The subfield drops this entity has made.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SubfieldDropCount(pub u32);
 
-/// Official `Creature::internalDropSubfield`, without the per-player daily count.
+/// Drops a subfield, without the per-player daily count.
 pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<(), SubfieldError> {
     let (kind, id) = subfield_entity(world, entity).ok_or(SubfieldError::NotACreature(entity))?;
     let data = world.resource::<GameData>().0.clone();
@@ -52,12 +54,13 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .get::<InScene>(entity)
         .ok_or(SubfieldError::NotInScene(entity))?
         .scene;
-    // Official `getDropSurroundPlayers` has a range we never recovered; the scene is its superset.
+    // The drop surround range was never recovered; the scene is its superset.
     let players = players_in_scene(world, scene);
     let ban = match kind {
         SubfieldEntityType::Monster => GuestBanDrop::MONSTER_SUBFIELD,
         SubfieldEntityType::Gadget => GuestBanDrop::GADGET_SUBFIELD,
     };
+
     let owners = drop_players(world, entity, ban, players);
     if owners.is_empty() {
         return Ok(());
@@ -70,7 +73,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .subfield(name)
         .ok_or_else(|| SubfieldError::NoSubfield(kind, id, name.to_owned()))?;
 
-    // An HP-less gadget carries no level here; official keeps its spawn level.
+    // An HP-less gadget carries no level here, so the drop rolls at level 1.
     let level = world
         .get::<CreatureLevel>(entity)
         .map_or(1, |level| level.0);
@@ -81,6 +84,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         }
         None => debug!("subfield {name} of {kind:?} {id} has no drop at level {level}"),
     }
+
     world
         .entity_mut(entity)
         .insert(SubfieldDropCount(dropped + 1));
@@ -93,10 +97,11 @@ fn subfield_entity(world: &World, entity: Entity) -> Option<(SubfieldEntityType,
         return Some((SubfieldEntityType::Monster, monster.monster_id.0));
     }
     let gadget = world.get::<Gadget>(entity)?;
+
     Some((SubfieldEntityType::Gadget, gadget.gadget_id.0))
 }
 
-/// Official `dropSubfieldHandler`: a target that is no gadget or monster drops nothing.
+/// A target that is no gadget or monster drops nothing.
 pub(crate) fn drop_subfield_action(
     world: &mut World,
     ctx: &ExecCtx,
@@ -108,6 +113,7 @@ pub(crate) fn drop_subfield_action(
     if let Err(error) = drop_subfield(world, ctx.target, &params.subfield_name) {
         debug!("DropSubfield on {}: {error}", ctx.target);
     }
+
     Ok(())
 }
 
@@ -148,12 +154,14 @@ mod tests {
                   "subfields": [{{"name": "MoraDrop", "dropSubfieldId": 140}}]}}]"#
         ))
         .unwrap();
+
         SubfieldDrops::from_rows("Server/EntityDropSubfield.json", drops, entities).unwrap()
     }
 
     fn with_subfields() -> ResourcePack {
         let mut pack = pack();
         pack.set_drops(DropTables { subfields: subfields(), ..DropTables::default() });
+
         pack
     }
 
@@ -188,6 +196,7 @@ mod tests {
         let ore = harness.gadget(group, 1).expect("spawned by the builder");
         let plain = harness.gadget(group, 2).expect("spawned by the builder");
         let hilichurl = harness.monster(group, 3).expect("spawned by the builder");
+
         Camp { harness, ore, plain, hilichurl }
     }
 

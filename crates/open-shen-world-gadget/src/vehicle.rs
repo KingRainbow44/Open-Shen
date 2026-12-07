@@ -1,4 +1,4 @@
-//! Player vehicles: official `GadgetVehicleComp`, `Scene::createPlayerVehicle` and the seats.
+//! Player vehicles: the vehicle component, creation and the seats.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -48,30 +48,36 @@ use crate::monster::level::owner_world_level;
 use crate::operate::{Operator, settle_authority};
 use crate::vehicle_save::forget_saved;
 
-/// Official `enterVehicle` refuses every other slot.
+/// Every other slot is refused.
 pub const DRIVER_SEAT: u32 = 0;
 
-/// Official `procVehicleStamina` caps one recovery step at this many points.
+/// One recovery step is capped at this many points.
 const MAX_RECOVER_STEP: f32 = 100_000.0;
 
-/// Official `findTopOwner` gives up past this many owners.
+/// The top owner search gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
-/// Official `GadgetVehicleComp`, on every gadget of excel type `Vehicle`.
+/// On every gadget of excel type `Vehicle`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Vehicle {
-    /// The creating player; a group's vehicle has none, and so no stamina either.
+    /// The creating player.
+    ///
+    /// A group's vehicle has none, and so no stamina either.
     pub owner: Option<Uid>,
-    /// Official `slot_player_map`.
+    /// The seat slot to its rider.
     pub seats: BTreeMap<u32, Rider>,
     pub cur_stamina: f32,
-    /// `None` without a `Vehicle` target site; whether it ties to the rider's bar is unread.
+    /// `None` without a `Vehicle` target site.
+    ///
+    /// Whether it ties to the rider's bar is unread.
     pub cur_phlogiston: Option<f32>,
-    /// Scene ms of the last cost, official `last_cost_stamina_time_ms_`; recovery waits on it.
+    /// Scene ms of the last cost.
+    ///
+    /// Recovery waits on it.
     pub last_cost_ms: u64,
-    /// Official `Entity::motion_state_`, kept from the driver's moves of the vehicle.
+    /// Kept from the driver's moves of the vehicle.
     pub motion: MotionState,
-    /// Client scene ms `motion` was kept from, official `last_motion_state_change_time_ms_`.
+    /// Client scene ms `motion` was kept from.
     pub motion_changed_ms: u32,
 }
 
@@ -79,14 +85,15 @@ pub struct Vehicle {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestVehicle;
 
-/// Official `VehicleMember`.
+/// A rider and its seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rider {
     pub uid: Uid,
-    pub entered_s: u32, // wall clock, as official `getNow`
+    /// Wall-clock unix seconds, not scene time.
+    pub entered_s: u32,
 }
 
-/// Official `PlayerVehicleComp::before_valid_pos_`: the rider's last valid place on boarding.
+/// The rider's last valid place on boarding.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 struct BoardedFrom {
     pos: Vec3,
@@ -94,7 +101,7 @@ struct BoardedFrom {
     scene: Entity,
 }
 
-/// Official `EnterVehicleEvent`, raised for the rider.
+/// Raised for the rider.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleEntered {
     pub uid: Uid,
@@ -104,7 +111,9 @@ pub struct VehicleEntered {
 
 impl Event for VehicleEntered {}
 
-/// Official `ExitVehicleEvent`, through `VehicleExitHooks`; 0 seconds if the clock went back.
+/// Raised through `VehicleExitHooks` when a rider exits.
+///
+/// 0 seconds if the clock went back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleExited {
     pub uid: Uid,
@@ -113,7 +122,9 @@ pub struct VehicleExited {
     pub seated_s: u32,
 }
 
-/// Official `VehicleKilledEvent`, to the owner; `attacker` is the killer's top owner or the killer.
+/// To the owner.
+///
+/// `attacker` is the killer's top owner or the killer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleKilled {
     pub owner: Uid,
@@ -123,7 +134,7 @@ pub struct VehicleKilled {
 
 impl Event for VehicleKilled {}
 
-/// Official `VehicleDashEvent` from the vehicle's move: the 7.2 rider's avatar never sends a dash.
+/// From the vehicle's move: the 7.2 rider's avatar never sends a dash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleDashEnded {
     pub uid: Uid,
@@ -138,7 +149,7 @@ impl Event for VehicleDashEnded {}
 pub struct VehicleExitHooks(pub Vec<fn(&mut World, &VehicleExited)>);
 
 impl Vehicle {
-    /// Official `enterVehicle`'s seat checks, in its order.
+    /// The seat checks, in order.
     pub fn check_seat(&self, slot: u32) -> Result<(), Retcode> {
         if slot != DRIVER_SEAT {
             return Err(Retcode::FAIL);
@@ -146,6 +157,7 @@ impl Vehicle {
         if self.seats.contains_key(&slot) {
             return Err(Retcode::VEHICLE_SLOT_OCCUPIED);
         }
+
         Ok(())
     }
 
@@ -156,14 +168,19 @@ impl Vehicle {
             .map(|(slot, _)| *slot)
     }
 
-    /// Frees the rider's seat and returns it; `None` is official `exitVehicle`'s `NOT_IN_VEHICLE`.
+    /// Frees the rider's seat and returns it.
+    ///
+    /// `None` is `NOT_IN_VEHICLE`.
     pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)> {
         let slot = self.slot_of(uid)?;
         let rider = self.seats.remove(&slot)?;
+
         Some((slot, rider))
     }
 
-    /// Official `changeCurStamina`: a cost stamps `now_ms` when in a scene; true if it moved.
+    /// A cost stamps `now_ms` when in a scene.
+    ///
+    /// True if it moved.
     pub fn change_stamina(&mut self, delta: f32, limit: f32, now_ms: Option<u64>) -> bool {
         if delta.abs() <= f32::EPSILON {
             return false;
@@ -182,25 +199,30 @@ impl Vehicle {
         (self.cur_stamina - old).abs() > f32::EPSILON
     }
 
-    /// Clamped to 0..`limit`; a non-holder or a change that is not finite moves nothing.
+    /// Clamped to 0..`limit`.
+    ///
+    /// A non-holder or a change that is not finite moves nothing.
     pub fn change_phlogiston(&mut self, change: PhlogistonChange, limit: f32) -> bool {
         let Some(old) = self.cur_phlogiston else {
             return false;
         };
+
         let next = match change {
             PhlogistonChange::By(delta) => old + delta,
             PhlogistonChange::To(value) => value,
         };
+
         if !next.is_finite() {
             return false;
         }
 
         let next = next.clamp(0.0, limit);
         self.cur_phlogiston = Some(next);
+
         next != old
     }
 
-    /// Official `procVehicleStamina` over `interval`: a dash costs, else recovery after the wait.
+    /// Processes stamina over `interval`: a dash costs, else recovery after the wait.
     pub fn proc_stamina(
         &mut self,
         stamina: &VehicleStamina,
@@ -217,16 +239,18 @@ impl Vehicle {
         let Some(now) = now_ms else {
             return false;
         };
+
         let recovers_at = stamina.recover_wait_s * 1000.0 + self.last_cost_ms as f32;
         if recovers_at >= now as f32 {
             return false;
         }
+
         let gain = (interval_ms * stamina.recover_per_s / 1000.0).min(MAX_RECOVER_STEP);
 
         self.change_stamina(gain, stamina.upper_limit, now_ms)
     }
 
-    /// The driver and whole seconds of the skiff dash a kept `state` ends, as official credits it.
+    /// The driver and whole seconds of the skiff dash a kept `state` ends.
     pub(crate) fn dash_ended(&self, state: MotionState, scene_time_ms: u32) -> Option<(Uid, u32)> {
         if !self.keeps(state) || self.motion != MotionState::SKIFF_DASH {
             return None;
@@ -234,10 +258,11 @@ impl Vehicle {
 
         let held_ms = scene_time_ms.checked_sub(self.motion_changed_ms)?;
         let driver = self.seats.get(&DRIVER_SEAT)?;
+
         Some((driver.uid, held_ms / 1000))
     }
 
-    /// Official `Entity::setMotionState` on a vehicle; true when the move starts a dash.
+    /// True when the move starts a dash.
     pub fn set_motion(&mut self, state: MotionState, scene_time_ms: u32) -> bool {
         if !self.keeps(state) {
             return false;
@@ -245,6 +270,7 @@ impl Vehicle {
 
         self.motion = state;
         self.motion_changed_ms = scene_time_ms;
+
         state == MotionState::SKIFF_DASH
     }
 
@@ -260,7 +286,7 @@ impl Vehicle {
     }
 }
 
-/// Official `createPlayerVehicle`'s arguments.
+/// What a player vehicle is created with.
 pub struct VehicleSpawn {
     pub scene: Entity,
     pub owner: Uid,
@@ -269,7 +295,7 @@ pub struct VehicleSpawn {
     pub rot: Vec3,
 }
 
-/// Official `Scene::createPlayerVehicle`; an older vehicle of the same gadget and owner dies.
+/// An older vehicle of the same gadget and owner dies.
 pub fn create_player_vehicle(
     world: &mut World,
     spawn: VehicleSpawn,
@@ -294,12 +320,14 @@ pub fn create_player_vehicle(
         mark_flag: 0,
         interact_id: None,
     };
+
     let vehicle = Vehicle {
         owner: Some(spawn.owner),
         cur_stamina: config.stamina.upper_limit,
         cur_phlogiston: start_phlogiston(world, spawn.gadget_id),
         ..Vehicle::default()
     };
+
     let begin = StateBeginTime(now_s(world));
     let entity = world
         .spawn((
@@ -312,7 +340,7 @@ pub fn create_player_vehicle(
         ))
         .id();
 
-    // Official `refreshProp`: the config's default level at the owner's world level.
+    // The config's default level at the owner's world level.
     let level = adjust_monster_level(&data, owner_world_level(world), config.default_level);
     init_gadget_props(world, entity, row, level, None);
     init_gadget_abilities(world, entity, spawn.gadget_id);
@@ -326,20 +354,23 @@ pub fn create_player_vehicle(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
         world.despawn(entity);
         return Err(SpawnError::from(error).into());
     }
 
     replace_older(world, entity, spawn.owner, spawn.gadget_id);
+
     Ok(entity)
 }
 
-/// Official `onVehicleEnterScene`: one vehicle per owner and gadget in a scene.
+/// Replaces the older vehicle, keeping one per owner and gadget in a scene.
 fn replace_older(world: &mut World, vehicle: Entity, owner: Uid, gadget_id: GadgetId) {
     let Some(scene) = world.get::<InScene>(vehicle).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     for (older, older_id) in owned_vehicles(world, scene, owner) {
         if older != vehicle && older_id == gadget_id {
             destroy(world, older, HpReason::SubReplace);
@@ -354,6 +385,7 @@ pub fn clear_owned_vehicles(world: &mut World, owner: Uid, scene_id: SceneId, ga
     let Some(scene) = scene_entity(world, scene_id) else {
         return;
     };
+
     for (vehicle, vehicle_gadget) in owned_vehicles(world, scene, owner) {
         if vehicle_gadget == gadget_id {
             destroy(world, vehicle, HpReason::AttackByRecycle);
@@ -379,7 +411,7 @@ fn owned_vehicles(world: &World, scene: Entity, owner: Uid) -> Vec<(Entity, Gadg
         .collect()
 }
 
-/// Official `subCurHpToZero`; a vehicle its HP rules keep alive still leaves dead.
+/// A vehicle its HP rules keep alive still leaves dead.
 fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
     exit_all(world, vehicle);
     match kill(world, vehicle, reason, None) {
@@ -391,29 +423,33 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT";
 
-/// Inferred: official `getEnterVehicleMaxDistance` is slot 0 (30 m in 7.2).
+/// Inferred: the enter distance is slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
-/// Inferred: official `getCreateVehicleMaxDistance` is slot 3 (50 m in 7.2).
+/// Inferred: the create distance is slot 3 (50 m in 7.2).
 const CREATE_SLOT: usize = 3;
 
 /// Guessed, as is the cooldown: the most lenient slots the inferred checks leave.
 const RIDE_SLOT: usize = 4;
 const CREATE_CD_SLOT: usize = 2;
 
-/// Guessed, the slot left over; stricter than official if official's is slot 4.
+/// Guessed, the slot left over.
+///
+/// Stricter if the real one is slot 4.
 const TRANSFER_SLOT: usize = 1;
 
-/// Official `CONST_VALUE_VEHICLE_CONFIG` getters and the phlogiston limit; a missing one is off.
+/// The `CONST_VALUE_VEHICLE_CONFIG` getters and the phlogiston limit.
+///
+/// A missing one is off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleLimits {
     pub enter_m: Option<f32>,
-    /// Official `getCreateVehicleMaxDistance`, from the request position to the point.
+    /// From the request position to the point.
     pub create_m: Option<f32>,
     pub create_cd_s: Option<u32>,
-    /// Official `getVehicleMaxDistance`, from a rider's avatar move to its vehicle.
+    /// From a rider's avatar move to its vehicle.
     pub ride_m: Option<f32>,
-    /// Official `getVehicleTransferMaxDistance`, from a same-scene teleport's end to the vehicle.
+    /// From a same-scene teleport's end to the vehicle.
     pub transfer_m: Option<f32>,
     /// Without the row a vehicle holds no phlogiston and none moves.
     pub phlogiston_limit: Option<f32>,
@@ -434,11 +470,13 @@ impl VehicleLimits {
     }
 }
 
-/// Official `PlayerVehicleComp::last_create_vehicle_time_`, unix seconds; never saved.
+/// Unix seconds.
+///
+/// Never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastVehicleCreate(pub u32);
 
-/// Official `onCreateVehicleReq`'s plane distance from its point, then the player's cooldown.
+/// The plane distance from its point, then the player's cooldown.
 pub fn check_create(world: &World, player: Entity, point: Vec3, pos: Vec3) -> Result<(), Retcode> {
     let limits = world
         .get_resource::<VehicleLimits>()
@@ -459,16 +497,17 @@ pub fn check_create(world: &World, player: Entity, point: Vec3, pos: Vec3) -> Re
     if cooling {
         return Err(Retcode::CREATE_VEHICLE_IN_CD);
     }
+
     Ok(())
 }
 
-/// Starts the player's create cooldown, as official stamps a summon that succeeded.
+/// Starts the player's create cooldown after a summon that succeeded.
 pub fn start_create_cooldown(world: &mut World, player: Entity) {
     let now = now_s(world);
     world.entity_mut(player).insert(LastVehicleCreate(now));
 }
 
-/// Official `enterVehicle`, with the enter distance from the avatar in 3D.
+/// Seats the player, with the enter distance from the avatar in 3D.
 pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let in_scene = world
@@ -481,6 +520,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     if !within_enter_distance(world, avatar, vehicle) {
         return Err(Retcode::FAIL);
     }
+
     let (gadget_id, config) = vehicle_config(world, vehicle).ok_or(Retcode::FAIL)?;
     world
         .get::<Vehicle>(vehicle)
@@ -492,16 +532,19 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     {
         debug!("{uid} stays seated in {previous} while boarding {vehicle}: {retcode:?}");
     }
+
     let rider = Rider { uid, entered_s: now_s(world) };
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.seats.insert(slot, rider);
     }
+
     keep_boarded_from(world, player);
     if let Some(buff) = config.server_buff_id
         && let Err(error) = add_team_buff(world, player, BuffId(buff), 0)
     {
         debug!("{uid} boards {vehicle} without its team buff {buff}: {error}");
     }
+
     drive(world, vehicle, uid, in_scene.id);
 
     let rsp = interact_rsp(world, in_scene.id, VehicleInteractType::IN, uid, slot);
@@ -510,6 +553,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
 
     let entered = VehicleEntered { uid, gadget_id, vehicle_type: config.vehicle_type };
     emit(world, entered);
+
     Ok(())
 }
 
@@ -525,12 +569,15 @@ fn within_enter_distance(world: &World, avatar: Entity, vehicle: Entity) -> bool
             .get::<Transform>(entity)
             .map(|transform| transform.pos)
     };
+
     pos(avatar)
         .zip(pos(vehicle))
         .is_some_and(|(avatar, vehicle)| avatar.distance(vehicle) <= max)
 }
 
-/// Official slot 0: the driver takes the authority, locked while seated, and hears the stamina.
+/// Seats the driver in slot 0.
+///
+/// The driver takes the authority, locked while seated, and hears the stamina.
 fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
     settle_authority(world, vehicle);
 
@@ -551,25 +598,30 @@ fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
         cur_stamina,
         ..VehicleStaminaNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
     tell_phlogiston(world, vehicle, uid);
 }
 
-/// Scene ms on the vehicle's scene clock; `None` out of any scene.
+/// Scene ms on the vehicle's scene clock.
+///
+/// `None` out of any scene.
 fn scene_now_ms(world: &World, vehicle: Entity) -> Option<u64> {
     let scene = world.get::<InScene>(vehicle)?.scene;
     world.get::<PausableClock>(scene).map(PausableClock::now_ms)
 }
 
-/// Official `changeCurStamina` on the vehicle entity, telling the driver when `notify` and moved.
+/// Tells the driver when `notify` and moved.
 fn change_stamina(world: &mut World, vehicle: Entity, delta: f32, notify: bool) {
     let Some((_, config)) = vehicle_config(world, vehicle) else {
         return;
     };
+
     let now = scene_now_ms(world, vehicle);
     let Some(mut held) = world.get_mut::<Vehicle>(vehicle) else {
         return;
     };
+
     let moved = held.change_stamina(delta, config.stamina.upper_limit, now);
 
     if notify && moved {
@@ -577,7 +629,7 @@ fn change_stamina(world: &mut World, vehicle: Entity, delta: f32, notify: bool) 
     }
 }
 
-/// Official `procVehicleStamina` on the vehicle entity.
+/// Runs the stamina step on the vehicle entity.
 fn proc_stamina(
     world: &mut World,
     vehicle: Entity,
@@ -588,10 +640,12 @@ fn proc_stamina(
     let Some((_, config)) = vehicle_config(world, vehicle) else {
         return;
     };
+
     let now = scene_now_ms(world, vehicle);
     let Some(mut held) = world.get_mut::<Vehicle>(vehicle) else {
         return;
     };
+
     let moved = held.proc_stamina(&config.stamina, interval, force_recover, now);
 
     if notify && moved {
@@ -599,16 +653,18 @@ fn proc_stamina(
     }
 }
 
-/// Official `notifyStamina`: to the driver only, nothing while the seat is free.
+/// Notifies the stamina to the driver only, nothing while the seat is free.
 fn notify_stamina(world: &mut World, vehicle: Entity) {
     let (Some(held), Some(in_scene)) =
         (world.get::<Vehicle>(vehicle), world.get::<InScene>(vehicle))
     else {
         return;
     };
+
     let Some(driver) = held.seats.get(&DRIVER_SEAT).map(|rider| rider.uid) else {
         return;
     };
+
     let notify = VehicleStaminaNotify {
         entity_id: in_scene.id.raw(),
         cur_stamina: held.cur_stamina,
@@ -630,6 +686,7 @@ impl PhlogistonVehicles {
             if GadgetType::from_name(&row.gadget_type) != GadgetType::Vehicle {
                 continue;
             }
+
             let Some(config) = ability.gadgets.get(&row.json_name) else {
                 continue;
             };
@@ -666,7 +723,9 @@ fn spends_vehicle_phlogiston(site: &Site) -> bool {
     target == PhlogistonTarget::Vehicle
 }
 
-/// A guess for a holder, official's start value being server data; `None` for other vehicles.
+/// A guess for a holder, the start value being server data.
+///
+/// `None` for other vehicles.
 pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32> {
     let holds = world
         .get_resource::<PhlogistonVehicles>()
@@ -688,6 +747,7 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
     else {
         return;
     };
+
     let Some(mut held) = world.get_mut::<Vehicle>(event.vehicle) else {
         debug!(
             "{}: vehicle phlogiston on no vehicle, dropped",
@@ -701,7 +761,7 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
     }
 }
 
-/// As official `notifyStamina` for the driver, and for its operator too.
+/// Notifies the phlogiston to the driver, and to its operator too.
 fn notify_phlogiston(world: &mut World, vehicle: Entity) {
     let driver = world
         .get::<Vehicle>(vehicle)
@@ -712,6 +772,7 @@ fn notify_phlogiston(world: &mut World, vehicle: Entity) {
     if let Some(driver) = driver {
         tell_phlogiston(world, vehicle, driver);
     }
+
     if let Some(operator) = operator.filter(|&operator| Some(operator) != driver) {
         tell_phlogiston(world, vehicle, operator);
     }
@@ -724,9 +785,11 @@ pub(crate) fn tell_phlogiston(world: &mut World, vehicle: Entity, uid: Uid) {
     else {
         return;
     };
+
     let Some(cur_phlogiston) = held.cur_phlogiston else {
         return;
     };
+
     let notify = VehiclePhlogistonNotify {
         entity_id: in_scene.id.raw(),
         cur_phlogiston,
@@ -736,7 +799,7 @@ pub(crate) fn tell_phlogiston(world: &mut World, vehicle: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// 042's `VehicleStaminaHooks::tick`: the timer step of the vehicle the player drives.
+/// The timer step of the vehicle the player drives.
 pub(crate) fn tick_driven(world: &mut World, player: Entity, interval: Duration) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -746,18 +809,18 @@ pub(crate) fn tick_driven(world: &mut World, player: Entity, interval: Duration)
     }
 }
 
-/// 042's `VehicleStaminaHooks::max`.
+/// The vehicle's max stamina.
 pub(crate) fn max_stamina(world: &World, entity: Entity) -> Option<f32> {
     world.get::<Vehicle>(entity)?;
     vehicle_config(world, entity).map(|(_, config)| config.stamina.upper_limit)
 }
 
-/// 042's `VehicleStaminaHooks::change`, for 045's stamina mixin and revive action.
+/// For the stamina mixin and revive action.
 pub(crate) fn change_vehicle_stamina(world: &mut World, entity: Entity, points: f32) {
     change_stamina(world, entity, points, true);
 }
 
-/// `ENTITY_MOVE` after world-scene's: official `Gadget::setMotionState`, a dash's sprint cost.
+/// Handles `ENTITY_MOVE` after world-scene's: a dash's sprint cost.
 pub(crate) fn on_vehicle_move(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -767,12 +830,15 @@ pub(crate) fn on_vehicle_move(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return keep;
     };
+
     let Some(state) = info.motion_info.as_ref().map(|motion| motion.state) else {
         return keep;
     };
+
     let Some(vehicle) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
         return keep;
     };
+
     let Some(mut held) = world.get_mut::<Vehicle>(vehicle) else {
         return keep;
     };
@@ -794,7 +860,7 @@ pub(crate) fn on_vehicle_move(
     keep
 }
 
-/// `ENTITY_MOVE` after world-scene's: official `checkVehicleDistance` on a rider's avatar move.
+/// Handles `ENTITY_MOVE` after world-scene's: the distance check on a rider's avatar move.
 pub(crate) fn check_ride_distance(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -804,21 +870,27 @@ pub(crate) fn check_ride_distance(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return keep;
     };
+
     let Some(motion) = info.motion_info.as_ref() else {
         return keep;
     };
+
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return keep;
     };
+
     if !checks_ride(motion.state) {
         return keep;
     }
+
     let Some(avatar) = current_avatar(world, ctx.player) else {
         return keep;
     };
+
     if entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) != Some(avatar) {
         return keep;
     }
+
     let pos = landing_pos(world, avatar, motion.state, pos);
     let Some(max) = world
         .get_resource::<VehicleLimits>()
@@ -826,13 +898,16 @@ pub(crate) fn check_ride_distance(
     else {
         return keep;
     };
+
     let Some((vehicle, _)) = riding(world, ctx.uid) else {
         return keep;
     };
+
     // 3.4 had no seatless vehicles; a 7.2 remote-control one may leave its avatar far behind.
     if vehicle_config(world, vehicle).is_none_or(|(_, config)| !config.has_seats) {
         return keep;
     }
+
     let Some(at) = world
         .get::<Transform>(vehicle)
         .map(|transform| transform.pos)
@@ -855,7 +930,9 @@ pub(crate) fn check_ride_distance(
     keep
 }
 
-/// Official `setMotionInfo` skips `checkMoveSpeed`, and so the ride check, on these moves.
+/// Whether a move state gets the ride check.
+///
+/// The other moves skip the speed check, and so the ride check.
 fn checks_ride(state: MotionState) -> bool {
     !matches!(
         state,
@@ -863,26 +940,31 @@ fn checks_ride(state: MotionState) -> bool {
     )
 }
 
-/// 039's `InfoHooks::avatar_hidden`: official `onDisappearInCurScene` on a same-scene teleport.
+/// A same-scene teleport takes the rider off.
 pub(crate) fn exit_on_far_transfer(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
     };
+
     let Some(entering) = world.get::<Entering>(player).copied() else {
         return;
     };
+
     if entering.origin.same_scene() == SameScene::No {
         return;
     }
+
     let Some(max) = world
         .get_resource::<VehicleLimits>()
         .and_then(|limits| limits.transfer_m)
     else {
         return;
     };
+
     let Some((vehicle, _)) = riding(world, uid) else {
         return;
     };
+
     let Some(at) = world
         .get::<Transform>(vehicle)
         .map(|transform| transform.pos)
@@ -897,7 +979,7 @@ pub(crate) fn exit_on_far_transfer(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `GadgetVehicleComp::onDie`: the owner hears it, if still in the world.
+/// The owner hears it, if still in the world.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     let Some(owner) = world
         .get::<Vehicle>(died.entity)
@@ -905,12 +987,15 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     else {
         return;
     };
+
     if world.resource::<PlayerIndex>().get(owner).is_none() {
         return;
     }
+
     let Some((_, config)) = vehicle_config(world, died.entity) else {
         return;
     };
+
     let attacker = died
         .killer_entity
         .map(|killer| top_owner(world, killer).unwrap_or(killer))
@@ -921,7 +1006,9 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     emit(world, killed);
 }
 
-/// Official `findTopOwner`: up the gadget owners; none for an unowned entity or a long chain.
+/// Walks up the gadget owners to the top one.
+///
+/// None for an unowned entity or a long chain.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let mut top = crate::gadget::owner(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {
@@ -930,10 +1017,11 @@ pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
             None => return Some(top),
         }
     }
+
     None
 }
 
-/// 039's `InfoHooks::scene_locations`: official `fillScenePlayerLocationNotify`'s vehicles.
+/// The vehicles in a player location notify.
 pub(crate) fn vehicle_locations(
     world: &World,
     scene: Entity,
@@ -944,12 +1032,14 @@ pub(crate) fn vehicle_locations(
     else {
         return;
     };
+
     let index = world.resource::<PlayerIndex>();
     let mut listed: Vec<(Uid, GadgetId, VehicleLocationInfo)> = Vec::new();
     for (held, gadget, in_scene, at, props) in vehicles.iter(world) {
         let Some(owner) = held.owner.filter(|_| in_scene.scene == scene) else {
             continue;
         };
+
         let uid_list = held
             .seats
             .values()
@@ -967,6 +1057,7 @@ pub(crate) fn vehicle_locations(
             gadget_id: gadget.gadget_id.0,
             ..VehicleLocationInfo::default()
         };
+
         listed.push((owner, gadget.gadget_id, location));
     }
 
@@ -976,12 +1067,12 @@ pub(crate) fn vehicle_locations(
         .extend(listed.into_iter().map(|(_, _, location)| location));
 }
 
-/// Official `exitVehicle`: frees the rider's seat and tells the vehicle's scene.
+/// Frees the rider's seat and tells the vehicle's scene.
 pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode> {
     exit_for(world, vehicle, uid, VehicleInteractReason::NONE)
 }
 
-/// `exit` naming why in the reply, as 7.2 official tags a forced exit.
+/// Exits, naming why in the reply as 7.2 tags a forced exit.
 fn exit_for(
     world: &mut World,
     vehicle: Entity,
@@ -996,6 +1087,7 @@ fn exit_for(
     if slot == DRIVER_SEAT {
         settle_authority(world, vehicle);
     }
+
     restore_boarded_from(world, uid);
     take_team_buff(world, vehicle, uid);
     let in_scene = world
@@ -1007,6 +1099,7 @@ fn exit_for(
         interact_reason: reason,
         ..interact_rsp(world, in_scene.id, VehicleInteractType::OUT, uid, slot)
     };
+
     let to = Recipient::Scene { scene: in_scene.scene, except: None };
     send(world, to, rsp);
 
@@ -1022,14 +1115,16 @@ fn exit_for(
             hook(world, &exited);
         }
     }
+
     Ok(())
 }
 
-/// Official `onPlayerEnterVehicle`'s `getPlayerLocation`, kept for the exit.
+/// Keeps the player's location for the exit.
 fn keep_boarded_from(world: &mut World, player: Entity) {
     let Some(location) = world.get::<PlayerLocation>(player).copied() else {
         return;
     };
+
     let Some(scene) = location.last_valid_scene else {
         return;
     };
@@ -1039,14 +1134,16 @@ fn keep_boarded_from(world: &mut World, player: Entity) {
         rot: location.last_valid_rot,
         scene,
     };
+
     world.entity_mut(player).insert(boarded);
 }
 
-/// Official `onPlayerExitVehicle`'s `setPlayerLastValidLocation`, in the scene it was kept in.
+/// Restores the last valid location, in the scene it was kept in.
 fn restore_boarded_from(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let Some(boarded) = world.entity_mut(player).take::<BoardedFrom>() else {
         return;
     };
@@ -1054,13 +1151,14 @@ fn restore_boarded_from(world: &mut World, uid: Uid) {
     let Some(mut location) = world.get_mut::<PlayerLocation>(player) else {
         return;
     };
+
     if location.last_valid_scene == Some(boarded.scene) {
         location.last_valid_pos = boarded.pos;
         location.last_valid_rot = boarded.rot;
     }
 }
 
-/// Official `onPlayerExitVehicle`: the block's team buff leaves the rider, if still in the world.
+/// The block's team buff leaves the rider, if still in the world.
 fn take_team_buff(world: &mut World, vehicle: Entity, uid: Uid) {
     let buff = vehicle_config(world, vehicle).and_then(|(_, config)| config.server_buff_id);
     let player = world.resource::<PlayerIndex>().get(uid);
@@ -1090,7 +1188,9 @@ fn interact_rsp(
     }
 }
 
-/// The guid of `uid`'s current avatar; 0 for a player gone from the world.
+/// The guid of `uid`'s current avatar.
+///
+/// 0 for a player gone from the world.
 fn avatar_guid(world: &World, uid: Uid) -> u64 {
     world
         .resource::<PlayerIndex>()
@@ -1113,10 +1213,11 @@ fn vehicle_config(world: &World, vehicle: Entity) -> Option<(GadgetId, VehicleCo
     let data = &world.resource::<GameData>().0;
     let row = data.gadget().gadgets.get(gadget_id)?;
     let config = data.gadget().configs.vehicle(&row.json_name).copied()?;
+
     Some((gadget_id, config))
 }
 
-/// The vehicle `uid` rides and its seat, official `PlayerVehicleComp::getCurVehicle`.
+/// The vehicle `uid` rides and its seat.
 pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)> {
     let mut vehicles = world.try_query::<(Entity, &Vehicle)>()?;
     vehicles
@@ -1124,13 +1225,13 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)> {
         .find_map(|(entity, vehicle)| Some((entity, vehicle.slot_of(uid)?)))
 }
 
-/// Official `PlayerVehicleComp::getCurVehicleType`: the config type of the vehicle `uid` rides.
+/// The config type of the vehicle `uid` rides.
 pub fn rider_vehicle_type(world: &World, uid: Uid) -> Option<VehicleType> {
     let (vehicle, _) = riding(world, uid)?;
     vehicle_config(world, vehicle).map(|(_, config)| config.vehicle_type)
 }
 
-/// Official `onBeforeLeaveScene`: every rider gets off; 039's `leaving` hook, so any despawn.
+/// Gets every rider off, from the leaving hook, so on any despawn.
 pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     let riders: Vec<Uid> = world
         .get::<Vehicle>(vehicle)
@@ -1143,17 +1244,19 @@ pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     }
 }
 
-/// Official `onVehicleInteractReq`: success answers through the scene, a refusal to the sender.
+/// Success answers through the scene, a refusal to the sender.
 pub(crate) fn on_interact(world: &mut World, ctx: &HandlerCtx, req: VehicleInteractReq) {
     let Some(vehicle) = find_vehicle(world, ctx.player, req.entity_id) else {
         debug!("{}: no vehicle {} in its scene", ctx.uid, req.entity_id);
         return;
     };
+
     let result = if req.interact_type == VehicleInteractType::IN {
         enter(world, vehicle, ctx.player, req.pos)
     } else {
         exit(world, vehicle, ctx.uid)
     };
+
     let Err(retcode) = result else {
         return;
     };
@@ -1163,6 +1266,7 @@ pub(crate) fn on_interact(world: &mut World, ctx: &HandlerCtx, req: VehicleInter
         pos: req.pos,
         ..VehicleMember::default()
     };
+
     let rsp = VehicleInteractRsp {
         retcode: retcode.0,
         entity_id: req.entity_id,
@@ -1170,17 +1274,18 @@ pub(crate) fn on_interact(world: &mut World, ctx: &HandlerCtx, req: VehicleInter
         member: Some(member),
         ..VehicleInteractRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// Official refusals before the vehicle comp only log, so nothing answers them.
+/// Refusals before the vehicle comp only log, so nothing answers them.
 fn find_vehicle(world: &World, player: Entity, entity_id: u32) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     entity_by_id(world, scene, EntityId::from_raw(entity_id))
         .filter(|entity| world.get::<Vehicle>(*entity).is_some())
 }
 
-/// 039's despawning hook: a scene's members go without `despawn_entities`, so no `leaving` hook.
+/// A scene's members go without `despawn_entities`, so no `leaving` hook.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let mut vehicles = world.query_filtered::<(Entity, &InScene), With<Vehicle>>();
     let leaving: Vec<Entity> = vehicles
@@ -1193,14 +1298,14 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     }
 }
 
-/// 039's `player_leaving` hook: off while the field still names the rider's avatar guid.
+/// Off while the field still names the rider's avatar guid.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         get_off(world, uid);
     }
 }
 
-/// Official `PlayerVehicleComp::onLeaveScene`.
+/// The rider gets off on leaving the scene.
 fn get_off(world: &mut World, uid: Uid) {
     if let Some((vehicle, _)) = riding(world, uid)
         && let Err(retcode) = exit(world, vehicle, uid)
@@ -1209,7 +1314,7 @@ fn get_off(world: &mut World, uid: Uid) {
     }
 }
 
-/// Official `playerLeave`: a guest's vehicles die with `SUB_PLAYER_LEAVE`.
+/// A guest's vehicles die with `SUB_PLAYER_LEAVE`.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     if left.uid == world.resource::<WorldOwner>().uid {
         return;
@@ -1218,12 +1323,13 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
+
     for (vehicle, _) in owned_vehicles(world, scene, left.uid) {
         destroy(world, vehicle, HpReason::SubPlayerLeave);
     }
 }
 
-/// Official `toClient`: each seat's slot and avatar, without the rider's uid.
+/// Builds the info: each seat's slot and avatar, without the rider's uid.
 pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
     let index = world.resource::<PlayerIndex>();
     let member_list = vehicle
@@ -1236,6 +1342,7 @@ pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
             ..VehicleMember::default()
         })
         .collect();
+
     VehicleInfo {
         member_list,
         owner_uid: vehicle.owner.map_or(0, |uid| uid.0),
@@ -1245,33 +1352,38 @@ pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
     }
 }
 
-/// 039's `InfoHooks::entity`: a rider's avatar names its vehicle, official `fillVehicleInfo`.
+/// A rider's avatar names its vehicle.
 pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(scene_entity_info::Entity::Avatar(avatar)) = info.entity.as_mut() else {
         return;
     };
-    // Official `isOnScene`: off-field and mid-goto avatars name no vehicle.
+
+    // Off-field and mid-goto avatars name no vehicle.
     let on_scene = world
         .get::<Visibility>(entity)
         .is_some_and(|visibility| *visibility != Visibility::Hidden);
     if !on_scene {
         return;
     }
+
     let Some((_, uid)) = owner_of(world, entity) else {
         return;
     };
+
     let Some((vehicle, slot)) = riding(world, uid) else {
         return;
     };
+
     let (Some(in_scene), Some(at)) = (
         world.get::<InScene>(vehicle),
         world.get::<Transform>(vehicle),
     ) else {
         return;
     };
+
     let config = vehicle_config(world, vehicle);
 
-    // The 7.2 client dereferences both enter vectors unchecked; official 3.4 sent neither.
+    // The 7.2 client dereferences both enter vectors unchecked; 3.4 sent neither.
     avatar.cur_vehicle_info = Some(CurVehicleInfo {
         entity_id: in_scene.id.raw(),
         pos: slot,
@@ -1529,6 +1641,7 @@ mod tests {
                 .unwrap()
                 .cur_phlogiston
         };
+
         assert_eq!(held(skiff), Some(VEHICLE_PHLOGISTON));
         assert_eq!(held(vacuum), None);
     }
@@ -1579,6 +1692,7 @@ mod tests {
                 .unwrap()
                 .cur_phlogiston
         };
+
         assert_eq!(held(skiff), Some(37.5));
         assert_eq!(held(vacuum), None);
         assert!(harness.world.get::<Vehicle>(avatar).is_none());
@@ -1666,6 +1780,7 @@ mod tests {
             let skiff = spawn(harness, scene, OWNER, SKIFF).unwrap();
             harness.sent_kinds();
             board(harness, OWNER, skiff);
+
             (harness.entity_id(skiff).raw(), phlogiston_told(harness))
         };
 
@@ -1693,11 +1808,13 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &entity.entity else {
             panic!("the vehicle appears as no gadget: {entity:?}");
         };
+
         let expected = VehicleInfo {
             owner_uid: OWNER.0,
             cur_stamina: SKIFF_STAMINA,
             ..VehicleInfo::default()
         };
+
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::VehicleInfo(expected))
@@ -1722,12 +1839,14 @@ mod tests {
             pos: DRIVER_SEAT,
             ..VehicleMember::default()
         };
+
         let expected = VehicleInfo {
             member_list: vec![member],
             owner_uid: OWNER.0,
             cur_stamina: SKIFF_STAMINA,
             ..VehicleInfo::default()
         };
+
         assert_eq!(info(&harness.world, held), expected);
     }
 
@@ -1750,6 +1869,7 @@ mod tests {
             born_pos: Some(to_vector(AT)),
             ..SceneEntityAiInfo::default()
         };
+
         assert_eq!(authority.ai_info, Some(expected));
     }
 
@@ -1827,6 +1947,7 @@ mod tests {
             cur_stamina: SKIFF_STAMINA,
             ..VehicleStaminaNotify::default()
         };
+
         assert_eq!(
             harness.sent::<VehicleStaminaNotify>(),
             [(Recipient::Player(OWNER), stamina)]
@@ -1837,12 +1958,14 @@ mod tests {
             pos: 0,
             ..VehicleMember::default()
         };
+
         let entered = VehicleInteractRsp {
             entity_id: id,
             interact_type: VehicleInteractType::IN,
             member: Some(member),
             ..VehicleInteractRsp::default()
         };
+
         let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, entered)]);
     }
@@ -1892,6 +2015,7 @@ mod tests {
             gadget_id: SKIFF,
             vehicle_type: VehicleType::Skiff,
         };
+
         assert_eq!(harness.events::<VehicleEntered>(), [entered]);
         let exited = VehicleExited {
             uid: OWNER,
@@ -1899,6 +2023,7 @@ mod tests {
             vehicle_type: VehicleType::Skiff,
             seated_s: 181,
         };
+
         assert_eq!(harness.events::<VehicleExited>(), [exited]);
     }
 
@@ -1985,6 +2110,7 @@ mod tests {
             pos: Vec3::new(AT.x + across, AT.y + up, AT.z),
             rot: Vec3::ZERO,
         };
+
         let far = create_player_vehicle(&mut harness.world, at(31.0, 0.0)).unwrap();
         harness.sent_kinds();
 
@@ -2135,6 +2261,7 @@ mod tests {
         {
             motion.state = state;
         }
+
         entry
     }
 
@@ -2151,6 +2278,7 @@ mod tests {
             scene,
             peer: PeerId(1),
         };
+
         let away = Vec3::new(AT.x + 20.0, 0.0, AT.z);
 
         let moves = [
@@ -2176,6 +2304,7 @@ mod tests {
             scene,
             peer: PeerId(1),
         };
+
         let real_avatar = Avatar { avatar_id: AvatarId(10000007) };
         harness.world.entity_mut(avatar).insert(real_avatar);
         let landing = |harness: &Harness, pos| in_state(rider_move(harness, avatar, pos), state);
@@ -2417,6 +2546,7 @@ mod tests {
             pos: 0,
             ..VehicleMember::default()
         };
+
         let off = VehicleInteractRsp {
             entity_id: harness.entity_id(skiff).raw(),
             interact_type: VehicleInteractType::OUT,
@@ -2463,6 +2593,7 @@ mod tests {
             entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
             ..SceneEntityInfo::default()
         };
+
         let mut walking = avatar_info();
         avatar_vehicle_info(&harness.world, avatar, &mut walking);
         assert_eq!(walking, avatar_info());
@@ -2475,6 +2606,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(avatar)) = riding.entity else {
             panic!("the hook dropped the avatar member");
         };
+
         let expected = CurVehicleInfo {
             entity_id: harness.entity_id(skiff).raw(),
             pos: 0,
@@ -2484,6 +2616,7 @@ mod tests {
             enter_rot: Some(to_vector(Vec3::ZERO)),
             ..CurVehicleInfo::default()
         };
+
         assert_eq!(avatar.cur_vehicle_info, Some(expected));
     }
 
@@ -2504,6 +2637,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(avatar)) = riding.entity else {
             panic!("the hook dropped the avatar member");
         };
+
         let bytes = avatar.cur_vehicle_info.unwrap_or_default().encode_to_vec();
         let mut reader = Reader::new(&bytes);
         let mut fields = BTreeSet::new();
@@ -2512,6 +2646,7 @@ mod tests {
             reader.skip(tag).unwrap();
             fields.insert(tag >> 3);
         }
+
         assert_eq!(fields, BTreeSet::from([1, 3, 4, 5, 6]));
     }
 
@@ -2701,6 +2836,7 @@ mod tests {
             }
             on_vehicle_move(&mut harness.world, &ctx, &mut entry);
         }
+
         harness.settle();
 
         let dashed = VehicleDashEnded {
@@ -2708,6 +2844,7 @@ mod tests {
             vehicle_type: VehicleType::Skiff,
             dash_s: 23,
         };
+
         assert_eq!(harness.events::<VehicleDashEnded>(), [dashed]);
     }
 
@@ -2726,6 +2863,7 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
+
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], MEET).unwrap()[0];
 
         kill(
@@ -2741,6 +2879,7 @@ mod tests {
             vehicle_type: VehicleType::Skiff,
             attacker: Some(EntityCategory::Monster),
         };
+
         assert_eq!(harness.events::<VehicleKilled>(), [killed]);
     }
 

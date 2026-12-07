@@ -16,6 +16,7 @@ use open_shen_types::{BlockId, DropId, GroupId, SceneId, SceneType};
 use open_shen_world_combat::gadget_combat;
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::{created_gadget_id, gather_row_for};
+use open_shen_world_group::consts::SANDBOX_TABLES;
 
 const USAGE: &str = "usage: missing_chest_drops <pack directory or zip> <output directory>";
 
@@ -98,12 +99,9 @@ fn scene_chests(
     scenes: &[SceneId],
 ) -> Result<Scan, Box<dyn Error>> {
     let sandbox = SandboxSpec {
-        constants: [
-            open_shen_world_group::consts::SANDBOX_TABLES,
-            open_shen_world_gadget::SANDBOX_TABLES,
-        ]
-        .concat(),
+        constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
     };
+
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
 
@@ -119,6 +117,7 @@ fn scene_chests(
                 continue;
             }
         };
+
         for block in meta.blocks {
             let listed = match vm.load_block(scene, block) {
                 Ok(listed) => listed,
@@ -127,10 +126,12 @@ fn scene_chests(
                     continue;
                 }
             };
+
             for entry in listed.groups {
                 if !seen.insert((scene, entry.id)) {
                     continue;
                 }
+
                 let group = match vm.load_group(scene, entry.id) {
                     Ok(group) => group,
                     Err(error) => {
@@ -142,6 +143,7 @@ fn scene_chests(
                         continue;
                     }
                 };
+
                 vm.unload(&ChunkKey::Group(entry.id));
                 push_chests(&mut chests, data, (scene, block, entry.id), &group.gadgets);
                 push_levelless(&mut levelless, data, (scene, block), &entry, &group.gadgets);
@@ -155,7 +157,9 @@ fn scene_chests(
     Ok(Scan { chests, levelless, failed })
 }
 
-/// Counts a script that would not load; out of memory stops the run, since later loads fail too.
+/// Counts a script that would not load.
+///
+/// Out of memory stops the run, since later loads fail too.
 fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn Error>> {
     if matches!(error, LuaError::Memory { .. }) {
         return Err(format!("{script}: {error}").into());
@@ -167,7 +171,9 @@ fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn
     Ok(())
 }
 
-/// The ids of the pack's `Server/DropSubTable.json` rows; the rest of the drop ids are `DropTable`.
+/// The ids of the pack's `Server/DropSubTable.json` rows.
+///
+/// The rest of the drop ids are `DropTable`.
 fn sub_table_ids(pack: &PackDir) -> Result<BTreeSet<u32>, Box<dyn Error>> {
     let rows: Vec<serde_json::Value> = read_rows(pack, DROP_SUB_TABLE, Presence::Optional)?;
     let ids = rows
@@ -210,6 +216,7 @@ fn push_chests(
                 script.drop_tag = Some(tag.clone());
             }
         }
+
         chests.push(SceneChest {
             scene,
             block,
@@ -238,6 +245,7 @@ fn push_levelless(
         let Some(row) = data.gadget().gadgets.get(created) else {
             continue;
         };
+
         if gadget_combat(data.gadget(), row, 0).is_some() {
             continue;
         }
@@ -375,6 +383,7 @@ fn empty_rows(data: &ResourcePack, scan: &Scan, sub_rows: &BTreeSet<u32>) -> Str
             *named.entry(id).or_default() += 1;
         }
     }
+
     let mut empty: Vec<u32> = data
         .drops()
         .drops
@@ -484,6 +493,7 @@ fn chest_table(chests: &[&SceneChest], drop_column: bool) -> String {
     } else {
         ("", "")
     };
+
     let mut text = format!(
         "| Scene | Block | Group | Config | Gadget | Name | Position |{head}\n\
          |-------|-------|-------|--------|--------|------|----------|{rule}\n"
@@ -508,6 +518,7 @@ fn chest_table(chests: &[&SceneChest], drop_column: bool) -> String {
         if drop_column {
             let _ = write!(text, " {} |", chest_drop_id(script).unwrap_or(0));
         }
+
         text.push('\n');
     }
 

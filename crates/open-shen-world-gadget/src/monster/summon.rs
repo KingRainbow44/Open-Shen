@@ -1,11 +1,12 @@
-//! Monster summons: official `summonHandler` and the summoner's `summon_map_`.
+//! Monster summons and the summoner's tag table.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{
-    MonsterBornType, MonsterSummonTagNotify, SceneEntityInfo, ServantInfo, scene_entity_info,
+    MonsterBornType, MonsterSummonTagNotify, SceneEntityInfo, ServantInfo, Vector,
+    scene_entity_info,
 };
 use open_shen_resources::{ActionParams, ConfigAction, SummonParams, SummonTag};
 use open_shen_types::{EntityId, Vec3};
@@ -20,7 +21,7 @@ use crate::ability::{MEET, owner_group_vision};
 use crate::gadget::Gadget;
 use crate::monster::{Monster, MonsterSpawn, spawn_monster_as};
 
-/// Official `summon_map_`: each configured tag's cap and the summons it holds.
+/// Each configured tag's cap and the summons it holds.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SummonSlots(BTreeMap<u32, SummonSlot>);
 
@@ -31,16 +32,17 @@ pub struct SummonSlot {
 }
 
 impl SummonSlots {
-    /// Official `Monster::initAbility`; a tag listed twice keeps the later cap.
+    /// A tag listed twice keeps the later cap.
     pub fn from_tags(tags: &[SummonTag]) -> Self {
         let slots = tags.iter().map(|tag| {
             let slot = SummonSlot { max: tag.max_num, summons: BTreeSet::new() };
             (tag.summon_tag, slot)
         });
+
         Self(slots.collect())
     }
 
-    /// Official `summon_tag_map`: every configured tag with its count, zero included.
+    /// Every configured tag with its count, zero included.
     pub fn counts(&self) -> BTreeMap<u32, u32> {
         self.0
             .iter()
@@ -48,7 +50,7 @@ impl SummonSlots {
             .collect()
     }
 
-    /// Official `canAddSummonMonster`: an unconfigured tag holds none.
+    /// An unconfigured tag holds none.
     fn has_room(&self, tag: u32) -> bool {
         self.0
             .get(&tag)
@@ -56,23 +58,27 @@ impl SummonSlots {
     }
 }
 
-/// On a monster another summoned; official `is_alive_by_owner_` makes it die with `summoner`.
+/// On a monster another summoned.
+///
+/// It dies with `summoner`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summoned {
     pub summoner: Entity,
     pub alive_by_owner: bool,
-    /// Official `summoned_tag_`, the summoner's slot it fills.
+    /// The summoner's slot it fills.
     pub tag: u32,
-    /// Official `ServantInfo.master_entity_id`: the entity whose ability summoned it.
+    /// The entity whose ability summoned it.
     pub master: EntityId,
     pub born_slot_index: u32,
 }
 
-/// Official `is_ban_all_drop_`, which `onDie` overwrites, so only the HP drops honour it.
+/// Overwritten on the death, so only the HP drops honour it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanAllDrop;
 
-/// Official `summonHandler`; 7.2 hides `hasDrop` and `isElite`, so both read false there.
+/// Summons a monster.
+///
+/// 7.2 hides `hasDrop` and `isElite`, so both read false there.
 pub(crate) fn summon(
     world: &mut World,
     ctx: &ExecCtx,
@@ -81,10 +87,12 @@ pub(crate) fn summon(
     let ActionParams::Summon(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(summoner) = summoner_of(world, ctx) else {
         debug!("{}: Summon without a monster to summon for", ctx.entity);
         return Ok(());
     };
+
     let has_room = world
         .get::<SummonSlots>(summoner)
         .is_some_and(|slots| slots.has_room(params.summon_tag));
@@ -92,13 +100,16 @@ pub(crate) fn summon(
         debug!("{summoner}: no room for summon tag {}", params.summon_tag);
         return Ok(());
     }
+
     let Some(scene) = world.get::<InScene>(ctx.target).map(|at| at.scene) else {
         return Ok(());
     };
+
     let Some((pos, rot)) = payload_place(ctx.payload) else {
         debug!("{}: Summon without its payload", ctx.entity);
         return Ok(());
     };
+
     if !valid_pos(world, scene, pos) || !valid_rot(rot) {
         debug!("{}: Summon at {pos:?} turned {rot:?} refused", ctx.entity);
         return Ok(());
@@ -112,9 +123,11 @@ pub(crate) fn summon(
     if let Some(vision) = owner_group_vision(world, summoner) {
         world.entity_mut(entity).insert(vision);
     }
+
     if let Some(held) = world.get::<Authority>(summoner).copied() {
         world.entity_mut(entity).insert(AuthoritySeed(held.0));
     }
+
     let spawn = MonsterSpawn {
         entity: Some(entity),
         scene,
@@ -127,12 +140,14 @@ pub(crate) fn summon(
         affixes: &params.affix_list,
         is_elite: params.is_elite,
     };
+
     let sight_owner = params.sight_group_with_owner.then_some(summoner);
     let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {
         Ok(summon) => summon,
         Err(error) => {
             world.despawn(entity);
             debug!("{summoner}: Summon failed: {error}");
+
             return Ok(());
         }
     };
@@ -140,16 +155,18 @@ pub(crate) fn summon(
     if !params.has_drop {
         world.entity_mut(summon).insert(BanAllDrop);
     }
+
     if let Some(mut slots) = world.get_mut::<SummonSlots>(summoner) {
         let slot = slots.0.entry(params.summon_tag).or_default();
         slot.summons.insert(summon);
     }
+
     notify_counts(world, summoner);
 
     Ok(())
 }
 
-/// Official: a monster target, else the ability's own monster for a target gadget with an owner.
+/// A monster target, else the ability's own monster for a target gadget with an owner.
 fn summoner_of(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     if world.get::<Monster>(ctx.target).is_some() {
         return Some(ctx.target);
@@ -158,6 +175,7 @@ fn summoner_of(world: &World, ctx: &ExecCtx) -> Option<Entity> {
         .get::<Gadget>(ctx.target)
         .is_some_and(|gadget| gadget.owner.is_some());
     let own_monster = world.get::<Monster>(ctx.entity).is_some();
+
     (owned_gadget && own_monster).then_some(ctx.entity)
 }
 
@@ -174,11 +192,12 @@ fn summoned(world: &World, ctx: &ExecCtx, summoner: Entity, params: &SummonParam
     }
 }
 
-/// Official `onSummonMonsterDie` on the summoner of a dying summon.
+/// Runs on the summoner of a dying summon.
 pub(crate) fn on_summon_died(world: &mut World, summon: Entity) {
     let Some(link) = world.get::<Summoned>(summon).copied() else {
         return;
     };
+
     let Some(mut slots) = world.get_mut::<SummonSlots>(link.summoner) else {
         return;
     };
@@ -186,10 +205,11 @@ pub(crate) fn on_summon_died(world: &mut World, summon: Entity) {
     if let Some(slot) = slots.0.get_mut(&link.tag) {
         slot.summons.remove(&summon);
     }
+
     notify_counts(world, link.summoner);
 }
 
-/// Official `notifySummonInfo`: `MonsterSummonTagNotify` to the summoner's viewers.
+/// Sends `MonsterSummonTagNotify` to the summoner's viewers.
 fn notify_counts(world: &mut World, summoner: Entity) {
     let (Some(in_scene), Some(slots)) = (
         world.get::<InScene>(summoner),
@@ -197,6 +217,7 @@ fn notify_counts(world: &mut World, summoner: Entity) {
     ) else {
         return;
     };
+
     let notify = MonsterSummonTagNotify {
         monster_entity_id: in_scene.id.raw(),
         summon_tag_map: slots.counts(),
@@ -209,14 +230,16 @@ fn notify_counts(world: &mut World, summoner: Entity) {
     }
 }
 
-/// 039's `InfoHooks::entity`, after the monster's own: the summon and summoner fields.
+/// Runs after the monster's own info: the summon and summoner fields.
 pub(crate) fn summon_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(scene_entity_info::Entity::Monster(monster)) = &mut info.entity else {
         return;
     };
+
     if let Some(slots) = world.get::<SummonSlots>(entity) {
         monster.summon_tag_map = slots.counts();
     }
+
     let Some(link) = world.get::<Summoned>(entity) else {
         return;
     };
@@ -225,15 +248,17 @@ pub(crate) fn summon_info(world: &World, entity: Entity, info: &mut SceneEntityI
         .get::<InScene>(link.summoner)
         .map_or(0, |at| at.id.raw());
     monster.summoned_tag = link.tag;
-    // Official `setServantInfo` writes nothing while both are zero.
+    // Nothing is written while both are zero.
     if link.master.raw() == 0 && link.born_slot_index == 0 {
         return;
     }
+
     let servant = ServantInfo {
         master_entity_id: link.master.raw(),
         born_slot_index: link.born_slot_index,
         ..ServantInfo::default()
     };
+
     let ai_info = info
         .entity_authority_info
         .as_mut()
@@ -248,9 +273,10 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3)> {
     let AbilityData::AbilityActionSummon(summon) = payload else {
         return None;
     };
-    let vec3 = |vector: Option<&open_shen_proto::game::Vector>| {
+    let vec3 = |vector: Option<&Vector>| {
         vector.map_or(Vec3::ZERO, |vector| Vec3::new(vector.x, vector.y, vector.z))
     };
+
     Some((vec3(summon.pos.as_ref()), vec3(summon.rot.as_ref())))
 }
 
@@ -308,6 +334,7 @@ mod tests {
         let summoner = harness.monster(group, 1).expect("spawned by the builder");
         harness.give_hp(summoner, 100.0);
         harness.sent::<SceneEntityAppearNotify>();
+
         Fixture { harness, summoner }
     }
 
@@ -321,6 +348,7 @@ mod tests {
             ..SummonParams::default()
         };
         edit(&mut params);
+
         ConfigAction {
             kind: ActionKind::Summon,
             type_name: ConfigTypeName("Summon".into()),
@@ -365,6 +393,7 @@ mod tests {
         fn summons(&mut self) -> Vec<Entity> {
             let world = &mut self.harness.world;
             let mut query = world.query::<(Entity, &Summoned, &InScene)>();
+
             query.iter(world).map(|(entity, _, _)| entity).collect()
         }
 
@@ -424,6 +453,7 @@ mod tests {
             born_slot_index: 2,
             ..ServantInfo::default()
         };
+
         let ai = authority.ai_info.as_ref().unwrap();
         assert_eq!(ai.servant_info, Some(servant));
 
@@ -514,10 +544,12 @@ mod tests {
             )),
             ..SceneEntityInfo::default()
         };
+
         summon_info(&fixture.harness.world, summoner, &mut info);
         let Some(scene_entity_info::Entity::Monster(monster)) = info.entity else {
             panic!("no monster info");
         };
+
         assert_eq!(monster.summon_tag_map, BTreeMap::from([(TAG, 1)]));
         assert_eq!(monster.owner_entity_id, 0);
     }
@@ -542,6 +574,7 @@ mod tests {
             let player = fixture.harness.player(OWNER);
             open_shen_world_scene::team::current_avatar(&fixture.harness.world, player).unwrap()
         };
+
         let summon = action(|_| {});
 
         fixture.run(avatar, &summon, &payload(AHEAD, Vec3::ZERO));
@@ -652,6 +685,7 @@ mod tests {
             } else {
                 vec![HpReason::SubSummon]
             };
+
             assert_eq!(died, expected, "alive by owner: {alive_by_owner}");
             assert_eq!(fixture.harness.world.get_entity(summon).is_ok(), survives);
         }

@@ -10,7 +10,9 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 use crate::timer::group_id_of;
 
-/// Official `GroupVariableSetValueToEvent`: every `set_variable`, changed or not; never a change.
+/// Every `set_variable`, changed or not.
+///
+/// Never a change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupVariableSet {
     pub group_id: GroupId,
@@ -46,7 +48,7 @@ pub fn variable(world: &World, group: Entity, name: &str) -> Option<i64> {
     world.get::<Variables>(group)?.get(name)
 }
 
-/// Official `VARIABLE_TYPE_LOGIC_STATE`: `None` for a name the script does not declare.
+/// Whether the name is a logic state, `None` for a name the script does not declare.
 pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> {
     let variable = world
         .get::<Group>(group)?
@@ -59,7 +61,7 @@ pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> 
 
 const LOGIC_STATE: u32 = 1;
 
-/// Raises `GroupVariableSet`, and `VARIABLE_CHANGE { name, param1: new, param2: old }` on every write.
+/// Raises `GroupVariableSet`, and `VARIABLE_CHANGE` with the new and old value on every write.
 pub fn set_variable(
     world: &mut World,
     group: Entity,
@@ -73,6 +75,7 @@ pub fn set_variable(
         value,
     };
     emit(world, set);
+
     Ok(())
 }
 
@@ -103,14 +106,17 @@ fn write(
     if new != old {
         variables.0.insert(name.to_owned(), new);
     }
+
     let evt = ScriptEvent {
         source_name: name.to_owned(),
         param1: new,
         param2: old,
         ..ScriptEvent::default()
     };
+
     let changed = GroupEvent::new(EventType::VariableChange, GroupTarget::Group(group), evt);
     raise(world, changed);
+
     Ok(new)
 }
 
@@ -128,12 +134,13 @@ pub fn create_variable(
     if variables.0.contains_key(name) {
         return Err(GroupError::VariableExists { group: group_id, name: name.to_owned() });
     }
+
     variables.0.insert(name.to_owned(), value);
 
     Ok(())
 }
 
-/// Official `temp_variable_map_`: never saved, gone with the group entity.
+/// Never saved, gone with the group entity.
 #[derive(Component, Debug, Default)]
 pub struct TempValues(BTreeMap<String, i32>);
 
@@ -141,7 +148,9 @@ pub fn temp_value(world: &World, group: Entity, name: &str) -> Option<i32> {
     world.get::<TempValues>(group)?.0.get(name).copied()
 }
 
-/// Refuses a declared variable's name; raises `VARIABLE_CHANGE` even when the value stays.
+/// Refuses a declared variable's name.
+///
+/// Raises `VARIABLE_CHANGE` even when the value stays.
 pub fn set_temp_value(
     world: &mut World,
     group: Entity,
@@ -162,7 +171,9 @@ pub fn set_temp_value(
     Ok(())
 }
 
-/// Saturating, as official `SAFE_ADD`; a name never set is an error.
+/// Changes a temp value, saturating.
+///
+/// A name never set is an error.
 pub fn change_temp_value(
     world: &mut World,
     group: Entity,
@@ -198,9 +209,11 @@ pub(crate) fn reset_variables(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
     };
+
     let Some(mut variables) = world.get_mut::<Variables>(group) else {
         return;
     };
+
     for declared in script
         .variables
         .iter()
@@ -241,6 +254,7 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         (harness, group)
     }
 
@@ -269,6 +283,7 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
             name: "x".to_owned(),
             value: 3,
         };
+
         assert_eq!(harness.events::<GroupVariableSet>(), [set.clone(), set]);
     }
 

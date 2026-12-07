@@ -30,7 +30,7 @@ use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
-    // Official binds the proto enum under its 3.4 names, not the base proto's `KEEP_ROT_TYPE_*`.
+    // The proto enum under its 3.4 names, not the base proto's `KEEP_ROT_TYPE_*`.
     let keep_rot_type = lua.create_table_from([
         ("KEEP_ROT_X", KeepRotType::X.0),
         ("KEEP_ROT_XY", KeepRotType::XY.0),
@@ -101,7 +101,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official sends to the scene's own player only; with none online it is still 0.
+/// Sends to the scene's own player only.
+///
+/// With none online it is still 0.
 fn show_common_tips(
     cx: &mut ScriptCx,
     (title, content, close_time): (String, String, u32),
@@ -115,6 +117,7 @@ fn show_common_tips(
     if let Some(owner) = owner(cx) {
         send(cx.world, Recipient::Player(owner), notify);
     }
+
     Ok(0)
 }
 
@@ -126,16 +129,20 @@ fn close_common_tips(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
             CloseCommonTipsNotify::default(),
         );
     }
+
     Ok(0)
 }
 
 fn show_client_guide(cx: &mut ScriptCx, guide_name: String) -> Result<i64, ScriptError> {
     let notify = ShowClientGuideNotify { guide_name, ..ShowClientGuideNotify::default() };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
-/// An empty uid set means the owner, who must be online; listed uids outside the scene are skipped.
+/// An empty uid set means the owner, who must be online.
+///
+/// Listed uids outside the scene are skipped.
 fn show_client_tutorial(
     cx: &mut ScriptCx,
     (tutorial_id, uids): (u32, BTreeSet<u32>),
@@ -144,6 +151,7 @@ fn show_client_tutorial(
     if uids.is_empty() {
         let owner = owner(cx).ok_or(ScriptError::NoPlayer(cx.frame.owner_uid))?;
         send(cx.world, Recipient::Player(owner), notify);
+
         return Ok(0);
     }
 
@@ -156,6 +164,7 @@ fn show_client_tutorial(
     if !uids.is_empty() {
         send(cx.world, Recipient::Players(uids), notify);
     }
+
     Ok(0)
 }
 
@@ -169,10 +178,13 @@ fn show_template_reminder(
         ..ShowTemplateReminderNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
-/// One send per `uid_vec` entry in the scene, duplicates too; the rest are skipped.
+/// One send per `uid_vec` entry in the scene, duplicates too.
+///
+/// The rest are skipped.
 fn assign_player_show_template_reminder(
     cx: &mut ScriptCx,
     (template_reminder_id, params): (u32, Table),
@@ -201,7 +213,9 @@ fn assign_player_show_template_reminder(
     Ok(0)
 }
 
-/// Official reads the five keys in one `getTableValue`; each listed uid in the scene gets it.
+/// Reads the five keys at once.
+///
+/// Each listed uid in the scene gets it.
 fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     cx.group()?;
     let listed = |key| list::<u32>(&params, key).map(Option::unwrap_or_default);
@@ -212,6 +226,7 @@ fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, 
         duration: required(&params, "duration")?,
         ..NormalUidOpNotify::default()
     };
+
     let targets = listed("target_uid_list")?;
 
     let scene = cx.frame.scene;
@@ -224,7 +239,7 @@ fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, 
     Ok(0)
 }
 
-/// No `uid_vec` (every 7.2 call passes a bare list) reaches the whole scene, as official.
+/// Revokes the reminder: no `uid_vec` (every 7.2 call passes a bare list) reaches the whole scene.
 fn revoke_player_show_template_reminder(
     cx: &mut ScriptCx,
     (template_reminder_id, params): (u32, Option<Table>),
@@ -240,11 +255,13 @@ fn revoke_player_show_template_reminder(
         }
         None => Vec::new(),
     };
+
     let notify = ShowTemplateReminderNotify {
         template_reminder_id,
         is_revoke: true,
         ..ShowTemplateReminderNotify::default()
     };
+
     if uids.is_empty() {
         send(cx.world, whole_scene(cx), notify);
         return Ok(0);
@@ -266,7 +283,7 @@ fn revoke_player_show_template_reminder(
 
 const MAX_SERVER_MESSAGE_UIDS: usize = 4;
 
-/// Official skips a listed uid that is not in the frame's scene.
+/// A listed uid that is not in the frame's scene is skipped.
 fn send_server_message_by_lua_key(
     cx: &mut ScriptCx,
     (key_name, uids): (String, BTreeSet<u32>),
@@ -278,6 +295,7 @@ fn send_server_message_by_lua_key(
         );
         return Ok(-1);
     }
+
     let data = &cx.world.resource::<GameData>().0;
     let Some(index) = data.scene().server_messages.by_lua_key(&key_name) else {
         debug!("server message: no lua key {key_name:?} in the server message excel");
@@ -295,7 +313,9 @@ fn send_server_message_by_lua_key(
     Ok(0)
 }
 
-/// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
+/// A missing key or an element that is not a `T` is an error.
+///
+/// A non-table reads as `None`.
 fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>, ScriptError> {
     let Some(value) = optional::<mlua::Value>(params, key) else {
         return Err(missing(key));
@@ -311,7 +331,7 @@ fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>,
         .map_err(|error| bad(key, &error))
 }
 
-/// Official sends to the scene's own player only, and -1 while that player is offline.
+/// Sends to the scene's own player only, and -1 while that player is offline.
 fn show_common_player_tips(
     cx: &mut ScriptCx,
     (notify_type, text_map_id_list): (u32, Vec<String>),
@@ -323,10 +343,13 @@ fn show_common_player_tips(
         ..CommonPlayerTipsNotify::default()
     };
     send(cx.world, Recipient::Player(owner), notify);
+
     Ok(0)
 }
 
-/// `(entity_id, operate_type, index, pos, rot)`; only `OPERATE_TYPE_EFFECT` is a valid type.
+/// Takes `(entity_id, operate_type, index, pos, rot)`.
+///
+/// Only `OPERATE_TYPE_EFFECT` is a valid type.
 fn notify_all_player_perform_operation(
     cx: &mut ScriptCx,
     (entity_id, operate_type, index, pos, rot): (u32, i32, u32, Table, Table),
@@ -335,6 +358,7 @@ fn notify_all_player_perform_operation(
     if operate_type.name().is_none() || operate_type == OperateType::NONE {
         return Err(out_of_range("operate_type", operate_type.0));
     }
+
     let pos = full_vector(&pos).ok_or(missing("pos"))?;
     let rot = full_vector(&rot).ok_or(missing("rot"))?;
 
@@ -346,7 +370,9 @@ fn notify_all_player_perform_operation(
         rot: Some(to_vector(rot)),
         ..PerformOperationNotify::default()
     };
+
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -360,6 +386,7 @@ fn set_player_interact_option(
         ..LuaSetOptionNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -375,10 +402,11 @@ fn set_environment_effect_state(
         ..LuaEnvironmentEffectNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
-/// `{play_pos, sound_name, play_type, is_broadcast}`, all required as official reads them.
+/// Takes `{play_pos, sound_name, play_type, is_broadcast}`, all required.
 fn scene_play_sound(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let play_pos = vector(&params, "play_pos").ok_or(missing("play_pos"))?;
     let sound_name: String = required(&params, "sound_name")?;
@@ -390,17 +418,22 @@ fn scene_play_sound(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError
         play_type: PlaySoundType(play_type),
         ..ScenePlayerSoundNotify::default()
     };
+
     deliver(cx.world, NotifyTo::new(cx, broadcast), notify.into());
+
     Ok(0)
 }
 
-/// Official reads `look_pos` only when `look_configid` is absent; a found gadget wins over it.
+/// Reads `look_pos` only when `look_configid` is absent.
+///
+/// A found gadget wins over it.
 fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id: Option<u32> = optional(&params, "look_configid");
     let look_pos = match config_id {
         Some(_) => Vec3::ZERO,
         None => vector(&params, "look_pos").ok_or(missing("look_pos"))?,
     };
+
     let (look_pos, entity_id) = look_at(cx, config_id.unwrap_or(0), look_pos);
     let duration: f32 = required(&params, "duration")?;
     let is_force: bool = required(&params, "is_force")?;
@@ -438,11 +471,15 @@ fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, Scri
         blend_duration: float("blend_duration"),
         ..BeginCameraSceneLookNotify::default()
     };
+
     let delay = uint("delay");
+
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
-/// The 7.2 client takes the camera template's own timing for a negative value; 0 means instant.
+/// The 7.2 client takes the camera template's own timing for a negative value.
+///
+/// 0 means instant.
 const FROM_TEMPLATE: f32 = -1.0;
 
 /// Unlike the plain look, both `look_configid` and `look_pos` are read.
@@ -455,6 +492,7 @@ fn begin_camera_scene_look_with_template(
     if config_id.is_none() && look_pos.is_none() {
         return Err(missing("look_pos"));
     }
+
     let (look_pos, entity_id) = look_at(cx, config_id.unwrap_or(0), look_pos.unwrap_or(Vec3::ZERO));
     let broadcast: bool = required(&params, "is_broadcast")?;
     let follow_type = FollowType(optional(&params, "follow_type").unwrap_or(0));
@@ -476,7 +514,9 @@ fn begin_camera_scene_look_with_template(
         exit_duration: FROM_TEMPLATE,
         ..BeginCameraSceneLookWithTemplateNotify::default()
     };
+
     let delay = optional(&params, "delay").unwrap_or(0);
+
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
@@ -485,6 +525,7 @@ fn look_at(cx: &ScriptCx, config_id: u32, look_pos: Vec3) -> (Vec3, u32) {
     if config_id == 0 {
         return (look_pos, 0);
     }
+
     let gadget = cx
         .group()
         .ok()
@@ -502,7 +543,9 @@ fn look_at(cx: &ScriptCx, config_id: u32, look_pos: Vec3) -> (Vec3, u32) {
     }
 }
 
-/// A `delay` in whole seconds waits on the scene's clock; a scene holds one such look.
+/// A `delay` in whole seconds waits on the scene's clock.
+///
+/// A scene holds one such look.
 fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i64, ScriptError> {
     if delay == 0 {
         deliver(cx.world, to, packet);
@@ -516,6 +559,7 @@ fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i
             message: "a delayed camera look is already waiting".into(),
         });
     }
+
     let spec = TimerSpec {
         clock: Clock::Game(scene),
         delay: Duration::from_secs(delay.into()),
@@ -524,6 +568,7 @@ fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i
         callback: fire_camera_look,
         payload: 0,
     };
+
     schedule(cx.world, spec).map_err(GroupError::from)?;
     cx.world
         .entity_mut(scene)
@@ -542,7 +587,7 @@ fn fire_camera_look(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `SceneMiscComp::camera_look_timer_ptr_`, holding what goes out when it fires.
+/// The camera look timer, holding what goes out when it fires.
 #[derive(Component, Debug)]
 struct PendingCameraLook {
     to: NotifyTo,
@@ -568,12 +613,13 @@ impl NotifyTo {
         }
     }
 
-    /// Official `findScriptNotifyPlayer`: the frame's player, else the host, while in the scene.
+    /// The frame's player, else the host, while in the scene.
     fn resolve(self, world: &World) -> Option<Recipient> {
         if self.broadcast {
             return Some(Recipient::Scene { scene: self.scene, except: None });
         }
         let uid = self.uid.unwrap_or(self.host);
+
         in_scene(world, self.scene, uid).then_some(Recipient::Player(uid))
     }
 }
@@ -591,7 +637,7 @@ fn whole_scene(cx: &ScriptCx) -> Recipient {
     Recipient::Scene { scene: cx.frame.scene, except: None }
 }
 
-/// Official `Scene::getOwnPlayer`: the world owner, while online.
+/// The world owner, while online.
 fn owner(cx: &ScriptCx) -> Option<Uid> {
     let uid = cx.frame.owner_uid;
     cx.world.resource::<PlayerIndex>().get(uid).map(|_| uid)
@@ -605,7 +651,9 @@ fn in_scene(world: &World, scene: Entity, uid: Uid) -> bool {
         .is_some_and(|presence| presence.scene == scene)
 }
 
-/// `{x, y, z}` with every axis; anything less reads as absent.
+/// `{x, y, z}` with every axis.
+///
+/// Anything less reads as absent.
 fn vector(params: &Table, key: &str) -> Option<Vec3> {
     full_vector(&params.get(key).ok()?)
 }
@@ -620,7 +668,7 @@ fn required<T: FromLua>(params: &Table, key: &'static str) -> Result<T, ScriptEr
     value.ok_or(missing(key))
 }
 
-/// An optional key that fails to read keeps its default, as official ignores that read.
+/// An optional key that fails to read keeps its default.
 fn optional<T: FromLua>(params: &Table, key: &str) -> Option<T> {
     params.get::<Option<T>>(key).ok().flatten()
 }
@@ -633,7 +681,9 @@ fn out_of_range(name: &'static str, value: i32) -> ScriptError {
     ScriptError::BadArgument { name, message: format!("{value} is out of range") }
 }
 
-/// Official `Scene::notifyAllPlayer`; the id wraps like official's `unsigned int` cast.
+/// Notifies every scene player.
+///
+/// The id wraps as an unsigned int.
 fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError> {
     let notify = DungeonShowReminderNotify {
         reminder_id: reminder_id as u32,
@@ -641,10 +691,13 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
     };
     let to = Recipient::Scene { scene: cx.frame.scene, except: None };
     send(cx.world, to, notify);
+
     Ok(0)
 }
 
-/// Official -1 only for a uid list that does not read; uids outside the scene are skipped.
+/// Answers -1 only for a uid list that does not read.
+///
+/// Uids outside the scene are skipped.
 fn show_reminder_by_uid(
     cx: &mut ScriptCx,
     (uids, reminder_id): (BTreeSet<u32>, u32),
@@ -657,6 +710,7 @@ fn show_reminder_by_uid(
     if !away.is_empty() {
         debug!("reminder {reminder_id} skips {away:?}, not in the scene");
     }
+
     if !here.is_empty() {
         let notify = DungeonShowReminderNotify {
             reminder_id,
@@ -664,15 +718,18 @@ fn show_reminder_by_uid(
         };
         send(cx.world, Recipient::Players(here), notify);
     }
+
     Ok(0)
 }
 
-/// Official's 0, sent nowhere: the 7.2 client's 4838 handler shows a reminder, never stops one.
+/// Returns 0 and sends nowhere: the 7.2 client's 4838 handler shows a reminder, never stops one.
 fn stop_reminder(_: &mut ScriptCx, _reminder_id: u32) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Official's -1 for a uid not in the scene, else 0; 7.2 has no `SetLimitOptimizationNotify`.
+/// Answers -1 for a uid not in the scene, else 0.
+///
+/// 7.2 has no `SetLimitOptimizationNotify`.
 fn set_limit_optimization(
     cx: &mut ScriptCx,
     (uid, _is_active): (u32, bool),
@@ -691,6 +748,7 @@ fn enter_curve(
     }
 
     debug!("uid {uid} enters curve {curve_id} at point {point_id}: nothing to send");
+
     Ok(0)
 }
 
@@ -702,6 +760,7 @@ fn show_reminder_radius(
     if radius == 0 {
         return Err(ScriptError::BadArgument { name: "radius", message: "0".into() });
     }
+
     let axis = |name: &'static str| -> Result<f32, ScriptError> {
         let value: Option<f32> = center.get(name).map_err(|error| bad("center", &error))?;
         value.ok_or_else(|| ScriptError::BadArgument {
@@ -709,6 +768,7 @@ fn show_reminder_radius(
             message: format!("no {name}"),
         })
     };
+
     let center = Vec3::new(axis("x")?, axis("y")?, axis("z")?);
     let uids = players_within(cx.world, cx.frame.scene, center, radius as f32);
     if !uids.is_empty() {
@@ -718,6 +778,7 @@ fn show_reminder_radius(
         };
         send(cx.world, Recipient::Players(uids), notify);
     }
+
     Ok(0)
 }
 
@@ -738,6 +799,7 @@ fn players_within(world: &World, scene: Entity, center: Vec3, radius: f32) -> Ve
         .map(|(_, uid)| uid)
         .collect();
     uids.sort();
+
     uids
 }
 
@@ -771,7 +833,9 @@ mod tests {
 
     const AVATAR: Vec3 = Vec3::new(100.0, 0.0, 100.0);
 
-    /// Owner, a sceneless player and an other-scene player at `AVATAR`; log and who got the id.
+    /// Owner, a sceneless player and an other-scene player at `AVATAR`.
+    ///
+    /// Log and who got the id.
     fn reminders(call: &str, reminder_id: u32) -> (Vec<String>, Vec<Recipient>) {
         let script = group_script(
             &[],
@@ -793,12 +857,14 @@ mod tests {
                 .world
                 .spawn((CurrentAvatar, transform, ChildOf(player)));
         }
+
         harness.world.resource_mut::<Outbox>().take();
         harness.notify(group);
         let reminder = DungeonShowReminderNotify {
             reminder_id,
             ..DungeonShowReminderNotify::default()
         };
+
         let packet = reminder.into();
         let sent = harness.world.resource_mut::<Outbox>().take();
         let to = sent
@@ -806,6 +872,7 @@ mod tests {
             .filter(|outbound| outbound.packet == packet)
             .map(|outbound| outbound.to)
             .collect();
+
         (harness.log(), to)
     }
 
@@ -813,11 +880,14 @@ mod tests {
 gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 ";
 
-    /// Owner in the scene, a guest `Uid(2)` in it and `Uid(3)` elsewhere; log and what went out.
+    /// Owner in the scene, a guest `Uid(2)` in it and `Uid(3)` elsewhere.
+    ///
+    /// Log and what went out.
     fn sent(call: &str) -> (Harness, Vec<String>, Vec<(Recipient, Packet)>) {
         let mut harness = with_gadget(call);
         let sent = notify(&mut harness);
         let log = harness.log();
+
         (harness, log, sent)
     }
 
@@ -838,7 +908,9 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             scene: harness.world.spawn_empty().id(),
             ..presence
         };
+
         harness.world.spawn((PlayerUid(AWAY), elsewhere));
+
         harness
     }
 
@@ -846,6 +918,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         harness.world.resource_mut::<Outbox>().take();
         let group = harness.group(7);
         harness.notify(group);
+
         taken(harness)
     }
 
@@ -920,6 +993,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             reminder_id: 400046,
             ..DungeonShowReminderNotify::default()
         };
+
         let both = Recipient::Players(vec![OWNER, GUEST]);
         assert_eq!(sent, [outbound(both, reminder)]);
     }
@@ -935,11 +1009,13 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             guide_name: "GuideAvatarFlyInWind".into(),
             ..ShowClientGuideNotify::default()
         };
+
         let reminder = ShowTemplateReminderNotify {
             template_reminder_id: 115,
             param_list: vec![4, -5],
             ..ShowTemplateReminderNotify::default()
         };
+
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(
             sent,
@@ -1045,6 +1121,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             is_revoke: true,
             ..ShowTemplateReminderNotify::default()
         };
+
         assert_eq!(log, ["7 0", "7 0", "7 0", "7 -1", "7 -1"]);
         assert_eq!(
             sent,
@@ -1161,6 +1238,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             rot: Some(to_vector(Vec3::new(0.0, 90.0, 0.0))),
             ..PerformOperationNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1"]);
         assert_eq!(sent, [outbound(scene, operation)]);
@@ -1177,6 +1255,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             option_type: LuaOptionType::PLAYER_INPUT,
             ..LuaSetOptionNotify::default()
         };
+
         let effect = LuaEnvironmentEffectNotify {
             r#type: 4,
             effect_alias: "Eff_Rain".into(),
@@ -1184,6 +1263,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             int_param_list: vec![0],
             ..LuaEnvironmentEffectNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(
@@ -1206,6 +1286,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             play_type: PlaySoundType::START,
             ..ScenePlayerSoundNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 -1", "7 0", "7 0"]);
         assert_eq!(sent, [to_owner(sound.clone()), outbound(scene, sound)]);
@@ -1232,6 +1313,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             entity_id: gadget_id.raw(),
             ..BeginCameraSceneLookNotify::default()
         };
+
         let template = BeginCameraSceneLookWithTemplateNotify {
             template_id: 3,
             look_pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
@@ -1242,6 +1324,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             exit_duration: -1.0,
             ..BeginCameraSceneLookWithTemplateNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(look), outbound(scene, template)]);

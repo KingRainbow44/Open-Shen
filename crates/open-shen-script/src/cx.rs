@@ -36,11 +36,12 @@ impl ScriptCx<'_> {
             .ok_or(ScriptError::NoGroup(self.frame.group_id))
     }
 
-    /// Group id 0 is the frame's group, as official `findGroup` callers treat it.
+    /// Finds a group, where group id 0 is the frame's group.
     pub fn group_or_own(&self, group_id: GroupId) -> Result<Entity, ScriptError> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         self.group_in_scene(group_id)
     }
 
@@ -60,25 +61,29 @@ impl ScriptCx<'_> {
             .map(|in_scene| in_scene.id)
     }
 
-    /// `group_or_own` through official `Scene::findGroup`, which loads a registered group.
+    /// Like `group_or_own`, but loads a registered group.
     pub fn load_group_or_own(&mut self, group_id: GroupId) -> Result<Entity, ScriptError> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         self.load_group_in_scene(group_id)
     }
 
-    /// Official `Scene::findGroup`: a group of the frame's scene, loaded first if registered.
+    /// A group of the frame's scene, loaded first if registered.
     pub fn load_group_in_scene(&mut self, group_id: GroupId) -> Result<Entity, ScriptError> {
         find_or_load_group(self.world, self.frame.scene, group_id)
             .ok_or(ScriptError::NoGroup(group_id))
     }
 
-    /// Official `getActiveGroup`: loaded and not unloading, never loaded here; 0 is the frame's.
+    /// Finds a group that is loaded and not unloading, never loading one here.
+    ///
+    /// 0 is the frame's.
     pub fn active_group(&self, group_id: GroupId) -> Result<Entity, ScriptError> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         find_group(self.world, self.frame.scene, group_id)
             .filter(|group| {
                 self.world

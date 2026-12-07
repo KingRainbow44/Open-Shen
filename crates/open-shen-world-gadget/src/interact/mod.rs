@@ -1,4 +1,4 @@
-//! The check and act halves of 032's `GadgetInteractReq` transaction.
+//! The check and act halves of the `GadgetInteractReq` transaction.
 
 mod check;
 
@@ -45,14 +45,16 @@ impl InteractOp {
     }
 }
 
-/// `GadgetInteractRsp.interact_type`; `Consume` for a gadget only its interact row drives.
+/// `GadgetInteractRsp.interact_type`.
+///
+/// `Consume` for a gadget only its interact row drives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
     Consume,
     EchoShell,
     Gather,
     OpenChest,
-    /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
+    /// Answers `NONE`: monsters keep their own interact type.
     EnvAnimal,
     GadgetEnvAnimal,
     PickItem,
@@ -90,17 +92,17 @@ pub enum ItemLimit {
     Chest(ItemLimitType),
     /// The code `blossom_chest::plan` resolved from the chest's refresh row.
     Blossom(ItemLimitType),
-    /// The code of the drop that left the trifle, official `TrifleParam`'s reason.
+    /// The code of the drop that left the trifle.
     Trifle(ItemLimitType),
     /// The code the general reward's creator gave it, `GeneralReward::item_limit`.
     GeneralReward(ItemLimitType),
-    /// Official `getDropLimitType` of the play's type.
+    /// The drop limit type of the play's type.
     MpPlay(ItemLimitType),
     Gather,
     EnvAnimal,
 }
 
-/// Rolled, bag-checked and granted by the seam before `apply`, as official.
+/// Rolled, bag-checked and granted by the seam before `apply`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InteractReward {
     None,
@@ -116,7 +118,7 @@ pub enum InteractReward {
 }
 
 impl InteractReward {
-    /// The official output limit code the grant counts against.
+    /// The output limit code the grant counts against.
     pub const fn item_limit(&self) -> ItemLimitType {
         let limit = match self {
             Self::None => return ItemLimitType::NONE,
@@ -136,7 +138,9 @@ impl InteractReward {
         }
     }
 
-    /// The fixed lines; a drop's roll is the seam's.
+    /// The fixed lines.
+    ///
+    /// A drop's roll is the seam's.
     pub fn items(&self) -> &[ItemCount] {
         match self {
             Self::Items { items, .. } => items,
@@ -171,7 +175,9 @@ pub struct InteractPlan {
     pub cost: Option<InteractCost>,
     pub reward: InteractReward,
     pub effect: InteractEffect,
-    /// The gadget's chain on a `SET_GADGET_CHAIN_BUFF` row's Finish; the seam grants its buff.
+    /// The gadget's chain on a `SET_GADGET_CHAIN_BUFF` row's Finish.
+    ///
+    /// The seam grants its buff.
     pub chain_buff: Option<u32>,
 }
 
@@ -181,7 +187,9 @@ pub struct InteractApplied {
     pub scene: Entity,
 }
 
-/// Quest content `INTERACT_GADGET`; ids are 0 outside any group.
+/// Quest content `INTERACT_GADGET`.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetInteracted {
     pub uid: Uid,
@@ -189,13 +197,15 @@ pub struct GadgetInteracted {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub kind: InteractKind,
-    /// The script entry's interact row, official `GadgetInteractComp`'s; `None` without one.
+    /// The script entry's interact row.
+    ///
+    /// `None` without one.
     pub interact_id: Option<u32>,
 }
 
 impl Event for GadgetInteracted {}
 
-/// Official `EnvAnimalEvent`, to the catcher once the catch's items are granted.
+/// An env animal event, to the catcher once the catch's items are granted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvAnimalCaught {
     pub uid: Uid,
@@ -208,7 +218,7 @@ impl Event for EnvAnimalCaught {}
 const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
 const CHAIN_BUFF_ACTION: &str = "INTERACT_ACTION_SET_GADGET_CHAIN_BUFF";
 
-/// Official handler's checks before any comp: unseen is `ENTITY_NOT_EXIST`, far `DISTANCE_LONG`.
+/// Checks before any comp: unseen is `ENTITY_NOT_EXIST`, far `DISTANCE_LONG`.
 pub fn reachable(
     world: &World,
     player: Entity,
@@ -217,10 +227,13 @@ pub fn reachable(
     let gadget =
         visible_gadget(world, player, gadget_entity_id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
     within_reach(world, player, gadget)?;
+
     Ok(gadget)
 }
 
-/// Read-only (032's transaction rule); the first failed check answers.
+/// Read-only.
+///
+/// The first failed check answers.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -233,6 +246,7 @@ pub fn plan(
     if world.get::<Monster>(gadget).is_some() {
         return env_animal::plan(world, player, uid, gadget, op);
     }
+
     let held = world
         .get::<Gadget>(gadget)
         .ok_or(Retcode::ENTITY_NOT_EXIST)?;
@@ -242,9 +256,11 @@ pub fn plan(
     {
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
+
     if let Some(trifle) = world.get::<Trifle>(gadget) {
         return Ok(pick_up_plan(uid, gadget, held.gadget_id, op, trifle));
     }
+
     within_reach(world, player, gadget)?;
     let mut plan = InteractPlan {
         uid,
@@ -257,13 +273,15 @@ pub fn plan(
         effect: InteractEffect::None,
         chain_buff: None,
     };
+
     if let Some(chest) = world.get::<Chest>(gadget) {
         chest::check(world, uid, gadget, chest)?;
-        // Official Start runs only `interactCheck`; the drop is looked up on Finish.
+        // Start runs only the check; the drop is looked up on Finish.
         if op == InteractOp::Finish {
             let data = world.resource::<GameData>().0.clone();
             plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
         }
+
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
@@ -284,19 +302,24 @@ pub fn plan(
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+
     if let Some(interact_id) = held.interact_id {
         interact_row(world, uid, interact_id, &mut plan)?;
     }
-    // Official Start checks the row's cost too; the seam pays it only on Finish.
+
+    // Start checks the row's cost too; the seam pays it only on Finish.
     if op == InteractOp::Start {
         plan.reward = InteractReward::None;
         plan.effect = InteractEffect::None;
         plan.chain_buff = None;
     }
+
     Ok(plan)
 }
 
-/// Official skips the distance check for `INTERACT_TYPE_PICK_ITEM`; a fake trifle grants nothing.
+/// Plans a pick-up, where `INTERACT_TYPE_PICK_ITEM` skips the distance check.
+///
+/// A fake trifle grants nothing.
 fn pick_up_plan(
     uid: Uid,
     gadget: Entity,
@@ -313,6 +336,7 @@ fn pick_up_plan(
     } else {
         InteractReward::None
     };
+
     InteractPlan {
         uid,
         gadget,
@@ -330,7 +354,7 @@ fn pick_up_plan(
     }
 }
 
-/// Official `GadgetInteractComp::interactCheck` past the cost, which the seam checks.
+/// Checks an interact row past the cost, which the seam checks.
 fn interact_row(
     world: &World,
     uid: Uid,
@@ -347,17 +371,21 @@ fn interact_row(
     if !row.is_mp_mode_interact && in_coop {
         return Err(Retcode::MP_IN_MP_MODE);
     }
+
     if !row.is_guest_interact && is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
-    // No interact condition is evaluated yet; refusing beats granting what official may not.
+
+    // No interact condition is evaluated yet; refusing beats granting what one may deny.
     if !row.cond_list.is_empty() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+
     if !row.cost_items.is_empty() {
         let items = row.cost_items.clone();
         plan.cost = Some(InteractCost { items });
     }
+
     let state = row
         .action_list
         .iter()
@@ -366,6 +394,7 @@ fn interact_row(
     if let (Some(state), InteractEffect::None) = (state, &plan.effect) {
         plan.effect = InteractEffect::SetState(state);
     }
+
     let chain_buff = row
         .action_list
         .iter()
@@ -378,10 +407,13 @@ fn interact_row(
     if chain_buff && chain_id != 0 {
         plan.chain_buff = Some(chain_id);
     }
+
     Ok(())
 }
 
-/// Writes the effect and never fails; the seam has already rolled and granted the reward.
+/// Writes the effect and never fails.
+///
+/// The seam has already rolled and granted the reward.
 pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let gadget = plan.gadget;
     let applied = InteractApplied {
@@ -392,15 +424,17 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             .get::<InScene>(gadget)
             .map_or(Entity::PLACEHOLDER, |in_scene| in_scene.scene),
     };
+
     let from = world.get::<FromGroup>(gadget).copied();
     let interact_id = world
         .get::<Gadget>(gadget)
         .and_then(|held| held.interact_id);
     let caught = caught(world, &plan);
-    // Official env animal comps hint the items before the death.
+    // Env animal comps hint the items before the death.
     if caught.is_some() {
         gather::hint_drop(world, gadget, plan.uid, plan.reward.items());
     }
+
     match plan.effect {
         InteractEffect::None => {}
         InteractEffect::SetState(state) => {
@@ -425,9 +459,11 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         InteractEffect::View => crate::view::view(world, gadget, plan.uid),
         InteractEffect::EchoShell(shell_act) => echo_shell::act(world, gadget, plan.uid, shell_act),
     }
+
     if let Some(caught) = caught {
         emit(world, caught);
     }
+
     let env_animal = matches!(
         plan.kind,
         InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
@@ -443,6 +479,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         };
         emit(world, interacted);
     }
+
     applied
 }
 
@@ -456,6 +493,7 @@ fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
         InteractKind::EnvAnimal => world.get::<Monster>(plan.gadget)?.monster_id.0,
         _ => return None,
     };
+
     Some(EnvAnimalCaught { uid: plan.uid, animal_id })
 }
 
@@ -532,6 +570,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
+
         Fixture { harness, group, avatar }
     }
 
@@ -539,6 +578,7 @@ mod tests {
         fn plan(&self, config: u32, op: InteractOp) -> Result<InteractPlan, Retcode> {
             let gadget = self.harness.gadget(self.group, config).unwrap();
             let player = self.harness.player(OWNER);
+
             plan(
                 &self.harness.world,
                 player,

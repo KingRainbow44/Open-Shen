@@ -1,4 +1,4 @@
-//! Monster equip parts: official `Monster::weapon_gadget_map_` as the ability actions change it.
+//! Monster equip parts as the ability actions change them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::TriggerCreateGadgetToEquipPartNotify;
@@ -15,11 +15,13 @@ use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
 use crate::weapon::init_weapon;
 
-/// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
+/// The part an ability attached a weapon to.
+///
+/// A spawned weapon's is its config's attach point.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct EquipPart(pub String);
 
-/// Official `triggerDropEquipPartsHandler`; a dropped weapon stays in the scene, as official.
+/// A dropped weapon stays in the scene.
 pub(crate) fn drop_equip_parts(
     world: &mut World,
     ctx: &ExecCtx,
@@ -28,6 +30,7 @@ pub(crate) fn drop_equip_parts(
     let ActionParams::DropEquipParts(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(mut monster) = world.get_mut::<Monster>(ctx.target) else {
         return Ok(());
     };
@@ -37,8 +40,10 @@ pub(crate) fn drop_equip_parts(
         for weapon in dropped {
             stop_following(world, weapon);
         }
+
         return Ok(());
     }
+
     for part in &params.equip_parts {
         take_part(world, ctx.target, part);
     }
@@ -46,7 +51,7 @@ pub(crate) fn drop_equip_parts(
     Ok(())
 }
 
-/// Official `triggerThrowEquipPartHandler`: the one part leaves the monster.
+/// The one part leaves the monster.
 pub(crate) fn throw_equip_part(
     world: &mut World,
     ctx: &ExecCtx,
@@ -58,10 +63,11 @@ pub(crate) fn throw_equip_part(
     if world.get::<Monster>(ctx.target).is_some() {
         take_part(world, ctx.target, &params.equip_part);
     }
+
     Ok(())
 }
 
-/// Official `triggerCreateGadgetToEquipPartHandler` through `Monster::addWeaponGadget`.
+/// Adds a weapon gadget to the monster.
 pub(crate) fn create_gadget_to_equip_part(
     world: &mut World,
     ctx: &ExecCtx,
@@ -70,10 +76,12 @@ pub(crate) fn create_gadget_to_equip_part(
     let ActionParams::EquipPart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let monster = ctx.target;
     let (Some(_), Some(at)) = (world.get::<Monster>(monster), world.get::<InScene>(monster)) else {
         return Ok(());
     };
+
     let scene = at.scene;
 
     let data = world.resource::<GameData>().0.clone();
@@ -81,10 +89,12 @@ pub(crate) fn create_gadget_to_equip_part(
         debug!("{monster}: no equip gadget {}", params.gadget_id.0);
         return Ok(());
     };
+
     let part = match params.equip_part.as_str() {
         "" => data.gadget().configs.attach_point(&row.json_name),
         part => Some(part),
     };
+
     let Some(part) = part else {
         debug!(
             "{monster}: equip gadget {} has no attach point",
@@ -92,6 +102,7 @@ pub(crate) fn create_gadget_to_equip_part(
         );
         return Ok(());
     };
+
     if part_index(world, monster, part).is_some() {
         debug!("{monster}: equip part {part} is already held");
         return Ok(());
@@ -108,12 +119,14 @@ pub(crate) fn create_gadget_to_equip_part(
         authority: AuthorityRule::Follow(monster),
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(weapon), spec)], MEET) {
         world.despawn(weapon);
         debug!(
             "{monster}: equip gadget {} failed: {error}",
             params.gadget_id.0
         );
+
         return Ok(());
     }
 
@@ -135,26 +148,33 @@ fn notify_created(world: &mut World, monster: Entity, weapon: Entity, gadget_id:
         equip_part: part.to_owned(),
         ..TriggerCreateGadgetToEquipPartNotify::default()
     };
+
     let viewers = viewers_of(world, monster);
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
     }
 }
 
-/// Official `Monster::delWeaponGadget` without `is_clear_entity`: the entity is kept.
+/// Takes the part off the monster.
+///
+/// The entity is kept.
 fn take_part(world: &mut World, monster: Entity, part: &str) {
     let Some(index) = part_index(world, monster, part) else {
         debug!("{monster}: no equip part {part} to drop");
         return;
     };
+
     let Some(mut held) = world.get_mut::<Monster>(monster) else {
         return;
     };
+
     let dropped = held.weapons.remove(index);
     stop_following(world, dropped);
 }
 
-/// Official moves only the weapons still in `weapon_gadget_map_`; a dropped one stays put.
+/// Stops a held weapon following its monster.
+///
+/// A dropped one stays put.
 fn stop_following(world: &mut World, weapon: Entity) {
     world.entity_mut(weapon).insert(AuthorityRule::Viewer);
 }
@@ -175,6 +195,7 @@ fn part_of(world: &World, weapon: Entity) -> Option<String> {
     let gadget_id = world.get::<MonsterWeapon>(weapon)?.gadget_id;
     let data = &world.resource::<GameData>().0;
     let row = data.gadget().gadgets.get(gadget_id)?;
+
     data.gadget()
         .configs
         .attach_point(&row.json_name)
@@ -228,6 +249,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.settle();
+
         Camp { harness, avatar, monster }
     }
 
@@ -293,6 +315,7 @@ mod tests {
             let Some(scene_entity_info::Entity::Monster(monster)) = info.entity else {
                 panic!("no monster member");
             };
+
             monster
         }
     }
@@ -373,7 +396,9 @@ mod tests {
         );
     }
 
-    /// A guest at the camp, holding the monster; its avatar is a real one, so it can leave.
+    /// A guest at the camp, holding the monster.
+    ///
+    /// Its avatar is a real one, so it can leave.
     fn guest_holds_the_monster(camp: &mut Camp) -> (Entity, PeerId) {
         camp.harness.add_guest();
         let scene = camp.harness.big_world();
@@ -550,6 +575,7 @@ mod tests {
             equip_part: "equip03".to_owned(),
             ..TriggerCreateGadgetToEquipPartNotify::default()
         };
+
         assert_eq!(*notify, expected);
     }
 

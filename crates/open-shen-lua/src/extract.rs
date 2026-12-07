@@ -48,11 +48,14 @@ impl TableReader {
         }))
     }
 
-    /// Array part, in order; absent is empty.
+    /// Array part, in order.
+    ///
+    /// Absent is empty.
     pub fn list(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
         let Some(array) = self.child(key)? else {
             return Ok(Vec::new());
         };
+
         let mut items = Vec::new();
         for index in 1..=array.table.raw_len() {
             let table = array
@@ -65,6 +68,7 @@ impl TableReader {
                 field: array.item_path(index),
             });
         }
+
         Ok(items)
     }
 
@@ -77,7 +81,9 @@ impl TableReader {
             .collect())
     }
 
-    /// `{ [1] = {..}, [3] = {..} }` with its keys; a key that is not a `u32` fails the read.
+    /// `{ [1] = {..}, [3] = {..} }` with its keys.
+    ///
+    /// A key that is not a `u32` fails the read.
     pub(crate) fn numbered(&self, key: &str) -> Result<Vec<(u32, TableReader)>, LuaError> {
         let mut numbered = Vec::new();
         for (key, entry) in self.keyed(key)? {
@@ -88,10 +94,13 @@ impl TableReader {
                 u32::try_from(index).map_err(|cause| entry.error_at(&entry.field, cause))?;
             numbered.push((index, entry));
         }
+
         Ok(numbered)
     }
 
-    /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys; a number key fails the read.
+    /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys.
+    ///
+    /// A number key fails the read.
     pub fn named(&self, key: &str) -> Result<Vec<(String, TableReader)>, LuaError> {
         let mut named = Vec::new();
         for (key, entry) in self.keyed(key)? {
@@ -108,6 +117,7 @@ impl TableReader {
         let Some(map) = self.child(key)? else {
             return Ok(Vec::new());
         };
+
         let mut entries = Vec::new();
         for pair in map.table.pairs::<Value, Value>() {
             let (key, value) = pair.map_err(|cause| map.error_at(&map.field, cause))?;
@@ -119,17 +129,22 @@ impl TableReader {
                     return Err(map.error_at(&map.field, message));
                 }
             };
+
             let field = match &key {
                 MemberKey::Index(index) => format!("{}[{index}]", map.field),
                 MemberKey::Name(name) => format!("{}[\"{name}\"]", map.field),
             };
+
             let Value::Table(table) = value else {
                 let message = format!("expected a table, got {}", value.type_name());
                 return Err(map.error_at(&field, message));
             };
+
             entries.push((key, table, field));
         }
+
         entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+
         Ok(entries
             .into_iter()
             .map(|(key, table, field)| {
@@ -144,7 +159,9 @@ impl TableReader {
         Ok(self.array::<u32>(key)?.into_iter().map(T::from).collect())
     }
 
-    /// Array part, in order; absent is empty.
+    /// Array part, in order.
+    ///
+    /// Absent is empty.
     pub fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
         match self.child(key)? {
             Some(array) => array.items(),
@@ -162,6 +179,7 @@ impl TableReader {
                 .map_err(|cause| self.error_at(&self.item_path(index), cause))?;
             values.push(value);
         }
+
         Ok(values)
     }
 

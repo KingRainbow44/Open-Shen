@@ -17,6 +17,7 @@ use open_shen_world_group::spawn_by_config;
 use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
@@ -30,7 +31,7 @@ pub struct Gather {
     /// The row's `extraItemIdVec`, granted with `item`.
     pub extra: Vec<ItemId>,
     pub forbid_guest: bool,
-    /// Official `GatherComp::toClient` sends this in place of the gadget's own born type.
+    /// Sent in place of the gadget's own born type.
     pub born: GadgetBornType,
     /// The gather row's area, 0 for most.
     pub area_id: u32,
@@ -52,7 +53,7 @@ impl Gather {
         }
     }
 
-    /// Official `GatherComp::interact`'s batch: one of each extra item, then one of the item.
+    /// Lists one of each extra item, then one of the item.
     pub fn items(&self) -> Vec<ItemCount> {
         let one = |item| ItemCount { item, count: 1 };
         self.extra
@@ -82,7 +83,9 @@ impl Default for GatherConfig {
     }
 }
 
-/// Official `Gather` world event; ids are 0 for a gadget outside any group.
+/// The `Gather` world event.
+///
+/// Ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gathered {
     pub uid: Uid,
@@ -91,15 +94,15 @@ pub struct Gathered {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub item: ItemId,
-    /// The gather row's area, official `triggerMpAreaGatherTimes`'s.
+    /// The gather row's area.
     pub area_id: u32,
-    /// The gather row's key, official `WorldGatherEvent`'s.
+    /// The gather row's key.
     pub point_type: u32,
 }
 
 impl Event for Gathered {}
 
-/// By the script's `point_type` (official), else the first row naming a gadget not typed `Chest`.
+/// Finds the gather row by `point_type`, else the first naming a gadget not typed `Chest`.
 pub fn gather_row_for(
     pack: &ResourcePack,
     gadget: GadgetId,
@@ -109,6 +112,7 @@ pub fn gather_row_for(
     if let Some(row) = point_type.and_then(|point_type| gathers.get(point_type)) {
         return Some(row);
     }
+
     let chest = pack
         .gadget()
         .gadgets
@@ -117,10 +121,11 @@ pub fn gather_row_for(
     if chest {
         return None;
     }
+
     gathers.iter().find(|row| row.gadget_id == gadget)
 }
 
-/// Official `Group::getModifiedCreateGadgetId`: 7.2 places points as model-less 70500000.
+/// The gadget id a point spawns as: 7.2 places points as model-less 70500000.
 pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId {
     script
         .point_type
@@ -128,7 +133,7 @@ pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId
         .map_or(script.gadget_id, |row| row.gadget_id)
 }
 
-/// Official `GatherComp::interactCheck` answers -1, `FAIL`, to a forbidden guest.
+/// A forbidden guest answers -1, `FAIL`.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
     let forbid_guest = world
         .get::<Gather>(gadget)
@@ -136,10 +141,11 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     if forbid_guest && is_guest(world, uid) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
-/// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
+/// Gathers in order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let (Some((item, area_id, point_type)), Some(gadget_id)) = (
         world
@@ -149,6 +155,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
     ) else {
         return;
     };
+
     hint_drop(world, gadget, uid, items);
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
     let from = world.get::<FromGroup>(gadget).copied();
@@ -158,6 +165,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
             records.gather_refresh.insert(from.config_id, now);
         }
     }
+
     leave_dead(world, gadget);
     if let Some(from) = from {
         report_death(world, gadget, from, source_eid, None);
@@ -170,6 +178,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
         let target = GroupTarget::Group(from.group);
         raise(world, GroupEvent::new(EventType::Gather, target, evt));
     }
+
     let gathered = Gathered {
         uid,
         gadget,
@@ -180,15 +189,15 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
         area_id,
         point_type,
     };
+
     emit(world, gathered);
 }
 
-/// Official `PlayerItemComp::notifyDropHint`: to the gatherer alone, not every viewer.
+/// Sends the drop hint to the gatherer alone, not every viewer.
 pub(crate) fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
     };
-
     let hint = DropHintNotify {
         position: Some(to_vector(transform.pos)),
         item_id_list: items.iter().map(|line| line.item.0).collect(),
@@ -213,6 +222,7 @@ pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
             .map(|(entity, group, _)| (group.scene_id, group.key.group, entity))
             .collect()
     };
+
     // Respawns take entity ids in this order, so it can't be the query's.
     groups.sort_unstable();
     for (_, _, group) in groups {
@@ -224,6 +234,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rule = Respawn {
         pack: &data,
@@ -237,12 +248,14 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
+
     let respawn = clear_due(&mut records, |config, picked| rule.is_due(config, picked));
     rule.restart_due(&mut records);
 
     let Some(state) = world.get::<SuiteState>(group).cloned() else {
         return;
     };
+
     for config in respawn {
         if !in_main_suite(&script, &state, config) {
             continue;
@@ -254,11 +267,12 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     }
 }
 
-/// `GroupLoadHooks::restored`, official `refreshDeletedGatherInfo`: due points spawn with the load.
+/// Spawns the due points with the load, as the `GroupLoadHooks::restored` hook.
 pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rule = Respawn {
         pack: &data,
@@ -272,16 +286,18 @@ pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
+
     clear_due(&mut records, |config, picked| rule.is_due(config, picked));
     rule.restart_due(&mut records);
     revive_unrecorded(&mut records, &script, &data);
 }
 
-/// Official `setGroupRefreshTimeMapInfo`: a day-begin save type's time starts at its first point.
+/// A day-begin save type's time starts at its first point.
 pub(crate) fn start_save_refresh(world: &mut World, group: Entity, gadget: Entity) {
     let Some(point_type) = world.get::<Gather>(gadget).map(|gather| gather.point_type) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let save_type = data
         .gadget()
@@ -324,7 +340,7 @@ struct Respawn<'a> {
 }
 
 impl Respawn<'_> {
-    /// Official `getGatherRefreshTime`: a missing group time reads as 0, so due at once.
+    /// A missing group time reads as 0, so due at once.
     fn is_due(&self, config: ConfigId, picked: UnixMillis) -> bool {
         let save_type = self
             .script
@@ -346,7 +362,7 @@ impl Respawn<'_> {
         is_due(policy, since, self.now, self.respawn_after, self.zone)
     }
 
-    /// Official `refreshGroupRefreshTimeMapInfo`, after the due points are freed.
+    /// Runs after the due points are freed.
     fn restart_due(&self, records: &mut GroupRecords) {
         for (save_type, since) in &mut records.gather_save_refresh {
             let policy = save_type_policy(self.pack, *save_type);
@@ -374,14 +390,17 @@ const fn save_type_slot(save_type: GatherSaveType) -> Option<usize> {
     }
 }
 
-/// Official `rewriteGatherExcelConfig`'s policy for a save type; none without a save type.
+/// The policy for a save type.
+///
+/// None without a save type.
 fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&RefreshPolicyRow> {
     let slot = save_type_slot(save_type)?;
     let id = pack.item().const_values.u32_at(SAVE_TYPE_REFRESH, slot)?;
+
     pack.scene().refresh_policies.get(id)
 }
 
-/// Official `isTimeToRefresh` from `since` under a policy, else the flat period since it.
+/// Whether a point is due: from `since` under a policy, else the flat period since it.
 fn is_due(
     policy: Option<&RefreshPolicyRow>,
     since: UnixMillis,
@@ -393,12 +412,13 @@ fn is_due(
         return now.saturating_since(since) >= respawn_after;
     };
     let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
+
     policy
         .next_refresh(secs(since), zone)
         .is_some_and(|next| secs(now) >= next)
 }
 
-/// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
+/// A missing refresh time reads as 0, due at once: a point that died without a pick.
 fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &ResourcePack) {
     let GroupRecords { dead, oneoff_dead, gather_refresh, .. } = records;
     dead.retain(|key| {
@@ -406,11 +426,12 @@ fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &Re
             return true;
         };
         let unrecorded = !gather_refresh.contains_key(&config) && !oneoff_dead.contains_key(key);
+
         !(unrecorded && is_gather_point(script, pack, config))
     });
 }
 
-/// By `point_type` alone, as official `refreshDeletedGatherInfo`.
+/// Whether the config is a gather point, by `point_type` alone.
 fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) -> bool {
     script
         .gadgets
@@ -420,7 +441,9 @@ fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) 
         .is_some_and(|point_type| pack.gadget().gathers.get(point_type).is_some())
 }
 
-/// Drops the records of due points; the ones a one-off record keeps dead are not returned.
+/// Drops the records of due points.
+///
+/// The ones a one-off record keeps dead are not returned.
 fn clear_due(
     records: &mut GroupRecords,
     is_due: impl Fn(ConfigId, UnixMillis) -> bool,
@@ -445,13 +468,16 @@ fn clear_due(
     respawn
 }
 
-/// Picked points keep the time they had left to respawn; an unloaded group keeps its stamps.
+/// Picked points keep the time they had left to respawn.
+///
+/// An unloaded group keeps its stamps.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut groups = world.query::<&mut GroupRecords>();
     for mut records in groups.iter_mut(world) {
         if records.gather_refresh.is_empty() && records.gather_save_refresh.is_empty() {
             continue;
         }
+
         let records = &mut *records;
         let picks = records.gather_refresh.values_mut();
         for at in picks.chain(records.gather_save_refresh.values_mut()) {
@@ -466,9 +492,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
         clock: Clock::Wall,
         delay: every,
         repeat: Repeat::Every(every),
-        owner: world
-            .resource::<open_shen_world_scene::world::WorldState>()
-            .root,
+        owner: world.resource::<WorldState>().root,
         callback: respawn_due_gathers,
         payload: 0,
     };
@@ -477,7 +501,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-/// Main suite only: a load recreates no extra suite's points, as official `initEntity`.
+/// Whether the config is in the main suite, since a load recreates no extra suite's points.
 fn in_main_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
     suite_script(script, state.main).is_some_and(|main| main.gadgets.contains(&config))
 }
@@ -533,6 +557,7 @@ mod tests {
         let source = source(point_type);
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         harness.world.resource_mut::<WallClock>().set(NOON);
+
         load_for_owner(harness)
     }
 
@@ -542,6 +567,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let flower = harness.gadget(group, 1).unwrap();
         harness.log();
+
         (harness, group, flower)
     }
 
@@ -551,6 +577,7 @@ mod tests {
         let planned = plan(&harness.world, player, id, InteractOp::Finish)?;
         apply(&mut harness.world, planned);
         harness.settle();
+
         Ok(())
     }
 
@@ -588,6 +615,7 @@ mod tests {
             items: vec![one(EXTRA_ITEM), one(FLOWER_ITEM)],
             limit: ItemLimit::Gather,
         };
+
         assert_eq!(planned.reward, expected);
     }
 
@@ -655,6 +683,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(3600),
         });
+
         pick(&mut harness, OWNER, flower).unwrap();
 
         let group = reload_at(&mut harness, group, hours(1));
@@ -699,6 +728,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(60),
         });
+
         set_clock(&mut harness, hours(13));
         harness.advance(Duration::from_secs(60));
         pick(&mut harness, OWNER, flower).unwrap();
@@ -813,6 +843,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(3600),
         });
+
         pick(&mut harness, OWNER, flower).unwrap();
         let scene = harness.world.get::<Group>(group).unwrap().key.scene;
 
@@ -823,8 +854,10 @@ mod tests {
             harness.world.resource_mut::<WallClock>().set(later);
             unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
             harness.settle();
+
             harness.load(scene, 7)
         };
+
         let group = reload_after(&mut harness, group, 30);
         assert!(harness.gadget(group, 1).is_none());
         let group = reload_after(&mut harness, group, 60);
@@ -837,6 +870,7 @@ mod tests {
         let scene = harness.world.get::<Group>(group).unwrap().key.scene;
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+
         harness.load(scene, 7)
     }
 
@@ -861,6 +895,7 @@ mod tests {
                 entry.replaceable = Some(Replaceable { value: true, version, new_bin_only: false });
             }
         }
+
         harness.world.insert_resource(scripts);
     }
 
@@ -878,6 +913,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(3600),
         });
+
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -912,6 +948,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(60),
         });
+
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -932,6 +969,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(60),
         });
+
         pick(&mut harness, OWNER, flower).unwrap();
         harness.advance(Duration::from_secs(60));
         assert!(harness.gadget(group, 1).is_none());
@@ -950,6 +988,7 @@ mod tests {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(60),
         });
+
         pick(&mut harness, OWNER, flower).unwrap();
         harness.advance(Duration::from_secs(60));
         let now = harness.world.resource::<WallClock>().now();

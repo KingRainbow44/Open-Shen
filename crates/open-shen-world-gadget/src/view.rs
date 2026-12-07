@@ -1,4 +1,4 @@
-//! Official `GadgetViewComp`: a viewpoint, viewed once to unlock its archive entry.
+//! A viewpoint, viewed once to unlock its archive entry.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
@@ -11,7 +11,9 @@ use crate::gadget::{leave_dead, report_death};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View;
 
-/// Official `ViewSceneryEvent`, to the viewing player; ids are 0 outside any group.
+/// Raised to the viewing player when scenery is viewed.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneryViewed {
     pub uid: Uid,
@@ -22,7 +24,9 @@ pub struct SceneryViewed {
 
 impl Event for SceneryViewed {}
 
-/// Official order: the event, the group death (`ANY_GADGET_DIE`), then dead and `VISION_DIE`.
+/// Views the gadget in order: the event, the group death (`ANY_GADGET_DIE`), then dead.
+///
+/// Dead means `VISION_DIE`.
 pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
     let in_scene = world.get::<InScene>(gadget).copied();
     let scene_id = in_scene
@@ -36,6 +40,7 @@ pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
+
     emit(world, viewed);
 
     if let Some(from) = from {
@@ -47,6 +52,7 @@ pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
             None,
         );
     }
+
     leave_dead(world, gadget);
 }
 

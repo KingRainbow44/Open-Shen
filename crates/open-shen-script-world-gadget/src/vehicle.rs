@@ -11,7 +11,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateVehicle", create_vehicle)
 }
 
-/// Official `createPlayerVehicle` for a player in the frame's scene; the gadget id, or 0.
+/// Creates a vehicle for a player in the frame's scene.
+///
+/// The gadget id, or 0.
 fn create_vehicle(
     cx: &mut ScriptCx,
     (uid, vehicle_id, pos, rot): (u32, u32, Option<Table>, Option<Table>),
@@ -30,10 +32,12 @@ fn create_vehicle(
         pos: vector("pos", pos.as_ref())?,
         rot: vector("rot", rot.as_ref())?,
     };
+
     create_player_vehicle(cx.world, spawn).map_err(|error| ScriptError::BadArgument {
         name: "vehicle_id",
         message: error.to_string(),
     })?;
+
     Ok(OrZero(vehicle_id.into()))
 }
 
@@ -74,6 +78,7 @@ mod tests {
             scene_id: BIG_WORLD,
             kind: SceneKind::BigWorld,
         };
+
         harness.world.entity_mut(player).insert(presence);
 
         harness.notify(loaded);

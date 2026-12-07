@@ -81,6 +81,7 @@ impl Control {
     pub fn new(conv: u32, token: u32, config: &KcpConfig) -> Self {
         let mss = config.mtu.saturating_sub(MAX_HEADER_LEN).max(1);
         let max_fragments = usize::from(config.receive_window.saturating_sub(1)).min(FRG_LIMIT);
+
         Self {
             conv,
             token,
@@ -123,6 +124,7 @@ impl Control {
             Some(form) => form,
             None => segment::detect_form(datagram).ok_or(Rejection::FormUndecided)?,
         };
+
         self.validate(datagram, form)?;
         self.form = Some(form);
 
@@ -133,9 +135,11 @@ impl Control {
             self.apply(decoded, form, &mut max_ack);
             rest = tail;
         }
+
         if let Some(sn) = max_ack {
             self.parse_fast_ack(sn);
         }
+
         Ok(())
     }
 
@@ -156,6 +160,7 @@ impl Control {
             } else {
                 message.extend_from_slice(&segment.data);
             }
+
             if segment.frg == 0 {
                 break;
             }
@@ -174,15 +179,18 @@ impl Control {
         if message.is_empty() {
             return Err(KcpError::EmptyMessage);
         }
+
         let max = self.max_fragments.saturating_mul(self.mss);
         if message.len() > max {
             return Err(KcpError::MessageTooLarge { len: message.len(), max });
         }
+
         let count = message.len().div_ceil(self.mss);
         for (index, chunk) in message.chunks(self.mss).enumerate() {
             let frg = u8::try_from(count - index - 1).expect("fragments capped at FRG_LIMIT");
             self.snd_queue.push_back(Segment::new(frg, chunk.to_vec()));
         }
+
         Ok(())
     }
 
@@ -192,11 +200,13 @@ impl Control {
             self.updated = true;
             self.ts_flush = now_ms;
         }
+
         let mut slap = diff(now_ms, self.ts_flush);
         if !(-10_000..10_000).contains(&slap) {
             self.ts_flush = now_ms;
             slap = 0;
         }
+
         if slap >= 0 {
             self.ts_flush = self.ts_flush.wrapping_add(INTERVAL_MS);
             if diff(now_ms, self.ts_flush) >= 0 {
@@ -211,6 +221,7 @@ impl Control {
         if !self.updated {
             return;
         }
+
         let form = self.form.unwrap_or(HeaderForm::Checked);
         let overhead = form.header_len();
         let mut header = SegmentHeader {
@@ -229,9 +240,10 @@ impl Control {
             (header.sn, header.ts) = (sn, ts);
             header.encode(form, &[], &mut self.out);
         }
-        (header.sn, header.ts) = (0, 0);
 
+        (header.sn, header.ts) = (0, 0);
         self.probe_wnd_size();
+
         for (wanted, cmd) in [
             (self.probe.ask_send, Command::WindowAsk),
             (self.probe.ask_tell, Command::WindowTell),
@@ -242,6 +254,7 @@ impl Control {
                 header.encode(form, &[], &mut self.out);
             }
         }
+
         self.probe = Probe::default();
 
         let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
@@ -249,6 +262,7 @@ impl Control {
             let Some(mut segment) = self.snd_queue.pop_front() else {
                 break;
             };
+
             segment.sn = self.snd_nxt;
             segment.rto = self.rx_rto;
             self.snd_nxt = self.snd_nxt.wrapping_add(1);
@@ -269,6 +283,7 @@ impl Control {
             } else {
                 continue;
             }
+
             segment.xmit += 1;
             segment.ts = self.current;
             (header.frg, header.ts, header.sn) = (segment.frg, segment.ts, segment.sn);
@@ -322,10 +337,13 @@ impl Control {
             if header.conv != self.conv {
                 return Err(Rejection::UnknownConv);
             }
+
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
+
             rest = tail;
+
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
             if rest.len() < form.header_len() {
                 return Ok(());
@@ -343,8 +361,10 @@ impl Control {
                 if rtt >= 0 {
                     self.update_ack(rtt.unsigned_abs());
                 }
+
                 self.parse_ack(header.sn);
                 self.shrink_buf();
+
                 match *max_ack {
                     Some(max) if diff(header.sn, max) <= 0 => {}
                     _ => *max_ack = Some(header.sn),
@@ -357,16 +377,19 @@ impl Control {
                     self.push_too_long += 1;
                     return;
                 }
+
                 let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
                 if diff(header.sn, window_end) >= 0 {
                     self.outside_window += 1;
                     return;
                 }
+
                 // The 7.2 client skips a zero word and checks only pushes inside the window.
                 if check != 0 && check != segment::check_code(data) {
                     self.check_code_mismatches += 1;
                     return;
                 }
+
                 self.acks.push((header.sn, header.ts));
                 if diff(header.sn, self.rcv_nxt) >= 0 {
                     self.parse_data(header.sn, header.frg, data);
@@ -403,6 +426,7 @@ impl Control {
         if !self.in_flight(sn) {
             return;
         }
+
         if let Some(index) = self
             .snd_buf
             .iter()
@@ -417,6 +441,7 @@ impl Control {
         if !self.in_flight(sn) {
             return;
         }
+
         for segment in &mut self.snd_buf {
             if diff(sn, segment.sn) <= 0 {
                 break;
@@ -434,6 +459,7 @@ impl Control {
             rttval = (3 * rttval + rtt.abs_diff(srtt)) / 4;
             srtt = ((7 * srtt + rtt) / 8).max(1);
         }
+
         let rto = srtt + u64::from(INTERVAL_MS).max(4 * rttval);
         let narrow = |value: u64| u32::try_from(value).expect("bounded by an i32 round trip");
         self.rx_srtt = narrow(srtt);
@@ -448,11 +474,14 @@ impl Control {
             if existing == sn {
                 return;
             }
+
             if diff(sn, existing) > 0 {
                 break;
             }
+
             index -= 1;
         }
+
         let mut segment = Segment::new(frg, data.to_vec());
         segment.sn = sn;
         self.rcv_buf.insert(index, segment);
@@ -488,6 +517,7 @@ impl Control {
             (self.ts_probe, self.probe_wait) = (0, 0);
             return;
         }
+
         if self.probe_wait == 0 {
             self.probe_wait = PROBE_INIT_MS;
             self.ts_probe = self.current.wrapping_add(self.probe_wait);
@@ -541,18 +571,21 @@ mod tests {
         let mut server = Control::new(CONV, TOKEN, &config);
         client.update(0, &mut |_| {});
         server.update(0, &mut |_| {});
+
         (client, server)
     }
 
     fn flushed(control: &mut Control) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.flush(&mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
     fn updated(control: &mut Control, now_ms: u32) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.update(now_ms, &mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
@@ -576,6 +609,7 @@ mod tests {
                 rest = tail;
             }
         }
+
         headers
     }
 
@@ -609,6 +643,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         assert_eq!(datagrams.len(), 3);
         datagrams.reverse();
@@ -634,6 +669,7 @@ mod tests {
         for now_ms in (10..200).step_by(10) {
             assert_eq!(pushes(&updated(&mut client, now_ms)), [] as [u32; 0]);
         }
+
         assert_eq!(pushes(&updated(&mut client, 200)), [0]);
     }
 
@@ -643,11 +679,13 @@ mod tests {
         for fill in 0..3 {
             client.send(&one_segment_message(fill)).unwrap();
         }
+
         let datagrams = flushed(&mut client);
         for datagram in &datagrams[1..] {
             deliver(&mut server, std::slice::from_ref(datagram));
             deliver(&mut client, &flushed(&mut server));
         }
+
         assert_eq!(pushes(&updated(&mut client, 20)), [0]);
     }
 
@@ -662,6 +700,7 @@ mod tests {
             now_ms += 10;
             transmits += pushes(&updated(&mut client, now_ms)).len();
         }
+
         assert_eq!(transmits, 20);
     }
 
@@ -678,6 +717,7 @@ mod tests {
                 last = datagrams;
             }
         }
+
         deliver(&mut server, &last);
         deliver(&mut client, &flushed(&mut server));
         assert_eq!(client.state(), LinkState::Alive);
@@ -693,6 +733,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         assert_eq!(pushes(&datagrams), [start, u32::MAX, 0, 1]);
         datagrams.swap(1, 2);
@@ -797,6 +838,7 @@ mod tests {
                 .filter(|header| header.cmd == Command::WindowAsk)
                 .count()
         };
+
         for now_ms in (10..7010).step_by(10) {
             assert_eq!(
                 asks(&updated(&mut client, now_ms)),
@@ -804,6 +846,7 @@ mod tests {
                 "probed at {now_ms} ms"
             );
         }
+
         assert_eq!(asks(&updated(&mut client, 7010)), 1);
     }
 
@@ -823,6 +866,7 @@ mod tests {
                 waits.push(client.probe_wait);
             }
         }
+
         let expected = [
             10_500, 15_750, 23_625, 35_437, 53_155, 79_732, 119_598, 120_000, 120_000,
         ];
@@ -874,6 +918,7 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(form, data, &mut datagram);
+
         datagram
     }
 
@@ -890,6 +935,7 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(HeaderForm::Checked, data, &mut datagram);
+
         datagram
     }
 
@@ -925,6 +971,7 @@ mod tests {
         };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
+
         server
     }
 
@@ -982,6 +1029,7 @@ mod tests {
         for length in [1, 31, 500, 1167, 1168, 1169, 5000, 50_000] {
             client.send(&vec![7; length]).unwrap();
         }
+
         let datagrams = flushed(&mut client);
         deliver(&mut server, &datagrams);
         let acks = flushed(&mut server);

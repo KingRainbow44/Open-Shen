@@ -51,6 +51,7 @@ pub(crate) fn classify(error: &mlua::Error) -> Failure {
     if error.downcast_ref::<BudgetExhausted>().is_some() {
         return Failure::Budget;
     }
+
     let mut current = error;
     loop {
         match current {

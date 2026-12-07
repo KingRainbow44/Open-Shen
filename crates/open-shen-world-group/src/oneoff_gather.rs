@@ -27,12 +27,12 @@ pub struct OneoffGatherPoint {
     pub cell: Cell,
 }
 
-/// A scene's one-off gather points by `point_type`, official `calOneoffGatherPointTypeGrid`.
+/// A scene's one-off gather points by `point_type`.
 #[derive(Clone, Debug, Default)]
 pub struct OneoffGatherPoints(HashMap<u32, Vec<OneoffGatherPoint>>);
 
 impl OneoffGatherPoints {
-    /// A point off the Remote mesh is left out: official finds no grid to file it in.
+    /// A point off the Remote mesh is left out: there is no grid to file it in.
     pub(crate) fn build(
         mesh: &GroupLoadMesh,
         groups: &[(BlockGroupEntry, Arc<GroupScript>)],
@@ -44,6 +44,7 @@ impl OneoffGatherPoints {
                 if !gadget.is_oneoff || point_type == 0 {
                     continue;
                 }
+
                 let cell = mesh.coordinate(REMOTE_MESH, gadget.pos.xz());
                 if !mesh.in_map(REMOTE_MESH, cell) {
                     continue;
@@ -55,6 +56,7 @@ impl OneoffGatherPoints {
                     pos: gadget.pos,
                     cell,
                 };
+
                 points.entry(point_type).or_default().push(point);
             }
         }
@@ -69,7 +71,7 @@ impl OneoffGatherPoints {
             .unwrap_or_default()
     }
 
-    /// Official `foreachOneoffGatherPointTypeNearPos`: `range` Remote cells or fewer away per axis.
+    /// Finds the entries `range` Remote cells or fewer away per axis.
     pub fn near(
         &self,
         mesh: &GroupLoadMesh,
@@ -79,6 +81,7 @@ impl OneoffGatherPoints {
     ) -> Vec<&OneoffGatherPoint> {
         let centre = mesh.coordinate(REMOTE_MESH, from.xz());
         let within = |mine: i32, theirs: i32| mine.abs_diff(theirs) <= range;
+
         self.of_type(point_type)
             .iter()
             .filter(|point| within(centre.x, point.cell.x) && within(centre.z, point.cell.z))
@@ -91,7 +94,7 @@ pub fn dead_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<C
     dead_of(world, scene, group, Deaths::Any)
 }
 
-/// The one-off gadgets dead in `group`, loaded or saved; official `gadget_one_off_map`.
+/// The one-off gadgets dead in `group`, loaded or saved.
 pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<ConfigId> {
     dead_of(world, scene, group, Deaths::Oneoff)
 }
@@ -118,6 +121,7 @@ fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTr
             .iter()
             .copied()
             .filter(|_| deaths == Deaths::Any);
+
         return gadgets(oneoffs.chain(others));
     }
 
@@ -125,6 +129,7 @@ fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTr
         let (block, _) = scripts.0.get(&scene)?.entries.get(&group)?;
         Some(*block)
     });
+
     let saved = block.and_then(|block| world.get_resource::<BlockStore>()?.group(block, group));
 
     saved.map_or_else(BTreeSet::new, |envelope| {
@@ -139,11 +144,14 @@ fn gadgets(members: impl Iterator<Item = (MemberKind, ConfigId)>) -> BTreeSet<Co
         .collect()
 }
 
-/// An unreadable save holds none; the group's own load reports it.
+/// An unreadable save holds none.
+///
+/// The group's own load reports it.
 fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeSet<ConfigId> {
     let Some(blob) = envelope.components.get(GROUP_STATE.tag) else {
         return BTreeSet::new();
     };
+
     let bin = match GroupStateCompBin::decode(&blob.data[..]) {
         Ok(bin) => bin,
         Err(error) => {
@@ -151,6 +159,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
             return BTreeSet::new();
         }
     };
+
     let oneoffs = bin
         .oneoff_dead
         .iter()
@@ -160,6 +169,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
         .iter()
         .filter(|_| deaths == Deaths::Any)
         .filter_map(member_key);
+
     gadgets(oneoffs.chain(others))
 }
 

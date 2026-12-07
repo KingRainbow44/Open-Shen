@@ -1,4 +1,4 @@
-//! The `KillSelf` ability action, official `killSelfHandler`.
+//! The `KillSelf` ability action.
 
 use std::time::Duration;
 
@@ -18,7 +18,9 @@ use crate::death::Dying;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
-/// The kill self type's code in a timer's payload; the bans sit above it.
+/// The kill self type's code in a timer's payload.
+///
+/// The bans sit above it.
 const TYPE_MASK: u64 = 0xFF;
 const BAN_DROP_BIT: u64 = 1 << 8;
 const BAN_HP_PERCENTAGE_DROP_BIT: u64 = 1 << 9;
@@ -32,6 +34,7 @@ pub(crate) fn kill_self(
     let ActionParams::KillSelf(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     // A client gadget waits for its creator's destroy; its hits in the same union need it.
     if world.get::<ClientGadget>(ctx.target).is_some() {
         return Ok(());
@@ -52,6 +55,7 @@ pub(crate) fn kill_self(
         callback: on_timer,
         payload: to_payload(params),
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("{}: kill self timer not scheduled: {error}", ctx.target);
     }
@@ -68,6 +72,7 @@ fn to_payload(params: &KillSelfParams) -> u64 {
     if params.ban_drop || params.creature_ban_drop {
         payload |= BAN_DROP_BIT;
     }
+
     if params.ban_hp_percentage_drop {
         payload |= BAN_HP_PERCENTAGE_DROP_BIT;
     }
@@ -90,13 +95,17 @@ fn from_payload(payload: u64) -> KillSelfParams {
     }
 }
 
-/// Queued for a dead target; skips a `Dying` one, which its death pipeline's own leave takes.
+/// Queued for a dead target.
+///
+/// Skips a `Dying` one, which its death pipeline's own leave takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KillSelfLeave(Entity);
 
 impl Event for KillSelfLeave {}
 
-/// A living creature loses its HP; a dead target leaves behind its queued death, others at once.
+/// A living creature loses its HP.
+///
+/// A dead target leaves behind its queued death, others at once.
 fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
     if world.get_entity(target).is_err() {
         return;
@@ -114,6 +123,7 @@ fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
                 ban_hp_percentage_drop: params.ban_hp_percentage_drop,
                 ..HpChange::new(-hp, HpReason::SubKillSelf)
             };
+
             matches!(change_hp(world, target, change), HpOutcome::Killed { .. })
         }
         Some(_) => true,
@@ -131,11 +141,12 @@ pub(crate) fn on_leave(world: &mut World, event: &KillSelfLeave) {
     leave(world, event.0);
 }
 
-/// Official `leaveScene(VISION_DIE)`; a monster still here leaves as `Group::delEntity` does.
+/// A monster still here leaves as it does on `Group::delEntity`.
 pub(crate) fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;
     }
+
     // A despawn here would drop the death's queued `OnDie`; its own leave follows.
     if world.get::<Dying>(target).is_some() {
         return;
@@ -212,6 +223,7 @@ mod tests {
         let gadget = harness.gadget(group, 2).expect("spawned by the builder");
         harness.log();
         harness.sent::<SceneEntityDisappearNotify>();
+
         (harness, group, monster, gadget)
     }
 
@@ -257,11 +269,13 @@ mod tests {
             ban_hp_percentage_drop: true,
             ..KillSelfParams::default()
         };
+
         assert_eq!(from_payload(to_payload(&params)), expected);
         let normal = KillSelfParams {
             kill_self_type: KillSelfType::Normal,
             ..KillSelfParams::default()
         };
+
         assert_eq!(from_payload(to_payload(&normal)), normal);
     }
 
@@ -273,6 +287,7 @@ mod tests {
             kill_self_type: KillSelfType::Disappear,
             ..KillSelfParams::default()
         };
+
         run(&mut harness, monster, params);
 
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
@@ -289,6 +304,7 @@ mod tests {
         else {
             panic!("a KillSelf object parses as KillSelf");
         };
+
         run(&mut harness, monster, params);
 
         assert_eq!(harness.log(), ["7 died 1 1"]);
@@ -318,6 +334,7 @@ mod tests {
             creature_ban_drop: true,
             ..KillSelfParams::default()
         };
+
         run(&mut harness, monster, params);
 
         let died = harness.events::<MonsterDied>();
@@ -335,6 +352,7 @@ mod tests {
             ban_drop: true,
             ..KillSelfParams::default()
         };
+
         run(&mut harness, monster, params);
         harness.advance(Duration::from_secs(1));
 
@@ -382,9 +400,11 @@ mod tests {
             ban_hp_percentage_drop,
             ..KillSelfParams::default()
         };
+
         run(&mut harness, slime, params);
 
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
+
         harness
             .events::<MonsterHpDropped>()
             .into_iter()
@@ -492,6 +512,7 @@ mod tests {
             forward_type: ForwardType::ONLY_SERVER,
             ..EvtCreateGadgetNotify::default()
         };
+
         harness.notify(OWNER, create);
         let id = EntityId::from_raw(CLIENT_GADGET);
         let gadget = entity_by_id(&harness.world, scene, id).expect("the client created it");
@@ -543,6 +564,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
         harness.give_hp(gadget, 50.0);
         let id = harness.entity_id(gadget);

@@ -1,4 +1,4 @@
-//! The world owner's env animal zone counts, official `SceneEnvAnimalCompBin`, and their save.
+//! The world owner's env animal zone counts, and their save.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use open_shen_world_scene::scene::SceneRoot;
 use crate::proto::{EnvAnimalZonesCompBin, EnvZonePartBin, SceneEnvAnimalPartBin};
 use crate::scene_env_animal::ZoneCount;
 
-/// Official `getTimeOffsetSec`: the login check's day turns at 4 am.
+/// The login check's day turns at 4 am.
 const DAY_START_MS: i64 = 4 * 3_600_000;
 
 pub const ENV_ANIMAL_ZONES: PersistEntry = PersistEntry {
@@ -28,7 +28,9 @@ pub const ENV_ANIMAL_ZONES: PersistEntry = PersistEntry {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnvAnimalZones(pub(crate) BTreeMap<SceneId, BTreeMap<usize, ZoneCount>>);
 
-/// Runs `change` on `scene`'s counts; `None` without its owner, who is only marked on a change.
+/// Runs `change` on `scene`'s counts.
+///
+/// `None` without its owner, who is only marked on a change.
 pub(crate) fn with_scene_zones<R>(
     world: &mut World,
     scene: Entity,
@@ -55,7 +57,7 @@ pub(crate) fn with_scene_zones<R>(
     Some(result)
 }
 
-/// Official `fromBin`'s day check, but only a login on a later day clears every count.
+/// Clears every zone count, only on a login on a later day.
 pub fn reset_env_animal_zones(
     world: &mut World,
     player: Entity,
@@ -68,6 +70,7 @@ pub fn reset_env_animal_zones(
     if zone.local_day(last, DAY_START_MS) >= zone.local_day(now, DAY_START_MS) {
         return;
     }
+
     if world
         .get::<EnvAnimalZones>(player)
         .is_some_and(|zones| !zones.0.is_empty())
@@ -83,6 +86,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .cloned()
         .unwrap_or_default();
     to_bin(&zones).encode(out);
+
     Ok(())
 }
 
@@ -90,6 +94,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let zones = from_bin(EnvAnimalZonesCompBin::decode(bytes)?);
     let root = cx.root();
     cx.world().entity_mut(root).insert(zones);
+
     Ok(())
 }
 
@@ -132,6 +137,7 @@ fn from_bin(bin: EnvAnimalZonesCompBin) -> EnvAnimalZones {
             })
             .collect()
     };
+
     EnvAnimalZones(
         bin.scenes
             .into_iter()
@@ -152,6 +158,7 @@ mod tests {
         let big_world =
             BTreeMap::from([(0, zone(1_700_000_000, 3)), (165, zone(1_700_000_600, 0))]);
         let other = BTreeMap::from([(7, zone(0, 1))]);
+
         EnvAnimalZones(BTreeMap::from([
             (SceneId(3), big_world),
             (SceneId(9), other),
@@ -179,6 +186,7 @@ mod tests {
         let mut world = World::new();
         let player = world.spawn(counts()).id();
         reset_env_animal_zones(&mut world, player, UnixMillis(last), UnixMillis(now));
+
         world.get::<EnvAnimalZones>(player).cloned().unwrap()
     }
 

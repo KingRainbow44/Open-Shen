@@ -15,13 +15,17 @@ pub struct ConstTable {
     pub members: &'static [(&'static str, i64)],
 }
 
-/// Constant tables come from the crates that own their values; this one knows none.
+/// Constant tables come from the crates that own their values.
+///
+/// This one knows none.
 #[derive(Clone, Default)]
 pub struct SandboxSpec {
     pub constants: Vec<ConstTable>,
 }
 
-/// Value an unknown constant member reads as; ScriptLib must treat it as invalid.
+/// Value an unknown constant member reads as.
+///
+/// ScriptLib must treat it as invalid.
 pub const UNKNOWN_CONSTANT: i64 = -1;
 
 /// The state with only the libraries scripts use, its globals forming the base table.
@@ -34,6 +38,7 @@ pub(crate) fn new_state(spec: &SandboxSpec) -> mlua::Result<Lua> {
     for name in ["load", "loadstring", "dofile", "loadfile", "collectgarbage"] {
         globals.raw_set(name, Value::Nil)?;
     }
+
     globals
         .get::<Table>("string")?
         .raw_set("dump", Value::Nil)?;
@@ -53,6 +58,7 @@ pub(crate) fn new_state(spec: &SandboxSpec) -> mlua::Result<Lua> {
     for constants in &spec.constants {
         globals.raw_set(constants.name, const_table(&lua, constants)?)?;
     }
+
     Ok(lua)
 }
 
@@ -75,7 +81,9 @@ fn print(lua: &Lua, values: MultiValue) -> mlua::Result<()> {
     for value in values {
         text.push(value.to_string()?);
     }
+
     debug!("{chunk}: {}", text.join("\t"));
+
     Ok(())
 }
 
@@ -94,11 +102,14 @@ fn const_table(lua: &Lua, constants: &ConstTable) -> mlua::Result<Table> {
             warn!("unknown constant {member} reads as {UNKNOWN_CONSTANT}");
             warned.insert(member);
         }
+
         Ok(UNKNOWN_CONSTANT)
     })?;
+
     let meta = lua.create_table()?;
     meta.raw_set("__index", unknown)?;
     table.set_metatable(Some(meta))?;
+
     Ok(table)
 }
 
@@ -118,8 +129,10 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
         if budget.load(Ordering::Relaxed) < 0 {
             return Err(mlua::Error::external(BudgetExhausted));
         }
+
         Ok(())
     })?;
+
     let globals = lua.globals();
     let (pcall, xpcall): (Function, Function) = lua
         .load(GUARD_PROTECTED_CALLS)
@@ -133,7 +146,9 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
     globals.raw_set("xpcall", xpcall)
 }
 
-/// Empties a table into a hidden one it reads through; a write raises an error in the writer.
+/// Empties a table into a hidden one it reads through.
+///
+/// A write raises an error in the writer.
 const SEAL: &str = r#"
 local name, table = ...
 if getmetatable(table) == false then return end
@@ -149,7 +164,9 @@ setmetatable(table, {
 })
 "#;
 
-/// Every table in the base table but `_G`; sealing one twice is a no-op.
+/// Every table in the base table but `_G`.
+///
+/// Sealing one twice is a no-op.
 pub(crate) fn seal_globals(lua: &Lua) -> mlua::Result<()> {
     let globals = lua.globals();
     let seal = lua.load(SEAL).set_name("=open_shen.seal").into_function()?;
@@ -161,6 +178,7 @@ pub(crate) fn seal_globals(lua: &Lua) -> mlua::Result<()> {
             seal.call::<()>((name, table))?;
         }
     }
+
     Ok(())
 }
 
@@ -169,6 +187,7 @@ pub(crate) fn new_env(lua: &Lua, env_meta: &Table) -> mlua::Result<Table> {
     let env = lua.create_table()?;
     env.set_metatable(Some(env_meta.clone()))?;
     env.raw_set("_G", env.clone())?;
+
     Ok(env)
 }
 
@@ -186,6 +205,7 @@ mod tests {
         let reader = vm
             .load_chunk(ChunkKey::Gadget("probe".into()), path)
             .unwrap();
+
         reader.opt::<Value>("result").unwrap().unwrap_or(Value::Nil)
     }
 
@@ -222,6 +242,7 @@ mod tests {
                 members: &[("EVENT_ENTER_REGION", 4)],
             }],
         };
+
         let path = "Gadget/probe.lua";
         let cache = ScriptCache::compile([(
             path.to_owned(),
@@ -243,6 +264,7 @@ mod tests {
                 members: &[("EVENT_ENTER_REGION", 4)],
             }],
         };
+
         let cache = ScriptCache::compile([
             (
                 "Gadget/a.lua".to_owned(),
@@ -269,6 +291,7 @@ mod tests {
         for write in ["math_write", "constant_write", "new_member"] {
             assert!(!a.req::<bool>(write).unwrap(), "{write}");
         }
+
         let b = vm
             .load_chunk(ChunkKey::Gadget("b".into()), "Gadget/b.lua")
             .unwrap();

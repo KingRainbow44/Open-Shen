@@ -12,31 +12,34 @@ use tracing::debug;
 use crate::group::{GroupIndex, GroupOrigin};
 use crate::load::{GroupReload, UnloadReason, load_group, reload_scene, unload_group};
 
-/// Official `GroupOverrideParam` from a home arrangement.
+/// The override of a group from a home arrangement.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GroupOverride {
-    /// The group piece's position; nonzero moves every unlisted member by `center - entry.pos`.
+    /// The group piece's position.
+    ///
+    /// Nonzero moves every unlisted member by `center - entry.pos`.
     pub center: Vec3,
     /// Member config id to its position and rotation.
     pub members: BTreeMap<ConfigId, (Vec3, Vec3)>,
 }
 
-/// On a home scene: official `group_override_param_map_`, also the scene's whole group set.
+/// On a home scene: also the scene's whole group set.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct HomeGroups(pub BTreeMap<GroupId, GroupOverride>);
 
-/// Official `SceneHomeBlockGroupComp`: groups load from `HomeGroups`, never around players.
+/// Groups load from `HomeGroups`, never around players.
 pub(crate) fn is_home_scene(world: &World, scene: Entity) -> bool {
     world
         .get::<SceneRoot>(scene)
         .is_some_and(|root| matches!(root.kind, SceneKind::HomeWorld | SceneKind::HomeRoom))
 }
 
-/// Official `reloadGroups`: every loaded group of the scene goes, then `set` loads.
+/// Reloads the home groups: every loaded group of the scene goes, then `set` loads.
 pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupId, GroupOverride>) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;
     };
+
     entity.insert(HomeGroups(set));
 
     let loaded = world.resource::<GroupIndex>().of_scene(scene);
@@ -47,7 +50,9 @@ pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupI
     reload_scene(world, scene);
 }
 
-/// A home scene's reload: the set is what it wants; a copy still unloading reloads when done.
+/// A home scene's reload: the set is what it wants.
+///
+/// A copy still unloading reloads when done.
 pub(crate) fn reload_home(world: &mut World, scene: Entity) {
     let wanted: BTreeSet<GroupId> = world
         .get::<HomeGroups>(scene)
@@ -72,7 +77,7 @@ pub(crate) fn reload_home(world: &mut World, scene: Entity) {
     }
 }
 
-/// Official `overrideGroupParam` applied to the script the group loads from.
+/// Applies the override to the script the group loads from.
 pub(crate) fn overridden(
     script: &GroupScript,
     entry_pos: Vec3,
@@ -83,21 +88,25 @@ pub(crate) fn overridden(
     for monster in &mut script.monsters {
         (monster.pos, monster.rot) = pose(monster.config_id, monster.pos, monster.rot);
     }
+
     for npc in &mut script.npcs {
         (npc.pos, npc.rot) = pose(npc.config_id, npc.pos, npc.rot);
     }
+
     for gadget in &mut script.gadgets {
         (gadget.pos, gadget.rot) = pose(gadget.config_id, gadget.pos, gadget.rot);
     }
+
     for region in &mut script.regions {
         region.pos = pose(region.config_id, region.pos, Vec3::ZERO).0;
     }
+
     follow_leaders(&mut script, over);
 
     script
 }
 
-/// Official: a follower takes its leader's override position, none when the leader has none.
+/// A follower takes its leader's override position, none when the leader has none.
 fn follow_leaders(script: &mut GroupScript, over: &GroupOverride) {
     let follows: Vec<(ConfigId, ConfigId)> = script.pos_follow.clone().into_iter().collect();
     for (follower, leader) in follows {
@@ -187,12 +196,14 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
         };
         let mut harness = Harness::new(setup);
         let home = harness.home();
+
         (harness, home)
     }
 
     fn script() -> GroupScript {
         let (mut harness, _) = home();
         let script = block_group_script(&mut harness.world, GroupId(7)).unwrap();
+
         (*script).clone()
     }
 
@@ -211,6 +222,7 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
     fn gadget_pos(harness: &Harness, scene: Entity, config: u32) -> Vec3 {
         let group = harness.group(scene, 7).unwrap();
         let member = harness.member(group, MemberKind::Gadget, config).unwrap();
+
         harness.world.get::<Transform>(member).unwrap().pos
     }
 

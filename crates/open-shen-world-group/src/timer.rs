@@ -11,7 +11,9 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 
-/// Neither kind is saved (official keeps neither in `GroupBin`); unloading cancels both.
+/// Neither kind is saved.
+///
+/// Unloading cancels both.
 #[derive(Resource, Default)]
 pub struct ScriptTimers {
     next: u64,
@@ -37,7 +39,7 @@ pub struct TimeAxis {
     pub repeat: AxisRepeat,
     /// 0-based index of the cue waited for.
     pub cue: usize,
-    /// Finished rounds, official `loop_count`.
+    /// Finished rounds.
     pub loops: u32,
     pub run: AxisRun,
 }
@@ -51,7 +53,7 @@ pub enum AxisRun {
     Paused {
         remaining: Duration,
     },
-    /// The cue before an equal point fired: official keeps the axis but never cues it again.
+    /// The cue before an equal point fired: the axis stays but is never cued again.
     Stalled,
 }
 
@@ -82,7 +84,9 @@ impl ScriptTimers {
     }
 }
 
-/// A second timer of the same name replaces the first; fires `TIMER_EVENT` on the scene clock.
+/// A second timer of the same name replaces the first.
+///
+/// Fires `TIMER_EVENT` on the scene clock.
 pub fn create_timer(
     world: &mut World,
     group: Entity,
@@ -98,6 +102,7 @@ pub fn create_timer(
         .resource_mut::<ScriptTimers>()
         .slots
         .insert(slot, entry);
+
     Ok(())
 }
 
@@ -110,6 +115,7 @@ pub fn cancel_timer(world: &mut World, group: Entity, name: &str) -> bool {
     {
         cancel(world, timer);
     }
+
     true
 }
 
@@ -126,6 +132,7 @@ pub fn init_time_axis(
     if !starts_above_zero || points_ms.windows(2).any(|pair| pair[0] > pair[1]) {
         return Err(GroupError::AxisPoints(group_id));
     }
+
     end_time_axis(world, group, name);
     let scene = scene_of(world, group)?;
     let slot = world.resource_mut::<ScriptTimers>().allocate();
@@ -141,10 +148,12 @@ pub fn init_time_axis(
         loops: 0,
         run: AxisRun::Waiting { timer, due_ms },
     };
+
     world
         .resource_mut::<ScriptTimers>()
         .slots
         .insert(slot, ScriptTimerSlot::Axis(axis));
+
     Ok(())
 }
 
@@ -158,10 +167,11 @@ pub fn end_time_axis(world: &mut World, group: Entity, name: &str) -> bool {
     {
         cancel(world, timer);
     }
+
     true
 }
 
-/// Official `endAllTimeAxis`; plain timers stay.
+/// Ends every time axis, while plain timers stay.
 pub fn end_all_time_axes(world: &mut World, group: Entity) {
     let names: Vec<String> = world
         .resource::<ScriptTimers>()
@@ -183,9 +193,11 @@ pub fn pause_time_axis(world: &mut World, group: Entity, name: &str) -> bool {
     else {
         return false;
     };
+
     cancel(world, timer);
     let remaining = Duration::from_millis(due_ms.saturating_sub(clock_ms(world, scene)));
     set_run(world, slot, AxisRun::Paused { remaining });
+
     true
 }
 
@@ -193,11 +205,14 @@ pub fn continue_time_axis(world: &mut World, group: Entity, name: &str) -> bool 
     let Some((slot, AxisRun::Paused { remaining }, scene)) = axis_run(world, group, name) else {
         return false;
     };
+
     let Ok(timer) = schedule_on(world, scene, group, remaining, slot, on_axis_cue) else {
         return false;
     };
+
     let due_ms = clock_ms(world, scene) + millis(remaining);
     set_run(world, slot, AxisRun::Waiting { timer, due_ms });
+
     true
 }
 
@@ -223,6 +238,7 @@ pub(crate) fn cancel_group_timers(world: &mut World, group: Entity) {
             _ => {}
         }
     }
+
     for timer in cancelled {
         cancel(world, timer);
     }
@@ -243,7 +259,9 @@ fn on_timer(world: &mut World, fired: Fired) {
     );
 }
 
-/// Official `TimeAxis::onTimerCue`, then the event; an equal next point stalls it silently.
+/// Cues, then raises the event.
+///
+/// An equal next point stalls it silently.
 fn on_axis_cue(world: &mut World, fired: Fired) {
     let slot = fired.payload;
     let Some(ScriptTimerSlot::Axis(mut axis)) =
@@ -262,6 +280,7 @@ fn on_axis_cue(world: &mut World, fired: Fired) {
         }
         (false, _) => Some((passed, axis.points_ms[passed] - axis.points_ms[axis.cue])),
     };
+
     if let Some((_, 0)) = next {
         axis.run = AxisRun::Stalled;
         insert_axis(world, slot, axis);
@@ -276,6 +295,7 @@ fn on_axis_cue(world: &mut World, fired: Fired) {
         uid: Some(owner),
         ..ScriptEvent::default()
     };
+
     raise(
         world,
         GroupEvent::new(EventType::TimeAxisPass, GroupTarget::Group(group), evt),
@@ -284,6 +304,7 @@ fn on_axis_cue(world: &mut World, fired: Fired) {
     let Some((cue, gap_ms)) = next else {
         return;
     };
+
     let Ok(scene) = scene_of(world, group) else {
         return;
     };
@@ -296,6 +317,7 @@ fn on_axis_cue(world: &mut World, fired: Fired) {
             return;
         }
     };
+
     let due_ms = clock_ms(world, scene) + millis(delay);
     axis.cue = cue;
     axis.run = AxisRun::Waiting { timer, due_ms };
@@ -315,6 +337,7 @@ fn axis_run(world: &World, group: Entity, name: &str) -> Option<(u64, AxisRun, E
     let Some(ScriptTimerSlot::Axis(axis)) = timers.slots.get(&slot) else {
         return None;
     };
+
     Some((slot, axis.run, scene_of(world, group).ok()?))
 }
 
@@ -401,10 +424,12 @@ end
             },
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         harness.log();
+
         (harness, group)
     }
 
@@ -443,6 +468,7 @@ end
                 "{points:?}"
             );
         }
+
         let equal = init_time_axis(
             &mut harness.world,
             group,
@@ -484,13 +510,14 @@ end
         for _ in 0..4 {
             harness.advance(secs(1));
         }
+
         assert_eq!(
             harness.log(),
             ["7 axis a 1 0 1", "7 axis a 2 1 1", "7 axis a 1 1 1"]
         );
     }
 
-    /// Official `TimeAxis::onTimerCue` returns -1 before the event when the next point is equal.
+    /// The cue returns -1 before the event when the next point is equal.
     #[test]
     fn equal_points_stall_the_axis_at_the_cue_before_them() {
         let (mut harness, group) = loaded();

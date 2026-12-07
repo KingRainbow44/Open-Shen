@@ -40,10 +40,12 @@ impl Event for GroupDispatch {
     const COUNTS_TOWARD_CAP: bool = false;
 }
 
-/// Official `processCachedEvent` handles 501 events of a group in one loop and clears the rest.
+/// A group's loop handles 501 events and clears the rest.
 const EVENTS_PER_LOOP: u32 = 501;
 
-/// Events each group handled this settle round; a loop ends once the signal queue drains.
+/// Events each group handled this settle round.
+///
+/// A loop ends once the signal queue drains.
 #[derive(Resource, Default)]
 pub(crate) struct LoopCounts(HashMap<Entity, u32>);
 
@@ -51,7 +53,9 @@ pub(crate) fn end_loops(mut counts: ResMut<LoopCounts>) {
     counts.0.clear();
 }
 
-/// Queued behind whatever is running; dropped for an unloading or muted group.
+/// Queued behind whatever is running.
+///
+/// Dropped for an unloading or muted group.
 pub fn raise(world: &mut World, event: GroupEvent) {
     if let GroupTarget::Group(group) = event.target
         && !accepts_events(world, group)
@@ -73,7 +77,9 @@ pub fn raise_now(world: &mut World, event: GroupEvent) {
     handle_now(world, event);
 }
 
-/// Runs now unless Lua or the group's trigger loop runs, then queues; skips the muted filter.
+/// Runs now unless Lua or the group's trigger loop runs, then queues.
+///
+/// Skips the muted filter.
 pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     if crate::vm::lua_running(world) || in_trigger_loop(world, event.target) {
         emit(world, GroupDispatch(event));
@@ -82,11 +88,13 @@ pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     }
 }
 
-/// Groups inside `evaluate`, innermost last; official caches their events in `handleEvent`.
+/// Groups inside `evaluate`, innermost last.
+///
+/// Their events are cached.
 #[derive(Resource, Default)]
 pub(crate) struct TriggerLoops(Vec<Entity>);
 
-/// A scene-wide event waits for any group's loop, where official caches it per group.
+/// A scene-wide event waits for any group's loop.
 fn in_trigger_loop(world: &World, target: GroupTarget) -> bool {
     let looping = &world.resource::<TriggerLoops>().0;
     match target {
@@ -108,13 +116,16 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         GroupTarget::Group(group) => vec![group],
         GroupTarget::Scene(scene) => scene_listeners(world, scene, event.kind),
     };
+
     for group in groups {
         let Some(group_id) = world.get::<Group>(group).map(|held| held.key.group) else {
             continue;
         };
+
         if !count_in_loop(world, group, event.kind) {
             continue;
         }
+
         let raised = crate::challenge::count::raised_by(world, group, event);
         world.resource_mut::<TriggerLoops>().0.push(group);
         let evaluated = evaluate(world, group, event);
@@ -122,6 +133,7 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         if let Err(error) = evaluated {
             warn!("{:?} on {group}: {error}", event.kind);
         }
+
         crate::challenge::count::feed(world, raised);
 
         let hooks = world.resource::<GroupEventHooks>().0.clone();
@@ -131,7 +143,9 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
     }
 }
 
-/// False past the loop cap; only events the group has a trigger for count, as official caches.
+/// Whether the event counts in the loop: false past the loop cap.
+///
+/// Only events the group has a trigger for count.
 fn count_in_loop(world: &mut World, group: Entity, kind: EventType) -> bool {
     let listens = world
         .get::<TriggerTable>(group)
@@ -176,7 +190,7 @@ fn scene_listeners(world: &World, scene: Entity, kind: EventType) -> Vec<Entity>
         .collect()
 }
 
-/// Quest content `TRIGGER_FIRE` (032 route).
+/// Quest content `TRIGGER_FIRE`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupTriggerFired {
     pub owner: Uid,
@@ -217,7 +231,9 @@ pub enum RegionMove {
     Leave,
 }
 
-/// Group regions only; 032 routes it to quest facts.
+/// Group regions only.
+///
+/// Routed to quest facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerEnteredRegion {
     pub uid: Uid,
@@ -229,7 +245,9 @@ pub struct PlayerEnteredRegion {
 
 impl Event for PlayerEnteredRegion {}
 
-/// Official `GroupMarkPlayerActionEvent` from `MarkPlayerAction`; `area_id` 0 without one.
+/// From `MarkPlayerAction`.
+///
+/// `area_id` 0 without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerActionMarked {
     pub uid: Uid,
@@ -302,10 +320,12 @@ function action_notified(context, evt) Record(context, "notified") end
             ],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 8);
         harness.log();
+
         (harness, group)
     }
 
@@ -315,6 +335,7 @@ function action_notified(context, evt) Record(context, "notified") end
             ..ScriptEvent::default()
         };
         harness.raise(group, EventType::TimerEvent, evt);
+
         harness.log()
     }
 
@@ -349,6 +370,7 @@ function action_notified(context, evt) Record(context, "notified") end
                 raise(&mut harness.world, notify);
             }
         }
+
         harness.settle();
 
         assert_eq!(harness.log().len(), 900);
@@ -360,6 +382,7 @@ function action_notified(context, evt) Record(context, "notified") end
             groups: &[(8, Vec3::new(150.0, 0.0, 150.0), LOOPING)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 8);

@@ -6,7 +6,7 @@ use open_shen_lua::{ChunkKey, ConstTable, LuaError, SandboxSpec, ScriptCache, Vm
 use open_shen_resources::{PackDir, ResourcesConfig};
 use open_shen_types::{BlockId, GroupId, SceneId};
 
-/// The values belong to 046 and 048, so each stand-in hands out the next unused number.
+/// Each stand-in hands out the next unused number.
 const CONSTANT_TABLES: [&str; 4] = ["EventType", "GadgetState", "RegionShape", "VisionLevelType"];
 
 const STAND_IN_TABLE: &str = r#"
@@ -39,6 +39,7 @@ enum SceneFile {
 fn scene_file(path: &str) -> Option<(SceneId, SceneFile)> {
     let (scene, name) = path.strip_prefix("Scene/")?.split_once('/')?;
     let scene = SceneId(scene.parse().ok()?);
+
     Some((scene, scene_file_kind(scene, name)?))
 }
 
@@ -52,10 +53,13 @@ fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
         "_vision_type_mutex" => return Some(SceneFile::VisionTypeMutex),
         _ => {}
     }
+
     if let Some(block) = rest.strip_prefix("_block") {
         return block.parse().ok().map(|id| SceneFile::Block(BlockId(id)));
     }
+
     let group = rest.strip_prefix("_group")?;
+
     group.parse().ok().map(|id| SceneFile::Group(GroupId(id)))
 }
 
@@ -68,6 +72,7 @@ fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
         SceneFile::Group(group) => {
             let loaded = vm.load_group(scene, group).map(drop);
             vm.unload(&ChunkKey::Group(group));
+
             loaded
         }
     }
@@ -101,6 +106,7 @@ fn load_scene_scripts(vm: &mut Vm, paths: &[String]) -> (usize, Vec<String>) {
             Err(error) => failures.push(error.to_string()),
         }
     }
+
     (loaded, failures)
 }
 
@@ -109,6 +115,7 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     let Some((cache, paths)) = preload_pack() else {
         return;
     };
+
     let mut vm = pack_vm(&cache, &SandboxSpec::default());
     install_stand_in_constants(&vm);
 
@@ -118,6 +125,7 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
             failures.push(error.to_string());
         }
     }
+
     eprintln!("{} scripts compiled", paths.len());
 
     let (loaded, load_failures) = load_scene_scripts(&mut vm, &paths);
@@ -125,6 +133,7 @@ fn every_script_in_the_pack_compiles_and_every_group_extracts() {
     if let Err(error) = vm.load_replacements() {
         failures.push(error.to_string());
     }
+
     eprintln!("{loaded} scene, block and group scripts loaded");
     assert!(
         failures.is_empty(),
@@ -140,6 +149,7 @@ fn with_no_constant_known_every_group_still_extracts() {
     let Some((cache, paths)) = preload_pack() else {
         return;
     };
+
     let constants = CONSTANT_TABLES
         .iter()
         .map(|name| ConstTable { name, members: &[] })
@@ -156,6 +166,7 @@ fn the_main_world_monster_pools_extract() {
     let Some((cache, _)) = preload_pack() else {
         return;
     };
+
     let mut vm = pack_vm(&cache, &SandboxSpec::default());
 
     let pools = vm.load_monster_pools(SceneId(3)).unwrap();
@@ -170,6 +181,7 @@ fn the_main_world_vision_type_mutex_hides_321004_behind_321003() {
     let Some((cache, _)) = preload_pack() else {
         return;
     };
+
     let mut vm = pack_vm(&cache, &SandboxSpec::default());
 
     let mutex = vm.load_vision_type_mutex(SceneId(3)).unwrap();
