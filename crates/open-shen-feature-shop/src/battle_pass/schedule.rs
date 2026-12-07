@@ -36,7 +36,7 @@ pub struct Season {
     pub end: UnixMillis,
 }
 
-/// The calendar's battle pass entries by season id; one copy per world.
+/// The calendar's battle pass entries by season id, with one copy per world.
 #[derive(Resource, Debug, Default)]
 pub struct BattlePassWindows {
     /// `None` until the first calendar arrives, which world start fetches off-task.
@@ -49,7 +49,7 @@ impl BattlePassWindows {
         self.revision.is_some()
     }
 
-    /// The entry open at `now`; of overlapping ones, the later begin.
+    /// The entry open at `now`, taking the later begin among overlapping ones.
     pub fn current(&self, now: UnixMillis) -> Option<(u32, Season)> {
         let open = self
             .by_season
@@ -155,7 +155,7 @@ pub(crate) enum Notify {
     Always,
 }
 
-/// One cycle of a season; all zero before the first and after the season.
+/// One cycle of a season, all zero before the first and after the season.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cycle {
     /// From 1.

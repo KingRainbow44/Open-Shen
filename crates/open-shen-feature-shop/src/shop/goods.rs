@@ -14,7 +14,7 @@ pub(crate) const SHOP_TYPE_HOME: u32 = 1048;
 pub struct GoodsCtx<'a> {
     pub now: UnixMillis,
     pub player_level: u32,
-    /// The trust rank, read only for the realm depot and a trust rank precondition; else 0.
+    /// The trust rank, read only for the realm depot and a trust rank precondition, else 0.
     pub home_level: u32,
     /// Whether a pick-one goods was bought, false for any other.
     pub choose_one_bought: bool,
@@ -25,7 +25,7 @@ pub struct GoodsCtx<'a> {
     pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
     /// Whether the activity goods are displayed, true outside activity shops.
     pub sheet_shown: bool,
-    /// Every goods of `pre_goods_ids` bought out; read only for the bought-out preconditions.
+    /// Every goods of `pre_goods_ids` bought out, read only for the bought-out preconditions.
     pub pre_goods_bought_out: bool,
 }
 
@@ -47,7 +47,7 @@ pub enum Remaining {
 pub struct GoodsView {
     pub visible: Visibility,
     pub bought: u32,
-    /// After the realm depot's limit strategies; 0 is unlimited.
+    /// After the realm depot's limit strategies, where 0 is unlimited.
     pub buy_limit: u32,
     /// The Mora price after the city reputation discount.
     pub scoin: u32,
