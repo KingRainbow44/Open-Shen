@@ -203,7 +203,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 }
 
 /// Spawns one saved avatar with the parts its bin holds.
-fn load_avatar(cx: &mut LoadCx, mut avatar: AvatarBin) -> Result<(), PartError> {
+fn load_avatar(cx: &mut LoadCx, avatar: AvatarBin) -> Result<(), PartError> {
     // The login fails on an avatar that will not init.
     if avatar.avatar_id == 0 || avatar.depot_id == 0 {
         return Err(PartError::Invalid("avatar or depot id 0"));
@@ -222,23 +222,9 @@ fn load_avatar(cx: &mut LoadCx, mut avatar: AvatarBin) -> Result<(), PartError> 
         },
         AvatarDepots {
             current: SkillDepotId(avatar.depot_id),
-            depots: std::mem::take(&mut avatar.depots)
-                .into_iter()
-                .map(depot_from_bin)
-                .collect(),
+            depots: avatar.depots.into_iter().map(depot_from_bin).collect(),
         },
     ));
-    insert_fashion(cx, entity, &avatar);
-    insert_fetter(cx, entity, &mut avatar);
-    insert_expedition(cx, entity, guid, &mut avatar);
-    insert_mirror(cx, entity, &mut avatar);
-    insert_cooldowns(cx, entity, &mut avatar);
-    insert_progress(cx, entity, &mut avatar);
-
-    Ok(())
-}
-
-fn insert_fashion(cx: &mut LoadCx, entity: Entity, avatar: &AvatarBin) {
     let fashion = AvatarFashion {
         costume: (avatar.costume_id != 0).then_some(CostumeId(avatar.costume_id)),
         trace_effect: (avatar.trace_effect_id != 0)
@@ -250,10 +236,8 @@ fn insert_fashion(cx: &mut LoadCx, entity: Entity, avatar: &AvatarBin) {
     if fashion != AvatarFashion::default() {
         cx.world().entity_mut(entity).insert(fashion);
     }
-}
 
-fn insert_fetter(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
-    if let Some(fetter) = avatar.fetter.take() {
+    if let Some(fetter) = avatar.fetter {
         let fetter = AvatarFetter {
             level: fetter.level,
             exp: fetter.exp,
@@ -261,10 +245,8 @@ fn insert_fetter(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
         };
         cx.world().entity_mut(entity).insert(fetter);
     }
-}
 
-fn insert_expedition(cx: &mut LoadCx, entity: Entity, guid: Guid, avatar: &mut AvatarBin) {
-    if let Some(bin) = avatar.expedition.take() {
+    if let Some(bin) = avatar.expedition {
         match ExpeditionState::from_code(bin.state) {
             Some(state) => {
                 let expedition = AvatarExpedition {
@@ -279,10 +261,8 @@ fn insert_expedition(cx: &mut LoadCx, entity: Entity, guid: Guid, avatar: &mut A
             None => warn!("avatar {guid} has expedition state {}", bin.state),
         }
     }
-}
 
-fn insert_mirror(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
-    if let Some(bin) = avatar.mirror.take() {
+    if let Some(bin) = avatar.mirror {
         let mirror = MirrorAvatar {
             kind: SnapshotKind(bin.kind),
             source: Guid(bin.source_guid),
@@ -291,42 +271,32 @@ fn insert_mirror(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
             .entity_mut(entity)
             .insert((mirror, gear_from_bin(bin)));
     }
-}
 
-fn insert_cooldowns(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
-    let cooldowns = skill_cds_from_bin(cx.world(), std::mem::take(&mut avatar.skill_cds));
+    let cooldowns = skill_cds_from_bin(cx.world(), avatar.skill_cds);
     if !cooldowns.0.is_empty() {
         cx.world().entity_mut(entity).insert(cooldowns);
     }
 
     if !avatar.equip_affix_cds.is_empty() {
-        let cooldowns = affix_cds_from_bin(std::mem::take(&mut avatar.equip_affix_cds));
+        let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
         cx.world().entity_mut(entity).insert(cooldowns);
     }
-}
 
-fn insert_progress(cx: &mut LoadCx, entity: Entity, avatar: &mut AvatarBin) {
     if avatar.is_focus {
         cx.world().entity_mut(entity).insert(AvatarFocus(true));
     }
 
     if !avatar.extra_props.is_empty() {
-        let extra = AvatarExtraProps(
-            std::mem::take(&mut avatar.extra_props)
-                .into_iter()
-                .collect(),
-        );
+        let extra = AvatarExtraProps(avatar.extra_props.into_iter().collect());
         cx.world().entity_mut(entity).insert(extra);
     }
 
     if !avatar.taken_promote_rewards.is_empty() {
-        let taken = TakenPromoteRewards(
-            std::mem::take(&mut avatar.taken_promote_rewards)
-                .into_iter()
-                .collect(),
-        );
+        let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
         cx.world().entity_mut(entity).insert(taken);
     }
+
+    Ok(())
 }
 
 fn rename_to_bin(avatar: AvatarId, rename: &AvatarRename) -> AvatarRenameBin {
