@@ -2075,7 +2075,8 @@ fn fungus(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
 
 #[cfg(feature = "feature-activity")]
 fn u32_arg(arg: &str, what: &'static str) -> Result<u32, String> {
-    let mut reader = ArgReader::new(&[arg.to_owned()]);
+    let words = [arg.to_owned()];
+    let mut reader = ArgReader::new(&words);
     reader.u32(what).map_err(|error| error.to_string())
 }
 
