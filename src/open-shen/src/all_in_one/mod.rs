@@ -12,8 +12,8 @@ use std::time::Duration;
 use metrics::NoopRecorder;
 use open_shen_admin::{AdminConfig, TokenAuth};
 use open_shen_bootstrap::{
-    CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
-    block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
+    CommonConfig, ConfigDoc, ConfigError, Exit, LogGuard, LoggingConfig, RunMode, ServerArgs,
+    ShutdownSignal, block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
@@ -174,6 +174,7 @@ pub fn main() -> ExitCode {
 }
 
 async fn start(explicit: Option<&Path>) -> Exit {
+    // Step 1: Load the config and start logging.
     let mut doc = match ConfigDoc::load(explicit) {
         Ok(doc) => doc,
         Err(error) => {
@@ -182,22 +183,12 @@ async fn start(explicit: Option<&Path>) -> Exit {
         }
     };
 
-    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
-        Ok(logging) => logging,
-        Err(error) => {
-            eprintln!("config: {error}");
-            return Exit::BadConfig;
-        }
-    };
-
-    let _logging = match init_logging(&logging) {
+    let _logging = match start_logging(&mut doc) {
         Ok(guard) => guard,
-        Err(error) => {
-            eprintln!("logging: {error}");
-            return Exit::BadConfig;
-        }
+        Err(exit) => return exit,
     };
 
+    // Step 2: Plan the servers and prepare their database folders.
     log_config(&doc);
     let (common, servers) = match configure(&mut doc) {
         Ok(configured) => configured,
@@ -207,17 +198,11 @@ async fn start(explicit: Option<&Path>) -> Exit {
         }
     };
 
-    for server in &servers {
-        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
-            continue;
-        };
-
-        if let Err(error) = std::fs::create_dir_all(&folder) {
-            error!("creating {}: {error}", folder.display());
-            return Exit::Failed;
-        }
+    if let Err(exit) = create_sqlite_folders(&servers) {
+        return exit;
     }
 
+    // Step 3: Install the metrics exporter and the signal handlers.
     let exporter = match install_metrics(&common.metrics, PROCESS, &common.server) {
         Ok(exporter) => exporter,
         Err(error) => {
@@ -243,7 +228,48 @@ async fn start(explicit: Option<&Path>) -> Exit {
         })
     });
 
+    // Step 4: Run the servers until they stop.
     let budget = shutdown_budget(&common, &servers);
+    run_servers(servers, &common, &shutdown, budget, metrics).await
+}
+
+fn start_logging(doc: &mut ConfigDoc) -> Result<LogGuard, Exit> {
+    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
+        Ok(logging) => logging,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Err(Exit::BadConfig);
+        }
+    };
+
+    init_logging(&logging).map_err(|error| {
+        eprintln!("logging: {error}");
+        Exit::BadConfig
+    })
+}
+
+fn create_sqlite_folders(servers: &[LoadedServer]) -> Result<(), Exit> {
+    for server in servers {
+        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
+            continue;
+        };
+
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            error!("creating {}: {error}", folder.display());
+            return Err(Exit::Failed);
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_servers(
+    servers: Vec<LoadedServer>,
+    common: &CommonConfig,
+    shutdown: &CancellationToken,
+    budget: ShutdownBudget,
+    metrics: Option<tokio::task::JoinHandle<()>>,
+) -> Exit {
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
 
@@ -252,7 +278,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
         .map(|server| starting(server, &bus, &common.broker))
         .collect();
 
-    let started = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
+    let started = start_stages(&mut runner, &bus, &common.broker, servers, shutdown).await;
     let teardown = shutdown.child_token();
     if started.is_err() {
         teardown.cancel();
