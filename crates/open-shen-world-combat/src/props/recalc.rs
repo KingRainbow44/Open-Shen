@@ -19,7 +19,9 @@ pub enum CombatSet {
     Notify,
 }
 
-/// On an avatar while world-ability's `AvatarCombatMixin` reports combat; world-ability writes it.
+/// On an avatar while world-ability's `AvatarCombatMixin` reports combat.
+///
+/// world-ability writes it.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct InCombat;
 
@@ -44,7 +46,9 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     Refresh { before, after: props.appear_map() }
 }
 
-/// Rebuilds both layers from the sources; a source naming a current prop is ignored.
+/// Rebuilds both layers from the sources.
+///
+/// A source naming a current prop is ignored.
 fn sum_sources(props: &mut FightProps, sources: &PropSources) {
     props.base.clear();
     props.ability.clear();
@@ -117,7 +121,9 @@ pub(crate) type RecalcFilter = (
     Or<(Changed<PropSources>, Added<FightProps>)>,
 );
 
-/// React system; a first refresh restores the saved state and sends only an avatar's full props.
+/// React system.
+///
+/// A first refresh restores the saved state and sends only an avatar's full props.
 pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuery, RecalcFilter>) {
     let entities: Vec<(Entity, bool)> = changed
         .iter(world)

@@ -47,7 +47,9 @@ pub fn split_heal(amount: f32, debt: f32, cur_hp: f32, max_hp: f32) -> (f32, f32
     (repaid, healed)
 }
 
-/// `AddHPDebts` with `+value`, `ReduceHPDebts` with `-value`; None for anything but an avatar.
+/// `AddHPDebts` with `+value`, `ReduceHPDebts` with `-value`.
+///
+/// None for anything but an avatar.
 pub fn change_hp_debts(
     world: &mut World,
     avatar: Entity,
@@ -109,14 +111,16 @@ pub fn set_hp_debt_limit(world: &mut World, avatar: Entity, ratio: f32, tags: Ve
     world.entity_mut(avatar).insert(limit);
 }
 
-/// The limiting modifier went; the default cap is back.
+/// The limiting modifier went, so the default cap is back.
 pub fn clear_hp_debt_limit(world: &mut World, avatar: Entity) {
     if let Ok(mut entity) = world.get_entity_mut(avatar) {
         entity.remove::<HpDebtLimit>();
     }
 }
 
-/// `HealHP` on an avatar, debt first; the caller sends the `BEING_HEALED_NTF` entry.
+/// `HealHP` on an avatar, debt first.
+///
+/// The caller sends the `BEING_HEALED_NTF` entry.
 pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) -> DebtHeal {
     let none = DebtHeal::default();
     if world.get::<Avatar>(avatar).is_none() || !is_alive(world, avatar) || !amount.is_finite() {

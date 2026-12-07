@@ -139,7 +139,9 @@ pub enum HealAmount {
 
 /// Applies an HP change and kills the creature when it reaches 0.
 ///
-/// `invincible`, `lock_hp` and `lock_heal` are the callers' to check; limbo is checked here.
+/// `invincible`, `lock_hp` and `lock_heal` are the callers' to check.
+///
+/// Limbo is checked here.
 pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutcome {
     let (cur, max) = match hp_unless_blocked(world, entity, &change) {
         Ok(hp) => hp,
@@ -294,7 +296,9 @@ pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpRea
     change_hp(world, entity, HpChange::new(delta.max(0.0), reason))
 }
 
-/// Statue and GM refills of a living creature, never below 1 HP; `revive` raises the dead.
+/// Statue and GM refills of a living creature, never below 1 HP.
+///
+/// `revive` raises the dead.
 pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
     if !ratio.is_finite() || !is_alive(world, entity) {
         return;
@@ -308,7 +312,9 @@ pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
     write_hp(world, entity, hp, None, None, false);
 }
 
-/// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact; returns the real delta.
+/// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact.
+///
+/// Returns the real delta.
 pub(crate) fn write_hp(
     world: &mut World,
     entity: Entity,

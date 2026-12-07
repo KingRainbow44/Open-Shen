@@ -111,7 +111,7 @@ impl TeamBuffs {
     }
 }
 
-/// The row fields the add rules read; copied so the pack is not borrowed across writes.
+/// The row fields the add rules read, copied so the pack is not borrowed across writes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rule {
     pub(crate) time_s: f32,
@@ -176,7 +176,9 @@ fn now_ms(world: &World, player: Entity) -> Result<u64, CombatError> {
         .ok_or(CombatError::NoPlayerClock(player))
 }
 
-/// Adds an avatar buff; `duration_ms` 0 takes the row's `time`.
+/// Adds an avatar buff.
+///
+/// `duration_ms` 0 takes the row's `time`.
 pub fn add_avatar_buff(
     world: &mut World,
     avatar: Entity,
@@ -212,7 +214,9 @@ pub fn add_avatar_buff(
     Ok(())
 }
 
-/// Adds a team buff; `duration_ms` 0 takes the row's `time`.
+/// Adds a team buff.
+///
+/// `duration_ms` 0 takes the row's `time`.
 pub fn add_team_buff(
     world: &mut World,
     player: Entity,
@@ -279,7 +283,9 @@ pub fn add_server_buff(
     }
 }
 
-/// Only a running buff moves; a held one counts as extended anyway.
+/// Only a running buff moves.
+///
+/// A held one counts as extended anyway.
 fn extend_own(
     world: &mut World,
     avatar: Entity,
@@ -329,7 +335,9 @@ fn extend_team(world: &mut World, player: Entity, buff: BuffId, time: BuffTime, 
     true
 }
 
-/// The held expiry plus the new buff's duration; `None` for a paused or permanent one.
+/// The held expiry plus the new buff's duration.
+///
+/// `None` for a paused or permanent one.
 pub(crate) fn extended(held: BuffTime, time: BuffTime, now: u64) -> Option<BuffTime> {
     let (BuffTime::Until(held_at), BuffTime::Until(at)) = (held, time) else {
         return None;
@@ -540,7 +548,9 @@ fn avatars_of(world: &World, player: Entity) -> Vec<Entity> {
 const OWN_EXPIRY: u64 = 0;
 const TEAM_EXPIRY: u64 = 1;
 
-/// A game clock timer at the expiry; an extended or deleted buff leaves a timer that finds nothing.
+/// A game clock timer at the expiry.
+///
+/// An extended or deleted buff leaves a timer that finds nothing.
 fn schedule_expiry(world: &mut World, player: Entity, holder: Entity, time: BuffTime, now: u64) {
     let BuffTime::Until(at) = time else {
         return;
@@ -610,7 +620,9 @@ pub fn record_modifier_added(world: &mut World, avatar: Entity, uid: ServerBuffU
     }
 }
 
-/// The modifier id of a held buff; 0 for a uid the avatar does not hold.
+/// The modifier id of a held buff.
+///
+/// 0 for a uid the avatar does not hold.
 pub fn buff_modifier_id(world: &World, avatar: Entity, uid: ServerBuffUid) -> u32 {
     world
         .get::<ServerBuffs>(avatar)

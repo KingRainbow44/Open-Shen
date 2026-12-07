@@ -57,7 +57,7 @@ pub fn init_avatar_combat(world: &mut World, added: &mut QueryState<Entity, NewA
     }
 }
 
-/// HP capped at the new max (full if saved alive at 0), energy at its max; nothing is notified.
+/// Caps HP at the new max (full if saved alive at 0) and energy at its max, notifying nothing.
 pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     let Some(saved) = world.get::<SavedCombat>(entity).copied() else {
         return;
@@ -173,7 +173,9 @@ fn attach_monster_state(
     }
 }
 
-/// The monster's config flags; a monster without a config has neither.
+/// The monster's config flags.
+///
+/// A monster without a config has neither.
 fn config_property(data: &ResourcePack, row: &MonsterRow) -> CombatProperty {
     data.path_hashes()
         .path(row.combat_config_hash)
@@ -182,7 +184,9 @@ fn config_property(data: &ResourcePack, row: &MonsterRow) -> CombatProperty {
         .unwrap_or_default()
 }
 
-/// Re-applies the co-op percents; does nothing for a monster without an mp prop row.
+/// Re-applies the co-op percents.
+///
+/// Does nothing for a monster without an mp prop row.
 pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale) {
     let Some(MonsterMpProp(id)) = world.get::<MonsterMpProp>(monster).copied() else {
         return;
@@ -223,7 +227,9 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale) {
     send_diff(world, monster, PropDiff(changed));
 }
 
-/// `propValueVec[players - 2]` per prop; none alone, and none past a row too short.
+/// `propValueVec[players - 2]` per prop.
+///
+/// None alone, and none past a row too short.
 fn mp_percents(row: &EntityMultiPlayerRow, players: u8) -> Vec<(FightProp, f32)> {
     let players = usize::from(players);
     if players <= 1 {
@@ -255,7 +261,9 @@ const WORLD_LEVEL_FORMULA: &str = "CONST_VALUE_WORLD_LEVEL_FORMULA";
 /// An adjusted level above this is refused and the base level kept.
 const MAX_ADJUSTED_LEVEL: i32 = 10_000;
 
-/// The world level's monster level, rounded half up; the base level when not positive.
+/// The world level's monster level, rounded half up.
+///
+/// The base level when not positive.
 pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u32) -> u32 {
     if world_level == 0 {
         return base_level;

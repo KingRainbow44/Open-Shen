@@ -137,7 +137,7 @@ impl MistTrialStats {
         raised
     }
 
-    /// Counts a hurt on an avatar; `gear` when no monster tops the attacker.
+    /// Counts a hurt on an avatar, as `gear` when no monster tops the attacker.
     fn avatar_hurt(
         &mut self,
         uid: Uid,
@@ -161,7 +161,9 @@ impl MistTrialStats {
         raised
     }
 
-    /// Keeps the strongest blow on a monster; the float compares with the kept whole blow.
+    /// Keeps the strongest blow on a monster.
+    ///
+    /// The float compares with the kept whole blow.
     fn monster_hurt(&mut self, avatar: Guid, damage: f32) {
         if damage > self.strongest_blow as f32 {
             self.strongest_blow = damage as u32;
@@ -169,7 +171,9 @@ impl MistTrialStats {
         }
     }
 
-    /// Counts a monster death; `killer` is the attacking avatar's player.
+    /// Counts a monster death.
+    ///
+    /// `killer` is the attacking avatar's player.
     fn monster_died(&mut self, killer: Option<Uid>, attack_tag: &str) -> Raised {
         let owner = self.owner;
         let mut raised = self.add_typed(owner, MistTrialStatType::KillMonsterCount, 1);
@@ -223,7 +227,9 @@ impl MistTrialStats {
 }
 
 impl Focus {
-    /// Keys a stat by its `param[0]` list; false when the list is missing or fails to parse.
+    /// Keys a stat by its `param[0]` list.
+    ///
+    /// False when the list is missing or fails to parse.
     fn key(&mut self, stat_id: u32, kind: MistTrialStatType, param: Option<&String>) -> bool {
         use MistTrialStatType as T;
 
@@ -293,7 +299,9 @@ impl Focus {
     }
 }
 
-/// Starts the stats on the scene from the level's `statisticsIdList`; a missing row is skipped.
+/// Starts the stats on the scene from the level's `statisticsIdList`.
+///
+/// A missing row is skipped.
 pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, stat_ids: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let stats = &data.activity().mist_trial_stats;
@@ -309,7 +317,9 @@ pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, 
     world.entity_mut(scene).insert(stats);
 }
 
-/// Marks the dungeon result as set; the values stay for the settle to read.
+/// Marks the dungeon result as set.
+///
+/// The values stay for the settle to read.
 pub fn settle(world: &mut World, scene: Entity) {
     if let Some(mut stats) = world.get_mut::<MistTrialStats>(scene) {
         stats.settled = true;
@@ -342,7 +352,9 @@ pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: 
     });
 }
 
-/// Counts a monster reaction; the server's own hit reactions reach only watchers.
+/// Counts a monster reaction.
+///
+/// The server's own hit reactions reach only watchers.
 pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
     let Some(uid) = triggered.source_uid.filter(|_| triggered.by_avatar) else {
         return;
@@ -360,7 +372,9 @@ pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggere
     });
 }
 
-/// Counts a hurt on an avatar or monster; a settled dungeon still counts it.
+/// Counts a hurt on an avatar or monster.
+///
+/// A settled dungeon still counts it.
 pub(crate) fn on_hurt(world: &mut World, hit: &AcceptedHit) {
     if !matches!(
         hit.reason,

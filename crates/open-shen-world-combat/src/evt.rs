@@ -12,7 +12,9 @@ use tracing::warn;
 
 use crate::hit::{CombatLimits, take_hit};
 
-/// A combined notify counts this many hits; the rest are ignored.
+/// A combined notify counts this many hits.
+///
+/// The rest are ignored.
 const MAX_COMBINED_HITS: usize = 50;
 
 /// Takes the hit, then forwards the notify whole, even when the hit was refused.

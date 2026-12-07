@@ -11,7 +11,9 @@ use tracing::debug;
 use crate::hp::{Blocked, HpChange, HpOutcome, HpReason};
 use crate::kill::{KillHooks, kill, on_killed};
 
-/// Answers a drowned report without echoing `entity_id`; the client resends until it dies.
+/// Answers a drowned report without echoing `entity_id`.
+///
+/// The client resends until it dies.
 pub(crate) fn on_drown(
     world: &mut World,
     ctx: &HandlerCtx,

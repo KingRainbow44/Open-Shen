@@ -10,13 +10,13 @@ use crate::hit::AcceptedHit;
 use crate::hp::HpOutcome;
 use crate::kill::original_player;
 
-/// The entity that applied the last shock modifier; world-ability writes it.
+/// The entity that applied the last shock modifier, written by world-ability.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShockSource(pub EntityId);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReactionSite {
-    /// A hit on a monster; the seam still drops one on an animal.
+    /// A hit on a monster, though the seam still drops one on an animal.
     Hit,
     /// A freeze modifier, on any creature.
     Modifier,
@@ -73,7 +73,9 @@ pub(crate) struct HitReaction {
     reaction: ReactionType,
 }
 
-/// The reaction a hit triggers, checked cheapest first; None when it triggers none.
+/// The reaction a hit triggers, checked cheapest first.
+///
+/// None when it triggers none.
 pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     let attacker = hit.attacker?;
     let amplified = matches!(
@@ -107,7 +109,9 @@ pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     Some(HitReaction { uid, target, reaction })
 }
 
-/// A hit of no damage reports a drop of 0; a damaging one only the HP change it made.
+/// A hit of no damage reports a drop of 0.
+///
+/// A damaging one reports only the HP change it made.
 pub(crate) fn report(
     world: &mut World,
     found: HitReaction,

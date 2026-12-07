@@ -53,7 +53,7 @@ pub struct FightProps {
     cur: PropTable,
 }
 
-/// Recomputed from the layers; never stored in a source.
+/// Recomputed from the layers, never stored in a source.
 pub const DERIVED: [FightProp; 5] = [
     FightProp::MaxHp,
     FightProp::CurAttack,
@@ -62,7 +62,9 @@ pub const DERIVED: [FightProp; 5] = [
     FightProp::ChargeEfficiency,
 ];
 
-/// Written only through hp.rs, energy.rs and the debt rules; a source naming one is ignored.
+/// Written only through hp.rs, energy.rs and the debt rules.
+///
+/// A source naming one is ignored.
 pub const CUR: [FightProp; 11] = [
     FightProp::CurHp,
     FightProp::CurHpDebts,
@@ -117,7 +119,9 @@ pub const ENERGY: [(ElementType, FightProp, FightProp); 7] = [
 ];
 
 impl FightProps {
-    /// Base or base plus ability; derived and current props are looked up in their own tables.
+    /// Base or base plus ability.
+    ///
+    /// Derived and current props are looked up in their own tables.
     pub fn get(&self, prop: FightProp, layer: Layer) -> f32 {
         if DERIVED.contains(&prop) {
             return match layer {
@@ -180,7 +184,9 @@ impl FightProps {
         map
     }
 
-    /// The base layer, derived base values and current props; the client adds the ability layer.
+    /// The base layer, derived base values and current props.
+    ///
+    /// The client adds the ability layer.
     ///
     /// Max HP and the max energy props already carry it.
     pub fn appear_map(&self) -> BTreeMap<u32, f32> {

@@ -15,7 +15,9 @@ use crate::props::FightProps;
 
 const FALL_HURT: &str = "CONST_VALUE_FALL_HURT";
 
-/// `CONST_VALUE_FALL_HURT`: `[-24, 0.1, -1, 0.151]` in 7.2; speeds are the landing's `speed.y`.
+/// `CONST_VALUE_FALL_HURT`: `[-24, 0.1, -1, 0.151]` in 7.2.
+///
+/// Speeds are the landing's `speed.y`.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FallHurt {
     pub min_speed: f32,
@@ -46,7 +48,9 @@ impl FallHurt {
         })
     }
 
-    /// Max HP lost per point of max HP; None for a landing slower than `min_speed`.
+    /// Max HP lost per point of max HP.
+    ///
+    /// None for a landing slower than `min_speed`.
     pub fn hurt_rate(&self, speed_y: f32) -> Option<f32> {
         if self.min_speed <= speed_y || self.add_speed.abs() <= f32::EPSILON {
             return None;
@@ -58,7 +62,9 @@ impl FallHurt {
     }
 }
 
-/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps; 0 when absent.
+/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps.
+///
+/// 0 when absent.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FallingDamageRatio(pub f32);
 

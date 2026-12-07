@@ -74,7 +74,9 @@ pub fn is_full(satiation: &Satiation, params: &SatiationParams) -> bool {
     satiation.penalty_s > 0.0 || satiation.value >= params.bound
 }
 
-/// Adds a meal to a refreshed satiation; every add that ends above the bound adds a penalty.
+/// Adds a meal to a refreshed satiation.
+///
+/// Every add that ends above the bound adds a penalty.
 pub fn add(
     satiation: &mut Satiation,
     param_a: f32,
@@ -267,7 +269,9 @@ fn schedule_settle(
     }
 }
 
-/// An earlier meal's timer fires before the decay ends; the extra refresh changes nothing.
+/// An earlier meal's timer fires before the decay ends.
+///
+/// The extra refresh changes nothing.
 fn settle(world: &mut World, fired: Fired) {
     let Some(now_s) = player_now_s(world, fired.owner) else {
         return;
@@ -318,7 +322,9 @@ fn hundredths(value: f32) -> i64 {
     (value * 100.0) as i64
 }
 
-/// The proto entry; a zero decay rate leaves it blank, not out.
+/// The proto entry.
+///
+/// A zero decay rate leaves it blank, not out.
 fn satiation_data(
     world: &World,
     avatar: Entity,

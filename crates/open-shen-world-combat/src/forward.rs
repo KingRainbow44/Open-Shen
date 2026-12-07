@@ -129,7 +129,9 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     forward_send(world, ctx, about, msg.forward_type, &[], msg);
 }
 
-/// The alert list of an AI sync, ids unresolved; an empty list ends every alert.
+/// The alert list of an AI sync, ids unresolved.
+///
+/// An empty list ends every alert.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiSyncAlerts {
     pub player: Entity,
@@ -258,7 +260,9 @@ impl Forwarded for EvtAnimatorParameterNotify {
     }
 }
 
-/// 7.2 only: no forward type; the client applies it only to an entity it has no authority over.
+/// 7.2 only, with no forward type.
+///
+/// The client applies it only to an entity it has no authority over.
 impl Forwarded for EvtAnimatorParameterListNotify {
     fn forward_type(&self) -> ForwardType {
         ForwardType::TO_ALL_EXCEPT_CUR

@@ -17,7 +17,9 @@ use crate::kill::gadget_owner;
 use crate::props::init::CreatureLevel;
 use crate::props::{FightProps, Layer};
 
-/// The ability props only the damage formula reads; world-ability keeps their piles.
+/// The ability props only the damage formula reads.
+///
+/// world-ability keeps their piles.
 pub const DAMAGE_PROPS: [&str; 29] = [
     "Actor_PhysicalMuteHurtDelta",
     "Actor_FireMuteHurtDelta",
@@ -80,7 +82,7 @@ impl DamageProps {
 pub struct AttackConfig {
     /// The ability's name, for the keep-the-client log.
     pub ability: String,
-    /// The anim event a `ModifyDamage` mixin's `animEventNames` match; empty for other sites.
+    /// The anim event a `ModifyDamage` mixin's `animEventNames` match, empty for other sites.
     pub anim_event_id: String,
     pub damage_percentage: f32,
     pub damage_percentage_ratio: f32,
@@ -99,7 +101,7 @@ pub struct AttackConfig {
     pub attack_tag: String,
     pub attenuation_group: String,
     pub modified_by: ModifiedBy,
-    /// A bullet's `bulletWane` damage percentage wane ratio; None reads 1.
+    /// A bullet's `bulletWane` damage percentage wane ratio, read as 1 when `None`.
     pub bullet_wane: Option<f32>,
 }
 
@@ -123,11 +125,13 @@ pub struct HitCalc {
     pub client_damage: f32,
     /// The damage as the defender's `onBeingHit` mixins see it.
     pub damage: f32,
-    /// The hit's `attackee_hit_force_angle`; 0 without a hit collision.
+    /// The hit's `attackee_hit_force_angle`, 0 without a hit collision.
     pub force_angle: f32,
-    /// The hit's `attackee_hit_entity_angle`; 0 without a hit collision.
+    /// The hit's `attackee_hit_entity_angle`, 0 without a hit collision.
     pub entity_angle: f32,
-    /// A mixin the recompute does not model is in play; the hit keeps the client number.
+    /// Set when a mixin the recompute does not model is in play.
+    ///
+    /// The hit keeps the client number.
     pub unresolved: Option<&'static str>,
 }
 
@@ -142,14 +146,18 @@ pub enum MixinHook {
 pub type AttackFn = fn(&mut World, &AttackResult, Entity) -> Option<AttackConfig>;
 pub type DamageMixinsFn = fn(&mut World, Entity, MixinHook, &mut HitCalc);
 
-/// Filled by crates above this one; unset `attack` keeps every client number.
+/// Filled by crates above this one.
+///
+/// Unset `attack` keeps every client number.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct DamageHooks {
-    /// The hit's attack site, given the attacker; None keeps the client number.
+    /// The hit's attack site, given the attacker, or `None` to keep the client number.
     pub attack: Option<AttackFn>,
     /// One actor's mixins at one hook, in the order the data lists them.
     pub mixins: Option<DamageMixinsFn>,
-    /// Avatars carry no `CreatureLevel`; player-core holds theirs.
+    /// Reads an avatar's level, as avatars carry no `CreatureLevel`.
+    ///
+    /// player-core holds theirs.
     pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
     /// The ability and modifier lookups of the hit, on every hit.
     pub hit_source: Option<HitSourceFn>,
@@ -222,7 +230,7 @@ struct HitSetup {
     amplify: f32,
 }
 
-/// Recomputes an accepted hit's damage; None keeps the client's number.
+/// Recomputes an accepted hit's damage, or `None` to keep the client's number.
 pub fn server_damage(
     world: &mut World,
     attack: &AttackResult,
@@ -257,7 +265,7 @@ pub fn server_damage(
     Some(result)
 }
 
-/// Runs the guards and lookups of a hit; `None` when the client number stays.
+/// Runs the guards and lookups of a hit, giving `None` when the client number stays.
 fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
     let Some(attacker) = hit.attacker else {
         return kept("a hit", "it has no attacker");
@@ -423,7 +431,9 @@ fn kept<T>(ability: &str, reason: &str) -> Option<T> {
     None
 }
 
-/// Overdose reads a level coefficient, a reaction tag a server dynamic value; neither modelled.
+/// Whether the hit's inputs are all modelled.
+///
+/// Overdose reads a level coefficient and a reaction tag a server dynamic value.
 fn resolvable(
     element: ElementType,
     amplify: ReactionType,
@@ -440,7 +450,9 @@ fn resolvable(
     !(overdose_element && overdose) && !(attack.ignore_attacker_property && reaction_tag)
 }
 
-/// The add, sub and mute props of the hit element; others are not modelled.
+/// The add, sub and mute props of the hit element.
+///
+/// Other elements are not modelled.
 fn element_props(element: ElementType) -> Option<(FightProp, FightProp, &'static str)> {
     use FightProp as P;
 
@@ -519,7 +531,7 @@ fn mastery_params(consts: &ConstValues, curve: MasteryCurve) -> Option<(f32, f32
     Some((slot(scale)?, slot(offset)?))
 }
 
-/// The curve on the entity's elemental mastery; `None` when the pack lacks the mastery const.
+/// The curve on the entity's elemental mastery, or `None` when the pack lacks the mastery const.
 pub fn mastery_bonus(world: &World, entity: Entity, curve: MasteryCurve) -> Option<f32> {
     let data = world.get_resource::<GameData>()?.0.clone();
     let params = mastery_params(&data.item().const_values, curve)?;
@@ -549,7 +561,9 @@ pub(crate) fn amplify_rate(
         .unwrap_or(0.0)
 }
 
-/// The ability prop adding to a reaction's damage; others read none.
+/// The ability prop adding to a reaction's damage.
+///
+/// Other reactions read none.
 pub fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
     let prop = match reaction {
         ReactionType::EXPLODE => "Actor_ElemReactExplodeDelta",
@@ -574,7 +588,9 @@ pub fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
     Some(prop)
 }
 
-/// The add hurt of a mastery value; `params` are slots 2 and 3 of the mastery const.
+/// The add hurt of a mastery value.
+///
+/// `params` are slots 2 and 3 of the mastery const.
 pub(crate) fn mastery_add_hurt(mastery: f32, (scale, offset): (f32, f32)) -> f32 {
     let denominator = (offset + mastery).abs();
     if denominator <= f32::EPSILON {
@@ -652,13 +668,17 @@ pub(crate) fn reduce_by_defense_ratio(ratio: f32) -> f32 {
     ratio
 }
 
-/// The defense share of the damage; the attacker's level is not capped here.
+/// The defense share of the damage.
+///
+/// The attacker's level is not capped here.
 pub(crate) fn defense_factor(defense: f32, attacker_level: u32, consts: &DamageConsts) -> f32 {
     let level = attacker_level as i32 as f32;
     (defense / (level * consts.a1 + defense + consts.b1)).max(0.0)
 }
 
-/// `LevelSuppressExcelConfigData` by level difference; a row the sides do not fit reads row 0.
+/// `LevelSuppressExcelConfigData` by level difference.
+///
+/// A row the sides do not fit reads row 0.
 pub(crate) fn level_factor(
     table: &LevelSuppress,
     (attacker_level, attacker_avatar): (u32, bool),
@@ -777,7 +797,9 @@ fn floored(damage: f32, critical: bool) -> Recomputed {
     Recomputed { damage, critical }
 }
 
-/// `ClampDamageReceivedMixin`'s clamp; a ratio of an HP at 0 leaves the damage alone.
+/// `ClampDamageReceivedMixin`'s clamp.
+///
+/// A ratio of an HP at 0 leaves the damage alone.
 fn clamp_received(damage: f32, clamp: Option<DamageClamp>, cur_hp: f32, max_hp: f32) -> f32 {
     let Some(clamp) = clamp else {
         return damage;

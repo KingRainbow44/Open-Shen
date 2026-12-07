@@ -119,7 +119,9 @@ pub use stamina::{
 };
 pub use statistic::DungeonFightStatistic;
 
-/// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
+/// The game's `RANK_COMBAT`.
+///
+/// A test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);
 
 pub const PLUGIN: Plugin = Plugin { name: "world-combat", api: 1, build };

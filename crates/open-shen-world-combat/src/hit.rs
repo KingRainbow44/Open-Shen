@@ -28,12 +28,12 @@ use crate::reaction;
 use crate::recompute::{DamageHooks, server_damage};
 use crate::statistic;
 
-/// `[game.combat]`; all off by default, so the client's damage stands as sent.
+/// `[game.combat]`, all off by default so the client's damage stands as sent.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CombatLimits {
     /// Only a player owning or controlling the attacker or defender may report the hit.
     pub check_hit_sender: bool,
-    /// A hit above this is dropped; unset caps nothing.
+    /// A hit above this is dropped, and unset caps nothing.
     pub max_hit_damage: Option<f32>,
     /// An accepted hit takes `recompute::server_damage` where it resolves.
     pub recompute_damage: bool,
@@ -58,7 +58,9 @@ pub enum NoDamage {
     DieInvincible,
 }
 
-/// Dropped from an invoke; the standalone notifies forward it, damage cleared unless `NonFinite`.
+/// Why a hit was dropped from an invoke.
+///
+/// The standalone notifies forward it, damage cleared unless `NonFinite`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropHit {
     NonFinite,
@@ -85,7 +87,9 @@ pub struct HitSource {
     pub ability: Option<Arc<ConfigAbility>>,
     /// The invoke site of `ability` the attack came from.
     pub local_id: i32,
-    /// The modifier's applier, else its owner; `hit_source` covers an owner that died.
+    /// The modifier's applier, else its owner.
+    ///
+    /// `hit_source` covers an owner that died.
     pub applier: Option<EntityId>,
     /// The hit's `amplify_reaction_type`, read for anim event hits too.
     pub amplify_reaction: ReactionType,
@@ -107,10 +111,12 @@ impl HitSource {
     }
 }
 
-/// Resolves a hit's `ability_identifier` in its scene; world-ability fills it.
+/// Resolves a hit's `ability_identifier` in its scene.
+///
+/// world-ability fills it.
 pub type HitSourceFn = fn(&World, Entity, &AbilityIdentifier) -> HitSource;
 
-/// An accepted hit that reached a living creature; challenges read it.
+/// An accepted hit that reached a living creature, read by challenges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureDamaged {
     pub target: Entity,
@@ -124,7 +130,7 @@ pub struct CreatureDamaged {
 
 impl Event for CreatureDamaged {}
 
-/// A recomputed hit a shield absorbed; challenges read it.
+/// A recomputed hit a shield absorbed, read by challenges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShieldAbsorbed {
     pub defender: Entity,
@@ -135,7 +141,7 @@ pub struct ShieldAbsorbed {
 
 impl Event for ShieldAbsorbed {}
 
-/// A hit on a defender not dead, damage or not; gadget controllers' `OnBeHurt`.
+/// A hit on a defender not dead, with damage or without, read by gadget controllers' `OnBeHurt`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureHurt {
     pub target: Entity,
@@ -356,7 +362,9 @@ fn is_dead(world: &World, entity: Entity) -> bool {
         .is_some_and(|life| life.state == LifeState::Dead)
 }
 
-/// Checks the damage, rates, angles and vectors; anything else may be any float.
+/// Checks the damage, rates, angles and vectors.
+///
+/// Anything else may be any float.
 fn all_finite(attack: &AttackResult) -> bool {
     let collision = attack.hit_collision.clone().unwrap_or_default();
     let vectors = [
@@ -451,7 +459,9 @@ pub(crate) fn take_hit(
     }
 }
 
-/// Clears the damage; a guarded or dead defender still gets hurt, at zero.
+/// Clears the damage.
+///
+/// A guarded or dead defender still gets hurt, at zero.
 fn forward_undamaged(
     world: &mut World,
     ctx: &InvokeCtx,

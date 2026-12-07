@@ -15,7 +15,9 @@ use crate::hp::{HpReason, context_move_seq, write_hp};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 
-/// `die_type` is how the creature last died; `PlayerDieType::None` while it never has.
+/// `die_type` is how the creature last died.
+///
+/// `PlayerDieType::None` while it never has.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
     pub state: LifeState,
@@ -73,7 +75,9 @@ pub(crate) fn set_dead_keeping_hp(
     )
 }
 
-/// HP first, then `Alive`; the notify says `LIFE_REVIVE` while `Life` stores `Alive`.
+/// HP first, then `Alive`.
+///
+/// The notify says `LIFE_REVIVE` while `Life` stores `Alive`.
 pub fn revive(
     world: &mut World,
     entity: Entity,
@@ -274,7 +278,9 @@ pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
         .is_some_and(|life| life.state == LifeState::Alive)
 }
 
-/// `InfoHooks::dead`; an avatar not yet given `Life` still moves.
+/// `InfoHooks::dead`.
+///
+/// An avatar not yet given `Life` still moves.
 pub(crate) fn is_dead(world: &World, entity: Entity) -> bool {
     world
         .get::<Life>(entity)

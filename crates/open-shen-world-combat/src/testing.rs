@@ -126,7 +126,9 @@ impl Scene {
         self.world.spawn((kind, in_scene)).id()
     }
 
-    /// Puts the avatar on its owner's field at `slot`; the first one placed is the current one.
+    /// Puts the avatar on its owner's field at `slot`.
+    ///
+    /// The first one placed is the current one.
     pub fn field(&mut self, avatar: Entity, slot: u8) {
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1000 + u32::from(slot)).unwrap();
         let mut avatar = self.world.entity_mut(avatar);

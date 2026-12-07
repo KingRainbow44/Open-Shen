@@ -20,7 +20,7 @@ use crate::forward::on_to_whole_scene;
 /// A lock no sit-down follows frees the chair after this.
 const UNLOCK_CHAIR_AFTER: Duration = Duration::from_secs(3);
 
-/// The chair an avatar holds; no component is chair 0.
+/// The chair an avatar holds, with no component meaning chair 0.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SitOnChair {
     chair_id: u64,
@@ -79,7 +79,9 @@ fn on_lock_chair(
     }
 }
 
-/// Outside co-op every lock succeeds and nothing is held; in co-op a chair has one sitter.
+/// Outside co-op every lock succeeds and nothing is held.
+///
+/// In co-op a chair has one sitter.
 fn lock_chair(world: &mut World, player: Entity, avatar: Entity, chair_id: u64) -> Retcode {
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene) else {
         return Retcode::FAIL;

@@ -20,7 +20,9 @@ use crate::recompute::creature_level;
 /// A gadget gets `Life` only from this much HP.
 const MIN_ALIVE_HP: f32 = 0.01;
 
-/// The props a gadget starts with; none from an empty, uncopied `base`.
+/// The props a gadget starts with.
+///
+/// None from an empty, uncopied `base`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GadgetCombat {
     pub base: Vec<(FightProp, f32)>,
@@ -30,7 +32,9 @@ pub struct GadgetCombat {
     pub from_creator: bool,
 }
 
-/// Curve-scaled prop row bases, else flat config props; `None` when a row has no usable curve.
+/// Curve-scaled prop row bases, else flat config props.
+///
+/// `None` when a row has no usable curve.
 pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> Option<GadgetCombat> {
     let property = tables.configs.property(&row.json_name);
     let own_property = property.filter(|property| !property.use_creator_property);
@@ -102,7 +106,9 @@ fn flat_bases(property: &GadgetCombatProperty) -> Vec<(FightProp, f32)> {
     ]
 }
 
-/// Props at full HP, `Life` only from 0.01 HP; `creator` is whose props a creator gadget copies.
+/// Props at full HP, with `Life` only from 0.01 HP.
+///
+/// `creator` is whose props a creator gadget copies.
 pub fn init_gadget_props(
     world: &mut World,
     gadget: Entity,
@@ -144,7 +150,9 @@ fn base_guards(combat: &GadgetCombat) -> HpGuards {
     guards
 }
 
-/// Sums the sources into full-HP props; the gadget is alive only above `MIN_ALIVE_HP`.
+/// Sums the sources into full-HP props.
+///
+/// The gadget is alive only above `MIN_ALIVE_HP`.
 fn insert_gadget_props(
     world: &mut World,
     gadget: Entity,

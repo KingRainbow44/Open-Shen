@@ -18,7 +18,7 @@ pub struct ShareCharge {
     pub start_ms: u64,
 }
 
-/// On the player; each id's charges in use order.
+/// On the player, each id's charges in use order.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ShareCooldowns(pub(crate) BTreeMap<ShareCdId, Vec<ShareCharge>>);
 
@@ -95,7 +95,9 @@ pub fn check_share_cd(world: &World, player: Entity, id: ShareCdId) -> Result<()
     Ok(())
 }
 
-/// Starts a use at `index` now; only the newest charges are kept.
+/// Starts a use at `index` now.
+///
+/// Only the newest charges are kept.
 pub fn update_share_cd(
     world: &mut World,
     player: Entity,

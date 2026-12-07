@@ -8,7 +8,9 @@ use tracing::debug;
 
 use crate::kill::{original_player, top_owner};
 
-/// The elements on a creature, one per applied modifier that names one; world-ability writes it.
+/// The elements on a creature, one per applied modifier that names one.
+///
+/// world-ability writes it.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ElementAura(Vec<AuraEntry>);
 
@@ -41,11 +43,13 @@ impl ElementAura {
     }
 }
 
-/// The client's `ElementReactionType` code; 0 is none.
+/// The client's `ElementReactionType` code, with 0 as none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
-/// The 3.4 codes of the attack tag map; the 7.2 achievement rows use the same.
+/// The 3.4 codes of the attack tag map.
+///
+/// The 7.2 achievement rows use the same.
 impl ReactionType {
     pub const EXPLODE: Self = Self(1);
     pub const STREAM: Self = Self(2);

@@ -53,7 +53,7 @@ impl Default for EnergyRatios {
 }
 
 impl EnergyRatios {
-    /// Four `"on,off"` slots; `None` unless all four parse.
+    /// Four `"on,off"` slots, `None` unless all four parse.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let slots = consts.get(ENERGY_RATIO)?;
         let mut ratios = [(0.0, 0.0); 4];
@@ -99,7 +99,9 @@ pub fn ball_energy(
     base * charge_efficiency.max(0.0) * ratios.get(team_size, field)
 }
 
-/// Energy actually added after the clamps; `params` go into each reason notify.
+/// Energy actually added after the clamps.
+///
+/// `params` go into each reason notify.
 pub fn add_energy(
     world: &mut World,
     avatar: Entity,
@@ -121,7 +123,9 @@ pub fn add_energy(
     )
 }
 
-/// A special gauge's change clamped into `0..=max`; an avatar without a gauge gets nothing.
+/// A special gauge's change clamped into `0..=max`.
+///
+/// An avatar without a gauge gets nothing.
 pub fn add_special_energy(
     world: &mut World,
     avatar: Entity,
@@ -221,7 +225,9 @@ fn team_member_gain(
     }
 }
 
-/// The energy an item use gives, times `count`; None for another op or a bad param.
+/// The energy an item use gives, times `count`.
+///
+/// None for another op or a bad param.
 pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
     let params = &item_use.use_param;
     let count = count as f32;
@@ -237,7 +243,9 @@ pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
     }
 }
 
-/// An empty param reads as 0; only a missing or non-numeric one fails.
+/// An empty param reads as 0.
+///
+/// Only a missing or non-numeric one fails.
 fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T> {
     let param = params.get(index)?.trim();
     if param.is_empty() {
@@ -247,7 +255,9 @@ fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T>
     param.parse().ok()
 }
 
-/// A used or picked energy item on the player's scene team; false when `row` adds no energy.
+/// A used or picked energy item on the player's scene team.
+///
+/// False when `row` adds no energy.
 pub fn use_energy_item(world: &mut World, player: Entity, row: &MaterialRow, count: u32) -> bool {
     let gains: Vec<EnergyGain> = row
         .item_use
@@ -349,7 +359,9 @@ fn change_energy(
     delta
 }
 
-/// Sets the gauge and returns its prop, new value and change; None without such a gauge.
+/// Sets the gauge and returns its prop, new value and change.
+///
+/// None without such a gauge.
 fn write_energy(
     world: &mut World,
     avatar: Entity,

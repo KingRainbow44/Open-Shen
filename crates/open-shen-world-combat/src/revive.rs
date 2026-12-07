@@ -292,7 +292,9 @@ fn tell_hp(world: &mut World, avatar: Entity, (guid, uid): (u64, Uid), hp: f32) 
     }
 }
 
-/// Whether the entry found every field avatar dead; the flag is cleared.
+/// Whether the entry found every field avatar dead.
+///
+/// The flag is cleared.
 pub fn take_all_died_entry(world: &mut World, player: Entity) -> bool {
     world.entity_mut(player).take::<AllDiedEntry>().is_some()
 }

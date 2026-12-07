@@ -1,4 +1,4 @@
-//! Facts this crate publishes; world-side subscribers register directly.
+//! Facts this crate publishes, which world-side subscribers register for directly.
 
 use std::time::Duration;
 
@@ -56,12 +56,16 @@ impl Event for SkillSucceeded {}
 pub struct AvatarMotionChanged {
     pub player: Entity,
     pub avatar: Entity,
-    /// What the client sent; `from` and `to` are the kept states, equal for a transient one.
+    /// What the client sent.
+    ///
+    /// `from` and `to` are the kept states, equal for a transient one.
     pub sent: MotionState,
     pub from: MotionState,
     pub to: MotionState,
     pub in_dash: bool,
-    /// How long `from` was kept on the client's scene clock; `None` if kept or the clock ran back.
+    /// How long `from` was kept on the client's scene clock.
+    ///
+    /// `None` if kept or the clock ran back.
     pub held: Option<Duration>,
 }
 

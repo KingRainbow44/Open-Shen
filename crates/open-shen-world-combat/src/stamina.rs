@@ -23,7 +23,7 @@ use crate::life::is_alive;
 
 /// The period of the player's stamina timer.
 pub const STAMINA_TICK: Duration = Duration::from_millis(200);
-/// `PROP_CUR_PERSIST_STAMINA` and `PROP_CUR_TEMPORARY_STAMINA`; keep in sync with player-core.
+/// `PROP_CUR_PERSIST_STAMINA` and `PROP_CUR_TEMPORARY_STAMINA`, kept in sync with player-core.
 const PROP_CUR_PERSIST_STAMINA: u32 = 10011;
 const PROP_CUR_TEMPORARY_STAMINA: u32 = 10012;
 /// Every 7.2 avatar row's `staminaRecoverSpeed`, for an avatar the pack does not know.
@@ -35,7 +35,7 @@ const CLIMB_COST_SLOPE_BASE: f32 = 50.0;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StaminaRecovery {
     pub last_cost: UnixMillis,
-    /// The last `StaminaLimitChanged`; 0 until one arrives, which stops recovery.
+    /// The last `StaminaLimitChanged`, 0 until one arrives, which stops recovery.
     pub limit: StaminaValue,
 }
 
@@ -50,7 +50,7 @@ pub struct StaminaMotion {
     pub changed_ms: u32,
 }
 
-/// Stamina points from `ConstValueExcelConfigData`; per second where the name says so.
+/// Stamina points from `ConstValueExcelConfigData`, per second where the name says so.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct StaminaCosts {
     /// Per second: in a monster's alert, out of it.
@@ -138,7 +138,9 @@ impl StaminaCosts {
     }
 }
 
-/// world-gadget's alert sets, which this crate can't read; unset, no player is in alert.
+/// world-gadget's alert sets, which this crate can't read.
+///
+/// Unset, no player is in alert.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct StaminaHooks {
     /// The player's monster alert count is not 0.
@@ -151,13 +153,13 @@ pub struct StaminaHooks {
 pub struct VehicleStaminaHooks {
     /// One timer step of the vehicle the player drives, before the avatar's own recovery.
     pub tick: fn(&mut World, Entity, Duration),
-    /// The vehicle's stamina limit; `None` for an entity that is no vehicle.
+    /// The vehicle's stamina limit, `None` for an entity that is no vehicle.
     pub max: fn(&World, Entity) -> Option<f32>,
     /// Changes stamina in points, notifying the driver.
     pub change: fn(&mut World, Entity, f32),
 }
 
-/// Logged at `trace!`; the client gets no reason.
+/// Logged at `trace!`, and the client gets no reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StaminaReason {
     Motion,
@@ -250,7 +252,9 @@ fn is_swimming(state: MotionState) -> bool {
     )
 }
 
-/// A GM write; no cost or recovery sets the temporary stamina, so nothing clamps it.
+/// A GM write.
+///
+/// No cost or recovery sets the temporary stamina, so nothing clamps it.
 pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaValue) {
     let Some(old) = world.get::<Stamina>(player).copied() else {
         return;
@@ -259,7 +263,9 @@ pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaVa
     write(world, player, old, new);
 }
 
-/// `StaminaLimitChanged`: keeps the limit, clamps `cur_persist`; skips a player already gone.
+/// `StaminaLimitChanged`: keeps the limit and clamps `cur_persist`.
+///
+/// Skips a player already gone.
 pub fn set_limit(world: &mut World, player: Entity, limit: StaminaValue) {
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
@@ -479,10 +485,12 @@ pub(crate) fn is_in_dash(was: bool, motion: &MotionInfo) -> bool {
 /// What a motion change costs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MotionCost {
-    /// Points; negative is a cost.
+    /// Points, a negative one being a cost.
     pub delta: f32,
     pub last_sub: f32,
-    /// The state kept; 0, `NOTIFY` and `LAND_SPEED` are seen but never kept.
+    /// The state kept.
+    ///
+    /// 0, `NOTIFY` and `LAND_SPEED` are seen but never kept.
     pub kept: MotionState,
 }
 
@@ -766,7 +774,9 @@ pub(crate) fn restart_timer(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<TimerStopped>();
 }
 
-/// Does the leave-scene work for the current avatar on disconnect; the hold keeps it in the scene.
+/// Does the leave-scene work for the current avatar on disconnect.
+///
+/// The hold keeps it in the scene.
 pub fn on_disconnect(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;

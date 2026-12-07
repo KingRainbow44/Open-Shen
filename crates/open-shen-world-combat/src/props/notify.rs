@@ -75,7 +75,9 @@ pub fn fight_prop_pairs(props: &FightProps) -> Vec<FightPropPair> {
         .collect()
 }
 
-/// `AvatarFightPropNotify` to the owner, as appear info; nothing before the first recalc.
+/// `AvatarFightPropNotify` to the owner, as appear info.
+///
+/// Nothing goes before the first recalc.
 pub fn send_full_avatar_props(world: &mut World, avatar: Entity) {
     let Some(map) = world.get::<FightProps>(avatar).map(FightProps::appear_map) else {
         return;
@@ -111,7 +113,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     }
 }
 
-/// The avatar's guid and its player's uid; `None` for anything but a player's avatar.
+/// The avatar's guid and its player's uid.
+///
+/// `None` for anything but a player's avatar.
 pub(crate) fn avatar_owner(world: &World, entity: Entity) -> Option<(u64, Uid)> {
     world.get::<Avatar>(entity)?;
     let guid = world.get::<ObjectGuid>(entity)?.0.0;

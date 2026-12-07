@@ -94,7 +94,9 @@ fn expired(record: &DieRecord, now: UnixMillis) -> bool {
     now > record.died_at.saturating_add(DIE_RECORD_LIFETIME)
 }
 
-/// Every creature death through `change_hp`; world-gadget runs the monster and gadget pipelines.
+/// Every creature death through `change_hp`.
+///
+/// world-gadget runs the monster and gadget pipelines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureDied {
     pub entity: Entity,
@@ -107,7 +109,7 @@ pub struct CreatureDied {
     pub kill_self_type: KillSelfType,
     /// The killing change's `ban_drop`: no die drop.
     pub ban_drop: bool,
-    /// The killing hit's element; `None` for a death by anything but a hit.
+    /// The killing hit's element, `None` for a death by anything but a hit.
     pub hit_element: Option<ElementType>,
     /// The killing change's ability.
     pub ability: Option<Arc<ConfigAbility>>,
@@ -124,7 +126,7 @@ pub struct AvatarDied {
     pub killer: Option<Entity>,
     /// The killing change's ability.
     pub ability: Option<Arc<ConfigAbility>>,
-    /// Whether the team is wiped right after this death; set on the last death only.
+    /// Whether the team is wiped right after this death, set on the last death only.
     pub team_wiped: bool,
 }
 
@@ -140,15 +142,21 @@ pub struct LastDeath {
 /// An owner chain is given up on past this many hops.
 pub(crate) const MAX_OWNER_HOPS: usize = 10;
 
-/// The `Gadget` and `Monster` fields this crate can't read; unset, a gadget names no murderer.
+/// The `Gadget` and `Monster` fields this crate can't read.
+///
+/// Unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     /// The entity type code of the gadget's excel `type`.
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
-    /// The monster's excel `type` is `MONSTER_BOSS` or it has none; unset, no monster is one.
+    /// Whether the monster's excel `type` is `MONSTER_BOSS` or it has none.
+    ///
+    /// Unset, no monster is one.
     pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
-    /// The dying creature's modifiers and their appliers; unset, a die record keeps none.
+    /// The dying creature's modifiers and their appliers.
+    ///
+    /// Unset, a die record keeps none.
     pub dead_modifiers: Option<fn(&World, Entity) -> Vec<DeadModifier>>,
 }
 
@@ -172,7 +180,7 @@ pub(crate) fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
     owner(world, gadget)
 }
 
-/// Up the gadget owners; None for an entity nobody owns.
+/// Walks up the gadget owners, giving `None` for an entity nobody owns.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let mut top = gadget_owner(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {
@@ -185,7 +193,9 @@ pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     None
 }
 
-/// Takes HP to zero under `reason`; limbo and godmode still apply.
+/// Takes HP to zero under `reason`.
+///
+/// Limbo and godmode still apply.
 pub fn kill(
     world: &mut World,
     entity: Entity,
@@ -200,7 +210,9 @@ pub fn kill(
     change_hp(world, entity, change)
 }
 
-/// Runs a creature's death once it is dead; `change` is the killing one.
+/// Runs a creature's death once it is dead.
+///
+/// `change` is the killing one.
 pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
@@ -295,7 +307,9 @@ fn on_avatar_killed(
     }
 }
 
-/// No field avatar alive; none on the field counts as dead.
+/// Whether no field avatar is alive.
+///
+/// None on the field counts as dead.
 pub fn all_avatars_dead(world: &World, player: Entity) -> bool {
     on_field(world, player)
         .into_iter()

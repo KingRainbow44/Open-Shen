@@ -202,7 +202,9 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
     })
 }
 
-/// The loaded state if still waiting, else the live one with its HP debt; None for 0 max HP.
+/// The loaded state if still waiting, else the live one with its HP debt.
+///
+/// None for 0 max HP.
 fn combat_to_save(object: EntityRef) -> Option<(SavedCombat, f32)> {
     if let Some(saved) = object.get::<SavedCombat>() {
         let debts = object.get::<SavedHpDebts>().map_or(0.0, |debts| debts.0);
@@ -422,7 +424,7 @@ mod tests {
 
     const UID: Uid = Uid(10001);
 
-    /// Claims every avatar so it is kept; player-core does this in the game.
+    /// Claims every avatar so it is kept, as player-core does in the game.
     const ROSTER: PersistEntry = PersistEntry {
         tag: "test/roster",
         scope: PersistScope::Player,
