@@ -32,18 +32,18 @@ pub(crate) const DIFFICULTY: u32 = 127;
 pub(crate) const GUEST: u32 = 6062;
 pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
 pub(crate) const GUEST_LEVEL: u32 = 70;
-/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`; pays `ACT_COIN` with no target finished.
+/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`, paying `ACT_COIN` with no target done.
 pub(crate) const ACT_DUNGEON: DungeonId = DungeonId(149);
 pub(crate) const ACT_COIN: u32 = 150;
-/// The second act's dungeon; the act pays nothing.
+/// The second act's dungeon, where the act pays nothing.
 pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
 /// After `roll_first_act`, the dungeon of the level the first act always rolls.
 pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
 pub(crate) const ROLLED_LEVEL: u32 = 911;
-/// Act 1's one wave: this monster of its scene's group; act 2 has no waves.
+/// Act 1's one wave: this monster of its scene's group, while act 2 has no waves.
 pub(crate) const ACT_WAVE_MONSTER: (GroupId, ConfigId) = (GroupId(248_001_001), ConfigId(1005));
 
-/// Act 1's targets: `TIME`, Swirl, then Swirl or Overloaded; Swirl alone has no act entry.
+/// Act 1's targets: `TIME`, Swirl, then Swirl or Overloaded, where Swirl alone has no act entry.
 pub(crate) const TIME_TARGET: u32 = 3;
 pub(crate) const SWIRL_TARGET: u32 = 1;
 pub(crate) const SWIRL_COUNT: u32 = 2;
