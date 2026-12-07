@@ -48,7 +48,9 @@ pub enum ExpOverflow {
     AtLevelLock,
 }
 
-/// The `GCG_EXP_OVERFLOW` accepts are due; the seam re-runs them.
+/// The `GCG_EXP_OVERFLOW` accepts are due.
+///
+/// The seam re-runs them.
 #[derive(Clone, Copy, Debug)]
 pub struct GcgExpOverflowed {
     pub uid: Uid,
@@ -209,7 +211,9 @@ pub(crate) fn level_cond(world: &World, player: Entity, params: [u32; 2]) -> boo
         .is_some_and(|progress| progress.level >= params[0])
 }
 
-/// Adds `exp` once the level's open state is open; the level-up runs before the notify.
+/// Adds `exp` once the level's open state is open.
+///
+/// The level-up runs before the notify.
 pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     if !is_open(world, player, LEVEL_OPEN_STATE) {
         debug!("{uid} dropped {exp} card game exp: the level is not open");
@@ -238,7 +242,9 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// The level needs its row and the bar empties; returns the old level.
+/// The level needs its row and the bar empties.
+///
+/// Returns the old level.
 pub fn set_level(
     progress: &mut GcgProgress,
     levels: &Table<GcgLevelRow>,
@@ -253,7 +259,9 @@ pub fn set_level(
     Some(old)
 }
 
-/// The console's `gcg level`: `set_level`, level-up hooks only if it rose; false without a row.
+/// The console's `gcg level`: `set_level`.
+///
+/// Level-up hooks run only if it rose, and it returns false without a row.
 pub fn gm_set_level(world: &mut World, player: Entity, uid: Uid, level: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let mut progress = world

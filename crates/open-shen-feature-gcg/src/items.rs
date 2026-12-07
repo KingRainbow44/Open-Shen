@@ -38,7 +38,9 @@ pub enum Gained {
     Field(u32),
 }
 
-/// One `itemUse` line of a used item; `None` when it unlocks nothing.
+/// One `itemUse` line of a used item.
+///
+/// `None` when it unlocks nothing.
 pub fn gain(
     sys: &mut GcgDeckSystem,
     tables: &GcgTables,
@@ -99,7 +101,9 @@ pub fn face_type(name: &str) -> Option<u32> {
     }
 }
 
-/// The 3.4 row's limit; a card newer than its table takes the rule every row follows.
+/// The 3.4 row's limit.
+///
+/// A card newer than its table takes the rule every row follows.
 pub(crate) fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
     if let Some(row) = tables.card_limits.get(card.0) {
         return Some(row.limit);

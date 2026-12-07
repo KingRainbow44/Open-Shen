@@ -8,7 +8,9 @@ use open_shen_proto::game::{
 };
 use open_shen_types::UnixMillis;
 
-/// A `GCGGameExcelConfigData` id; every level id is one too.
+/// A `GCGGameExcelConfigData` id.
+///
+/// Every level id is one too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GameId(pub u32);
 
@@ -24,7 +26,9 @@ pub struct DeckSlot(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GcgCardId(pub u32);
 
-/// The duel-time deck multi receives; back, field and faces come from the valid current deck.
+/// The duel-time deck multi receives.
+///
+/// Back, field and faces come from the valid current deck.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgDeck {
     pub characters: Vec<GcgCardId>,
@@ -123,7 +127,9 @@ pub struct TavernScene {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgTavernRefreshed(pub UnixMillis);
 
-/// Runtime only: the tavern invite; its duel flags go when the character is dismissed.
+/// Runtime only: the tavern invite.
+///
+/// Its duel flags go when the character is dismissed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgTavernInvite {
     pub character_id: u32,
@@ -170,7 +176,9 @@ impl WeekGuest {
     }
 }
 
-/// The arena of one schedule, built from the 7.2 client; 3.4 has none.
+/// The arena of one schedule, built from the 7.2 client.
+///
+/// 3.4 has none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
     /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
@@ -215,7 +223,9 @@ pub struct PveChoice {
     pub affixes: Vec<u32>,
 }
 
-/// The card game PvE activities from the 7.2 client; 3.4 has none.
+/// The card game PvE activities from the 7.2 client.
+///
+/// 3.4 has none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgPve {
     /// Challenge id to its best win.
@@ -272,7 +282,9 @@ impl GcgDuelLink {
         }
     }
 
-    /// The request answered by `op_seq`; older unanswered ones stay queued.
+    /// The request answered by `op_seq`.
+    ///
+    /// Older unanswered ones stay queued.
     pub fn take_op(&mut self, op_seq: u32) -> Option<HandlerCtx> {
         let index = self
             .pending_ops

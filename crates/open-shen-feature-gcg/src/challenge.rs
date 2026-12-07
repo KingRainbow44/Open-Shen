@@ -60,7 +60,9 @@ pub struct SettleResult {
     pub proficiency: Vec<GcgCardId>,
 }
 
-/// The progress multi reports for a challenge; `None` for a type with no counter.
+/// The progress multi reports for a challenge.
+///
+/// `None` for a type with no counter.
 pub fn progress(row: &GcgChallengeRow, settle: &Settle) -> Option<u32> {
     if row.param_list.iter().any(|param| !param.is_empty()) {
         return None;
@@ -83,7 +85,9 @@ pub fn progress(row: &GcgChallengeRow, settle: &Settle) -> Option<u32> {
     Some(value)
 }
 
-/// Whether the settle finishes the challenge; `isAchieveFail` ones must stay under `progress`.
+/// Whether the settle finishes the challenge.
+///
+/// `isAchieveFail` ones must stay under `progress`.
 pub fn judge(row: &GcgChallengeRow, settle: &Settle) -> bool {
     match progress(row, settle) {
         Some(value) if row.is_achieve_fail => value < row.progress,

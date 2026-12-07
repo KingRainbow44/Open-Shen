@@ -301,7 +301,9 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// The sit point, 8 for the 7.2 client; 0 before a seating.
+/// The sit point, 8 for the 7.2 client.
+///
+/// 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
     tables: &GcgTables,
@@ -318,7 +320,9 @@ pub fn sit_point(
     }
 }
 
-/// A session the gate named another version is an older client; an unnamed one is 7.2's.
+/// A session the gate named another version is an older client.
+///
+/// An unnamed one is 7.2's.
 fn is_older_client(protocol: Option<&ProtocolVersion>) -> bool {
     protocol.is_some_and(|named| !named.0.is_empty() && named.0 != V72_PROTOCOL)
 }
@@ -515,7 +519,9 @@ fn invite(
     Ok(())
 }
 
-/// Unlocks with its cost; a held character only reruns its levels.
+/// Unlocks with its cost.
+///
+/// A held character only reruns its levels.
 fn unlock_character(
     world: &mut World,
     player: Entity,

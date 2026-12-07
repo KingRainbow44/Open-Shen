@@ -25,8 +25,8 @@ use open_shen_proto::game::{
     GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{
-    GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, QuestContentType, SubQuestRow,
-    reward,
+    GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, QuestContentType, ResourcePack,
+    SubQuestRow, reward,
 };
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
 use tracing::debug;
@@ -216,6 +216,7 @@ pub fn plan_start(
     tables: &GcgTables,
     limits: &DeckLimits,
 ) -> Result<DuelPlan, StartError> {
+    // Step 1: Find the level the kind's gate lets start, with the duel's custom params.
     let business = business_of(level_type)?;
     let game_id = start_level(view, business, level_id, config_id, tables)?;
     let can_start = |level| unlock::can_start(view.challenges, tables, view.progress, level);
@@ -238,6 +239,7 @@ pub fn plan_start(
         return Err(StartError::InDuel);
     }
 
+    // Step 2: Refuse a level the player has not unlocked.
     let game = tables.games.get(game_id.0);
     let game = game.ok_or(StartError::UnknownLevel(game_id))?;
     let reads_conds = !matches!(
@@ -255,6 +257,7 @@ pub fn plan_start(
         return Err(StartError::Locked(game_id));
     }
 
+    // Step 3: Build the deck, then refuse a quest or character that is not available.
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
     let quest_level = matches!(business, BusinessType::Quest | BusinessType::GuideGroup);
     if quest_level && !(view.quest_running)(QuestId(config_id)) {
@@ -329,7 +332,9 @@ fn start_level(
     }
 }
 
-/// The quest's level; with no row, its won level unless another kind lists it.
+/// The quest's level.
+///
+/// With no row, its won level unless another kind lists it.
 pub fn quest_level(
     tables: &GcgTables,
     quest_id: u32,
@@ -346,12 +351,16 @@ pub fn quest_level(
     (quest_kind || !another_kind_lists(tables, level)).then_some(level)
 }
 
-/// Guide group of the quest, else of the won level; 7.2 strips the quest list.
+/// Guide group of the quest, else of the won level.
+///
+/// 7.2 strips the quest list.
 fn guide_group(tables: &GcgTables, quest: &SubQuestRow) -> Option<u32> {
     guide::group_of_quest(quest).or_else(|| guide::group_of_level(tables, won_level(quest)?))
 }
 
-/// The one level the quest's won `GCG_LEVEL_WIN` steps name; none without one or with two.
+/// The one level the quest's won `GCG_LEVEL_WIN` steps name.
+///
+/// None without one or with two.
 fn won_level(quest: &SubQuestRow) -> Option<GameId> {
     let mut level = None;
     for step in &quest.finish_cond {
@@ -389,7 +398,9 @@ fn another_kind_lists(tables: &GcgTables, level: GameId) -> bool {
         || pve.any(|pve| pve.id == level.0)
 }
 
-/// The duel and deck checks; no level is a built deck's match.
+/// The duel and deck checks.
+///
+/// No level is a built deck's match.
 pub(crate) fn enter_deck(
     world: &World,
     player: Entity,
@@ -457,7 +468,9 @@ fn check_can_enter(world: &World, player: Entity) -> Result<(), StartError> {
     Ok(())
 }
 
-/// The current scene is a player scene; one without a row passes.
+/// The current scene is a player scene.
+///
+/// One without a row passes.
 fn in_player_scene(world: &World, player: Entity) -> bool {
     let scene = WorldFacts::of(world, player).scene_id;
     let data = &world.resource::<GameData>().0;
@@ -466,7 +479,9 @@ fn in_player_scene(world: &World, player: Entity) -> bool {
     row.is_none_or(|row| matches!(row.scene_type, SceneType::World | SceneType::Room))
 }
 
-/// A world level needs its world challenge and reward row; a boss level, its boss's unlocked set.
+/// A world level needs its world challenge and reward row.
+///
+/// A boss level needs its boss's unlocked set.
 fn check_unlocked(
     view: &StartView<'_>,
     business: BusinessType,
@@ -523,7 +538,9 @@ pub fn on_start_puzzle(world: &mut World, ctx: &HandlerCtx, req: GCGPVEPuzzleSta
     start_stage(world, ctx, PveStage::Puzzle, req.level_id);
 }
 
-/// The 7.2 stage pages' own starts; unanswered, as their replies are not identified.
+/// The 7.2 stage pages' own starts.
+///
+/// Unanswered, as their replies are not identified.
 fn start_stage(world: &mut World, ctx: &HandlerCtx, stage: PveStage, stage_id: u32) {
     let level = GcgPreLevel {
         level_type: stage.level_type(),
@@ -567,7 +584,9 @@ pub fn on_start_by_check_reward(
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The console's `gcg duel`: the start a cat, board or guest would send; refusals answer the client.
+/// The console's `gcg duel`: the start a cat, board or guest would send.
+///
+/// Refusals answer the client.
 pub fn start_by_console(
     world: &mut World,
     player: Entity,
@@ -614,7 +633,9 @@ impl RewardRefusal {
     }
 }
 
-/// Guide, break and quest levels skip it; no exceed notify, the reply carries the sets.
+/// Guide, break and quest levels skip it.
+///
+/// No exceed notify is sent, the reply carries the sets.
 fn check_rewards(
     world: &World,
     player: Entity,
@@ -689,6 +710,7 @@ fn create_level(
         return Err(StartError::InDraft);
     }
 
+    // Step 1: Gather what the start checks read into a view.
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let player = world.entity(ctx.player);
@@ -712,6 +734,7 @@ fn create_level(
         scene: &tavern.scene,
     };
 
+    // Step 2: Plan the start, as a PvE stage or a level.
     let planned = match PveStage::of(level.level_type) {
         Some(stage) => {
             let hooks = world.get_resource::<GcgPveHooks>().copied();
@@ -744,6 +767,7 @@ fn create_level(
         _ => level,
     };
 
+    // Step 3: Remember the level for a restart and create the duel.
     world.entity_mut(ctx.player).insert(level);
     create_duel(world, ctx, plan, start);
 
@@ -757,7 +781,9 @@ fn dismiss_if_busy(world: &mut World, ctx: &HandlerCtx, planned: &Result<DuelPla
     }
 }
 
-/// The 7.2 PvE activity start; unanswered, as no version maps `GCGPVEStartGameRsp`.
+/// The 7.2 PvE activity start.
+///
+/// Unanswered, as no version maps `GCGPVEStartGameRsp`.
 pub fn start_pve(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -831,7 +857,9 @@ pub(crate) fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// Forgets the active duel here; multi has not heard the give up it returns yet.
+/// Forgets the active duel here.
+///
+/// Multi has not heard the give up it returns yet.
 pub(crate) fn take_active(world: &mut World, player: Entity, uid: Uid) -> Option<GiveUpDuel> {
     let active = world.get::<GcgActiveDuel>(player).cloned()?;
     world
@@ -1013,7 +1041,9 @@ pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
     begin_pvp(world, player, uid, business, duel);
 }
 
-/// As `on_match_formed` for a `Pvp` invite duel; a failed create drops the `Creating` link.
+/// As `on_match_formed` for a `Pvp` invite duel.
+///
+/// A failed create drops the `Creating` link.
 pub fn on_invite_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("dropped the invite duel {} for {uid}, gone", duel.duel_id);
@@ -1183,7 +1213,9 @@ pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
     request(world, back);
 }
 
-/// A duel multi no longer holds is forgotten; otherwise the player returns to the table.
+/// A duel multi no longer holds is forgotten.
+///
+/// Otherwise the player returns to the table.
 pub fn on_back_reply(world: &mut World, uid: Uid, retcode: Retcode) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -1211,7 +1243,9 @@ pub fn on_back_reply(world: &mut World, uid: Uid, retcode: Retcode) {
     request(world, enter);
 }
 
-/// `GCGOperationReq`: queued for its answer and forwarded; outside a duel it is dropped.
+/// `GCGOperationReq`: queued for its answer and forwarded.
+///
+/// Outside a duel it is dropped.
 pub(crate) fn on_operation(world: &mut World, ctx: &HandlerCtx, req: GCGOperationReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} sent an operation outside a duel", ctx.uid);
@@ -1275,13 +1309,16 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// Every settle rewards; only the one matching the active duel notifies and ends it.
+/// Every settle rewards.
+///
+/// Only the one matching the active duel notifies and ends it.
 pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("dropped the duel {} settle for {uid}, gone", settle.duel_id);
         return;
     };
 
+    // Step 1: Work out whether this settle ends the active duel, then settle the challenges.
     let active = world.get::<GcgActiveDuel>(player);
     let ends_active = active.is_some_and(|duel| settles(duel, settle));
     if !ends_active {
@@ -1305,7 +1342,56 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     }
 
     world.entity_mut(player).insert(ch);
-    let detail = match business {
+
+    // Step 2: Settle the business the duel belonged to.
+    let detail = settle_business(world, player, settle, business, ends_active);
+    if business == Some(BusinessType::TavernChallenge) {
+        let mut entity = world.entity_mut(player);
+        let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
+        tavern.last_duel_won = settle.is_win;
+        tavern::on_settle(world, player, uid, settle.is_win);
+    }
+
+    // Step 3: Grant the challenge rewards and gain proficiency.
+    let rewarded = grant_challenge_rewards(world, player, uid, settle, &result, &data);
+    let limit = data
+        .item()
+        .const_values
+        .u32(PROFICIENCY_LIMIT)
+        .unwrap_or(u32::MAX);
+    gain_proficiency(world, player, uid, &result.proficiency, limit);
+    if week_finish.is_some() {
+        watchers::report_week_finished(world, player);
+    }
+
+    if week_finish == Some(WeekFinish::ThisWeek) {
+        week::send_info(world, player, uid, false);
+    }
+
+    // Step 4: End the active duel and run the win hooks.
+    if ends_active {
+        end_duel(world, player, uid, settle, &result, &rewarded, detail);
+        if business == Some(BusinessType::Arena) {
+            arena::refresh(world, player);
+        }
+    }
+
+    if settle.is_win {
+        tavern::on_win(world, player, uid, settle.game_id);
+        unlock::on_win(world, player, uid, settle.game_id);
+    }
+
+    watchers::report_settle(world, player, settle);
+}
+
+fn settle_business(
+    world: &mut World,
+    player: Entity,
+    settle: &Settle,
+    business: Option<BusinessType>,
+    ends_active: bool,
+) -> Option<SettleDetail> {
+    match business {
         Some(BusinessType::Arena) if ends_active => {
             arena::on_settle(world, player, settle.is_win).map(SettleDetail::ArenaSettle)
         }
@@ -1321,19 +1407,22 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
             None
         }
         _ => None,
-    };
-
-    if business == Some(BusinessType::TavernChallenge) {
-        let mut entity = world.entity_mut(player);
-        let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
-        tavern.last_duel_won = settle.is_win;
-        tavern::on_settle(world, player, uid, settle.is_win);
     }
+}
 
+/// Grants the rewards the output counts allow and tells the client which challenges finished.
+fn grant_challenge_rewards(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    settle: &Settle,
+    result: &SettleResult,
+    data: &ResourcePack,
+) -> Vec<ItemCount> {
     let limit = challenge::reward_limit(data.gcg(), settle.game_id);
     let mut rewarded = Vec::new();
     for reward_id in &result.rewards {
-        match reward::items(&data, *reward_id) {
+        match reward::items(data, *reward_id) {
             Ok(items) if check_and_record_reward(world, player, *reward_id, limit) => {
                 rewarded.extend(items);
             }
@@ -1348,33 +1437,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         send(world, Recipient::Player(uid), notify);
     }
 
-    let limit = data
-        .item()
-        .const_values
-        .u32(PROFICIENCY_LIMIT)
-        .unwrap_or(u32::MAX);
-    gain_proficiency(world, player, uid, &result.proficiency, limit);
-    if week_finish.is_some() {
-        watchers::report_week_finished(world, player);
-    }
-
-    if week_finish == Some(WeekFinish::ThisWeek) {
-        week::send_info(world, player, uid, false);
-    }
-
-    if ends_active {
-        end_duel(world, player, uid, settle, &result, &rewarded, detail);
-        if business == Some(BusinessType::Arena) {
-            arena::refresh(world, player);
-        }
-    }
-
-    if settle.is_win {
-        tavern::on_win(world, player, uid, settle.game_id);
-        unlock::on_win(world, player, uid, settle.game_id);
-    }
-
-    watchers::report_settle(world, player, settle);
+    rewarded
 }
 
 /// A week duel settles through its guest, others by level.

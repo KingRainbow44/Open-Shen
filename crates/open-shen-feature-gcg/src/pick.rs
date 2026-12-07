@@ -73,7 +73,9 @@ pub enum PickCall {
     Rejoin,
 }
 
-/// The player's seat in multi's two-player draft of this id; saved, so a relog rejoins it.
+/// The player's seat in multi's two-player draft of this id.
+///
+/// Saved, so a relog rejoins it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPickLink(pub u32);
 
@@ -229,7 +231,9 @@ pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some() || linked_draft(world, uid).is_some()
 }
 
-/// A duel start here waits for a draft here; multi refuses a seat of its own drafts itself.
+/// A duel start here waits for a draft here.
+///
+/// Multi refuses a seat of its own drafts itself.
 pub(crate) fn drafting_here(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some()
 }
@@ -253,7 +257,9 @@ fn forward(world: &mut World, ctx: &HandlerCtx, draft_id: u32, call: PickCall) {
     request(world, forward);
 }
 
-/// Multi answered a seat's call; select and confirm answer the request it came from.
+/// Multi answered a seat's call.
+///
+/// Select and confirm answer the request it came from.
 pub fn on_call_reply(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -291,7 +297,9 @@ pub fn on_call_reply(
     }
 }
 
-/// Multi's draft `draft_id` ended; false when the seat is linked to another draft or none.
+/// Multi's draft `draft_id` ended.
+///
+/// Returns false when the seat is linked to another draft or none.
 pub fn on_remote_ended(world: &mut World, uid: Uid, draft_id: u32) -> bool {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return false;
@@ -442,7 +450,9 @@ pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpRe
     }
 }
 
-/// The rejoin prompt, the fieldless `GCGPickInfoNotify`; a seat in multi's draft asks it first.
+/// The rejoin prompt, the fieldless `GCGPickInfoNotify`.
+///
+/// A seat in multi's draft asks it first.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -667,7 +677,9 @@ mod tests {
         (1..=count).collect()
     }
 
-    /// First picks one, second picks two, both pick one; 30 s each but the last.
+    /// First picks one, second picks two, both pick one.
+    ///
+    /// 30 s each but the last.
     fn three_rounds() -> Vec<GcgPickRoundRow> {
         vec![
             round(1, GcgPicker::First, 1, Some(30)),
@@ -850,7 +862,9 @@ mod tests {
         assert!(in_draft(&harness.world, UID));
     }
 
-    /// `linked`, saved and restored, then the login burst's hook; the calls it forwarded.
+    /// `linked`, saved and restored, then the login burst's hook.
+    ///
+    /// Returns the calls it forwarded.
     fn relogged() -> (Harness, Vec<ForwardPickCall>) {
         let mut harness = linked();
         let envelope = harness

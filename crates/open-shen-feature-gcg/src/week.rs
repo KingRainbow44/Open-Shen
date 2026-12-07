@@ -39,7 +39,9 @@ impl WeekClock {
         self.rules.timezone.week_day(self.now, self.reset_ms())
     }
 
-    /// The reset opening week day `day` of the current week; 8 is next Monday's.
+    /// The reset opening week day `day` of the current week.
+    ///
+    /// 8 is next Monday's.
     pub fn day_start(self, day: u32) -> UnixMillis {
         let monday = self.monday(self.now);
         self.rules
@@ -84,7 +86,9 @@ pub fn unlock_time(row: &GcgWeekRefreshRow, index: usize, clock: WeekClock) -> O
     (day > clock.week_day()).then(|| clock.day_start(day))
 }
 
-/// Rolls the week's guests; `None` when no plan has weight.
+/// Rolls the week's guests.
+///
+/// `None` when no plan has weight.
 pub fn roll(row: &GcgWeekRefreshRow, inputs: &WeekInputs, rng: &mut WorldRng) -> Option<Vec<u32>> {
     let plan = character_plan(row, rng)?;
     let mut pools = Pools::new(inputs);
@@ -159,7 +163,9 @@ pub fn append(
     }
 }
 
-/// Unlocks due guests; true when one unlocked.
+/// Unlocks due guests.
+///
+/// Returns true when one unlocked.
 pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return false;
@@ -220,7 +226,9 @@ pub enum PinError {
     TooMany { size: usize },
 }
 
-/// A refresh to `ids`, in that order, in place of a roll; open levels and quests go unchecked.
+/// A refresh to `ids`, in that order, in place of a roll.
+///
+/// Open levels and quests go unchecked.
 pub fn pin(week: &mut WeekState, ids: &[u32], inputs: &WeekInputs) -> Result<(), PinError> {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return Err(PinError::NoWeek(inputs.gcg_level));
@@ -433,7 +441,9 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId> {
     finished.map(|guest| guest.level_id).collect()
 }
 
-/// The delete notify for a refresh; `None` when no guest finished.
+/// The delete notify for a refresh.
+///
+/// `None` when no guest finished.
 pub fn delete_notify(week: &WeekState) -> Option<GCGLevelChallengeDeleteNotify> {
     let levels: BTreeSet<u32> = finished_levels(week)
         .into_iter()
@@ -580,7 +590,9 @@ pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng)
     id
 }
 
-/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate; 4.0's 108, 205, 212 had none.
+/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate.
+///
+/// 4.0's 108, 205, 212 had none.
 fn is_opened(row: &GcgWeekLevelRow, inputs: &WeekInputs) -> bool {
     let quest = row.open_quest_id;
     quest == QuestId(0)
@@ -646,7 +658,9 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh; the unlocked ids.
+/// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh.
+///
+/// Returns the unlocked ids.
 pub fn pin_guests(
     world: &mut World,
     player: Entity,

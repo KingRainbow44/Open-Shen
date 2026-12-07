@@ -179,7 +179,9 @@ fn artistry_rounds(settle: &Settle, tables: &GcgTables) -> Vec<WatcherTriggerTyp
     rounds
 }
 
-/// Every 7.2 row's param 0 is 0; what another value asks for is not known.
+/// Every 7.2 row's param 0 is 0.
+///
+/// What another value asks for is not known.
 fn artistry_round(config: &WatcherConfig, (): &()) -> Option<Step> {
     (config.param(0).unwrap_or(0) == 0).then_some(Step::Add(1))
 }
@@ -444,7 +446,9 @@ mod tests {
     use crate::model::{ChallengeId, Deck, DeckSlot, OwnedCard};
     use crate::testing::{Harness, gcg_tables, test_pack};
 
-    /// Character 1301 and action card 311101 owned; the character's gold face and 10 points.
+    /// Character 1301 and action card 311101 owned.
+    ///
+    /// The character's gold face and 10 points.
     fn deck_system() -> GcgDeckSystem {
         let mut sys = GcgDeckSystem::default();
         let character = OwnedCard {
@@ -506,7 +510,9 @@ mod tests {
         }
     }
 
-    /// Challenge 901 counts reactions, 906 healing; 1 and 5 have no row.
+    /// Challenge 901 counts reactions, 906 healing.
+    ///
+    /// 1 and 5 have no row.
     fn challenge_tables() -> GcgTables {
         let row = |id, kind: &str| GcgChallengeRow {
             id,

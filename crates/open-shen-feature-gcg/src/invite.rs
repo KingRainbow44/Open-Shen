@@ -23,7 +23,9 @@ const INVITE_TIME_EXPIRE: &str = "CONST_VALUE_GCG_INVITE_TIME_EXPIRE";
 /// An answer is still taken this long past the invite's expiry.
 const ANSWER_GRACE_SECS: u64 = 2;
 
-/// The invite on the host, runtime only; a new invite overwrites it.
+/// The invite on the host, runtime only.
+///
+/// A new invite overwrites it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgGuestInvite {
     pub guest: Uid,
@@ -254,7 +256,9 @@ fn expire_secs(world: &World) -> u32 {
     expire.unwrap_or_default()
 }
 
-/// Rewords a retcode; the other rewordings name checks `enter_deck` never runs.
+/// Rewords a retcode.
+///
+/// The other rewordings name checks `enter_deck` never runs.
 fn target_retcode(retcode: Retcode) -> Retcode {
     if retcode == Retcode::GCG_CUR_DECK_INVALID {
         return Retcode::GCG_INVITE_TARGET_CUR_DECK_INVALID;

@@ -9,7 +9,9 @@ use crate::matching::MatchSeat;
 use crate::model::GameId;
 use crate::pick::PickCall;
 
-/// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
+/// Calls `gcg.duel.create`.
+///
+/// The reply comes back through `duel::on_created`.
 #[derive(Clone, Debug)]
 pub struct CreateDuel {
     pub uid: Uid,
@@ -19,7 +21,9 @@ pub struct CreateDuel {
     pub give_up: Option<GiveUpDuel>,
 }
 
-/// Calls `gcg.duel.create` as `PVP`, host seated first; each seat hears `duel::on_invite_formed`.
+/// Calls `gcg.duel.create` as `PVP`, host seated first.
+///
+/// Each seat hears `duel::on_invite_formed`.
 #[derive(Clone, Debug)]
 pub struct CreateInviteDuel {
     pub host: Uid,
@@ -39,7 +43,9 @@ pub struct ForwardDuelInit {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.duel.ask`; the reply's packet goes to the oldest queued ask.
+/// Calls `gcg.duel.ask`.
+///
+/// The reply's packet goes to the oldest queued ask.
 #[derive(Clone, Copy, Debug)]
 pub struct AskDuel {
     pub uid: Uid,
@@ -63,7 +69,9 @@ pub struct GiveUpDuel {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.duel.back`; the game answers `ctx`'s request with multi's reply.
+/// Calls `gcg.duel.back`.
+///
+/// The game answers `ctx`'s request with multi's reply.
 #[derive(Clone, Copy, Debug)]
 pub struct BackToDuel {
     pub ctx: HandlerCtx,
@@ -71,7 +79,9 @@ pub struct BackToDuel {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.pick.call`; the reply comes back through `pick::on_call_reply`.
+/// Calls `gcg.pick.call`.
+///
+/// The reply comes back through `pick::on_call_reply`.
 #[derive(Clone, Debug)]
 pub struct ForwardPickCall {
     pub ctx: HandlerCtx,

@@ -402,7 +402,9 @@ fn active_duel_bin(duel: &GcgActiveDuel) -> GcgActiveDuelCompBin {
     }
 }
 
-/// An unknown business type loads as `Other`; the settle still names the real one.
+/// An unknown business type loads as `Other`.
+///
+/// The settle still names the real one.
 fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
     GcgActiveDuel {
         duel_id: bin.duel_id,

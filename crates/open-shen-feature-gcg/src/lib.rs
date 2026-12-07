@@ -148,7 +148,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Grants the initial deck once the deck system's open state is open; true when it did.
+/// Grants the initial deck once the deck system's open state is open.
+///
+/// Returns true when it did.
 pub(crate) fn open_if_due(world: &mut World, player: Entity) -> bool {
     if !is_open(world, player, DECK_SYSTEM_OPEN_STATE) {
         return false;
@@ -189,7 +191,9 @@ pub(crate) fn open_level_if_due(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// Unlocks the deck slots at the current level; true when a slot opened.
+/// Unlocks the deck slots at the current level.
+///
+/// Returns true when a slot opened.
 pub(crate) fn unlock_slots(world: &mut World, player: Entity) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let level = world

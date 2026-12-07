@@ -28,7 +28,9 @@ const INIT_DECK: &str = "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK";
 const FIRST_SLOT: DeckSlot = DeckSlot(1);
 const UNLOCK_AT_LEVEL: &str = "DUEL_LEVEL";
 
-/// The `CONST_VALUE_GCG_*` deck limits; a missing constant leaves its limit at zero.
+/// The `CONST_VALUE_GCG_*` deck limits.
+///
+/// A missing constant leaves its limit at zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DeckLimits {
     pub cards: usize,
@@ -96,7 +98,9 @@ pub fn is_valid(deck: &Deck, tables: &GcgTables, limits: &DeckLimits) -> bool {
     characters_ok && cards_ok
 }
 
-/// Checks a save: the name, the session cooldown, then the deck; incomplete decks save.
+/// Checks a save: the name, the session cooldown, then the deck.
+///
+/// Incomplete decks save.
 pub fn check_save(
     sys: &GcgDeckSystem,
     slot: DeckSlot,
@@ -308,7 +312,9 @@ fn limits(
     (data, limits)
 }
 
-/// Refused before the deck system opens or the initial deck never comes; deck 0 answers locked.
+/// Refused before the deck system opens or the initial deck never comes.
+///
+/// Deck 0 answers locked.
 pub(crate) fn on_deck_save(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -322,6 +328,7 @@ pub(crate) fn on_deck_save(
         };
     }
 
+    // Step 1: Build the deck, keeping the back, field and creation time of the one it replaces.
     let (data, limits) = limits(world);
     let now = world.resource::<WallClock>().now();
     let slot = DeckSlot(req.deck_id);
@@ -340,6 +347,7 @@ pub(crate) fn on_deck_save(
         saved_at: now,
     };
 
+    // Step 2: Check the save and stamp the attempt.
     let last_save = world.get::<GcgDeckSaved>(ctx.player).map(|saved| saved.0);
     let checked = check_save(&sys, slot, &deck, data.gcg(), &limits, last_save, now);
     let refused_early = matches!(
@@ -359,8 +367,10 @@ pub(crate) fn on_deck_save(
         };
     }
 
+    // Step 3: Store the deck and tell the client.
     let valid = is_valid(&deck, data.gcg(), &limits);
     let create_time = secs(deck.created_at);
+
     sys.decks.insert(slot, deck);
     world.entity_mut(ctx.player).insert(sys);
     watchers::report_deck_saved(world, ctx.player);
@@ -381,7 +391,9 @@ pub(crate) fn on_deck_save(
     }
 }
 
-/// 3.4 has no deck code; the 7.2 client shows the code this answer carries.
+/// 3.4 has no deck code.
+///
+/// The 7.2 client shows the code this answer carries.
 pub fn on_deck_code(_: &mut World, _: &HandlerCtx, req: GCGDSDeckCodeReq) -> GCGDSDeckCodeRsp {
     GCGDSDeckCodeRsp {
         retcode: Retcode::SUCC.0,
@@ -451,7 +463,9 @@ pub fn check_rename(
     Ok(())
 }
 
-/// The last deck cannot be deleted; the current deck moves to the lowest one left.
+/// The last deck cannot be deleted.
+///
+/// The current deck moves to the lowest one left.
 pub fn delete_deck(sys: &mut GcgDeckSystem, slot: DeckSlot) -> Result<(), Retcode> {
     if !sys.decks.contains_key(&slot) {
         return Err(Retcode::GCG_DS_DECK_LOCKED);
@@ -508,7 +522,9 @@ pub fn change_field(sys: &mut GcgDeckSystem, slot: DeckSlot, field: u32) -> Resu
     Ok(())
 }
 
-/// `face` is a face type; 0 is the plain face and always allowed.
+/// `face` is a face type.
+///
+/// 0 is the plain face and always allowed.
 pub fn change_card_face(
     sys: &mut GcgDeckSystem,
     card: GcgCardId,

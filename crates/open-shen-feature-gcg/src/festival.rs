@@ -9,7 +9,9 @@ use crate::model::GameId;
 /// The `gameType` of Automatic Artistry's game, which names no `modeType`.
 pub(crate) const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
 
-/// Filled by the game seam; until then no Heated Battle Mode is open.
+/// Filled by the game seam.
+///
+/// Until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgFestivalReads {
     /// The player's `GCG_FESTIVAL` and `GCG_AUTO_BATTLE_CARD` schedules whose modes are open.
@@ -34,7 +36,9 @@ pub fn match_game(world: &World, player: Entity, match_id: u32) -> Result<GameId
     festival_game(data.gcg(), &open, match_id)
 }
 
-/// The 7.2 festival page sends an open schedule's `matchId`; a shared one plays the first.
+/// The 7.2 festival page sends an open schedule's `matchId`.
+///
+/// A shared one plays the first.
 fn festival_game(
     tables: &GcgTables,
     open: &[ActivityScheduleId],
@@ -57,7 +61,9 @@ fn festival_game(
         .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
 }
 
-/// The game a mode plays; Automatic Artistry's names no mode, only its `PVE_ABC` game type.
+/// The game a mode plays.
+///
+/// Automatic Artistry's names no mode, only its `PVE_ABC` game type.
 fn mode_game_row(tables: &GcgTables, mode: GcgFestivalMode) -> Option<&GcgGameRow> {
     let mut games = tables.games.iter();
     match mode {

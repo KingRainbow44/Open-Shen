@@ -40,7 +40,9 @@ const SKILL_HP: [(u32, u32); 11] = [
     (102_012, 30),
 ];
 
-/// Filled by the game seam; until then no PvE activity is open and a new best tells nobody.
+/// Filled by the game seam.
+///
+/// Until then no PvE activity is open and a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveHooks {
     /// A new best or won stage of that kind; runs before its `GCGSettleNotify`, state first.
@@ -58,7 +60,9 @@ impl Default for GcgPveHooks {
     }
 }
 
-/// The 7.2 PvE stage activities; a stage id stands where a game's level id would.
+/// The 7.2 PvE stage activities.
+///
+/// A stage id stands where a game's level id would.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PveStage {
     /// Endless Swarm: each defeated enemy card scores.
@@ -166,7 +170,9 @@ pub fn plan_start(
     })
 }
 
-/// A stage of the opening schedule, then its game's duel; the stage rides on to the settle.
+/// A stage of the opening schedule, then its game's duel.
+///
+/// The stage rides on to the settle.
 pub fn plan_stage(
     view: &PveView<'_>,
     kind: PveStage,
@@ -250,7 +256,9 @@ pub(crate) fn on_created(world: &mut World, player: Entity, duel_id: u32, choice
     pve.running = Some(PveDuel { duel_id, choice });
 }
 
-/// `pve_activity_settle` for the running PvE duel's settle; a loss carries none.
+/// `pve_activity_settle` for the running PvE duel's settle.
+///
+/// A loss carries none.
 pub(crate) fn on_settle(
     world: &mut World,
     player: Entity,
@@ -321,7 +329,9 @@ pub(crate) fn on_infinite_settle(
     })
 }
 
-/// A won puzzle stage is kept; its watchers hear every win.
+/// A won puzzle stage is kept.
+///
+/// Its watchers hear every win.
 pub(crate) fn on_puzzle_settle(world: &mut World, player: Entity, settle: &Settle) {
     let Some(stage) = take_running(world, player, settle) else {
         return;
@@ -345,7 +355,9 @@ fn best_kept(world: &mut World, player: Entity, activity_type: NewActivityType) 
     (hooks.unwrap_or_default().best_kept)(world, player, activity_type);
 }
 
-/// The running stage's id when this settle ends its duel; it stops running either way.
+/// The running stage's id when this settle ends its duel.
+///
+/// It stops running either way.
 fn take_running(world: &mut World, player: Entity, settle: &Settle) -> Option<u32> {
     let mut pve = world.get_mut::<GcgPve>(player)?;
     let running = pve.running.take_if(|duel| duel.duel_id == settle.duel_id)?;
@@ -389,7 +401,9 @@ fn score_list(
     std::iter::once(base).chain(affix_scores).collect()
 }
 
-/// The affix row's `score`; a challenge affix the duel missed scores 0, which 7.2 shows as text.
+/// The affix row's `score`.
+///
+/// A challenge affix the duel missed scores 0, which 7.2 shows as text.
 fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
     let Some(row) = tables.pve_affixes.get(affix) else {
         return 0;
@@ -402,7 +416,9 @@ fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
     if met { row.score } else { 0 }
 }
 
-/// Keeps the win as the challenge's best when `total` beats it; true for a new record.
+/// Keeps the win as the challenge's best when `total` beats it.
+///
+/// Returns true for a new record.
 fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> bool {
     let best = pve
         .bests
@@ -811,7 +827,9 @@ mod tests {
     const INFINITE_SCHEDULE: u32 = 5_148_001;
     const PUZZLE_SCHEDULE: u32 = 5_152_001;
 
-    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002; 60112 is no game.
+    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002.
+    ///
+    /// 60112 is no game.
     fn stage_tables() -> GcgTables {
         let stage =
             |id, schedule_id, game_id| GcgPveStageRow { id, schedule_id, game_id, rounds: 0 };

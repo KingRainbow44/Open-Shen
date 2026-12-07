@@ -101,7 +101,9 @@ pub(crate) fn unlock_boss_levels(
     changed
 }
 
-/// Unlocks one boss; true when the boss is new or gained a level.
+/// Unlocks one boss.
+///
+/// Returns true when the boss is new or gained a level.
 fn unlock_boss(
     ch: &mut GcgChallenges,
     row: &GcgBossLevelRow,
@@ -328,7 +330,9 @@ mod tests {
         GcgLevelCond { cond_type: cond_type.into(), param_list }
     }
 
-    /// Boss 1 at level 3; its hard level needs level 7 and two of the normal level's challenges.
+    /// Boss 1 at level 3.
+    ///
+    /// Its hard level needs level 7 and two of the normal level's challenges.
     fn tables() -> GcgTables {
         let world_level = |id, level_id, unlock_cond: &str, unlock_param| GcgWorldLevelRow {
             id,

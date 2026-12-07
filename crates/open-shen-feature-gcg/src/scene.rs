@@ -286,7 +286,9 @@ pub fn const_start_params(
     Ok(vec![npc_id])
 }
 
-/// The owner's builder may reseat on entering the tavern; the player hears it.
+/// The owner's builder may reseat on entering the tavern.
+///
+/// The player hears it.
 pub fn on_enter_tavern(
     world: &mut World,
     uid: Uid,

@@ -34,7 +34,9 @@ const LAST_SECOND: Duration = Duration::from_secs(1);
 #[derive(Component, Clone, Copy, Debug)]
 struct ScheduleTimer(TimerId);
 
-/// The wins and losses that end a run; a pack without the value row never ends one by count.
+/// The wins and losses that end a run.
+///
+/// A pack without the value row never ends one by count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ArenaLimits {
     wins: u32,
@@ -157,7 +159,9 @@ fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// An `ARENA` settle on a running run; `None` outside one, where nothing counts.
+/// An `ARENA` settle on a running run.
+///
+/// `None` outside one, where nothing counts.
 fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGArenaSettle> {
     if !arena.in_challenge {
         return None;
@@ -181,7 +185,9 @@ fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGA
     })
 }
 
-/// The row's `endTime` in unix seconds; the 7.2 arena page reads 0 as "This event has finished".
+/// The row's `endTime` in unix seconds.
+///
+/// The 7.2 arena page reads 0 as "This event has finished".
 fn schedule_end_time(tables: &GcgTables, zone: TimeZone, schedule_id: u32) -> u32 {
     let Some(row) = tables.arena_schedules.get(schedule_id) else {
         return 0;
@@ -390,7 +396,9 @@ pub(crate) fn brief_notify(world: &mut World, player: Entity) -> GCGArenaSchedul
     })
 }
 
-/// Rolls over at a schedule edge; a changed schedule re-sends the login brief.
+/// Rolls over at a schedule edge.
+///
+/// A changed schedule re-sends the login brief.
 pub(crate) fn refresh(world: &mut World, player: Entity) {
     let before = world.get::<GcgArena>(player).map(|arena| arena.schedule_id);
     let brief = brief_notify(world, player);
@@ -417,7 +425,9 @@ pub(crate) fn run_deck(world: &World, player: Entity) -> Option<GcgDeck> {
     })
 }
 
-/// Arms the timer the save does not keep; the roll over itself waits for login.
+/// Arms the timer the save does not keep.
+///
+/// The roll over itself waits for login.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     arm_timer(world, player);
 }
@@ -529,7 +539,9 @@ fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
     cards.iter().map(|card| card.0).collect()
 }
 
-/// Rolls over unless an arena duel has yet to settle; a new part saves once it holds a deck or run.
+/// Rolls over unless an arena duel has yet to settle.
+///
+/// A new part saves once it holds a deck or run.
 fn edit<T>(world: &mut World, player: Entity, change: impl FnOnce(&mut GcgArena) -> T) -> T {
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();

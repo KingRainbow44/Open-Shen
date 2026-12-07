@@ -106,7 +106,9 @@ const CAPTURE: Plugin = Plugin {
     },
 };
 
-/// Game 1 as world challenge 1; levels 1 to 3; slots 1 and 2 open at once, 3 and 4 at 2 and 3.
+/// Game 1 as world challenge 1, levels 1 to 3.
+///
+/// Slots 1 and 2 open at once, 3 and 4 at 2 and 3.
 pub(crate) fn gcg_tables() -> GcgTables {
     let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
     let cards = (101..=120).map(|id| GcgCardRow { id, ..GcgCardRow::default() });
@@ -220,7 +222,9 @@ fn stages(id: u32, schedule_id: u32) -> Table<GcgPveStageRow> {
     Table::from_rows("stages", vec![stage]).unwrap()
 }
 
-/// Game 1's enemy cards 3 and 4; card 2 scores in another game only.
+/// Game 1's enemy cards 3 and 4.
+///
+/// Card 2 scores in another game only.
 fn infinite_scores() -> Vec<GcgPveInfiniteScoreRow> {
     let score =
         |id, game_id, card_id, score| GcgPveInfiniteScoreRow { id, game_id, card_id, score };
