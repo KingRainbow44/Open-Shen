@@ -193,7 +193,7 @@ impl GateSession {
             return Err(ClientError::NoEstablish);
         };
 
-        // The server's own control: another KCP library acks with a 28-byte header the gate rejects.
+        // The server's own control: other KCP libraries ack with a 28-byte header the gate rejects.
         let kcp = Control::new(conv.get(), token.get(), &KcpConfig::default());
 
         Ok(Self {
