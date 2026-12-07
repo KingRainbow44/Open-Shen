@@ -6,9 +6,7 @@ const MATRIX_A: u64 = 0xB502_6F5A_A966_19E9;
 const UPPER_MASK: u64 = 0xFFFF_FFFF_8000_0000;
 const LOWER_MASK: u64 = 0x7FFF_FFFF;
 
-/// Std::mt19937_64.
-///
-/// Must match the C++ engine bit for bit.
+/// The C++ engine's `std::mt19937_64`, matched bit for bit.
 pub struct Mt19937_64 {
     state: [u64; STATE_LEN],
     index: usize,

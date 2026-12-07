@@ -19,9 +19,7 @@ const DATA_LEN_AT: usize = 24;
 const DATA_LEN: u32 = 2048;
 const KEY: Range<usize> = 8..8 + KEY_LEN as usize;
 const DATA: Range<usize> = 28..EC2B_LEN;
-/// Starlight hashes `Starlight-Ec2b` here.
-///
-/// Ours differs so the two never share a blob.
+/// Hash domain, unlike the reference implementation's so the two never share a blob.
 const DOMAIN: &[u8] = b"open-shen-ec2b";
 /// Folded into the pad seed by the client.
 const SEED_MASK: u64 = 0xCEAC_3B5A_8678_37AC;

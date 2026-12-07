@@ -1,13 +1,9 @@
-/// XORed into the scrambled Ec2b key.
-///
-/// A client constant ported from Starlight.
+/// A client constant XORed into the scrambled Ec2b key.
 pub(super) const KEY_XORPAD: [u8; 16] = [
     0xA2, 0x25, 0x25, 0x99, 0xB7, 0x62, 0xF4, 0x39, 0x28, 0xE1, 0xB7, 0x73, 0x91, 0x05, 0x25, 0x87,
 ];
 
 /// Folded into the round keys of the client's inverted AES.
-///
-/// Ported from Starlight.
 pub(super) const AES_XORPAD: [[u8; 2816]; 2] = [
     [
         0xDE, 0xAD, 0xCA, 0xFE, 0xFA, 0xCE, 0xB0, 0x0C, 0xDE, 0xAD, 0xCA, 0xFE, 0xFA, 0xCE, 0xB0,
@@ -420,9 +416,7 @@ pub(super) const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
         }
 
         let carry = a & 0x80 != 0;
-
         a <<= 1;
-
         if carry {
             a ^= 0x1B;
         }

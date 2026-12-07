@@ -3,7 +3,7 @@ use super::tables::{INV_SBOX, gf_mul};
 const ROUNDS: usize = 10;
 pub(super) const ROUND_KEYS_LEN: usize = 16 * (ROUNDS + 1);
 
-/// Starlight's `EncryptMhy`: AES-128 encryption with every step swapped for its inverse.
+/// AES-128 encryption with every step swapped for its inverse, as the client runs it.
 pub(super) fn inverted_aes(block: [u8; 16], round_keys: &[u8; ROUND_KEYS_LEN]) -> [u8; 16] {
     let mut state = block;
     add_round_key(&mut state, round_keys, 0);

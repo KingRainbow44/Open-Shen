@@ -48,7 +48,7 @@ pub struct SeedExchange {
 
 /// How `exchange_seed` reads `client_rand_key`.
 ///
-/// `Strict` is stricter than the game's gate.
+/// `Strict` refuses keys the original gate accepts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SeedRules {
     #[default]
@@ -219,24 +219,21 @@ fn decrypt_client_seed(
     Ok(ClientSeed(u64::from_be_bytes(seed)))
 }
 
-/// PKCS#1 v1.5 that fails on bad padding.
-///
-/// Rsa 0.10's own decrypt returns junk instead.
+/// PKCS#1 v1.5 that fails on bad padding, which `rsa` 0.10's own decrypt does not.
 fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa::Error> {
     let len = key.size();
     if ciphertext.len() != len {
         return Err(rsa::Error::Decryption);
     }
 
-    let c = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
+    let cipher_int = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
         .map_err(|_| rsa::Error::Decryption)?;
-    let m = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &c)?.to_be_bytes();
+    let plain = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &cipher_int)?.to_be_bytes();
     // `to_be_bytes` is limb-sized, so it can run longer than the modulus.
-    let em = &m[m.len() - len..];
+    let em = &plain[plain.len() - len..];
 
     // EM = 0x00 || 0x02 || PS (8+ nonzero bytes) || 0x00 || M
     let separator = em.iter().skip(2).position(|&byte| byte == 0).map(|i| i + 2);
-
     match separator {
         Some(separator) if em[..2] == [0, 2] && separator >= MIN_PADDING_END => {
             Ok(em[separator + 1..].to_vec())
@@ -621,10 +618,13 @@ mod tests {
 
     /// Raw RSA over a hand-built `EM`, so the test picks the padding.
     fn raw_rand_key(public: &PublicKey, em: &[u8]) -> String {
-        let m = BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
-        let c = rsa_encrypt(public, &m).expect("raw encrypt").to_be_bytes();
+        let message =
+            BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
+        let raw = rsa_encrypt(public, &message)
+            .expect("raw encrypt")
+            .to_be_bytes();
 
-        STANDARD.encode(&c[c.len() - public.size()..])
+        STANDARD.encode(&raw[raw.len() - public.size()..])
     }
 
     fn encoded_message(head: &[u8], padding_len: usize, message: &[u8]) -> Vec<u8> {
