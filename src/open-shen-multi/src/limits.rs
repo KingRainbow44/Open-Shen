@@ -413,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_pack_gives_the_client_caps_and_chat_length() {
+    fn the_7_2_pack_gives_the_expected_caps_and_chat_length() {
         let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;

@@ -468,7 +468,7 @@ impl Pool {
         });
     }
 
-    /// The best host among a sample of fitting ones; `None` hosts alone.
+    /// The best fitting host among a sample of hosts, or `None` to host alone.
     fn best_host(
         &self,
         guest: MatchUnitId,

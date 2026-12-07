@@ -918,7 +918,7 @@ pub(crate) fn shown_card(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard 
             .unwrap_or_default(),
     };
 
-    // The client expects the tags ascending, each once.
+    // Sorted ascending, each once.
     let mut tag_list: Vec<u32> = tags.iter().filter_map(CardTag::wire).collect();
     tag_list.sort_unstable();
     tag_list.dedup();
@@ -1011,7 +1011,7 @@ fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bo
     face(after) != face(before)
 }
 
-/// Allowed controllers map to 1; the client reads a missing key as 0.
+/// Maps each allowed controller to 1 and leaves the rest out.
 ///
 /// The 7.2 client reads the allowed sides from the list, the base field the map.
 fn allowed_list(allowed: &[Controller]) -> Vec<Uint32Pair> {
@@ -1064,7 +1064,7 @@ fn count_change(before: usize, after: usize) -> i32 {
     i32::try_from(signed(after) - signed(before)).unwrap_or(0)
 }
 
-/// A negative token value never reaches the client, whose tokens are unsigned.
+/// Clamps a negative token value to 0, the wire field is unsigned.
 fn token_value(value: i32) -> u32 {
     u32::try_from(value).unwrap_or(0)
 }
@@ -1960,7 +1960,7 @@ mod tests {
     }
 
     #[test]
-    fn a_skill_preview_fills_each_option_the_way_the_client_reads_it() {
+    fn a_skill_preview_fills_every_option_of_the_notify() {
         let hit = HpChange { sum: -2, damaged: true, healed: true };
         let frozen = ReactionPreview {
             reactions: vec![(TokenKey::ATTACH_HYDRO, TokenKey::ATTACH_CRYO)],

@@ -119,7 +119,7 @@ mod unlimited {
     }
 }
 
-/// `[multi.match]`: the matching timings the client expects, which operators may tune.
+/// `[multi.match]`: the matching timings, which operators may tune.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MatchConfig {
@@ -431,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn the_match_section_defaults_to_the_client_timings_and_refuses_zero() {
+    fn the_match_section_defaults_to_the_reference_timings_and_refuses_zero() {
         let rules = load("").unwrap().r#match;
         assert_eq!((rules.guest_confirm_ms, rules.rematch_limit), (30_000, 4));
         assert_eq!((rules.slot_ms, rules.host_timeout_ms), (360_000, 3_600_000));
