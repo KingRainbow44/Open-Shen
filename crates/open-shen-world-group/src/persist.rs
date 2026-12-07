@@ -468,6 +468,7 @@ mod tests {
     use super::*;
     use crate::api::{is_group_dead, set_group_dead};
     use crate::load::{UnloadReason, unload_group};
+    use crate::proto::SCHEMA_LOCK;
     use crate::spawn::RemoveMode;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
@@ -513,7 +514,7 @@ function action_once(context, evt) Record(context, "once") end
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     #[test]

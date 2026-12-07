@@ -554,6 +554,7 @@ mod tests {
 
     use super::*;
     use crate::group::MemberKind;
+    use crate::spawn::MISS;
     use crate::testing::{Harness, OWNER, Setup};
 
     fn region(shape: RegionShape) -> ScriptRegion {
@@ -992,7 +993,7 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
 
     /// `EnterSceneReady` of a same-scene goto: the avatar hides and the view resets.
     fn goto_ready(harness: &mut Harness, player: Entity, avatar: Entity) {
-        hide_avatar(&mut harness.world, avatar, crate::spawn::MISS);
+        hide_avatar(&mut harness.world, avatar, MISS);
         reset_view(&mut harness.world, player);
     }
 
@@ -1042,7 +1043,7 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
     fn hiding_the_avatar_leaves_its_regions_before_the_next_pass() {
         let (mut harness, player, avatar, group) = inside_group_7();
 
-        hide_avatar(&mut harness.world, avatar, crate::spawn::MISS);
+        hide_avatar(&mut harness.world, avatar, MISS);
         assert!(inside_of(&harness, group, 1).is_empty());
         assert!(!holds_group_vision_type(&harness.world, player, 9));
 
@@ -1128,7 +1129,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
 
         harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
         let region = harness.member(group, MemberKind::Region, 1).unwrap();
-        despawn_entities(&mut harness.world, &[region], crate::spawn::MISS);
+        despawn_entities(&mut harness.world, &[region], MISS);
         harness.tick();
         assert!(!holds(&harness));
     }

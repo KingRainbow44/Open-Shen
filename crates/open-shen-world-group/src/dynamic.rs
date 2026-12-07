@@ -448,10 +448,12 @@ mod tests {
 
     use super::*;
     use crate::api::find_active_group;
+    use crate::consts::SANDBOX_TABLES;
     use crate::group::MemberKind;
     use crate::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use crate::records::GroupRecords;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+    use crate::vm::ScriptInputs;
     use crate::vm::ScriptVm;
 
     const MONSTER: &str = r#"
@@ -693,7 +695,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let path = format!("Scene/{BIG_WORLD}/scene{BIG_WORLD}_group9.lua");
         let script = harness
             .world
-            .resource::<crate::vm::ScriptInputs>()
+            .resource::<ScriptInputs>()
             .cache
             .group(&path)
             .unwrap();
@@ -849,7 +851,7 @@ suites = { { npcs = { 1 } } }";
         let cache = ScriptCache::preload(
             files.map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec())),
         );
-        let sandbox = SandboxSpec { constants: crate::consts::SANDBOX_TABLES.to_vec() };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
 
         let scripts = load_pattern_scripts(&mut vm, files.map(|(path, _)| path));

@@ -655,11 +655,7 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
         let log = group_log(&mut harness);
         assert_eq!(log.len(), 2);
         assert!(log.iter().all(|line| line.starts_with("remove Silent")));
-        assert!(
-            harness
-                .member(group, crate::group::MemberKind::Monster, 1)
-                .is_none()
-        );
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
         assert!(
             !harness
                 .world

@@ -2425,11 +2425,11 @@ function action_tagged(context, evt) return 0 end
         world.harness.team(OWNER, &[world.avatar, bench]);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 10, fail: 5 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 30, points, true).unwrap();
-        start_father(w, world.group, father).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2516,10 +2516,10 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2529,8 +2529,8 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
-        assert!(!is_running(w, world.group, child));
-        start_father(w, world.group, father).unwrap();
+        assert!(!is_running(ecs, world.group, child));
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         assert!(world.running(100) && world.running(101));
         let begun: Vec<(u32, u32)> = world
@@ -2547,11 +2547,11 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
-        start_father(w, world.group, father).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2572,10 +2572,10 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 2, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2585,8 +2585,8 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
-        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+        start_father(ecs, world.group, father).unwrap();
+        modify_father(ecs, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
         assert!(!world.running(101));
@@ -2597,16 +2597,16 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let father = ChallengeIndex(100);
         let points = ChildPoints { success: 2, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         for (index, id) in [(101, 14), (102, 2)] {
             let (index, id) = (ChallengeIndex(index), ChallengeId(id));
             let params = vec![7, 2];
-            attach_child(w, world.group, father, index, id, params, vec![], points).unwrap();
+            attach_child(ecs, world.group, father, index, id, params, vec![], points).unwrap();
         }
 
-        start_father(w, world.group, father).unwrap();
-        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+        start_father(ecs, world.group, father).unwrap();
+        modify_father(ecs, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
 
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
@@ -2654,12 +2654,12 @@ end
         let father = ChallengeIndex(666);
         let points = ChildPoints { success: 10, fail: 5 };
 
-        let w = &mut harness.world;
-        create_father(w, group, father, ChallengeId(4), 30, points, true).unwrap();
-        start_father(w, group, father).unwrap();
+        let ecs = &mut harness.world;
+        create_father(ecs, group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(ecs, group, father).unwrap();
         for (index, id, params) in [(668, 14, vec![9, 5]), (667, 13, vec![30])] {
             let (index, id) = (ChallengeIndex(index), ChallengeId(id));
-            attach_child(w, group, father, index, id, params, vec![], points).unwrap();
+            attach_child(ecs, group, father, index, id, params, vec![], points).unwrap();
         }
 
         harness.settle();
@@ -2754,11 +2754,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let needed = ChildPoints { success: 2, fail: 1 };
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
         let (id, params) = (ChallengeId(2), vec![7, 1]);
-        attach_child(w, world.group, father, child, id, params, vec![], points).unwrap();
-        start_father(w, world.group, father).unwrap();
+        attach_child(ecs, world.group, father, child, id, params, vec![], points).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.kill(1);
         world.begin(101, 14, &[7, 2]).unwrap();
@@ -2783,10 +2783,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let limits = ChildPoints { success: 2, fail: 2 };
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2796,7 +2796,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
         assert_eq!(world.harness.log(), ["7 lost 101 6"]);
@@ -2810,10 +2810,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
         with_guest(&mut world);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2823,7 +2823,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(child).unwrap().viewers;
@@ -2835,10 +2835,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2848,7 +2848,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.harness.advance(Duration::from_secs(61));
         assert_eq!(world.harness.log(), ["7 lost 101 1", "7 lost 100 4"]);
@@ -3101,11 +3101,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -3115,7 +3115,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         assert_eq!(team_groups(&world, OWNER), [TEAM_GROUP]);
 
@@ -3149,8 +3149,8 @@ function action_after(context, evt) Record(context, "after") return 0 end
     #[test]
     fn finishing_the_players_challenges_fails_every_group_its_viewers_see() {
         let (mut world, other) = two_groups();
-        let w = &mut world.harness.world;
-        begin(w, other, ChallengeIndex(1), ChallengeId(2), vec![7, 2]).unwrap();
+        let ecs = &mut world.harness.world;
+        begin(ecs, other, ChallengeIndex(1), ChallengeId(2), vec![7, 2]).unwrap();
         world.begin(1, 2, &[7, 2]).unwrap();
         world.harness.log();
 
@@ -3169,11 +3169,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
         world.begin(1, 2, &[7, 2]).unwrap();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,

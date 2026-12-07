@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::{WorldRole, restore_player};
 use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::Error;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
@@ -25,6 +26,7 @@ use open_shen_world_scene::aoi::{
 };
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::VisionContext;
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec as SceneSpawnSpec, Transform, spawn_entities,
 };
@@ -34,16 +36,21 @@ use open_shen_world_scene::scene::{
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+use crate::challenge::mark::ChallengeMarked;
+use crate::challenge::{ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeStarted};
 use crate::consts::{EventType, SANDBOX_TABLES};
 use crate::event::{
     GroupEvent, GroupMonstersCleared, GroupTarget, GroupTriggerFired, GroupsReplaced,
     PlayerEnteredRegion, raise,
 };
+use crate::group::MemberKind;
 use crate::group::{FromGroup, GroupIndex, GroupKey, GroupOrigin};
 use crate::load::{GroupLoadConfig, load_group};
 use crate::records::{DeathKind, on_member_died};
 use crate::scripts::{MemberLevels, RowLevel, load_scene_scripts};
 use crate::spawn::{MEET, MISS, MemberBuilders, RemoveMode, SpawnError, SpawnSource, SpawnSpec};
+use crate::suite::ChestRecords;
+use crate::variable::GroupVariableSet;
 use crate::vm::{CurrentCall, ScriptInputs, VmInstallers};
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -134,14 +141,14 @@ const TEST_PLUGIN: Plugin = Plugin {
             });
         });
 
-        r.on_event(record::<crate::challenge::ChallengeFinished>);
-        r.on_event(record::<crate::challenge::ChallengeStarted>);
-        r.on_event(record::<crate::challenge::mark::ChallengeMarked>);
+        r.on_event(record::<ChallengeFinished>);
+        r.on_event(record::<ChallengeStarted>);
+        r.on_event(record::<ChallengeMarked>);
         r.on_event(record::<GroupTriggerFired>);
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);
         r.on_event(record::<PlayerEnteredRegion>);
-        r.on_event(record::<crate::variable::GroupVariableSet>);
+        r.on_event(record::<GroupVariableSet>);
     },
 };
 
@@ -232,16 +239,14 @@ fn test_set_state(world: &mut World, entity: Entity, state: u32) {
 fn test_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)
-        .is_some_and(|from| from.kind == crate::group::MemberKind::Monster)
+        .is_some_and(|from| from.kind == MemberKind::Monster)
 }
 
 /// Lua probes: `Record(context, tag)` logs `"<group> <tag>"`, `SetVar` writes a variable.
 fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
-    let probe = |error: open_shen_lua::mlua::Error| LuaError::Runtime {
-        path: "probe".into(),
-        message: error.to_string(),
-    };
+    let probe =
+        |error: Error| LuaError::Runtime { path: "probe".into(), message: error.to_string() };
 
     let record = lua
         .create_function(|_, (context, tag): (Table, String)| {
@@ -265,7 +270,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, suite): (Table, u32)| {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
-                let chest = crate::suite::ChestRecords::Keep;
+                let chest = ChestRecords::Keep;
 
                 crate::suite::set_suite(world, group, suite, chest).is_ok()
             })
@@ -285,7 +290,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, index, success): (Table, u32, u32)| {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
-                let index = crate::challenge::ChallengeIndex(index);
+                let index = ChallengeIndex(index);
 
                 crate::challenge::stop(world, group, index, success != 0).is_ok()
             })
@@ -297,10 +302,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             |_, (context, index, id, params): (Table, u32, u32, Vec<u32>)| {
                 host(&context, |world: &mut World| {
                     let group = world.resource::<CurrentCall>().group;
-                    let (index, id) = (
-                        crate::challenge::ChallengeIndex(index),
-                        crate::challenge::ChallengeId(id),
-                    );
+                    let (index, id) = (ChallengeIndex(index), ChallengeId(id));
 
                     crate::challenge::begin(world, group, index, id, params).is_ok()
                 })
@@ -736,8 +738,7 @@ impl Harness {
             id: SpawnId::Allocate,
         };
 
-        let vision =
-            open_shen_world_scene::entity::VisionContext { kind: VisionType::MEET, param: 0 };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
@@ -799,12 +800,7 @@ impl Harness {
             .get(GroupKey { scene, group: GroupId(group) })
     }
 
-    pub fn member(
-        &self,
-        group: Entity,
-        kind: crate::group::MemberKind,
-        config: u32,
-    ) -> Option<Entity> {
+    pub fn member(&self, group: Entity, kind: MemberKind, config: u32) -> Option<Entity> {
         crate::api::member(&self.world, group, kind, ConfigId(config))
     }
 
