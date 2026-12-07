@@ -1,4 +1,4 @@
-//! Personal lines after official `PlayerPersonalLineComp`: unlocks, story keys and the list.
+//! Personal lines: unlocks, story keys and the list.
 
 use std::collections::BTreeSet;
 
@@ -34,7 +34,7 @@ pub struct PersonalLines {
     pub(crate) finished_daily_tasks: u32,
 }
 
-/// Runtime only: official `cannot_unlock_personal_line_set_`, the lines a check refused.
+/// Runtime only: the lines a check refused.
 #[derive(Component, Debug, Default)]
 pub(crate) struct Locked(BTreeSet<u32>);
 
@@ -63,7 +63,6 @@ fn key_price(data: &ResourcePack) -> u32 {
     data.item().const_values.u32_at(CONFIG, 1).unwrap_or(0)
 }
 
-/// Official `isPersonlineUnlockable`.
 pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), Refusal> {
     let data = tables(world);
     let missing = Refusal::Code(Retcode::FAIL);
@@ -72,10 +71,12 @@ pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), 
     if !has_passed(world, &row.start_time) {
         return Err(Refusal::NotStarted);
     }
+
     let need = chapter::need_level(world, player, chapter);
     if level(world, player) < need {
         return Err(Refusal::Level(need));
     }
+
     if row.start_quest_id.0 == 0 {
         return Ok(());
     }
@@ -86,6 +87,7 @@ pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), 
         if is_quest_finished(world, player, quest) {
             continue;
         }
+
         if let Some((need, chapter)) = chapter_of(&data, quest)
             && need < below
         {
@@ -93,14 +95,16 @@ pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), 
             lowest = Some(chapter);
         }
     }
+
     lowest.map_or(Ok(()), |chapter| Err(Refusal::Quest(chapter)))
 }
 
-/// Official `getPlayerLevelLimit`: the level cap of the player's world level band.
+/// The level cap of the player's world level band.
 fn level_limit(world: &World, player: Entity) -> u32 {
     let data = tables(world);
     let finished = |main: MainQuestId| main_quest_finished_cond(world, player, [main.0, 0]);
     let locks = &data.avatar().level_locks;
+
     level_limits(locks, level(world, player), &finished).level_cap
 }
 
@@ -110,19 +114,24 @@ fn chapter_of(data: &ResourcePack, quest: QuestId) -> Option<(u32, ChapterId)> {
     let main = quests.subs.get(quest)?.main;
     let chapter = quests.mains.get(main)?.chapter_id?;
     let row = quests.chapters.get(chapter)?;
+
     Some((row.need_player_level, chapter))
 }
 
-/// Official `unlockPersonalLine`: one key paid, then the unlock accepts; no notify.
+/// One key paid, then the unlock accepts.
+///
+/// No notify.
 pub fn unlock(world: &mut World, player: Entity, line: u32) -> Result<(), Refusal> {
     let fail = Refusal::Code(Retcode::FAIL);
     if !is_open(world, player, OPEN_STATE) {
         return Err(Refusal::Code(Retcode::PERSONAL_LINE_OPEN_STATE_OFF));
     }
+
     let lines = world.get::<PersonalLines>(player).ok_or(fail)?;
     if !tables(world).quest().personal_lines.contains(line) || lines.unlocked.contains(&line) {
         return Err(fail);
     }
+
     check_unlockable(world, player, line)?;
     let cost = Cost(vec![ItemCount { item: KEY, count: 1 }]);
     let reason = ActionReasonType::UNLOCK_PERSON_LINE;
@@ -133,30 +142,36 @@ pub fn unlock(world: &mut World, player: Entity, line: u32) -> Result<(), Refusa
     if let Some(mut lines) = world.get_mut::<PersonalLines>(player) {
         lines.unlocked.insert(line);
     }
+
     if let Some(uid) = uid(world, player) {
         emit(world, PersonalLineUnlocked { uid, id: line });
     }
+
     accept_by_cond(world, player, QuestCondType::PersonalLineUnlock, None);
     start_all(world, player);
+
     Ok(())
 }
 
-/// Official `redeemLegendaryKey`: one key for a full counter, which then empties.
+/// One key for a full counter, which then empties.
 pub fn redeem(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if !is_open(world, player, OPEN_STATE) {
         return Err(Retcode::PERSONAL_LINE_OPEN_STATE_OFF);
     }
+
     let price = key_price(&tables(world));
     let lines = world.get::<PersonalLines>(player).ok_or(Retcode::FAIL)?;
     if lines.finished_daily_tasks < price {
         return Err(Retcode::DAILY_TASK_NOT_ENOUGH_TO_REDEEM);
     }
+
     let key = [ItemCount { item: KEY, count: 1 }];
     let reason = ActionReason::new(ActionReasonType::DAILY_TASK_EXCHANGE_LEGENDARY_KEY);
     check_grant(world, player, &key, reason).map_err(|code| Retcode(code.0))?;
 
     grant(world, player, &key, reason);
     set_counter(world, player, 0);
+
     Ok(())
 }
 
@@ -172,14 +187,16 @@ fn set_counter(world: &mut World, player: Entity, count: u32) {
     );
 }
 
-/// Official `onDailyTaskRewardEvent`: a rewarded commission counts, up to one key's worth.
+/// A rewarded commission counts, up to one key's worth.
 pub(crate) fn on_daily_task_finished(world: &mut World, event: &DailyTaskFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if !event.rewarded || !is_open(world, player, OPEN_STATE) {
         return;
     }
+
     let price = key_price(&tables(world));
     let Some(lines) = world.get::<PersonalLines>(player) else {
         return;
@@ -189,7 +206,7 @@ pub(crate) fn on_daily_task_finished(world: &mut World, event: &DailyTaskFinishe
     set_counter(world, player, count);
 }
 
-/// Official `checkAndRepair`: a line whose start quest was ever accepted counts as unlocked.
+/// A line whose start quest was ever accepted counts as unlocked.
 fn repair(world: &mut World, player: Entity) {
     let data = tables(world);
     let started: Vec<u32> = data
@@ -199,6 +216,7 @@ fn repair(world: &mut World, player: Entity) {
         .filter(|row| state(world, player, row.start_quest_id) != QuestState::None)
         .map(|row| row.id)
         .collect();
+
     if let Some(mut lines) = world.get_mut::<PersonalLines>(player) {
         lines.unlocked.extend(started);
     }
@@ -207,10 +225,11 @@ fn repair(world: &mut World, player: Entity) {
 fn chapter_ended(world: &World, player: Entity, chapter: ChapterId) -> bool {
     let book = world.get::<QuestBook>(player);
     let chapter = book.and_then(|book| book.chapter(chapter));
+
     chapter.is_some_and(|chapter| chapter.state == ChapterState::End)
 }
 
-/// Official `PersonalLineAllDataReq`: started lines, ongoing unless their chapter ended.
+/// Started lines, ongoing unless their chapter ended.
 pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineAllDataRsp {
     use wire::locked_personalline_data::{LockReason, Param};
 
@@ -219,21 +238,25 @@ pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineA
     let Some(lines) = world.get::<PersonalLines>(player) else {
         return wire::PersonalLineAllDataRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     };
+
     let mut rsp = wire::PersonalLineAllDataRsp {
         legendary_key_count: prop(world, player, PlayerProp::LegendaryKey).max(0) as u32,
         cur_finished_daily_task_count: lines.finished_daily_tasks,
         ..Default::default()
     };
+
     for row in data.quest().personal_lines.iter() {
         if !has_passed(world, &row.start_time) {
             continue;
         }
+
         if lines.unlocked.contains(&row.id) {
             if !chapter_ended(world, player, row.chapter_id) {
                 rsp.ongoing_personal_line_list.push(row.id);
             }
             continue;
         }
+
         let (lock_reason, param) = match check_unlockable(world, player, row.id) {
             Ok(()) => {
                 rsp.can_be_unlocked_personal_line_list.push(row.id);
@@ -243,6 +266,7 @@ pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineA
             Err(Refusal::Quest(chapter)) => (LockReason::QUEST, Param::ChapterId(chapter.0)),
             Err(_) => continue,
         };
+
         rsp.locked_personal_line_list
             .push(wire::LockedPersonallineData {
                 personal_line_id: row.id,
@@ -251,14 +275,16 @@ pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineA
                 ..Default::default()
             });
     }
+
     rsp
 }
 
-/// Official `refreshPersonalLineAndRefreshTime`: tells only lines a check refused before.
+/// Tells only lines a check refused before.
 pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(lines) = world.get::<PersonalLines>(player) else {
         return;
     };
+
     let data = tables(world);
     let mut unlockable = BTreeSet::new();
     let mut refused = BTreeSet::new();
@@ -279,6 +305,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(uid) = audience(world, player).filter(|_| !fresh.is_empty()) else {
         return;
     };
+
     let message =
         wire::PersonalLineNewUnlockNotify { personal_line_id_list: fresh, ..Default::default() };
     send(world, Recipient::Player(uid), message);
@@ -288,6 +315,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
 pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let mut rows = data.quest().personal_lines.iter();
+
     if rows.any(|row| row.pre_quest_id.contains(&quest)) {
         refresh(world, player);
     }
@@ -301,6 +329,7 @@ pub(crate) fn personal_line_unlock(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(line) = cond.params.first().and_then(|&id| u32::try_from(id).ok()) else {
         return false;
     };
+
     let lines = cx.world.get::<PersonalLines>(cx.player);
     if lines.is_some_and(|lines| lines.unlocked.contains(&line)) {
         return true;
@@ -308,6 +337,7 @@ pub(crate) fn personal_line_unlock(cx: &CondCx, cond: &QuestCond) -> bool {
 
     let data = tables(cx.world);
     let chapter = chapter::chapter_of(data.quest(), cx.main);
+
     chapter.is_some_and(|chapter| chapter::is_pre_open(cx.world, cx.player, chapter))
 }
 
@@ -317,13 +347,13 @@ pub(crate) fn on_unlock(
     req: wire::UnlockPersonalLineReq,
 ) -> wire::UnlockPersonalLineRsp {
     use wire::unlock_personal_line_rsp::Param;
-
     let unlocked = unlock(world, ctx.player, req.personal_line_id);
     let param = match unlocked {
         Err(Refusal::Level(level)) => Some(Param::Level(level)),
         Err(Refusal::Quest(chapter)) => Some(Param::ChapterId(chapter.0)),
         _ => None,
     };
+
     wire::UnlockPersonalLineRsp {
         personal_line_id: req.personal_line_id,
         retcode: unlocked.err().map_or(Retcode::SUCC, Refusal::retcode).0,
@@ -362,13 +392,17 @@ mod tests {
     use open_shen_resources::TypeName;
 
     use super::*;
-    use crate::event::DailyTaskFinished;
-    use crate::ops::QuestOp;
-    use crate::testing::{
-        CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_LINE_QUEST, HIGH_MAIN, HIGH_QUEST, Harness,
-        IN_ACTIVITY_LEVEL, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST, UID, of,
+    use crate::{
+        event::DailyTaskFinished,
+        gate::Gate,
+        ops::AcceptSource,
+        ops::QuestOp,
+        testing::{
+            CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_LINE_QUEST, HIGH_MAIN, HIGH_QUEST, Harness,
+            IN_ACTIVITY_LEVEL, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST, UID, of,
+        },
+        trigger::{QuestTrigger, trigger},
     };
-    use crate::trigger::{QuestTrigger, trigger};
 
     fn open(harness: &mut Harness) {
         open_state::set(&mut harness.world, harness.player, OPEN_STATE, 1);
@@ -447,6 +481,7 @@ mod tests {
         for _ in 0..9 {
             commission(&mut harness, true);
         }
+
         commission(&mut harness, false);
         let counted = lines(&harness).finished_daily_tasks;
         let redeemed = redeem(&mut harness.world, harness.player);
@@ -514,8 +549,8 @@ mod tests {
         let mut harness = Harness::new();
         harness.push(QuestOp::Accept {
             quest: LINE_QUEST,
-            source: crate::ops::AcceptSource::Gm,
-            gate: crate::gate::Gate::Skip,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
         });
 
         let rsp = all_data(&mut harness.world, harness.player);
@@ -562,6 +597,7 @@ mod tests {
             player: harness.player,
             kind: PlayerEventKind::LevelUp { old: 1, new: HIGH_LEVEL },
         };
+
         emit(&mut harness.world, level_up);
         harness.settle();
 
@@ -594,6 +630,7 @@ mod tests {
             params: vec![i64::from(LINE_HIGH), 0, 0, 0, 0],
             ..QuestCond::default()
         };
+
         let holds = |harness: &Harness| {
             let cx = CondCx {
                 world: &harness.world,

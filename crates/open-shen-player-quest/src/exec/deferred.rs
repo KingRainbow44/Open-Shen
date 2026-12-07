@@ -63,6 +63,7 @@ pub(crate) fn run_held(world: &mut World, player: Entity, dungeon_id: DungeonId)
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let any_due = world
         .get::<ExecState>(player)
         .is_some_and(|state| state.held.iter().any(|exec| exec.dungeon_id == dungeon_id));
@@ -77,6 +78,7 @@ pub(crate) fn run_held(world: &mut World, player: Entity, dungeon_id: DungeonId)
             .drain(..)
             .partition(|exec| exec.dungeon_id == dungeon_id);
         state.held = kept;
+
         due
     };
 
@@ -107,7 +109,9 @@ pub(crate) fn drop_held(world: &mut World, player: Entity, quest: QuestId) {
     }
 }
 
-/// Only the dungeon is read here, the rest when the exec runs; a repeated step holds it once.
+/// Only the dungeon is read here, the rest when the exec runs.
+///
+/// A repeated step holds it once.
 fn run_or_hold(cx: &mut ExecCx, exec: &QuestExec, kind: QuestExecType) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let dungeon_id = DungeonId(params.u32(0)?);
@@ -117,6 +121,7 @@ fn run_or_hold(cx: &mut ExecCx, exec: &QuestExec, kind: QuestExecType) -> Result
     if !known {
         return Err(params.bad(0, "a dungeon"));
     }
+
     let state = quest_state(cx);
 
     let here = (WorldReads::of(cx.world).cur_dungeon)(cx.world, cx.player);
@@ -133,6 +138,7 @@ fn run_or_hold(cx: &mut ExecCx, exec: &QuestExec, kind: QuestExecType) -> Result
         quest_state: state,
         params: exec.params.clone(),
     };
+
     let mut execs = exec_state(cx.world, cx.player);
     if !execs.held.contains(&held) {
         execs.held.push(held);
@@ -141,7 +147,9 @@ fn run_or_hold(cx: &mut ExecCx, exec: &QuestExec, kind: QuestExecType) -> Result
     Ok(())
 }
 
-/// The inner exec reads its params from `params[1]` on; its errors name the exec's own index.
+/// The inner exec reads its params from `params[1]` on.
+///
+/// Its errors name the exec's own index.
 fn run_in_dungeon(
     cx: &mut ExecCx,
     kind: QuestExecType,
@@ -151,10 +159,12 @@ fn run_in_dungeon(
     if kind == QuestExecType::ModifyDungeonExitPoint {
         return set_exit_point(cx, ExecParams::new(params));
     }
+
     let inner = QuestExec {
         kind: TypeName::Known(kind),
         params: params.get(1..).unwrap_or_default().to_vec(),
     };
+
     let ran = match kind {
         QuestExecType::DeferredDungeonRefreshGroupSuite => world::refresh_group_suite(cx, &inner),
         QuestExecType::DeferredDungeonModifyWeatherArea => dungeon_weather_area(cx, &inner),
@@ -172,7 +182,9 @@ fn run_in_dungeon(
     ran.map_err(|error| shift(error, 1))
 }
 
-/// `MODIFY_WEATHER_AREA`'s params; a third number is unread.
+/// `MODIFY_WEATHER_AREA`'s params.
+///
+/// A third number is unread.
 fn dungeon_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     for (area_id, state) in world::weather_areas(exec)? {
         let area = SetDungeonWeatherArea { uid: cx.uid, area_id, state };
@@ -184,8 +196,8 @@ fn dungeon_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecErr
 fn set_exit_point(cx: &mut ExecCx, params: ExecParams) -> Result<(), ExecError> {
     let (dungeon_id, scene_id, point_id) = exit_point(cx.world, params)?;
     let exit = SetDungeonExitPoint { uid: cx.uid, dungeon_id, scene_id, point_id };
-
     request(cx.world, exit);
+
     Ok(())
 }
 
@@ -205,6 +217,7 @@ fn exit_point(
     if !known {
         return Err(params.bad(2, "a point of the scene"));
     }
+
     Ok((dungeon_id, scene_id, point_id))
 }
 
@@ -375,11 +388,13 @@ mod tests {
                 &["1349", "20374", "1"],
             )
         };
+
         hold(&mut harness, other);
         let changed = |harness: &Harness| {
             let state = harness.world.entity(harness.player).get_ref::<ExecState>();
             state.map(|state| state.last_changed())
         };
+
         let before = changed(&harness);
         harness.world.increment_change_tick();
 
@@ -411,6 +426,7 @@ mod tests {
                 &["1345", "20374", "220374074"],
             )
         };
+
         assert_eq!(held(&harness), [wanted]);
     }
 
@@ -432,6 +448,7 @@ mod tests {
             quest: QUEST,
             event: QuestLuaEvent::Finished,
         };
+
         assert_eq!(harness.intents(), [format!("{notify:?}")]);
     }
 
@@ -479,6 +496,7 @@ mod tests {
                 &["1345", "20374", "1"],
             )
         };
+
         hold(&mut harness, tag_exec(QUEST));
         hold(&mut harness, tag_exec(QuestId(702912)));
 
@@ -548,6 +566,7 @@ mod tests {
             scene_id: SceneId(3),
             point_id: SCENE_POINT,
         };
+
         assert!(waiting.is_empty());
         assert_eq!(harness.intents(), [format!("{exit:?}")]);
     }
@@ -652,6 +671,7 @@ mod tests {
             scene_id: SceneId(3),
             point_id: SCENE_POINT,
         };
+
         assert_eq!(harness.intents(), [format!("{exit:?}")]);
         assert!(matches!(unknown, Err(ExecError::BadParam { index: 2, .. })));
     }

@@ -8,13 +8,15 @@ use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::QuestTrigger;
 
-/// Group, config, then the state, which 7.2 rows carry in `param_str` (official `params[2]`).
+/// Group, config, then the state, which 7.2 rows carry in `param_str`.
 fn gadget(content: &QuestContent) -> Option<(GroupId, ConfigId, u32)> {
     let [group, config, ..] = content.params[..] else {
         return None;
     };
+
     let state = content.param_str.trim().parse().ok()?;
     let group = GroupId(u32::try_from(group).ok()?);
+
     Some((group, ConfigId(u32::try_from(config).ok()?), state))
 }
 
@@ -33,6 +35,7 @@ pub(super) fn gadget_state_change(
 pub(super) fn gadget_state_change_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (group, config, state) = gadget(content)?;
     let now = (WorldReads::of(cx.world).gadget_state)(cx.world, group, config)?;
+
     (now == state).then_some(1)
 }
 
@@ -58,7 +61,7 @@ pub(super) fn clear_group_monster(
     first_is(content, group_id.0).then_some(Step::Add(1))
 }
 
-/// Official `isParamMatch`: `params[0]` the pattern, owned by this quest's own parent.
+/// `params[0]` the pattern, owned by this quest's own parent.
 pub(super) fn pattern_group_clear_monster(
     cx: &ContentCx,
     content: &QuestContent,
@@ -72,7 +75,7 @@ pub(super) fn pattern_group_clear_monster(
     (first_is(content, pattern_id) && parent_quest == cx.main).then_some(Step::Add(1))
 }
 
-/// Official `isParamMatch`: scene 3, `params[0]` a city (0 any), the `param_str` gadget list.
+/// Scene 3, `params[0]` a city (0 any), the `param_str` gadget list.
 pub(super) fn open_chest_with_gadget_id(
     cx: &ContentCx,
     content: &QuestContent,
@@ -82,9 +85,11 @@ pub(super) fn open_chest_with_gadget_id(
     else {
         return None;
     };
+
     if scene_id != MAIN_WORLD_SCENE {
         return None;
     }
+
     let city = u32::try_from(*content.params.first()?).ok()?;
     let in_city = city == 0 || city_of_area(&tables(cx.world), area_id) == Some(city);
     let mut listed = content.param_str.split(',');
@@ -126,7 +131,7 @@ pub(super) fn interact_gadget(
     first_is(content, gadget_id.0).then_some(Step::Add(1))
 }
 
-/// Official `isParamMatch`: the whole `param_str` is the key, no trim.
+/// The whole `param_str` is the key, no trim.
 pub(super) fn lua_notify(
     _: &ContentCx,
     content: &QuestContent,
@@ -138,7 +143,7 @@ pub(super) fn lua_notify(
     (*content.param_str == **key).then_some(Step::Add(1))
 }
 
-/// Official `onWorktopSelect`: `param[0]` 0 and `param_str` `"scene,group,config"`.
+/// `param[0]` 0 and `param_str` `"scene,group,config"`.
 pub(super) fn worktop_select(
     _: &ContentCx,
     content: &QuestContent,
@@ -149,10 +154,11 @@ pub(super) fn worktop_select(
         return None;
     };
     let key = format!("{},{},{}", scene_id.0, group_id.0, config_id.0);
+
     (first_is(content, 0) && *content.param_str == *key).then_some(Step::Add(1))
 }
 
-/// Official `onSealBattleEnd`: `param[0]` the win as 1 or 0, `param_str` `"scene,group,config"`.
+/// `param[0]` the win as 1 or 0, `param_str` `"scene,group,config"`.
 pub(super) fn seal_battle_result(
     _: &ContentCx,
     content: &QuestContent,
@@ -164,6 +170,7 @@ pub(super) fn seal_battle_result(
         return None;
     };
     let key = format!("{},{},{}", scene_id.0, group_id.0, config_id.0);
+
     (first_is(content, u32::from(win)) && *content.param_str == *key).then_some(Step::Add(1))
 }
 
@@ -219,6 +226,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let opened = QuestContent {
             kind: TypeName::Known(QuestContentType::GadgetStateChange),
             params: vec![133722064, 64124],
@@ -244,6 +252,7 @@ mod tests {
             param_str: param_str.into(),
             ..QuestContent::default()
         };
+
         let event = world(QuestTrigger::WorktopSelect {
             scene_id: SceneId(3),
             group_id: GroupId(133001),
@@ -275,6 +284,7 @@ mod tests {
             param_str: "3,133001,5".into(),
             ..content(QuestContentType::SealBattleResult, &[1])
         };
+
         let ended = |config, win| {
             world(QuestTrigger::SealBattle {
                 scene_id: SceneId(3),
@@ -302,6 +312,7 @@ mod tests {
             group_id: GroupId(133001),
             config_id: ConfigId(5),
         });
+
         assert_eq!(seal_battle_result(&cx, &lost, &worktop), None);
     }
 
@@ -313,6 +324,7 @@ mod tests {
             param_str: "Q1000303".into(),
             ..content(QuestContentType::LuaNotify, &[0, 0])
         };
+
         let key = |key: &str| ContentEvent::LuaNotify { key: key.into() };
         let plot = ContentEvent::Plot {
             kind: QuestContentType::LuaNotify,
@@ -424,6 +436,7 @@ mod tests {
         let cleared = |pattern_id, parent_quest| {
             world(QuestTrigger::PatternGroupCleared { pattern_id, parent_quest })
         };
+
         let step = |event| pattern_group_clear_monster(&cx(&harness), &rescue, &event);
 
         assert_eq!(step(cleared(40, MAIN)), Some(Step::Add(1)));
@@ -444,6 +457,7 @@ mod tests {
             param_str: gadgets.into(),
             ..QuestContent::default()
         };
+
         let opened = |scene, gadget, area_id| {
             world(QuestTrigger::ChestOpened {
                 scene_id: SceneId(scene),
@@ -451,6 +465,7 @@ mod tests {
                 area_id,
             })
         };
+
         let anywhere = chests(0, "70210001,70210002");
         let in_city = chests(CITY, "70210002");
         let step = |content: &QuestContent, event| {

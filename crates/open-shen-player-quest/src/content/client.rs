@@ -1,4 +1,4 @@
-//! Plot contents: the only ones official `isQuestContentProcessedByClient` lets the client move.
+//! Plot contents: the only ones the client may move.
 
 use open_shen_resources::{QuestContent, QuestContentType};
 

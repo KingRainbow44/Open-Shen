@@ -8,13 +8,13 @@ use tracing::{error, warn};
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
-/// Official `QuestOperator::process` asserts past this many; we clear the queue and log instead.
+/// The base game asserts past this many; we clear the queue and log instead.
 pub(crate) const DRAIN_CAP: usize = 1_000_000;
 
 /// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.
 const DRAIN_WARN: usize = 10_000;
 
-/// Why a quest is being accepted; `Gm` and `Coop` (official `is_force`) skip the accept conds.
+/// Why a quest is being accepted; `Gm` and `Coop` (forced) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AcceptSource {
     Cond,
@@ -35,23 +35,23 @@ pub(crate) enum Tell {
     Nobody,
 }
 
-/// Official remove log types; only a rollback's removal skips the post quests.
+/// Remove log types; only a rollback's removal skips the post quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RemoveKind {
     ParentEnded,
     Rollback,
-    /// Official 5: a started step took an NPC this unfinished one shares.
+    /// A started step took an NPC this unfinished one shares.
     SharedNpcTaken,
 }
 
-/// Official `is_move_instant`: a deferred rewind move waits for the next login entry.
+/// A deferred rewind move waits for the next login entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RewindMove {
     Instant,
     Deferred,
 }
 
-/// Official `QuestOperator` ops: quest state never changes re-entrantly.
+/// Quest ops: quest state never changes re-entrantly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuestOp {
     Update(ContentEvent),
@@ -88,21 +88,21 @@ pub(crate) enum QuestOp {
         to: QuestId,
         mode: RewindMove,
     },
-    /// Official `updateServerCondMeetStatus` over the quests checked since the last one.
+    /// Updates the cond meet status over the quests checked since the last one.
     CondMeet,
-    /// Official `internalAcceptRandomParentQuest` of a parent `random::accept` registered.
+    /// Accepts a random parent quest that `random::accept` registered.
     AcceptRandomParent {
         main: MainQuestId,
     },
-    /// Official `Start`: `startQuest` queues it at the back, `startQuestImm` at the front.
+    /// `startQuest` queues it at the back, `startQuestImm` at the front.
     Start {
         quest: QuestId,
     },
-    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs and places.
+    /// An ended step frees its exclusive NPCs and places.
     UnregisterResource {
         quest: QuestId,
     },
-    /// Official `NotifyOccupiedQuest`, queued right behind the `UnregisterResource` it follows.
+    /// Queued right behind the `UnregisterResource` it follows.
     NotifyOccupied {
         npcs: Vec<NpcId>,
         places: Vec<u32>,
@@ -131,25 +131,27 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
     push_all(world, player, [op]);
 }
 
-/// Official `QuestOperatorGuard`: every op is queued before the first one runs.
+/// Every op is queued before the first one runs.
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
 
-    // Official `afterQuestOpProcessed`, once the outermost drain has ended.
+    // Once the outermost drain has ended.
     let idle = world
         .get::<QuestOps>(player)
         .is_some_and(|ops| ops.draining == Draining::Idle);
+
     if idle {
         crate::exec::clear_ended_trials(world, player, DelNotify::Send);
     }
 }
 
-/// Official `QuestOperatorGuard` held over `body`: the ops it pushes run once it returns.
+/// The ops it pushes run once it returns.
 pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut World)) {
     let Some(mut queue) = world.get_mut::<QuestOps>(player) else {
         body(world);
         return;
     };
+
     let outer = queue.draining == Draining::Busy;
     queue.draining = Draining::Busy;
 
@@ -161,10 +163,11 @@ pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut 
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
     }
+
     push_all(world, player, []);
 }
 
-/// The sharers `quest`'s start rolls back, minus the starts that restarted it: official loops.
+/// The sharers `quest`'s start rolls back, minus the starts that restarted it.
 pub(crate) fn claim_rollbacks(
     world: &mut World,
     player: Entity,
@@ -174,6 +177,7 @@ pub(crate) fn claim_rollbacks(
     let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
         return sharers.into_iter().collect();
     };
+
     let mut chain = ops
         .restarts
         .get_mut(&quest)
@@ -218,7 +222,7 @@ pub(crate) fn is_remove_queued(world: &World, player: Entity, quest: QuestId) ->
         .is_some_and(|ops| ops.queue.iter().any(removes))
 }
 
-/// Official `startQuestImm`'s `emplace_front`, called back to front: `ops` run next, in order.
+/// Pushes to the front but called back to front, so `ops` run next, in order.
 pub(crate) fn push_front(
     world: &mut World,
     player: Entity,
@@ -244,10 +248,12 @@ pub(crate) fn push_with(
         error!("dropped {dropped:?} for {player}, which has no quest book");
         return;
     };
+
     queue.queue.extend(ops);
     if queue.draining == Draining::Busy {
         return;
     }
+
     queue.draining = Draining::Busy;
 
     let mut ran = 0;
@@ -256,9 +262,11 @@ pub(crate) fn push_with(
             give_up(world, player, op);
             break;
         }
+
         if ran == DRAIN_WARN {
             warn!("quest ops for {player} passed {DRAIN_WARN} in one drain, now at {op:?}");
         }
+
         run(world, player, op);
         ran += 1;
     }
@@ -277,6 +285,7 @@ fn give_up(world: &mut World, player: Entity, op: QuestOp) {
     let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
         return;
     };
+
     let mut dropped: Vec<QuestOp> = vec![op];
     dropped.extend(ops.queue.drain(..));
     let first: Vec<&QuestOp> = dropped.iter().take(10).collect();
@@ -301,20 +310,25 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<Ran>();
         let player = world.spawn(QuestOps::default()).id();
+
         (world, player)
     }
 
-    /// Finishing 1 pushes 2 and 3; finishing 2 pushes 4.
+    /// Finishing 1 pushes 2 and 3.
+    ///
+    /// Finishing 2 pushes 4.
     fn nest(world: &mut World, player: Entity, op: QuestOp) {
         world.resource_mut::<Ran>().0.push(op.clone());
         let QuestOp::Finish { quest } = op else {
             return;
         };
+
         let pushed: &[u32] = match quest.0 {
             1 => &[2, 3],
             2 => &[4],
             _ => &[],
         };
+
         for &id in pushed {
             push_with(world, player, [finish(id)], nest);
         }

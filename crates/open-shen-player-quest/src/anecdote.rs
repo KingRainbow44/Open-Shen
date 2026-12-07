@@ -53,7 +53,7 @@ fn info(id: u32, finished: &BTreeSet<u32>) -> wire::AnecdoteInfo {
     }
 }
 
-/// Agent: nothing before the guide quest, then every row no started step's place holds.
+/// Nothing before the guide quest, then every row no started step's place holds.
 fn listed<'a>(
     rows: impl IntoIterator<Item = &'a AnecdoteRow>,
     guide: Guide,
@@ -62,8 +62,8 @@ fn listed<'a>(
     if guide == Guide::Pending {
         return Vec::new();
     }
-
     let free = |row: &&AnecdoteRow| !row.places.iter().any(|place| place_held(*place));
+
     rows.into_iter().filter(free).collect()
 }
 
@@ -124,7 +124,9 @@ pub(crate) fn on_get_data(
     }
 }
 
-/// The 7.2 client sends it when an anecdote's last talk ends; without it the talk replays.
+/// The 7.2 client sends it when an anecdote's last talk ends.
+///
+/// Without it the talk replays.
 pub(crate) fn on_finish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -152,23 +154,29 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
     let Some(to) = audience(world, player) else {
         return;
     };
+
     let finished = BTreeSet::from([id]);
     let notify = wire::AnecdoteInfoUpdateNotify {
         anecdote_info_list: vec![info(id, &finished)],
         ..Default::default()
     };
+
     send(world, Recipient::Player(to), notify);
 }
 
-/// The guide quest's finish sends the anecdotes it opened; their areas unlock at the next login.
+/// The guide quest's finish sends the anecdotes it opened.
+///
+/// Their areas unlock at the next login.
 pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStateChanged) {
     let guide = tables(world).quest().anecdote_guide;
     if event.state != ParentQuestState::Finished || guide != Some(event.main_id) {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(to) = audience(world, player) else {
         return;
     };
@@ -179,16 +187,18 @@ pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStat
         anecdote_info_list: infos(world, player, &listed),
         ..Default::default()
     };
+
     send(world, Recipient::Player(to), notify);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec_state::exec_state;
-    use crate::state::{ParentQuest, QuestBook};
-    use crate::testing::{
-        ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, Harness, OTHER_ANECDOTE, UID, of,
+    use crate::{
+        exec_state::exec_state,
+        state::{ParentQuest, QuestBook},
+        testing::MAIN,
+        testing::{ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, Harness, OTHER_ANECDOTE, UID, of},
     };
 
     fn anecdote(id: u32, state: AnecdoteState, finish_count: u32) -> wire::AnecdoteInfo {
@@ -227,6 +237,7 @@ mod tests {
     fn finish_req(harness: &mut Harness, anecdote_id: u32) -> wire::AnecdoteFinishRsp {
         let ctx = harness.ctx();
         let req = wire::AnecdoteFinishReq { anecdote_id, ..Default::default() };
+
         on_finish(&mut harness.world, &ctx, req)
     }
 
@@ -375,7 +386,7 @@ mod tests {
             state: ParentQuestState::Finished,
         };
 
-        on_parent_quest_changed(&mut harness.world, &event(crate::testing::MAIN));
+        on_parent_quest_changed(&mut harness.world, &event(MAIN));
         assert!(of::<wire::AnecdoteInfoUpdateNotify>(&harness.sent()).is_empty());
         on_parent_quest_changed(&mut harness.world, &event(ANECDOTE_GUIDE));
 

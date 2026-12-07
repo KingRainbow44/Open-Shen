@@ -1,4 +1,4 @@
-//! Official `updateServerCondMeetStatus`: the quests a talk would accept, offered by the client.
+//! The quests a talk would accept, offered by the client.
 
 use std::collections::BTreeSet;
 
@@ -15,7 +15,7 @@ use crate::ops::{QuestOp, is_queued, push};
 use crate::state::QuestBook;
 use crate::tables;
 
-/// Runtime, as official: rebuilt at login before the burst.
+/// Runtime: rebuilt at login before the burst.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CondMeet {
     offered: BTreeSet<QuestId>,
@@ -31,19 +31,22 @@ pub(crate) fn check(world: &mut World, player: Entity, quests: &[QuestId]) {
         let accept = subs.get(**quest).and_then(|row| row.accept.as_ref());
         accept.is_some_and(|accept| accept.conds.iter().any(|cond| cond.kind == COMPLETE_TALK))
     };
+
     let Some(mut meet) = world.get_mut::<CondMeet>(player) else {
         return;
     };
+
     let talk_quests: Vec<QuestId> = quests.iter().filter(talk).copied().collect();
     if talk_quests.is_empty() {
         return;
     }
+
     meet.pending.extend(talk_quests);
 
     push(world, player, QuestOp::CondMeet);
 }
 
-/// Every quest with a `COMPLETE_TALK` accept cond, as official's login accept round does.
+/// Every quest with a `COMPLETE_TALK` accept cond, as the login accept round.
 pub(crate) fn check_all(world: &mut World, player: Entity) {
     let quests = tables(world)
         .quest()
@@ -57,9 +60,11 @@ pub(crate) fn flush(world: &mut World, player: Entity) {
     if is_queued(world, player, QuestOp::CondMeet) {
         return;
     }
+
     let Some(mut meet) = world.get_mut::<CondMeet>(player) else {
         return;
     };
+
     let pending = std::mem::take(&mut meet.pending);
     if pending.is_empty() {
         return;
@@ -72,6 +77,7 @@ pub(crate) fn flush(world: &mut World, player: Entity) {
     let Some(mut meet) = world.get_mut::<CondMeet>(player) else {
         return;
     };
+
     let mut notify = wire::ServerCondMeetQuestListUpdateNotify::default();
     for (quest, offer) in offers {
         if offer && meet.offered.insert(quest) {
@@ -80,6 +86,7 @@ pub(crate) fn flush(world: &mut World, player: Entity) {
             notify.del_quest_id_list.push(quest.0);
         }
     }
+
     if notify.add_quest_id_list.is_empty() && notify.del_quest_id_list.is_empty() {
         return;
     }
@@ -89,14 +96,16 @@ pub(crate) fn flush(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllData`: the whole set, after `QuestListNotify`.
+/// The whole set, after `QuestListNotify`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     let Some(meet) = world.get::<CondMeet>(player) else {
         return;
     };
+
     let notify = wire::ServerCondMeetQuestListUpdateNotify {
         add_quest_id_list: meet.offered.iter().map(|quest| quest.0).collect(),
         ..Default::default()
@@ -114,20 +123,25 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
     let Some(book) = world.get::<QuestBook>(player) else {
         return false;
     };
+
     let Some(row) = quests.subs.get(quest) else {
         return false;
     };
+
     let (Some(accept), Some(main)) = (&row.accept, quests.mains.get(row.main)) else {
         return false;
     };
+
     if book.quest(quest).is_some() || !main.repeatable && finished_once(book, row.main) {
         return false;
     }
+
     if !parent_live(book, row.main) && !Startabilities::of(world).is_startable(row.main) {
         return false;
     }
 
     let cx = CondCx { world, player, quest, main: row.main };
+
     holds(&cx, accept, false) != holds(&cx, accept, true)
 }
 
@@ -164,6 +178,7 @@ mod tests {
             ..*harness.world.resource::<Handlers>()
         };
         harness.world.insert_resource(handlers);
+
         harness
     }
 

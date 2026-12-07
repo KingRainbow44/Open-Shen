@@ -1,4 +1,4 @@
-//! The share configs (`Q<main>ShareConfig.lua`) as official `ParentQuestScriptConfig`.
+//! The share configs (`Q<main>ShareConfig.lua`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use open_shen_types::{
 use crate::content::scene::placed_point;
 use crate::state::ParentQuestState;
 
-/// Official `parent_quest_script_config_map`; filled once by the game, shared by every world.
+/// Filled once by the game, shared by every world.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct QuestScripts(Arc<HashMap<MainQuestId, ParentQuestScript>>);
 
@@ -26,7 +26,7 @@ pub struct ParentQuestScript {
     pub finish: Vec<QuestExec>,
     /// `fail_action.SERVER`, ordered as `cancel`.
     pub fail: Vec<QuestExec>,
-    /// `cancel_action.SERVER`, by exec name as official's `std::map` sorts it, then as listed.
+    /// `cancel_action.SERVER`, by exec name in sorted order, then as listed.
     pub cancel: Vec<QuestExec>,
 }
 
@@ -82,7 +82,7 @@ pub struct TransmitPointScript {
     pub point: ScriptPoint,
 }
 
-/// Official `QuestEnterDungeonPointScriptConfig`; `pos` is placed in the dungeon's scene.
+/// `pos` is placed in the dungeon's scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterDungeonPointScript {
     pub point_id: PointId,
@@ -91,7 +91,9 @@ pub struct EnterDungeonPointScript {
 }
 
 impl EnterDungeonPointScript {
-    /// Official places it at startup; the loader has no dungeon rows, so the entry does.
+    /// Placed at startup.
+    ///
+    /// The loader has no dungeon rows, so the entry does.
     pub fn place(
         &self,
         dungeon_scene: SceneId,
@@ -107,7 +109,7 @@ impl EnterDungeonPointScript {
 }
 
 impl QuestScripts {
-    /// Official `rewriteQuestScript`; returns the scripts and how many points stayed unplaced.
+    /// Returns the scripts and how many points stayed unplaced.
     pub fn resolve(
         mut parents: HashMap<MainQuestId, ParentQuestScript>,
         dummy_point: impl Fn(SceneId, &str) -> Option<Placement>,
@@ -128,19 +130,21 @@ impl QuestScripts {
         &self.0
     }
 
-    /// Official `findQuestVar`: `rewind_data` only, empty when the quest has no entry.
+    /// `rewind_data` only, empty when the quest has no entry.
     pub fn rewind_vars(&self, main: MainQuestId, quest: QuestId) -> &[i32] {
         self.rewind(main, quest)
             .map_or(&[], |script| script.quest_var.as_slice())
     }
 
-    /// Official `findAvatarConfig`: `rewind_data` only, and only once its point is placed.
+    /// `rewind_data` only, and only once its point is placed.
     pub fn rewind_avatar(&self, main: MainQuestId, quest: QuestId) -> Option<&AvatarScript> {
         let avatar = self.rewind(main, quest)?.avatar.as_ref()?;
         avatar.point.placed.is_some().then_some(avatar)
     }
 
-    /// Official `ParentQuest::finish`, `fail` and `cancel` run these; none for a live parent.
+    /// `fail` and `cancel` run these.
+    ///
+    /// None for a live parent.
     pub fn end_execs(&self, main: MainQuestId, end: ParentQuestState) -> &[QuestExec] {
         let Some(parent) = self.0.get(&main) else {
             return &[];
@@ -154,7 +158,7 @@ impl QuestScripts {
         }
     }
 
-    /// Official `findEnterDungeonPointConfig`: `quest_data` only, the first of a point id.
+    /// `quest_data` only, the first of a point id.
     pub fn enter_dungeon_point(
         &self,
         main: MainQuestId,
@@ -181,11 +185,14 @@ impl QuestScript {
             .transmit_points
             .iter_mut()
             .map(|point| &mut point.point);
+
         avatar.chain(npcs).chain(transmit).collect()
     }
 }
 
-/// A placed name carries its own pose; official only checks it against the numbered point.
+/// A placed name carries its own pose.
+///
+/// It is only checked against the numbered point.
 fn place(
     point: &ScriptPoint,
     dummy_point: impl Fn(SceneId, &str) -> Option<Placement>,
@@ -194,6 +201,7 @@ fn place(
         return dummy_point(point.scene_id, &point.name);
     };
     let (pos, rot) = placed_point(placed)?;
+
     Some(Placement { pos, rot: rot.unwrap_or(Vec3::ZERO) })
 }
 
@@ -266,11 +274,13 @@ mod tests {
             pos: Vec3::new(-379.5, 241.5, 2698.5),
             rot: Vec3::new(0.0, 181.0, 0.0),
         };
+
         assert_eq!(script.transmit_points[0].point.placed, Some(placed));
         let bare = Placement {
             pos: Vec3::new(2191.5, 211.5, -875.5),
             rot: Vec3::ZERO,
         };
+
         assert_eq!(script.npcs[0].point.placed, Some(bare));
     }
 
@@ -280,6 +290,7 @@ mod tests {
             avatar: Some(avatar("Q381Elsewhere")),
             ..QuestScript::default()
         };
+
         let quest = QuestScript {
             npcs: vec![NpcScript {
                 id: NpcId(1009),
@@ -309,6 +320,7 @@ mod tests {
             quest_var: vec![7],
             ..QuestScript::default()
         };
+
         let (scripts, _) = QuestScripts::resolve(one_parent(rewind, quest), known);
 
         assert_eq!(scripts.rewind_vars(MAIN, STEP), [2, -1]);
@@ -320,6 +332,7 @@ mod tests {
             avatar: Some(avatar("Q381Player")),
             ..QuestScript::default()
         };
+
         let (scripts, _) = QuestScripts::resolve(one_parent(rewind, QuestScript::default()), known);
         let found = scripts.rewind_avatar(MAIN, STEP).unwrap();
         assert_eq!(found.point.placed, known(SceneId(3), "Q381Player"));
@@ -332,14 +345,17 @@ mod tests {
             dungeon_id: DungeonId(dungeon_id),
             pos: pos.into(),
         };
+
         let quest = QuestScript {
             enter_dungeon_points: vec![point(1, 1188, "first"), point(1, 1189, "second")],
             ..QuestScript::default()
         };
+
         let rewind = QuestScript {
             enter_dungeon_points: vec![point(2, 1188, "rewind")],
             ..QuestScript::default()
         };
+
         let (scripts, _) = QuestScripts::resolve(one_parent(rewind, quest), known);
 
         let found = scripts.enter_dungeon_point(MAIN, STEP, PointId(1));

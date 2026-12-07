@@ -1,4 +1,4 @@
-//! Official `ParentQuest::finish`'s reward grant.
+//! The parent quest's finish reward grant.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -10,12 +10,15 @@ use tracing::warn;
 use crate::state::QuestBook;
 use crate::tables;
 
-/// The main's `rewardIdList[reward_index]`; an index past the list or a zero id grants nothing.
+/// The main's `rewardIdList[reward_index]`.
+///
+/// An index past the list or a zero id grants nothing.
 pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
     let data = tables(world);
     let Some(row) = data.quest().mains.get(main) else {
         return;
     };
+
     let Some(index) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.parent(main))
@@ -23,9 +26,11 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
     else {
         return;
     };
+
     if row.reward_id_list.is_empty() {
         return;
     }
+
     let Some(&reward_id) = row.reward_id_list.get(index as usize) else {
         warn!(
             "parent {main}: reward index {index} past {:?}",
@@ -33,6 +38,7 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
         );
         return;
     };
+
     if reward_id.0 == 0 {
         return;
     }
@@ -54,7 +60,7 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
-/// Official `getParentQuestItemLimitType`, the activity type read from the main's `activityId`.
+/// The activity type read from the main's `activityId`.
 fn item_limit(activity: Option<&ActivityTables>, row: &MainQuestRow) -> ItemLimitType {
     let named = activity.and_then(|tables| Some((tables, tables.activities.get(row.activity_id)?)));
     if let Some((tables, activity)) = named {
@@ -81,6 +87,7 @@ mod tests {
 
     use super::item_limit;
     use crate::ops::QuestOp;
+    use crate::state::QuestBook;
     use crate::testing::{Harness, MAIN, NEXT, QUEST, REWARD_MORA, kinds};
 
     const MORA: ItemId = ItemId(202);
@@ -132,17 +139,14 @@ mod tests {
             .unwrap();
         assert_eq!(hint.reason, ActionReasonType::QUEST_REWARD.0 as u32);
         assert_eq!(hint.quest_id, MAIN.0);
-        // Official 3.4 hides it only for a gadget's general reward, never for a quest's.
+        // 3.4 hides it only for a gadget's general reward, never for a quest's.
         assert!(!hint.is_general_reward_hidden);
     }
 
     #[test]
     fn a_reward_index_past_the_list_grants_nothing() {
         let mut harness = Harness::with_live_quest();
-        let mut book = harness
-            .world
-            .get_mut::<crate::state::QuestBook>(harness.player)
-            .unwrap();
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
         book.parents.get_mut(&MAIN).unwrap().reward_index = 1;
 
         harness.push(QuestOp::Finish { quest: QUEST });
@@ -167,7 +171,9 @@ mod tests {
     const ECHO_SHELL: TypeName<NewActivityType> = TypeName::Known(NewActivityType::EchoShell);
     const HACHI_REWARD: ItemLimitType = ItemLimitType(2304);
 
-    /// Activity 5051 a Hachi; activity 1602's type has no reward limit row in this fixture.
+    /// Activity 5051 a Hachi.
+    ///
+    /// Activity 1602's type has no reward limit row in this fixture.
     fn activities() -> ActivityTables {
         let activity = |activity_id, activity_type| NewActivityRow {
             activity_id,

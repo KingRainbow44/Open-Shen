@@ -66,7 +66,7 @@ pub struct BargainFinished {
     pub succeeded: bool,
 }
 
-/// Official `DailyTaskRewardEvent`, once per player a finished task rewarded or withheld.
+/// Once per player a finished task rewarded or withheld.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyTaskFinished {
     pub uid: Uid,
@@ -74,7 +74,6 @@ pub struct DailyTaskFinished {
     pub rewarded: bool,
 }
 
-/// Official `DailyTaskVarUpdateEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyTaskVarChanged {
     pub uid: Uid,
@@ -83,14 +82,13 @@ pub struct DailyTaskVarChanged {
     pub value: i32,
 }
 
-/// Official `UnlockPersonalLineEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PersonalLineUnlocked {
     pub uid: Uid,
     pub id: u32,
 }
 
-/// Official `triggerSaveMainCoop`: the running coop's save points after a save or a finish.
+/// The running coop's save points after a save or a finish.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MainCoopSaved {
     pub uid: Uid,
@@ -98,7 +96,7 @@ pub struct MainCoopSaved {
     pub save_points: Vec<u32>,
 }
 
-/// Official `MainCoopVarEqualEvent`, one per temp var a save sets.
+/// One per temp var a save sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MainCoopVarSet {
     pub uid: Uid,

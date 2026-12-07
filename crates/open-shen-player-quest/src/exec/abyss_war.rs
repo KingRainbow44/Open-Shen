@@ -37,10 +37,13 @@ pub(super) fn set_abyss_war_limit_region_state(
         &[region],
         state,
     );
+
     Ok(())
 }
 
-/// `["1002", "100,130"]` adds a draw between both ends and tells the client; four params: unbuilt.
+/// `["1002", "100,130"]` adds a draw between both ends and tells the client.
+///
+/// Four params: unbuilt.
 pub(super) fn add_abyss_war_account_data(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -54,6 +57,7 @@ pub(super) fn add_abyss_war_account_data(
         );
         return Ok(());
     }
+
     let ends = params.signed_list(1, &[','])?;
     let &[low, high] = ends.as_slice() else {
         return Err(params.bad(1, "two ends"));
@@ -65,6 +69,7 @@ pub(super) fn add_abyss_war_account_data(
     *value = value.saturating_add(added);
 
     crate::abyss_war::notify_changed(cx.world, cx.player);
+
     Ok(())
 }
 
@@ -72,10 +77,13 @@ pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(),
     exec_state(cx.world, cx.player).abyss_war = AbyssWar::default();
     crate::abyss_war::notify_changed(cx.world, cx.player);
     update(cx.world, cx.player, ContentEvent::ExecState);
+
     Ok(())
 }
 
-/// Assumed: the values go out unchanged; what official changes at the finish is unknown.
+/// Assumed: the values go out unchanged.
+///
+/// What changes at the finish is unknown.
 pub(super) fn finish_abyss_war_account_performance(
     cx: &mut ExecCx,
     _: &QuestExec,
@@ -88,6 +96,7 @@ pub(super) fn finish_abyss_war_account_performance(
 fn draw(rng: &mut WorldRng, first: i32, second: i32) -> i64 {
     let (low, high) = (first.min(second), first.max(second));
     let span = high.abs_diff(low);
+
     i64::from(low) + i64::from(rng.range(0..=span))
 }
 
@@ -140,6 +149,7 @@ mod tests {
         for quest in [ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST] {
             harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         }
+
         let (level, region) = (AbyssWarMap::Level, AbyssWarMap::LimitRegion);
         let started = ABYSS_WAR_STARTED;
 
@@ -169,6 +179,7 @@ mod tests {
             let now = api::state(&harness.world, harness.player, quest);
             assert_eq!(now, QuestState::Finished);
         }
+
         let held = abyss_war(&harness);
         assert_eq!(held.levels, BTreeMap::from([(9, 3), (10, 3)]));
         assert_eq!(held.regions, BTreeMap::from([(20238010, 3), (20238015, 3)]));
@@ -216,6 +227,7 @@ mod tests {
             let entries = notify.account_info_list.iter();
             entries.map(|entry| (entry.r#type, entry.value)).collect()
         };
+
         notifies.iter().map(pairs).collect()
     }
 

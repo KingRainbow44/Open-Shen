@@ -1,4 +1,4 @@
-//! Official `onQuestRenameAvatarReq`, the 7.2 misc rename, and the contents they move.
+//! The 7.2 misc rename, and the contents they move.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::rename::{notify_renames, rename_by_quest, renamed_by_quest};
@@ -19,7 +19,9 @@ use crate::state::QuestState;
 use crate::tables;
 use crate::trigger::update;
 
-/// Official `checkQuestAvatarRename`, refusals in its order; the avatar the row renames.
+/// Refusals in its order.
+///
+/// The avatar the row renames.
 pub(crate) fn check(
     world: &World,
     player: Entity,
@@ -38,6 +40,7 @@ pub(crate) fn check(
     if renamed_by_quest(world, player, avatar) {
         return Err(Retcode::FAIL);
     }
+
     if data.avatar().is_inappropriate_name(rename_id, name) {
         return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
     }
@@ -45,7 +48,11 @@ pub(crate) fn check(
     Ok(avatar)
 }
 
-/// Echoes the untrimmed name; `is_check` only checks; the quest moves before the notify.
+/// Echoes the untrimmed name.
+///
+/// `is_check` only checks.
+///
+/// The quest moves before the notify.
 pub(crate) fn on_rename_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -72,7 +79,7 @@ pub(crate) fn on_rename_avatar(
     }
 }
 
-/// Official `isParamMatch` on `params[0]`, the rename id, with `UPDATE_ADD` 1.
+/// The rename id, with `UPDATE_ADD` 1.
 pub(crate) fn avatar_rename_complete(
     _: &ContentCx,
     content: &QuestContent,
@@ -84,11 +91,12 @@ pub(crate) fn avatar_rename_complete(
     first_is(content, rename_id).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgress`: 1 once the rename's avatar was renamed by quest.
+/// 1 once the rename's avatar was renamed by quest.
 pub(crate) fn avatar_rename_complete_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let rename_id = u32::try_from(*content.params.first()?).ok()?;
     let data = tables(cx.world);
     let row = data.avatar().renames.get(rename_id)?;
+
     renamed_by_quest(cx.world, cx.player, row.related_avatar_id).then_some(1)
 }
 
@@ -117,6 +125,7 @@ pub(crate) fn check_misc(
     if named {
         return Err(Retcode::FAIL);
     }
+
     if data.avatar().is_inappropriate_name(rename_id, name) {
         return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
     }
@@ -140,6 +149,7 @@ pub(crate) fn on_rename_misc(
                 .insert(info.rename_id, name);
             let renamed = ContentEvent::MiscRenamed { rename_id: info.rename_id };
             update(world, ctx.player, renamed);
+
             if let Some(uid) = audience(world, ctx.player) {
                 let notify = misc_names(world, ctx.player);
                 send(world, Recipient::Player(uid), notify);
@@ -203,6 +213,7 @@ pub(crate) fn misc_rename_complete(
 pub(crate) fn misc_rename_complete_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let rename_id = u32::try_from(*content.params.first()?).ok()?;
     let state = cx.world.get::<ExecState>(cx.player)?;
+
     state.misc_names.contains_key(&rename_id).then_some(1)
 }
 
@@ -233,8 +244,10 @@ mod tests {
             rename_id: RENAME,
             ..Default::default()
         };
+
         let rsp = on_rename_avatar(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -389,8 +402,10 @@ mod tests {
             is_check,
             ..Default::default()
         };
+
         let rsp = on_rename_misc(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 

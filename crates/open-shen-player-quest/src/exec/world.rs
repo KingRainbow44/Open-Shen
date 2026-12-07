@@ -17,10 +17,12 @@ use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 
-/// Official `getMainWorldScene`, where the pattern execs place and find their groups.
+/// Where the pattern execs place and find their groups.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// `params[1]` is `group,suite;group,suite`; an odd trailing group is dropped, as official.
+/// `params[1]` is `group,suite;group,suite`.
+///
+/// An odd trailing group is dropped.
 pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -39,6 +41,7 @@ pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
         };
         request(cx.world, refresh);
     }
+
     Ok(())
 }
 
@@ -53,6 +56,7 @@ pub(super) fn refresh_group_suite_random(
     let [group, suites @ ..] = list.as_slice() else {
         return Err(params.bad(1, "a group and its suites"));
     };
+
     if suites.is_empty() {
         return Err(params.bad(1, "a group and its suites"));
     }
@@ -67,15 +71,19 @@ pub(super) fn refresh_group_suite_random(
         group_id: GroupId(*group),
         suite: suites[pick as usize],
     };
+
     request(cx.world, refresh);
+
     Ok(())
 }
 
-/// `params[0]` is the group alone; the world looks for it in the player's current scene.
+/// `params[0]` is the group alone.
+///
+/// The world looks for it in the player's current scene.
 pub(super) fn refresh_group_monster(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let group_id = GroupId(ExecParams::of(exec).u32(0)?);
-
     request(cx.world, RefreshGroupMonster { uid: cx.uid, group_id });
+
     Ok(())
 }
 
@@ -88,11 +96,13 @@ pub(super) fn create_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     let Some(pos) = dummy_point(cx.world, MAIN_WORLD_SCENE, point) else {
         return Err(params.bad(1, "a dummy point of scene 3"));
     };
+
     let revise_level = if exec.params.len() > 2 {
         params.u32(2)?
     } else {
         0
     };
+
     let revise_level = (revise_level != 0).then_some(revise_level);
 
     let create = CreatePatternGroup {
@@ -103,6 +113,7 @@ pub(super) fn create_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
         pos,
         revise_level,
     };
+
     request(cx.world, create);
 
     Ok(())
@@ -118,10 +129,13 @@ pub(super) fn remove_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
         parent_quest: cx.main,
     };
     request(cx.world, remove);
+
     Ok(())
 }
 
-/// `params[0]` scenes and `params[1]` groups, paired; a dungeon or non-player scene ends the list.
+/// `params[0]` scenes and `params[1]` groups, paired.
+///
+/// A dungeon or non-player scene ends the list.
 pub(super) fn register_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scenes = params.trimmed_list(0, &[','])?;
@@ -129,6 +143,7 @@ pub(super) fn register_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Resul
     if scenes.len() != groups.len() {
         return Err(params.bad(1, "one group per scene"));
     }
+
     let revise_level = match exec.params.len() {
         3 => params.u32(2)?,
         _ => 0,
@@ -144,9 +159,11 @@ pub(super) fn register_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Resul
             );
             continue;
         };
+
         if !is_player_scene(row.scene_type) {
             return Err(ExecError::Refused(Retcode::FAIL));
         }
+
         let register = RegisterDynamicGroup {
             uid: cx.uid,
             scene_id,
@@ -154,8 +171,10 @@ pub(super) fn register_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Resul
             revise_level,
             suite: InitSuite::Refresh,
         };
+
         request(cx.world, register);
     }
+
     Ok(())
 }
 
@@ -170,6 +189,7 @@ pub(super) fn register_dynamic_group_only(
         Err(ExecError::MissingParam { .. }) => 0,
         revise_level => revise_level?,
     };
+
     let scene_id = first_group_scene(cx.world, &groups)?;
 
     for group in groups {
@@ -182,10 +202,13 @@ pub(super) fn register_dynamic_group_only(
         };
         request(cx.world, register);
     }
+
     Ok(())
 }
 
-/// `params[0]` groups in the scene of the first; `params[1]` other than 0 waits for range.
+/// `params[0]` groups in the scene of the first.
+///
+/// `params[1]` other than 0 waits for range.
 pub(super) fn unregister_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let groups = params.trimmed_list(0, &[','])?;
@@ -193,6 +216,7 @@ pub(super) fn unregister_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Res
         Ok(0) | Err(_) => GroupUnload::Now,
         Ok(_) => GroupUnload::WhenOutOfRange,
     };
+
     let scene_id = first_group_scene(cx.world, &groups)?;
 
     let unregister = UnregisterDynamicGroup {
@@ -201,7 +225,9 @@ pub(super) fn unregister_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Res
         groups: groups.into_iter().map(GroupId).collect(),
         unload,
     };
+
     request(cx.world, unregister);
+
     Ok(())
 }
 
@@ -214,7 +240,7 @@ pub(super) fn refresh_world_quest_flow_group_suite(
     refresh_flow_pairs(cx, pairs, true, FlowGroupLoad::IfMissing)
 }
 
-/// The plain exec's list in `params[0]`, then `params[1]` official's `is_force`.
+/// The plain exec's list in `params[0]`, then `params[1]` is `is_force`.
 pub(super) fn refresh_world_quest_flow_group_suite_builtin(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -223,6 +249,7 @@ pub(super) fn refresh_world_quest_flow_group_suite_builtin(
     if exec.params.len() < 2 {
         return Err(ExecError::MissingParam { index: 1 });
     }
+
     let pairs = flow_pairs(params)?;
     let force = params.flag(1)?;
 
@@ -235,6 +262,7 @@ fn flow_pairs(params: ExecParams) -> Result<Vec<[u32; 2]>, ExecError> {
     if pairs.is_empty() {
         return Err(params.bad(0, "group,suite pairs"));
     }
+
     Ok(pairs.to_vec())
 }
 
@@ -252,9 +280,11 @@ fn refresh_flow_pairs(
             let row = data.scene().scenes.get(*scene_id);
             row.is_some_and(|row| is_player_scene(row.scene_type))
         });
+
         let Some(scene_id) = player_scene else {
             return Err(ExecError::Refused(Retcode::FAIL));
         };
+
         let refresh = RefreshWorldQuestFlowSuite {
             uid: cx.uid,
             scene_id,
@@ -263,12 +293,14 @@ fn refresh_flow_pairs(
             force,
             load,
         };
+
         request(cx.world, refresh);
     }
+
     Ok(())
 }
 
-/// Official picks the event from the exec's own quest state: started, else finished or failed.
+/// The event comes from the exec's own quest state: started, else finished or failed.
 pub(super) fn notify_group_lua(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let state = quest_state(cx);
     notify_group_lua_as(cx, exec, state)
@@ -310,6 +342,7 @@ pub(super) fn notify_group_lua_as(
         };
         request(cx.world, notify);
     }
+
     Ok(())
 }
 
@@ -323,12 +356,12 @@ pub(super) fn del_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 
 pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let level_tag = ExecParams::of(exec).u32(0)?;
-
     request(cx.world, ChangeLevelTag { uid: cx.uid, level_tag });
+
     Ok(())
 }
 
-/// A weather row's `areaID`, then its state: any non-zero opens it, as official.
+/// A weather row's `areaID`, then its state: any non-zero opens it.
 pub(super) fn set_weather_gadget(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let area_id = params.u32(0)?;
@@ -348,7 +381,9 @@ pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     Ok(())
 }
 
-/// `a;b` areas paired with `1;0` states, untrimmed; the shorter list ends it.
+/// `a;b` areas paired with `1;0` states, untrimmed.
+///
+/// The shorter list ends it.
 pub(super) fn weather_areas(exec: &QuestExec) -> Result<Vec<(u32, AreaState)>, ExecError> {
     let params = ExecParams::of(exec);
     let areas = params.list(0, &[';'])?;
@@ -365,7 +400,9 @@ fn area_state(raw: u32) -> AreaState {
     }
 }
 
-/// The scene, the climate area, then its json climate type; official needs all three.
+/// The scene, the climate area, then its json climate type.
+///
+/// All three are needed.
 pub(super) fn modify_climate_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -376,6 +413,7 @@ pub(super) fn modify_climate_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
         cx.world,
         SetClimateArea { uid: cx.uid, scene_id, area_id, climate_type },
     );
+
     Ok(())
 }
 
@@ -384,7 +422,9 @@ pub(super) fn add_cur_avatar_energy(cx: &mut ExecCx, _: &QuestExec) -> Result<()
     Ok(())
 }
 
-/// Official `foreachMyAvatarInSceneTeam` over the field avatars; `params[0]` picks the refill.
+/// Refills over the field avatars.
+///
+/// `params[0]` picks the refill.
 pub(super) fn optional_revival_team(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let refill = match ExecParams::of(exec).u32(0)? {
         1 => TeamRefill::Hp,
@@ -397,6 +437,7 @@ pub(super) fn optional_revival_team(cx: &mut ExecCx, exec: &QuestExec) -> Result
     };
 
     request(cx.world, ReviveTeam { uid: cx.uid, refill });
+
     Ok(())
 }
 
@@ -404,29 +445,31 @@ pub(super) fn set_game_time(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     request_game_time(cx.world, cx.uid, ExecParams::of(exec))
 }
 
-/// Hours in `params[0]`, the quest and talk execs alike; a bad number is midnight, as official.
+/// Hours in `params[0]`, the quest and talk execs alike.
+///
+/// A bad number is midnight.
 pub(crate) fn request_game_time(
     world: &mut World,
     uid: Uid,
     params: ExecParams,
 ) -> Result<(), ExecError> {
-    // Official's unseen `strToNum<float>` may keep a prefix like "7.5x"; this reads it as 0.
+    // The client may keep a prefix like "7.5x"; this reads it as 0.
     let hour = match params.f32(0) {
         Err(ExecError::BadParam { .. }) => 0.0,
         hour => hour?,
     };
     let minute_of_day = (60.0 * hour) as u32;
-
     request(world, SetGameTime { uid, minute_of_day });
+
     Ok(())
 }
 
-/// Official `isPlayerScene`: the world and room scenes a player owns.
+/// The world and room scenes a player owns.
 fn is_player_scene(kind: SceneType) -> bool {
     matches!(kind, SceneType::World | SceneType::Room)
 }
 
-/// Official `getSceneIdByGroupId` of the list's first group.
+/// The scene of the list's first group.
 fn first_group_scene(world: &World, groups: &[u32]) -> Result<SceneId, ExecError> {
     let first = groups.first().copied().map(GroupId);
     first
@@ -434,7 +477,9 @@ fn first_group_scene(world: &World, groups: &[u32]) -> Result<SceneId, ExecError
         .ok_or(ExecError::Refused(Retcode::FAIL))
 }
 
-/// `params[0]` a scene with a row; no tag moves, official only reloads the terrain.
+/// `params[0]` a scene with a row.
+///
+/// No tag moves, the terrain only reloads.
 pub(super) fn reload_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let scene_id = SceneId(ExecParams::of(exec).u32(0)?);
     if tables(cx.world).scene().scenes.get(scene_id).is_none() {
@@ -442,6 +487,7 @@ pub(super) fn reload_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
     }
 
     request(cx.world, ReloadTerrain { uid: cx.uid, scene_id });
+
     Ok(())
 }
 
@@ -451,6 +497,7 @@ fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecErr
     let tag = params.u32(1)?;
 
     request(cx.world, SetSceneTag { uid: cx.uid, scene_id, tag, op });
+
     Ok(())
 }
 
@@ -485,6 +532,7 @@ mod tests {
             },
             ..WorldReads::default()
         });
+
         harness
     }
 
@@ -597,6 +645,7 @@ mod tests {
             };
             format!("{unregister:?}")
         };
+
         let expected = [
             unregistered(&[133003012], GroupUnload::Now),
             unregistered(&[133003012, 133003053], GroupUnload::Now),
@@ -641,6 +690,7 @@ mod tests {
             };
             format!("{refresh:?}")
         };
+
         assert_eq!(first, [flow(133003011, 4), flow(133003118, 2)]);
         assert!(harness.intents().is_empty());
         assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
@@ -685,6 +735,7 @@ mod tests {
             };
             format!("{refresh:?}")
         };
+
         let expected = [
             flow(133003011, 4, true),
             flow(133003118, 2, true),
@@ -844,6 +895,7 @@ mod tests {
             },
             ..WorldReads::default()
         });
+
         harness
     }
 
@@ -880,6 +932,7 @@ mod tests {
             };
             format!("{create:?}")
         };
+
         assert_eq!(harness.intents(), [created(7, None), created(8, Some(35))]);
     }
 
@@ -916,6 +969,7 @@ mod tests {
             };
             format!("{create:?}")
         };
+
         assert_eq!(harness.intents(), [created(7), created(8)]);
     }
 
@@ -964,6 +1018,7 @@ mod tests {
             pattern_id: 7,
             parent_quest: MAIN,
         };
+
         assert_eq!(harness.intents(), [format!("{remove:?}")]);
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
@@ -989,6 +1044,7 @@ mod tests {
             };
             format!("{notify:?}")
         };
+
         assert_eq!(
             harness.intents(),
             [
@@ -1007,6 +1063,7 @@ mod tests {
             source: AcceptSource::Cond,
             gate: Gate::Honour,
         });
+
         harness.clear_events();
 
         run_exec(
@@ -1025,6 +1082,7 @@ mod tests {
             quest: QUEST,
             event: QuestLuaEvent::Started,
         };
+
         assert_eq!(harness.intents(), [format!("{started:?}")]);
     }
 
@@ -1047,6 +1105,7 @@ mod tests {
             )
             .unwrap();
         }
+
         let lone = run_exec(&mut harness, QUEST, MAIN, set_weather_gadget, &["3137"]);
 
         assert_eq!(
@@ -1102,6 +1161,7 @@ mod tests {
             };
             format!("{climate:?}")
         };
+
         assert_eq!(harness.intents(), [climate(10, 0), climate(4, 2)]);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 2 })));
     }

@@ -74,9 +74,11 @@ pub(super) fn quest_check_equal(
     let ContentEvent::QuestChecked { check_id } = *event else {
         return None;
     };
+
     if !first_is(content, check_id) {
         return None;
     }
+
     (quest_check_equal_now(cx, content)? == 1).then_some(Step::Set(1))
 }
 
@@ -85,9 +87,11 @@ pub(super) fn quest_check_equal_now(cx: &ContentCx, content: &QuestContent) -> O
     let [check_id, wanted, ..] = content.params[..] else {
         return None;
     };
+
     let check_id = u32::try_from(check_id).ok()?;
     let record = crate::check::recorded(cx.world, cx.player, check_id);
     let have = record.map_or(0, |record| i64::from(record.is_success));
+
     Some(u32::from(have == wanted))
 }
 
@@ -107,6 +111,7 @@ fn changed(
 fn holds_now(cx: &ContentCx, content: &QuestContent, holds: Holds) -> Option<u32> {
     let empty = ExecState::default();
     let state = cx.world.get::<ExecState>(cx.player).unwrap_or(&empty);
+
     holds(state, content).map(u32::from)
 }
 
@@ -124,12 +129,14 @@ fn scenery_holds(state: &ExecState, content: &QuestContent) -> Option<bool> {
 fn level_holds(state: &ExecState, content: &QuestContent) -> Option<bool> {
     let (level, want) = id_and_state(content)?;
     let have = state.abyss_war.levels.get(&level).copied().unwrap_or(0);
+
     Some(have == want)
 }
 
 fn region_holds(state: &ExecState, content: &QuestContent) -> Option<bool> {
     let (region, want) = id_and_state(content)?;
     let have = state.abyss_war.regions.get(&region).copied().unwrap_or(0);
+
     Some(have == want)
 }
 
@@ -165,9 +172,12 @@ mod tests {
     use open_shen_resources::QuestContentType;
 
     use super::*;
-    use crate::exec_state::{AbyssWar, Scenery};
-    use crate::state::{CheckRecord, QuestBook};
-    use crate::testing::{CHECK, CHECK_MAIN, Harness, MAIN, QUEST, content};
+    use crate::{
+        exec_state::{AbyssWar, Scenery},
+        state::ParentQuest,
+        state::{CheckRecord, QuestBook},
+        testing::{CHECK, CHECK_MAIN, Harness, MAIN, QUEST, content},
+    };
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -202,6 +212,7 @@ mod tests {
             sub_scenery: 10100102,
             state: SceneryState::Running,
         };
+
         record(
             &mut harness,
             ExecState {
@@ -321,7 +332,7 @@ mod tests {
         let passed = content(QuestContentType::QuestCheckEqual, &[i64::from(CHECK), 1]);
         let failed = content(QuestContentType::QuestCheckEqual, &[i64::from(CHECK), 0]);
         let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
-        let mut parent = crate::state::ParentQuest::new(CHECK_MAIN);
+        let mut parent = ParentQuest::new(CHECK_MAIN);
         let record = CheckRecord { is_success: true, ..CheckRecord::default() };
         parent.check_records.insert(CHECK, record);
         book.parents.insert(CHECK_MAIN, parent);

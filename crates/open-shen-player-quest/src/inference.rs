@@ -1,4 +1,4 @@
-//! Sumeru deduction pages: official `ParentQuest`'s inference word map and its three requests.
+//! Sumeru deduction pages: the parent quest's inference word map and its three requests.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
@@ -10,7 +10,7 @@ use crate::notify::audience;
 use crate::state::{Done, ParentQuest, ParentQuestState, QuestBook, WordState};
 use crate::tables;
 
-/// Official `initInferenceData`, on a parent's first accept: each `defaultUnlock` word opens.
+/// On a parent's first accept: each `defaultUnlock` word opens.
 pub(crate) fn init(inference: &InferenceTables, parent: &mut ParentQuest) {
     for &page in inference.pages_of(parent.id) {
         for &word in inference.words_of(page) {
@@ -25,13 +25,12 @@ pub(crate) fn init(inference: &InferenceTables, parent: &mut ParentQuest) {
     }
 }
 
-/// Official `clearInferenceData`, when the parent finishes.
 pub(crate) fn clear(parent: &mut ParentQuest) {
     parent.inference_words.clear();
     parent.inference_conclusions.clear();
 }
 
-/// Official `fillInferencePageInfo`: every page of the parent, each with its unlocked words.
+/// Every page of the parent, each with its unlocked words.
 pub(crate) fn pages_proto(
     inference: &InferenceTables,
     parent: &ParentQuest,
@@ -57,7 +56,6 @@ pub(crate) fn pages_proto(
     inference.pages_of(parent.id).iter().map(page).collect()
 }
 
-/// Official `interpretInferenceWord`.
 pub fn interpret(world: &mut World, player: Entity, word: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let inference = &data.quest().inference;
@@ -71,14 +69,16 @@ pub fn interpret(world: &mut World, player: Entity, word: u32) -> Result<(), Ret
     if state.interpreted.is_yes() {
         return Err(Retcode::FAIL);
     }
+
     state.interpreted = Done::Yes;
     run_actions(parent, &row.interpret_action, word);
 
     send_pages(world, player, inference, parent_id(inference, word));
+
     Ok(())
 }
 
-/// Official `associateInferenceWord`; 7.2 lists the words `base` may link to.
+/// 7.2 lists the words `base` may link to.
 pub fn associate(world: &mut World, player: Entity, base: u32, other: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let inference = &data.quest().inference;
@@ -92,18 +92,23 @@ pub fn associate(world: &mut World, player: Entity, base: u32, other: u32) -> Re
     if state.associated.is_yes() {
         return Err(Retcode::FAIL);
     }
+
     if !row.associate_words.contains(&other) {
         return Err(Retcode::INFERENCE_ASSOCIATE_WORD_ERROR);
     }
+
     state.associated = Done::Yes;
     state.associated_with = Some(other);
     run_actions(parent, &row.associate_action, base);
 
     send_pages(world, player, inference, parent_id(inference, base));
+
     Ok(())
 }
 
-/// Official `submitInferenceWord`: the word's conclusion; a word with none is still marked.
+/// The word's conclusion.
+///
+/// A word with none is still marked.
 pub fn submit(world: &mut World, player: Entity, word: u32) -> Result<u32, Retcode> {
     let data = tables(world);
     let inference = &data.quest().inference;
@@ -119,10 +124,11 @@ pub fn submit(world: &mut World, player: Entity, word: u32) -> Result<u32, Retco
     }
 
     send_pages(world, player, inference, parent_id(inference, word));
+
     conclusion.ok_or(Retcode::INFERENCE_SUBMIT_WORD_NO_CONCLUSION)
 }
 
-/// Official `findUnfinishedInferenceWordParentQuest`: the word's parent, live and unfinished.
+/// The word's parent, live and unfinished.
 fn open_parent<'w>(
     world: &'w mut World,
     player: Entity,
@@ -144,7 +150,7 @@ fn parent_id(inference: &InferenceTables, word: u32) -> MainQuestId {
     inference.parent_of(word).unwrap_or_default()
 }
 
-/// Official `execInferenceAction`: unlocks are skipped when already open or unparsable.
+/// Unlocks are skipped when already open or unparsable.
 fn run_actions(mut parent: Mut<ParentQuest>, actions: &[InferenceAction], word: u32) {
     for action in actions {
         if action.kind != InferenceActionType::UnlockWord {
@@ -154,6 +160,7 @@ fn run_actions(mut parent: Mut<ParentQuest>, actions: &[InferenceAction], word: 
             );
             continue;
         }
+
         let Ok(unlocked) = action.param.parse::<u32>() else {
             warn!(
                 "inference word {word}: unlock param {:?} is no word id",
@@ -161,6 +168,7 @@ fn run_actions(mut parent: Mut<ParentQuest>, actions: &[InferenceAction], word: 
             );
             continue;
         };
+
         parent
             .inference_words
             .entry(unlocked)
@@ -168,17 +176,18 @@ fn run_actions(mut parent: Mut<ParentQuest>, actions: &[InferenceAction], word: 
     }
 }
 
-/// Official `notifyInferenceData`.
 fn send_pages(world: &mut World, player: Entity, inference: &InferenceTables, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(parent) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.parent(main))
     else {
         return;
     };
+
     let notify = wire::ParentQuestInferenceDataNotify {
         parent_quest_id: main.0,
         inference_page_list: pages_proto(inference, parent),

@@ -52,6 +52,7 @@ fn pack() -> ResourcePack {
         params: vec![i64::from(FIRST.0), 3],
         ..QuestCond::default()
     };
+
     let mut last = sub(LAST, 2, vec![after_first]);
     last.finish_parent = true;
     let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
@@ -66,6 +67,7 @@ fn pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_quest(quests);
+
     pack
 }
 
@@ -87,7 +89,9 @@ impl Server {
             data,
             now: UnixMillis(1_795_003_200_000),
         };
+
         let parts = registry.new_world(&init, &|_| {});
+
         Self { registry, world: parts.world, react: parts.react }
     }
 
@@ -97,6 +101,7 @@ impl Server {
             .restore_player(&mut self.world, UID, envelope, WorldRole::Owner)
             .unwrap();
         self.settle();
+
         player
     }
 

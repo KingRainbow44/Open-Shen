@@ -31,6 +31,7 @@ pub const QUEST_BOOK: PersistEntry = PersistEntry {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let book = cx.root().get::<QuestBook>().cloned().unwrap_or_default();
     to_bin(&book).encode(out);
+
     Ok(())
 }
 
@@ -42,6 +43,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let book = from_bin(bin, data.quest())?;
     world.entity_mut(root).insert((book, QuestOps::default()));
     crate::occupancy::hold_unfinished(world, root);
+
     Ok(())
 }
 
@@ -84,17 +86,17 @@ pub(crate) fn to_bin(book: &QuestBook) -> QuestCompBin {
     }
 }
 
-/// Official `onLogin` fails `last_unsettled_dungeon_id`; saving it as failed has the same effect.
+/// Saving it as failed has the same effect.
 fn last_dungeon_settle(book: &QuestBook) -> BTreeMap<u32, u32> {
     let mut saved: BTreeMap<u32, u32> = book
         .last_dungeon_settle
         .iter()
         .map(|(dungeon, settle)| (dungeon.0, settle.code()))
         .collect();
-
     if let Some(dungeon) = book.unsettled_dungeon {
         saved.insert(dungeon.0, DungeonSettle::Failed.code());
     }
+
     saved
 }
 
@@ -172,7 +174,9 @@ fn check_from_bin(saved: QuestCheckRecordBin) -> (u32, CheckRecord) {
     (saved.check_id, record)
 }
 
-/// A quest whose row vanished is dropped; progress follows the row's content count.
+/// A quest whose row vanished is dropped.
+///
+/// Progress follows the row's content count.
 pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestBook, PartError> {
     let mut book = QuestBook::default();
     for saved in bin.quests {
@@ -182,6 +186,7 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
             warn!("saved quest {id} has no row in this pack, dropped");
             continue;
         };
+
         let quest = SubQuest {
             id,
             main: row.main,
@@ -194,12 +199,15 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
             mp_block: row.is_mp_block,
             client_mp_ban: row.ban_type.is_some(),
         };
+
         book.quests.insert(id, quest);
     }
+
     for saved in bin.parents {
         let parent = parent_from_bin(saved)?;
         book.parents.insert(parent.id, parent);
     }
+
     for saved in bin.chapters {
         let state =
             ChapterState::from_code(saved.state).ok_or(PartError::Invalid("chapter state"))?;
@@ -209,14 +217,17 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
         } else {
             Notified::No
         };
+
         book.chapters.insert(id, Chapter { id, state, notified });
     }
+
     book.global_vars = bin.global_vars.into_iter().collect();
     book.pre_open_chapters = bin.pre_open_chapters.into_iter().map(ChapterId).collect();
     for (dungeon, code) in bin.last_dungeon_settle {
         let settle = DungeonSettle::from_code(code).ok_or(PartError::Invalid("dungeon settle"))?;
         book.last_dungeon_settle.insert(DungeonId(dungeon), settle);
     }
+
     Ok(book)
 }
 
@@ -228,10 +239,12 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
         let child = QuestState::from_code(code).ok_or(PartError::Invalid("child quest state"))?;
         children.insert(QuestId(id), child);
     }
+
     let mut quest_vars = [0; QUEST_VAR_COUNT];
     for (slot, value) in quest_vars.iter_mut().zip(saved.quest_vars) {
         *slot = value;
     }
+
     let inference_words = saved
         .inference_words
         .into_iter()
@@ -270,7 +283,9 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
     })
 }
 
-/// Pads or cuts saved counters to the row's content count; a pack update can change it.
+/// Pads or cuts saved counters to the row's content count.
+///
+/// A pack update can change it.
 fn fit(quest: QuestId, mut progress: Vec<u32>, len: usize) -> Vec<u32> {
     if progress.len() != len {
         warn!(
@@ -333,6 +348,7 @@ mod tests {
             };
             parent.inference_words.insert(word, state);
         }
+
         parent.inference_conclusions.insert(9);
         parent.total_finish_count = 2;
         parent.today_finish_count = 1;
@@ -345,6 +361,7 @@ mod tests {
             total_point: 18,
             bonus_ids: vec![100501],
         };
+
         parent.check_records.insert(1005, record);
         book.parents.insert(MAIN, parent);
         book.chapters.insert(
@@ -361,6 +378,7 @@ mod tests {
             .insert(DungeonId(1001), DungeonSettle::Finished);
         book.last_dungeon_settle
             .insert(DungeonId(1003), DungeonSettle::Failed);
+
         book
     }
 
@@ -372,6 +390,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
+
         let entered = QuestTrigger::EnterDungeon { dungeon_id: DungeonId(1002) };
         trigger(&mut harness.world, harness.player, entered);
         harness.settle();
@@ -397,6 +416,7 @@ mod tests {
         let book = from_bin(to_bin(harness.book()), &test_tables()).unwrap();
         harness.world.entity_mut(player).insert(book);
         harness.login();
+
         harness
     }
 
@@ -411,7 +431,7 @@ mod tests {
         );
     }
 
-    /// Official `internalRollbackParentQuest` re-accepts unforced, which refuses a rowless step.
+    /// A parent rollback re-accepts unforced, which refuses a rowless step.
     #[test]
     fn a_forced_rewind_step_with_no_accept_row_leaves_at_the_next_login() {
         let harness = force_count_and_relog(ROWLESS_REWIND);
@@ -453,6 +473,7 @@ mod tests {
             is_mp_block: true,
             ..SubQuestRow::default()
         };
+
         let subs = Table::from_rows("subs", vec![row]).unwrap();
         let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
 
@@ -469,6 +490,7 @@ mod tests {
             ban_type: Some(QuestBanGroup::TransportMap),
             ..SubQuestRow::default()
         };
+
         let subs = Table::from_rows("subs", vec![row]).unwrap();
         let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
 

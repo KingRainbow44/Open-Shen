@@ -34,7 +34,7 @@ pub(crate) struct Rules {
     pub resin_per_stage: u32,
 }
 
-/// An opened chest's tier, by official 3.4's chest names.
+/// An opened chest's tier, by the 3.4 chest names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestTier {
     Common,
@@ -44,7 +44,7 @@ pub enum ChestTier {
 }
 
 impl ChestTier {
-    /// The `_Lv` digit by official 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
+    /// The `_Lv` digit by the 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
     pub(crate) fn of(json_name: &str) -> Self {
         let level = json_name
             .rsplit_once("_Lv")
@@ -97,6 +97,7 @@ impl Attendance {
         if finished_num.saturating_add(self.taken) >= rules.stages {
             return Err(Retcode::DAILY_ATTENDANCE_REWARD_MAX);
         }
+
         let count = self.claimable(rules, finished_num);
         if count == 0 {
             return Err(Retcode::FAIL);

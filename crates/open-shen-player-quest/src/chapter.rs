@@ -1,4 +1,4 @@
-//! Chapter states and `ChapterStateNotify`, official `setChapterStateByParentQuestId`.
+//! Chapter states and `ChapterStateNotify`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
@@ -12,7 +12,9 @@ use crate::reads::WorldReads;
 use crate::state::{Chapter, ChapterState, Notified, QuestBook};
 use crate::tables;
 
-/// A backward move is applied with a warn, as official does; a changed state is told again.
+/// A backward move is applied with a warn.
+///
+/// A changed state is told again.
 pub(crate) fn set_state(
     world: &mut World,
     player: Entity,
@@ -22,47 +24,52 @@ pub(crate) fn set_state(
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
+
     let entry = book.chapters.entry(chapter).or_insert(Chapter {
         id: chapter,
         state: ChapterState::Invalid,
         notified: Notified::No,
     });
+
     if entry.state > state {
         warn!(
             "chapter {chapter} falls back from {:?} to {state:?}",
             entry.state
         );
     }
+
     let changed = entry.state != state;
     if changed {
         entry.notified = Notified::No;
     }
+
     entry.state = state;
 
     if changed && let Some(uid) = uid(world, player) {
         let changed = ChapterStateChanged { uid, chapter_id: chapter, state };
         emit(world, changed);
     }
+
     send_chapter(world, player, chapter);
+
     if changed {
         crate::tribal::chapter_changed(world, player, chapter, state);
     }
 }
 
-/// Official `findChapterConfigByParentQuestId`: the chapter the main row names.
+/// The chapter the main row names.
 pub(crate) fn chapter_of(quests: &QuestTables, main: MainQuestId) -> Option<&ChapterRow> {
     let chapter = quests.mains.get(main)?.chapter_id?;
     quests.chapters.get(chapter)
 }
 
-/// Official `isChapterBeginMainQuest`.
 pub(crate) fn begun_by_main(quests: &QuestTables, main: MainQuestId) -> Option<ChapterId> {
     let chapter = chapter_of(quests, main)?;
     let begin = quests.subs.get(chapter.begin_quest_id)?;
+
     (begin.main == main).then_some(chapter.id)
 }
 
-/// Official `isChapterBeginQuest`.
 pub(crate) fn begun_by_quest(
     quests: &QuestTables,
     main: MainQuestId,
@@ -72,16 +79,17 @@ pub(crate) fn begun_by_quest(
     (chapter.begin_quest_id == quest).then_some(chapter.id)
 }
 
-/// Official `canStartParentQuest` on the chapter's level.
+/// Whether the chapter's level lets the parent quest start.
 pub(crate) fn can_start_parent(world: &World, player: Entity, main: MainQuestId) -> bool {
     let data = tables(world);
     let Some(chapter) = chapter_of(data.quest(), main) else {
         return true;
     };
+
     open_shen_player_core::basic::level(world, player) >= need_level(world, player, chapter)
 }
 
-/// Official `isChapterPreOpen`: accepted into while pre-open, or its activity is open.
+/// Accepted into while pre-open, or its activity is open.
 pub(crate) fn is_pre_open(world: &World, player: Entity, chapter: &ChapterRow) -> bool {
     let book = world.get::<QuestBook>(player);
     if book.is_some_and(|book| book.pre_open_chapters.contains(&chapter.id)) {
@@ -89,10 +97,11 @@ pub(crate) fn is_pre_open(world: &World, player: Entity, chapter: &ChapterRow) -
     }
 
     let activity_open = WorldReads::of(world).activity_open;
+
     chapter.activity_id != 0 && activity_open(world, player, chapter.activity_id)
 }
 
-/// The level official reads: `in_activity_need_player_level` while pre-open.
+/// The level that counts: `in_activity_need_player_level` while pre-open.
 pub(crate) fn need_level(world: &World, player: Entity, chapter: &ChapterRow) -> u32 {
     if is_pre_open(world, player, chapter) {
         chapter.in_activity_need_player_level
@@ -101,12 +110,13 @@ pub(crate) fn need_level(world: &World, player: Entity, chapter: &ChapterRow) ->
     }
 }
 
-/// Official `tryRecordChapterPreOpenByQuestId`: a pre-open chapter stays so once accepted into.
+/// A pre-open chapter stays so once accepted into.
 pub(crate) fn record_pre_open(world: &mut World, player: Entity, main: MainQuestId) {
     let data = tables(world);
     let Some(chapter) = chapter_of(data.quest(), main) else {
         return;
     };
+
     if !is_pre_open(world, player, chapter) {
         return;
     }
@@ -116,7 +126,7 @@ pub(crate) fn record_pre_open(world: &mut World, player: Entity, main: MainQuest
     }
 }
 
-/// Official `tryNotifyAllBeginChapter`: every begun chapter the client has not heard yet.
+/// Every begun chapter the client has not heard yet.
 pub(crate) fn notify_unsent(world: &mut World, player: Entity) {
     let unsent: Vec<ChapterId> = world
         .get::<QuestBook>(player)
@@ -133,20 +143,24 @@ pub(crate) fn notify_unsent(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `Chapter::notifyChapter`: a chapter already told stays silent.
+/// A chapter already told stays silent.
 fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
+
     let Some(entry) = book.chapters.get_mut(&chapter) else {
         return;
     };
+
     if entry.notified == Notified::Yes {
         return;
     }
+
     entry.notified = Notified::Yes;
     let state = entry.state;
 
@@ -156,10 +170,11 @@ fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId) {
         need_player_level: need_player_level(world, player, chapter, state),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyChapter` names the level lock only while the chapter cannot begin.
+/// The level lock is named only while the chapter cannot begin.
 fn need_player_level(
     world: &World,
     player: Entity,

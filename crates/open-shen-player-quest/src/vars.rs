@@ -26,7 +26,7 @@ pub enum VarOp {
     Add,
 }
 
-/// Official `updateQuestVarByServer`: every write or none, then one sequence bump and a notify.
+/// Every write or none, then one sequence bump and a notify.
 pub fn write_quest_vars(
     world: &mut World,
     player: Entity,
@@ -40,14 +40,16 @@ pub fn write_quest_vars(
 
     send_quest_vars(world, player, main);
     quest_var_changed(world, player, main);
+
     Ok(())
 }
 
-/// `+=` wraps like the official `int32_t` sum.
+/// `+=` wraps like an `int32_t` sum.
 fn apply(vars: &mut [i32; QUEST_VAR_COUNT], writes: &[VarWrite]) -> Result<(), Retcode> {
     if writes.iter().any(|write| write.index >= QUEST_VAR_COUNT) {
         return Err(Retcode::FAIL);
     }
+
     for write in writes {
         let var = &mut vars[write.index];
         *var = match write.op {
@@ -55,6 +57,7 @@ fn apply(vars: &mut [i32; QUEST_VAR_COUNT], writes: &[VarWrite]) -> Result<(), R
             VarOp::Add => var.wrapping_add(write.value),
         };
     }
+
     Ok(())
 }
 
@@ -63,7 +66,9 @@ pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: usize)
     parent.quest_vars.get(index).copied()
 }
 
-/// Official `ParentQuest::getQuestVar`: any index past the vars reads 0; no parent, no value.
+/// Any index past the vars reads 0.
+///
+/// No parent, no value.
 pub(crate) fn parent_var(
     world: &World,
     player: Entity,
@@ -74,6 +79,7 @@ pub(crate) fn parent_var(
     let var = usize::try_from(index)
         .ok()
         .and_then(|index| parent.quest_vars.get(index).copied());
+
     Some(var.unwrap_or(0))
 }
 
@@ -93,12 +99,15 @@ fn default_global(world: &World, key: u32) -> i32 {
         .map_or(0, |row| row.default_value)
 }
 
-/// Stores only non-default values; a key with a row re-runs the global var accepts and contents.
+/// Stores only non-default values.
+///
+/// A key with a row re-runs the global var accepts and contents.
 pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     let default = default_global(world, key);
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
+
     if value == default {
         book.global_vars.remove(&key);
     } else {
@@ -108,6 +117,7 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     if audience(world, player).is_some() {
         let notify = wire::QuestGlobalVarNotify {
             var_list: vec![wire::QuestGlobalVar { key, value, ..Default::default() }],
@@ -115,6 +125,7 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
         };
         send(world, Recipient::Player(uid), notify);
     }
+
     emit(world, QuestGlobalVarChanged { uid, key, value });
 
     if tables(world).quest().global_vars.contains(key) {
@@ -132,11 +143,12 @@ const GLOBAL_VAR_CONDS: [QuestCondType; 4] = [
     QuestCondType::QuestGlobalVarNotEqual,
 ];
 
-/// Official `notifyAllQuestGlobalVar`: every key with a row, default or stored.
+/// Every key with a row, default or stored.
 pub(crate) fn send_all_global_vars(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     let data = tables(world);
     let var_list = data
         .quest()
@@ -156,22 +168,25 @@ fn send_quest_vars(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(parent) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.parent(main))
     else {
         return;
     };
+
     let notify = wire::QuestUpdateQuestVarNotify {
         parent_quest_id: main.0,
         quest_var: parent.quest_vars.to_vec(),
         parent_quest_var_seq: parent.quest_var_seq,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onQuestUpdateQuestVarReq`: a `quest_id` names its parent, a stale sequence fails.
+/// A `quest_id` names its parent, a stale sequence fails.
 pub(crate) fn on_update_quest_var(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -200,7 +215,7 @@ pub(crate) fn on_update_quest_var(
     }
 }
 
-/// Official `updateQuestVarByClient`: the client already shows its write, so no seq and no notify.
+/// The client already shows its write, so no seq and no notify.
 fn update_by_client(
     world: &mut World,
     player: Entity,
@@ -222,6 +237,7 @@ fn update_by_client(
     apply(&mut parent.quest_vars, &writes)?;
 
     quest_var_changed(world, player, main);
+
     Ok(())
 }
 
@@ -233,6 +249,7 @@ fn resolve(before: &[i32; QUEST_VAR_COUNT], op: &wire::QuestVarOp) -> VarWrite {
     } else {
         0
     };
+
     VarWrite {
         index,
         value: op.value.wrapping_add(base),
@@ -318,6 +335,7 @@ mod tests {
             quest_var_op_list: vec![op(value)],
             ..Default::default()
         };
+
         let ctx = harness.ctx();
 
         let stale = on_update_quest_var(&mut harness.world, &ctx, req(5, 1));
@@ -342,6 +360,7 @@ mod tests {
             quest_var_op_list: ops,
             ..Default::default()
         };
+
         let ctx = harness.ctx();
 
         on_update_quest_var(

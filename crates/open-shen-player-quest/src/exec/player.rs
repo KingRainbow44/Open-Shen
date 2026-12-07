@@ -17,7 +17,7 @@ use crate::intent::{
 };
 use crate::tables;
 
-/// Official `unlockPoint` over the list: the first point that cannot unlock ends it.
+/// Unlocks over the list: the first point that cannot unlock ends it.
 pub(super) fn unlock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene = SceneId(params.u32(0)?);
@@ -27,6 +27,7 @@ pub(super) fn unlock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
             return Err(ExecError::Refused(Retcode::FAIL));
         }
     }
+
     Ok(())
 }
 
@@ -38,10 +39,11 @@ pub(super) fn lock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecEr
     if !scene_progress::lock_points(cx.world, cx.player, scene, &points) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     Ok(())
 }
 
-/// Official `changeMapAreaInfo`: `params[0]` a map area row, `params[1]` any non-zero opens it.
+/// `params[0]` a map area row, `params[1]` any non-zero opens it.
 pub(super) fn change_map_area_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let area = params.u32(0)?;
@@ -50,6 +52,7 @@ pub(super) fn change_map_area_state(cx: &mut ExecCx, exec: &QuestExec) -> Result
     if !scene_progress::change_map_area(cx.world, cx.player, area, open) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     Ok(())
 }
 
@@ -61,7 +64,7 @@ pub(super) fn unhide_scene_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     point_visibility(cx, exec, PointVisibility::Shown)
 }
 
-/// Official `hidePoint` and `unhidePoint`: `params[1]` a `,` list, one notify for all of it.
+/// `params[1]` a `,` list, one notify for all of it.
 fn point_visibility(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -72,10 +75,13 @@ fn point_visibility(
     let points: Vec<PointId> = params.list(1, &[','])?.into_iter().map(PointId).collect();
 
     scene_progress::set_points_hidden(cx.world, cx.player, scene, &points, visibility);
+
     Ok(())
 }
 
-/// Official `changeElemType` on the current avatar; `params[0]` is the element's code.
+/// Changes the element of the current avatar.
+///
+/// `params[0]` is the element's code.
 pub(super) fn change_avatar_elemet(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let code = ExecParams::of(exec).i32(0)?;
     let element = u32::try_from(code)
@@ -86,6 +92,7 @@ pub(super) fn change_avatar_elemet(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     let plan = avatar::check_change_element_to(cx.world, cx.player, element)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
     request(cx.world, ChangeAvatarElement { uid: cx.uid, plan });
+
     Ok(())
 }
 
@@ -97,22 +104,23 @@ pub(super) fn unlock_force(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
     set_forces(cx, exec, ForceState::Unlocked)
 }
 
-/// Official `lockForce` and `unlockForce`: `params[1]` a `,` list, never refused past the params.
+/// `params[1]` a `,` list, never refused past the params.
 fn set_forces(cx: &mut ExecCx, exec: &QuestExec, state: ForceState) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene = SceneId(params.u32(0)?);
     let forces = params.list(1, &[','])?;
 
     scene_progress::set_forces(cx.world, cx.player, scene, &forces, state);
+
     Ok(())
 }
 
 pub(super) fn lock_player_world_scene(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let scene = SceneId(ExecParams::of(exec).u32(0)?);
-
     if !scene_progress::lock_scene(cx.world, cx.player, scene) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     Ok(())
 }
 
@@ -121,14 +129,14 @@ pub(super) fn unlock_player_world_scene(
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
     let scene = SceneId(ExecParams::of(exec).u32(0)?);
-
     if !scene_progress::unlock_scene(cx.world, cx.player, scene) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     Ok(())
 }
 
-/// Official `CHANGE_SKILL_DEPOT`: `params[0]` indexes the current avatar's `candSkillDepotIds`.
+/// `params[0]` indexes the current avatar's `candSkillDepotIds`.
 pub(super) fn change_skill_depot(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let index = ExecParams::of(exec).u32(0)?;
     let element =
@@ -137,6 +145,7 @@ pub(super) fn change_skill_depot(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     let plan = avatar::check_change_element_to(cx.world, cx.player, element)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
     request(cx.world, ChangeAvatarElement { uid: cx.uid, plan });
+
     Ok(())
 }
 
@@ -150,10 +159,11 @@ fn candidate_element(world: &World, player: Entity, index: u32) -> Option<Elemen
     let row = avatars.avatars.get(avatar_id)?;
     let depot = *row.cand_skill_depot_ids.get(usize::try_from(index).ok()?)?;
     let energy = avatars.skill_depots.get(depot)?.energy_skill;
+
     Some(avatars.skills.get(energy)?.cost_elem_type)
 }
 
-/// Official `unlockArea` over the list tries every area.
+/// Unlocking over the list tries every area.
 pub(super) fn unlock_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene = SceneId(params.u32(0)?);
@@ -161,6 +171,7 @@ pub(super) fn unlock_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecE
     for area in params.list(1, &[','])? {
         scene_progress::unlock_area(cx.world, cx.player, scene, area);
     }
+
     Ok(())
 }
 
@@ -170,6 +181,7 @@ pub(super) fn set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
     let value = u32::from(params.flag(1)?);
 
     open_state::set(cx.world, cx.player, id, value);
+
     Ok(())
 }
 
@@ -180,6 +192,7 @@ pub(super) fn set_open_state_v2(cx: &mut ExecCx, exec: &QuestExec) -> Result<(),
     let value = params.u32(1)?;
 
     open_state::set(cx.world, cx.player, id, value);
+
     Ok(())
 }
 
@@ -210,6 +223,7 @@ pub(super) fn set_map_layer_unlock_state(
 
     scene_progress::set_map_layers(cx.world, cx.player, &layers, unlocked)
         .map_err(|_| ExecError::Refused(Retcode::FAIL))?;
+
     Ok(())
 }
 
@@ -218,6 +232,7 @@ pub(super) fn show_map_layer_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     let group = ExecParams::of(exec).u32(0)?;
     scene_progress::unlock_map_layer_group(cx.world, cx.player, group)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
+
     Ok(())
 }
 
@@ -239,12 +254,12 @@ pub(super) fn set_is_transferable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
 
 pub(super) fn set_is_weather_locked(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let lock = lock_of(set_flag(cx, exec, PlayerProp::IsWeatherLocked)?);
-
     request(cx.world, LockWeather { uid: cx.uid, lock });
+
     Ok(())
 }
 
-/// Official `setIsGameTimeLocked`: the prop, combined with the client's lock, and the world clock.
+/// The prop, combined with the client's lock, and the world clock.
 pub(super) fn set_is_game_time_locked(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let locked = ExecParams::of(exec).flag(0)?;
     let prop_lock = if locked {
@@ -258,13 +273,14 @@ pub(super) fn set_is_game_time_locked(cx: &mut ExecCx, exec: &QuestExec) -> Resu
         cx.world,
         LockGameTime { uid: cx.uid, lock: lock_of(locked) },
     );
+
     Ok(())
 }
 
 fn set_flag(cx: &mut ExecCx, exec: &QuestExec, prop: PlayerProp) -> Result<bool, ExecError> {
     let flag = ExecParams::of(exec).flag(0)?;
-
     set_prop(cx.world, cx.player, prop, i64::from(flag));
+
     Ok(flag)
 }
 
@@ -276,7 +292,7 @@ fn lock_of(locked: bool) -> QuestLock {
     }
 }
 
-/// Official `execAction`: type, id and state, all three or the exec fails.
+/// Type, id and state, all three or the exec fails.
 pub(super) fn modify_aranara_collection_state(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -288,8 +304,8 @@ pub(super) fn modify_aranara_collection_state(
         id: params.u32(1)?,
         state: params.u32(2)?,
     };
-
     request(cx.world, set);
+
     Ok(())
 }
 
@@ -307,7 +323,7 @@ pub(super) fn inactive_activity_cond_state(
     set_activity_cond_state(cx, exec, CondActive::Inactive)
 }
 
-/// Official `execAction`: the activity, then its cond, both or the exec fails.
+/// The activity, then its cond, both or the exec fails.
 fn set_activity_cond_state(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -321,6 +337,7 @@ fn set_activity_cond_state(
         state,
     };
     request(cx.world, set);
+
     Ok(())
 }
 

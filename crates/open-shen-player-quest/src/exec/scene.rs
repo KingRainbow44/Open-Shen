@@ -12,7 +12,9 @@ use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::update;
 
-/// `["10100102"]`: its row's primary scenery runs it; the row's group suites are not applied.
+/// `["10100102"]`: its row's primary scenery runs it.
+///
+/// The row's group suites are not applied.
 pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let sub_scenery = params.u32(0)?;
@@ -20,6 +22,7 @@ pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
     let Some(row) = data.quest().sub_sceneries.get(sub_scenery) else {
         return Err(params.bad(0, "a sub scenery"));
     };
+
     let scenery = Scenery { sub_scenery, state: SceneryState::Running };
 
     let primary = row.primary;
@@ -42,11 +45,13 @@ pub(super) fn set_scene_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     if name.trim().is_empty() {
         return Err(params.bad(1, "a var name"));
     }
+
     let value = params.i32(2)?;
 
     exec_state(cx.world, cx.player)
         .scene_vars
         .insert((scene_id, name.clone()), value);
+
     Ok(())
 }
 
@@ -58,7 +63,7 @@ pub(super) fn activate_persistent_dungeon_scene(
     persistent_scene(cx.world, ExecParams::of(exec)).map(|_| ())
 }
 
-/// Official's GM `resetPlayerPersistentDungeonByMuip` borrowed for the scene, own world only.
+/// Borrows the GM persistent dungeon reset for the scene, own world only.
 pub(super) fn clear_persistent_dungeon_scene(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -70,6 +75,7 @@ pub(super) fn clear_persistent_dungeon_scene(
 
     let reset = ResetPersistentDungeon { uid: cx.uid, scene_id };
     request(cx.world, reset);
+
     Ok(())
 }
 
@@ -89,7 +95,9 @@ fn persistent_scene(world: &World, params: ExecParams) -> Result<SceneId, ExecEr
     }
 }
 
-/// `["3", "2", "1409"]`: a scene, a kind, a point of it; nothing here makes a temp resource.
+/// `["3", "2", "1409"]`: a scene, a kind, a point of it.
+///
+/// Nothing here makes a temp resource.
 pub(super) fn del_scene_temp_res(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -101,7 +109,9 @@ pub(super) fn del_scene_temp_res(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     }
 }
 
-/// No 7.2 row; nothing here makes a scene temp resource, so a finished parent has none to pass.
+/// No 7.2 row.
+///
+/// Nothing here makes a scene temp resource, so a finished parent has none to pass.
 pub(super) fn inherit_finished_parent_quest_scene_temp_resource(
     _: &mut ExecCx,
     _: &QuestExec,

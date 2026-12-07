@@ -9,7 +9,7 @@ use open_shen_types::{
     TalkId, Uid, Vec3,
 };
 
-/// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
+/// Added on start; the world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegisterQuestSceneRange {
     pub uid: Uid,
@@ -21,7 +21,7 @@ pub struct RegisterQuestSceneRange {
 
 impl Intent for RegisterQuestSceneRange {}
 
-/// Official `clearQuestSceneRange`, on finish, fail and remove.
+/// On finish, fail and remove.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterQuestSceneRange {
     pub uid: Uid,
@@ -30,7 +30,7 @@ pub struct UnregisterQuestSceneRange {
 
 impl Intent for UnregisterQuestSceneRange {}
 
-/// Official `Group::refresh`, the group loaded now if missing; suite 0 lets the group pick.
+/// The group loaded now if missing; suite 0 lets the group pick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshGroupSuite {
     pub uid: Uid,
@@ -41,7 +41,7 @@ pub struct RefreshGroupSuite {
 
 impl Intent for RefreshGroupSuite {}
 
-/// Official `registerGroups` in the own world; `Refresh` then refreshes a loaded group.
+/// Registers groups in the own world; `Refresh` then refreshes a loaded group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegisterDynamicGroup {
     pub uid: Uid,
@@ -60,7 +60,7 @@ pub enum InitSuite {
     Keep,
 }
 
-/// Official `unregisterGroups` in the player's own world.
+/// Unregisters groups in the player's own world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnregisterDynamicGroup {
     pub uid: Uid,
@@ -71,14 +71,14 @@ pub struct UnregisterDynamicGroup {
 
 impl Intent for UnregisterDynamicGroup {}
 
-/// Official `is_force_unload`: `WhenOutOfRange` keeps a loaded group until it leaves range.
+/// `WhenOutOfRange` keeps a loaded group until it leaves range.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupUnload {
     Now,
     WhenOutOfRange,
 }
 
-/// Official `Group::refreshWorldQuestFlowSuite`; `force` refreshes the current suite too.
+/// `force` refreshes the current suite too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshWorldQuestFlowSuite {
     pub uid: Uid,
@@ -98,7 +98,7 @@ pub enum FlowGroupLoad {
     ActiveOnly,
 }
 
-/// Official `Group::refreshAllMonsterInGroup` on a group of the player's current scene.
+/// Refreshes every monster of a group in the player's current scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshGroupMonster {
     pub uid: Uid,
@@ -107,7 +107,7 @@ pub struct RefreshGroupMonster {
 
 impl Intent for RefreshGroupMonster {}
 
-/// Official `createPatternGroup` in the player's own world; one live group per parent and pattern.
+/// Creates a pattern group in the player's own world; one live group per parent and pattern.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CreatePatternGroup {
     pub uid: Uid,
@@ -115,13 +115,13 @@ pub struct CreatePatternGroup {
     pub pattern_id: u32,
     pub parent_quest: MainQuestId,
     pub pos: Vec3,
-    /// `None` takes the scene encounter's last zone level, as official.
+    /// `None` takes the scene encounter's last zone level.
     pub revise_level: Option<u32>,
 }
 
 impl Intent for CreatePatternGroup {}
 
-/// Official `findPatternGroupByParentQuest`, then `removePatternGroup`, in the player's own world.
+/// Finds the pattern group by parent quest, then removes it, in the player's own world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RemovePatternGroup {
     pub uid: Uid,
@@ -132,7 +132,7 @@ pub struct RemovePatternGroup {
 
 impl Intent for RemovePatternGroup {}
 
-/// Official `execNotifyGroupLua`: the group, loaded if missing, hears the quest start or end.
+/// The group, loaded if missing, hears the quest start or end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotifyGroupLua {
     pub uid: Uid,
@@ -152,7 +152,6 @@ pub enum QuestLuaEvent {
     Failed,
 }
 
-/// Official `PlayerSceneComp::addSceneTag` and `delSceneTag`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetSceneTag {
     pub uid: Uid,
@@ -163,7 +162,7 @@ pub struct SetSceneTag {
 
 impl Intent for SetSceneTag {}
 
-/// Official `Scene::notifyClientReloadTerrain`: each player of the scene jumps in place.
+/// Each player of the scene jumps in place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReloadTerrain {
     pub uid: Uid,
@@ -178,7 +177,7 @@ pub enum TagOp {
     Del,
 }
 
-/// Official `changeToTargetLevelTag`; the scene is the level tag row's.
+/// The scene is the level tag row's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChangeLevelTag {
     pub uid: Uid,
@@ -187,7 +186,7 @@ pub struct ChangeLevelTag {
 
 impl Intent for ChangeLevelTag {}
 
-/// Official `Scene::addWeatherArea` or `removeWeatherArea`; the area is a weather row's `areaID`.
+/// The area is a weather row's `areaID`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetWeatherArea {
     pub uid: Uid,
@@ -197,7 +196,7 @@ pub struct SetWeatherArea {
 
 impl Intent for SetWeatherArea {}
 
-/// Official `Scene::modifyClimateAreaType` on the player's own scene; climate type 0 closes it.
+/// Modifies the climate area of the player's own scene; climate type 0 closes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetClimateArea {
     pub uid: Uid,
@@ -236,7 +235,7 @@ pub enum QuestLock {
     Locked,
 }
 
-/// Official `forceSetGameTime`: forward only, locked or not, refused in another's world.
+/// Forward only, locked or not, refused in another's world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetGameTime {
     pub uid: Uid,
@@ -245,20 +244,19 @@ pub struct SetGameTime {
 
 impl Intent for SetGameTime {}
 
-/// Official `registerTaskGroups`: the owner's daily task groups load in their scene.
+/// The owner's daily task groups load in their scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegisterDailyTaskGroups {
     pub uid: Uid,
     pub task_id: u32,
     pub scene_id: SceneId,
     pub groups: Vec<GroupId>,
-    /// Official `findGroupReviseLevel` of the player's level when the task starts.
+    /// The group revise level of the player's level when the task starts.
     pub revise_level: u32,
 }
 
 impl Intent for RegisterDailyTaskGroups {}
 
-/// Official `unregisterTaskGroups`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnregisterDailyTaskGroups {
     pub uid: Uid,
@@ -269,7 +267,7 @@ pub struct UnregisterDailyTaskGroups {
 
 impl Intent for UnregisterDailyTaskGroups {}
 
-/// Official `ADD_CUR_AVATAR_ENERGY`: the current avatar's energy to its max.
+/// The current avatar's energy to its max.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FillCurAvatarEnergy {
     pub uid: Uid,
@@ -277,7 +275,7 @@ pub struct FillCurAvatarEnergy {
 
 impl Intent for FillCurAvatarEnergy {}
 
-/// Official `changeSkillDepotId`: the world zeroes the avatar's energy, then the depot swaps.
+/// The world zeroes the avatar's energy, then the depot swaps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChangeAvatarElement {
     pub uid: Uid,
@@ -286,7 +284,7 @@ pub struct ChangeAvatarElement {
 
 impl Intent for ChangeAvatarElement {}
 
-/// Official `OPTIONAL_REVIVAL_TEAM`: the player's dead field avatars revive, then all refill.
+/// The player's dead field avatars revive, then all refill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReviveTeam {
     pub uid: Uid,
@@ -304,7 +302,7 @@ pub enum TeamRefill {
     HpAndEnergy,
 }
 
-/// Talk exec `TRANS_SCENE_DUMMY_POINT`: official `jumpToScene` in the player's own world.
+/// Talk exec `TRANS_SCENE_DUMMY_POINT`: jumps in the player's own world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TransferToScenePoint {
     pub uid: Uid,
@@ -314,7 +312,7 @@ pub struct TransferToScenePoint {
 
 impl Intent for TransferToScenePoint {}
 
-/// Talk exec `SET_GADGET_STATE`: official `setGadgetTalkState`, then a non-zero one's group event.
+/// Talk exec `SET_GADGET_STATE`: sets the gadget talk state, then a non-zero one's group event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetGadgetTalkState {
     pub uid: Uid,
@@ -409,7 +407,7 @@ pub struct ChangeCurrentAvatar {
 
 impl Intent for ChangeCurrentAvatar {}
 
-/// Official `modifyCollectionState`, run by the seam on feature-exploration's Aranara records.
+/// Run by the seam on feature-exploration's Aranara records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetAranaraCollection {
     pub uid: Uid,
@@ -420,7 +418,7 @@ pub struct SetAranaraCollection {
 
 impl Intent for SetAranaraCollection {}
 
-/// Official `ChangeCondStateEvent`, run by the seam on feature-activity's records.
+/// Run by the seam on feature-activity's records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetActivityCondState {
     pub uid: Uid,

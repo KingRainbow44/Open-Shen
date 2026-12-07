@@ -9,16 +9,20 @@ use crate::cond::CondCx;
 use crate::state::QuestBook;
 use crate::vars::quest_global_var;
 
-/// Official `ParentQuest::getQuestVar`: an index past the vars reads 0; no parent, no value.
+/// An index past the vars reads 0.
+///
+/// No parent, no value.
 fn quest_var(cx: &CondCx, cond: &QuestCond, main: MainQuestId) -> Option<(i64, i64)> {
     let [index, want, ..] = cond.params[..] else {
         return None;
     };
+
     let parent = cx.world.get::<QuestBook>(cx.player)?.parent(main)?;
     let have = usize::try_from(index)
         .ok()
         .and_then(|index| parent.quest_vars.get(index).copied())
         .unwrap_or(0);
+
     Some((i64::from(have), want))
 }
 
@@ -27,6 +31,7 @@ fn global_var(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
         return None;
     };
     let have = u32::try_from(key).map_or(0, |key| quest_global_var(cx.world, cx.player, key));
+
     Some((i64::from(have), want))
 }
 

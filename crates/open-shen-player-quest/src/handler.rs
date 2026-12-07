@@ -41,7 +41,7 @@ pub enum Needs {
     Plugin(&'static str),
 }
 
-/// Official: transcribed from the 3.4 code. Recovered: a post-3.4 type, read off the 7.2 client.
+/// Transcribed from the 3.4 data. Recovered: a post-3.4 type, read off the 7.2 client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provenance {
     Official,
@@ -104,7 +104,9 @@ impl Handlers {
     }
 }
 
-/// Binary search; each table keeps a test that it is sorted with no repeated kind.
+/// Binary search.
+///
+/// Each table keeps a test that it is sorted with no repeated kind.
 fn find<H, K: Ord>(table: &'static [H], kind: K, key: fn(&H) -> K) -> Option<&'static H> {
     let index = table.binary_search_by(|entry| key(entry).cmp(&kind)).ok()?;
     Some(&table[index])

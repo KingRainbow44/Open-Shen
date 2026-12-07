@@ -48,12 +48,14 @@ pub(crate) fn report_with(
         recovered: Vec::new(),
         failed_execs: None,
     };
+
     for main in tables.mains.iter() {
         report.mains += 1;
         match startability_with(tables, exhibitions, main.id, plugins, handlers) {
             Startability::Startable => {
                 report.startable += 1;
                 let recovered = recovered_kinds(pack, main.id, handlers);
+
                 if !recovered.is_empty() {
                     report.recovered.push((main.id, recovered));
                 }
@@ -104,6 +106,7 @@ fn recovered_kinds(
             }
         });
     }
+
     let talks = tables.talk.talks_of(main).iter();
     for talk in talks.filter_map(|&id| tables.talk.talks.get(id)) {
         for exec in &talk.finish_exec {
@@ -132,20 +135,25 @@ pub fn render_text(report: &QuestReport, out: &mut String) {
     for (kind, count) in &report.by_reason {
         let _ = writeln!(out, "  {kind:?}: {count}");
     }
+
     for (main, reasons) in &report.blocked {
         let reasons: Vec<String> = reasons.iter().map(describe).collect();
         let _ = writeln!(out, "main {main}: {}", reasons.join(", "));
     }
+
     for (main, kinds) in &report.recovered {
         let _ = writeln!(out, "main {main} runs recovered {kinds:?}");
     }
+
     for ((main, kind), count) in report.failed_execs.iter().flatten() {
         let exec = kind.excel_name();
         let _ = writeln!(out, "main {main}: exec {exec} failed {count} times");
     }
 }
 
-/// The report as one JSON object; reasons and handler kinds as `describe` and `Debug` text.
+/// The report as one JSON object.
+///
+/// Reasons and handler kinds as `describe` and `Debug` text.
 pub fn render_json(report: &QuestReport) -> String {
     let by_reason: serde_json::Map<String, serde_json::Value> = report
         .by_reason
@@ -177,6 +185,7 @@ pub fn render_json(report: &QuestReport) -> String {
         "blocked": blocked,
         "recovered": recovered,
     });
+
     if let Some(failed) = &report.failed_execs {
         let failed: Vec<serde_json::Value> = failed
             .iter()
@@ -306,9 +315,11 @@ mod tests {
             }],
             ..TalkRow::default()
         };
+
         tables.talk = TalkTables::new(Table::from_rows("talks", vec![open_state]).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_quest(tables);
+
         pack
     }
 

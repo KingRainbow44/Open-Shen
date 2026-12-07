@@ -1,4 +1,4 @@
-//! Official `generateDailyTask`, pure: today's tasks from the pools, the draws passed in.
+//! Pure: today's tasks from the pools, the draws passed in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,7 +40,7 @@ pub(crate) struct CommonPool<'a> {
 pub(crate) struct Generated {
     /// In the order picked.
     pub tasks: Vec<u32>,
-    /// Official `random_city_id_`; 0 when the common pool did not run.
+    /// 0 when the common pool did not run.
     pub random_city: u32,
     /// The sure pool for the next refresh.
     pub sure_kept: BTreeSet<u32>,
@@ -50,7 +50,7 @@ pub(crate) struct Generated {
     pub cycle_resets: Vec<u32>,
 }
 
-/// Official `generateDailyTask`; `below(n)` must be uniform in `0..n`.
+/// `below(n)` must be uniform in `0..n`.
 pub(crate) fn generate(input: &GenerateInput, below: &mut dyn FnMut(u32) -> u32) -> Generated {
     let mut generated = Generated::default();
     choose_custom(input, &mut generated.tasks);
@@ -61,10 +61,11 @@ pub(crate) fn generate(input: &GenerateInput, below: &mut dyn FnMut(u32) -> u32)
         let (tasks, resets) = (&mut generated.tasks, &mut generated.cycle_resets);
         generated.random_city = choose_common(input, common, tasks, resets, below);
     }
+
     generated
 }
 
-/// The cities official's common pool picks from: open quest finished, the filter honoured.
+/// The cities the common pool picks from: open quest finished, the filter honoured.
 pub(crate) fn open_cities<'a>(
     cities: &'a [CityTaskOpenRow],
     filter: u32,
@@ -72,15 +73,18 @@ pub(crate) fn open_cities<'a>(
 ) -> Vec<&'a CityTaskOpenRow> {
     let wanted = |city: &&CityTaskOpenRow| filter == 0 || city.city_id == filter;
     let open = cities.iter().filter(wanted);
+
     open.filter(|city| finished(city.quest_id)).collect()
 }
 
-/// Official `chooseTaskFromRefreshTimesConfig`: each list sorted at load.
+/// Each list sorted at load.
 fn choose_custom(input: &GenerateInput, tasks: &mut Vec<u32>) {
     let Some(list) = input.custom.get(input.refresh_times as usize) else {
         return;
     };
+
     let ids: BTreeSet<u32> = list.iter().copied().collect();
+
     for id in ids {
         if tasks.len() >= input.count {
             return;
@@ -91,7 +95,7 @@ fn choose_custom(input: &GenerateInput, tasks: &mut Vec<u32>) {
     }
 }
 
-/// Official `isDailyTaskAvailableInQuestCycle`, negated; a task without a row has no limit.
+/// Negated; a task without a row has no limit.
 pub(crate) fn cycle_spent(
     rows: &Table<DailyTaskRow>,
     limits: &Table<DailyTaskFinishExecRow>,
@@ -103,6 +107,7 @@ pub(crate) fn cycle_spent(
             .get(task)
             .is_some_and(|row| row.task_type == DailyTaskType::Quest);
         let limit = limits.get(task).map(|row| row.cycle_count);
+
         if is_quest && limit.is_some_and(|limit| count >= limit) {
             spent.insert(task);
         }
@@ -111,7 +116,7 @@ pub(crate) fn cycle_spent(
     spent
 }
 
-/// Official `chooseTaskFromSurePool`: what is not issued stays, an unknown task is dropped.
+/// What is not issued stays, an unknown task is dropped.
 fn choose_sure(input: &GenerateInput, tasks: &mut Vec<u32>) -> BTreeSet<u32> {
     if tasks.len() >= input.count {
         return input.sure.clone();
@@ -122,8 +127,10 @@ fn choose_sure(input: &GenerateInput, tasks: &mut Vec<u32>) -> BTreeSet<u32> {
         if !input.rows.contains(id) {
             continue;
         }
+
         let issuable =
             tasks.len() < input.count && !tasks.contains(&id) && meets_tags_of(input, tasks, id);
+
         if issuable {
             tasks.push(id);
         } else {
@@ -134,7 +141,9 @@ fn choose_sure(input: &GenerateInput, tasks: &mut Vec<u32>) -> BTreeSet<u32> {
     kept
 }
 
-/// Official `chooseTaskFromPossiblePool`, grouped by pool in id order; `true` when it popped.
+/// Grouped by pool in id order.
+///
+/// `true` when it popped.
 fn choose_possible(
     input: &GenerateInput,
     tasks: &mut Vec<u32>,
@@ -143,6 +152,7 @@ fn choose_possible(
     let Some(front) = input.possible else {
         return false;
     };
+
     if tasks.len() >= input.count {
         return false;
     }
@@ -156,12 +166,15 @@ fn choose_possible(
             groups.entry(row.pool_id).or_default().push(id);
         }
     }
+
     for mut group in groups.into_values() {
         group.retain(|&id| meets_tags_of(input, tasks, id));
         if group.is_empty() {
             continue;
         }
+
         tasks.push(group[below(group.len() as u32) as usize]);
+
         if tasks.len() >= input.count {
             break;
         }
@@ -170,11 +183,14 @@ fn choose_possible(
     true
 }
 
-/// `meets_exclude_tags` against the issued tasks; no pool table means no tags.
+/// `meets_exclude_tags` against the issued tasks.
+///
+/// No pool table means no tags.
 fn meets_tags_of(input: &GenerateInput, tasks: &[u32], id: u32) -> bool {
     let Some(common) = &input.common else {
         return true;
     };
+
     let Some(row) = common.pool.get(id) else {
         return true;
     };
@@ -182,7 +198,7 @@ fn meets_tags_of(input: &GenerateInput, tasks: &[u32], id: u32) -> bool {
     meets_exclude_tags(row, &exclude_tags(common.pool, tasks))
 }
 
-/// Official `chooseTaskFromCommonPool`: one task per sampled pool, the size not checked inside.
+/// One task per sampled pool, the size not checked inside.
 fn choose_common(
     input: &GenerateInput,
     common: &CommonPool,
@@ -193,6 +209,7 @@ fn choose_common(
     if tasks.len() >= input.count || common.cities.is_empty() {
         return 0;
     }
+
     let num = input.count - tasks.len();
     let city = common.cities[below(common.cities.len() as u32) as usize];
     let pools = random_select(&pools_of(input.rows, city.city_id), num, below);
@@ -205,18 +222,24 @@ fn choose_common(
             cycle_resets.push(pool);
             continue;
         }
+
         let Some(picked) = weight_select(&candidates, below) else {
             continue;
         };
+
         if related_tag == 0 {
             related_tag = common.pool.get(picked).map_or(0, |row| row.related_tag);
         }
+
         tasks.push(picked);
     }
+
     city.city_id
 }
 
-/// The pool's weighted rows official may draw; sharing the first pick's related tag narrows them.
+/// The pool's weighted rows that may be drawn.
+///
+/// Sharing the first pick's related tag narrows them.
 fn candidates(
     input: &GenerateInput,
     common: &CommonPool,
@@ -243,6 +266,7 @@ fn candidates(
         }
 
         all.push((row.id, row.weight));
+
         if row.related_tag != 0 && row.related_tag == related_tag {
             related.push((row.id, row.weight));
         }
@@ -255,7 +279,7 @@ fn candidates(
     all
 }
 
-/// Official `isDailyTaskSatisfied`'s comb: `NONE` the first cond, `AND` all, `OR` any typed one.
+/// The cond comb: `NONE` the first cond, `AND` all, `OR` any typed one.
 pub(crate) fn conds_hold(
     row: &DailyTaskPoolRow,
     holds: &dyn Fn(&DailyTaskSatisfiedCond) -> bool,
@@ -272,7 +296,7 @@ pub(crate) fn conds_hold(
     }
 }
 
-/// Official `addOneTask`'s exclude tags: each picked task's non-zero tags, packed from index 0.
+/// The exclude tags: each picked task's non-zero tags, packed from index 0.
 fn exclude_tags(pool: &Table<DailyTaskPoolRow>, tasks: &[u32]) -> Vec<BTreeSet<u32>> {
     let mut excluded: Vec<BTreeSet<u32>> = Vec::new();
     for row in tasks.iter().filter_map(|id| pool.get(*id)) {
@@ -288,7 +312,7 @@ fn exclude_tags(pool: &Table<DailyTaskPoolRow>, tasks: &[u32]) -> Vec<BTreeSet<u
     excluded
 }
 
-/// Official `isMeetExcludeTag`: the tag at an index fails when that index's set holds it.
+/// The tag at an index fails when that index's set holds it.
 fn meets_exclude_tags(row: &DailyTaskPoolRow, excluded: &[BTreeSet<u32>]) -> bool {
     let mut tags = row.tag_vec.iter().enumerate();
     !tags.any(|(index, tag)| {
@@ -307,17 +331,20 @@ fn pools_of(rows: &Table<DailyTaskRow>, city: u32) -> Vec<u32> {
             pools.push(row.pool_id);
         }
     }
+
     pools
 }
 
-/// Official `RandomUtils::randomSelect`: selection sampling, which keeps the source order.
+/// Selection sampling, which keeps the source order.
 fn random_select(source: &[u32], mut num: usize, below: &mut dyn FnMut(u32) -> u32) -> Vec<u32> {
     if num == 0 || source.is_empty() {
         return Vec::new();
     }
+
     if num >= source.len() {
         return source.to_vec();
     }
+
     if num == 1 {
         return vec![source[below(source.len() as u32) as usize]];
     }
@@ -327,15 +354,17 @@ fn random_select(source: &[u32], mut num: usize, below: &mut dyn FnMut(u32) -> u
         if (below((source.len() - index) as u32) as usize) < num {
             picked.push(item);
             num -= 1;
+
             if num == 0 {
                 break;
             }
         }
     }
+
     picked
 }
 
-/// Official `weightSelectOne`; `None` when the weights sum to 0 or past `u32`.
+/// `None` when the weights sum to 0 or past `u32`.
 fn weight_select(candidates: &[(u32, u32)], below: &mut dyn FnMut(u32) -> u32) -> Option<u32> {
     let total = candidates
         .iter()
@@ -343,6 +372,7 @@ fn weight_select(candidates: &[(u32, u32)], below: &mut dyn FnMut(u32) -> u32) -
     if total == 0 {
         return None;
     }
+
     let mut draw = below(total);
     for &(id, weight) in candidates {
         if draw < weight {
@@ -350,13 +380,15 @@ fn weight_select(candidates: &[(u32, u32)], below: &mut dyn FnMut(u32) -> u32) -
         }
         draw -= weight;
     }
+
     None
 }
 
-/// Official `chooseTaskFromBackupPool`: the first listed task not picked yet, at most one.
+/// The first listed task not picked yet, at most one.
 fn choose_backup(rows: &Table<DailyTaskRow>, city: &CityTaskOpenRow, tasks: &mut Vec<u32>) {
     let backup = city.backup_vec.iter().copied();
     let mut fresh = backup.filter(|id| !tasks.contains(id) && rows.contains(*id));
+
     if let Some(id) = fresh.next() {
         tasks.push(id);
     }
@@ -419,12 +451,13 @@ mod tests {
         pool.iter().map(|row| row.id).collect()
     }
 
-    /// Answers each draw in turn, checking the bound official would pass.
+    /// Answers each draw in turn, checking the bound a real draw would pass.
     fn draws(script: &[(u32, u32)]) -> impl FnMut(u32) -> u32 + '_ {
         let mut next = script.iter();
         move |bound| {
             let &(want, value) = next.next().expect("an unscripted draw");
             assert_eq!(bound, want, "draw bound");
+
             value
         }
     }
@@ -473,6 +506,7 @@ mod tests {
             satisfied: &NONE,
             related_tag_prob: 0,
         };
+
         let custom = vec![vec![101]];
         let sure = BTreeSet::from([103]);
 
@@ -480,6 +514,7 @@ mod tests {
             sure: &sure,
             ..input(&rows, 2, 0, &custom, Some(common))
         };
+
         // City 1, pool 11, no candidate: backup 901.
         let generated = generate(&input, &mut draws(&[(1, 0), (5, 0)]));
 
@@ -498,6 +533,7 @@ mod tests {
             possible: Some(&front),
             ..input(&rows, 3, 9, &[], None)
         };
+
         // Pool 11 picks 102 of 101 and 102; pool 12 its only 103, which fills the day.
         let generated = generate(&input, &mut draws(&[(2, 1), (1, 0)]));
 
@@ -515,6 +551,7 @@ mod tests {
             possible: Some(&front),
             ..input(&rows, 2, 0, &custom, None)
         };
+
         let generated = generate(&input, &mut draws(&[]));
 
         assert_eq!(generated.tasks, [101, 102]);
@@ -534,12 +571,14 @@ mod tests {
             satisfied: &satisfied,
             related_tag_prob: 0,
         };
+
         let spent = BTreeSet::from([101, 102]);
 
         let input = GenerateInput {
             cycle_spent: &spent,
             ..input(&rows, 1, 9, &[], Some(common))
         };
+
         // City 1, pool 11 sampled; both its tasks spent, so the backup.
         let generated = generate(&input, &mut draws(&[(1, 0), (5, 0)]));
 
@@ -556,6 +595,7 @@ mod tests {
             cycle_count,
             ..DailyTaskFinishExecRow::default()
         };
+
         let limits = vec![limit(1, 2), limit(2, 2), limit(4, 1)];
         let limits = Table::from_rows("limits", limits).unwrap();
         let counts = BTreeMap::from([(1, 2), (2, 1), (3, 9), (4, 5)]);
@@ -661,6 +701,7 @@ mod tests {
             satisfied: &satisfied,
             related_tag_prob: 0,
         };
+
         let custom = vec![vec![101]];
 
         // Pools 11 and 12 sampled; 102 of 11's two, then 12's only task.
@@ -687,6 +728,7 @@ mod tests {
             satisfied: &satisfied,
             related_tag_prob: 0,
         };
+
         let custom = vec![vec![105]];
 
         // One slot left, so one pool: 12.
@@ -737,6 +779,7 @@ mod tests {
             satisfied: &satisfied,
             related_tag_prob: 0,
         };
+
         let custom = vec![vec![105]];
 
         // 105's 7 is packed to index 0, so 101 is out and 102 (7 at index 1) stays in.
@@ -816,7 +859,9 @@ mod tests {
         }
     }
 
-    /// A quest cond holds when its quest is 1; a typeless one always holds.
+    /// A quest cond holds when its quest is 1.
+    ///
+    /// A typeless one always holds.
     fn holds(cond: &DailyTaskSatisfiedCond) -> bool {
         cond.cond_type == DailyTaskConditionType::None || cond.param1 == 1
     }

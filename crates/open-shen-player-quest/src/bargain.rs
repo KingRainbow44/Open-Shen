@@ -1,4 +1,4 @@
-//! Quest bargains after official `Bargain` and `PlayerTalkComp`; runtime only, as official.
+//! Quest bargains; runtime only.
 
 use std::collections::BTreeMap;
 
@@ -38,12 +38,12 @@ pub(crate) enum BargainState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Offer {
     pub result: BargainResultType,
-    /// Official leaves it unset on a `COMPLETE_FAIL`.
+    /// Left unset on a `COMPLETE_FAIL`.
     pub param: Option<u32>,
     pub bargain: Bargain,
 }
 
-/// Official `startBargain`: a started bargain is left alone, any other draws its price again.
+/// A started bargain is left alone, any other draws its price again.
 pub fn start(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let row = data.quest().bargains.get(id).ok_or(Retcode::FAIL)?;
@@ -55,11 +55,13 @@ pub fn start(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> 
     {
         return Ok(());
     }
+
     let bargain = draw(&mut world.resource_mut(), row)?;
 
     if let Some(mut bargains) = world.get_mut::<Bargains>(player) {
         bargains.0.insert(id, bargain);
     }
+
     if let Some(uid) = audience(world, player) {
         let notify = wire::BargainStartNotify {
             bargain_id: id,
@@ -68,15 +70,17 @@ pub fn start(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> 
         };
         send(world, Recipient::Player(uid), notify);
     }
+
     Ok(())
 }
 
-/// Official `Bargain::activate`: both ends included, reversed ends swapped.
+/// Both ends included, reversed ends swapped.
 fn draw(rng: &mut WorldRng, row: &BargainRow) -> Result<Bargain, Retcode> {
     let (&[price_a, price_b], &[mood_a, mood_b]) = (&row.expected_value[..], &row.random_mood[..])
     else {
         return Err(Retcode::FAIL);
     };
+
     let expected = rng.range(price_a.min(price_b)..=price_a.max(price_b));
     let mood = rng.range(mood_a.min(mood_b)..=mood_a.max(mood_b));
 
@@ -98,7 +102,7 @@ fn snapshot(id: u32, bargain: &Bargain) -> wire::BargainSnapshot {
     }
 }
 
-/// Official `stopBargain`: back to unstarted, told only when it was running.
+/// Back to unstarted, told only when it was running.
 pub fn stop(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     let mut bargains = world.get_mut::<Bargains>(player);
     let bargain = bargains
@@ -112,14 +116,16 @@ pub fn stop(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
         let notify = wire::BargainTerminateNotify { bargain_id: id, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     Ok(())
 }
 
-/// Official `Bargain::offerPrice`, without the item payment of a success.
+/// Without the item payment of a success.
 pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<Offer, Retcode> {
     if bargain.state != BargainState::Started || row.space == 0 {
         return Err(Retcode::FAIL);
     }
+
     let mut bargain = *bargain;
     let ratio = price.wrapping_sub(bargain.low_limit) as i32 as f32 / row.space as i32 as f32;
 
@@ -131,6 +137,7 @@ pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<O
             let result = BargainResultType::COMPLETE_FAIL;
             return Ok(Offer { result, param: None, bargain });
         }
+
         let param = u32::from(ratio >= -0.3);
         let result = BargainResultType::SINGLE_FAIL;
         return Ok(Offer { result, param: Some(param), bargain });
@@ -144,11 +151,12 @@ pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<O
     } else {
         1
     };
+
     let result = BargainResultType::COMPLETE_SUCC;
+
     Ok(Offer { result, param: Some(param), bargain })
 }
 
-/// Official `clientOfferPrice`.
 pub(crate) fn on_offer_price(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -181,22 +189,26 @@ fn haggle(world: &mut World, player: Entity, id: u32, price: u32) -> Result<Offe
             pay(world, token);
         }
     }
+
     if offer.result != BargainResultType::SINGLE_FAIL {
         let bargain = id;
         update(world, player, ContentEvent::Bargain { bargain, succeeded });
+
         if let Some(uid) = uid(world, player) {
             let finished = BargainFinished { uid, bargain_id: id, succeeded };
             emit(world, finished);
         }
     }
+
     Ok(offer)
 }
 
-/// Official `getBargainData`'s checks: never started 404, ended 405.
+/// The bargain data checks: never started 404, ended 405.
 fn unfinished(world: &World, player: Entity, id: u32) -> Result<Bargain, Retcode> {
     let bargains = world.get::<Bargains>(player);
     let bargain = bargains.and_then(|bargains| bargains.0.get(&id).copied());
     let bargain = bargain.ok_or(Retcode::BARGAIN_NOT_ACTIVATED)?;
+
     match bargain.state {
         BargainState::Succeeded | BargainState::Failed => Err(Retcode::BARGAIN_FINISHED),
         BargainState::Unstarted | BargainState::Started => Ok(bargain),
@@ -263,15 +275,17 @@ fn ended(content: &QuestContent, event: &ContentEvent, won: bool) -> Option<Step
     (succeeded == won && first_is(content, bargain)).then_some(Step::Set(1))
 }
 
-/// Official `isPlayerItemLessThanBargainLimit`: an unfinished bargain's top price is unaffordable.
+/// An unfinished bargain's top price is unaffordable.
 pub(crate) fn below_limit(world: &World, player: Entity, id: u32) -> bool {
     let data = tables(world);
     let Some(row) = data.quest().bargains.get(id) else {
         return false;
     };
+
     let &[_, top] = &row.expected_value[..] else {
         return false;
     };
+
     let bargains = world.get::<Bargains>(player);
     let unfinished = bargains
         .and_then(|bargains| bargains.0.get(&id))
@@ -285,7 +299,9 @@ pub(crate) fn below_limit(world: &World, player: Entity, id: u32) -> bool {
     unfinished && count(world, player, row.item_id) < top
 }
 
-/// Official matches any lost item, then reads the bargain; nothing sets it back to 0.
+/// Matches any lost item, then reads the bargain.
+///
+/// Nothing sets it back to 0.
 pub(crate) fn item_less_than_bargain(
     cx: &ContentCx,
     content: &QuestContent,
@@ -295,6 +311,7 @@ pub(crate) fn item_less_than_bargain(
         return None;
     };
     let id = u32::try_from(*content.params.first()?).ok()?;
+
     below_limit(cx.world, cx.player, id).then_some(Step::Set(1))
 }
 
@@ -303,22 +320,24 @@ pub(crate) fn item_less_than_bargain_now(cx: &ContentCx, content: &QuestContent)
     below_limit(cx.world, cx.player, id).then_some(1)
 }
 
-/// Official ignores what `startBargain` answers; only a bad param fails the exec.
+/// What `startBargain` answers is ignored.
+///
+/// Only a bad param fails the exec.
 pub(crate) fn start_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let id = ExecParams::of(exec).u32(0)?;
-
     if let Err(code) = start(cx.world, cx.player, id) {
         debug!("quest {}: bargain {id} not started: {code:?}", cx.quest);
     }
+
     Ok(())
 }
 
 pub(crate) fn stop_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let id = ExecParams::of(exec).u32(0)?;
-
     if let Err(code) = stop(cx.world, cx.player, id) {
         debug!("quest {}: bargain {id} not stopped: {code:?}", cx.quest);
     }
+
     Ok(())
 }
 
@@ -398,6 +417,7 @@ mod tests {
                 (offer.result, offer.bargain.state),
                 (succ, BargainState::Succeeded)
             );
+
             offer.param
         };
 
@@ -420,6 +440,7 @@ mod tests {
         ] {
             assert_eq!(offer(&row(), &at(state), 120), Err(Retcode::FAIL));
         }
+
         assert_eq!(offer(&spaceless, &running(90), 120), Err(Retcode::FAIL));
     }
 
@@ -477,6 +498,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         start(&mut harness.world, harness.player, BARGAIN).unwrap();
         harness.settle();
         harness.sent();

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 
-/// The 7.2 client copies this many quest vars from every parent; official 3.4 kept 5.
+/// The 7.2 client copies this many quest vars from every parent; 3.4 kept 5.
 pub const QUEST_VAR_COUNT: usize = 40;
 
 /// Wire values: proto `QuestState`.
@@ -99,12 +99,12 @@ pub struct ParentQuest {
     pub today_finish_count: u32,
     pub last_finish_time_secs: u32,
     pub accept_time_secs: u32,
-    /// Official `time_var_map_`: key to the unix second `INIT_TIME_VAR` last ran.
+    /// Key to the unix second `INIT_TIME_VAR` last ran.
     pub time_vars: BTreeMap<u32, u32>,
-    /// Official `unlock_inference_word_map_`: the deduction words unlocked so far, by word id.
+    /// The deduction words unlocked so far, by word id.
     pub inference_words: BTreeMap<u32, WordState>,
     pub inference_conclusions: BTreeSet<u32>,
-    /// Official `is_lock_team_`, unsaved: only a cancel reads it, to release the quest team lock.
+    /// Unsaved: only a cancel reads it, to release the quest team lock.
     pub lock_team: bool,
     /// The 7.2 quest checks' results, by check id.
     pub check_records: BTreeMap<u32, CheckRecord>,
@@ -172,7 +172,7 @@ impl ParentQuest {
     }
 }
 
-/// Saved values: official `last_dungeon_settle_map_`'s 1 and 2.
+/// Saved values: the dungeon settle map's 1 and 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum DungeonSettle {
@@ -193,13 +193,13 @@ pub struct QuestBook {
     pub(crate) quests: BTreeMap<QuestId, SubQuest>,
     pub(crate) parents: BTreeMap<MainQuestId, ParentQuest>,
     pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
-    /// Official `pre_open_chapter_id_set_`: chapters a quest was accepted into while pre-open.
+    /// Chapters a quest was accepted into while pre-open.
     pub(crate) pre_open_chapters: BTreeSet<ChapterId>,
     /// Only values that differ from the row default.
     pub(crate) global_vars: BTreeMap<u32, i32>,
-    /// Official `last_dungeon_settle_map_`: each dungeon's last settle since the login refresh.
+    /// Each dungeon's last settle since the login refresh.
     pub(crate) last_dungeon_settle: BTreeMap<DungeonId, DungeonSettle>,
-    /// Official `last_unsettled_dungeon_id`: cleared only by queued triggers, so a logout saves it.
+    /// Cleared only by queued triggers, so a logout saves it.
     pub(crate) unsettled_dungeon: Option<DungeonId>,
 }
 
