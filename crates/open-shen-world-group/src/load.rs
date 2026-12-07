@@ -738,17 +738,56 @@ fn load_raising(
     origin: GroupOrigin,
     raise_load: fn(&mut World, GroupEvent),
 ) -> Result<Entity, GroupError> {
-    // Step 1: Find the group's source in its scene.
     let key = GroupKey { scene, group: group_id };
-    let loaded = match origin {
-        GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
-        _ => world.resource::<GroupIndex>().get(key),
-    };
-
-    if let Some(loaded) = loaded {
+    if let Some(loaded) = already_loaded(world, key, origin) {
         return Ok(loaded);
     }
 
+    let source = group_source(world, key, origin)?;
+    let script = source.script.clone();
+    let group = spawn_restored(world, key, source, origin)?;
+    let expired = create_suites(world, group, &script);
+
+    let loaded = ScriptEvent {
+        param1: i64::from(expired),
+        ..ScriptEvent::default()
+    };
+
+    raise_load(
+        world,
+        GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
+    );
+    notify_suite(world, group);
+
+    Ok(group)
+}
+
+/// The group's entity when it is already loaded, in the pattern index for a pattern group.
+fn already_loaded(world: &World, key: GroupKey, origin: GroupOrigin) -> Option<Entity> {
+    match origin {
+        GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
+        _ => world.resource::<GroupIndex>().get(key),
+    }
+}
+
+/// Where a group comes from in its scene.
+struct GroupSource {
+    groups: Arc<SceneGroups>,
+    scene_id: SceneId,
+    scene_kind: SceneKind,
+    block: BlockId,
+    entry: BlockGroupEntry,
+    script: Arc<GroupScript>,
+    deferred: bool,
+}
+
+/// Finds the group's block, entry and script, with a home overlay applied.
+fn group_source(
+    world: &mut World,
+    key: GroupKey,
+    origin: GroupOrigin,
+) -> Result<GroupSource, GroupError> {
+    let (scene, group_id) = (key.scene, key.group);
     let groups = scene_groups(world, scene).ok_or(GroupError::NotAGroup(scene))?;
     let scene_id = groups.scene.scene;
     let scene_kind = world
@@ -768,7 +807,36 @@ fn load_raising(
         None => script,
     };
 
-    // Step 2: Spawn the group and restore its save.
+    Ok(GroupSource {
+        groups,
+        scene_id,
+        scene_kind,
+        block,
+        entry,
+        script,
+        deferred,
+    })
+}
+
+/// Spawns the group entity and restores its save, then runs the `restored` hooks.
+///
+/// A save that does not restore despawns the group again.
+fn spawn_restored(
+    world: &mut World,
+    key: GroupKey,
+    source: GroupSource,
+    origin: GroupOrigin,
+) -> Result<Entity, GroupError> {
+    let (scene, group_id) = (key.scene, key.group);
+    let GroupSource {
+        groups,
+        scene_id,
+        scene_kind,
+        block,
+        entry,
+        script,
+        deferred,
+    } = source;
     let entry_replaceable = entry.replaceable;
     warn_without_builders(world);
     let group_state = Group {
@@ -776,7 +844,7 @@ fn load_raising(
         scene_id,
         scene_kind,
         block,
-        script: script.clone(),
+        script,
         entry,
         life: GroupLife::Active,
         handling: Handling::Running,
@@ -834,10 +902,16 @@ fn load_raising(
         hook(world, group);
     }
 
-    // Step 3: Run the load hooks and create its suites.
+    Ok(group)
+}
+
+/// Picks the load suite and creates the main and extra suites, then runs the `created` hooks.
+///
+/// Answers the flag of `pick_load_suite`, `GROUP_LOAD`'s param1.
+fn create_suites(world: &mut World, group: Entity, script: &GroupScript) -> bool {
     let expired = pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
-        variables.fill_defaults(&script);
+        variables.fill_defaults(script);
     }
 
     let state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
@@ -852,19 +926,7 @@ fn load_raising(
         hook(world, group);
     }
 
-    // Step 4: Raise `GroupLoad` for the scripts.
-    let loaded = ScriptEvent {
-        param1: i64::from(expired),
-        ..ScriptEvent::default()
-    };
-
-    raise_load(
-        world,
-        GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
-    );
-    notify_suite(world, group);
-
-    Ok(group)
+    expired
 }
 
 /// The group entity with every component the load hooks and handlers expect.
