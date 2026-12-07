@@ -596,6 +596,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
+    use crate::platform::{PointArraySetup, RecordMode, RouteType};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
@@ -846,14 +847,14 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
-        let setup = crate::platform::PointArraySetup {
+        let setup = PointArraySetup {
             point_array_id: POINT_ARRAY,
             point_ids: vec![1, 2],
-            route_type: crate::platform::RouteType::Loop,
+            route_type: RouteType::Loop,
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
-            record_mode: crate::platform::RecordMode::None,
+            record_mode: RecordMode::None,
         };
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(6));
@@ -864,7 +865,7 @@ mod tests {
     }
 
     /// Saved a second into the leg towards point 2 of points 2 and 3, before reaching either.
-    fn point_id_saved_mid_leg(record_mode: crate::platform::RecordMode) -> u32 {
+    fn point_id_saved_mid_leg(record_mode: RecordMode) -> u32 {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
@@ -876,10 +877,10 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
-        let setup = crate::platform::PointArraySetup {
+        let setup = PointArraySetup {
             point_array_id: POINT_ARRAY,
             point_ids: vec![2, 3],
-            route_type: crate::platform::RouteType::OneWay,
+            route_type: RouteType::OneWay,
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
@@ -893,23 +894,17 @@ mod tests {
 
     #[test]
     fn a_prereach_point_array_platform_saves_its_last_point() {
-        assert_eq!(
-            point_id_saved_mid_leg(crate::platform::RecordMode::Prereach),
-            3
-        );
+        assert_eq!(point_id_saved_mid_leg(RecordMode::Prereach), 3);
     }
 
     #[test]
     fn a_reach_point_array_platform_saves_its_first_point() {
-        assert_eq!(
-            point_id_saved_mid_leg(crate::platform::RecordMode::Reach),
-            2
-        );
+        assert_eq!(point_id_saved_mid_leg(RecordMode::Reach), 2);
     }
 
     #[test]
     fn a_point_array_platform_without_a_record_mode_saves_the_point_last_reached() {
-        assert_eq!(point_id_saved_mid_leg(crate::platform::RecordMode::None), 0);
+        assert_eq!(point_id_saved_mid_leg(RecordMode::None), 0);
     }
 
     #[test]

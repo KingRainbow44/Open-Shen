@@ -382,11 +382,13 @@ mod tests {
     use crate::gadget::{Gadget, Interactable};
     use crate::gather::Gather;
     use crate::interact::{
-        InteractEffect, InteractKind, InteractLogRecord, InteractOp, InteractReward, apply, plan,
+        InteractEffect, InteractKind, InteractLogRecord, InteractOp, InteractPlan, InteractReward,
+        ItemLimit, apply, plan,
     };
+    use crate::monster::MonsterKind;
     use crate::testing::{
-        COIN, DEFAULT_DROP, FAKE, FAKE_DROP, GUEST, Harness, LOST, MORA, MORA_DROP, ORE, ORE_DROP,
-        OWNER, PARTICLE, RELIC, RELIC_DROP, SIGIL, SWORD, SWORD_DROP, pack,
+        COIN, DEFAULT_DROP, FAKE, FAKE_DROP, GUEST, HILI, Harness, LOST, MORA, MORA_DROP, ORE,
+        ORE_DROP, OWNER, PARTICLE, RELIC, RELIC_DROP, SIGIL, SWORD, SWORD_DROP, pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 7.0, 150.0);
@@ -540,8 +542,8 @@ mod tests {
     fn a_monster_drops_born_from_its_death_or_while_alive_from_a_hit() {
         let mut fixture = fixture();
         let monster = Monster {
-            monster_id: crate::testing::HILI,
-            kind: crate::monster::MonsterKind::Ordinary,
+            monster_id: HILI,
+            kind: MonsterKind::Ordinary,
             born: open_shen_proto::game::MonsterBornType::DEFAULT,
             level: 1,
             pose_id: 0,
@@ -747,7 +749,7 @@ mod tests {
         assert!(world.get::<Trifle>(spawned[0]).unwrap().fake);
     }
 
-    fn pick(fixture: &Fixture, trifle: Entity, op: InteractOp) -> crate::interact::InteractPlan {
+    fn pick(fixture: &Fixture, trifle: Entity, op: InteractOp) -> InteractPlan {
         let player = fixture.harness.player(OWNER);
         let id = fixture.harness.entity_id(trifle);
         plan(&fixture.harness.world, player, id, op).unwrap()
@@ -770,7 +772,7 @@ mod tests {
         assert_eq!(planned.kind, InteractKind::PickItem);
         assert_eq!(planned.effect, InteractEffect::PickUp);
         let items = vec![count(ORE, 1)];
-        let limit = crate::interact::ItemLimit::Trifle(LIMIT);
+        let limit = ItemLimit::Trifle(LIMIT);
         assert_eq!(planned.reward, InteractReward::Items { items, limit });
     }
 

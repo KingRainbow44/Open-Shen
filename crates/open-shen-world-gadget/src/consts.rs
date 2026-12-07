@@ -1,6 +1,6 @@
 //! Gadget states and excel gadget types, with the script constant tables this crate owns.
 
-use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::mlua::{self, Table, Value};
 use open_shen_lua::{ConstTable, LuaError, UNKNOWN_CONSTANT, Vm};
 use tracing::warn;
 
@@ -199,7 +199,7 @@ pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
     Ok(())
 }
 
-fn const_table(vm: &Vm, constants: &ConstTable) -> open_shen_lua::mlua::Result<Table> {
+fn const_table(vm: &Vm, constants: &ConstTable) -> mlua::Result<Table> {
     let lua = vm.lua();
     let table = lua.create_table_from(constants.members.iter().copied())?;
     let name = constants.name;

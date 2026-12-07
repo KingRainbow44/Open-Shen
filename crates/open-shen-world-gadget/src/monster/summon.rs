@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{
-    MonsterBornType, MonsterSummonTagNotify, SceneEntityInfo, ServantInfo, scene_entity_info,
+    MonsterBornType, MonsterSummonTagNotify, SceneEntityInfo, ServantInfo, Vector,
+    scene_entity_info,
 };
 use open_shen_resources::{ActionParams, ConfigAction, SummonParams, SummonTag};
 use open_shen_types::{EntityId, Vec3};
@@ -248,7 +249,7 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3)> {
     let AbilityData::AbilityActionSummon(summon) = payload else {
         return None;
     };
-    let vec3 = |vector: Option<&open_shen_proto::game::Vector>| {
+    let vec3 = |vector: Option<&Vector>| {
         vector.map_or(Vec3::ZERO, |vector| Vec3::new(vector.x, vector.y, vector.z))
     };
     Some((vec3(summon.pos.as_ref()), vec3(summon.rot.as_ref())))

@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
+use open_shen_proto::Command;
 use open_shen_proto::game::{
     FishBattleResult, FishPoolInfo, SceneEntityInfo, SceneFishInfo, VisionType, scene_entity_info,
     scene_gadget_info, scene_monster_info,
 };
-use open_shen_resources::{ConstValues, FishStockType, ResourcePack};
+use open_shen_resources::{ConstValues, FishStockType, FishingZone, ResourcePack};
 use open_shen_types::{EntityId, ItemId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::CreatureHurt;
 use open_shen_world_group::consts::EventType;
@@ -450,7 +451,7 @@ fn set_pool_state(world: &mut World, pool: Entity, state: u32) {
     }
 }
 
-fn fishing_zone(world: &World, pool: Entity) -> Option<open_shen_resources::FishingZone> {
+fn fishing_zone(world: &World, pool: Entity) -> Option<FishingZone> {
     let gadget_id = world.get::<Gadget>(pool)?.gadget_id;
     let data = &world.resource::<GameData>().0;
     let json_name = &data.gadget().gadgets.get(gadget_id)?.json_name;
@@ -471,7 +472,7 @@ fn plane_distance(world: &World, from: Entity, to: Entity) -> f32 {
     }
 }
 
-fn send_scene<M: open_shen_proto::Command>(world: &mut World, pool: Entity, message: M) {
+fn send_scene<M: Command>(world: &mut World, pool: Entity, message: M) {
     let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) else {
         return;
     };

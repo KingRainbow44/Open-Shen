@@ -6,7 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GadgetBornType, MonsterBornType};
 use open_shen_resources::{
-    AnimalEntity, ConstValues, EnvAnimalWeight, MonsterTables, ResourcePack, ZONE_ANIMAL,
+    AnimalEntity, ConstValues, EnvAnimalWeight, EnvironmentZone, MonsterTables, ResourcePack,
+    ZONE_ANIMAL,
 };
 use open_shen_types::{GadgetId, MonsterId, SceneId, Uid, Vec2, Vec3};
 use open_shen_world_scene::area::CurrentArea;
@@ -250,7 +251,7 @@ fn animal_zone<'a>(
     player: Entity,
     scene_id: SceneId,
     pos: Vec3,
-) -> Option<(usize, &'a open_shen_resources::EnvironmentZone)> {
+) -> Option<(usize, &'a EnvironmentZone)> {
     let area = world
         .get::<CurrentArea>(player)
         .map_or(0, |area| area.level1.0);
@@ -260,11 +261,7 @@ fn animal_zone<'a>(
     Some((index, &zones.zones[index]))
 }
 
-fn admit_to_zone(
-    world: &mut World,
-    slot: ZoneSlot,
-    zone: &open_shen_resources::EnvironmentZone,
-) -> bool {
+fn admit_to_zone(world: &mut World, slot: ZoneSlot, zone: &EnvironmentZone) -> bool {
     let ZoneSlot { scene, scene_id, index } = slot;
 
     let now_s = world.resource::<WallClock>().now().as_secs();
