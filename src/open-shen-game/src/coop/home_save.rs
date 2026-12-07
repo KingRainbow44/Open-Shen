@@ -133,6 +133,7 @@ async fn load(env: &RuntimeEnv, owner: Uid) -> Result<Option<SavedHome>, HomeErr
         let what = "dbgate's home load";
         return Err(HomeError::Refused { what, retcode: rsp.retcode });
     }
+
     if !rsp.exists {
         return Ok(None);
     }
@@ -173,6 +174,7 @@ fn schedule_saves(world: &mut World, root: Entity, every: Duration) {
         callback: save_fired,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("home save timer not scheduled: {error}");
     }
@@ -187,12 +189,13 @@ pub(crate) fn save_if_dirty(cx: &mut WorldCx<'_>) {
     let Some(root) = home_root(cx.world) else {
         return;
     };
+
     if needs_save(cx.world, cx.registry.persist(), root) == SaveNeed::Dirty {
         save_home(cx, AfterAck::Nothing);
     }
 }
 
-/// 052's owner leave, official `onOwnerPlayerLeave`'s refreshed card saved without the timer.
+/// The owner's leave saves its refreshed card without waiting for the timer.
 pub(crate) fn owner_left(world: &mut World, _: &HomeOwnerLeft) {
     defer(world, save_if_dirty);
 }
@@ -208,6 +211,7 @@ fn save_home(cx: &mut WorldCx<'_>, after_ack: AfterAck) {
     let (Some(mut claim), Some(root)) = (claim, home_root(cx.world)) else {
         return;
     };
+
     let outcome = match snapshot(cx.world, cx.registry.persist(), root) {
         Ok(outcome) => outcome,
         Err(error) => return error!("home of {} could not be saved: {error}", claim.owner),
@@ -228,12 +232,14 @@ pub(crate) fn redirty(env: &RuntimeEnv, owner: Uid) {
     let Some(home) = env.directory.get(home_key(owner)) else {
         return;
     };
+
     env.login.spawn(async move {
         let dirtied = home.run(|cx| {
             if let Some(root) = home_root(cx.world) {
                 mark_dirty(cx.world, root);
             }
         });
+
         if let Err(error) = dirtied.await {
             debug!("marking the home of {owner} dirty failed: {error}");
         }

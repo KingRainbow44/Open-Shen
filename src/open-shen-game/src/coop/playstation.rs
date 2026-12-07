@@ -28,7 +28,7 @@ fn on_set_only(
     set_only_answer(req)
 }
 
-/// Official `onPSPlayerApplyEnterMpReq`: the id is echoed before the platform check refuses.
+/// Echoes the PSN id back, then refuses: this server has no PSN path.
 fn apply_answer(req: PSPlayerApplyEnterMpReq) -> PSPlayerApplyEnterMpRsp {
     PSPlayerApplyEnterMpRsp {
         target_psn_id: req.target_psn_id,
@@ -37,7 +37,7 @@ fn apply_answer(req: PSPlayerApplyEnterMpReq) -> PSPlayerApplyEnterMpRsp {
     }
 }
 
-/// Official `onPlayerSetOnlyMPWithPSPlayerReq`: the flag is echoed before the platform check.
+/// Echoes the flag back, then refuses: this server has no PSN path.
 fn set_only_answer(req: PlayerSetOnlyMPWithPSPlayerReq) -> PlayerSetOnlyMPWithPSPlayerRsp {
     PlayerSetOnlyMPWithPSPlayerRsp {
         is_only: req.is_only,

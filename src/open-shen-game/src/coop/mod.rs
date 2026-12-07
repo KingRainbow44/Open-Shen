@@ -51,7 +51,7 @@ pub enum Target {
     Own(Return),
 }
 
-/// Official keeps a move's own reason out of a home, and enters from the own home as a jump.
+/// A return to the own world: its transfer reason, and whether it left the own home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Return {
     pub uid: Uid,
@@ -178,6 +178,7 @@ pub(crate) fn send_now(cx: &WorldCx<'_>, uid: Uid, packet: Packet) {
         );
         return;
     };
+
     let mut batch = OutboundBatch::default();
     batch.frames(
         session.key.session,
@@ -215,6 +216,7 @@ mod tests {
         ] {
             assert_eq!(Target::from_proto(&target.to_proto()), Some(target));
         }
+
         assert_eq!(Target::from_proto(&TransferTarget::default()), None);
     }
 

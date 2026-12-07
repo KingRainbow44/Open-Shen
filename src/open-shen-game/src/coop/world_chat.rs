@@ -14,7 +14,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::chat::{self, WORLD_CHANNEL};
 
-/// Official `SceneHandler`'s per-player flood check; runtime only, as official keeps it.
+/// Per-player flood check; runtime only, never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct WorldChatPace(ChatPace);
 
@@ -45,21 +45,9 @@ fn blocked_until(world: &World, player: Entity) -> Option<u32> {
     block.until(chat::now(world))
 }
 
-/// Official `onPlayerChatReq`'s checks in its order; the line and any cooldown go out first.
+/// Sends the line to the world, then the sender's cooldown if one starts.
 fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), Retcode> {
-    if world.get::<ScenePresence>(ctx.player).is_none() {
-        return Err(Retcode::FAIL);
-    }
-    // Official `HomeWorld::isInMpMode` is always true.
-    let home = world
-        .get_resource::<WorldOwner>()
-        .is_some_and(|owner| owner.kind == WorldKind::Home);
-    if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
-        return Err(Retcode::MP_NOT_IN_MP_MODE);
-    }
-    if blocked_until(world, ctx.player).is_some() {
-        return Err(Retcode::CHAT_FORBIDDEN);
-    }
+    check_can_chat(world, ctx)?;
 
     let mut info = req.chat_info.unwrap_or_default();
     let Some(content @ (Content::Text(_) | Content::Icon(_))) = info.content.take() else {
@@ -83,6 +71,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         content: Some(content),
         ..info
     };
+
     // Another channel reaches only its members, and no extra channel is built.
     if req.channel_id == WORLD_CHANNEL {
         send(
@@ -102,6 +91,26 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     Ok(())
 }
 
+fn check_can_chat(world: &World, ctx: &HandlerCtx) -> Result<(), Retcode> {
+    if world.get::<ScenePresence>(ctx.player).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    // A home world always counts as in co-op.
+    let home = world
+        .get_resource::<WorldOwner>()
+        .is_some_and(|owner| owner.kind == WorldKind::Home);
+    if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
+        return Err(Retcode::MP_NOT_IN_MP_MODE);
+    }
+
+    if blocked_until(world, ctx.player).is_some() {
+        return Err(Retcode::CHAT_FORBIDDEN);
+    }
+
+    Ok(())
+}
+
 /// The pace is stamped in wall seconds, so a backward `time shift` moves it back too.
 fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut paces = world.query::<&mut WorldChatPace>();
@@ -110,7 +119,7 @@ fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Trimmed, then official `checkStrUtf8Len`'s raw codes, which private chat maps to its own.
+/// Trimmed, then length-checked; private chat's too-long code maps to the nickname ones.
 fn checked_text(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
     if text.is_empty() {

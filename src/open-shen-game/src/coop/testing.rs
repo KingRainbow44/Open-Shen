@@ -93,6 +93,7 @@ pub(crate) fn world(registry: &Arc<Registry>, owner: Uid) -> World {
         now: NOW,
     };
     let preset = scene_three_preset("");
+
     registry
         .new_world(&init, &|world| preset.insert(world))
         .world
@@ -110,6 +111,7 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
     let player = registry
         .restore_player(world, uid, &envelope, role)
         .unwrap();
+
     let (scene_id, scene) = match kind {
         SceneKind::BigWorld => {
             let scene = get_or_spawn_scene_of_kind(world, SceneId(3), kind).unwrap();
@@ -117,12 +119,14 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
         }
         _ => (SceneId(1001), Entity::PLACEHOLDER),
     };
+
     let presence = ScenePresence { scene, scene_id, kind };
     let mut entity = world.entity_mut(player);
     entity.insert(presence);
     if !entity.contains::<PlayerLocation>() {
         entity.insert(PlayerLocation::default());
     }
+
     player
 }
 
@@ -146,10 +150,12 @@ pub(crate) fn close_co_op(world: &mut World) {
         id: OPEN_STATE_MULTIPLAYER.0,
         ..OpenStateRow::default()
     };
+
     let avatars = AvatarTables {
         open_states: Table::from_rows("open states", vec![closed]).unwrap(),
         ..AvatarTables::default()
     };
+
     let mut pack = fixture_pack();
     pack.set_avatar(avatars);
     world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -175,6 +181,7 @@ pub(crate) fn bound_for(world: &mut World, player: Entity, dest: Destination) {
         pos: Vec3::default(),
         same_scene: SameScene::No,
     };
+
     let vision = VisionContext { kind: VisionType::TRANSPORT, param: 0 };
     let entering = Entering {
         token: EnterToken(1000),
@@ -185,6 +192,7 @@ pub(crate) fn bound_for(world: &mut World, player: Entity, dest: Destination) {
         origin,
         vision,
     };
+
     world.entity_mut(player).insert(entering);
 }
 
@@ -200,7 +208,7 @@ pub(crate) fn bound_for_dungeon(world: &mut World, player: Entity) {
     bound_for(world, player, dest);
 }
 
-/// Official `leaveCurScene` at `EnterSceneReadyReq`: in no scene until `SceneInitFinishReq`.
+/// At `EnterSceneReadyReq` the player is in no scene until `SceneInitFinishReq`.
 pub(crate) fn ready(world: &mut World, player: Entity) {
     world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
     world.entity_mut(player).remove::<ScenePresence>();
@@ -233,6 +241,7 @@ pub(crate) fn emitted<E: Event + Clone>(world: &mut World, registry: &Registry) 
         &mut react,
         SettleLimits::default(),
     );
+
     world
         .get_resource::<Recorded<E>>()
         .map(|recorded| recorded.0.clone())
@@ -316,17 +325,20 @@ impl Coop {
             let world = (fixture_pack(), scene_three_preset(""));
             peer = Some(harness.peer(PEER, 3, registry, world).await);
         }
+
         let mut services = vec![super::start(&harness.env).await.unwrap()];
         let mut games = vec![(harness.env.login.clone(), GAME.get())];
         if let Some(peer) = &peer {
             services.push(super::start(&peer.env).await.unwrap());
             games.push((peer.env.login.clone(), PEER));
         }
+
         let pending = Arc::<Mutex<BTreeSet<u32>>>::default();
         let held = pending.clone();
         let locate = harness
             .serve_locate(move |req| locate(&games, &held.lock().unwrap(), req))
             .await;
+
         Self { harness, peer, pending, services, locate }
     }
 
@@ -349,6 +361,7 @@ impl Coop {
         coop.born(7, HOST).await;
         coop.born(8, GUEST).await;
         coop.mp_setting(HOST, setting).await;
+
         coop
     }
 
@@ -356,6 +369,7 @@ impl Coop {
     pub(crate) async fn joined() -> Self {
         let mut coop = Self::pair(MpSettingType::ENTER_FREELY).await;
         coop.join().await;
+
         coop
     }
 
@@ -365,6 +379,7 @@ impl Coop {
             target_uid: HOST.0,
             ..PlayerApplyEnterMpReq::default()
         };
+
         self.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
         self.next(8, MessageKind::PlayerApplyEnterMpResultNotify)
@@ -386,10 +401,12 @@ impl Coop {
             target_uid: host.0,
             ..JoinPlayerSceneReq::default()
         };
+
         let last = MessageKind::JoinPlayerSceneRsp;
         let Packet::JoinPlayerSceneRsp(rsp) = self.request(session, req.into(), last).await else {
             unreachable!("request stops at the response");
         };
+
         rsp.retcode
     }
 
@@ -415,6 +432,7 @@ impl Coop {
             nick_name: format!("Player{}", uid.0),
             ..SetPlayerBornDataReq::default()
         };
+
         self.gate(session).send_packet(session, born.into(), 2);
         let last = MessageKind::SetPlayerBornDataRsp;
         let packets = self.gate(session).packets_until(session, last).await;
@@ -439,22 +457,30 @@ impl Coop {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         self.gate(session).send_packet(session, ready.into(), 3);
+
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         self.gate(session).send_packet(session, init.into(), 4);
+
         let done = EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         self.gate(session).send_packet(session, done.into(), 5);
+
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         self.gate(session).send_packet(session, post.into(), 6);
+
         let last = MessageKind::PostEnterSceneRsp;
         self.gate(session).packets_until(session, last).await;
     }
@@ -561,6 +587,7 @@ impl Coop {
             transfer: Some(target),
             ..TunnelSessionOpen::default()
         };
+
         self.gate(session).open_with(session, &open, None);
         let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate(session).send_packet(session, login.into(), 0);
@@ -598,10 +625,12 @@ impl Coop {
         for service in self.services {
             service.stop().await;
         }
+
         self.locate.abort();
         if let Some(peer) = self.peer {
             peer.shutdown().await;
         }
+
         self.harness.shutdown().await;
     }
 }
@@ -616,6 +645,7 @@ pub(crate) fn entered(packets: &[Packet]) -> Option<(i32, u32, u32)> {
         Packet::PlayerEnterSceneNotify(notify) => Some((notify.scene_id, notify.enter_reason)),
         _ => None,
     })?;
+
     Some((retcode, scene_id, reason))
 }
 
@@ -642,8 +672,10 @@ fn locate(
             Some((_, game_id)) => (PlayerPresence::ONLINE, *game_id),
             None => continue,
         };
+
         players.push(Located { uid: *uid, presence, game_id, ..Located::default() });
     }
+
     LocatePlayersRsp {
         retcode: Retcode::SUCC.0,
         players,

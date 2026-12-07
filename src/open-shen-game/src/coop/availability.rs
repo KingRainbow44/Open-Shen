@@ -1,4 +1,4 @@
-//! Official `PlayerMpComp`'s co-op availability, kept as player prop `IS_MP_MODE_AVAILABLE`.
+//! The co-op availability, kept as player prop `IS_MP_MODE_AVAILABLE`.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
@@ -23,29 +23,29 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component)]
 struct Sent;
 
-/// Official `notifyAllData`: sent whether or not it changed.
+/// Sent whether or not it changed.
 fn notify_all(world: &mut World, player: Entity) {
     let available = i64::from(mp_mode_available(world, player).is_ok());
     set_prop_and_notify(world, player, PlayerProp::IsMpModeAvailable, available);
     world.entity_mut(player).insert(Sent);
 }
 
-/// Official GM `QUEST BLOCK UNLOCK`; in memory only, like official GM set values.
+/// The GM `QUEST BLOCK UNLOCK` flag; in memory only, never saved.
 #[derive(Component)]
 pub(crate) struct QuestBlockUnlocked;
 
-/// Official GM `QUEST BLOCK UNLOCK`: co-op stops refusing on the started `isMpBlock` quests.
+/// GM `QUEST BLOCK UNLOCK`: co-op stops refusing on the started `isMpBlock` quests.
 pub(crate) fn unlock_quest_block(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(QuestBlockUnlocked);
     refresh(world, player);
 }
 
-/// Official GM `QUEST BLOCK NORMAL`, which sends no prop flip until the next refresh.
+/// GM `QUEST BLOCK NORMAL`, which sends no prop flip until the next refresh.
 pub(crate) fn normal_quest_block(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<QuestBlockUnlocked>();
 }
 
-/// Official `refreshMpModeAvailability`: `set_prop` notifies only a flip.
+/// Recomputes the prop; `set_prop` notifies only a flip.
 fn refresh(world: &mut World, player: Entity) {
     // Before the burst the saved value is stale, and a flip from it would race the login send.
     if world.get::<Sent>(player).is_none() {

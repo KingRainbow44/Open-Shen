@@ -46,7 +46,7 @@ fn on_change_world_to_single_mode(
     _: ChangeWorldToSingleModeReq,
 ) -> ChangeWorldToSingleModeRsp {
     let retcode = back(world, ctx);
-    // Official fills the time only on a refusal.
+    // The time is filled only on a refusal.
     let quit_mp_valid_time = if retcode.is_success() {
         0
     } else {
@@ -68,16 +68,18 @@ fn back(world: &mut World, ctx: &HandlerCtx) -> Retcode {
             defer(world, move |cx| {
                 go_home(cx, uid, QuitReason::BACK_TO_MY_WORLD)
             });
+
             Retcode::SUCC
         }
         Ok(Back::QuitHome) => {
             let uid = ctx.uid;
             let back = TransferReason::TeamBack;
             defer(world, move |cx| super::home::leave_home(cx, uid, back));
+
             Retcode::SUCC
         }
         Ok(Back::Stay) => Retcode::SUCC,
-        // Official `onChangeWorldToSingleModeReq` answers every refusal the same.
+        // Every refusal answers the same code.
         Ok(Back::ToSingle) => match to_single(world, ctx.uid) {
             Ok(()) => Retcode::SUCC,
             Err(_) => Retcode::MP_QUIT_MP_INVALID,
@@ -97,11 +99,13 @@ fn on_scene_kick_player(
         target_uid: req.target_uid,
         ..SceneKickPlayerRsp::default()
     };
+
     if let Err(retcode) = can_kick(world, ctx.uid, target) {
         return rsp(retcode);
     }
 
     kick(world, ctx.uid, target, QuitReason::KICK_BY_HOST);
+
     rsp(Retcode::SUCC)
 }
 
@@ -123,7 +127,7 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
     defer(world, move |cx| leave_world(cx, target, home));
 }
 
-/// Official `kickPlayer(KICK_BY_PLAY)` after `checkKickPlayer`, for world-scene's transfer guard.
+/// Kicks `target` for world-scene's transfer guard, once the kick check passes.
 pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     let owner = world.resource::<WorldState>().owner;
     if let Err(retcode) = can_kick(world, owner, target) {
@@ -133,7 +137,7 @@ pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     kick(world, owner, target, QuitReason::KICK_BY_PLAY);
 }
 
-/// The host asked for single mode with guests here; official `quit_mp_begin_time_`.
+/// The host asked for single mode with guests here.
 #[derive(Resource, Debug)]
 struct QuitMpPending;
 
@@ -156,7 +160,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
         .filter(|uid| *uid != host)
         .collect();
 
-    // Official's host leaves its scene before its guests go, so its bans land while they stay.
+    // The host is punished first, while its guests still stay.
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if !reason.forgives_quit() {
         crate::seam::bounce_conjuring::punish_host(cx.world, host);
@@ -166,6 +170,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
     for guest in guests {
         go_home(cx, guest, quit);
     }
+
     cx.world.remove_resource::<Dissolving>();
 }
 
@@ -174,6 +179,7 @@ fn go_home(cx: &mut WorldCx<'_>, uid: Uid, reason: QuitReason) {
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
+
     send_now(cx, uid, quit(reason).into());
     leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
 }
@@ -182,7 +188,7 @@ fn quit(reason: QuitReason) -> PlayerQuitFromMpNotify {
     PlayerQuitFromMpNotify { reason, ..PlayerQuitFromMpNotify::default() }
 }
 
-/// Official `changeMyWorldToSingleMode`: single at once when alone, else kick every guest first.
+/// Turns single at once when alone, else kicks every guest first.
 pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
     let now = world.resource::<WallClock>().now();
     match quit_mp(world, now)? {
@@ -191,6 +197,7 @@ pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
             for guest in guests {
                 kick(world, host, guest, QuitReason::KICK_BY_HOST_LOGOUT);
             }
+
             world.insert_resource(QuitMpPending);
         }
     }
@@ -198,7 +205,7 @@ pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `internalQuitMpMode`; nothing closes the session, the client reconnects on its own.
+/// Nothing closes the session: the client reconnects on its own.
 fn quit_now(world: &mut World, host: Uid) {
     set_mode(world, WorldMode::Single);
     notify_mp_mode(world, Recipient::World { except: None });
@@ -214,6 +221,7 @@ fn quit_now(world: &mut World, host: Uid) {
         reason: ClientReconnectReason::QUIT_MP,
         ..ClientReconnectNotify::default()
     };
+
     send(world, host, reconnect);
 }
 
@@ -228,10 +236,11 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         if world.contains_resource::<WorldState>() {
             set_mode(world, WorldMode::Single);
         }
+
         return;
     }
 
-    // Official `playerLeave` follows only a world enter; an unentered slot waits for its timer.
+    // A leave line follows only a world enter; an unentered slot waits for its timer.
     if left_unentered(world, uid) {
         refresh_facts(world);
         rescale_monsters(world);
@@ -250,10 +259,11 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
             share_grown_field(world, player, &grown);
         }
     }
+
     finish_quit(world, key.owner);
 }
 
-/// Official `onWorldPlayerChangeEvent`: a pending quit ends once the host is alone.
+/// A pending quit ends once the host is alone.
 fn finish_quit(world: &mut World, host: Uid) {
     let index = world.resource::<PlayerIndex>();
     let alone = index.len() == 1 && index.get(host).is_some();

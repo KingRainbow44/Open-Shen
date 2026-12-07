@@ -32,7 +32,7 @@ use super::{CoopTimes, PlayerJoinedWorld, Target};
 use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
 
-/// Official `PlayerWorld::onTimer` erases a slot nobody entered this long after its pre-enter.
+/// A slot nobody entered is erased this long after its pre-enter.
 const SLOT_TTL: Duration = Duration::from_secs(300);
 
 pub(super) fn register(r: &mut Registrar) {
@@ -43,7 +43,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(deliver_lines::<TransferFinished>);
 }
 
-/// Official `setEnterAllowPlayerUid`, plus the arrivals `host_admits` let in.
+/// The guests allowed to enter, plus the arrivals `host_admits` let in.
 #[derive(Resource, Debug, Default)]
 pub struct AllowedGuests {
     allowed: BTreeMap<Uid, UnixMillis>,
@@ -51,7 +51,7 @@ pub struct AllowedGuests {
 }
 
 impl AllowedGuests {
-    /// Valid while `now` is before `until`, as official `timestamp + 60 > now`.
+    /// Valid while `now` is before `until`.
     pub fn allow(&mut self, uid: Uid, until: UnixMillis) {
         self.allowed.insert(uid, until);
     }
@@ -72,11 +72,13 @@ impl AllowedGuests {
         if self.allowed.remove(&uid).is_none() {
             return false;
         }
+
         self.arriving.insert(uid, until);
+
         true
     }
 
-    /// Uids with a valid allowance or an arrival not in yet, as 052's `admission` counts them.
+    /// Uids with a valid allowance or an arrival not in yet, as a home visitor's admission counts.
     #[cfg_attr(
         not(all(feature = "world-home", feature = "feature-home")),
         expect(dead_code)
@@ -92,7 +94,7 @@ impl AllowedGuests {
     }
 }
 
-/// Official `WorldPlayerSlotInfo`: a guest `arrived` announced and no world enter took yet.
+/// A guest `arrived` announced and no world enter took yet.
 #[derive(Debug)]
 struct Slot {
     nickname: String,
@@ -101,11 +103,11 @@ struct Slot {
     timed_out: bool,
 }
 
-/// Official `slot_info_map_`: an unentered guest's slot outlives its leave until the timer.
+/// An unentered guest's slot outlives its leave until the timer.
 #[derive(Resource, Debug, Default)]
 struct PreEntered(BTreeMap<Uid, Slot>);
 
-/// Official `isHasOtherPlayerPreEnter`; a timed-out slot is one official already erased.
+/// Whether a guest is still pre-entered; a timed-out slot no longer counts.
 pub(crate) fn has_pre_entered(world: &World) -> bool {
     world
         .get_resource::<PreEntered>()
@@ -143,7 +145,7 @@ pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
     true
 }
 
-/// Official `PlayerWorld::onTimer`: the slot times out; a guest still here is sent home.
+/// The slot times out; a guest still here is sent home.
 fn slot_expired(world: &mut World, fired: Fired) {
     let Ok(guest) = u32::try_from(fired.payload).map(Uid) else {
         return;
@@ -308,15 +310,19 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return Err(Retcode::MP_OWNER_NOT_ENTER);
     };
+
     host_takes_guests(world, player)?;
+
     let dest = match char_amusement_dest(world, player, guest) {
         Some(dest) => dest?,
         None => join_dest(world, player).ok_or(Retcode::FAIL)?,
     };
+
     let allowed = world.get_resource_or_init::<AllowedGuests>();
     if !allowed.has_allowance(guest, now) {
         return Err(Retcode::MP_PLAYER_NOT_ALLOW_ENTER);
     }
+
     let players = world.resource::<PlayerIndex>().len();
     if players + world.resource::<AllowedGuests>().arriving(now) >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
@@ -344,6 +350,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
     if world.get::<PlayerUid>(player)?.0 == owner {
         return None;
     }
+
     if let Some(entering) = world.get::<Entering>(player).copied() {
         // `begin_arrival` refuses a player mid-entry, so the relogin's arrival replaces it.
         world.entity_mut(player).remove::<Entering>();
@@ -353,6 +360,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
             from: ArrivalFrom::Relogin,
         });
     }
+
     if let Some(presence) = world.get::<ScenePresence>(player).copied() {
         let location = world.get::<PlayerLocation>(player).copied();
         let location = location.unwrap_or_default();
@@ -397,7 +405,7 @@ fn dest_of(dest: Destination) -> TransferDest {
     }
 }
 
-/// Official `joinPlayerScene`'s char amusement dungeon: its team joins inside, nobody else joins.
+/// A char amusement dungeon's team joins inside it, nobody else joins.
 #[cfg(feature = "world-play")]
 fn char_amusement_dest(
     world: &World,
@@ -435,7 +443,7 @@ fn char_amusement_dest(_: &World, _: Entity, _: Uid) -> Option<Result<TransferDe
     None
 }
 
-/// Official `joinPlayerScene`: the host's destination, else its scene; no other dungeon is joined.
+/// The host's destination, else its scene; no other dungeon is joined.
 fn join_dest(world: &World, host: Entity) -> Option<TransferDest> {
     let entering = world.get::<Entering>(host).copied();
     if let Some(dest) = entering.map(|entering| entering.dest)
@@ -467,6 +475,7 @@ fn standing_in(world: &World, host: Entity) -> Option<(SceneId, SceneKind)> {
     if let Some(presence) = world.get::<ScenePresence>(host) {
         return Some((presence.scene_id, presence.kind));
     }
+
     let Origin::InWorld { scene_id, .. } = world.get::<Entering>(host)?.origin else {
         return None;
     };
@@ -517,12 +526,14 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     if let Some(player) = player {
         world.entity_mut(player).insert(Unentered);
     }
+
     let until = world.resource::<WallClock>().now().saturating_add(SLOT_TTL);
     let slot = Slot {
         nickname: nickname.clone(),
         until,
         timed_out: false,
     };
+
     world
         .get_resource_or_init::<PreEntered>()
         .0
@@ -535,14 +546,14 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     send(world, others, pre_enter(guest, nickname, State::START));
 }
 
-/// A home visitor's arrival slot freed, so 052's `admission` stops counting it.
+/// A home visitor's arrival slot freed, so a home visitor's admission stops counting it.
 pub(crate) fn arrived_home(world: &mut World, visitor: Uid) {
     if let Some(mut allowed) = world.get_resource_mut::<AllowedGuests>() {
         allowed.arriving.remove(&visitor);
     }
 }
 
-/// Official `playerEnter` at the guest's `SceneInitFinishReq`; the others' enter line waits.
+/// The guest's world enter at its `SceneInitFinishReq`; the others' enter line waits.
 pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -571,7 +582,7 @@ pub(super) fn entered(world: &mut World, player: Entity) {
     emit(world, PlayerJoinedWorld { host, uid: guest });
 }
 
-/// Official `notifyPreEnterMpPlayer`: `START` from `playerPreEnter`, `TIMEOUT` as a slot ends.
+/// `START` as a guest arrives, `TIMEOUT` as its slot ends.
 fn pre_enter(guest: Uid, nickname: String, state: State) -> PlayerPreEnterMpNotify {
     PlayerPreEnterMpNotify {
         uid: guest.0,
@@ -581,13 +592,17 @@ fn pre_enter(guest: Uid, nickname: String, state: State) -> PlayerPreEnterMpNoti
     }
 }
 
-/// Official `setIsInMpMode` then `jumpInplace`, skipped while the host is mid-entry.
+/// Turns the world multiplayer, then jumps the host in place.
+///
+/// The jump is skipped while the host is mid-entry.
 pub(crate) fn to_multi(world: &mut World, host: Uid) {
     set_mode(world, WorldMode::Multi);
     notify_mp_mode(world, Recipient::World { except: None });
+
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return;
     };
+
     if let Err(retcode) = jump_in_place(world, player) {
         warn!("{host} could not jump in place for multiplayer: {retcode:?}");
     }

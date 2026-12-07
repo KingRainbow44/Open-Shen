@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, HandlerCtx, PlayerCard, PlayerIndex, Recipient, Registrar,
-    Repeat, Resource, TimerSpec, WallClock, World, schedule, send,
+    Clock, Component, Entity, Fired, HandlerCtx, Outbox, PlayerCard, PlayerIndex, Recipient,
+    Registrar, Repeat, Resource, TimerSpec, WallClock, World, schedule, send,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
@@ -40,7 +40,7 @@ use crate::save::{LeaveReason, leave_world};
 
 pub(super) const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Runtime only: an apply of this guest is in flight; official `mp_apply_timer_`.
+/// Runtime only: an apply of this guest is in flight.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Applying {
     pub host: Uid,
@@ -54,7 +54,7 @@ pub struct PendingApply {
     pub until: UnixMillis,
 }
 
-/// Applies waiting for the host's answer, by applicant; the official server keeps none.
+/// Applies waiting for the host's answer, by applicant.
 #[derive(Resource, Debug, Default)]
 pub struct ApplyBook(BTreeMap<Uid, PendingApply>);
 
@@ -76,6 +76,7 @@ fn on_apply(
         target_uid: req.target_uid,
         ..PlayerApplyEnterMpRsp::default()
     };
+
     if let Err(retcode) = guest_can_apply(world, ctx.player, host) {
         return rsp(retcode);
     }
@@ -86,10 +87,12 @@ fn on_apply(
         .insert(Applying { host, since });
     let window = times(world).applying_window;
     after(world, ctx.player, window, since.0, applying_ended);
+
     let notify = PlayerApplyEnterMpNotify {
         src_player_info: applicant_card(world, ctx.player),
         ..PlayerApplyEnterMpNotify::default()
     };
+
     let notify = GamePayload::from_packet(&notify.into());
     let guest = ctx.uid;
     defer(world, move |cx| {
@@ -98,10 +101,11 @@ fn on_apply(
             .login
             .spawn(async move { apply_to_host(&env, guest, host, notify).await });
     });
+
     rsp(Retcode::SUCC)
 }
 
-/// Official `onApplyEnterMpEnd`; a newer apply's window is its own.
+/// Ends the applying window; a newer apply's window is its own.
 fn applying_ended(world: &mut World, fired: Fired) {
     let still = world
         .get::<Applying>(fired.owner)
@@ -111,7 +115,7 @@ fn applying_ended(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official answers `checkMpModeAvailability` alone, so a host with guests still reads 0.
+/// Only the player's own availability counts, so a host with guests still reads 0.
 fn on_availability(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -128,7 +132,7 @@ fn on_availability(
     }
 }
 
-/// Official `onJoinPlayerSceneReq`'s other-server branch, as every other join here is a transfer.
+/// Every join is a transfer: answers `JOIN_OTHER_WAIT`, then the guest's session moves.
 fn on_join_player_scene(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -136,7 +140,7 @@ fn on_join_player_scene(
 ) -> JoinPlayerSceneRsp {
     let target = Uid(req.target_uid);
     let retcode = match current_avatar_alive(world, ctx.player) {
-        // Official `joinPlayerScene` refuses a self target, which would leave a duel here.
+        // A self target is refused: it would leave a duel here.
         Ok(()) if target == ctx.uid => WireRetcode::FAIL,
         Ok(()) => {
             let guest = ctx.uid;
@@ -166,7 +170,7 @@ fn current_avatar_alive(world: &World, player: Entity) -> Result<(), WireRetcode
     Ok(())
 }
 
-/// The owner's answer, as official; an agreed apply that no longer fits keeps its entry.
+/// The owner's answer; an agreed apply that no longer fits keeps its entry.
 fn on_apply_result(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -178,13 +182,16 @@ fn on_apply_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterMpResultRsp::default()
     };
-    // Official answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
+
+    // Answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
     if mp_mode_available(world, ctx.player).is_err() {
         return rsp(Retcode::SUCC);
     }
+
     if ctx.uid != world.resource::<WorldState>().owner {
         return rsp(Retcode::MP_PLAYER_NOT_ENTERABLE);
     }
+
     let applicant = Uid(req.apply_uid);
     let pending = world
         .get_resource::<ApplyBook>()
@@ -192,15 +199,17 @@ fn on_apply_result(
     let Some(pending) = pending else {
         return rsp(Retcode::FAIL);
     };
+
     let now = world.resource::<WallClock>().now();
     if req.is_agreed {
-        // Official answers 1205 whatever `checkMpSceneEnterable`'s inner code was.
+        // Any refusal answers `MP_PLAYER_NOT_ENTERABLE`, whatever the inner code was.
         let fits = host_takes_guests(world, ctx.player)
             .map_err(|_| Retcode::MP_PLAYER_NOT_ENTERABLE)
             .and_then(|()| agree_slots(world, now));
         if let Err(retcode) = fits {
             return rsp(retcode);
         }
+
         let until = now.saturating_add(times(world).enter_ttl);
         world
             .get_resource_or_init::<AllowedGuests>()
@@ -217,7 +226,9 @@ fn on_apply_result(
         target_nickname: nickname(world, ctx.player),
         ..MpApplyResultNotify::default()
     };
+
     publish_later(world, pending.reply_game, result);
+
     rsp(Retcode::SUCC)
 }
 
@@ -234,6 +245,7 @@ fn pending_expired(world: &mut World, fired: Fired) {
     let Some(pending) = expired else {
         return;
     };
+
     world.resource_mut::<ApplyBook>().0.remove(&applicant);
     let host = world.resource::<WorldState>().owner;
     debug!("apply of {applicant} to {host} ran out unanswered");
@@ -248,6 +260,7 @@ fn pending_expired(world: &mut World, fired: Fired) {
             .unwrap_or_default(),
         ..MpApplyResultNotify::default()
     };
+
     publish_later(world, pending.reply_game, refused);
 }
 
@@ -264,9 +277,11 @@ pub(crate) async fn serve_apply(env: &RuntimeEnv, req: MpApplyReq) -> MpApplyRsp
     let (Some(world), Some(reply_game), ApplyKind::WORLD) = (world, reply_game, req.kind) else {
         return refused(Reason::PLAYER_CANNOT_ENTER_MP, String::new());
     };
+
     let judged = world
         .run(move |cx| judge_apply(cx.world, req, reply_game))
         .await;
+
     judged.unwrap_or_else(|error| {
         debug!("apply to {host} not judged: {error}");
         refused(Reason::PLAYER_CANNOT_ENTER_MP, String::new())
@@ -286,9 +301,11 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
         target_nickname: name.clone(),
         ..MpApplyRsp::default()
     };
+
     let times = times(world);
     let notify = req.notify.as_ref().and_then(payload);
     let card = sent_card(notify.as_ref()).cloned().unwrap_or_default();
+
     match host_judges(world, host, applicant, &card, now) {
         Judgement::Refuse(reason) => refused(reason, name),
         Judgement::Accept => {
@@ -296,21 +313,25 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             world
                 .get_resource_or_init::<AllowedGuests>()
                 .allow(applicant, until);
+
             answered(ApplyOutcome::ACCEPTED)
         }
         Judgement::AskHost => {
             let Some(notify) = notify else {
                 return refused(Reason::SYSTEM_JUDGE, name);
             };
+
             let pending = PendingApply {
                 kind: req.kind,
                 reply_game,
                 until: now.saturating_add(times.apply_ttl),
             };
+
             world
                 .get_resource_or_init::<ApplyBook>()
                 .0
                 .insert(applicant, pending);
+
             let root = world.resource::<WorldState>().root;
             after(
                 world,
@@ -320,6 +341,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
                 pending_expired,
             );
             send_packet(world, host, notify);
+
             answered(ApplyOutcome::QUEUED)
         }
     }
@@ -335,7 +357,7 @@ fn applicant_card(world: &World, player: Entity) -> Option<OnlinePlayerInfo> {
     })
 }
 
-/// The applicant's card; official reads it off the forwarded notify.
+/// The applicant's card, read off the forwarded notify.
 fn sent_card(notify: Option<&Packet>) -> Option<&OnlinePlayerInfo> {
     let Some(Packet::PlayerApplyEnterMpNotify(notify)) = notify else {
         return None;
@@ -346,30 +368,36 @@ fn sent_card(notify: Option<&Packet>) -> Option<&OnlinePlayerInfo> {
 /// On the guest's game: a result from the host's game, or one this game decided for it.
 pub(crate) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
     let guest = Uid(result.applicant_uid);
+
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if result.kind == ApplyKind::HOME {
         return super::home_apply::deliver(env, result).await;
     }
+
     if result.kind != ApplyKind::WORLD {
         debug!("home apply result for {guest} dropped: this game hosts no homes");
         return;
     }
+
     let Some(world) = env.login.locator.world_of(guest) else {
         debug!("apply result for {guest}, who is gone, dropped");
         return;
     };
+
     if let Err(error) = world.run(move |cx| apply_result(cx, result)).await {
         debug!("apply result for {guest} not delivered: {error}");
     }
 }
 
-/// Official `onPlayerApplyEnterMpResultNotify`: the apply ends, then any result is checked again.
+/// Ends the apply, then checks a result again against the guest's current state.
 fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     let (guest, host) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let Some(player) = cx.world.resource::<PlayerIndex>().get(guest) else {
         return;
     };
+
     cx.world.entity_mut(player).remove::<Applying>();
+
     let mut notify = PlayerApplyEnterMpResultNotify {
         target_uid: host.0,
         target_nickname: result.target_nickname,
@@ -377,17 +405,18 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         reason: Reason(i32::try_from(result.reason).unwrap_or_default()),
         ..PlayerApplyEnterMpResultNotify::default()
     };
+
     if cannot_enter_mp(cx.world, player) {
         debug!("{guest} cannot enter co-op, result from {host} refused");
         notify.is_agreed = false;
         notify.reason = Reason::PLAYER_CANNOT_ENTER_MP;
     }
 
-    // The guest's `JoinPlayerSceneReq` starts the move, as official.
+    // The guest's `JoinPlayerSceneReq` starts the move.
     send(cx.world, Recipient::Player(guest), notify);
 }
 
-/// Official checks only a transfer, mp availability and co-op; a guest in a domain keeps its yes.
+/// Only a transfer, mp availability and co-op refuse; a guest in a domain keeps its yes.
 fn cannot_enter_mp(world: &World, player: Entity) -> bool {
     is_entering(world, player) || mp_mode_available(world, player).is_err() || in_mp_mode(world)
 }
@@ -413,10 +442,12 @@ async fn ask_host(
         target_nickname: nickname,
         ..MpApplyResultNotify::default()
     };
+
     let context = Context::for_player(guest);
     let Some(game) = locate(env, host, &context).await else {
         return Some(refusal(Reason::PLAYER_CANNOT_ENTER_MP, String::new()));
     };
+
     let req = MpApplyReq {
         kind: ApplyKind::WORLD,
         applicant_uid: guest.0,
@@ -425,6 +456,7 @@ async fn ask_host(
         notify: Some(notify),
         ..MpApplyReq::default()
     };
+
     let route = env.broker.route_to(&game::MP_APPLY, game);
     let asked = env
         .broker
@@ -437,6 +469,7 @@ async fn ask_host(
             return Some(refusal(Reason::SYSTEM_JUDGE, String::new()));
         }
     };
+
     match rsp.outcome {
         ApplyOutcome::QUEUED => None,
         ApplyOutcome::ACCEPTED => Some(MpApplyResultNotify {
@@ -462,10 +495,12 @@ pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Opt
             return None;
         }
     };
+
     let located = rsp.players.into_iter().find(|player| player.uid == uid.0)?;
     if located.presence != PlayerPresence::ONLINE {
         return None;
     }
+
     ServerId::new(located.game_id)
 }
 
@@ -505,7 +540,7 @@ fn payload(notify: &GamePayload) -> Option<Packet> {
 
 fn send_packet(world: &mut World, uid: Uid, packet: Packet) {
     world
-        .resource_mut::<open_shen_ecs::prelude::Outbox>()
+        .resource_mut::<Outbox>()
         .send_packet(Recipient::Player(uid), packet);
 }
 
