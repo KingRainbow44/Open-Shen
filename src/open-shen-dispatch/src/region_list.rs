@@ -196,11 +196,13 @@ mod tests {
             ("x-forwarded-host", "play.example.org"),
         ]);
         let (proxy, client) = ("10.0.0.2".parse().unwrap(), "203.0.113.9".parse().unwrap());
+
         let public = state("public_url = \"https://public.example.org/\"", DEV);
         assert_eq!(
             base_url(&public.config, proxy, &forwarded),
             "https://public.example.org"
         );
+
         let behind = state("", &format!("trusted_proxies = [\"10.0.0.0/8\"]\n{DEV}"));
         assert_eq!(
             base_url(&behind.config, proxy, &forwarded),
@@ -210,11 +212,13 @@ mod tests {
             base_url(&behind.config, client, &forwarded),
             "http://10.0.0.5:8081"
         );
+
         let host_only = headers(&[("host", "10.0.0.5:8081")]);
         assert_eq!(
             base_url(&behind.config, proxy, &host_only),
             "http://10.0.0.5:8081"
         );
+
         let untrusted = state("", DEV);
         assert_eq!(
             base_url(&untrusted.config, proxy, &forwarded),
@@ -262,10 +266,12 @@ mod tests {
             ]);
             let base = base_url(&behind.config, proxy, &forwarded);
             assert_eq!(base, "http://10.0.0.5:8081", "{bad}");
+
             let direct = headers(&[("host", bad)]);
             let base = base_url(&behind.config, proxy, &direct);
             assert_eq!(base, "http://127.0.0.1:0", "{bad}");
         }
+
         let scheme = headers(&[
             ("host", "10.0.0.5:8081"),
             ("x-forwarded-proto", "javascript"),
@@ -273,6 +279,7 @@ mod tests {
         ]);
         let base = base_url(&behind.config, proxy, &scheme);
         assert_eq!(base, "http://10.0.0.5:8081");
+
         let v6 = headers(&[("host", "[2001:db8::1]:8081")]);
         let base = base_url(&behind.config, proxy, &v6);
         assert_eq!(base, "http://[2001:db8::1]:8081");
@@ -306,16 +313,19 @@ mod tests {
         region.extend_from_slice(b"DEV_PUBLIC");
         region.extend_from_slice(&[0x22, url.len() as u8]);
         region.extend_from_slice(url.as_bytes());
+
         let mut expected = vec![0x12, region.len() as u8];
         expected.extend_from_slice(&region);
         // client_secret_key 5, 2076 bytes: length varint 0x9C 0x10.
         expected.extend_from_slice(&[0x2A, 0x9C, 0x10]);
         expected.extend_from_slice(Ec2b::for_region("golden").as_bytes());
+
         let mut custom = br#"{"sdkenv":"2"}"#.to_vec();
         Ec2b::for_region("golden").derive_pad().apply(&mut custom);
         expected.extend_from_slice(&[0x32, custom.len() as u8]);
         expected.extend_from_slice(&custom);
         expected.extend_from_slice(&[0x38, 0x01]);
+
         assert_eq!(rsp.encode_to_vec(), expected);
         let pinned = include_str!("../tests/fixtures/region_list.b64").trim();
         assert_eq!(STANDARD.encode(&expected), pinned);
