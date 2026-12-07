@@ -200,9 +200,7 @@ impl<'a> Passed<'a> {
         !self.entrance.contains(&self.floor)
     }
 
-    /// The floor after this one gets a record once it may be entered.
-    ///
-    /// `Some` while it has one.
+    /// The floor after this one gets a record once it may be entered, `Some` while it has one.
     fn open_next_floor(&self, records: &mut TowerRecords, open: bool) -> Option<TowerFloorId> {
         let lineup = self.lineup();
         let index = schedule::floor_index(&lineup, self.floor)?;
@@ -326,9 +324,7 @@ mod tests {
             .unwrap()
     }
 
-    /// Teams on `floor`, then into its current level.
-    ///
-    /// Returns the attempt.
+    /// Teams on `floor`, then into its current level, returning the attempt.
     fn in_level(harness: &mut Harness, floor: u32) -> u32 {
         harness.choose_teams(floor);
         enter(harness)

@@ -62,7 +62,7 @@ pub enum RunState {
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct Attempts(u32);
 
-/// The game's seam builds the dungeon's `TowerLevelPlan` from it and calls `enter_level` before it answers.
+/// The game builds the `TowerLevelPlan` from it, then calls `enter_level`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterTowerLevel {
     pub uid: Uid,

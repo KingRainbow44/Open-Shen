@@ -163,9 +163,7 @@ pub fn level_row(
     levels.find(|row| row.level_group_id == level_group_id && row.level_index == level_index)
 }
 
-/// Retcodes and order matter.
-///
-/// Floors go by 1-based index.
+/// Retcodes and order matter, floors go by 1-based index.
 pub fn check_floor_enterable(
     records: &TowerRecords,
     sched: Option<&CurrentSchedule>,

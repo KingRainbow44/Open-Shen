@@ -76,9 +76,7 @@ fn detail(floors: &[u32], open: &str) -> TowerScheduleDetail {
     }
 }
 
-/// `SCHEDULE`'s row.
-///
-/// Tests copy it under another id.
+/// `SCHEDULE`'s row, which tests copy under another id.
 pub(crate) fn schedule_row(schedule_id: u32) -> TowerScheduleRow {
     TowerScheduleRow {
         schedule_id,

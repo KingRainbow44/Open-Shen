@@ -71,9 +71,7 @@ pub fn skipped_floors(
         .collect()
 }
 
-/// The latest finished period past the corridor.
-///
-/// No other keeps a summary.
+/// The latest finished period past the corridor, the only one kept as a summary.
 pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId> {
     let corridor = entrance.len() as u32;
     let finished = records
@@ -151,7 +149,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     Ok(visit)
 }
 
-/// Fills the skipped levels with full stars; returns the levels it filled.
+/// Fills the skipped levels with full stars and returns the levels it filled.
 fn skip_floors(
     tables: &TowerTables,
     records: &mut TowerRecords,

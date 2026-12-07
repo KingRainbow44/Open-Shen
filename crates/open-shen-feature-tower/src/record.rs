@@ -90,7 +90,7 @@ impl MonthlySummary {
     }
 }
 
-/// Settle fills it.
+/// The monthly combat record, filled by settle.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightSummary {
     pub most_revealed: Vec<FightPair>,
@@ -107,7 +107,7 @@ pub struct FightPair {
     pub value: u32,
 }
 
-/// A level's own, from the dungeon through the seam, has no reveals.
+/// A level's own statistic, from the dungeon through the seam, which has no reveals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightStatistic {
     /// Levels passed past the entrance, per avatar.
@@ -128,7 +128,7 @@ impl FightStatistic {
         }
     }
 
-    /// The four most revealed, most first, a tie by avatar id (agent).
+    /// The four most revealed, most first, a tie by avatar id.
     pub fn most_revealed(&self) -> Vec<FightPair> {
         let mut pairs: Vec<FightPair> = self
             .reveals
@@ -295,9 +295,7 @@ pub fn daily_offers_due(
     !cleared_today && run.state != RunState::InLevel
 }
 
-/// Resets a run a rollover found inside a level, once it is out of it.
-///
-/// True when it did.
+/// Resets a run a rollover found inside a level, once it is out of it, true when it did.
 pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
     let stale = run.reset_pending && run.state != RunState::InLevel;
     if stale {

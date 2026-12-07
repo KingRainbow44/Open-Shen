@@ -22,7 +22,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     );
 }
 
-/// `new_stars` are the ones the pass added to its level.
+/// Reports the stars a pass added to its level to the star watchers.
 pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32) {
     let kind = WatcherTriggerType::TowerStarsNum;
     report_with(world, player, kind, &new_stars, tower_stars_num);

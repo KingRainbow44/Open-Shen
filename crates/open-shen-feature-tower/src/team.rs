@@ -143,7 +143,7 @@ pub fn select_teams(
     Ok(())
 }
 
-/// The throttle survives it.
+/// Resets the current run, the throttle surviving it.
 pub(crate) fn reset_run(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut run = entity.entry::<TowerProgress>().or_default().into_mut();
