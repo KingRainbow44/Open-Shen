@@ -309,6 +309,7 @@ pub(crate) fn start(world: &mut World, scene: Entity) {
     emit(world, started);
 }
 
+/// Arms the run's time limit, firing one second late: the run fails once elapsed passes `limit_s`.
 pub(crate) fn schedule_time_limit(world: &mut World, scene: Entity, limit_s: u32, elapsed_ms: u64) {
     let fire_s = u64::from(limit_s) + 1;
     let delay_ms = (fire_s * 1000).saturating_sub(elapsed_ms);

@@ -187,7 +187,7 @@ fn point_dungeons(
             .get(random_id)
             .map(|daily| daily.on(week_day).iter().copied().collect())
             .unwrap_or_default();
-        // Fails here and ends the random part.
+        // An empty day list ends the random part.
         if day.is_empty() {
             break;
         }

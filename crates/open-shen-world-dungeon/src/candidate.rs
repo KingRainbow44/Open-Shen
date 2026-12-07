@@ -1049,6 +1049,7 @@ pub(crate) fn on_leaving_world(world: &mut World, player: Entity) {
     }
 }
 
+/// A candidate whose current avatar died leaves the team.
 pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
     let in_team = world
         .resource::<CandidateTeam>()

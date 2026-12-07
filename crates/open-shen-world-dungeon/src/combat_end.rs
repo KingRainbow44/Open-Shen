@@ -42,6 +42,7 @@ pub fn trigger(world: &mut World, player: Entity, end: CombatEnd) {
     notify(world, player);
 }
 
+/// Drops the combat end codes the client reports finished.
 pub(crate) fn on_client_removed(
     world: &mut World,
     ctx: &HandlerCtx,
