@@ -16,9 +16,11 @@ pub(super) fn finish_quest_and(
     let WatcherEvent::QuestFinished { quest_id } = *event else {
         return None;
     };
+
     if !id_set(config, 0).contains(&quest_id.0) {
         return None;
     }
+
     all_finished(cx, config, CondKind::QuestFinished)
 }
 
@@ -53,9 +55,11 @@ pub(super) fn finish_parent_and(
     let WatcherEvent::ParentQuestFinished { main_id } = *event else {
         return None;
     };
+
     if !id_set(config, 0).contains(&main_id.0) {
         return None;
     }
+
     all_finished(cx, config, CondKind::MainQuestFinished)
 }
 
@@ -86,6 +90,7 @@ pub(super) fn finish_parent_or_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
 fn all_finished(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Step> {
     let ids = id_set(config, 0);
     let all = !ids.is_empty() && ids.iter().all(|&id| finished(cx, kind, id));
+
     all.then_some(Step::Max(1))
 }
 
@@ -97,6 +102,7 @@ fn finished_count(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Ste
         .into_iter()
         .filter(|&id| finished(cx, kind, id))
         .count();
+
     (count > 0).then_some(Step::Add(count as u32))
 }
 

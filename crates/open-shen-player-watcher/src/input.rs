@@ -519,6 +519,7 @@ pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent) {
     if let WatcherEvent::QuestFinished { quest_id } = event {
         global::on_quest_finished(world, player, *quest_id);
     }
+
     count(world, player, event);
 
     let steps = steps(world, player, event);
@@ -534,28 +535,34 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(WatcherId,
     ) else {
         return Vec::new();
     };
+
     let kind = event.kind();
     let mut steps = Vec::new();
     for handler in HANDLERS {
         let TriggerMode::Server { on, step, .. } = handler.mode else {
             continue;
         };
+
         if on != kind {
             continue;
         }
+
         for id in index.ids(handler.kind) {
             let Some(state) = watchers.active.get(&id) else {
                 continue;
             };
+
             if missed_login(event, state) {
                 continue;
             }
+
             let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
             if let Some(found) = step(&cx, &state.config, event) {
                 steps.push((id, found));
             }
         }
     }
+
     steps
 }
 
@@ -574,11 +581,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
     };
+
     feed(world, event.player, &input);
     if matches!(input, WatcherEvent::DungeonFinished { .. }) {
         let team = dungeon_team_done(world, event.player);
         feed(world, event.player, &team);
     }
+
     if is_weekly_boss_run(world, &input) {
         feed(
             world,
@@ -609,6 +618,7 @@ fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
         return false;
     };
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
+
     rules.dungeons.contains(&dungeon_id)
 }
 
@@ -769,6 +779,7 @@ fn obtained_avatar(world: &World, guid: Guid, avatar_id: AvatarId) -> WatcherEve
     let entity = world
         .get_resource::<GuidIndex>()
         .and_then(|index| index.get(guid));
+
     WatcherEvent::AvatarObtained {
         avatar_id,
         weapon_type: row.map_or(0, |row| row.weapon_type.code()),
@@ -780,6 +791,7 @@ fn obtained_avatar(world: &World, guid: Guid, avatar_id: AvatarId) -> WatcherEve
 fn expedition_city(world: &World, expedition_id: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().expeditions.get(expedition_id);
+
     row.map_or(0, |row| row.city_id)
 }
 
@@ -792,6 +804,7 @@ fn relic_rank(world: &World, guid: Guid) -> Option<u32> {
     let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
     let item_id = world.get::<Reliquary>(entity)?.item_id;
     let data = &world.resource::<GameData>().0;
+
     Some(data.item().reliquaries.get(item_id)?.rank_level)
 }
 

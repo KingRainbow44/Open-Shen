@@ -1056,6 +1056,7 @@ mod tests {
         for name in &recovered {
             assert!(coded.contains(name), "{name}");
         }
+
         assert_eq!(coded.len(), recovered.len());
     }
 
@@ -1271,6 +1272,7 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+
         let keep = handler(T::FishingKeepBonus).map(|entry| &entry.mode);
         assert!(matches!(keep, Some(TriggerMode::Client)));
     }

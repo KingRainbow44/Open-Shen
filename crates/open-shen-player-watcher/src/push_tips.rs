@@ -57,6 +57,7 @@ pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let mut started = Vec::new();
     let mut entity = world.entity_mut(player);
     let mut held = entity.entry::<PushTips>().or_default().into_mut();
@@ -66,6 +67,7 @@ pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
             started.push(tip);
         }
     }
+
     let states: Vec<PushTipsData> = tips
         .iter()
         .map(|&tip| tip_data(tip, held.state(tip)))
@@ -75,6 +77,7 @@ pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
         let state = PushTipsState::Start;
         emit(world, PushTipsChanged { uid, push_tips_id, state });
     }
+
     if !states.is_empty() && is_announced(world, player) {
         let notify = PushTipsChangeNotify { push_tips_list: states, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
@@ -149,11 +152,13 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
         let Some(row) = data.watcher().push_tips.get(tip) else {
             return Err(Retcode::NOT_FOUND_CONFIG);
         };
+
         match held.and_then(|held| held.0.get(&tip)) {
             None => return Err(Retcode::PUSH_TIPS_NOT_FOUND),
             Some(PushTipsState::Finish) => return Err(Retcode::FAIL),
             Some(_) => {}
         }
+
         if row.reward_id != 0 {
             rewards.push(RewardId(row.reward_id));
         }
@@ -185,6 +190,7 @@ fn finish(world: &mut World, player: Entity, tips: &[u32]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut held = entity.entry::<PushTips>().or_default().into_mut();
     for &tip in tips {
@@ -230,6 +236,7 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = on_get_reward(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -243,6 +250,7 @@ mod tests {
     fn read(harness: &mut Harness, tip: u32) -> Result<(), Retcode> {
         let read = read_finish(&mut harness.world, harness.player, tip);
         harness.settle();
+
         read
     }
 
@@ -341,6 +349,7 @@ mod tests {
         let read = |harness: &mut Harness, push_tips_id| {
             let req = PushTipsReadFinishReq { push_tips_id, ..Default::default() };
             let ctx = harness.ctx();
+
             on_read_finish(&mut harness.world, &ctx, req)
         };
 

@@ -24,6 +24,7 @@ pub fn report(pack: &ResourcePack) -> Vec<TypeReport> {
     for row in pack.watcher().globals.iter().filter(|row| !row.is_disuse) {
         *rows.entry(row.trigger_config.trigger.clone()).or_default() += 1;
     }
+
     rows.into_iter()
         .map(|(trigger, rows)| TypeReport {
             provenance: trigger

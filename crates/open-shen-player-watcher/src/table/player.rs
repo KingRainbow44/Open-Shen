@@ -12,6 +12,7 @@ pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<
     let WatcherEvent::LoggedIn { last, now } = *event else {
         return None;
     };
+
     let rules = cx
         .world
         .get_resource::<DailyRules>()
@@ -25,6 +26,7 @@ pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<
         .is_some_and(|reset| reset.last_boundary > today);
 
     let new_day = last_boundary(last, rules) < today;
+
     (new_day && !reset_held).then_some(Step::Add(1))
 }
 
@@ -39,6 +41,7 @@ pub(super) fn world_level_up(_: &Cx, config: &WatcherConfig, event: &WatcherEven
         return None;
     };
     let target = config.param(0).unwrap_or(0);
+
     crossed(old, new, target).then_some(Step::Add(1))
 }
 
@@ -46,6 +49,7 @@ pub(super) fn world_level_up(_: &Cx, config: &WatcherConfig, event: &WatcherEven
 pub(super) fn world_level_up_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let limit = prop(cx.world, cx.player, PlayerProp::WorldLevelLimit);
     let target = config.param(0).unwrap_or(0);
+
     (cx.cur == 0 && limit >= i64::from(target)).then_some(Step::Add(1))
 }
 
@@ -144,6 +148,7 @@ mod tests {
         let shifted_reset = DailyReset {
             last_boundary: last_boundary(hours_after(48), DailyRules::default()),
         };
+
         harness
             .world
             .entity_mut(harness.player)
@@ -167,6 +172,7 @@ mod tests {
                 &config(WatcherTriggerType::Login, ["", "", "", "", ""], 7),
             );
         }
+
         logged_in(&mut harness, yesterday, NOON);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);

@@ -54,6 +54,7 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
             enabled.push(row.id);
         }
     }
+
     announce(world, player, &enabled);
 }
 
@@ -67,6 +68,7 @@ pub fn on_current_avatar_changed(world: &mut World, player: Entity, from: Guid, 
             changed.push(*id);
         }
     }
+
     for id in &new {
         if try_enable(world, player, *id) {
             changed.push(*id);
@@ -84,10 +86,12 @@ pub fn on_gcg_level_up(world: &mut World, player: Entity, before: u32, after: u3
             kind: WatcherPredicateType::GcgLevel,
             params: vec![level],
         };
+
         let rows = rows_keyed_on(&data, &key);
         if rows.is_empty() {
             break;
         }
+
         let enabled: Vec<u32> = rows
             .into_iter()
             .filter(|id| try_enable(world, player, *id))
@@ -101,9 +105,11 @@ fn keyed_on_avatar(world: &World, player: Entity, guid: Guid) -> BTreeSet<u32> {
     let Some(avatar) = avatar::by_guid(world, player, guid) else {
         return BTreeSet::new();
     };
+
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return BTreeSet::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut rows = BTreeSet::new();
     for filter_type in AVATAR_FILTER_TYPES {
@@ -141,6 +147,7 @@ fn try_enable(world: &mut World, player: Entity, id: u32) -> bool {
     if is_finished(world, player, id) || is_live(world, player, key) {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.watcher().globals.get(id) else {
         return false;
@@ -154,6 +161,7 @@ fn try_disable(world: &mut World, player: Entity, id: u32) -> bool {
     if is_finished(world, player, id) || !is_live(world, player, key) {
         return false;
     }
+
     disable(world, player, key);
 
     true
@@ -164,12 +172,14 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
     if is_finished(world, player, id) {
         return;
     }
+
     let key = WatcherId::new(WatcherKind::Global, id);
     take(world, player, key);
     if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
         watchers.dormant.remove(&key);
         watchers.finished_global.insert(id);
     }
+
     announce(world, player, &[id]);
     notify_catalog_finished(world, player, id);
 
@@ -214,6 +224,7 @@ fn notify_catalog_finished(world: &mut World, player: Entity, id: u32) {
     let Some((catalog_type, _)) = catalogs.find(|(_, watchers)| watchers.contains(&id)) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -222,6 +233,7 @@ fn notify_catalog_finished(world: &mut World, player: Entity, id: u32) {
         new_finished_global_watcher_data_list: vec![finished_data(catalog_type, vec![id])],
         ..CataLogNewFinishedGlobalWatcherNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -235,6 +247,7 @@ fn catalog_watchers(data: &ResourcePack) -> BTreeMap<u32, BTreeSet<u32>> {
         let watchers = by_type.entry(catalog_type).or_default();
         watchers.extend(&row.sync_watcher_list);
     }
+
     by_type.retain(|_, watchers| !watchers.is_empty());
 
     by_type
@@ -298,6 +311,7 @@ fn current_avatar_matches(world: &World, player: Entity, filter_type: u32, param
     let Some(current) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
         return false;
     };
+
     let Some(avatar_id) = world.get::<Avatar>(current).map(|avatar| avatar.avatar_id) else {
         return false;
     };
@@ -431,6 +445,7 @@ mod tests {
             finished_global_watcher_list: vec![LOOSE_GLOBAL],
             ..CataLogGlobalWatcherFinishedData::default()
         };
+
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].finished_global_watcher_data_list, [deshret]);
     }

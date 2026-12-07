@@ -34,6 +34,7 @@ pub(super) fn cur_avatar_ability_state(
         return None;
     };
     let state = config.param(0)?;
+
     codes.contains(&state).then_some(Step::Add(1))
 }
 
@@ -104,6 +105,7 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
     if watchers.records.max_fly_distance <= 0.0 {
         return None;
     }
+
     follow(cx, Record::FlyDistance)
 }
 
@@ -136,6 +138,7 @@ pub(super) fn max_critical_damage_refresh(cx: &Cx, _: &WatcherConfig) -> Option<
     if watchers.records.max_critical_damage <= 0.0 {
         return None;
     }
+
     follow(cx, Record::CriticalDamage)
 }
 
@@ -191,6 +194,7 @@ mod tests {
             let id = WatcherId::new(WatcherKind::Activity, 5_006_001 + index);
             harness.progress(id).unwrap().cur
         };
+
         assert_eq!([cur(0), cur(1), cur(2), cur(3)], [0, 1, 0, 2]);
     }
 

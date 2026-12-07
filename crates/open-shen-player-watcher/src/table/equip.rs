@@ -48,6 +48,7 @@ pub(super) fn relic_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
         return None;
     };
     let counts = rank >= config.param(1)? && crossed(old, new, config.param(0)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -57,6 +58,7 @@ pub(super) fn relic_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<S
         return None;
     }
     let reached = counters(cx)?.relic_levelups_from(config.param(1)?, config.param(0)?);
+
     raise_to(cx, reached)
 }
 
@@ -70,6 +72,7 @@ pub(super) fn relic_upgrade_equal_rank(
         return None;
     };
     let counts = rank == config.param(1)? && crossed(old, new, config.param(0)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -78,6 +81,7 @@ pub(super) fn relic_upgrade_equal_rank_refresh(cx: &Cx, config: &WatcherConfig) 
         return None;
     }
     let reached = counters(cx)?.relic_levelups(config.param(1)?, config.param(0)?);
+
     raise_to(cx, reached)
 }
 
@@ -91,6 +95,7 @@ pub(super) fn specified_weapon_upgrade(
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && crossed(old, new, config.param(1)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -98,6 +103,7 @@ pub(super) fn specified_weapon_upgrade(
 pub(super) fn specified_weapon_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let level = config.param(1)?;
     let held = held_weapons(cx, ItemId(config.param(0)?)).any(|weapon| weapon.level >= level);
+
     held.then_some(Step::Max(1))
 }
 
@@ -111,6 +117,7 @@ pub(super) fn specified_weapon_awaken(
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && refinement >= config.param(1)?;
+
     counts.then_some(Step::Add(1))
 }
 
@@ -119,6 +126,7 @@ pub(super) fn specified_weapon_awaken_refresh(cx: &Cx, config: &WatcherConfig) -
     let refinement = config.param(1)?;
     let held =
         held_weapons(cx, ItemId(config.param(0)?)).any(|weapon| weapon.refinement >= refinement);
+
     held.then_some(Step::Max(1))
 }
 
@@ -142,6 +150,7 @@ pub(super) fn any_rank_level_relic_upgrade(
         return None;
     };
     let gained = new.saturating_sub(old);
+
     (rank >= config.param(0)? && gained > 0).then_some(Step::Add(gained))
 }
 
@@ -155,6 +164,7 @@ pub(super) fn any_weapon_upgrade_level(
         return None;
     };
     let gained = new.saturating_sub(old);
+
     (gained > 0).then_some(Step::Add(gained))
 }
 
@@ -163,8 +173,10 @@ pub(super) fn wear_reliquary(_: &Cx, config: &WatcherConfig, event: &WatcherEven
     let WatcherEvent::RelicChanged { change, relics, .. } = event else {
         return None;
     };
+
     let wanted = config.param(0)?;
     let worn = u32::try_from(relics.len()).ok()?;
+
     match change {
         EquipChange::Worn => (worn == wanted).then_some(Step::Add(1)),
         EquipChange::TakenOff => (worn + 1 == wanted).then_some(Step::Sub(1)),
@@ -177,6 +189,7 @@ pub(super) fn wear_reliquary_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
     let count = count_avatars(cx, |avatar, _| {
         avatar_relics(cx.world, avatar).len() >= wanted
     });
+
     Some(Step::Set(count))
 }
 
@@ -189,6 +202,7 @@ pub(super) fn reliquary_set_num(
     let WatcherEvent::RelicChanged { item_id, change, relics } = event else {
         return None;
     };
+
     let rule = SetRule::of(config)?;
     let data = &cx.world.resource::<GameData>().0;
 
@@ -211,6 +225,7 @@ pub(super) fn reliquary_set_num_refresh(cx: &Cx, config: &WatcherConfig) -> Opti
     let count = count_avatars(cx, |avatar, _| {
         rule.holds(data, &avatar_relics(cx.world, avatar))
     });
+
     Some(Step::Set(count))
 }
 
@@ -602,6 +617,7 @@ mod tests {
             .iter()
             .map(|relic| harness.grant_relic(*relic))
             .collect();
+
         (harness, guids)
     }
 

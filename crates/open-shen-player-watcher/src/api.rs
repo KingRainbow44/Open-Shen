@@ -116,23 +116,27 @@ pub(crate) fn insert(
         }
         return false;
     }
+
     let (saved, added_at) = match (start, watchers.dormant.remove(&id)) {
         (Some(cur), _) => (Saved { cur, ..Saved::default() }, now),
         (None, Some(saved)) => (saved, None),
         (None, None) => (Saved::default(), now),
     };
+
     let state = WatcherState {
         config: Arc::new(config.clone()),
         cur: saved.cur,
         vars: saved.vars,
         added_at,
     };
+
     let finished = state.is_finished();
     watchers.active.insert(id, state);
     if let Some(kind) = config.trigger.known() {
         let mut index = entity.entry::<WatcherIndex>().or_default().into_mut();
         index.0.entry(kind).or_default().insert(id);
     }
+
     if config.trigger.known() == Some(WatcherTriggerType::CombatConfigCommon) {
         client::refresh_ability_groups(world, player);
     }
@@ -142,6 +146,7 @@ pub(crate) fn insert(
     } else {
         refresh(world, player, id);
     }
+
     true
 }
 
@@ -150,12 +155,15 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
     let Some(state) = live(world, player, id) else {
         return;
     };
+
     if state.is_finished() {
         return;
     }
+
     let Some(kind) = state.config.trigger.known() else {
         return;
     };
+
     let refresh = match handler(kind).map(|handler| &handler.mode) {
         Some(TriggerMode::Server { refresh: Some(refresh), .. }) => *refresh,
         Some(TriggerMode::Leaf) => {
@@ -163,10 +171,12 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
             let Some(&refresh) = installed.and_then(|refreshes| refreshes.0.get(&kind)) else {
                 return;
             };
+
             refresh
         }
         _ => return,
     };
+
     let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
     if let Some(step) = refresh(&cx, &state.config) {
         apply(world, player, id, step);
@@ -193,6 +203,7 @@ pub fn delete_kind(world: &mut World, player: Entity, kind: WatcherKind) {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return;
     };
+
     let held: Vec<WatcherId> = watchers
         .active
         .keys()
@@ -218,6 +229,7 @@ pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<S
     {
         ids.remove(&id);
     }
+
     if kind == Some(WatcherTriggerType::CombatConfigCommon) {
         client::refresh_ability_groups(world, player);
     }
@@ -282,9 +294,11 @@ fn report_matched(
         debug!("report of {kind:?}, which no leaf owns, dropped");
         return;
     }
+
     let Some(watchers) = world.get::<Watchers>(player) else {
         return;
     };
+
     let ids = world
         .get::<WatcherIndex>(player)
         .map(|index| index.ids(kind))
@@ -294,11 +308,13 @@ fn report_matched(
         let Some(state) = watchers.active.get(&id) else {
             continue;
         };
+
         let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
         if let Some(step) = matcher(&cx, &state.config) {
             steps.push((id, step));
         }
     }
+
     for (id, step) in steps {
         apply(world, player, id, step);
     }
@@ -321,6 +337,7 @@ pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
     if ids.is_empty() {
         debug!("progress for watcher {id}, which is not live, ignored");
     }
+
     for id in ids {
         apply(world, player, id, Step::Add(delta));
     }
@@ -346,9 +363,11 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
+
     let Some(state) = watchers.active.get_mut(&id) else {
         return;
     };
+
     match step {
         Step::Mark { key, .. } => {
             state.vars.entry(key).or_insert(0);
@@ -358,10 +377,12 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
         }
         _ => {}
     }
+
     let cur = step.apply(state.cur);
     if cur == state.cur {
         return;
     }
+
     state.cur = cur;
     progressed(world, player, id);
 }
@@ -371,6 +392,7 @@ fn progressed(world: &mut World, player: Entity, id: WatcherId) {
     let Some(progress) = live(world, player, id).map(|state| state.progress()) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -382,6 +404,7 @@ fn progressed(world: &mut World, player: Entity, id: WatcherId) {
         total: progress.total,
         status: progress.status,
     };
+
     emit(world, event);
     if id.kind == WatcherKind::Global && progress.status == WatcherStatus::Finished {
         global::finish(world, player, id.id);
@@ -404,6 +427,7 @@ pub(crate) fn pay_rewards(
             reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?,
         ));
     }
+
     let items: Vec<_> = lines_of
         .iter()
         .flat_map(|(_, lines)| lines.clone())
@@ -417,6 +441,7 @@ pub(crate) fn pay_rewards(
             kept.extend(lines);
         }
     }
+
     item::grant(world, player, &kept, reason);
 
     Ok(())
@@ -679,6 +704,7 @@ mod tests {
             trigger: TypeName::Unknown("TRIGGER_FROM_8_0".into()),
             ..unsupported.clone()
         };
+
         let other = WatcherId::new(WatcherKind::Activity, 2);
         harness.add(ACHIEVEMENT, &unsupported);
         harness.add(other, &unknown);
@@ -731,6 +757,7 @@ mod tests {
             .iter()
             .all(|id| *id == key || cx.vars.contains_key(id));
         let then = both.then(|| cx.cur + 1);
+
         Some(Step::Mark { key, then })
     }
 

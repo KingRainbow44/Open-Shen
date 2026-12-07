@@ -56,12 +56,14 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::World {
         return;
     }
+
     let Some(player) = world
         .get_resource::<PlayerIndex>()
         .and_then(|index| index.get(event.uid))
     else {
         return;
     };
+
     if !is_announced(world, player) {
         return;
     }
@@ -70,6 +72,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         watcher_info: Some(info(world, player, event.watcher_id.id)),
         ..Default::default()
     };
+
     send(world, Recipient::Player(event.uid), notify);
 }
 
@@ -146,6 +149,7 @@ fn take(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     if !finished {
         return Err(Retcode::WORLD_WATCHER_REWARD_NOT_FINISHED);
     }
+
     if is_taken(world, player, id) {
         return Err(Retcode::WORLD_WATCHER_REWARD_TAKEN);
     }
@@ -154,6 +158,7 @@ fn take(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
         .then_some(RewardId(row.reward_id))
         .into_iter()
         .collect();
+
     pay_rewards(world, player, rewards, REASON, |world| {
         let mut entity = world.entity_mut(player);
         let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
@@ -193,6 +198,7 @@ fn notify_taken<M: Command>(world: &mut World, player: Entity, notify: M) {
     if !is_announced(world, player) {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -254,7 +260,9 @@ mod tests {
         for quest in [11, 12, 13] {
             finish(&mut harness, quest);
         }
+
         harness.sent();
+
         harness
     }
 
@@ -263,6 +271,7 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = on_take(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -274,6 +283,7 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = on_take_batch(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 

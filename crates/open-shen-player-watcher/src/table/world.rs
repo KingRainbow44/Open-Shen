@@ -28,6 +28,7 @@ fn action_set(config: &WatcherConfig) -> Vec<[u32; 3]> {
     let Some(param) = config.params.first() else {
         return Vec::new();
     };
+
     let mut actions = Vec::new();
     for tuple in param.split(';') {
         let numbers: Vec<u32> = tuple
@@ -38,6 +39,7 @@ fn action_set(config: &WatcherConfig) -> Vec<[u32; 3]> {
             actions.push(action);
         }
     }
+
     actions
 }
 
@@ -70,6 +72,7 @@ pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
     let WatcherEvent::MonsterDied { monster_id, mode, .. } = *event else {
         return None;
     };
+
     let listed = id_set(config, 0).contains(&monster_id.0);
     let allow_mp = config
         .params
@@ -88,6 +91,7 @@ pub(super) fn monster_category_die(
     let WatcherEvent::MonsterDied { monster_id, mode, .. } = *event else {
         return None;
     };
+
     let data = &cx.world.resource::<GameData>().0;
     let category = data.exploration().monster_category(monster_id)?;
     let allow_mp = config
@@ -96,6 +100,7 @@ pub(super) fn monster_category_die(
         .is_some_and(|param| &**param == ALLOW_MP);
 
     let counts = category.code() == config.param(0)? && (allow_mp || mode == RunMode::Single);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -149,6 +154,7 @@ pub(super) fn unlock_gate_temple_refresh(cx: &Cx, config: &WatcherConfig) -> Opt
     if config.param(1).unwrap_or(0) != 0 {
         return None;
     }
+
     let counters = counters(cx)?;
     let total = id_set(config, 0)
         .into_iter()
@@ -193,6 +199,7 @@ pub(super) fn kill_gadgets_by_specific_skill(
     let WatcherEvent::GadgetKilledByAbility { ability, gadget_id, group_id } = event else {
         return None;
     };
+
     let abilities: Vec<&str> = config.params[0]
         .split([';', ','])
         .map(str::trim)
@@ -231,6 +238,7 @@ pub(super) fn group_variable_set_value_to(
     let WatcherEvent::GroupVariableSet { group_id, name, value } = event else {
         return None;
     };
+
     let wanted: i64 = config.params[2].trim().parse().ok()?;
     let listed = id_set(config, 0).contains(&group_id.0);
     let named = name.as_str() == &*config.params[1];
@@ -245,6 +253,7 @@ pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent)
     let WatcherEvent::WorldGathered { group_id, point_type } = *event else {
         return None;
     };
+
     let groups = id_set(config, 0);
     let types = id_set(config, 1);
 
@@ -254,6 +263,7 @@ pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent)
         (false, true) => groups.contains(&group_id.0),
         (false, false) => false,
     };
+
     counts.then_some(Step::Add(1))
 }
 
@@ -310,6 +320,7 @@ pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEven
     else {
         return None;
     };
+
     let material = config.param(0).unwrap_or(0);
     if material != 0 && material != material_id.0 {
         return None;
@@ -319,6 +330,7 @@ pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEven
     if !monsters.is_empty() && !monsters.contains(&monster_id.0) {
         return None;
     }
+
     let tags = id_set(config, 2);
     if !tags.is_empty() && !tags.iter().any(|tag| match_tags.contains(tag)) {
         return None;
@@ -367,6 +379,7 @@ pub(super) fn kill_monsters_without_vehicle(
     let WatcherEvent::KilledWithoutVehicle { group_id, monster_id } = *event else {
         return None;
     };
+
     let monsters = id_set(config, 0);
     let groups = id_set(config, 1);
 
@@ -640,6 +653,7 @@ mod tests {
                 9,
             )
         };
+
         harness.add(with_tag, &row("1002"));
         harness.add(other_tag, &row("1003"));
 

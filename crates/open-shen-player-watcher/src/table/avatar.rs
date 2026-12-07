@@ -48,6 +48,7 @@ pub(super) fn any_avatar_upgrade_level(
         return None;
     };
     let gained = new.saturating_sub(old);
+
     (gained > 0).then_some(Step::Add(gained))
 }
 
@@ -62,6 +63,7 @@ pub(super) fn avatar_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEven
 pub(super) fn avatar_promote_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let promote_level = config.param(0)?;
     let count = count_avatars(cx, |_, core| core.promote_level >= promote_level);
+
     Some(Step::Max(count))
 }
 
@@ -75,6 +77,7 @@ pub(super) fn avatar_promote_excluding_player(
         return None;
     };
     let counts = element == Some(config.param(1)?) && crossed(old, new, config.param(0)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -87,6 +90,7 @@ pub(super) fn avatar_promote_excluding_player_refresh(
     let count = count_avatars(cx, |entity, core| {
         core.promote_level >= promote_level && non_main_element(cx.world, entity) == Some(element)
     });
+
     Some(Step::Set(count))
 }
 
@@ -113,6 +117,7 @@ pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
         .and_then(|depots| tables.skill_depots.get(depots.current));
     let skill = depot.and_then(|depot| tables.skills.get(depot.energy_skill));
     let element = skill.map_or(ElementType::None, |skill| skill.cost_elem_type);
+
     element.code()
 }
 
@@ -136,6 +141,7 @@ pub(crate) fn avatar_filter_param(
     let Some(formal) = avatar::by_id(world, player, avatar_id) else {
         return 0;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.avatar().avatars.get(avatar_id);
     match filter_type {
@@ -160,6 +166,7 @@ pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
         AVATAR_FILTER_ELEMENT_TYPE => element,
         _ => 0,
     };
+
     (filter_param == config.param(1)?).then_some(Step::Add(1))
 }
 
@@ -185,6 +192,7 @@ pub(super) fn avatar_expedition(
         return None;
     };
     let cities = id_set(config, 0);
+
     (cities.is_empty() || cities.contains(&city_id)).then_some(Step::Add(1))
 }
 
@@ -210,6 +218,7 @@ pub(super) fn shield_source_num(
         return None;
     };
     let counts = source_num > SHIELD_SOURCE_FLOOR && source_num >= config.param(0)?;
+
     counts.then_some(Step::Add(1))
 }
 
@@ -232,6 +241,7 @@ pub(super) fn fetter_level_avatar_num_refresh(cx: &Cx, config: &WatcherConfig) -
         let fetter = cx.world.get::<AvatarFetter>(entity);
         fetter.is_some_and(|fetter| fetter.level >= level)
     });
+
     Some(Step::Set(count))
 }
 
@@ -273,6 +283,7 @@ pub(super) fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool
     let Some(mut query) = cx.world.try_query::<(Entity, &Avatar, &AvatarCore)>() else {
         return 0;
     };
+
     let mut count = 0;
     for (entity, avatar, core) in query.iter(cx.world) {
         let formal = avatar::by_id(cx.world, cx.player, avatar.avatar_id) == Some(entity);
@@ -280,6 +291,7 @@ pub(super) fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool
             count += 1;
         }
     }
+
     count
 }
 
@@ -393,6 +405,7 @@ mod tests {
                 .unwrap()
                 .promote_level = 3;
         }
+
         let higher = WatcherId::new(WatcherKind::Investigation, 2);
 
         harness.add(ID, &excluding_player("3", &FIRE.to_string()));
@@ -405,6 +418,7 @@ mod tests {
     fn befriend(harness: &mut Harness, avatar_id: AvatarId, level: u32) -> Guid {
         let (entity, guid) = avatar(harness, avatar_id);
         harness.world.get_mut::<AvatarFetter>(entity).unwrap().level = level;
+
         guid
     }
 
@@ -455,6 +469,7 @@ mod tests {
         for counted in [ID, bow, fire] {
             assert_eq!(harness.progress(counted).unwrap().cur, 1);
         }
+
         assert_eq!(harness.progress(other).unwrap().cur, 0);
     }
 
@@ -500,6 +515,7 @@ mod tests {
                 9,
             )
         };
+
         harness.add(ID, &expedition("3"));
         harness.add(any, &expedition(""));
         harness.add(other, &expedition("1;2"));
@@ -542,6 +558,7 @@ mod tests {
                 9,
             )
         };
+
         harness.add(ID, &shields("4"));
         harness.add(low, &shields("1"));
 

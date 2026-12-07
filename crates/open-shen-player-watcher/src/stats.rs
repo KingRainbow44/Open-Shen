@@ -59,6 +59,7 @@ impl SkillStats {
             .iter()
             .filter(|&&(_, is_energy)| is_energy)
             .count();
+
         u32::try_from(energy).unwrap_or(u32::MAX)
     }
 }
@@ -93,10 +94,12 @@ pub fn skill_used(world: &mut World, player: Entity, is_energy: bool) {
         let Some(mut stats) = world.get_mut::<SkillStats>(player) else {
             return;
         };
+
         let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
         if now.saturating_sub(last) < SKILL_STEP_EVERY_MS {
             continue;
         }
+
         stats.last_stepped.insert(id, now);
         apply(world, player, id, Step::Add(1));
     }
@@ -149,6 +152,7 @@ impl ReactionStats {
                 distinct += 1;
             }
         }
+
         distinct
     }
 
@@ -162,6 +166,7 @@ impl ReactionStats {
             else {
                 return false;
             };
+
             num == 0 || self.targets(kind, reaction) >= num
         })
     }
@@ -179,6 +184,7 @@ pub fn element_reaction(
     let Some(index) = world.get::<WatcherIndex>(player) else {
         return;
     };
+
     if !REACTION_KINDS.iter().any(|&kind| index.holds(kind)) {
         return;
     }
@@ -216,6 +222,7 @@ fn step_reaction(
     let Some(stats) = world.get::<ReactionStats>(player) else {
         return;
     };
+
     let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
     if now < last.saturating_add(REACTION_STEP_EVERY_MS) {
         return;
@@ -232,6 +239,7 @@ fn step_reaction(
     if let Some(mut stats) = world.get_mut::<ReactionStats>(player) {
         stats.last_stepped.insert(id, now);
     }
+
     apply(world, player, id, Step::Add(1));
 }
 
@@ -261,6 +269,7 @@ impl Interval {
         if now_ms < self.last_tick_ms.saturating_add(INTERVAL_MS) {
             return Vec::new();
         }
+
         self.last_tick_ms = now_ms;
 
         let marks = std::mem::take(&mut self.marks);
@@ -269,8 +278,10 @@ impl Interval {
             let codes = std::mem::take(&mut self.states).into_iter().collect();
             events.push(WatcherEvent::IntervalAbilityStates { codes });
         }
+
         let hurt_by = std::mem::take(&mut self.hurt_by);
         events.extend(hurt_by.into_iter().map(WatcherEvent::IntervalHurtByAbility));
+
         events
     }
 }
@@ -286,6 +297,7 @@ pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState
     let Some(code) = state_code(state) else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut interval = entity.entry::<Interval>().or_default().into_mut();
     interval.states.insert(code);
@@ -296,6 +308,7 @@ pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str) {
     let Some(&name) = HURT_BY_ABILITIES.iter().find(|&&name| name == ability) else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut interval = entity.entry::<Interval>().or_default().into_mut();
     interval.hurt_by.insert(name);
@@ -356,6 +369,7 @@ pub(crate) fn start_interval(world: &mut World, player: Entity) {
         callback: interval_tick,
         payload: 0,
     };
+
     let timer = match schedule(world, spec) {
         Ok(timer) => timer,
         Err(error) => {
@@ -363,6 +377,7 @@ pub(crate) fn start_interval(world: &mut World, player: Entity) {
             return;
         }
     };
+
     let mut entity = world.entity_mut(player);
     entity.entry::<Interval>().or_default().into_mut().timer = Some(timer);
 }
@@ -376,6 +391,7 @@ fn interval_tick(world: &mut World, fired: Fired) {
         Some(mut interval) => interval.take(due_ms),
         None => return,
     };
+
     for event in events {
         feed(world, player, &event);
     }
@@ -470,6 +486,7 @@ fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
+
     let slot = watchers.records.slot(record);
     if value <= *slot {
         return;
@@ -520,6 +537,7 @@ impl MotionTimes {
         if step.sent == MotionState::DASH_BEFORE_SHAKE {
             effects.push(MotionEffect::Mark(Activity::Dash));
         }
+
         let climbing = matches!(step.to, MotionState::CLIMB | MotionState::CLIMB_JUMP);
         if step.from != step.to && climbing {
             effects.push(MotionEffect::Mark(Activity::Climb));
@@ -542,6 +560,7 @@ impl MotionTimes {
         } else {
             is_gliding(step.to)
         };
+
         if in_fly != self.in_fly {
             self.in_fly = in_fly;
             if in_fly {
@@ -559,10 +578,12 @@ impl MotionTimes {
             let ms = elapsed_ms(now, self.dash_start_ms);
             effects.push(MotionEffect::Dash { ms });
         }
+
         if self.in_fly && now > self.fly_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
             self.fly_recorded_ms = now;
             effects.push(self.fly_so_far(step));
         }
+
         effects
     }
 
@@ -746,11 +767,13 @@ mod tests {
         for (id, trigger, pairs) in watchers {
             harness.add(id, &config(trigger, [pairs, "", "", "", ""], 9));
         }
+
         let targets: Vec<_> = (0..5).map(|_| harness.world.spawn_empty().id()).collect();
 
         for &target in &targets[..4] {
             react(&mut harness, 10_000, 8, target, 0.0);
         }
+
         react(&mut harness, 10_500, 8, targets[0], 0.0);
         react(&mut harness, 11_000, 16, targets[0], 0.005);
         react(&mut harness, 11_000, 16, targets[0], 30.0);
@@ -758,6 +781,7 @@ mod tests {
         for reaction in 17..=20 {
             react(&mut harness, 11_000, reaction, targets[2], 0.0);
         }
+
         assert_eq!(harness.progress(freeze).unwrap().cur, 1);
         assert_eq!(harness.progress(damage).unwrap().cur, 1);
         assert_eq!(harness.progress(swirl).unwrap().cur, 1);
@@ -945,6 +969,7 @@ mod tests {
                 1_000,
             )
         };
+
         let jump = MotionStep {
             in_dash: true,
             ..step(
@@ -954,6 +979,7 @@ mod tests {
                 3_500,
             )
         };
+
         let run = step(MotionState::RUN, MotionState::JUMP, MotionState::RUN, 4_000);
 
         assert_eq!(times.step(&dash), [MotionEffect::Mark(Activity::Dash)]);

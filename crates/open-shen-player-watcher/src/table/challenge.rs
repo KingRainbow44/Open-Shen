@@ -16,17 +16,21 @@ pub(super) fn finish_challenge(
     let WatcherEvent::ChallengeSucceeded(success) = event else {
         return None;
     };
+
     let [dungeon, group, challenge_id] = id_set(config, 0)[..] else {
         return None;
     };
+
     let place = if dungeon == 0 {
         config.param(1) == Some(success.scene_id.0)
     } else {
         success.dungeon_id == Some(DungeonId(dungeon))
     };
+
     let counts = place
         && group == success.group_id.0
         && is_challenge(success, challenge_id, config.param(2).unwrap_or(0));
+
     counts.then_some(Step::Add(1))
 }
 
@@ -40,6 +44,7 @@ pub(super) fn finish_challenge_in_duration(
         return None;
     };
     let in_time = success.duration_s <= config.param(3).unwrap_or(0);
+
     (in_time && is_group_challenge(success, config)).then_some(Step::Add(1))
 }
 
@@ -53,6 +58,7 @@ pub(super) fn finish_challenge_left_time(
         return None;
     };
     let in_time = success.left_time_s >= config.param(3).unwrap_or(0);
+
     (in_time && is_group_challenge(success, config)).then_some(Step::Add(1))
 }
 
@@ -60,6 +66,7 @@ pub(super) fn finish_challenge_left_time(
 fn is_group_challenge(success: &ChallengeSuccess, config: &WatcherConfig) -> bool {
     let challenge_id = config.param(1).unwrap_or(0);
     let index = config.param(2).unwrap_or(0);
+
     config.param(0) == Some(success.group_id.0) && is_challenge(success, challenge_id, index)
 }
 
@@ -101,10 +108,12 @@ mod tests {
             "" => WatcherTriggerType::FinishChallenge,
             _ => WatcherTriggerType::FinishChallengeInDuration,
         };
+
         harness.add(ID, &config(kind, params, 10));
         for success in successes {
             harness.feed(WatcherEvent::ChallengeSucceeded(*success));
         }
+
         harness.progress(ID).unwrap().cur
     }
 

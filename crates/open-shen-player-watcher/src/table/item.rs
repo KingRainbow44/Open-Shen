@@ -29,6 +29,7 @@ pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> 
     let WatcherEvent::ItemsLost { items } = event else {
         return None;
     };
+
     let resin = items
         .iter()
         .filter(|line| line.item == Currency::Resin.item_id());
@@ -53,6 +54,7 @@ fn listed_count(config: &WatcherConfig, items: &[ItemCount]) -> Option<Step> {
         .filter(|line| ids.contains(&line.item.0))
         .map(|line| line.count)
         .fold(0, u32::saturating_add);
+
     (count > 0).then_some(Step::Add(count))
 }
 
@@ -65,10 +67,12 @@ pub(super) fn possess_material(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let material = ItemId(config.param(0)?);
     if !items.iter().any(|line| line.item == material) {
         return None;
     }
+
     Some(Step::Max(item::count(cx.world, cx.player, material)))
 }
 
@@ -87,6 +91,7 @@ pub(super) fn obtain_reliquary(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let rank = config.param(0)?;
     let equal = config.param(1) == Some(1);
     let data = &cx.world.resource::<GameData>().0;
@@ -104,6 +109,7 @@ pub(super) fn obtain_reliquary(
             count = count.saturating_add(line.count);
         }
     }
+
     (count > 0).then_some(Step::Add(count))
 }
 
@@ -116,6 +122,7 @@ pub(super) fn collect_set_of_readings(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let set_id = config.param(0)?;
     let materials = &cx.world.resource::<GameData>().0.item().materials;
     let in_set = |line: &ItemCount| {
@@ -123,6 +130,7 @@ pub(super) fn collect_set_of_readings(
             .get(line.item)
             .is_some_and(|row| row.set_id == set_id)
     };
+
     if !items.iter().any(in_set) {
         return None;
     }
@@ -284,6 +292,7 @@ mod tests {
                 1,
             )
         };
+
         let bookless = WatcherId::new(WatcherKind::Achievement, 2);
 
         harness.add(ID, &set(&READING_SET.to_string()));

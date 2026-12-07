@@ -74,6 +74,7 @@ pub(super) fn weekly_boss_kill(
     let WatcherEvent::WeeklyBossKilled(boss) = *event else {
         return None;
     };
+
     let WeeklyBoss::World { group_id, config_id } = boss else {
         return Some(Step::Add(1));
     };
@@ -84,6 +85,7 @@ pub(super) fn weekly_boss_kill(
             group.trim().parse() == Ok(group_id.0) && config.trim().parse() == Ok(config_id.0)
         })
     });
+
     listed.then_some(Step::Add(1))
 }
 
@@ -125,6 +127,7 @@ pub(super) fn level_avatar_finish_dungeon_count(
     let WatcherEvent::DungeonFinished { dungeon_id, .. } = *event else {
         return None;
     };
+
     if !id_set(config, 2).contains(&dungeon_id.0) {
         return None;
     }
@@ -142,6 +145,7 @@ pub(super) fn level_avatar_finish_dungeon_count(
             .world
             .get::<Avatar>(avatar)
             .is_some_and(|row| avatars.contains(&row.avatar_id.0));
+
         own && at_level && listed
     });
 
@@ -387,6 +391,7 @@ mod tests {
             first_pass: FirstPass::No,
             mode: RunMode::Single,
         };
+
         harness.emit(kind);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
