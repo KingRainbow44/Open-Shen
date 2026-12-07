@@ -1358,7 +1358,7 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_home_pools_default_to_astaps_resource_rows() {
+    fn the_home_pools_default_to_the_stock_rows() {
         let pools = load("").unwrap().game.home.limited_shop_pools;
         assert_eq!(pools.len(), 30);
         let level_four = LimitedShopPool { level: 4, pool_id: 2, count: 3 };
