@@ -64,7 +64,9 @@ fn finish(cx: &mut ScriptCx, bundle_id: u32) -> Result<i64, ScriptError> {
     Ok(status(group_link::finish(cx.world, owner, bundle_id)))
 }
 
-/// 0 even for a bundle the owner does not hold; -1 only for a group in no bundle.
+/// Reads 0 even for a bundle the owner does not hold.
+///
+/// -1 only for a group in no bundle.
 fn update_mark_by_group(
     cx: &mut ScriptCx,
     (group_id, is_show): (u32, bool),

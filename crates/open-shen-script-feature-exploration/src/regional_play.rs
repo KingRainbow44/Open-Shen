@@ -63,7 +63,9 @@ fn change_death_zone(
     Ok(0)
 }
 
-/// The zone and the scene owner; id 0 means the zone of the frame's group.
+/// The zone and the scene owner.
+///
+/// Id 0 means the zone of the frame's group.
 fn zone_and_owner(cx: &ScriptCx, death_zone_id: u32) -> Result<(u32, Entity), ScriptError> {
     let zone_id = match death_zone_id {
         0 => group_zone(cx)?,
@@ -120,7 +122,9 @@ fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
     }
 }
 
-/// Reads an online player's var; an offline uid or an unknown var reads 0.0.
+/// Reads an online player's var.
+///
+/// An offline uid or an unknown var reads 0.0.
 fn var_value(cx: &mut ScriptCx, (uid, var_type): (u32, u32)) -> Result<f32, ScriptError> {
     let player = cx.world.resource::<PlayerIndex>().get(Uid(uid));
     let var = RegionalPlayVarType::from_id(var_type);
@@ -139,7 +143,9 @@ fn set_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result
     Ok(0)
 }
 
-/// Adds to the var, so a negative value subtracts; 0 is refused.
+/// Adds to the var, so a negative value subtracts.
+///
+/// 0 is refused.
 fn add_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result<i64, ScriptError> {
     let (player, var) = player_and_var(cx, uid, var_type)?;
     let added = regional_play::add_var(cx.world, player, var, value);

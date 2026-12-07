@@ -49,7 +49,9 @@ pub(crate) const CAMP: u32 = 11;
 pub(crate) const CAMP_GROUP: GroupId = GroupId(7);
 /// Loaded, and no camp's.
 pub(crate) const OTHER_GROUP: GroupId = GroupId(8);
-/// Over groups 7 and 8; `IDLE_BUNDLE` is over group 10, which has no script.
+/// Over groups 7 and 8.
+///
+/// `IDLE_BUNDLE` is over group 10, which has no script.
 pub(crate) const LINK_BUNDLE: u32 = 20160112;
 pub(crate) const IDLE_BUNDLE: u32 = 20160113;
 const SCENE: SceneId = SceneId(3);
@@ -84,7 +86,9 @@ pub(crate) const BOUNTY: u32 = 33009;
 pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
 /// Searched by region search play 1001's search group.
 pub(crate) const SEARCHED_REGION: u32 = 3_102_001;
-/// Covers groups 7 and 8; `CLOSED_ZONE` covers none.
+/// Covers groups 7 and 8.
+///
+/// `CLOSED_ZONE` covers none.
 pub(crate) const OPEN_ZONE: u32 = 330_101;
 pub(crate) const CLOSED_ZONE: u32 = 330_111;
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
@@ -108,7 +112,8 @@ const BLOCK: &str = "groups = {
     { id = 12, pos = { x = 200, y = 0, z = 150 } },
 }";
 
-/// Gadget 701 at the born point makes the owner a viewer; finish and collected get recorded.
+/// Gadget 701 at the born point makes the owner a viewer, and finish and collected get recorded.
+///
 /// Its load refreshes a live camp to suite 2, whose refresh creates the outcrop 703, as a camp.
 const GROUP_7: &str = r#"
 gadgets = {

@@ -60,7 +60,9 @@ fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Spawns one clue; a failed spawn only logs, a missing gather row is the error.
+/// Spawns one clue.
+///
+/// A failed spawn only logs, and a missing gather row is the error.
 fn spawn_clue(
     world: &mut World,
     group: Entity,
@@ -113,7 +115,9 @@ fn spawn_clue(
     Ok(())
 }
 
-/// A clue monster at the point; its level and pose come from the bounty row.
+/// A clue monster at the point.
+///
+/// Its level and pose come from the bounty row.
 fn clue_monster_script(
     config_id: ConfigId,
     monster_id: MonsterId,
@@ -153,7 +157,9 @@ fn clue_monster_script(
     }
 }
 
-/// Shows the gather to its owner only; others in co-op see it appear, then miss.
+/// Shows the gather to its owner only.
+///
+/// Others in co-op see it appear, then miss.
 fn show_only_to(world: &mut World, gadget: Entity, uid: Uid) {
     let Some(&Visibility::Range(level)) = world.get::<Visibility>(gadget) else {
         return;

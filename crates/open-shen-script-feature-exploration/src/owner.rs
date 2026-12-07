@@ -31,7 +31,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// The owner's level of the city; `scene_id` is only named in the error.
+/// The owner's level of the city.
+///
+/// `scene_id` is only named in the error.
 fn get_host_city_level(
     cx: &mut ScriptCx,
     (scene_id, city_id): (u32, u32),
