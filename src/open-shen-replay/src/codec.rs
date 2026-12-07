@@ -53,6 +53,7 @@ pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<
 
     let mut out = Vec::new();
     let cmd_id = VERSION.encode(&packet, &mut out)?;
+
     Ok((cmd_id, out))
 }
 
@@ -84,6 +85,7 @@ pub(crate) fn write_frame(cmd_id: CmdId, head: &PacketHead, body: &[u8]) -> Vec<
     let head = head.encode_to_vec();
     let head_len = u16::try_from(head.len()).expect("a PacketHead is a few dozen bytes");
     let body_len = u32::try_from(body.len()).expect("a recorded body is far below 4 GiB");
+
     let mut out = Vec::with_capacity(FRAME_OVERHEAD + head.len() + body.len());
     out.extend_from_slice(&HEAD_MAGIC.to_be_bytes());
     out.extend_from_slice(&cmd_id.0.to_be_bytes());
@@ -92,6 +94,7 @@ pub(crate) fn write_frame(cmd_id: CmdId, head: &PacketHead, body: &[u8]) -> Vec<
     out.extend_from_slice(&head);
     out.extend_from_slice(body);
     out.extend_from_slice(&TAIL_MAGIC.to_be_bytes());
+
     out
 }
 
@@ -106,10 +109,12 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
     if message.len() < FRAME_OVERHEAD {
         return Err(CodecError::Frame("shorter than a frame"));
     }
+
     let word = |at: usize| u16::from_be_bytes([message[at], message[at + 1]]);
     if word(0) != HEAD_MAGIC || word(message.len() - 2) != TAIL_MAGIC {
         return Err(CodecError::Frame("bad magic"));
     }
+
     let head_len = usize::from(word(4));
     let body_len = u32::from_be_bytes([message[6], message[7], message[8], message[9]]);
     if FRAME_OVERHEAD as u64 + head_len as u64 + u64::from(body_len) != message.len() as u64 {
@@ -118,6 +123,7 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
 
     let (head, body) = message[10..message.len() - 2].split_at(head_len);
     let head = PacketHead::decode(head).map_err(|_| CodecError::Frame("bad PacketHead"))?;
+
     Ok(Frame { cmd_id: CmdId(word(2)), head, body: body.to_vec() })
 }
 
@@ -134,15 +140,18 @@ impl Chunks {
         if count == 0 {
             return Ok(Some(frame));
         }
+
         if self.parts.len() != count {
             self.parts = vec![None; count];
         }
+
         let part = chunk_part(&frame.body).ok_or(CodecError::Frame("bad chunk body"))?;
         let slot = self
             .parts
             .get_mut(frame.head.chunk_id as usize)
             .ok_or(CodecError::Frame("chunk id past the count"))?;
         *slot = Some(part);
+
         if self.parts.iter().any(Option::is_none) {
             return Ok(None);
         }

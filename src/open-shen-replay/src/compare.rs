@@ -63,8 +63,10 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
         .ignore
         .extend(REPLAY_IGNORES.iter().map(|rule| IgnoreRule::parse(rule)));
     let rules = &rules;
+
     let golden = watched(golden, rules);
     let replies = watched(replies, rules);
+
     // Replies past the golden's end only show the replay ran its settle time.
     for (index, expected) in golden.iter().enumerate() {
         let got = replies
@@ -95,6 +97,7 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
             return Verdict::Diff(format!("{kind} #{occurrence} {difference}"));
         }
     }
+
     Verdict::Same
 }
 
@@ -141,6 +144,7 @@ impl Walk<'_> {
         {
             return None;
         }
+
         match (expected, got) {
             (Json::Object(expected), Json::Object(got)) => {
                 let keys = expected
@@ -160,6 +164,7 @@ impl Walk<'_> {
                         return found;
                     }
                 }
+
                 None
             }
             (Json::Array(expected), Json::Array(got)) => {
@@ -174,6 +179,7 @@ impl Walk<'_> {
                         return found;
                     }
                 }
+
                 None
             }
             _ if expected == got => None,
@@ -195,6 +201,7 @@ impl Walk<'_> {
         {
             return None;
         }
+
         Some(describe(path, expected, got))
     }
 }

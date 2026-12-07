@@ -115,6 +115,7 @@ fn main() -> ExitCode {
         Command::Compare { dir } => compare_folder(&dir),
         Command::HashPassword => hash_password().map(|()| true),
     };
+
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
@@ -138,10 +139,47 @@ fn record(
         OffsetDateTime::parse(text, &Rfc3339).map_err(|error| CliError::Time(text.into(), error))
     };
     let (start, end) = (parse(from)?, parse(until)?);
+
+    let packets = session_packets(log_path, session)?;
+    let recorded = recording::extract(packets, session, start, end);
+    let (account_id, uid) = login_ids(&recorded)?;
+
+    fs::create_dir_all(out).map_err(|source| file_error(out, source))?;
+
+    let check_file = CheckFile {
+        check,
+        test,
+        account_id,
+        uid,
+        source: log_path.display().to_string(),
+        session,
+        from: from.into(),
+        until: until.into(),
+        watch: Vec::new(),
+        ignore: Vec::new(),
+    };
+
+    let text = toml::to_string(&check_file).expect("a check file always serializes");
+    let path = out.join(CHECK_FILE);
+    fs::write(&path, text).map_err(|source| file_error(&path, source))?;
+    write_file(&out.join(CLIENT_FILE), &recorded.sent)?;
+    write_file(&out.join(GOLDEN_FILE), &recorded.golden)?;
+
+    println!(
+        "recorded {} client and {} server packets",
+        recorded.sent.len(),
+        recorded.golden.len()
+    );
+
+    Ok(())
+}
+
+fn session_packets(log_path: &Path, session: u32) -> Result<Vec<log::LoggedPacket>, CliError> {
     let file = fs::File::open(log_path).map_err(|source| file_error(log_path, source))?;
     let mut reader = io::BufReader::new(file);
     let mut packets = Vec::new();
     let mut line = Vec::new();
+
     while reader
         .read_until(b'\n', &mut line)
         .map_err(|source| file_error(log_path, source))?
@@ -154,7 +192,11 @@ fn record(
         line.clear();
     }
 
-    let recorded = recording::extract(packets, session, start, end);
+    Ok(packets)
+}
+
+/// The account id from the token request and the uid from its response.
+fn login_ids(recorded: &recording::Recorded) -> Result<(u32, u32), CliError> {
     let account_id = recorded
         .sent
         .iter()
@@ -169,34 +211,11 @@ fn record(
         .find(|reply| reply.kind == "GetPlayerTokenRsp")
         .and_then(|reply| reply.body["uid"].as_u64())
         .and_then(|uid| u32::try_from(uid).ok());
-    let (Some(account_id), Some(uid)) = (account_id, uid) else {
-        return Err(CliError::NoLogin);
-    };
 
-    fs::create_dir_all(out).map_err(|source| file_error(out, source))?;
-    let check_file = CheckFile {
-        check,
-        test,
-        account_id,
-        uid,
-        source: log_path.display().to_string(),
-        session,
-        from: from.into(),
-        until: until.into(),
-        watch: Vec::new(),
-        ignore: Vec::new(),
-    };
-    let text = toml::to_string(&check_file).expect("a check file always serializes");
-    let path = out.join(CHECK_FILE);
-    fs::write(&path, text).map_err(|source| file_error(&path, source))?;
-    write_file(&out.join(CLIENT_FILE), &recorded.sent)?;
-    write_file(&out.join(GOLDEN_FILE), &recorded.golden)?;
-    println!(
-        "recorded {} client and {} server packets",
-        recorded.sent.len(),
-        recorded.golden.len()
-    );
-    Ok(())
+    match (account_id, uid) {
+        (Some(account_id), Some(uid)) => Ok((account_id, uid)),
+        _ => Err(CliError::NoLogin),
+    }
 }
 
 fn run_replay(
@@ -208,9 +227,11 @@ fn run_replay(
 ) -> Result<bool, CliError> {
     let password =
         std::env::var(PASSWORD_VARIABLE).map_err(|_| CliError::NoPassword(PASSWORD_VARIABLE))?;
+
     let check = read_check(dir)?;
     let sent: Vec<Sent> = read_file(&dir.join(CLIENT_FILE))?;
     let golden: Vec<Received> = read_file(&dir.join(GOLDEN_FILE))?;
+
     let recorded_at = OffsetDateTime::parse(&check.from, &Rfc3339)
         .map_err(|error| CliError::Time(check.from.clone(), error))?;
 
@@ -218,6 +239,7 @@ fn run_replay(
         .enable_all()
         .build()
         .map_err(|source| file_error(dir, source))?;
+
     let (replies, outcome) = runtime.block_on(async {
         let http = reqwest::Client::new();
         let login = client::sdk_login(&http, sdk, account, &password).await?;
@@ -228,6 +250,7 @@ fn run_replay(
 
     write_file(&dir.join(REPLIES_FILE), &replies)?;
     outcome?;
+
     Ok(report(&check, &golden, &replies))
 }
 
@@ -235,6 +258,7 @@ fn compare_folder(dir: &Path) -> Result<bool, CliError> {
     let check = read_check(dir)?;
     let golden: Vec<Received> = read_file(&dir.join(GOLDEN_FILE))?;
     let replies: Vec<Received> = read_file(&dir.join(REPLIES_FILE))?;
+
     Ok(report(&check, &golden, &replies))
 }
 
@@ -248,10 +272,12 @@ fn report(check: &CheckFile, golden: &[Received], replies: &[Received]) -> bool 
             .collect(),
     };
     let verdict = compare(golden, replies, &rules);
+
     match &verdict {
         Verdict::Same => println!("SAME {}", check.check),
         Verdict::Diff(first) => println!("DIFF {}: {first}", check.check),
     }
+
     verdict == Verdict::Same
 }
 
@@ -261,6 +287,7 @@ fn hash_password() -> Result<(), CliError> {
         .read_line(&mut password)
         .map_err(|source| file_error(Path::new("stdin"), source))?;
     println!("{}", open_shen_crypto::hash_password(password.trim_end())?);
+
     Ok(())
 }
 

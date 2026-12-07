@@ -24,12 +24,14 @@ impl Rewriter {
     /// `clock_shift_secs` is the replay's start minus the recording's start.
     pub fn new(golden: &[Received], clock_shift_secs: i64) -> Self {
         let mut by_kind: HashMap<String, Vec<Json>> = HashMap::new();
+
         for reply in golden {
             by_kind
                 .entry(reply.kind.clone())
                 .or_default()
                 .push(reply.body.clone());
         }
+
         Self {
             golden: by_kind,
             seen: HashMap::new(),
@@ -44,11 +46,14 @@ impl Rewriter {
         let occurrence = self.seen.entry(kind.to_owned()).or_default();
         let index = *occurrence;
         *occurrence += 1;
+
         let Some(golden) = self.golden.get(kind).and_then(|bodies| bodies.get(index)) else {
             return;
         };
+
         let mut learned = Vec::new();
         pair_values(None, golden, reply, &mut learned);
+
         for (class, recorded, replayed) in learned {
             let map = match class {
                 Class::Entity => &mut self.entities,
@@ -78,6 +83,7 @@ impl Rewriter {
                 let Some(recorded) = number.as_u64() else {
                     return;
                 };
+
                 if let Some(replayed) = self.replacement(key, recorded) {
                     *value = Json::from(replayed);
                 }
@@ -97,6 +103,7 @@ impl Rewriter {
         if class == Some(Class::Entity) || recorded >= ENTITY_ID_FLOOR {
             return self.entities.get(&recorded).copied();
         }
+
         None
     }
 }
@@ -143,6 +150,7 @@ fn pair_values(
             else {
                 return;
             };
+
             if recorded != replayed {
                 learned.push((class, recorded, replayed));
             }

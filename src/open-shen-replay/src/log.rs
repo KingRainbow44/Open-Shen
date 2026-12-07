@@ -83,6 +83,7 @@ fn split_message(line: &str) -> Option<(&str, &str, Direction)> {
 fn parse_fields(text: &str) -> Option<Vec<(&str, String)>> {
     let mut fields = Vec::new();
     let mut rest = text.trim_start();
+
     while !rest.is_empty() {
         let (key, after) = rest.split_once('=')?;
         let (value, after) = if let Some(quoted) = after.strip_prefix('"') {
@@ -94,6 +95,7 @@ fn parse_fields(text: &str) -> Option<Vec<(&str, String)>> {
         fields.push((key, value));
         rest = after.trim_start();
     }
+
     Some(fields)
 }
 
@@ -101,6 +103,7 @@ fn parse_fields(text: &str) -> Option<Vec<(&str, String)>> {
 fn unquote(text: &str) -> Option<(String, &str)> {
     let mut out = String::new();
     let mut chars = text.char_indices();
+
     while let Some((at, character)) = chars.next() {
         match character {
             '"' => return Some((out, &text[at + 1..])),
@@ -108,6 +111,7 @@ fn unquote(text: &str) -> Option<(String, &str)> {
             _ => out.push(character),
         }
     }
+
     None
 }
 
@@ -130,6 +134,7 @@ fn unescape(chars: &mut std::str::CharIndices<'_>) -> Option<char> {
         }
         other => other,
     };
+
     Some(escaped)
 }
 

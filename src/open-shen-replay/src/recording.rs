@@ -77,12 +77,15 @@ pub(crate) fn extract(
 ) -> Recorded {
     let mut recorded = Recorded::default();
     let mut start = None;
+
     for packet in packets {
         if packet.session != session || packet.at < from || packet.at > until {
             continue;
         }
+
         let start = *start.get_or_insert(packet.at);
         let at_ms = u64::try_from((packet.at - start).whole_milliseconds()).unwrap_or(0);
+
         match packet.direction {
             Direction::ClientToServer => add_sent(&mut recorded.sent, packet, at_ms),
             Direction::ServerToClient => {
@@ -96,6 +99,7 @@ pub(crate) fn extract(
             }
         }
     }
+
     recorded
 }
 
@@ -107,6 +111,7 @@ fn add_sent(sent: &mut Vec<Sent>, packet: LoggedPacket, at_ms: u64) {
         },
         LoggedBody::Hex(hex) => Body::Hex(hex),
     };
+
     let entry = Sent {
         at_ms,
         cmd_id: packet.cmd_id,
@@ -114,10 +119,12 @@ fn add_sent(sent: &mut Vec<Sent>, packet: LoggedPacket, at_ms: u64) {
         body,
         union: Vec::new(),
     };
+
     if !packet.union {
         sent.push(entry);
         return;
     }
+
     // The gate logs a `UnionCmdNotify` line first, then one line per entry.
     if let Some(parent) = sent.last_mut() {
         parent.union.push(entry);
@@ -126,22 +133,26 @@ fn add_sent(sent: &mut Vec<Sent>, packet: LoggedPacket, at_ms: u64) {
 
 pub(crate) fn write_ndjson<T: Serialize>(path: &Path, items: &[T]) -> io::Result<()> {
     let mut out = io::BufWriter::new(fs::File::create(path)?);
+
     for item in items {
         serde_json::to_writer(&mut out, item)?;
         out.write_all(b"\n")?;
     }
+
     out.flush()
 }
 
 pub(crate) fn read_ndjson<T: DeserializeOwned>(path: &Path) -> io::Result<Vec<T>> {
     let reader = io::BufReader::new(fs::File::open(path)?);
     let mut items = Vec::new();
+
     for line in reader.lines() {
         let line = line?;
         if !line.trim().is_empty() {
             items.push(serde_json::from_str(&line)?);
         }
     }
+
     Ok(items)
 }
 

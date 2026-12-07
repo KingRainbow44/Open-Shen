@@ -63,6 +63,7 @@ pub(crate) async fn sdk_login(
         &shield,
     )
     .await?;
+
     let field = |name: &str| {
         data["account"][name]
             .as_str()
@@ -93,6 +94,7 @@ async fn post(http: &reqwest::Client, url: &str, body: &Json) -> Result<Json, Cl
     if answer["retcode"].as_i64() != Some(0) {
         return Err(ClientError::Refused { step: "sdk", answer: answer.to_string() });
     }
+
     Ok(answer["data"].clone())
 }
 
@@ -115,6 +117,7 @@ pub(crate) async fn query_region(
     let bytes = STANDARD
         .decode(content)
         .map_err(|error| ClientError::Region(format!("content: {error}")))?;
+
     let rsp = decode_cur_region(&bytes)?;
     if rsp.retcode != 0 {
         return Err(ClientError::Region(format!(
@@ -129,6 +132,7 @@ pub(crate) async fn query_region(
         .map_err(|error| ClientError::Region(format!("gate address: {error}")))?;
     let ec2b = Ec2b::parse(&rsp.client_secret_key)
         .map_err(|error| ClientError::Region(format!("client_secret_key: {error}")))?;
+
     Ok(Region {
         gate,
         pad: ec2b.derive_pad(),
@@ -145,6 +149,7 @@ fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError
     );
     let set = &open_shen_proto_v72::DESCRIPTORS;
     let mut dynamic = DynamicMessage::default();
+
     merge_dynamic(
         &open_shen_proto_v72::numbering(set),
         index,
@@ -152,6 +157,7 @@ fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError
         &mut Reader::new(bytes),
     )
     .map_err(|error| ClientError::Region(format!("decode: {error}")))?;
+
     Ok(QueryCurrRegionHttpRsp::from_dynamic(dynamic))
 }
 
@@ -187,8 +193,9 @@ impl GateSession {
             return Err(ClientError::NoEstablish);
         };
 
-        // The server's own control: ys-kcp sends acks with a 28-byte header the gate rejects.
+        // The server's own control: another KCP library acks with a 28-byte header the gate rejects.
         let kcp = Control::new(conv.get(), token.get(), &KcpConfig::default());
+
         Ok(Self {
             socket,
             gate,
@@ -215,15 +222,18 @@ impl GateSession {
             ..PacketHead::default()
         };
         self.next_seq += 1;
+
         let mut frame = write_frame(cmd_id, &head, body);
         self.session
             .as_ref()
             .unwrap_or(&self.region)
             .apply(&mut frame);
+
         self.kcp.send(&frame).map_err(ClientError::Kcp)?;
         let outbox = &mut self.outbox;
         self.kcp
             .flush(&mut |datagram| outbox.push(datagram.to_vec()));
+
         self.push().await
     }
 
@@ -231,6 +241,7 @@ impl GateSession {
     pub async fn poll(&mut self, until: Instant) -> Result<Vec<Frame>, ClientError> {
         let mut frames = Vec::new();
         let mut buffer = [0; RECV_BUFFER];
+
         loop {
             let tick = (Instant::now() + KCP_TICK).min(until);
             if let Ok(received) = timeout_at(tick, self.socket.recv_from(&mut buffer)).await {
@@ -244,12 +255,15 @@ impl GateSession {
                     }
                 }
             }
+
             let now_ms = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
             let outbox = &mut self.outbox;
             self.kcp
                 .update(now_ms, &mut |datagram| outbox.push(datagram.to_vec()));
+
             self.push().await?;
             self.drain(&mut frames)?;
+
             if Instant::now() >= until {
                 return Ok(frames);
             }
@@ -260,6 +274,7 @@ impl GateSession {
         if datagram.len() == HANDSHAKE_LEN {
             return;
         }
+
         if let Err(error) = self.kcp.input(datagram) {
             eprintln!("kcp dropped a datagram: {error:?}");
         }
@@ -272,6 +287,7 @@ impl GateSession {
                 frames.push(whole);
             }
         }
+
         Ok(())
     }
 
@@ -279,6 +295,7 @@ impl GateSession {
     fn open(&self, message: Vec<u8>) -> Result<Frame, ClientError> {
         let pads = [self.session.as_ref(), Some(&self.region)];
         let mut last = CodecError::Frame("no pad");
+
         for pad in pads.into_iter().flatten() {
             let mut attempt = message.clone();
             pad.apply(&mut attempt);
@@ -287,6 +304,7 @@ impl GateSession {
                 Err(error) => last = error,
             }
         }
+
         Err(last.into())
     }
 
@@ -294,6 +312,7 @@ impl GateSession {
         for datagram in std::mem::take(&mut self.outbox) {
             self.socket.send_to(&datagram, self.gate).await?;
         }
+
         Ok(())
     }
 
@@ -304,6 +323,7 @@ impl GateSession {
             code: CloseReason::ClientClose.code(),
         };
         self.socket.send_to(&frame.encode(), self.gate).await?;
+
         Ok(())
     }
 }
