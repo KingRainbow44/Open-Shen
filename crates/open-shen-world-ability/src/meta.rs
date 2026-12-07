@@ -259,7 +259,6 @@ fn add_special_energy_delta(world: &mut World, entity: Entity, delta: f32) {
         debug!("{entity}: special energy delta is not finite, dropped");
         return;
     }
-
     // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
     add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
 }

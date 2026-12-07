@@ -64,6 +64,7 @@ fn limit_removed(
     let MixinParams::LimitHpDebts(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if params.max_hp_debt_ratio.is_some() {
         clear_hp_debt_limit(world, ctx.entity);
     }

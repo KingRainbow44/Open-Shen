@@ -213,6 +213,7 @@ fn spends_energy_only(world: &World, ctx: &ExecCtx) -> bool {
     let Some(key) = ctx.modifier else {
         return false;
     };
+
     let Some(applied) = world
         .get::<Modifiers>(ctx.entity)
         .and_then(|held| held.get(key))

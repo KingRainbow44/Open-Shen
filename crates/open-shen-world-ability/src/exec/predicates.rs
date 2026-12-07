@@ -337,6 +337,7 @@ fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate
     let (Some(target), PredicateParams::Element(element)) = (ctx.target, &predicate.params) else {
         return false;
     };
+
     let Some(modifiers) = world.get::<Modifiers>(target) else {
         return false;
     };
@@ -504,6 +505,7 @@ fn by_element_reaction_type(
     let (Some(hit), PredicateParams::Name(reaction)) = (ctx.hit, &predicate.params) else {
         return false;
     };
+
     let data = &world.resource::<GameData>().0;
     let reactions = &data.ability().reactions.by_attack_tag;
 

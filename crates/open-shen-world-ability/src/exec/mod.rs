@@ -442,6 +442,7 @@ pub fn try_eval(
     let DynamicFloat::Key(key) = value else {
         return Some(eval(world, ctx, kind, value));
     };
+
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));

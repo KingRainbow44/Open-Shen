@@ -417,6 +417,7 @@ pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
         let Some(config) = modifier_config(world, modifier) else {
             continue;
         };
+
         let source = MixinSource::Modifier(modifier.key());
         let ids = config.sites.modifier_mixins(modifier.config_index);
         slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));

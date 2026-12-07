@@ -374,6 +374,7 @@ pub fn teams_of(world: &World, player: Entity) -> Vec<Entity> {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Vec::new();
     };
+
     let Some(mut teams) = world.try_query::<(Entity, &TeamEntity)>() else {
         return Vec::new();
     };

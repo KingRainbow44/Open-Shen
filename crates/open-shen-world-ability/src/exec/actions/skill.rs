@@ -89,6 +89,7 @@ pub(super) fn revive_elem_energy(
     let ActionParams::Value(value) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let value = eval(world, ctx, &action.type_name, value);
     add_energy(
         world,

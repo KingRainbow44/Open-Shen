@@ -135,7 +135,6 @@ pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverI
     if props.is_empty() {
         return None;
     }
-
     let massive_prop_list = props
         .iter()
         .map(|(id, held)| MassivePropSyncInfo {
