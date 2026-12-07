@@ -5,6 +5,7 @@ use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::PropChangeReason;
 use open_shen_resources::{
     ActionParams, ConfigAbility, ConfigAction, ConfigTypeName, DynamicFloat, HealHpParams,
+    LoseHpParams,
 };
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{
@@ -163,7 +164,28 @@ pub(super) fn lose_hp(
         return Ok(());
     }
 
-    let kind = &action.type_name;
+    let caster = ctx.caster;
+    let (amount, held) = loss_amount(world, ctx, &action.type_name, params);
+
+    let change = HpChange {
+        source: Some(caster),
+        ability: held.then(|| ability_config(world, ctx)).flatten(),
+        ..HpChange::new(-amount, HpReason::SubAbility)
+    };
+
+    change_hp(world, target, change);
+
+    Ok(())
+}
+
+/// The HP a `LoseHP` takes and whether the caster's parent ability is held.
+fn loss_amount(
+    world: &World,
+    ctx: &ExecCtx,
+    kind: &ConfigTypeName,
+    params: &LoseHpParams,
+) -> (f32, bool) {
+    let target = ctx.target;
     let caster = ctx.caster;
     let parented = ctx.modifier.is_none_or(|key| {
         world
@@ -207,15 +229,7 @@ pub(super) fn lose_hp(
         amount = 0.0;
     }
 
-    let change = HpChange {
-        source: Some(caster),
-        ability: held.then(|| ability_config(world, ctx)).flatten(),
-        ..HpChange::new(-amount, HpReason::SubAbility)
-    };
-
-    change_hp(world, target, change);
-
-    Ok(())
+    (amount, held)
 }
 
 /// What `LoseHP` reads with no parent ability: 0 for a key or expression.

@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AbilityKey, ConfigEntity, EntityAbility, LevelEntity, ResourcePack, TalentMixin, key_hash,
+    AbilityKey, ConfigEntity, EntityAbility, LevelEntity, MonsterAffixRow, ResourcePack,
+    TalentMixin, key_hash,
 };
 use open_shen_types::{AbilityHash, GadgetId, Guid, MonsterId};
 use open_shen_world_scene::ids::InScene;
@@ -320,33 +321,14 @@ pub struct MonsterEmbryos<'a> {
 /// None while the pack hides the non-humanoid list.
 pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
     let data = world.resource::<GameData>().0.clone();
-    let group = data
-        .monster()
-        .monsters
-        .get(embryos.monster_id)
-        .map_or(0, |row| row.feature_tag_group_id);
-    let tags = data
-        .ability()
-        .feature_tags
-        .tags(group)
-        .iter()
-        .copied()
-        .collect();
-    world
-        .entity_mut(monster)
-        .insert((FeatureTags(tags), MonsterConfigId(embryos.monster_id)));
+    tag_monster(world, monster, &data, embryos.monster_id);
     let Some(non_humanoid) = non_humanoid_list(&data) else {
         return;
     };
 
-    let mut affixes = Vec::with_capacity(embryos.affixes.len());
-    for id in embryos.affixes {
-        let Some(affix) = data.monster().affixes.get(*id) else {
-            warn!("{monster}: monster affix {id} is not in the pack, no abilities");
-            return;
-        };
-        affixes.push(affix);
-    }
+    let Some(affixes) = pack_affixes(&data, monster, embryos.affixes) else {
+        return;
+    };
 
     let defaults = &data.ability().defaults;
     let affix_names = |pre_add: bool| {
@@ -383,6 +365,43 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     wanted.retain(|want| seen.insert((want.name, want.override_name)));
 
     reconcile(world, monster, &wanted);
+}
+
+/// Gives a monster its feature tags and the row its config is read from.
+fn tag_monster(world: &mut World, monster: Entity, data: &ResourcePack, monster_id: MonsterId) {
+    let group = data
+        .monster()
+        .monsters
+        .get(monster_id)
+        .map_or(0, |row| row.feature_tag_group_id);
+    let tags = data
+        .ability()
+        .feature_tags
+        .tags(group)
+        .iter()
+        .copied()
+        .collect();
+    world
+        .entity_mut(monster)
+        .insert((FeatureTags(tags), MonsterConfigId(monster_id)));
+}
+
+/// The pack rows of the affix ids, `None` when one is missing.
+fn pack_affixes<'a>(
+    data: &'a ResourcePack,
+    monster: Entity,
+    ids: &[u32],
+) -> Option<Vec<&'a MonsterAffixRow>> {
+    let mut affixes = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(affix) = data.monster().affixes.get(*id) else {
+            warn!("{monster}: monster affix {id} is not in the pack, no abilities");
+            return None;
+        };
+        affixes.push(affix);
+    }
+
+    Some(affixes)
 }
 
 /// A moving gadget waits on the non-humanoid list as a monster does.

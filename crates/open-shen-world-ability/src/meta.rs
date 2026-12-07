@@ -552,6 +552,26 @@ fn parent_config(
     Ok((config, parent_override))
 }
 
+/// The finite float overrides of an ability, remembering each key's name.
+fn float_overrides(
+    world: &mut World,
+    entries: &[AbilityScalarValueEntry],
+) -> Vec<(AbilityKey, f32)> {
+    let mut overrides = Vec::with_capacity(entries.len());
+    for value in entries {
+        let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
+            continue;
+        };
+
+        world.resource_mut::<KeyNames>().remember(key, key_name);
+        if let Some(value) = float_of(value) {
+            overrides.push((key, value));
+        }
+    }
+
+    overrides
+}
+
 /// The client's id, or the next free one for 0.
 fn add_new_ability(
     world: &mut World,
@@ -569,17 +589,7 @@ fn add_new_ability(
         .clone();
     let override_name =
         key_of(ability.ability_override.as_ref()).map_or(DEFAULT_OVERRIDE, |(key, _)| key);
-    let mut overrides = Vec::with_capacity(ability.override_map.len());
-    for value in &ability.override_map {
-        let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
-            continue;
-        };
-
-        world.resource_mut::<KeyNames>().remember(key, key_name);
-        if let Some(value) = float_of(value) {
-            overrides.push((key, value));
-        }
-    }
+    let overrides = float_overrides(world, &ability.override_map);
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
