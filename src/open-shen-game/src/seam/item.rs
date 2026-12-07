@@ -288,7 +288,6 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
 }
 
 fn heal_avatars(world: &mut World, player: Entity, hp: f32, avatars: &[Guid]) {
-    // `heal` skips the dead.
     for avatar in entities(world, player, avatars) {
         heal(world, avatar, HealAmount::Flat(hp), HpReason::AddItem);
     }
