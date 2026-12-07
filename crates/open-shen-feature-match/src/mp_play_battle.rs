@@ -9,6 +9,7 @@ use crate::play::{PlayRecord, PlayRecords};
 /// A battle whose gadget never started is dropped this late.
 const UNSTARTED_BATTLE_GRACE_S: u32 = 30;
 
+/// The phase of a multiplayer play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MpPlayState {
     #[default]
@@ -108,6 +109,7 @@ impl PlayRecord {
         PrepareStep::Battle
     }
 
+    /// Moves the play to the battle phase.
     pub fn battle(&mut self) {
         self.battle.state = MpPlayState::Battle;
     }

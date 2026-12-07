@@ -20,6 +20,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::PlayerStartMatchReq;
 
+/// Most players a world holds.
 pub const MAX_WORLD_PLAYERS: usize = 4;
 
 /// Login rank of the scene play burst; a test pins it to the table.
