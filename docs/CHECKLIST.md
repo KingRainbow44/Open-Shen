@@ -362,10 +362,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
 
-- [ ] **PLT 14.17** The protocol toolchain and client versions (M1): PLT-194, PLT-310
-
-- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-2, PRO-3, PRO-4, PRO-5, PRO-6, PRO-9
-
 ## 3. Test batches
 
 Setup batches first, then the rest by sub-area.
