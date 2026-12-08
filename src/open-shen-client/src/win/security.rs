@@ -117,6 +117,7 @@ extern "C" fn on_server_key(registers: &mut Registers) {
         warn!("ServerKeyLoad: no site recorded, server key left alone");
         return;
     };
+
     if registers.gpr[site.len.index()] != SERVER_KEY_DER_LEN {
         return;
     }
