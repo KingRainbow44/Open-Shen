@@ -362,6 +362,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
 
+- [ ] **PLT 14.17** The protocol toolchain and client versions (M1): PLT-194, PLT-310
+
+- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-2, PRO-3, PRO-4, PRO-5, PRO-6, PRO-9
+
 ## 3. Test batches
 
 Setup batches first, then the rest by sub-area.
@@ -579,7 +583,6 @@ queued: builds, client recovery by method, then server data.
 ### Blocked
 
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
-- [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (018 open question: where the maintainer-supplied map data set comes from and which overlay tables it seeds): PLT-180
 - [ ] human decision (028 open question 4: restore a pending relogin's previous entry when its target game is purged; asked again): PLT-103
