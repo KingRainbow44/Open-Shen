@@ -2237,7 +2237,10 @@ achievements) under the feature each proves:
   `a_login_while_the_daily_reset_holds_a_later_day_counts_nothing`, seen failing first;
   `a_relog_after_a_shift_and_a_reset_counts_no_second_day` pins the shift, login, reset, relogin
   case. Sign-in rewards are an empty stub (`SignInInfoRsp`), so no other path counts logins. The
-  QST-162 checks shift while logged out now; in-game, not run.
+  QST-162 checks shift while logged out now; in-game, not run. One edge stays: after a shift
+  while logged out, a login, then `time reset`, a login on the real day equal to the shifted day
+  counts the battle pass `LOGIN` mission once more; accepted with no per-watcher add day saved
+  (human, 11-28-2026).
 - [11-26-2026] (05:40:00) Design, QST-235's last two kinds (`feat/world-scene-open-leftovers`), each
   official 3.4 (`player/watcher/watcher.cpp`, the fire sites named).
   - `SIT_DOWN_IN_POINT` (1 achievement, 81005: p0 `3`, p1 `SitPointOnStatue_ForAchievement`):
