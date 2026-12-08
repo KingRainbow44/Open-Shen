@@ -196,11 +196,17 @@ mod tests {
     #[test]
     fn only_server_key_load_is_hooked_inside_its_function_never_at_its_entry() {
         for signature in &SIGNATURES {
+            let is_server_key_load = signature.site == Site::ServerKeyLoad;
             for candidate in signature.candidates {
-                let inside = matches!(candidate.hook, Hook::ServerKey(site) if site.offset != 0);
                 assert_eq!(
-                    inside,
-                    signature.site == Site::ServerKeyLoad,
+                    matches!(candidate.hook, Hook::ServerKey(_)),
+                    is_server_key_load,
+                    "{:?}: {candidate:?}",
+                    signature.site
+                );
+                assert_eq!(
+                    candidate.hook.offset() != 0,
+                    is_server_key_load,
                     "{:?}: {candidate:?}",
                     signature.site
                 );
