@@ -275,7 +275,10 @@ mod tests {
     use super::*;
     use crate::aoi::{PlayerView, Visibility};
     use crate::config::WorldSceneConfig;
-    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_transfer};
+    use crate::enter::{
+        ConsoleTeleport, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
+        begin_transfer,
+    };
     use crate::entity::Transform;
     use crate::events::LeftScene;
     use crate::ids::InScene;
@@ -419,11 +422,17 @@ mod tests {
         let mut location = harness.world.get_mut::<PlayerLocation>(owner).unwrap();
         location.last_valid_pos = valid;
 
-        harness.transfer(
-            owner,
-            here(Vec3::new(50.0, -90.0, 50.0)),
-            TransferReason::Gm,
-        );
+        let to = here(Vec3::new(50.0, -90.0, 50.0));
+        let started = begin_transfer(&mut harness.world, owner, to, TransferReason::Gm).unwrap();
+        let TransferStart::Started(token) = started else {
+            panic!("a same-scene teleport starts here");
+        };
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ConsoleTeleport(token));
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
 
         harness
             .world

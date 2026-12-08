@@ -8,7 +8,7 @@ use crate::area::{CurrentArea, login_area};
 use crate::authority::{self, AuthorityRule, refresh_authority};
 use crate::config::WorldSceneConfig;
 use crate::cutscene;
-use crate::enter::TransferReason;
+use crate::enter::EnterToken;
 use crate::enter::dest::{Destination, OwnWorld, scene_kind};
 use crate::enter::transfer::{Entering, LeavingWorld, Origin, SameScene, own_world};
 use crate::entity::{
@@ -33,6 +33,10 @@ use crate::team::{
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
+
+/// Marks the transfer holding this token as a console teleport.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConsoleTeleport(pub EnterToken);
 
 /// The player is a member of this scene: from `SceneInitFinishReq` until it leaves.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +112,9 @@ pub(crate) fn place_entering(
 ) {
     let config = world.get_resource::<WorldSceneConfig>();
     let keep = config.is_some_and(|config| config.keep_last_valid_across_console_tp)
-        && entering.reason == TransferReason::Gm;
+        && world
+            .get::<ConsoleTeleport>(player)
+            .is_some_and(|console| console.0 == entering.token);
     let before = world.get::<PlayerLocation>(player).copied();
     let dest = &entering.dest;
     place_player(world, player, scene, dest.pos, dest.rot);

@@ -13,7 +13,7 @@ pub use dest::{
     CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
     resolve,
 };
-pub use membership::{ScenePresence, leave_world};
+pub use membership::{ConsoleTeleport, ScenePresence, leave_world};
 pub use points::{
     NearestReborn, POINT_REACH, ReviveOverride, ReviveSlot, TeamDeath, announce_point_unlock,
     check_point_reach, is_no_hurt_die, nearest_point, revive_destination,

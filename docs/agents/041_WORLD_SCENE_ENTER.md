@@ -456,8 +456,9 @@ pub fn leave_world(world: &mut World, player: Entity);
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
    speed samples, for every entry and transfer; `place_entering`, also the done step's placement:
    with `[game.world] keep_last_valid_across_console_tp` on, off by default and looser than
-   official, a `TransferReason::Gm` transfer whose last valid position belongs to the destination
-   scene keeps that position and rotation, so an abyss drop after a console teleport returns to
+   official, a console teleport (the transfer whose token the game's `tp` marked with
+   `ConsoleTeleport`; other `TransferReason::Gm` jumps such as 039's safe point return are not one)
+   whose last valid position belongs to the destination scene keeps that position and rotation, so an abyss drop after a console teleport returns to
    where the player last stood), `CurrentArea` cleared on a scene change only
    (official never clears it, and the 7.2 client keeps its area over a same-scene jump, reporting
    only a change), and on a login entry set again by 039's `login_area` from the destination
@@ -1598,3 +1599,7 @@ feature each proves:
   `a_console_teleport_makes_its_destination_the_last_valid_position_as_official` and
   `the_keep_switch_holds_the_last_valid_position_across_a_console_teleport`. In-game check under
   CMB-40, not run.
+- [12-07-2026] (20:45:00) On `feat/game-answered-gameplay-decisions-2`: the keep switch now holds
+  only for the console's `tp`, which marks its transfer token with `ConsoleTeleport`; 039's safe
+  point return, also a `Gm` transfer, sets the last valid position as official. Test
+  `the_safe_point_return_sets_the_last_valid_position_with_the_keep_switch_on`.

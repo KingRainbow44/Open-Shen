@@ -109,9 +109,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
   `enterSceneDone`), undoing a stale client move read since init finish.
-- `src/enter/membership.rs`: `ScenePresence`, `place_entering` (`place_player` on the
-  destination; with `keep_last_valid_across_console_tp` a console teleport keeps its scene's last
-  valid position), `join_scene` (its `InfoHooks::joining` hooks run
+- `src/enter/membership.rs`: `ScenePresence`, `ConsoleTeleport` (the token of the game console's
+  teleport), `place_entering` (`place_player` on the destination; with
+  `keep_last_valid_across_console_tp` a console teleport keeps its scene's last valid position),
+  `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
   `leave_scene` (drops `GroupVisionTypes`, official's new view per scene, runs the
