@@ -35,7 +35,7 @@ scripts run the compiler over synthetic schemas, as Starlight's `Starlight.Proto
 does, so the generated code is tested in the same crate layout as the real protocol without it.
 
 Out of scope: wire primitives, `Mask`, the entity id arithmetic and the reflective engine
-(006_PROTOBUF_RUNTIME), the repository layout, manifest contents, port script and hand-written
+(006_PROTOBUF_RUNTIME), the repository layout, manifest contents, pipeline scripts and hand-written
 parts of `open-shen-proto` (008_PROTO_REPO), producing the v72 schema (009_PROTO_V72), naming and
 evolution rules for internal schemas (010_INTERNAL_MESSAGES), splitting `UnionCmdNotify` into its
 inner packets, which the gate does (026_GATE_SESSION), and the operator commands that remap fields
@@ -69,7 +69,7 @@ and no runtime crate uses prost.
 
 protox is stricter than Starlight's protobuf-net: it rejects enum value names repeated in one
 package and proto3 fields whose names collide once underscores and case are dropped. The probe found
-five such cases in Starlight-Protocol; the port script fixes them (008_PROTO_REPO).
+five such cases; the base schema was fixed for them when it was ported (008_PROTO_REPO).
 
 No text pre-pass: the version files the sort pipeline writes spell a mask as a bare
 `[mask = "..."]` and a cmd id as a `// CmdId: N` comment. protox parses each file, the bare option

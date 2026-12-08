@@ -24,10 +24,10 @@ Agent proposes, recorded as unofficial
 Produces `v72/` in Open-Shen-Protocol: the crate `open-shen-proto-v72` and its `proto/` files, the
 7.2 client's messages under base names, with 7.2 field numbers, cmd ids and masks, plus its
 manifest entry (entity id shift 27), so `open-shen-proto` builds with `--features v72` and the gate
-can talk to the 7.2 client. Includes the tooling that generates it (`scripts/v72/`), golden tests,
-the in-game checks with the patched client, and the record of what is still missing. A 7.2-only
-message enters base only when a plan in the current milestone handles it (human; "Base gaps"
-below).
+can talk to the 7.2 client. Includes the inputs it is regenerated from (`v72/raw/`, `mask.json`,
+`extra.proto`; the pipeline is 008's), golden tests, the in-game checks with the patched client,
+and the record of what is still missing. A 7.2-only message enters base only when a plan in the
+current milestone handles it (human; "Base gaps" below).
 
 Not in scope: the compiler (007_PROTOBUF_COMPILER), the repository, manifest and port
 (008_PROTO_REPO), how the gate logs unknown fields (026_GATE_SESSION), and completing commands for
@@ -74,8 +74,9 @@ later milestones (each feature plan lists the commands it needs and fills them w
 6. hk4e-sources: real 3.4 names, for naming obfuscated types, never for numbers.
 7. The 7.2 client itself, as necessary and only after inputs 1 and 4: message, field and cmd id
    names and numbers recovered by runtime inspection of the running client or by static analysis
-   of its binary (human, approved). Each recovered value goes into `overrides.json` with how it
-   was obtained; the tools used are named only in untracked local instructions. A candidate
+   of its binary (human, approved). Each recovered value goes in as a pin in
+   `v72/raw/nameTranslation.txt`, a `mask.json` entry or an `extra.proto` type ("Regenerating
+   `v72/proto/`" below); the tools used are named only in untracked local instructions. A candidate
    number can be tried against the running client first through the gate's live remap or a
    runtime-loaded `.proto` file (007, 026), without a rebuild; only what the in-game check
    confirms is committed.
@@ -92,48 +93,30 @@ the agent derives a descriptive name from how the client uses it, in official na
 values in upper case with the enum's prefix), and records it in 008's `names.toml` as an Open Shen
 name with its obfuscated 7.2 name and the evidence (human: "Agent proposes, recorded as
 unofficial"). When an official name turns up later, base takes it and the old name moves to the
-entry's `aliases`, so nothing keyed by the old name breaks; the tool then regenerates `v72/proto/`.
+entry's `aliases`, so nothing keyed by the old name breaks; `local-ci.ts` then regenerates
+`v72/proto/`.
 
-### Tool (`scripts/v72/`, bun)
+### Regenerating `v72/proto/`
 
-```
-scripts/v72/
-  model.ts      Schema, Message, Field, Enum types shared by every step
-  load.ts       parse a proto tree into the model (protobufjs 8.8.1 parse, keepCase)
-  dump.ts       read the dump: cmd id comments, nested CmdId enums, cmdids.json
-  opcodes.ts    read AstaPS's PacketOpcodes.java into name -> cmd id
-  names.ts      read 008's names.toml: each Open Shen name and its obfuscated v72 name
-  correlate.ts  dump messages and fields onto base, then AstaPS for what is left
-  cmdids.ts     assign and cross-check cmd ids
-  masks.ts      carry v70 masks over and check them against the hand-applied list
-  shared.ts     check shared types keep their numbering in 7.2
-  audit.ts      compare every emitted field with the 7.2 client class that reads it
-  readers.ts    read readers.json: the 7.2 classes no cmd id reaches
-  emit.ts       write v72/*.proto
-  report.ts     print the gap summary
-  overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
-                  client (runtime or static), with how it was obtained: a field number, a
-                  cmd id, a 7.2 mask, the dump message a base message is renamed to, or
-                  `unpaired` when the dump's message of the same name is another message
-  readers.json  the obfuscated export class the 7.2 client reads or writes for each ability
-                  and combat invoke argument, and for each message sent outside a packet,
-                  each with how it was read
-  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] [--export <file>]
-                  --out v72/proto [--check]
-```
+`v72/proto/` is only ever the pipeline's output (008, the protocol repository's `README.md`):
+`scripts/local-ci.ts v72` runs the comparer over `v72/raw/`, then `info.ts` and `sort.ts`, and
+`bun scripts/info.ts v72 && bun scripts/sort.ts v72` re-sorts without the comparer. Every
+hand-recovered value enters through one of three inputs, then the tree is regenerated whole:
 
-`v72/proto/` is only ever the tool's output: every hand-recovered value goes into
-`overrides.json` first, then the tree is regenerated whole. `--check` writes nothing; it lists
-each file a fresh run would change and exits 1, so a hand edit or a dump change shows before
-commit. It refuses to run without `--astaps`, since the committed tree holds AstaPS values, and a
-missing `--out` folder reads as empty. Run `bun install` once from the protocol repository's root, the bun workspace over
-`scripts/`.
+- `v72/raw/nameTranslation.txt`: a `KEY⇨name` pin gives a dump key its base name, so the field
+  takes the number and the message the cmd id the dump gives that key; a key pinned to itself
+  stays unnamed, which undoes a wrong pairing. An Open Shen name also gets its `names.toml` entry.
+- `v72/mask.json`: a mask the dump does not carry, merged with the ones it does.
+- `v72/extra.proto`: a type the dump lacks, in the dump's syntax, with a `// CmdId: N` line above
+  a packet.
 
-Check protobufjs's `parse` options against its 8.8.1 documentation before writing `load.ts`; if it
-rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-Protocol's
-`scripts/info.ts`.
+`ci.yml` fails when a fresh run changes the committed `proto/`, `autogenerated/` or `mask.json`,
+so a hand edit or a dump change shows before merge.
 
 ### Algorithm
+
+The removed `scripts/v72/` generator built the first v72 tree by the steps below, and they stay as
+the record of the rules it applied; the comparer and `sort.ts` now do the pairing (above).
 
 1. **Load** base, v70 and the dump; the AstaPS tree and its opcodes only when `--astaps` is given.
    In the dump, each `// CmdId: N` above a message becomes its cmd id; the nested `CmdId` enum is
@@ -248,9 +231,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
     client numbers base never emits. The export is not an input (input 1): a mismatch it shows is
     fixed only from the client (input 7), through `overrides.json`.
 
-The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
-`overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`,
-`src/lib.rs`) are written once by hand in the shape 008 gives.
+The pipeline is re-runnable: `v72/proto/` is its output, and any hand fix goes into `v72/raw/`,
+`mask.json`, `extra.proto` or `base/proto/`. The crate files around it (`v72/Cargo.toml`,
+`build.rs`, `src/lib.rs`) are written once by hand in the shape 008 gives.
 
 ### Shared types moved to base
 
@@ -268,8 +251,8 @@ entity ids, moves 22 top-level `define.proto` messages to the new base file
   Two more ids the name patterns miss are marked by hand in `define_base.proto`:
   `SceneMonsterInfo.attack_target_id` and the keys of `SceneEntityAiInfo.ai_threat_map`. Their
   client-side sources `EvtSetAttackTargetInfo.attack_target_id` and `AiThreatInfo.ai_threat_map`
-  are marked through the port's hand list, which also lists the two `define_base.proto` fields
-  but only checks them. hk4e-sources reads each as an entity id.
+  are marked by hand in base, and the hand list in `base/tests/entity_ids.rs` checks all four.
+  hk4e-sources reads each as an entity id.
 - Shared types referring to a moved one, since a shared file cannot import a base file:
   `AbilityAppliedAbility`, `AbilitySyncStateInfo`, `EntityAuthorityInfo`, `SceneAvatarInfo`.
 
@@ -280,9 +263,9 @@ placeholders of `MirrorAvatarInfo`, `MixinRecoverDrawPlayInfo`, `RenameCooldownI
 `TrifleGadget`). The base numbers are today's shared numbers, so the lock does not
 change. Each version gets counterparts in its own `define_base.proto`: v65, v66 and v70 copy the
 shared definitions unchanged, since Starlight-Protocol held them as one numbering for those
-clients; v72 gets them from the tool. As in any base message, a moved field the dump pairs by
+clients; v72 gets them from the pipeline. As in any base message, a moved field the dump pairs by
 name takes its 7.2 number, and one 7.2 lacks or retypes is left out of v72. Inside a moved type,
-a rename with evidence keeps its shared number through `overrides.json`, so the 7.2 wire does
+a rename with evidence keeps its shared number through a base alt, so the 7.2 wire does
 not change for it: `CurVehicleInfo.enter_pos` 4 and `enter_rot` 6 (source AstaPS, which names
 them `_vehicle_pos` and `_vehicle_rot`). Starlight's `cand_skill_depot_id_list` is the one wire
 field the 7.2 client names `unlocked_skill_depot_id_list` and treats as the set of depots the
@@ -387,17 +370,17 @@ Confirmed by AstaPS:
 - `SetUpAvatarTeamReq`: `team_id`.
 - `SetUpAvatarTeamRsp`: `team_id`, `cur_avatar_guid`, `retcode`.
 
-Recovered from the 7.2 client by static analysis, as `overrides.json` entries with their mask
+Recovered from the 7.2 client by static analysis, as `v72/mask.json` entries
 (server-side encode; the client's decode is the inverse):
 
 - `PlayerEnterSceneNotify` `create_player_uid` 957 `(value - 50775) ^ 38388`,
   `template_loading_id` 2008 `(value - 3554) ^ 2221`, `dungeon_difficulty_type` 941
   `(value ^ 60001) + 6461`, `extra_pos_scene_id` 46 `(value - 7304) ^ 7061`. Each equals Starlight
-  V70 `mask.json`'s value; v70 now carries the first three, and the tool fails the run when a
-  carried mask and an override's disagree. `prev_scene_id` 5 and `world_type` 157 keep the
-  carried v70 masks, which the client's decode matches. `UNKNOWN_MASKS` in `masks.ts` still
-  leaves any of the four out of v72 should its mask go missing: a value the game sets never
-  reaches a 7.2 client unmasked, since the game cannot know the session's version.
+  V70 `mask.json`'s value; v70 now carries the first three, and the `mask.json` merge fails when
+  the dump and a hand entry disagree. `prev_scene_id` 5 and `world_type` 157 keep the v70 masks
+  in `v72/mask.json`, which the client's decode matches. Nothing keeps one of the four out of v72
+  should its `mask.json` entry go missing; the entry is all that stops a value the game sets
+  reaching a 7.2 client unmasked.
 
 Validated only in-game:
 
@@ -454,8 +437,8 @@ them (it names `GetPlayerTokenReq.account_type` and `sub_channel_id`, for exampl
 
 A gap the dump and AstaPS cannot fill is recovered from the 7.2 client (input 7) when a feature
 needs it; until then the feature that needs it is blocked on it. A value is fixed by hand only
-through `scripts/v72/overrides.json` (message, field, number or cmd id, which input it came from
-and, for the client, how it was obtained), never in `v72/proto/`.
+through a pin in `v72/raw/nameTranslation.txt`, a `mask.json` entry or an `extra.proto` type,
+never in `v72/proto/`.
 
 ### Base gap lists (M1 and M4)
 
@@ -593,7 +576,8 @@ None. animegamedata2 matches the 7.2 client's data revisions but holds no protoc
 
 ## Tests
 
-Tool tests (bun, in `scripts/v72/`):
+Removed with `scripts/v72/`, kept as the record of the generator's rules (the pipeline's own
+tests are 008's):
 
 - `dump_cmd_id_comment_and_nested_enum_must_agree`
 - `messages_pair_by_marker_stripped_name`

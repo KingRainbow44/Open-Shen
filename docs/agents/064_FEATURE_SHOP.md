@@ -704,7 +704,7 @@ Official 3.4 over the text above, where they differ:
   `ShopGoods` lacks two of them); `check_grant`'s own retcode answers a full bag.
   `BatchBuyGoodsReq` is official: shop 2000 only (`SHOP_BATCH_BUY_SHOP_LIMIT`), fewer entries than
   `CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT`, entries bought one by one until the first refusal.
-  Its 7.2 request is recovered from the client (009, `overrides.json`): 1447, the goods list at
+  Its 7.2 request is recovered from the client (009): 1447, the goods list at
   11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
   7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
   buy its coins, one entry per coin kind, so shop 103000 is let through too (open question,
