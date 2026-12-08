@@ -1,0 +1,340 @@
+//! The reference pipeline spellings of `cmd_id` and `mask`, rewritten to the bundled options.
+
+use std::collections::HashMap;
+use std::mem;
+
+use protox::file::File;
+use protox::prost_reflect::prost_types::source_code_info::Location;
+use protox::prost_reflect::prost_types::uninterpreted_option::NamePart;
+use protox::prost_reflect::prost_types::{
+    DescriptorProto, FieldDescriptorProto, UninterpretedOption,
+};
+
+use crate::diag::{DiagnosticKind, Diagnostics};
+use crate::load::OPTIONS_IMPORT;
+
+const CMD_ID_COMMENT: &str = "CmdId:";
+
+// Descriptor field numbers, as `SourceCodeInfo` paths spell them.
+const FILE_MESSAGE_TYPE: i32 = 4;
+const MESSAGE_FIELD: i32 = 2;
+const MESSAGE_NESTED_TYPE: i32 = 3;
+const FIELD_OPTIONS: i32 = 8;
+const UNINTERPRETED_OPTION: i32 = 999;
+
+/// Rewrites `// CmdId: N` and `[mask = "..."]` to `(open_shen.cmd_id)` and `(open_shen.mask)`.
+///
+/// A message or field given both spellings keeps the option once, or is an error if they differ.
+pub(crate) fn normalize(file: File, diags: &mut Diagnostics) -> File {
+    let mut descriptor = file.file_descriptor_proto().clone();
+    let mut locations = descriptor
+        .source_code_info
+        .as_mut()
+        .map(|info| mem::take(&mut info.location))
+        .unwrap_or_default();
+
+    let mut rewrite = Rewrite {
+        file: file.name(),
+        locations: HashMap::new(),
+        removed: Vec::new(),
+        changed: false,
+        diags,
+    };
+
+    for location in &locations {
+        rewrite.locations.entry(&location.path).or_insert(location);
+    }
+
+    rewrite.messages(&mut descriptor.message_type, &[FILE_MESSAGE_TYPE], "");
+    let Rewrite { changed, removed, .. } = rewrite;
+    if !changed {
+        return file;
+    }
+
+    for option in &removed {
+        drop_option_location(&mut locations, option);
+    }
+
+    if let Some(info) = descriptor.source_code_info.as_mut() {
+        info.location = locations;
+    }
+
+    if !descriptor
+        .dependency
+        .iter()
+        .any(|name| name == OPTIONS_IMPORT)
+    {
+        descriptor.dependency.push(OPTIONS_IMPORT.to_owned());
+    }
+
+    File::from_file_descriptor_proto(descriptor)
+}
+
+struct Rewrite<'a> {
+    file: &'a str,
+    locations: HashMap<&'a [i32], &'a Location>,
+    /// Paths of the bare masks dropped beside a `(open_shen.mask)`.
+    removed: Vec<Vec<i32>>,
+    changed: bool,
+    diags: &'a mut Diagnostics,
+}
+
+impl Rewrite<'_> {
+    fn messages(&mut self, messages: &mut [DescriptorProto], path: &[i32], scope: &str) {
+        for (index, message) in messages.iter_mut().enumerate() {
+            let path = [path, &[index as i32]].concat();
+            let dotted = match scope {
+                "" => message.name().to_owned(),
+                scope => format!("{scope}.{}", message.name()),
+            };
+
+            self.cmd_id(message, &path, &dotted);
+            for (index, field) in message.field.iter_mut().enumerate() {
+                let path = [&path[..], &[MESSAGE_FIELD, index as i32]].concat();
+                let location = format!("{dotted}.{}", field.name());
+                self.mask(field, &path, &location);
+            }
+
+            let nested = [&path[..], &[MESSAGE_NESTED_TYPE]].concat();
+            self.messages(&mut message.nested_type, &nested, &dotted);
+        }
+    }
+
+    fn cmd_id(&mut self, message: &mut DescriptorProto, path: &[i32], dotted: &str) {
+        let Some(comment) = self
+            .locations
+            .get(path)
+            .and_then(|location| location.leading_comments.as_deref())
+            .and_then(cmd_id_comment)
+        else {
+            return;
+        };
+
+        let Ok(cmd_id) = comment.parse::<u64>() else {
+            let text = format!("`{CMD_ID_COMMENT} {comment}` is not a decimal cmd id");
+            self.error(path, dotted, text);
+            return;
+        };
+
+        let explicit = message.options.as_ref().and_then(|options| {
+            let list = &options.uninterpreted_option;
+            list.iter().find(|option| is_option(option, "cmd_id"))
+        });
+
+        match explicit.map(|option| option.positive_int_value) {
+            Some(value) if value == Some(cmd_id) => {}
+            Some(_) => {
+                let text = format!("`{CMD_ID_COMMENT} {cmd_id}` disagrees with the option");
+                self.error(path, dotted, text);
+            }
+            None => {
+                let options = message.options.get_or_insert_default();
+                options.uninterpreted_option.push(UninterpretedOption {
+                    name: option_name("cmd_id"),
+                    positive_int_value: Some(cmd_id),
+                    ..UninterpretedOption::default()
+                });
+                self.changed = true;
+            }
+        }
+    }
+
+    fn mask(&mut self, field: &mut FieldDescriptorProto, path: &[i32], location: &str) {
+        let Some(options) = field.options.as_mut() else {
+            return;
+        };
+
+        let list = &mut options.uninterpreted_option;
+        let Some(bare) = list.iter().position(is_bare_mask) else {
+            return;
+        };
+
+        self.changed = true;
+
+        let Some(explicit) = list.iter().find(|option| is_option(option, "mask")) else {
+            list[bare].name = option_name("mask");
+            return;
+        };
+
+        if explicit.string_value != list[bare].string_value {
+            let text = "`mask` disagrees with `(open_shen.mask)`".to_owned();
+            self.error(path, location, text);
+        }
+
+        // We drop the bare one on a mismatch too, so protox doesn't also reject it.
+        list.remove(bare);
+        let option = [path, &[FIELD_OPTIONS, UNINTERPRETED_OPTION, bare as i32]].concat();
+        self.removed.push(option);
+    }
+
+    /// Reports at `location`, with the line `path` starts on.
+    fn error(&mut self, path: &[i32], location: &str, text: String) {
+        let line = self
+            .locations
+            .get(path)
+            .and_then(|location| location.span.first())
+            .map_or(0, |line| line + 1);
+        let text = format!("{}:{line}: {text}", self.file);
+        self.diags
+            .error(DiagnosticKind::OptionSpelling, location, text);
+    }
+}
+
+/// `N` from a `CmdId: N` line of a leading comment.
+fn cmd_id_comment(comment: &str) -> Option<&str> {
+    comment
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(CMD_ID_COMMENT))
+        .map(str::trim)
+}
+
+fn is_bare_mask(option: &UninterpretedOption) -> bool {
+    matches!(option.name.as_slice(), [part] if !part.is_extension && part.name_part == "mask")
+}
+
+/// Is `option` the bundled `(open_shen.<name>)`, written with or without the leading dot?
+fn is_option(option: &UninterpretedOption, name: &str) -> bool {
+    let [part] = option.name.as_slice() else {
+        return false;
+    };
+
+    part.is_extension
+        && part
+            .name_part
+            .trim_start_matches('.')
+            .strip_prefix("open_shen.")
+            == Some(name)
+}
+
+fn option_name(name: &str) -> Vec<NamePart> {
+    let name_part = format!("open_shen.{name}");
+    vec![NamePart { name_part, is_extension: true }]
+}
+
+/// Drops the location of the uninterpreted option at `removed` and shifts its later siblings.
+fn drop_option_location(locations: &mut Vec<Location>, removed: &[i32]) {
+    let (&index, list) = removed
+        .split_last()
+        .expect("an option path ends in its index");
+
+    locations.retain(|location| !location.path.starts_with(removed));
+    for location in locations {
+        let Some(sibling) = location.path.strip_prefix(list) else {
+            continue;
+        };
+
+        if sibling.first().is_some_and(|&sibling| sibling > index) {
+            location.path[list.len()] -= 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_protobuf::MaskStep;
+
+    use super::*;
+    use crate::diag::DiagnosticKind::*;
+    use crate::diag::Scope;
+    use crate::ir::{Options, option_str, option_u32};
+    use crate::load;
+    use crate::test_support::{base, files, version};
+
+    const SHARED: &str = "message Vector { float x = 1; }";
+    const PING: &str = "message PingReq { option (open_shen.command) = 1; int32 c = 3; }";
+
+    #[test]
+    fn cmd_id_comment_and_bare_mask_act_as_the_options() {
+        let (result, kinds, _) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq { int32 c = 8 [mask = \"(value - 7) ^ 555\"]; }",
+        );
+        assert_eq!(kinds, []);
+        let (schema, numbering) = result.unwrap();
+        let ping = schema.by_name["open_shen.proto.PingReq"];
+        assert_eq!(numbering.cmd_ids.get(&ping), Some(&101));
+        let wire = numbering.wire(ping, 0).unwrap();
+        assert_eq!(wire.mask, Some(vec![MaskStep::Sub(7), MaskStep::Xor(555)]));
+    }
+
+    #[test]
+    fn reference_spellings_need_no_options_import() {
+        let text = "syntax = \"proto3\";\npackage open_shen.proto.v72;\n\n// CmdId: 4254\n\
+                    message SetUpAvatarTeamRsp {\n  \
+                      uint64 cur_avatar_guid = 9 [mask = \"(value + 3667) ^ 14049\"];\n}\n";
+        let mut diags = Diagnostics::new(Scope::Version("v72".to_owned()));
+        let pool = load::compile(&files(&[("cmd.proto", text)]), &[], &mut diags).unwrap();
+        assert!(diags.list.is_empty(), "{:?}", diags.list);
+        let options = Options::of(&pool);
+        let message = pool
+            .get_message_by_name("open_shen.proto.v72.SetUpAvatarTeamRsp")
+            .unwrap();
+        assert_eq!(option_u32(&message.options(), &options.cmd_id), Some(4254));
+        let field = message.get_field_by_name("cur_avatar_guid").unwrap();
+        assert_eq!(
+            option_str(&field.options(), &options.mask).as_deref(),
+            Some("(value + 3667) ^ 14049")
+        );
+    }
+
+    #[test]
+    fn both_spellings_that_agree_are_accepted() {
+        let (result, kinds, _) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq {\n  option (open_shen.cmd_id) = 101;\n  \
+             int32 c = 8 [mask = \"value ^ 5\", (open_shen.mask) = \"value ^ 5\"];\n}",
+        );
+        assert_eq!(kinds, []);
+        let (schema, numbering) = result.unwrap();
+        let ping = schema.by_name["open_shen.proto.PingReq"];
+        assert_eq!(numbering.cmd_ids.get(&ping), Some(&101));
+        let wire = numbering.wire(ping, 0).unwrap();
+        assert_eq!(wire.mask, Some(vec![MaskStep::Xor(5)]));
+    }
+
+    #[test]
+    fn both_spellings_that_disagree_are_an_error_naming_the_line() {
+        let (_, kinds, messages) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq {\n  option (open_shen.cmd_id) = 102;\n  \
+             int32 c = 8 [mask = \"value ^ 5\", (open_shen.mask) = \"value ^ 6\"];\n}",
+        );
+        assert_eq!(kinds, [OptionSpelling, OptionSpelling]);
+        assert!(messages[0].starts_with("cmd.proto:6:"), "{messages:?}");
+        assert!(messages[1].starts_with("cmd.proto:8:"), "{messages:?}");
+    }
+
+    #[test]
+    fn cmd_id_comment_that_is_not_a_number_is_an_error() {
+        let (_, kinds, _) = version(PING, SHARED, "// CmdId: 0x65\nmessage PingReq {}");
+        assert_eq!(kinds, [OptionSpelling, FieldMissing, CommandMissing]);
+    }
+
+    #[test]
+    fn detached_cmd_id_comment_is_not_read() {
+        let (_, kinds, _) = version(PING, SHARED, "// CmdId: 101\n\nmessage PingReq {}");
+        assert_eq!(kinds, [FieldMissing, CommandMissing]);
+        let (_, kinds, _) = version(
+            PING,
+            SHARED,
+            "// Pings the server.\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
+        );
+        assert_eq!(kinds, []);
+    }
+
+    #[test]
+    fn reference_spellings_are_rejected_where_the_options_are() {
+        let (_, reference) = base("// CmdId: 3\nmessage A {}");
+        let (_, option) = base("message A { option (open_shen.cmd_id) = 3; }");
+        assert_eq!(reference, [OptionOutsideRole]);
+        assert_eq!(reference, option);
+
+        let (_, reference) = base("message A { uint32 a = 1 [mask = \"value ^ 3\"]; }");
+        let (_, option) = base("message A { uint32 a = 1 [(open_shen.mask) = \"value ^ 3\"]; }");
+        assert_eq!(reference, [MaskOutsideVersion]);
+        assert_eq!(reference, option);
+    }
+}

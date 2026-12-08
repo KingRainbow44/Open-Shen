@@ -21,8 +21,8 @@ message PingReq {
   EnterType enter_type = 4;
 }
 
+// CmdId: 202
 message PingRsp {
-  option (open_shen.cmd_id) = 202;
   int32 retcode = 2;
   uint32 client_time = 1;
 }
@@ -48,17 +48,17 @@ message SceneEntityInfo {
   Motion motion = 5;
 }
 
+// CmdId: 203
 message SceneEntityAppearNotify {
-  option (open_shen.cmd_id) = 203;
   repeated SceneEntityInfo entity_list = 3;
   uint32 appear_type = 2;
 }
 
+// CmdId: 204
 message EnterSceneDoneRsp {
-  option (open_shen.cmd_id) = 204;
-  int32 retcode = 11 [(open_shen.mask) = "(value ^ 27936) - 48812"];
-  uint32 enter_scene_token = 12 [(open_shen.mask) = "(value ^ 49009) - 34315"];
-  uint32 host_entity_id = 13 [(open_shen.mask) = "value ^ 5"];
+  int32 retcode = 11 [mask = "(value ^ 27936) - 48812"];
+  uint32 enter_scene_token = 12 [mask = "(value ^ 49009) - 34315"];
+  uint32 host_entity_id = 13 [mask = "value ^ 5"];
 }
 
 message TreeNode {
@@ -67,8 +67,8 @@ message TreeNode {
   repeated TreeNode children = 1;
 }
 
+// CmdId: 205
 message TreeNotify {
-  option (open_shen.cmd_id) = 205;
   TreeNode root = 2;
 }
 
@@ -81,11 +81,11 @@ message EntityOwner {
   uint32 owner_id = 2 [(open_shen.mask) = "value ^ 4294967295"];
 }
 
+// CmdId: 207
 message MiscNotify {
-  option (open_shen.cmd_id) = 207;
   repeated double weights = 6;
   repeated float ratios = 5;
-  fixed32 stamp = 4 [(open_shen.mask) = "value ^ 1234"];
+  fixed32 stamp = 4 [mask = "value ^ 1234"];
   oneof pick {
     EnterType kind = 3;
     float angle = 2;

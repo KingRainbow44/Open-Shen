@@ -8,6 +8,7 @@ use protox::prost_reflect::DescriptorPool;
 
 use crate::CompileError;
 use crate::diag::{DiagnosticKind, Diagnostics};
+use crate::spelling;
 
 pub(crate) const OPTIONS_IMPORT: &str = "open_shen/options.proto";
 pub(crate) const COMMON_IMPORT: &str = "open_shen/common.proto";
@@ -55,15 +56,55 @@ pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf
 }
 
 struct MemoryResolver {
-    files: HashMap<String, String>,
+    files: HashMap<String, File>,
     google: GoogleFileResolver,
 }
 
 impl FileResolver for MemoryResolver {
     fn open_file(&self, name: &str) -> Result<File, protox::Error> {
         match self.files.get(name) {
-            Some(text) => File::from_source(name, text),
+            Some(file) => Ok(file.clone()),
             None => self.google.open_file(name),
+        }
+    }
+}
+
+/// Parses `open` and `available` with the reference spellings rewritten to the options.
+///
+/// None once a Parse error is reported.
+fn resolver(
+    open: &[SourceFile],
+    available: &[SourceFile],
+    diags: &mut Diagnostics,
+) -> Option<MemoryResolver> {
+    let options =
+        File::from_source(OPTIONS_IMPORT, OPTIONS_SOURCE).expect("the bundled options parse");
+    let mut files = HashMap::from([(OPTIONS_IMPORT.to_owned(), options)]);
+
+    // Available files are open in their own build, which reports their spelling errors.
+    let mut elsewhere = Diagnostics::new(diags.scope.clone());
+    for file in available {
+        let parsed = parse(file, diags)?;
+        files.insert(
+            file.name.clone(),
+            spelling::normalize(parsed, &mut elsewhere),
+        );
+    }
+
+    for file in open {
+        let parsed = parse(file, diags)?;
+        files.insert(file.name.clone(), spelling::normalize(parsed, diags));
+    }
+
+    Some(MemoryResolver { files, google: GoogleFileResolver::new() })
+}
+
+fn parse(file: &SourceFile, diags: &mut Diagnostics) -> Option<File> {
+    match File::from_source(&file.name, &file.text) {
+        Ok(parsed) => Some(parsed),
+        Err(error) => {
+            diags.error(DiagnosticKind::Parse, &file.name, error.to_string());
+            None
         }
     }
 }
@@ -76,14 +117,7 @@ pub(crate) fn compile(
     available: &[SourceFile],
     diags: &mut Diagnostics,
 ) -> Option<DescriptorPool> {
-    let mut files: HashMap<String, String> = HashMap::new();
-    files.insert(OPTIONS_IMPORT.to_owned(), OPTIONS_SOURCE.to_owned());
-    for file in available.iter().chain(open) {
-        files.insert(file.name.clone(), file.text.clone());
-    }
-
-    let mut compiler =
-        Compiler::with_file_resolver(MemoryResolver { files, google: GoogleFileResolver::new() });
+    let mut compiler = Compiler::with_file_resolver(resolver(open, available, diags)?);
     for file in open {
         if let Err(error) = compiler.open_file(&file.name) {
             let location = error.file().unwrap_or(&file.name).to_owned();
@@ -103,13 +137,7 @@ pub(crate) fn compile(
 
 /// The import names of one file, read without resolving them.
 fn imports_of(file: &SourceFile, diags: &mut Diagnostics) -> Option<Vec<String>> {
-    match File::from_source(&file.name, &file.text) {
-        Ok(parsed) => Some(parsed.file_descriptor_proto().dependency.clone()),
-        Err(error) => {
-            diags.error(DiagnosticKind::Parse, &file.name, error.to_string());
-            None
-        }
-    }
+    parse(file, diags).map(|parsed| parsed.file_descriptor_proto().dependency.clone())
 }
 
 /// A version file may import the options, other version files and shared base files only.
@@ -207,6 +235,33 @@ mod tests {
         ]);
         assert!(check_version_imports(&version, &base, &shared, &mut diags));
         assert_eq!(kinds(&diags), []);
+    }
+
+    /// `Debug` of the error compiling `cmd.proto`, the form that carries line and column.
+    fn compile_error(text: &str) -> String {
+        let mut diags = Diagnostics::new(Scope::Version("v99".to_owned()));
+        let resolver = resolver(&files(&[("cmd.proto", text)]), &[], &mut diags).unwrap();
+        let mut compiler = Compiler::with_file_resolver(resolver);
+        let error = compiler.open_file("cmd.proto").unwrap_err();
+
+        format!("{error:?}")
+    }
+
+    #[test]
+    fn reference_spellings_keep_error_positions() {
+        let field = "  uint32 a = 1 [mask = \"value ^ 1\", (open_shen.mask) = \"value ^ 1\", \
+                     (open_shen.alts) = 5];";
+        let text = format!("{VERSION_HEADER}// CmdId: 7\nmessage A {{\n{field}\n}}\n");
+        let column = field.find("(open_shen.alts)").unwrap() + 1;
+        let error = compile_error(&text);
+        assert!(
+            error.starts_with(&format!("cmd.proto:6:{column}:")),
+            "{error}"
+        );
+
+        let text = format!("{VERSION_HEADER}// CmdId: 7\nmessage A {{\n  Missing b = 2;\n}}\n");
+        let error = compile_error(&text);
+        assert!(error.starts_with("cmd.proto:6:3:"), "{error}");
     }
 
     #[test]

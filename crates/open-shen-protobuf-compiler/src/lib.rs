@@ -13,6 +13,7 @@ mod names;
 mod payload;
 #[cfg(feature = "runtime")]
 pub mod runtime;
+mod spelling;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
