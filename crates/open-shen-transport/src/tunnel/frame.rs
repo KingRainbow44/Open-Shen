@@ -4,13 +4,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
-use crate::envelope::TraceId;
 use crate::proto::{
     TunnelGoAway, TunnelHello, TunnelHelloOk, TunnelSessionClose, TunnelSessionOpen,
     TunnelSessionTransfer,
 };
 use crate::tunnel::ids::{ClientSeq, SessionId};
 use crate::tunnel::{ProtocolError, Role};
+use crate::wire::envelope::TraceId;
 
 const LEN_PREFIX: usize = 4;
 pub(crate) const HEADER_LEN: usize = 16;

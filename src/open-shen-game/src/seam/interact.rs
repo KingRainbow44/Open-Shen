@@ -26,19 +26,20 @@ use open_shen_types::{
     DropId, DungeonId, EntityId, ItemCount, ItemId, ItemLimitType, RewardId, Uid, Vec3,
 };
 use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
-use open_shen_world_dungeon::statue;
-use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
+use open_shen_world_dungeon::settle::statue;
+use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::chest::Chest;
+use open_shen_world_gadget::chest::blossom;
+use open_shen_world_gadget::chest::boss::{self, BossChestClaim};
+use open_shen_world_gadget::interact::ui::UiInteract;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
 };
-use open_shen_world_gadget::reward::{self as general_reward, ClaimCost, GeneralRewardPlan};
-use open_shen_world_gadget::trifle::{
+use open_shen_world_gadget::loot::reward::{self as general_reward, ClaimCost, GeneralRewardPlan};
+use open_shen_world_gadget::loot::trifle::{
     self, DropConfig, DropOrigin, Landed, Landing, Trifle, bag_items, drop_origin, landing,
     split_drops,
 };
-use open_shen_world_gadget::ui_interact::{self, UiInteract};
-use open_shen_world_gadget::{Interactable, blossom_chest};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
@@ -116,10 +117,10 @@ fn interact_with(
     }
 
     #[cfg(feature = "world-play")]
-    if let Some(gadget) = super::mp_play_battle::reward_gadget_at(world, player, id) {
+    if let Some(gadget) = super::play::mp_battle::reward_gadget_at(world, player, id) {
         return claim_in_reach(world, player, id, InteractType::MP_PLAY_REWARD, |world| {
             let start_only = op == InteractOp::Start;
-            super::mp_play_battle::take_reward(world, player, gadget, start_only)
+            super::play::mp_battle::take_reward(world, player, gadget, start_only)
         });
     }
 
@@ -131,7 +132,7 @@ fn interact_with(
 
     if let Some(gadget) = ui_interact_at(world, player, id) {
         return claim_in_reach(world, player, id, InteractType::UI_INTERACT, |world| {
-            ui_interact::select(world, player, gadget, req.ui_interact_id)
+            interact::ui::select(world, player, gadget, req.ui_interact_id)
         });
     }
 
@@ -183,12 +184,12 @@ fn claim_blossom_chest(
     times: u32,
 ) -> Result<(), Retcode> {
     check_enabled(world, gadget)?;
-    blossom_chest::check(world, player, gadget)?;
+    blossom::check(world, player, gadget)?;
     if !is_open(world, player, OPEN_STATE_RESIN) {
         open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
 
-    let plan = blossom_chest::plan(world, player, gadget, cost_type, times)?;
+    let plan = blossom::plan(world, player, gadget, cost_type, times)?;
     let payment = blossom_payment(world, player, plan.cost)?;
     let rolls = match cost_type {
         ResinCostType::OP_ACTIVITY => {
@@ -219,7 +220,7 @@ fn claim_blossom_chest(
     flush_item_notifies(world, player);
     spend_op_bonus(world, player, rolls);
     spend_reunion_privilege(world, player, cost_type);
-    blossom_chest::apply(world, &plan);
+    blossom::apply(world, &plan);
 
     Ok(())
 }
@@ -246,7 +247,7 @@ fn blossom_payment(
 /// A blossom chest in the player's scene.
 fn blossom_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
-    entity_by_id(world, scene, id).filter(|gadget| blossom_chest::is_blossom_chest(world, *gadget))
+    entity_by_id(world, scene, id).filter(|gadget| blossom::is_blossom_chest(world, *gadget))
 }
 
 /// Claims a boss chest with original resin only, the roll going straight to the bag.
@@ -257,7 +258,7 @@ fn claim_boss_chest(
     op: InteractOp,
 ) -> Result<(), Retcode> {
     check_enabled(world, gadget)?;
-    let claim = boss_chest::check(world, player, gadget)?;
+    let claim = boss::check(world, player, gadget)?;
 
     take_boss_chest(world, player, &claim, op)
 }
@@ -309,7 +310,7 @@ fn take_boss_chest(
         count_weekly_discount(world, player);
     }
     flush_item_notifies(world, player);
-    boss_chest::apply(world, claim);
+    boss::apply(world, claim);
 
     Ok(())
 }
@@ -353,7 +354,7 @@ fn boss_chest_cost(
 /// A boss chest, in the player's scene.
 fn boss_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
-    entity_by_id(world, scene, id).filter(|gadget| boss_chest::is_boss_chest(world, *gadget))
+    entity_by_id(world, scene, id).filter(|gadget| boss::is_boss_chest(world, *gadget))
 }
 
 /// Fills `uid_discount_map` of a weekly boss chest for the qualified players in its scene.
@@ -365,7 +366,7 @@ fn boss_chest_discounts(world: &World, entity: Entity, info: &mut SceneEntityInf
         return;
     };
     let (Some(config), Some(from), Some(in_scene)) = (
-        boss_chest::config_of_gadget(world, entity),
+        boss::config_of_gadget(world, entity),
         world.get::<FromGroup>(entity),
         world.get::<InScene>(entity),
     ) else {
@@ -377,7 +378,7 @@ fn boss_chest_discounts(world: &World, entity: Entity, info: &mut SceneEntityInf
     };
 
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
-    let dungeon = boss_chest::chest_dungeon(world, entity);
+    let dungeon = boss::chest_dungeon(world, entity);
     if !is_weekly_boss_chest(&rules, dungeon, scene_id, from.group_id) {
         return;
     }
@@ -703,7 +704,7 @@ fn interact_echo_shell(
     player: Entity,
     plan: InteractPlan,
 ) -> Result<(), Retcode> {
-    super::echo_shell::interact(world, player, plan)
+    super::activity::echo_shell::interact(world, player, plan)
 }
 
 /// Without feature-activity no echo shell activity opens, so it answers `ACTIVITY_CLOSE`.
@@ -1139,12 +1140,12 @@ mod tests {
         UnixMillis,
     };
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
-    use open_shen_world_gadget::blossom_chest::BlossomChest;
-    use open_shen_world_gadget::boss_chest::BossChest;
     use open_shen_world_gadget::chest::ChestKind;
+    use open_shen_world_gadget::chest::blossom::BlossomChest;
+    use open_shen_world_gadget::chest::boss::BossChest;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::{InteractCost, InteractEffect};
-    use open_shen_world_gadget::reward::{GeneralReward, RewardDrop};
+    use open_shen_world_gadget::loot::reward::{GeneralReward, RewardDrop};
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_gadget::{GadgetState, GadgetStateComp, StatueClaims};
     use open_shen_world_scene::entity::Transform;

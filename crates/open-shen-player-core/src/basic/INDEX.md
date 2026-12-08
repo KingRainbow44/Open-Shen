@@ -9,14 +9,6 @@ daily reset, registration time, guids, born data, the login burst and the save e
 
 ---
 
-- `audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
-  `AuditRules`, `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`, the monthly
-  submit count reset.
-- `birthday.rs`: `BirthdayBenefit` (the year last mailed, saved), `LoginOnBirthday` (official
-  `is_login_on_birthday_`, saved, set on the day and never cleared) and `try_grant`, official
-  `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on the day,
-  at login, the daily refresh and `SetPlayerBirthdayReq`, and by a midnight timer those three set
-  the day before (official `onBirthdayTimer`, which leaves `LoginOnBirthday` alone).
 - `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, kept as
   `ChooseAvatar`, its first team, the spring auto use percent, the nickname set without an audit.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
@@ -42,7 +34,15 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults
   (co-op setting `ENTER_AFTER_APPLY` among them); a save with no `IsTransferable` loads it as 1.
-- `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
+- `profile/audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
+  `AuditRules`, `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`, the monthly
+  submit count reset.
+- `profile/birthday.rs`: `BirthdayBenefit` (the year last mailed, saved), `LoginOnBirthday`
+  (official `is_login_on_birthday_`, saved, set on the day and never cleared) and `try_grant`,
+  official `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on
+  the day, at login, the daily refresh and `SetPlayerBirthdayReq`, and by a midnight timer those
+  three set the day before (official `onBirthdayTimer`, which leaves `LoginOnBirthday` alone).
+- `profile/mod.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default, owned avatars' and owned costumes' pictures), the `PlayerCard`
   rebuild with the default head image and its worn picture, `follow_costume` (a head image takes

@@ -405,7 +405,7 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
         })
         .collect();
     push_all(world, player, accepts);
-    crate::cond_meet::check(world, player, &quests);
+    crate::cond::meet::check(world, player, &quests);
 }
 
 /// Live quests, unless a `Remove` is queued, and queued accepts, so parallel steps do not requeue.
@@ -497,7 +497,7 @@ mod tests {
     use crate::api::state;
     use crate::cond::CONDS;
     use crate::cond::LuaNotifyParam;
-    use crate::handler::Handlers;
+    use crate::gate::handler::Handlers;
     use crate::ops::{RemoveKind, Tell, guarded, push_with};
     use crate::reads::WorldReads;
     use crate::state::QuestState;

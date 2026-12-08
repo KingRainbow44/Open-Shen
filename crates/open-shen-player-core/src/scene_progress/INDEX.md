@@ -22,13 +22,13 @@ map pins, gadget chain levels, tree hits and seen monsters a player owns.
   something, the `EnterMapLayerReq` handler (retcode 0, the layer kept nowhere), and
   `map_layer_scenes` and `map_layer_group_scenes` (every layer scene, with its unlocked layers,
   and with the asked-for groups and those of the unlocked layers).
-- `mark_tips.rs`: `element_trial_points` (each element trial dungeon's entrance point, once) and
-  the `GetMapMarkTipsReq` handler (official `onGetMapMarkTipsReq`: one `DUNGEON_ELEMENT_TRIAL`
-  entry, sent even when empty).
-- `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
+- `marks/mod.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the
   login hook clearing pins on scenes whose row deletes them.
+- `marks/tips.rs`: `element_trial_points` (each element trial dungeon's entrance point, once) and
+  the `GetMapMarkTipsReq` handler (official `onGetMapMarkTipsReq`: one `DUNGEON_ELEMENT_TRIAL`
+  entry, sent even when empty).
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`
   (refused for a point `hold_unexplored` holds until `release_unexplored`, official

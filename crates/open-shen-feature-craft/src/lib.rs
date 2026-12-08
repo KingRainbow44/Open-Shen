@@ -1,7 +1,6 @@
 //! Crafting: cooking, the cooking pot's compound queues, forging with forge points, combine.
 
 pub mod combine;
-pub mod compound;
 pub mod cook;
 pub mod forge;
 pub mod life;
@@ -38,14 +37,14 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<WallClockRewound>(forge::on_clock_rewound);
-    r.on_event::<WallClockRewound>(compound::on_clock_rewound);
+    r.on_event::<WallClockRewound>(cook::compound::on_clock_rewound);
     r.on_request(cook::on_player_cook);
     r.on_request(cook::on_player_cook_args);
     r.on_request(cook::on_escoffier_cook);
-    r.on_request(compound::on_get_compound_data);
-    r.on_request(compound::on_compound_material);
-    r.on_request(compound::on_take_compound_output);
-    r.on_request(compound::on_compound_boost);
+    r.on_request(cook::compound::on_get_compound_data);
+    r.on_request(cook::compound::on_compound_material);
+    r.on_request(cook::compound::on_take_compound_output);
+    r.on_request(cook::compound::on_compound_boost);
     r.on_request(combine::on_combine);
     r.on_request(forge::on_forge_start);
     r.on_request(forge::on_forge_get_queue_data);
@@ -59,7 +58,7 @@ fn build(r: &mut Registrar) {
 /// Cook data, then compound data.
 fn notify_cook(world: &mut World, player: Entity) {
     cook::notify_all(world, player);
-    compound::notify_all(world, player);
+    cook::compound::notify_all(world, player);
 }
 
 fn on_player_event(world: &mut World, event: &PlayerEvent) {

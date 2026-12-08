@@ -13,7 +13,7 @@ use crate::http::unknown;
 const FREE_ORDER: &str = "freetopup";
 
 /// Tells the client's pay window it is ready, then that the payment went through.
-const PAY_PAGE: &str = include_str!("../../static/free_pay.html");
+const PAY_PAGE: &str = include_str!("../../static/pages/free_pay.html");
 
 /// Where the 7.2 client opens its payment page for cluster `default`.
 pub(crate) const CHECKOUT_PATH: &str = "/default/payment/global-platform/checkout/index.html";

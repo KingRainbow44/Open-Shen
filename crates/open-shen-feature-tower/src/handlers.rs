@@ -15,9 +15,10 @@ use open_shen_resources::{ResourcePack, TowerTables};
 use open_shen_types::{Retcode, UnixMillis};
 
 use crate::progress::TowerProgress;
+use crate::record::schedule;
+use crate::record::skip::{self, FirstVisit};
 use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
-use crate::skip::{self, FirstVisit};
-use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId, schedule};
+use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId};
 
 /// Answers every tower record.
 ///

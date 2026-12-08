@@ -26,9 +26,6 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   (reloaded `GachaTables` swapped in, the kept raw entries applied again, `GachaSimpleInfoNotify`
   to every player here; every gacha read goes through `BannerSet::tables`), `check_reload` and
   `ReloadError` (reloaded tables refused whole on an empty schedule or any failing row).
-- `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
-  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
-  avatar granted.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}`, `{banner}`,
   `{up5}` and `{up4}` url placeholders filled in, the up lists after overrides, appended as `up5`
   and `up4` to a details url whose template lacks them; it moves the random on), `GachaWishReq` (official retcodes, item 0 clears, a save requested), `GachaOpenWishNotify`
@@ -38,15 +35,10 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   it shows) and `check_restrict` (the general daily limit, behind `GachaRules`); a banner whose
   times limit is spent is left out of the info list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
-- `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
-  `on_authkey_issued`.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
   daily counts reset, the login burst's `GachaSimpleInfoNotify` at the game's `RANK_GACHA`, and
   `GachaRules` (the game's `general_restrict` switch).
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
-- `src/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
-  rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
-  item type, item and flash, with the golden and consolidated rate tests.
 - `src/save.rs`: The `feature-gacha/gacha` save part.
 - `src/state.rs`: `GachaState`, `GachaRecord` with official `refreshGachaRecord` as
   `switch_schedule` (a new schedule of a type with a path marks it new), `DailyCount`.
@@ -55,7 +47,12 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   append, authkey and save intents, with `OPEN_STATE_GACHA` open (`lock_wishes` closes it).
 - `src/types.rs`: `GachaType` (the 7.2 chronicled wish as `ActivityCity`, 500, pinned to the
   protocol's client codes), `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
-- `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
+- `src/wish/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
+  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
+  avatar granted.
+- `src/wish/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
+  `on_authkey_issued`.
+- `src/wish/mod.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
   pull on the newbie banner), rolls, every pull's grant planned and its bag room checked
   (`ITEM_EXCEED_LIMIT` before paying), pay, grants with duplicate conversion (unlocked
   constellations, those held in the bag and those earlier pulls gave count toward six; every
@@ -64,3 +61,6 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save request; a
   refusal still carries the moved-on random, a locked wish state a bare 141. With `GachaRules`'
   `general_restrict`, a wish past its type's daily limit answers 1410.
+- `src/wish/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
+  rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
+  item type, item and flash, with the golden and consolidated rate tests.

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
 
-use crate::avatar_net::AvatarNets;
+use crate::widgets::capture::avatar_net::AvatarNets;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnchorPoint {

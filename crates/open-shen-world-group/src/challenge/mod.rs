@@ -1538,13 +1538,13 @@ mod tests {
     use super::*;
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
+    use crate::event::trigger::TriggerTable;
     use crate::load::{UnloadReason, unload_group};
     use crate::spawn::MISS;
     use crate::suite::ChestRecords;
     use crate::testing::{
         DUNGEON, Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner,
     };
-    use crate::trigger::TriggerTable;
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);

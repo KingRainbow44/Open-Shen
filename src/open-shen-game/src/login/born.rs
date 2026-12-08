@@ -4,8 +4,8 @@ use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Outbox, PlayerIndex, RegistryRef, Resource, World,
 };
 use open_shen_player_core::avatar;
-use open_shen_player_core::basic::audit::{self, BornAudit};
 use open_shen_player_core::basic::born::{check_born_data, set_born_data};
+use open_shen_player_core::basic::profile::audit::{self, BornAudit};
 use open_shen_proto::game::{Retcode, SetPlayerBornDataReq, SetPlayerBornDataRsp};
 use open_shen_types::{AvatarId, Uid};
 use open_shen_world_scene::enter::LoginEnterKind;

@@ -2,20 +2,15 @@ pub mod announce;
 pub mod device;
 pub mod envelope;
 pub mod gacha;
-pub mod gacha_details;
-pub(crate) mod gacha_items;
 pub mod gate;
 pub mod geoip;
-pub mod granter;
 pub mod headers;
+pub mod login;
 pub(crate) mod luckycat;
-pub mod passport;
 pub mod patch;
 pub(crate) mod price_tier;
 pub mod register;
-pub mod shield;
 pub mod stubs;
-pub mod turnstile;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -164,16 +159,16 @@ fn login_routes(mut router: Router<SdkState>) -> Router<SdkState> {
     for (path, method) in [
         (
             "/account/ma-passport/api/appLoginByPassword",
-            post(passport::login),
+            post(login::passport::login),
         ),
         (
             "/account/ma-passport/token/verifySToken",
-            post(passport::verify_stoken),
+            post(login::passport::verify_stoken),
         ),
-        ("/mdk/shield/api/login", post(shield::login)),
-        ("/mdk/shield/api/verify", post(shield::verify)),
-        ("/combo/granter/login/v2/login", post(granter::login)),
-        ("/combo/granter/login/login", post(granter::login)),
+        ("/mdk/shield/api/login", post(login::shield::login)),
+        ("/mdk/shield/api/verify", post(login::shield::verify)),
+        ("/combo/granter/login/v2/login", post(login::granter::login)),
+        ("/combo/granter/login/login", post(login::granter::login)),
         (
             "/mdk/luckycat/luckycat/createOrder",
             post(luckycat::create_order),

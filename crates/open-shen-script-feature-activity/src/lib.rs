@@ -1,27 +1,14 @@
 //! The `ScriptLib` bindings whose state lives in feature-activity.
 
+mod activities;
 mod activity;
-mod aster;
 mod bundle_play;
-mod crystal_link;
-mod dig;
-mod effigy;
 mod exhibition;
-mod expedition;
-mod find_hilichurl;
-mod fleur_fair;
-mod fungus_fighter;
-mod graven;
-mod hide_and_seek;
-mod mist_trial;
-mod roguelike;
 #[cfg(test)]
 mod testing;
-mod treasure_map;
-mod winter_camp;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::exhibition::ExhibitionReads;
+use open_shen_feature_activity::progress::exhibition::ExhibitionReads;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
@@ -52,23 +39,23 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             activity::install(lua, &lib)?;
-            aster::install(lua, &lib)?;
+            activities::aster::install(lua, &lib)?;
             bundle_play::install(lua, &lib)?;
-            crystal_link::install(lua, &lib)?;
-            dig::install(lua, &lib)?;
-            effigy::install(lua, &lib)?;
+            activities::crystal_link::install(lua, &lib)?;
+            activities::dig::install(lua, &lib)?;
+            activities::effigy::install(lua, &lib)?;
             exhibition::install(lua, &lib)?;
-            expedition::install(lua, &lib)?;
-            find_hilichurl::install(lua, &lib)?;
-            fleur_fair::install(lua, &lib)?;
-            fungus_fighter::install(lua, &lib)?;
-            graven::install(lua, &lib)?;
-            hide_and_seek::install(lua, &lib)?;
-            mist_trial::install(lua, &lib)?;
-            roguelike::install(lua, &lib)?;
-            treasure_map::install(lua, &lib)?;
+            activities::expedition::install(lua, &lib)?;
+            activities::find_hilichurl::install(lua, &lib)?;
+            activities::fleur_fair::install(lua, &lib)?;
+            activities::fungus_fighter::install(lua, &lib)?;
+            activities::graven::install(lua, &lib)?;
+            activities::hide_and_seek::install(lua, &lib)?;
+            activities::mist_trial::install(lua, &lib)?;
+            activities::roguelike::install(lua, &lib)?;
+            activities::treasure_map::install(lua, &lib)?;
 
-            winter_camp::install(lua, &lib)
+            activities::winter_camp::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

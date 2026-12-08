@@ -11,9 +11,9 @@ use tracing::{debug, trace, warn};
 use crate::aoi::anchor::set_anchor;
 use crate::aoi::batch::{push_appear, push_disappear};
 use crate::aoi::eye::{clear_eye_point, drop_eye_point, eye_point};
-use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vision_types};
 use crate::aoi::sight::{Eye, SceneSight, SpawnRoom};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
+use crate::aoi::vision::group::{GroupVisionType, GroupVisionTypes, clear_group_vision_types};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 use crate::authority::{Authority, claim_authority, claim_on_entering, owner_comes_into_view};
 use crate::enter::ScenePresence;
@@ -622,10 +622,10 @@ mod tests {
 
     use super::*;
     use crate::aoi::batch::ViewHooks;
-    use crate::aoi::group_vision::{
+    use crate::aoi::vision::VisionLevel;
+    use crate::aoi::vision::group::{
         GroupVisionType, add_group_vision_types, del_group_vision_types, set_group_vision_types,
     };
-    use crate::aoi::vision::VisionLevel;
     use crate::aoi::{LOBBY_ROOM, LoadAnchor, Slot};
     use crate::authority::AuthorityRule;
     use crate::entity::{Motion, SpawnId, SpawnSpec, spawn_entities};

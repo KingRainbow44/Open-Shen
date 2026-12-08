@@ -12,15 +12,6 @@ the avatar save part and the avatar login notifies.
 - `anim.rs`: `AnimHash` (official `Avatar::anim_hash`, runtime only, never saved) and the
   `AvatarChangeAnimHashReq` handler (any avatar of the player, trial and mirror ones too; the guid
   echoed either way), the hash written into `AvatarInfo` and `AvatarSceneInfo`.
-- `depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
-  player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
-  `check_change_element_to` and `change_element` (official `changeElemType` and
-  `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
-  element, its state opened, the base, talent and depot sources rebuilt,
-  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with
-  the old and new depot's element), `DepotPlan` (the caller zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
-  `AvatarSceneInfo` names every depot the avatar has used; `element` (official
-  `getCurElementType` of any avatar entity, a copy included).
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a fallen avatar refused through the view's
@@ -43,25 +34,6 @@ the avatar save part and the avatar login notifies.
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
   login burst notify listing every formal avatar.
-- `extra_prop.rs`: `AvatarExtraProps` (official `ExtraPropComp`), `add_extra_prop` (official
-  `addExtraProp`, the count capped at the row's `maxCount`, an id without a row ignored),
-  `extra_props` (each prop the count times its value, truncated) and `rebuild_extra`, the `Extra`
-  source, run on `Spawned` and after each add.
-- `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
-  the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
-  login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
-  `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
-  (official `avatarChangeCostume` retcodes, refused in a dungeon and while the current avatar
-  fights, 0 the default outfit, the head image following), the
-  owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
-  sends the avatar's cooling skills after the response (official `notifySkillInfo`). Wind gliders:
-  `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
-  `ITEM_USE_GAIN_FLYCLOAK` use op), `check_wear_flycloak` and `wear_flycloak` with the
-  `AvatarWearFlycloakReq` handler (the 7.2 guid list, `AvatarFlycloakChangeNotify` to the world
-  per changed avatar; a glider an exclusive rule keeps off the login's platform refused with 169,
-  `FLYCLOAK_PLATFORM_TYPE_ERR`), the login hook that silently puts 140001 back on an avatar
-  wearing one (official `FashionComp::onLogin`), the owned and worn glider readers (140001 owned
-  and worn by default).
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror, one `FetterLevelUp` when the level moved),
@@ -76,9 +48,12 @@ the avatar save part and the avatar login notifies.
   `unlock_photograph_pose` (`ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`).
 - `focus.rs`: `AvatarFocus` (official `FormalAvatar::is_focus`, sent in `AvatarInfo`) and the
   `FocusAvatarReq` handler (formal avatars only, `CAN_NOT_FIND_AVATAR` with nothing echoed).
-- `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
+- `force/mod.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
+- `force/strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and
+  level, weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
+  `strengthen_point_data` (official `getDungeonStrengthenPointData` over a chosen team).
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, the focus flag and anim hash, equip guids, the
@@ -139,7 +114,11 @@ the avatar save part and the avatar login notifies.
   costumes, friendship, taken promote rewards, expeditions, renames and the focus flag; mirrors
   with their kind, source and gear by value (`MirrorBin`), a mirror being removed left out.
   taken promote rewards, expeditions, renames, the focus flag and extra props; mirrors with their kind, source and gear by value
-- `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
+- `props/extra.rs`: `AvatarExtraProps` (official `ExtraPropComp`), `add_extra_prop` (official
+  `addExtraProp`, the count capped at the row's `maxCount`, an id without a row ignored),
+  `extra_props` (each prop the count times its value, truncated) and `rebuild_extra`, the `Extra`
+  source, run on `Spawned` and after each add.
+- `props/mod.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, the equip affixes' talents and
@@ -161,30 +140,54 @@ the avatar save part and the avatar login notifies.
   request), each entry from the avatar's server recommendation row: the depot's skill order, a
   slot's main stats or the 7.2 weapon list, plain or by element, and no sets for the 7.2 set
   requests, `AVATAR_ID_ERROR` without a row.
-- `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
-  pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
-  `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
-  `ItemRenameAvatarReq` handler (a running cooldown answers `AVATAR_RENAME_IN_CD` with `cd_time`)
-  with `check_item_rename` (official order, `AVATAR_RENAME_IN_AUDIT` while one waits) and
-  `rename_with_item` (one rename item paid, then parked for a verdict or set at once).
-- `rename_audit.rs`: The item rename audit: `RenameCooldown` (official `updateAvatarRenameCoolDown`
+- `rename/audit.rs`: The item rename audit: `RenameCooldown` (official `updateAvatarRenameCoolDown`
   over `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`), the switch (`[game.audit]` on and the row's audit
   fail mail), the parked audit with `SubmitRenameAudit`, `on_audit_result` (the verdict, a fail
   mailing the rename item back as a `SendKeyedMail` keyed by the audit, or granting it without
   the mail id), the login auto fail after `CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR` whatever the
   switch and the inappropriate name reset, `ResetReason`, `ResetOutcome` and `reset` (official
   `resetAvatarRename` and its mails).
-- `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
-  `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
-  `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)
-  with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
+- `rename/mod.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
+  pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
+  `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
+  `ItemRenameAvatarReq` handler (a running cooldown answers `AVATAR_RENAME_IN_CD` with `cd_time`)
+  with `check_item_rename` (official order, `AVATAR_RENAME_IN_AUDIT` while one waits) and
+  `rename_with_item` (one rename item paid, then parked for a verdict or set at once).
+- `skill/depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
+  player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
+  `check_change_element_to` and `change_element` (official `changeElemType` and
+  `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
+  element, its state opened, the base, talent and depot sources rebuilt,
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with
+  the old and new depot's element), `DepotPlan` (the caller zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
+  `AvatarSceneInfo` names every depot the avatar has used; `element` (official
+  `getCurElementType` of any avatar entity, a copy included).
+- `skill/mod.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills),
+  `ProudSkillId`, `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens,
+  official `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds
+  `Talent`) with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
   `check_unlock_talent` and `unlock_talent` with the
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `constellation_talents` and
   `unlock_constellations` (official GM `TALENT UNLOCK` by count, free), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots, from the
   talents, inherent proud skills and lent team talents of `extra_configs`), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
-- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
+- `skin/fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`:
+  `AvatarGainCostumeNotify`, the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked
+  the same way at each login (a fresh login drops their notify; the burst's `owned_costume_list`
+  carries them), `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq`
+  handler (official `avatarChangeCostume` retcodes, refused in a dungeon and while the current
+  avatar fights, 0 the default outfit, the head image following), the
+  owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
+  sends the avatar's cooling skills after the response (official `notifySkillInfo`). Wind gliders:
+  `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
+  `ITEM_USE_GAIN_FLYCLOAK` use op), `check_wear_flycloak` and `wear_flycloak` with the
+  `AvatarWearFlycloakReq` handler (the 7.2 guid list, `AvatarFlycloakChangeNotify` to the world
+  per changed avatar; a glider an exclusive rule keeps off the login's platform refused with 169,
+  `FLYCLOAK_PLATFORM_TYPE_ERR`), the login hook that silently puts 140001 back on an avatar
+  wearing one (official `FashionComp::onLogin`), the owned and worn glider readers (140001 owned
+  and worn by default).
+- `skin/mod.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
   trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn
   ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and
   `set_trace` with the `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the
@@ -192,9 +195,6 @@ the avatar save part and the avatar login notifies.
   `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
   `WeaponSkinChanged` once per avatar on success, a guid listed twice counted once), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
-- `strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and level,
-  weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
-  `strengthen_point_data` (official `getDungeonStrengthenPointData` over a chosen team).
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
   `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the

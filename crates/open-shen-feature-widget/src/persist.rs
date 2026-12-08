@@ -5,11 +5,8 @@ use open_shen_protobuf::Message;
 use open_shen_resources::MiracleTag;
 use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
 
-use crate::avatar_net::AvatarNets;
 use crate::config::CdGroupId;
 use crate::cooldown::{CooldownEntry, Cooldowns, UseOutcome};
-use crate::fireworks::{Fireworks, FireworksParam, LaunchScheme};
-use crate::miracle_ring::MiracleRing;
 use crate::proto::{
     AnchorPointBin, CooldownBin, DetectorHintBin, FireworksCompBin, FireworksLaunchSchemeBin,
     FireworksParamBin, FireworksReformBin, MiracleRingCompBin, MiracleRingDropBin, VectorBin,
@@ -17,6 +14,9 @@ use crate::proto::{
 };
 use crate::slot::WidgetSlots;
 use crate::state::{AnchorPoint, DetectorHint, WidgetState};
+use crate::widgets::capture::avatar_net::AvatarNets;
+use crate::widgets::fireworks::{Fireworks, FireworksParam, LaunchScheme};
+use crate::widgets::miracle_ring::MiracleRing;
 
 pub const WIDGET: PersistEntry = PersistEntry {
     tag: "feature-widget/widget",
@@ -357,7 +357,7 @@ mod tests {
     use open_shen_types::EntityId;
 
     use super::*;
-    use crate::miracle_ring::PlacedRing;
+    use crate::widgets::miracle_ring::PlacedRing;
 
     fn hint(group: u32) -> DetectorHint {
         DetectorHint {

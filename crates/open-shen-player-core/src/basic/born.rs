@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_types::AvatarId;
 
-use super::audit::AuditKind;
+use super::profile::audit::AuditKind;
 use super::profile::{self, NameLimits, check_nickname};
 use super::props::{PlayerProp, PlayerProps};
 use crate::avatar::{self, AddNotify, ChooseAvatar, ObtainOutcome};

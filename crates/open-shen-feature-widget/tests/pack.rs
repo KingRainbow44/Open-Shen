@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use open_shen_feature_widget::capture;
 use open_shen_feature_widget::config::{CdGroupId, ConsumeMode, SlotTag, WidgetConfig};
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::{self, WidgetKind};
-use open_shen_feature_widget::miracle_ring::RingRules;
+use open_shen_feature_widget::widgets::capture;
+use open_shen_feature_widget::widgets::miracle_ring::RingRules;
 use open_shen_resources::{Area, FireworksLaunchParam, MiracleTag, ResourcePack, ResourcesConfig};
 use open_shen_types::{DropId, GadgetId, ItemId, MonsterId};
 

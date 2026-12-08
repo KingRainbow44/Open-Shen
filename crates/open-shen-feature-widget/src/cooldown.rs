@@ -291,7 +291,7 @@ pub fn clear(world: &mut World, player: Entity) -> usize {
         send_to(world, player, notify);
     }
 
-    crate::anchor::notify(world, player);
+    crate::widgets::anchor::notify(world, player);
 
     groups.len()
 }

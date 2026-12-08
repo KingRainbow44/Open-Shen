@@ -13,7 +13,7 @@ use crate::enter::ScenePresence;
 use crate::entity::Transform;
 use crate::ids::{InScene, entity_by_id};
 use crate::info::build_entity_info;
-use crate::location::PlayerLocation;
+use crate::movement::location::PlayerLocation;
 use crate::peer::{Peer, host_peer, peer_of, uid_of_peer};
 use crate::scene::{SceneRoot, players_in_scene};
 use crate::world::{WorldMode, WorldState};

@@ -21,7 +21,8 @@ use crate::kind::WidgetKind;
 use crate::slot::{self, WidgetSlots};
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
-use crate::{ApplyWidgetEffect, anchor, report, send_to};
+use crate::widgets::anchor;
+use crate::{ApplyWidgetEffect, report, send_to};
 
 pub(crate) fn on_get_slot(
     world: &mut World,

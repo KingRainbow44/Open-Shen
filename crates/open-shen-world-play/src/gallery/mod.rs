@@ -1,25 +1,10 @@
 //! A gallery's start, prepare, stop and progress.
 
 pub mod ability;
-pub mod balloon;
-pub mod bounce_conjuring;
-pub mod buoyant_combat;
-pub mod char_amusement;
-pub mod coin_collect;
-pub mod counts;
-pub mod electrohercules;
-pub mod fall;
-pub mod flower;
-pub mod handball;
-pub mod hide_and_seek;
-pub mod instable_spray;
-pub mod irodori_master;
 pub mod kinds;
-pub mod luminance;
 pub(crate) mod param;
 pub mod progress;
 pub(crate) mod revive;
-pub mod vintage_hunting;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -36,10 +21,12 @@ use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::error::GroupError;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_or_load_group;
+use open_shen_world_group::group::dynamic::{
+    Unload, register_dynamic_group, unregister_dynamic_group,
+};
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::kind::SceneKind;
@@ -49,13 +36,13 @@ use tracing::warn;
 
 use crate::error::PlayError;
 use crate::events::{GallerySettled, GalleryStarted};
-use crate::gallery::bounce_conjuring::BounceConjuringSettle;
-use crate::gallery::coin_collect::CoinCollectResult;
-use crate::gallery::electrohercules::ElectroherculesSettle;
-use crate::gallery::irodori_master::MasterSettle;
+use crate::gallery::kinds::bounce_conjuring::BounceConjuringSettle;
+use crate::gallery::kinds::coin_collect::CoinCollectResult;
+use crate::gallery::kinds::electrohercules::ElectroherculesSettle;
+use crate::gallery::kinds::irodori_master::MasterSettle;
+use crate::gallery::kinds::vintage_hunting::HuntingSettle;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
-use crate::gallery::vintage_hunting::HuntingSettle;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GalleryId(pub u32);
@@ -1310,7 +1297,7 @@ mod tests {
     use open_shen_proto::game::{
         GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify, SceneGalleryInfoNotify,
     };
-    use open_shen_world_group::dynamic::DynamicGroups;
+    use open_shen_world_group::group::dynamic::DynamicGroups;
     use open_shen_world_scene::enter::ReviveOverride;
 
     use super::*;

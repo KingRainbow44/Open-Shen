@@ -24,13 +24,13 @@ use super::global::{self, GlobalMail};
 use super::mailbox::{
     Claim, Mail, MailCaps, MailError, MailId, MailSource, MailUpdate, Mailbox, NewMail,
 };
-use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 use crate::config::MultiConfig;
-use crate::offline::{self, Appended};
+use crate::delivery::offline::{self, Appended};
+use crate::delivery::push::Pusher;
 use crate::proto::{GlobalMailBin, MailboxBin};
-use crate::push::Pusher;
 use crate::service::{Fail, MultiService};
-use crate::slots::{SlotGuard, Slots};
+use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::store::slots::{SlotGuard, Slots};
 
 const CLAIM_TRIES: u32 = 3;
 

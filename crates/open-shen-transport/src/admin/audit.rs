@@ -2,10 +2,10 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::{info, warn};
 
 use super::{AdminError, AdminRouter, Caller};
+use crate::address::identity::Scope;
 use crate::catalogue::sdk;
-use crate::envelope::Context;
-use crate::identity::Scope;
 use crate::proto::{AppendAuditReq, AuditEntry};
+use crate::wire::envelope::Context;
 
 impl AdminRouter {
     /// One row in sdk's audit table.

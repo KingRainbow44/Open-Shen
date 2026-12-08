@@ -9,7 +9,7 @@ use open_shen_types::{Retcode, Uid};
 use open_shen_world_scene::enter::ScenePresence;
 
 use crate::arrangement::SceneArrangement;
-use crate::edit::{EditMode, EditState};
+use crate::arrangement::edit::{EditMode, EditState};
 use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::{HomeUnlocks, home_root};
 use crate::visitors::{HomeAction, require};

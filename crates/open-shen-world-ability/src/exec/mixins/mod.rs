@@ -31,8 +31,8 @@ use crate::exec::actions::{
     ResistanceContext, detach_resistances, modify_skill_cd_by_modifier_count,
 };
 use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
-use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
+use crate::instance::ids::InstancedAbilityId;
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 pub use area_level::{HeldAreaLevel, held_area_level};

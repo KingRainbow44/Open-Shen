@@ -4,7 +4,7 @@ use std::num::NonZeroU16;
 
 use open_shen_types::Uid;
 
-use crate::identity::ServiceKind;
+use crate::address::identity::ServiceKind;
 use crate::proto::{Endpoint, ServerInfo};
 
 /// Node stores it verbatim: `"<count>:<served list>"`, as in `"2:0,1"`.

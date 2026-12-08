@@ -17,7 +17,7 @@ use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
-use crate::consts::GadgetState;
+use crate::gadget::consts::GadgetState;
 use crate::gadget::{GadgetSpawn, Interactable, MISS, spawn_gadget};
 
 /// A train gadget's state, sent whole in its appear and in each `SnezhnayaTrainStateNotify`.

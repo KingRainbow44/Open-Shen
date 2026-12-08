@@ -14,9 +14,9 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{AvatarId, GroupId, Retcode, SceneId, Uid};
 
-use crate::comfort::scene_comfort;
+use crate::arrangement::comfort::scene_comfort;
+use crate::groups::records::{HomeGroupRecords, to_client};
 use crate::module::current_module;
-use crate::records::{HomeGroupRecords, to_client};
 use crate::root::home_root;
 use crate::visitors::{HomeAction, HomeRole, require, role, visitors};
 
@@ -36,7 +36,7 @@ pub(crate) fn on_change_edit_mode(
     ctx: &HandlerCtx,
     req: HomeChangeEditModeReq,
 ) -> HomeChangeEditModeRsp {
-    let result = crate::edit::change_edit_mode(world, ctx.uid, req.is_enter_edit_mode);
+    let result = crate::arrangement::edit::change_edit_mode(world, ctx.uid, req.is_enter_edit_mode);
     HomeChangeEditModeRsp {
         is_enter_edit_mode: req.is_enter_edit_mode,
         retcode: retcode(result),
@@ -50,7 +50,7 @@ pub(crate) fn on_enter_edit_mode_finish(
     _: HomeEnterEditModeFinishReq,
 ) -> HomeEnterEditModeFinishRsp {
     HomeEnterEditModeFinishRsp {
-        retcode: retcode(crate::edit::enter_finish(world, ctx.uid)),
+        retcode: retcode(crate::arrangement::edit::enter_finish(world, ctx.uid)),
         ..HomeEnterEditModeFinishRsp::default()
     }
 }
@@ -95,7 +95,7 @@ pub(crate) fn on_save_no_change(
     ctx: &HandlerCtx,
     req: HomeSaveArrangementNoChangeReq,
 ) -> HomeSaveArrangementNoChangeRsp {
-    let result = crate::edit::save_no_change(world, ctx.uid, SceneId(req.scene_id));
+    let result = crate::arrangement::edit::save_no_change(world, ctx.uid, SceneId(req.scene_id));
     HomeSaveArrangementNoChangeRsp {
         retcode: retcode(result),
         ..HomeSaveArrangementNoChangeRsp::default()
@@ -294,16 +294,16 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
 
     let fish = crate::fish::info_notify(world);
     let point_fish = crate::fish::point_info_notify(world);
-    let custom = crate::frames::custom_info(world);
+    let custom = crate::arrangement::frames::custom_info(world);
     let frames = HomePictureFrameInfoNotify {
-        picture_frame_info_list: crate::frames::frame_list(world),
+        picture_frame_info_list: crate::arrangement::frames::frame_list(world),
         ..HomePictureFrameInfoNotify::default()
     };
 
     send(world, Recipient::Player(uid), plants);
     send(world, Recipient::Player(uid), fish);
     send(world, Recipient::Player(uid), point_fish);
-    crate::marks::send_mark_points(world, Recipient::Player(uid));
+    crate::scenes::marks::send_mark_points(world, Recipient::Player(uid));
     send(world, Recipient::Player(uid), custom);
     send(world, Recipient::Player(uid), frames);
 }
@@ -334,7 +334,7 @@ mod tests {
     use open_shen_types::ClientSeq;
 
     use super::*;
-    use crate::records::{GroupRecord, StakePlay};
+    use crate::groups::records::{GroupRecord, StakePlay};
     use crate::testing::{GUEST, OWNER, STAKE_GROUP};
 
     #[test]

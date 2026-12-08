@@ -17,4 +17,4 @@ API.
   monster's capture tags, the `Record` probe.
 - `src/widget.rs`: `IsWidgetEquipped` (the quick-use slot of a player standing in the scene),
   `SetWidgetClientDetectorCoolDown` (feature-widget's `set_detector_result` on the scene owner; 5
-  for no client detector) and `IsInWidgetCaptureMonsterMatchTags` (`capture::match_tags`).
+  for no client detector) and `IsInWidgetCaptureMonsterMatchTags` (`widgets::capture::match_tags`).

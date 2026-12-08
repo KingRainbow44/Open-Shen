@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_watcher::push_tips;
+use open_shen_player_watcher::global::push_tips;
 use open_shen_proto::game::{
     CodexDataFullNotify, CodexType as ProtoCodexType, CodexTypeData,
     QueryCodexMonsterBeKilledNumReq, QueryCodexMonsterBeKilledNumRsp, Retcode,
@@ -216,7 +216,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
+    use open_shen_player_watcher::global::push_tips::{PushTips, PushTipsState};
 
     use crate::codex::index::tests::{
         BARE_TIP, BARE_TIP_CODEX, BIRD, BIRD_CODEX, FISH, FISH_CODEX, SLIME, SLIME_CODEX, SWORD,

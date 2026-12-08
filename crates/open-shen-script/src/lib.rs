@@ -1,29 +1,24 @@
 //! The `ScriptLib` table group Lua calls, and the binding API every script crate builds on.
 
-mod ability_lua;
 mod bind;
+mod call;
 pub mod catalogue;
-mod cx;
 mod error;
-mod exec;
 mod fns;
-mod frame;
-mod gadget;
 #[cfg(test)]
 mod testing;
-mod unimplemented;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
+pub use bind::cx::ScriptCx;
 pub use bind::{OrZero, Ret, bind, bind_function};
-pub use cx::ScriptCx;
+pub use call::gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call_monster};
+pub use call::{CallFrame, CallStack, FrameSource, current_frame};
 pub use error::ScriptError;
 pub use fns::refresh_group;
-pub use frame::{CallFrame, CallStack, FrameSource, current_frame};
-pub use gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call_monster};
 
 const SCRIPT_LIB: &str = "ScriptLib";
 
@@ -34,7 +29,7 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event(fns::on_cut_scene_ended);
     r.on_event(fns::on_chain_level_changed);
-    r.on_intent(ability_lua::execute);
+    r.on_intent(call::ability::execute);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -51,7 +46,7 @@ pub fn script_lib(lua: &Lua) -> mlua::Result<Table> {
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
-    let lib = unimplemented::new_script_lib(vm.lua()).map_err(install_error)?;
+    let lib = catalogue::stub::new_script_lib(vm.lua()).map_err(install_error)?;
     fns::install(vm.lua(), &lib).map_err(install_error)?;
 
     vm.install_global(SCRIPT_LIB, Value::Table(lib))
@@ -92,6 +87,6 @@ mod tests {
         let group = harness.load(7);
         harness.notify(group);
         assert_eq!(harness.log(), ["7 0", "7 0"]);
-        assert!(!unimplemented::first_stub("StartHomeGallery"));
+        assert!(!catalogue::stub::first_stub("StartHomeGallery"));
     }
 }

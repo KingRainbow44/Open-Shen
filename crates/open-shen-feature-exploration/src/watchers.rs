@@ -13,7 +13,11 @@ use crate::events::{
     BlossomProgressFinished, CityLevelChanged, HuntingOutcome, HuntingSettled,
     OfferingLevelChanged, ReputationRequestFinished, RoutineFinished,
 };
-use crate::{CityId, city, explore, offering, reputation};
+use crate::{
+    CityId,
+    city::{self, explore, reputation},
+    offering,
+};
 
 /// The refreshable leaves: a city, offering or reputation level reached earlier counts on add.
 pub(crate) fn install_refreshes(world: &mut World) {
@@ -309,8 +313,8 @@ mod tests {
     use super::*;
     use crate::CityId;
     use crate::city::Cities;
+    use crate::city::reputation::Reputation;
     use crate::offering::Offerings;
-    use crate::reputation::Reputation;
     use crate::testing::{AREA_1, AREA_2, CITY, Harness, OCULUS, OFFERING_STEP};
 
     const ACHIEVEMENT: WatcherId = WatcherId::new(WatcherKind::Achievement, 81001);
@@ -650,7 +654,7 @@ mod tests {
 
     fn explore(harness: &mut Harness, area_id: u32, points: u32) {
         let player = harness.player;
-        crate::explore::add_points(&mut harness.world, player, area_id, points);
+        crate::city::explore::add_points(&mut harness.world, player, area_id, points);
         harness.settle();
     }
 

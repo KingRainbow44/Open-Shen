@@ -1,4 +1,6 @@
-use open_shen_feature_tower::{OPEN_STATE, TowerFloorId, TowerScheduleId, reward, schedule, skip};
+use open_shen_feature_tower::record::{schedule, skip};
+use open_shen_feature_tower::settle::reward;
+use open_shen_feature_tower::{OPEN_STATE, TowerFloorId, TowerScheduleId};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{Area, LocalTime, ResourcePack, ResourcesConfig};
 use open_shen_types::TimeZone;

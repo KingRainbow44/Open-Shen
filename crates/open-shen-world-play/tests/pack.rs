@@ -1,6 +1,6 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_world_play::GalleryKind;
-use open_shen_world_play::gallery::luminance::LuminanceStone;
+use open_shen_world_play::gallery::kinds::luminance::LuminanceStone;
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {

@@ -24,14 +24,14 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::load::block_group_script;
-use open_shen_world_group::vm::lua_running;
+use open_shen_world_group::scripts::vm::lua_running;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{
     NearestReborn, ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
 };
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::location::SavedPresence;
+use open_shen_world_scene::movement::location::SavedPresence;
 use open_shen_world_scene::movement::place_player;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::team::current_avatar;
@@ -1581,7 +1581,7 @@ mod tests {
     use open_shen_types::AvatarId;
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, QuitReason, quit};
-    use open_shen_world_scene::location::PlayerLocation;
+    use open_shen_world_scene::movement::location::PlayerLocation;
 
     use super::*;
     use crate::testing::*;

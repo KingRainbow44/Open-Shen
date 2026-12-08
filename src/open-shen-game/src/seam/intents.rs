@@ -2,8 +2,8 @@
 
 use open_shen_ecs::prelude::{Entity, GuidIndex, PlayerIndex, Registrar, World};
 use open_shen_ecs::seam::Avatar;
-use open_shen_player_core::basic::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::basic::profile::Profile;
+use open_shen_player_core::basic::profile::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::intent::{
     AddAvatarEnergy, AddServerBuff, DelServerBuff, HealAmount, HealAvatar, ReviveAvatar,
     SubmitAudit, SubmitRenameAudit, TransferPlayer,
@@ -19,8 +19,8 @@ use open_shen_world_combat::{
 use open_shen_world_scene::enter::begin_transfer;
 use tracing::{debug, warn};
 
+use super::audit::rename::{self, RenameAuditRequest};
 use super::audit::{self, AuditCallout, AuditRequest, Queue};
-use super::rename_audit::{self, RenameAuditRequest};
 use super::scene::{map_dest, map_reason};
 use crate::runtime::defer;
 use crate::save::cadence::request_save;
@@ -201,7 +201,7 @@ fn submit_rename_audit(world: &mut World, intent: SubmitRenameAudit) {
 
         let http = env.http.clone();
         env.audits
-            .spawn(async move { rename_audit::submit(&http, &callout, &request).await });
+            .spawn(async move { rename::submit(&http, &callout, &request).await });
     });
 }
 
@@ -249,7 +249,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::*;
-    use open_shen_player_core::basic::audit::ContentAudit;
+    use open_shen_player_core::basic::profile::audit::ContentAudit;
     use open_shen_player_core::item::{ActionReason, BagLimits, count, grant};
     use open_shen_resources::{ItemTables, MaterialRow, ResourcePack, Table, WeaponTables};
     use open_shen_types::{AvatarId, FightProp, ItemId, ItemType, Uid, UnixMillis};
@@ -401,7 +401,7 @@ mod tests {
         use open_shen_player_core::intent as core;
         use open_shen_player_quest::intent as quest;
 
-        use super::super::quest_exec::ClearDynamicSaves;
+        use super::super::quest::exec::ClearDynamicSaves;
 
         let checks: &[fn() -> Option<&'static str>] = &[
             without_one_executor::<core::TransferPlayer>,
@@ -456,7 +456,7 @@ mod tests {
             #[cfg(feature = "feature-exploration")]
             without_one_executor::<open_shen_feature_exploration::events::NotifyTransPointGroup>,
             #[cfg(feature = "feature-exploration")]
-            without_one_executor::<open_shen_feature_exploration::groups::GroupRequest>,
+            without_one_executor::<open_shen_feature_exploration::events::groups::GroupRequest>,
             #[cfg(feature = "feature-gacha")]
             without_one_executor::<open_shen_feature_gacha::AppendGachaRecords>,
             #[cfg(feature = "feature-gacha")]
@@ -482,7 +482,7 @@ mod tests {
             #[cfg(feature = "feature-gcg")]
             without_one_executor::<open_shen_feature_gcg::intent::BroadcastTavernInfo>,
             #[cfg(feature = "feature-social")]
-            without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
+            without_one_executor::<open_shen_feature_social::chat::contact::ContactMessage>,
             #[cfg(feature = "feature-tower")]
             without_one_executor::<open_shen_feature_tower::progress::SelectTowerBuff>,
             #[cfg(feature = "feature-tower")]

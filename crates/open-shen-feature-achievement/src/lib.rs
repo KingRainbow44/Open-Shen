@@ -1,17 +1,7 @@
 //! Achievements and the Archive (codex): watchers per achievement, rewards, codex unlocks.
 
-pub mod achievement {
-    pub(crate) mod claim;
-    pub mod state;
-    pub(crate) mod watch;
-}
-pub mod codex {
-    pub(crate) mod handlers;
-    pub mod index;
-    pub mod record;
-    pub mod state;
-    pub mod types;
-}
+pub mod achievement;
+pub mod codex;
 pub mod proto;
 mod save;
 #[cfg(test)]

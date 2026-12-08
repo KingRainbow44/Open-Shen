@@ -1,5 +1,12 @@
 //! Storage layer for sdk and dbgate, plus the sealed blob frame every server shares.
 
+#[cfg(any(
+    feature = "sqlite",
+    feature = "postgres",
+    feature = "mysql",
+    feature = "mongodb"
+))]
+mod backend;
 mod blob;
 #[cfg(any(
     feature = "sqlite",
@@ -9,17 +16,7 @@ mod blob;
 ))]
 mod config;
 mod error;
-#[cfg(feature = "mongodb")]
-mod mongo;
-#[cfg(feature = "mysql")]
-mod mysql;
-#[cfg(feature = "postgres")]
-mod postgres;
 mod rows;
-#[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
-mod sql;
-#[cfg(feature = "sqlite")]
-mod sqlite;
 #[cfg(any(
     feature = "sqlite",
     feature = "postgres",

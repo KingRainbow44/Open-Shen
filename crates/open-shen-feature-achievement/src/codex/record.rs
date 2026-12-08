@@ -5,7 +5,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ItemHistory, Weapon, claim_use_op};
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::state::{ParentQuestState, QuestBook};
-use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
+use open_shen_player_watcher::global::push_tips::{PushTips, PushTipsState};
 use open_shen_player_watcher::{PushTipsChanged, Step, WatcherConfig, report_with};
 use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
 use open_shen_resources::{ItemUseOp, WatcherTriggerType};
@@ -332,7 +332,7 @@ mod tests {
     use open_shen_player_quest::QUEST_BOOK;
     use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
     use open_shen_player_quest::state::ParentQuestState;
-    use open_shen_player_watcher::push_tips::{self, PushTipsState};
+    use open_shen_player_watcher::global::push_tips::{self, PushTipsState};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::Command;
     use open_shen_proto::game::{

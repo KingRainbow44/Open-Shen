@@ -1,51 +1,46 @@
-//! The core's bindings, one file per class.
+//! The core's bindings, grouped by what they act on.
 
 mod authority;
-mod avatar_route;
 mod chain;
 mod challenge;
 mod client;
 mod entity;
-mod force;
 mod group;
-mod level_tag;
 mod log;
 mod player;
-mod points;
 mod region;
 mod scene;
-mod vision;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 
-use crate::cx::ScriptCx;
+use crate::bind::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(crate) use chain::on_chain_level_changed;
 pub use group::refresh_group;
-pub(crate) use level_tag::LevelTagCooldown;
+pub(crate) use scene::level_tag::LevelTagCooldown;
 pub(crate) use scene::on_cut_scene_ended;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     log::install(lua, lib)?;
     authority::install(lua, lib)?;
-    avatar_route::install(lua, lib)?;
+    player::avatar_route::install(lua, lib)?;
     chain::install(lua, lib)?;
     challenge::install(lua, lib)?;
     client::install(lua, lib)?;
     entity::install(lua, lib)?;
-    force::install(lua, lib)?;
+    scene::force::install(lua, lib)?;
     group::install(lua, lib)?;
-    level_tag::install(lua, lib)?;
+    scene::level_tag::install(lua, lib)?;
     player::install(lua, lib)?;
-    points::install(lua, lib)?;
+    scene::points::install(lua, lib)?;
     region::install(lua, lib)?;
     scene::install(lua, lib)?;
-    vision::install(lua, lib)?;
-    crate::exec::install(lua, lib)?;
+    player::vision::install(lua, lib)?;
+    crate::call::exec::install(lua, lib)?;
 
-    crate::gadget::install(lua, lib)
+    crate::call::gadget::install(lua, lib)
 }
 
 /// The world owner, while in this world.

@@ -246,7 +246,7 @@ mod tests {
     use super::*;
     use crate::exec::mixins::{MixinStates, recover_infos};
     use crate::exec::testing::{Stage, TESTED, mixin};
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::instance::{DEFAULT_OVERRIDE, Origin};
     use crate::modifier::AppliedModifier;
     use crate::testing::OWNER;

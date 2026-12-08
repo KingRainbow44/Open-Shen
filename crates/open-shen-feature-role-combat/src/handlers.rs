@@ -17,10 +17,10 @@ use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode, TimeZone};
 use tracing::{debug, warn};
 
-use crate::cast::{CastSource, validate_cast};
 use crate::fight::{
     check_fight_team, cur_level, cur_round, level_list, roll_levels, team_avatar_list, won_rounds,
 };
+use crate::run::cast::{CastSource, validate_cast};
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -533,8 +533,8 @@ mod tests {
     use open_shen_types::{ItemCount, ItemId, Retcode};
 
     use super::*;
-    use crate::cast::CastSource;
     use crate::fight::{act_dungeon, act_team};
+    use crate::run::cast::CastSource;
     use crate::run::{Run, RunState};
     use crate::testing::*;
     use crate::{DifficultyId, ScheduleId, TrialAvatarId};

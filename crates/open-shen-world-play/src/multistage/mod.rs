@@ -2,8 +2,6 @@
 
 pub mod char_amusement;
 pub mod chess;
-pub mod chess_card;
-pub mod chess_effect;
 pub mod fleur_fair;
 pub mod foundation;
 pub mod hide_and_seek;

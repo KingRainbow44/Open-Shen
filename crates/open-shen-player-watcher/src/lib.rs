@@ -2,21 +2,16 @@
 
 pub mod api;
 mod client;
-mod counters;
 pub mod event;
-mod global;
+pub mod global;
 pub mod input;
 mod persist;
 pub mod proto;
-pub mod push_tips;
 pub mod report;
-mod stage;
 pub mod state;
-pub mod stats;
 pub mod table;
 #[cfg(test)]
 mod testing;
-mod world_watcher;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
@@ -39,19 +34,19 @@ const BURST_RANK: LoginRank = LoginRank(2400);
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.persist(WATCHERS);
-    registrar.on_player(PlayerPhase::Spawned, world_watcher::on_spawned);
-    registrar.on_player(PlayerPhase::Login, stats::start_interval);
+    registrar.on_player(PlayerPhase::Spawned, global::world_watcher::on_spawned);
+    registrar.on_player(PlayerPhase::Login, input::stats::start_interval);
     registrar.login_notify(BURST_RANK, login_burst);
     registrar.on_event::<PlayerEvent>(input::on_player_event);
     registrar.on_event::<PlayerEvent>(client::on_player_event);
     registrar.on_notify(client::on_event_notify);
     registrar.on_notify(client::on_event_type_notify);
-    registrar.on_notify(stage::on_event_stage_notify);
-    registrar.on_request(push_tips::on_get_reward);
-    registrar.on_request(push_tips::on_read_finish);
-    registrar.on_event::<WatcherProgressed>(world_watcher::on_progressed);
-    registrar.on_request(world_watcher::on_take);
-    registrar.on_request(world_watcher::on_take_batch);
+    registrar.on_notify(client::stage::on_event_stage_notify);
+    registrar.on_request(global::push_tips::on_get_reward);
+    registrar.on_request(global::push_tips::on_read_finish);
+    registrar.on_event::<WatcherProgressed>(global::world_watcher::on_progressed);
+    registrar.on_request(global::world_watcher::on_take);
+    registrar.on_request(global::world_watcher::on_take_batch);
 }
 
 /// After every owner's `Login` hook re-added its watchers, so the lists are complete.
@@ -69,9 +64,9 @@ fn login_burst(world: &mut World, player: Entity) {
     };
 
     let watchers = client::all_data(world, player);
-    let tips = push_tips::all_data(world, player);
+    let tips = global::push_tips::all_data(world, player);
     let catalogs = global::catalog_all_data(world, player);
-    let world_watchers = world_watcher::all_data(world, player);
+    let world_watchers = global::world_watcher::all_data(world, player);
     send(world, Recipient::Player(uid), watchers);
     send(world, Recipient::Player(uid), tips);
     send(world, Recipient::Player(uid), catalogs);

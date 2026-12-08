@@ -122,8 +122,8 @@ mod tests {
     use crate::excel::avatar::{
         AvatarCurveRow, AvatarPromoteRow, AvatarRow, CurveInfo, PropGrowCurve,
     };
+    use crate::excel::item::weapon::{WeaponPromoteRow, WeaponProp, WeaponRow};
     use crate::excel::monster::MonsterRow;
-    use crate::excel::weapon::{WeaponPromoteRow, WeaponProp, WeaponRow};
     use crate::table::{MultiTable, Table};
 
     fn add(prop_type: FightProp, value: f32) -> AddProp {

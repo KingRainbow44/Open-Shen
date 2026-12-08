@@ -1,16 +1,12 @@
 //! The `ScriptLib` bindings whose state lives in world-gadget.
 
-mod context;
 mod controller;
 mod env_animal;
 mod gadget;
 mod hp;
 mod monster;
-mod platform;
-mod play;
 #[cfg(test)]
 mod testing;
-mod vehicle;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
@@ -28,7 +24,7 @@ fn build(r: &mut Registrar) {
     r.on_request(controller::on_execute_gadget_lua_req);
     r.on_event(controller::on_creature_hurt);
     r.on_event(controller::on_gear_ticked);
-    r.on_event(play::on_stage_changed);
+    r.on_event(gadget::play::on_stage_changed);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
@@ -56,16 +52,16 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
-            context::install(lua, &lib)?;
+            controller::context::install(lua, &lib)?;
             controller::install(lua, &lib)?;
             env_animal::install(lua, &lib)?;
             gadget::install(lua, &lib)?;
             hp::install(lua, &lib)?;
             monster::install(lua, &lib)?;
-            platform::install(lua, &lib)?;
-            play::install(lua, &lib)?;
+            gadget::platform::install(lua, &lib)?;
+            gadget::play::install(lua, &lib)?;
 
-            vehicle::install(lua, &lib)
+            gadget::vehicle::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

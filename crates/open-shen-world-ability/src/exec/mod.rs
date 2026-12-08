@@ -33,10 +33,12 @@ use crate::error::AbilityError;
 use crate::exec::actions::HpDebtHooks;
 use crate::exec::mixins::{MixinSlot, MixinSource};
 use crate::exec::predicates::PredicateFn;
-use crate::ids::InstancedAbilityId;
+use crate::instance::ids::InstancedAbilityId;
 use crate::instance::{Abilities, AbilityInstance};
+use crate::invoke::meta::{
+    has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of,
+};
 use crate::invoke::resolve;
-use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
 use crate::modifier::{AbilityConfig, AbilitySwitches, ModifierKey, Modifiers};
 use crate::values::{GlobalValues, ServerDynamicValues, ServerGlobalValues};
 

@@ -7,7 +7,7 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, UnixMillis};
 
 use crate::combine::UnlockedCombines;
-use crate::compound::CompoundQueues;
+use crate::cook::compound::CompoundQueues;
 use crate::cook::{Cooking, EscoffierCooks};
 use crate::forge::{ForgeQueue, ForgeQueues};
 use crate::proto::{CombineCompBin, CompoundQueueBin, CookCompBin, ForgeCompBin, ForgeQueueBin};

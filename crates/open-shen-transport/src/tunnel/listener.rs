@@ -13,12 +13,12 @@ use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use crate::address::identity::{Identity, Scope, ServerId, ServiceKind};
+use crate::address::subject::Delivery;
 use crate::broker::Broker;
+use crate::broker::incoming::{FailStatus, Request, Service};
 use crate::catalogue::game;
-use crate::identity::{Identity, Scope, ServerId, ServiceKind};
-use crate::incoming::{FailStatus, Request, Service};
 use crate::proto::{TunnelHello, TunnelHelloOk, TunnelOpenRefusal, TunnelOpenReq, TunnelOpenRsp};
-use crate::subject::Delivery;
 use crate::tunnel::connection::{DEFAULT_MAX_QUEUED_BYTES, Handshake};
 use crate::tunnel::endpoint::{Accepted, Bound, TunnelEndpoint};
 use crate::tunnel::frame::{Frame, MAX_FRAME};
@@ -399,13 +399,13 @@ async fn handshake(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::address::identity::Region;
+    use crate::broker::in_process::InProcessBus;
     use crate::config::BrokerConfig;
-    use crate::envelope::Context;
     use crate::error::BrokerError;
-    use crate::identity::Region;
-    use crate::in_process::InProcessBus;
     use crate::tunnel::TunnelEvent;
     use crate::tunnel::endpoint::Stream;
+    use crate::wire::envelope::Context;
 
     fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
         let scope = Scope::Region(Region::new("dev").unwrap());

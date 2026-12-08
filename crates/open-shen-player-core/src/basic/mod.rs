@@ -1,7 +1,5 @@
 //! The player entity's own components: profile, props, open states, resin, clocks and guids.
 
-pub mod audit;
-pub mod birthday;
 pub mod born;
 pub mod cond;
 pub mod daily;
@@ -31,11 +29,11 @@ pub use props::{
     add_stamina_limit, all_props, is_open, level, prop, set_prop, set_prop_and_notify,
 };
 
-use audit::AuditRules;
 use cond::{CondKind, CondTable};
 use daily::DailyRules;
 use level::WorldLevelAdjustRules;
 use open_state::OpenStateRules;
+use profile::audit::AuditRules;
 use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
@@ -90,7 +88,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, on_login);
     registrar.login_notify(LoginRank(100), notify_all);
     profile::register(registrar);
-    birthday::register(registrar);
+    profile::birthday::register(registrar);
     registrar.on_request(props::on_set_player_prop);
     registrar.on_request(open_state::on_set_open_state);
     registrar.on_request(time::on_set_pause);
@@ -178,7 +176,7 @@ fn on_login(world: &mut World, player: Entity) {
     level::refresh(world, player);
     open_state::recheck_all(world, player);
     let now = world.resource::<WallClock>().now();
-    audit::auto_pass(world, player, now);
+    profile::audit::auto_pass(world, player, now);
     profile::grant_default_name_card(world, player);
     profile::backfill_pictures(world, player);
 }

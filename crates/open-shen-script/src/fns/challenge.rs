@@ -10,8 +10,8 @@ use open_shen_world_group::challenge::{
 };
 
 use super::{bad, status};
+use crate::bind::cx::ScriptCx;
 use crate::bind::{Ret, bind};
-use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {

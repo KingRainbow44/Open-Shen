@@ -21,7 +21,7 @@ use open_shen_world_play::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
-use crate::records::{
+use crate::groups::records::{
     Rank, Run, SeekRound, SeekScore, add_run, add_seek_round, group_player, now_s, seek_to_client,
 };
 use crate::root::home_root;
@@ -459,8 +459,8 @@ mod tests {
     use open_shen_world_scene::peer::Peer;
 
     use super::*;
+    use crate::groups::records::{GroupRecord, HomeGroupRecords};
     use crate::module::choose_first_module;
-    use crate::records::{GroupRecord, HomeGroupRecords};
     use crate::scenes::LiveScenes;
     use crate::testing::{
         BALLOON_GROUP, BALLOON_PIECE, EXTERIOR, GROUP_PIECE, GUEST, MONDAY, OWNER, RACING_GROUP,

@@ -76,31 +76,31 @@ use open_shen_types::{
     SkillId, Uid, UnixMillis, Vec3,
 };
 
-use crate::ability_group::ChangeActivityAbilityGroups;
-use crate::assist::FetchFriendBriefs;
-use crate::bartender::LockRoomScene;
+use crate::activities::bartender::LockRoomScene;
+use crate::activities::expedition::path::SendExpeditionAssist;
+use crate::activities::graven_innocence::RefreshPhotoGroups;
+use crate::activities::rogue_diary::run::{ChangeRogueDiaryBuffs, RaiseRogueDiaryEvent};
+use crate::activities::vintage::market::SendVintageDividend;
+use crate::activities::winter_camp::WinterCampReads;
+use crate::avatar::assist::FetchFriendBriefs;
+use crate::calendar::lifecycle::{on_group_bundle_finished, on_region_search_finished};
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
     ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
     IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
-use crate::expedition_path::SendExpeditionAssist;
-use crate::graven_innocence::RefreshPhotoGroups;
-use crate::group_bundle::{
+use crate::ids::ActivityId;
+use crate::index::ActivityIndex;
+use crate::play::mp::{ScenePlayReads, ToggleMpPlay, ToggleScenePlay};
+use crate::progress::watcher::{take_watcher_reward, watcher_info};
+use crate::record::{Activities, ActivityRecord};
+use crate::world::ability_group::ChangeActivityAbilityGroups;
+use crate::world::group_bundle::{
     ActivateGroupBundle, GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark,
     UnregisterActivityBundles, UnregisterGroupBundle,
 };
-use crate::ids::ActivityId;
-use crate::index::ActivityIndex;
-use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
-use crate::mp_play::{ScenePlayReads, ToggleMpPlay, ToggleScenePlay};
-use crate::record::{Activities, ActivityRecord};
-use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
-use crate::rogue_diary_run::{ChangeRogueDiaryBuffs, RaiseRogueDiaryEvent};
-use crate::vintage_market::SendVintageDividend;
-use crate::watcher::{take_watcher_reward, watcher_info};
-use crate::winter_camp::WinterCampReads;
+use crate::world::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -4500,8 +4500,8 @@ impl Harness {
     pub(crate) fn burst(&mut self) -> Vec<Packet> {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
-        crate::ley_line::notify_page_lists(&mut self.world, self.player);
-        crate::lifecycle::notify_login_banners(&mut self.world, self.player);
+        crate::activities::ley_line::notify_page_lists(&mut self.world, self.player);
+        crate::calendar::lifecycle::notify_login_banners(&mut self.world, self.player);
         self.settle();
 
         self.sent()

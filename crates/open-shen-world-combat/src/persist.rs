@@ -5,17 +5,17 @@ use open_shen_types::{FightProp, Guid, LifeState, PlayerDieType};
 use crate::buff::{
     AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
 };
-use crate::guard::GmInvincible;
-use crate::kill::LastDeath;
+use crate::hp::guard::GmInvincible;
 use crate::life::Life;
+use crate::life::kill::LastDeath;
 use crate::props::init::{SavedCombat, SavedHpDebts};
 use crate::props::{FightProps, Layer};
 use crate::proto::{
     AvatarCombatBin, AvatarCombatStateCompBin, GmInvincibleCompBin, ServerBuffBin, ShareCdCompBin,
     ShareChargeBin, StaminaCompBin,
 };
-use crate::satiation::{self, Satiation, SatiationParams};
 use crate::share_cd::{ShareCdId, ShareCharge, ShareCooldowns};
+use crate::vitals::satiation::{self, Satiation, SatiationParams};
 
 pub const AVATAR_COMBAT_STATE: PersistEntry = PersistEntry {
     tag: "world-combat/avatar-combat-state",
@@ -721,7 +721,7 @@ mod tests {
     fn fed_player(registry: &Registry) -> (World, Entity, Entity) {
         let mut world = fresh();
         crate::buff::testing::insert_buff_data(&mut world);
-        world.init_resource::<crate::satiation::SatiationParams>();
+        world.init_resource::<crate::vitals::satiation::SatiationParams>();
         let player = registry
             .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
             .unwrap();
@@ -910,7 +910,7 @@ mod tests {
     fn a_decayed_satiation_is_written_back_and_no_longer_encoded() {
         use open_shen_types::UnixMillis;
 
-        use crate::satiation::add_satiation;
+        use crate::vitals::satiation::add_satiation;
 
         let registry = registry();
         let (mut world, player, avatar) = fed_player(&registry);
@@ -957,7 +957,7 @@ mod tests {
 
     #[test]
     fn a_loaded_full_avatar_decays_from_the_load_as_the_burst_says() {
-        use crate::satiation::{
+        use crate::vitals::satiation::{
             SatiationParams, avatar_satiation_data, satiation_full, start_decay_on_load,
         };
 

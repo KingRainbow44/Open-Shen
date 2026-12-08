@@ -107,153 +107,153 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `SetUpAvatarTeamReq` | C->S | 28691 | avatar_team_guid_list, cur_avatar_guid, team_id | mapped | id and fields: dump name | src/seam/team.rs `set_up_avatar_team` |
-| `SetUpAvatarTeamRsp` | S->C | 4254 | avatar_team_guid_list, cur_avatar_guid, team_id, retcode | mapped | id and fields: dump name | src/seam/team.rs `set_up_avatar_team` |
-| `ChooseCurAvatarTeamReq` | C->S | 28798 | team_id | mapped | id and fields: dump name | src/seam/team.rs `choose_cur_avatar_team` |
-| `ChooseCurAvatarTeamRsp` | S->C | 8831 | cur_team_id, retcode | mapped | id and fields: dump name | src/seam/team.rs `choose_cur_avatar_team` |
-| `ChangeAvatarReq` | C->S | 4204 | guid, skill_id | mapped | id: cmd id getter, AstaPS; fields: AstaPS, field shape (guid); dump name, AstaPS, field shape (skill_id) | src/seam/team.rs `change_avatar_req` |
-| `ChangeAvatarRsp` | S->C | 23219 | cur_guid, skill_id, retcode | mapped | id and fields: dump name | src/seam/team.rs `change_avatar_req` |
-| `AddBackupAvatarTeamReq` | C->S | 29601 | none | mapped | id: cmd id getter | src/seam/team.rs `add_backup_avatar_team` |
-| `AddBackupAvatarTeamRsp` | S->C | 25919 | retcode | mapped | id: cmd id getter, AstaPS; fields: writer tags, field shape (retcode) | src/seam/team.rs `add_backup_avatar_team` |
-| `DelBackupAvatarTeamReq` | C->S | 2864 | backup_avatar_team_id | mapped | id and fields: dump name | src/seam/team.rs `del_backup_avatar_team` |
-| `DelBackupAvatarTeamRsp` | S->C | 25323 | backup_avatar_team_id, retcode | mapped | id and fields: dump name | src/seam/team.rs `del_backup_avatar_team` |
-| `ChangeTeamNameReq` | C->S | 6665 | team_id, team_name | mapped | id and fields: dump name | src/seam/team.rs `change_team_name` |
-| `ChangeTeamNameRsp` | S->C | 27798 | team_id, team_name, retcode | mapped | id and fields: dump name | src/seam/team.rs `change_team_name` |
-| `ChangeMpTeamAvatarReq` | C->S | 9772 | avatar_guid_list, cur_avatar_guid | mapped | id and fields: dump name | src/seam/team.rs `change_mp_team_avatar` |
-| `ChangeMpTeamAvatarRsp` | S->C | 24314 | avatar_guid_list, cur_avatar_guid, retcode | mapped | id and fields: dump name | src/seam/team.rs `change_mp_team_avatar` |
-| `WearEquipReq` | C->S | 126 | avatar_guid, equip_guid | mapped | id and fields: dump name | src/seam/equip.rs `wear_equip`, `try_wear` |
-| `WearEquipRsp` | S->C | 2481 | avatar_guid, retcode | mapped | id and fields: dump name | src/seam/equip.rs `wear_equip`, `try_wear` |
-| `TakeoffEquipReq` | C->S | 28818 | avatar_guid, slot | mapped | id and fields: dump name | src/seam/equip.rs `takeoff_equip`, `try_takeoff` |
-| `TakeoffEquipRsp` | S->C | 5674 | avatar_guid, slot, retcode | mapped | id and fields: dump name | src/seam/equip.rs `takeoff_equip`, `try_takeoff` |
-| `AvatarUpgradeReq` | C->S | 25279 | avatar_guid, item_param_list, item_id*, count* | partial | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS, field shape (avatar_guid); writer tags, AstaPS, field shape (item_param_list); not mapped: item_id, count; the 7.2 client sends `item_param_list` only | src/seam/equip.rs `avatar_upgrade`, `upgrade_items` |
-| `AvatarUpgradeRsp` | S->C | 29443 | avatar_guid, old_level, cur_level, old_fight_prop_map*, cur_fight_prop_map*, retcode | partial | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (old_level, cur_level); not mapped: old_fight_prop_map, cur_fight_prop_map, which 7.2's reply does not have | src/seam/equip.rs `avatar_upgrade` |
-| `AvatarEquipChangeNotify` | S->C | 5724 | avatar_guid, equip_type, item_id, equip_guid, weapon, reliquary | mapped | id: dump name; fields: dump name (avatar_guid, equip_guid, weapon, reliquary); field shape (equip_type, item_id) | src/seam/equip.rs `send_equip_change`; built by player-core `equip_change_notify`, the seam patches `weapon.entity_id` |
-| `WeaponUpgradeReq` | C->S | 5955 | none | mapped | id: cmd id getter, AstaPS | src/seam/item.rs `weapon_upgrade`; fields read by player-core `on_weapon_upgrade` |
-| `WeaponUpgradeRsp` | S->C | 26830 | retcode | mapped | id and fields: dump name | src/seam/item.rs `weapon_upgrade`; the rest built by player-core |
-| `CalcWeaponUpgradeReturnItemsReq` | C->S | 20346 | none | mapped | id: cmd id getter, AstaPS | src/seam/item.rs `calc_return_items`; fields read by player-core `on_calc_return_items` |
-| `CalcWeaponUpgradeReturnItemsRsp` | S->C | 104 | retcode | mapped | id and fields: dump name | src/seam/item.rs `calc_return_items`; the rest built by player-core |
-| `WeaponPromoteReq` | C->S | 2437 | none | mapped | id: dump name | src/seam/item.rs `weapon_promote`; fields read by player-core `on_weapon_promote` |
-| `WeaponPromoteRsp` | S->C | 26301 | retcode | mapped | id and fields: dump name | src/seam/item.rs `weapon_promote`; the rest built by player-core |
-| `WeaponAwakenReq` | C->S | 21900 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/seam/item.rs `weapon_awaken`; fields read by player-core `on_weapon_awaken` |
-| `WeaponAwakenRsp` | S->C | 6841 | retcode | mapped | id and fields: dump name | src/seam/item.rs `weapon_awaken`; the rest built by player-core |
-| `ReliquaryUpgradeReq` | C->S | 27964 | none | mapped | id: cmd id getter, AstaPS | src/seam/item.rs `reliquary_upgrade`; fields read by player-core `on_reliquary_upgrade` |
-| `ReliquaryUpgradeRsp` | S->C | 26976 | retcode | mapped | id and fields: dump name | src/seam/item.rs `reliquary_upgrade`; the rest built by player-core |
-| `SetEquipLockStateReq` | C->S | 27421 | target_equip_guid, is_locked | mapped | id and fields: dump name | src/seam/item.rs `set_equip_lock_state` |
-| `SetEquipLockStateRsp` | S->C | 28792 | target_equip_guid, is_locked, retcode | mapped | id and fields: dump name | src/seam/item.rs `set_equip_lock_state` |
-| `UseItemReq` | C->S | 2122 | guid, target_guid, count, option_idx | mapped | id and fields: dump name | src/seam/item.rs `use_item` |
-| `UseItemRsp` | S->C | 24995 | guid, target_guid, option_idx, item_id, retcode | mapped | id and fields: dump name | src/seam/item.rs `use_item` |
-| `PathfindingEnterSceneReq` | C->S | 2375 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/pathfinding.rs `pathfinding_enter_scene` |
-| `PathfindingEnterSceneRsp` | S->C | 2340 | retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `pathfinding_enter_scene` |
-| `QueryPathReq` | C->S | 2302 | query_id, query_type, source_pos, destination_pos | mapped | id and fields: dump name | src/seam/pathfinding.rs `query_path`, `straight_query_path` |
-| `QueryPathRsp` | S->C | 2377 | query_id, corners, query_status, retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `straight_query_path` |
-| `ToTheMoonEnterSceneReq` | C->S | 6191 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/pathfinding.rs `to_the_moon_enter_scene` |
-| `ToTheMoonEnterSceneRsp` | S->C | 6179 | retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `to_the_moon_enter_scene` |
-| `ToTheMoonQueryPathReq` | C->S | 6111 | query_id, query_type, source_pos, destination_pos, destination_pos_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (query_id, query_type, source_pos); field shape (destination_pos); writer tags, field shape (destination_pos_list) | src/seam/pathfinding.rs `to_the_moon_query_path`, `straight_to_the_moon_query_path` |
-| `ToTheMoonQueryPathRsp` | S->C | 6156 | query_id, corners, query_status, retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `straight_to_the_moon_query_path` |
-| `AvatarDieAnimationEndReq` | C->S | 28357 | die_guid, skill_id | mapped | id and fields: dump name; the 7.2 client sends the dead avatar's entity id in `die_guid`, echoed as official | src/seam/revive.rs `avatar_die_animation_end` |
-| `AvatarDieAnimationEndRsp` | S->C | 29820 | die_guid, skill_id, retcode | mapped | id and fields: dump name | src/seam/revive.rs `avatar_die_animation_end` |
-| `WorldPlayerDieNotify` | S->C | 4889 | die_type, monster_id, gadget_id | mapped | id and fields: dump name | src/seam/revive.rs `all_dead` |
-| `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | src/seam/revive.rs `dungeon_all_dead` via world-dungeon `on_all_dead` |
-| `WorldPlayerReviveReq` | C->S | 21369 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/revive.rs `world_player_revive` |
-| `WorldPlayerReviveRsp` | S->C | 22826 | retcode | mapped | id and fields: dump name | src/seam/revive.rs `world_player_revive` |
-| `UnlockTransPointReq` | C->S | 20494 | scene_id, point_id | mapped | id and fields: dump name | src/seam/scene.rs `unlock_trans_point` |
-| `UnlockTransPointRsp` | S->C | 6339 | retcode | mapped | id and fields: dump name | src/seam/scene.rs `unlock_trans_point` |
-| `SceneTransToPointReq` | C->S | 26942 | scene_id, point_id | mapped | id and fields: dump name | src/seam/scene.rs `scene_trans_to_point` |
-| `SceneTransToPointRsp` | S->C | 2443 | scene_id, point_id, retcode | mapped | id and fields: dump name | src/seam/scene.rs `scene_trans_to_point` |
-| `PersonalSceneJumpReq` | C->S | 21536 | point_id | mapped | id and fields: dump name | src/seam/scene.rs `personal_scene_jump` |
-| `PersonalSceneJumpRsp` | S->C | 2882 | dest_scene_id, dest_pos, retcode | mapped | id and fields: dump name | src/seam/scene.rs `personal_scene_jump` |
-| `GetScenePointReq` | C->S | 2720 | scene_id, belong_uid | mapped | id and fields: dump name | src/seam/scene.rs `get_scene_point` |
-| `GetScenePointRsp` | S->C | 28627 | scene_id, retcode, belong_uid, unlocked_point_list, locked_point_list, unlock_area_list, hide_point_list, unhide_point_list, group_unlimit_point_list | mapped | id: dump name; fields: dump name (scene_id, retcode, belong_uid); writer tags (unlocked_point_list); writer tags, dump name, field shape (locked_point_list); AstaPS (unlock_area_list, group_unlimit_point_list); writer tags, dump name (hide_point_list, unhide_point_list) | src/seam/scene.rs `get_scene_point`; lists filled by player-core `fill_scene_point_rsp` |
-| `GetSceneAreaReq` | C->S | 8758 | scene_id, belong_uid | mapped | id and fields: dump name | src/seam/scene.rs `get_scene_area` |
-| `GetSceneAreaRsp` | S->C | 4256 | scene_id, retcode, area_id_list, city_info_list | mapped | id and fields: dump name | src/seam/scene.rs `get_scene_area`; lists filled by player-core and feature-exploration `fill_scene_area_rsp` |
-| `GetMapAreaReq` | C->S | 29480 | none | mapped | id: cmd id getter, AstaPS | src/seam/scene.rs `get_map_area` |
-| `GetMapAreaRsp` | S->C | 25820 | map_area_info_list | mapped | id and fields: dump name | src/seam/scene.rs `get_map_area` |
-| `CreateVehicleReq` | C->S | 24169 | scene_point_id, vehicle_id, pos, rot | mapped | id and fields: dump name | src/seam/scene.rs `create_vehicle`, `spawn_vehicle` |
-| `CreateVehicleRsp` | S->C | 8641 | retcode, vehicle_id, entity_id | mapped | id and fields: dump name | src/seam/scene.rs `create_vehicle` |
-| `AllMarkPointNotify` | S->C | 9998 | mark_list | mapped | id and fields: dump name | src/seam/scene.rs `send_marks`; built by player-core `notify_all_marks` on each `SceneInitFinished` |
-| `PlayerEnterDungeonReq` | C->S | 28317 | dungeon_id, point_id | mapped | id and fields: dump name | src/seam/dungeon.rs `player_enter_dungeon` |
-| `PlayerEnterDungeonRsp` | S->C | 20811 | dungeon_id, point_id, retcode | mapped | id and fields: dump name | src/seam/dungeon.rs `player_enter_dungeon` |
-| `DungeonCandidateTeamInfoNotify` | S->C | 6323 | dungeon_id, match_type, player_state_map, ready_player_uid, avatar_list | mapped | id and fields: dump name | src/seam/dungeon.rs `candidate_team_changed` |
-| `DungeonSettleNotify` | S->C | 26907 | dungeon_id, is_success, result, close_time, use_time, create_player_uid, fail_cond_list, tower_level_end_notify | mapped | id: dump name; fields: dump name (dungeon_id, is_success, close_time, use_time, fail_cond_list, tower_level_end_notify); AstaPS (result, create_player_uid) | src/seam/dungeon.rs `settle_notify`, `dungeon_settled`; the tower detail comes from src/seam/tower.rs `settle_detail` |
-| `DungeonCandidateTeamDismissNotify` | S->C | 4876 | reason, player_uid | mapped | id and fields: dump name | src/save/mod.rs `leave` (on a disconnect) and `force_exit` call world-dungeon `candidate::on_disconnect`, which builds it |
-| `DungeonEntryInfoReq` | C->S | 23010 | scene_id, point_id | mapped | id and fields: logged packets | src/seam/dungeon_entry.rs `dungeon_entry_info` |
-| `DungeonEntryInfoRsp` | S->C | 25586 | point_id, dungeon_entry_list, recommend_dungeon_id, retcode | mapped | id: dump name; fields: dump name (point_id, dungeon_entry_list, retcode); AstaPS (recommend_dungeon_id) | src/seam/dungeon_entry.rs `dungeon_entry_info` |
-| `GetDailyDungeonEntryInfoReq` | C->S | 6912 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/dungeon_entry.rs `daily_dungeon_entry_info` |
-| `GetDailyDungeonEntryInfoRsp` | S->C | 27460 | daily_dungeon_info_list, retcode | mapped | id and fields: dump name | src/seam/dungeon_entry.rs `daily_dungeon_entry_info` |
-| `StartEffigyChallengeReq` | C->S | none | challenge_id*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity_dungeon.rs `start_effigy_challenge` |
-| `StartEffigyChallengeRsp` | S->C | none | retcode*, challenge_id*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `start_effigy_challenge` |
-| `EffigyChallengeV2EnterDungeonReq` | C->S | none | level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity_dungeon.rs `effigy_challenge_v2_enter_dungeon` |
-| `EffigyChallengeV2EnterDungeonRsp` | S->C | none | retcode*, level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `effigy_challenge_v2_enter_dungeon` |
-| `ChannellerSlabEnterLoopDungeonReq` | C->S | none | dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
-| `ChannellerSlabEnterLoopDungeonRsp` | S->C | none | retcode*, dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
-| `CheckArenaChallengeLevelReq` | C->S | 21238 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1862); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/arena_challenge.rs `check_arena_challenge_level` |
-| `CheckArenaChallengeLevelRsp` | S->C | 8517 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1863); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/arena_challenge.rs `check_arena_challenge_level` |
-| `EnterArenaChallengeLevelReq` | C->S | 1151 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1864); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/arena_challenge.rs `enter_arena_challenge_level` |
-| `EnterArenaChallengeLevelRsp` | S->C | 28646 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1865); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/arena_challenge.rs `enter_arena_challenge_level` |
-| `StartFishingReq` | C->S | 28310 | rod_entity_id, fish_pool_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name (fish_pool_id), field shape (rod_entity_id, the obfuscated name of `FishCastRodReq`'s; the client never fills it, so it reads 0) | src/seam/fishing.rs `start_fishing` |
-| `FishCastRodReq` | C->S | 1654 | pos, bait_id, rod_id, rod_entity_id | mapped | id and pos: dump name; fields: writer tags, sender match against an older client (bait_id, rod_id, rod_entity_id) | src/seam/fishing.rs `cast_rod`, `cast` |
-| `FishBattleEndRsp` | S->C | 2697 | reward_item_list, drop_item_list, talent_item_list, retcode, no_reward_reason, is_got_reward, battle_result | mapped | id and fields: dump name; drop_item_list and talent_item_list: writer tags, sender match against an older client (the handler's order and the extra mark on the talent items) | src/seam/fishing.rs `battle_end`, `grant_catch` |
-| `ExitFishingReq` | C->S | 27833 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/fishing.rs `exit_fishing` |
-| `TowerEnterLevelReq` | C->S | 24552 | enter_point_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (enter_point_id) | src/seam/tower.rs `tower_enter_level` |
-| `TowerEnterLevelRsp` | S->C | 28131 | retcode, tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | src/seam/tower.rs `tower_enter_level`; the success reply is built by feature-tower `progress::enter_level` |
-| `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | src/seam/tower.rs `settle_detail`; sent as `DungeonSettleNotify.detail`, built by feature-tower `on_dungeon_settled` |
+| `SetUpAvatarTeamReq` | C->S | 28691 | avatar_team_guid_list, cur_avatar_guid, team_id | mapped | id and fields: dump name | src/seam/avatar/team.rs `set_up_avatar_team` |
+| `SetUpAvatarTeamRsp` | S->C | 4254 | avatar_team_guid_list, cur_avatar_guid, team_id, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `set_up_avatar_team` |
+| `ChooseCurAvatarTeamReq` | C->S | 28798 | team_id | mapped | id and fields: dump name | src/seam/avatar/team.rs `choose_cur_avatar_team` |
+| `ChooseCurAvatarTeamRsp` | S->C | 8831 | cur_team_id, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `choose_cur_avatar_team` |
+| `ChangeAvatarReq` | C->S | 4204 | guid, skill_id | mapped | id: cmd id getter, AstaPS; fields: AstaPS, field shape (guid); dump name, AstaPS, field shape (skill_id) | src/seam/avatar/team.rs `change_avatar_req` |
+| `ChangeAvatarRsp` | S->C | 23219 | cur_guid, skill_id, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `change_avatar_req` |
+| `AddBackupAvatarTeamReq` | C->S | 29601 | none | mapped | id: cmd id getter | src/seam/avatar/team.rs `add_backup_avatar_team` |
+| `AddBackupAvatarTeamRsp` | S->C | 25919 | retcode | mapped | id: cmd id getter, AstaPS; fields: writer tags, field shape (retcode) | src/seam/avatar/team.rs `add_backup_avatar_team` |
+| `DelBackupAvatarTeamReq` | C->S | 2864 | backup_avatar_team_id | mapped | id and fields: dump name | src/seam/avatar/team.rs `del_backup_avatar_team` |
+| `DelBackupAvatarTeamRsp` | S->C | 25323 | backup_avatar_team_id, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `del_backup_avatar_team` |
+| `ChangeTeamNameReq` | C->S | 6665 | team_id, team_name | mapped | id and fields: dump name | src/seam/avatar/team.rs `change_team_name` |
+| `ChangeTeamNameRsp` | S->C | 27798 | team_id, team_name, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `change_team_name` |
+| `ChangeMpTeamAvatarReq` | C->S | 9772 | avatar_guid_list, cur_avatar_guid | mapped | id and fields: dump name | src/seam/avatar/team.rs `change_mp_team_avatar` |
+| `ChangeMpTeamAvatarRsp` | S->C | 24314 | avatar_guid_list, cur_avatar_guid, retcode | mapped | id and fields: dump name | src/seam/avatar/team.rs `change_mp_team_avatar` |
+| `WearEquipReq` | C->S | 126 | avatar_guid, equip_guid | mapped | id and fields: dump name | src/seam/avatar/equip.rs `wear_equip`, `try_wear` |
+| `WearEquipRsp` | S->C | 2481 | avatar_guid, retcode | mapped | id and fields: dump name | src/seam/avatar/equip.rs `wear_equip`, `try_wear` |
+| `TakeoffEquipReq` | C->S | 28818 | avatar_guid, slot | mapped | id and fields: dump name | src/seam/avatar/equip.rs `takeoff_equip`, `try_takeoff` |
+| `TakeoffEquipRsp` | S->C | 5674 | avatar_guid, slot, retcode | mapped | id and fields: dump name | src/seam/avatar/equip.rs `takeoff_equip`, `try_takeoff` |
+| `AvatarUpgradeReq` | C->S | 25279 | avatar_guid, item_param_list, item_id*, count* | partial | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS, field shape (avatar_guid); writer tags, AstaPS, field shape (item_param_list); not mapped: item_id, count; the 7.2 client sends `item_param_list` only | src/seam/avatar/equip.rs `avatar_upgrade`, `upgrade_items` |
+| `AvatarUpgradeRsp` | S->C | 29443 | avatar_guid, old_level, cur_level, old_fight_prop_map*, cur_fight_prop_map*, retcode | partial | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (old_level, cur_level); not mapped: old_fight_prop_map, cur_fight_prop_map, which 7.2's reply does not have | src/seam/avatar/equip.rs `avatar_upgrade` |
+| `AvatarEquipChangeNotify` | S->C | 5724 | avatar_guid, equip_type, item_id, equip_guid, weapon, reliquary | mapped | id: dump name; fields: dump name (avatar_guid, equip_guid, weapon, reliquary); field shape (equip_type, item_id) | src/seam/avatar/equip.rs `send_equip_change`; built by player-core `equip_change_notify`, the seam patches `weapon.entity_id` |
+| `WeaponUpgradeReq` | C->S | 5955 | none | mapped | id: cmd id getter, AstaPS | src/seam/avatar/item.rs `weapon_upgrade`; fields read by player-core `on_weapon_upgrade` |
+| `WeaponUpgradeRsp` | S->C | 26830 | retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `weapon_upgrade`; the rest built by player-core |
+| `CalcWeaponUpgradeReturnItemsReq` | C->S | 20346 | none | mapped | id: cmd id getter, AstaPS | src/seam/avatar/item.rs `calc_return_items`; fields read by player-core `on_calc_return_items` |
+| `CalcWeaponUpgradeReturnItemsRsp` | S->C | 104 | retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `calc_return_items`; the rest built by player-core |
+| `WeaponPromoteReq` | C->S | 2437 | none | mapped | id: dump name | src/seam/avatar/item.rs `weapon_promote`; fields read by player-core `on_weapon_promote` |
+| `WeaponPromoteRsp` | S->C | 26301 | retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `weapon_promote`; the rest built by player-core |
+| `WeaponAwakenReq` | C->S | 21900 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/seam/avatar/item.rs `weapon_awaken`; fields read by player-core `on_weapon_awaken` |
+| `WeaponAwakenRsp` | S->C | 6841 | retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `weapon_awaken`; the rest built by player-core |
+| `ReliquaryUpgradeReq` | C->S | 27964 | none | mapped | id: cmd id getter, AstaPS | src/seam/avatar/item.rs `reliquary_upgrade`; fields read by player-core `on_reliquary_upgrade` |
+| `ReliquaryUpgradeRsp` | S->C | 26976 | retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `reliquary_upgrade`; the rest built by player-core |
+| `SetEquipLockStateReq` | C->S | 27421 | target_equip_guid, is_locked | mapped | id and fields: dump name | src/seam/avatar/item.rs `set_equip_lock_state` |
+| `SetEquipLockStateRsp` | S->C | 28792 | target_equip_guid, is_locked, retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `set_equip_lock_state` |
+| `UseItemReq` | C->S | 2122 | guid, target_guid, count, option_idx | mapped | id and fields: dump name | src/seam/avatar/item.rs `use_item` |
+| `UseItemRsp` | S->C | 24995 | guid, target_guid, option_idx, item_id, retcode | mapped | id and fields: dump name | src/seam/avatar/item.rs `use_item` |
+| `PathfindingEnterSceneReq` | C->S | 2375 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/scene/pathfinding.rs `pathfinding_enter_scene` |
+| `PathfindingEnterSceneRsp` | S->C | 2340 | retcode | mapped | id and fields: dump name | src/seam/scene/pathfinding.rs `pathfinding_enter_scene` |
+| `QueryPathReq` | C->S | 2302 | query_id, query_type, source_pos, destination_pos | mapped | id and fields: dump name | src/seam/scene/pathfinding.rs `query_path`, `straight_query_path` |
+| `QueryPathRsp` | S->C | 2377 | query_id, corners, query_status, retcode | mapped | id and fields: dump name | src/seam/scene/pathfinding.rs `straight_query_path` |
+| `ToTheMoonEnterSceneReq` | C->S | 6191 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/scene/pathfinding.rs `to_the_moon_enter_scene` |
+| `ToTheMoonEnterSceneRsp` | S->C | 6179 | retcode | mapped | id and fields: dump name | src/seam/scene/pathfinding.rs `to_the_moon_enter_scene` |
+| `ToTheMoonQueryPathReq` | C->S | 6111 | query_id, query_type, source_pos, destination_pos, destination_pos_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (query_id, query_type, source_pos); field shape (destination_pos); writer tags, field shape (destination_pos_list) | src/seam/scene/pathfinding.rs `to_the_moon_query_path`, `straight_to_the_moon_query_path` |
+| `ToTheMoonQueryPathRsp` | S->C | 6156 | query_id, corners, query_status, retcode | mapped | id and fields: dump name | src/seam/scene/pathfinding.rs `straight_to_the_moon_query_path` |
+| `AvatarDieAnimationEndReq` | C->S | 28357 | die_guid, skill_id | mapped | id and fields: dump name; the 7.2 client sends the dead avatar's entity id in `die_guid`, echoed as official | src/seam/avatar/revive.rs `avatar_die_animation_end` |
+| `AvatarDieAnimationEndRsp` | S->C | 29820 | die_guid, skill_id, retcode | mapped | id and fields: dump name | src/seam/avatar/revive.rs `avatar_die_animation_end` |
+| `WorldPlayerDieNotify` | S->C | 4889 | die_type, monster_id, gadget_id | mapped | id and fields: dump name | src/seam/avatar/revive.rs `all_dead` |
+| `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | src/seam/avatar/revive.rs `dungeon_all_dead` via world-dungeon `on_all_dead` |
+| `WorldPlayerReviveReq` | C->S | 21369 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/avatar/revive.rs `world_player_revive` |
+| `WorldPlayerReviveRsp` | S->C | 22826 | retcode | mapped | id and fields: dump name | src/seam/avatar/revive.rs `world_player_revive` |
+| `UnlockTransPointReq` | C->S | 20494 | scene_id, point_id | mapped | id and fields: dump name | src/seam/scene/mod.rs `unlock_trans_point` |
+| `UnlockTransPointRsp` | S->C | 6339 | retcode | mapped | id and fields: dump name | src/seam/scene/mod.rs `unlock_trans_point` |
+| `SceneTransToPointReq` | C->S | 26942 | scene_id, point_id | mapped | id and fields: dump name | src/seam/scene/mod.rs `scene_trans_to_point` |
+| `SceneTransToPointRsp` | S->C | 2443 | scene_id, point_id, retcode | mapped | id and fields: dump name | src/seam/scene/mod.rs `scene_trans_to_point` |
+| `PersonalSceneJumpReq` | C->S | 21536 | point_id | mapped | id and fields: dump name | src/seam/scene/mod.rs `personal_scene_jump` |
+| `PersonalSceneJumpRsp` | S->C | 2882 | dest_scene_id, dest_pos, retcode | mapped | id and fields: dump name | src/seam/scene/mod.rs `personal_scene_jump` |
+| `GetScenePointReq` | C->S | 2720 | scene_id, belong_uid | mapped | id and fields: dump name | src/seam/scene/mod.rs `get_scene_point` |
+| `GetScenePointRsp` | S->C | 28627 | scene_id, retcode, belong_uid, unlocked_point_list, locked_point_list, unlock_area_list, hide_point_list, unhide_point_list, group_unlimit_point_list | mapped | id: dump name; fields: dump name (scene_id, retcode, belong_uid); writer tags (unlocked_point_list); writer tags, dump name, field shape (locked_point_list); AstaPS (unlock_area_list, group_unlimit_point_list); writer tags, dump name (hide_point_list, unhide_point_list) | src/seam/scene/mod.rs `get_scene_point`; lists filled by player-core `fill_scene_point_rsp` |
+| `GetSceneAreaReq` | C->S | 8758 | scene_id, belong_uid | mapped | id and fields: dump name | src/seam/scene/mod.rs `get_scene_area` |
+| `GetSceneAreaRsp` | S->C | 4256 | scene_id, retcode, area_id_list, city_info_list | mapped | id and fields: dump name | src/seam/scene/mod.rs `get_scene_area`; lists filled by player-core and feature-exploration `fill_scene_area_rsp` |
+| `GetMapAreaReq` | C->S | 29480 | none | mapped | id: cmd id getter, AstaPS | src/seam/scene/mod.rs `get_map_area` |
+| `GetMapAreaRsp` | S->C | 25820 | map_area_info_list | mapped | id and fields: dump name | src/seam/scene/mod.rs `get_map_area` |
+| `CreateVehicleReq` | C->S | 24169 | scene_point_id, vehicle_id, pos, rot | mapped | id and fields: dump name | src/seam/scene/mod.rs `create_vehicle`, `spawn_vehicle` |
+| `CreateVehicleRsp` | S->C | 8641 | retcode, vehicle_id, entity_id | mapped | id and fields: dump name | src/seam/scene/mod.rs `create_vehicle` |
+| `AllMarkPointNotify` | S->C | 9998 | mark_list | mapped | id and fields: dump name | src/seam/scene/mod.rs `send_marks`; built by player-core `notify_all_marks` on each `SceneInitFinished` |
+| `PlayerEnterDungeonReq` | C->S | 28317 | dungeon_id, point_id | mapped | id and fields: dump name | src/seam/dungeon/mod.rs `player_enter_dungeon` |
+| `PlayerEnterDungeonRsp` | S->C | 20811 | dungeon_id, point_id, retcode | mapped | id and fields: dump name | src/seam/dungeon/mod.rs `player_enter_dungeon` |
+| `DungeonCandidateTeamInfoNotify` | S->C | 6323 | dungeon_id, match_type, player_state_map, ready_player_uid, avatar_list | mapped | id and fields: dump name | src/seam/dungeon/mod.rs `candidate_team_changed` |
+| `DungeonSettleNotify` | S->C | 26907 | dungeon_id, is_success, result, close_time, use_time, create_player_uid, fail_cond_list, tower_level_end_notify | mapped | id: dump name; fields: dump name (dungeon_id, is_success, close_time, use_time, fail_cond_list, tower_level_end_notify); AstaPS (result, create_player_uid) | src/seam/dungeon/mod.rs `settle_notify`, `dungeon_settled`; the tower detail comes from src/seam/dungeon/tower.rs `settle_detail` |
+| `DungeonCandidateTeamDismissNotify` | S->C | 4876 | reason, player_uid | mapped | id and fields: dump name | src/save/mod.rs `leave` (on a disconnect) and `force_exit` call world-dungeon `enter::candidate::on_disconnect`, which builds it |
+| `DungeonEntryInfoReq` | C->S | 23010 | scene_id, point_id | mapped | id and fields: logged packets | src/seam/dungeon/entry.rs `dungeon_entry_info` |
+| `DungeonEntryInfoRsp` | S->C | 25586 | point_id, dungeon_entry_list, recommend_dungeon_id, retcode | mapped | id: dump name; fields: dump name (point_id, dungeon_entry_list, retcode); AstaPS (recommend_dungeon_id) | src/seam/dungeon/entry.rs `dungeon_entry_info` |
+| `GetDailyDungeonEntryInfoReq` | C->S | 6912 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/dungeon/entry.rs `daily_dungeon_entry_info` |
+| `GetDailyDungeonEntryInfoRsp` | S->C | 27460 | daily_dungeon_info_list, retcode | mapped | id and fields: dump name | src/seam/dungeon/entry.rs `daily_dungeon_entry_info` |
+| `StartEffigyChallengeReq` | C->S | none | challenge_id*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity/dungeon.rs `start_effigy_challenge` |
+| `StartEffigyChallengeRsp` | S->C | none | retcode*, challenge_id*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity/dungeon.rs `start_effigy_challenge` |
+| `EffigyChallengeV2EnterDungeonReq` | C->S | none | level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity/dungeon.rs `effigy_challenge_v2_enter_dungeon` |
+| `EffigyChallengeV2EnterDungeonRsp` | S->C | none | retcode*, level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name | src/seam/activity/dungeon.rs `effigy_challenge_v2_enter_dungeon` |
+| `ChannellerSlabEnterLoopDungeonReq` | C->S | none | dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity/dungeon.rs `channeller_slab_enter_loop_dungeon` |
+| `ChannellerSlabEnterLoopDungeonRsp` | S->C | none | retcode*, dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity/dungeon.rs `channeller_slab_enter_loop_dungeon` |
+| `CheckArenaChallengeLevelReq` | C->S | 21238 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1862); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/activity/arena_challenge.rs `check_arena_challenge_level` |
+| `CheckArenaChallengeLevelRsp` | S->C | 8517 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1863); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/activity/arena_challenge.rs `check_arena_challenge_level` |
+| `EnterArenaChallengeLevelReq` | C->S | 1151 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1864); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/activity/arena_challenge.rs `enter_arena_challenge_level` |
+| `EnterArenaChallengeLevelRsp` | S->C | 28646 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1865); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/activity/arena_challenge.rs `enter_arena_challenge_level` |
+| `StartFishingReq` | C->S | 28310 | rod_entity_id, fish_pool_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name (fish_pool_id), field shape (rod_entity_id, the obfuscated name of `FishCastRodReq`'s; the client never fills it, so it reads 0) | src/seam/exploration/fishing.rs `start_fishing` |
+| `FishCastRodReq` | C->S | 1654 | pos, bait_id, rod_id, rod_entity_id | mapped | id and pos: dump name; fields: writer tags, sender match against an older client (bait_id, rod_id, rod_entity_id) | src/seam/exploration/fishing.rs `cast_rod`, `cast` |
+| `FishBattleEndRsp` | S->C | 2697 | reward_item_list, drop_item_list, talent_item_list, retcode, no_reward_reason, is_got_reward, battle_result | mapped | id and fields: dump name; drop_item_list and talent_item_list: writer tags, sender match against an older client (the handler's order and the extra mark on the talent items) | src/seam/exploration/fishing.rs `battle_end`, `grant_catch` |
+| `ExitFishingReq` | C->S | 27833 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/exploration/fishing.rs `exit_fishing` |
+| `TowerEnterLevelReq` | C->S | 24552 | enter_point_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (enter_point_id) | src/seam/dungeon/tower.rs `tower_enter_level` |
+| `TowerEnterLevelRsp` | S->C | 28131 | retcode, tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | src/seam/dungeon/tower.rs `tower_enter_level`; the success reply is built by feature-tower `progress::enter_level` |
+| `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | src/seam/dungeon/tower.rs `settle_detail`; sent as `DungeonSettleNotify.detail`, built by feature-tower `on_dungeon_settled` |
 | `GadgetInteractReq` | C->S | 1891 | gadget_entity_id, gadget_id, op_type, resin_cost_type, claim_times | mapped | id: dump name; fields: dump name (gadget_entity_id, op_type, resin_cost_type); writer tags (gadget_id); logged packets, writer tags (claim_times, the Open Shen name of the 7.2 double claim count at 1) | src/seam/interact.rs `gadget_interact` |
 | `GadgetInteractRsp` | S->C | 20297 | gadget_entity_id, gadget_id, interact_type, op_type, retcode | mapped | id: dump name; fields: dump name (gadget_entity_id, interact_type, op_type, retcode); field shape (gadget_id) | src/seam/interact.rs `gadget_interact` |
 | `DropHintNotify` | S->C | 24196 | position, item_id_list | mapped | id and fields: dump name | src/seam/interact.rs `send_drop_hints` |
-| `StoreItemChangeNotify` | S->C | 7608 | item_list, store_type | mapped | id and fields: dump name | src/seam/interact.rs `flush_item_notifies` after chest, statue and pickup rewards (also src/seam/exploration.rs `grant_bag_roll`, `bundle_reward_drop`; src/seam/monster_drop.rs `drop_for`); built by player-core |
-| `ItemAddHintNotify` | S->C | 5662 | item_list, overflow_transformed_item_list, reason | mapped | id: dump name; fields: writer tags, field shape (item_list); writer tags (overflow_transformed_item_list); dump name (reason) | src/seam/interact.rs `flush_item_notifies` (also src/seam/exploration.rs `grant_bag_roll`, `bundle_reward_drop`; src/seam/monster_drop.rs `drop_for`); built by player-core |
-| `GetInvestigationMonsterReq` | C->S | 29386 | city_id_list, is_for_mark | mapped | id: cmd id getter, sender match against an older client; fields: field shape (city_id_list); writer tags, field shape (is_for_mark) | src/seam/exploration.rs `on_get_investigation_monster` |
-| `GetInvestigationMonsterRsp` | S->C | 22631 | monster_list, is_for_mark | mapped | id and fields: dump name | src/seam/exploration.rs `on_get_investigation_monster` |
-| `InvestigationMonsterUpdateNotify` | S->C | 26189 | investigation_monster | mapped | id and fields: dump name | src/seam/exploration.rs `refresh_tracking` |
-| `WorldAllRoutineTypeNotify` | S->C | 8889 | world_routine_type_list | mapped | id and fields: dump name | src/seam/exploration.rs `player_joined_world`, `owner_scene_init_finished`; built by feature-exploration `routine::world_notify` |
-| `WorldOwnerBlossomBriefInfoNotify` | S->C | 20409 | brief_info_list | mapped | id and fields: dump name | src/seam/exploration.rs `player_joined_world`, `owner_scene_init_finished`; built by feature-exploration `blossom::world_notify` |
-| `GroupLinkAllNotify` | S->C | 4929 | bundle_list | mapped | id and fields: dump name | src/seam/exploration.rs `player_joined_world`; built by feature-exploration `group_link::world_notify` |
-| `DeathZoneInfoNotify` | S->C | 6911 | death_zone_info_list | mapped | id and fields: dump name | src/seam/exploration.rs `player_joined_world`, `death_zones_on_scene_init_finished`; built by feature-exploration `death_zone::world_notify` |
-| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | src/seam/home.rs `notify_all_data`; src/seam/home_world.rs `entered_home_scene` via world-home `notify_basic_info`; src/seam/home_world.rs `on_update_arrangement` |
-| `HomeAvatarRewardEventNotify` | S->C | 748 | reward_event, pending_list, is_event_trigger | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via feature-home `companion::notify_event_data` |
-| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | src/seam/home.rs `notify_all_data`; src/seam/home_world.rs `entered_home_scene` via world-home `comfort::info_notify` |
-| `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | src/seam/home.rs `scene_list_sent`; forwards the big world's notify into the loaded home |
-| `HomeChangeModuleReq` | C->S | 21043 | target_module_id | mapped | id and fields: dump name | src/seam/home_world.rs `on_change_module` |
-| `HomeChangeModuleRsp` | S->C | 6805 | target_module_id, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_change_module` |
-| `HomeUpdateArrangementInfoReq` | C->S | 26470 | scene_arrangement_info | mapped | id and fields: dump name | src/seam/home_world.rs `on_update_arrangement` |
-| `HomeUpdateArrangementInfoRsp` | S->C | 4591 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_update_arrangement` |
-| `HomeEditCustomFurnitureReq` | C->S | 2609 | custom_furniture_info | mapped | id and fields: dump name | src/seam/home_world.rs `on_edit_custom_furniture` |
-| `HomeEditCustomFurnitureRsp` | S->C | 20274 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_edit_custom_furniture` |
-| `HomeLimitedShopBuyGoodsReq` | C->S | 9309 | goods, buy_count | mapped | id and fields: dump name | src/seam/home_world.rs `on_buy_goods` |
-| `HomeLimitedShopBuyGoodsRsp` | S->C | 20349 | goods, buy_count, goods_list, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_buy_goods` |
-| `HomeLimitedShopGoodsListReq` | C->S | 8208 | none | mapped | id: cmd id getter, sender match against an older client (6.7, the shop 1049 page) | src/seam/home_world.rs `on_goods_list` |
-| `HomeLimitedShopGoodsListRsp` | S->C | 2917 | shop, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_goods_list` |
-| `HomePlantSeedReq` | C->S | 20900 | field_guid, index, seed_id_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (field_guid, index); field shape (seed_id_list) | src/seam/home_world.rs `on_plant_seed` |
-| `HomePlantSeedRsp` | S->C | 25392 | retcode | mapped | id: cmd id getter, sender match against an older client (6.7 planting dialog handler); fields: writer tags (retcode) | src/seam/home_world.rs `on_plant_seed` |
-| `HomeSceneInitFinishReq` | C->S | 9118 | none | mapped | cmd id getter (the fieldless class the home module sends from its scene init; logged sessions send an empty 9118 after every home `SceneInitFinishReq`) | src/seam/home_world.rs `on_scene_init_finish` |
-| `HomeSceneInitFinishRsp` | S->C | 2648 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` |
-| `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
-| `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
-| `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
-| `HomePlantFieldNotify` | S->C | 6600 | field | mapped | id and fields: dump name | src/seam/home_world.rs `on_plant_seed` via world-home `notify_field` |
-| `QuickUseWidgetReq` | C->S | 9655 | location_info, creator_info | mapped | id and fields: dump name | src/seam/widget.rs `on_quick_use`, `quick_use_location`; the rest read by feature-widget `check_quick_use` |
-| `QuickUseWidgetRsp` | S->C | 27638 | material_id, retcode, detector_data, client_collector_data, client_detector_result | mapped | id and fields: dump name (client_detector_result's success: the detector's use callback) | src/seam/widget.rs `on_quick_use` |
-| `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | src/seam/widget.rs `on_quick_use`, `on_do_bag` via feature-widget `cooldown::start_and_notify` |
-| `WidgetDoBagReq` | C->S | 8050 | location_info, widget_creator_info, material_id | mapped | id and fields: dump name | src/seam/widget.rs `on_do_bag`, `bag_location`; the rest read by feature-widget `check_bag_use` |
-| `WidgetDoBagRsp` | S->C | 5379 | retcode | mapped | id and fields: dump name | src/seam/widget.rs `on_do_bag` |
-| `UseWidgetCreateGadgetReq` | C->S | 361 | material_id, pos, rot | mapped | id and fields: dump name | src/seam/widget.rs `on_create_gadget` |
-| `UseWidgetCreateGadgetRsp` | S->C | 8019 | retcode, material_id | mapped | id and fields: dump name | src/seam/widget.rs `on_create_gadget` |
-| `AnchorPointOpReq` | C->S | 27029 | anchor_point_id, anchor_point_op_type | mapped | id: cmd id getter, AstaPS; fields: writer tags (anchor_point_id, anchor_point_op_type) | src/seam/widget.rs `on_anchor_point_op` |
-| `AnchorPointOpRsp` | S->C | 3964 | anchor_point_id, anchor_point_op_type, retcode | mapped | id: dump name; fields: writer tags (anchor_point_id, anchor_point_op_type); dump name (retcode) | src/seam/widget.rs `on_anchor_point_op` |
-| `AnchorPointDataNotify` | S->C | 29928 | anchor_point_list, next_usable_time*, anchor_point_material_next_usable_time_list | partial | id: dump name; fields: dump name (anchor_point_list, the list `AllWidgetDataNotify` holds at 11; anchor_point_material_next_usable_time_list); not mapped: next_usable_time, which 7.2 replaces with the per-material list (plan 072) | src/seam/widget.rs `on_anchor_point_op` via feature-widget `on_anchor_op` and `anchor::notify` |
-| `WidgetCaptureAnimalReq` | C->S | 29287 | material_id, entity_id, pos | mapped | id and fields: dump name | src/seam/widget/capture.rs `on_capture_animal` |
-| `WidgetCaptureAnimalRsp` | S->C | 24436 | material_id, pos, entity_id, retcode | mapped | id and fields: dump name | src/seam/widget/capture.rs `on_capture_animal` |
-| `WidgetGadgetAllDataNotify` | S->C | 6583 | widget_gadget_data | mapped | id and fields: dump name | src/seam/widget.rs `notify_all_gadget_data` |
-| `WidgetGadgetDataNotify` | S->C | 22808 | widget_gadget_data | mapped | id and fields: dump name | src/seam/widget.rs `notify_gadget_data` |
-| `WidgetGadgetDestroyNotify` | S->C | 4046 | entity_id | mapped | id and fields: dump name | src/seam/widget.rs `retract_entity` |
-| `QuestCreateEntityReq` | C->S | 8659 | quest_id, parent_quest_id, entity, is_rewind | mapped | id and fields: dump name | src/seam/quest_entity.rs `create_entity` |
-| `QuestCreateEntityRsp` | S->C | 3512 | quest_id, parent_quest_id, entity, entity_id, is_rewind, retcode | mapped | id and fields: dump name | src/seam/quest_entity.rs `create_entity` |
-| `QuestDestroyEntityReq` | C->S | 9293 | scene_id, entity_id | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_entity` |
-| `QuestDestroyEntityRsp` | S->C | 20032 | scene_id, entity_id, retcode | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_entity` |
-| `QuestDestroyNpcReq` | C->S | 21951 | npc_id, parent_quest_id | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_npc` |
-| `QuestDestroyNpcRsp` | S->C | 3635 | npc_id, parent_quest_id, retcode | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_npc` |
-| `QuestTransmitReq` | C->S | 8227 | quest_id, point_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (quest_id, point_id) | src/seam/quest_transmit.rs `quest_transmit` |
-| `QuestTransmitRsp` | S->C | 3380 | quest_id, point_id, retcode | mapped | id and fields: dump name | src/seam/quest_transmit.rs `quest_transmit` |
+| `StoreItemChangeNotify` | S->C | 7608 | item_list, store_type | mapped | id and fields: dump name | src/seam/interact.rs `flush_item_notifies` after chest, statue and pickup rewards (also src/seam/exploration/mod.rs `grant_bag_roll`, `bundle_reward_drop`; src/seam/monster_drop.rs `drop_for`); built by player-core |
+| `ItemAddHintNotify` | S->C | 5662 | item_list, overflow_transformed_item_list, reason | mapped | id: dump name; fields: writer tags, field shape (item_list); writer tags (overflow_transformed_item_list); dump name (reason) | src/seam/interact.rs `flush_item_notifies` (also src/seam/exploration/mod.rs `grant_bag_roll`, `bundle_reward_drop`; src/seam/monster_drop.rs `drop_for`); built by player-core |
+| `GetInvestigationMonsterReq` | C->S | 29386 | city_id_list, is_for_mark | mapped | id: cmd id getter, sender match against an older client; fields: field shape (city_id_list); writer tags, field shape (is_for_mark) | src/seam/exploration/mod.rs `on_get_investigation_monster` |
+| `GetInvestigationMonsterRsp` | S->C | 22631 | monster_list, is_for_mark | mapped | id and fields: dump name | src/seam/exploration/mod.rs `on_get_investigation_monster` |
+| `InvestigationMonsterUpdateNotify` | S->C | 26189 | investigation_monster | mapped | id and fields: dump name | src/seam/exploration/mod.rs `refresh_tracking` |
+| `WorldAllRoutineTypeNotify` | S->C | 8889 | world_routine_type_list | mapped | id and fields: dump name | src/seam/exploration/mod.rs `player_joined_world`, `owner_scene_init_finished`; built by feature-exploration `open_world::routine::world_notify` |
+| `WorldOwnerBlossomBriefInfoNotify` | S->C | 20409 | brief_info_list | mapped | id and fields: dump name | src/seam/exploration/mod.rs `player_joined_world`, `owner_scene_init_finished`; built by feature-exploration `open_world::blossom::world_notify` |
+| `GroupLinkAllNotify` | S->C | 4929 | bundle_list | mapped | id and fields: dump name | src/seam/exploration/mod.rs `player_joined_world`; built by feature-exploration `open_world::group_link::world_notify` |
+| `DeathZoneInfoNotify` | S->C | 6911 | death_zone_info_list | mapped | id and fields: dump name | src/seam/exploration/mod.rs `player_joined_world`, `death_zones_on_scene_init_finished`; built by feature-exploration `open_world::regional_play::death_zone::world_notify` |
+| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | src/seam/home/mod.rs `notify_all_data`; src/seam/home/world.rs `entered_home_scene` via world-home `notify_basic_info`; src/seam/home/world.rs `on_update_arrangement` |
+| `HomeAvatarRewardEventNotify` | S->C | 748 | reward_event, pending_list, is_event_trigger | mapped | id and fields: dump name | src/seam/home/world.rs `on_scene_init_finish` via feature-home `companion::notify_event_data` |
+| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | src/seam/home/mod.rs `notify_all_data`; src/seam/home/world.rs `entered_home_scene` via world-home `comfort::info_notify` |
+| `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | src/seam/home/mod.rs `scene_list_sent`; forwards the big world's notify into the loaded home |
+| `HomeChangeModuleReq` | C->S | 21043 | target_module_id | mapped | id and fields: dump name | src/seam/home/world.rs `on_change_module` |
+| `HomeChangeModuleRsp` | S->C | 6805 | target_module_id, retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_change_module` |
+| `HomeUpdateArrangementInfoReq` | C->S | 26470 | scene_arrangement_info | mapped | id and fields: dump name | src/seam/home/world.rs `on_update_arrangement` |
+| `HomeUpdateArrangementInfoRsp` | S->C | 4591 | retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_update_arrangement` |
+| `HomeEditCustomFurnitureReq` | C->S | 2609 | custom_furniture_info | mapped | id and fields: dump name | src/seam/home/world.rs `on_edit_custom_furniture` |
+| `HomeEditCustomFurnitureRsp` | S->C | 20274 | retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_edit_custom_furniture` |
+| `HomeLimitedShopBuyGoodsReq` | C->S | 9309 | goods, buy_count | mapped | id and fields: dump name | src/seam/home/world.rs `on_buy_goods` |
+| `HomeLimitedShopBuyGoodsRsp` | S->C | 20349 | goods, buy_count, goods_list, retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_buy_goods` |
+| `HomeLimitedShopGoodsListReq` | C->S | 8208 | none | mapped | id: cmd id getter, sender match against an older client (6.7, the shop 1049 page) | src/seam/home/world.rs `on_goods_list` |
+| `HomeLimitedShopGoodsListRsp` | S->C | 2917 | shop, retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_goods_list` |
+| `HomePlantSeedReq` | C->S | 20900 | field_guid, index, seed_id_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (field_guid, index); field shape (seed_id_list) | src/seam/home/world.rs `on_plant_seed` |
+| `HomePlantSeedRsp` | S->C | 25392 | retcode | mapped | id: cmd id getter, sender match against an older client (6.7 planting dialog handler); fields: writer tags (retcode) | src/seam/home/world.rs `on_plant_seed` |
+| `HomeSceneInitFinishReq` | C->S | 9118 | none | mapped | cmd id getter (the fieldless class the home module sends from its scene init; logged sessions send an empty 9118 after every home `SceneInitFinishReq`) | src/seam/home/world.rs `on_scene_init_finish` |
+| `HomeSceneInitFinishRsp` | S->C | 2648 | retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_scene_init_finish` |
+| `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | src/seam/home/world.rs `on_scene_init_finish` via world-home `notify_after_init` |
+| `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list | mapped | id and fields: dump name | src/seam/home/world.rs `on_scene_init_finish` via world-home `notify_after_init` |
+| `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | src/seam/home/world.rs `on_scene_init_finish` via world-home `notify_after_init` |
+| `HomePlantFieldNotify` | S->C | 6600 | field | mapped | id and fields: dump name | src/seam/home/world.rs `on_plant_seed` via world-home `notify_field` |
+| `QuickUseWidgetReq` | C->S | 9655 | location_info, creator_info | mapped | id and fields: dump name | src/seam/widget/mod.rs `on_quick_use`, `quick_use_location`; the rest read by feature-widget `check_quick_use` |
+| `QuickUseWidgetRsp` | S->C | 27638 | material_id, retcode, detector_data, client_collector_data, client_detector_result | mapped | id and fields: dump name (client_detector_result's success: the detector's use callback) | src/seam/widget/mod.rs `on_quick_use` |
+| `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | src/seam/widget/mod.rs `on_quick_use`, `on_do_bag` via feature-widget `cooldown::start_and_notify` |
+| `WidgetDoBagReq` | C->S | 8050 | location_info, widget_creator_info, material_id | mapped | id and fields: dump name | src/seam/widget/mod.rs `on_do_bag`, `bag_location`; the rest read by feature-widget `check_bag_use` |
+| `WidgetDoBagRsp` | S->C | 5379 | retcode | mapped | id and fields: dump name | src/seam/widget/mod.rs `on_do_bag` |
+| `UseWidgetCreateGadgetReq` | C->S | 361 | material_id, pos, rot | mapped | id and fields: dump name | src/seam/widget/mod.rs `on_create_gadget` |
+| `UseWidgetCreateGadgetRsp` | S->C | 8019 | retcode, material_id | mapped | id and fields: dump name | src/seam/widget/mod.rs `on_create_gadget` |
+| `AnchorPointOpReq` | C->S | 27029 | anchor_point_id, anchor_point_op_type | mapped | id: cmd id getter, AstaPS; fields: writer tags (anchor_point_id, anchor_point_op_type) | src/seam/widget/mod.rs `on_anchor_point_op` |
+| `AnchorPointOpRsp` | S->C | 3964 | anchor_point_id, anchor_point_op_type, retcode | mapped | id: dump name; fields: writer tags (anchor_point_id, anchor_point_op_type); dump name (retcode) | src/seam/widget/mod.rs `on_anchor_point_op` |
+| `AnchorPointDataNotify` | S->C | 29928 | anchor_point_list, next_usable_time*, anchor_point_material_next_usable_time_list | partial | id: dump name; fields: dump name (anchor_point_list, the list `AllWidgetDataNotify` holds at 11; anchor_point_material_next_usable_time_list); not mapped: next_usable_time, which 7.2 replaces with the per-material list (plan 072) | src/seam/widget/mod.rs `on_anchor_point_op` via feature-widget `on_anchor_op` and `anchor::notify` |
+| `WidgetCaptureAnimalReq` | C->S | 29287 | material_id, entity_id, pos | mapped | id and fields: dump name | src/seam/widget/capture/mod.rs `on_capture_animal` |
+| `WidgetCaptureAnimalRsp` | S->C | 24436 | material_id, pos, entity_id, retcode | mapped | id and fields: dump name | src/seam/widget/capture/mod.rs `on_capture_animal` |
+| `WidgetGadgetAllDataNotify` | S->C | 6583 | widget_gadget_data | mapped | id and fields: dump name | src/seam/widget/mod.rs `notify_all_gadget_data` |
+| `WidgetGadgetDataNotify` | S->C | 22808 | widget_gadget_data | mapped | id and fields: dump name | src/seam/widget/mod.rs `notify_gadget_data` |
+| `WidgetGadgetDestroyNotify` | S->C | 4046 | entity_id | mapped | id and fields: dump name | src/seam/widget/mod.rs `retract_entity` |
+| `QuestCreateEntityReq` | C->S | 8659 | quest_id, parent_quest_id, entity, is_rewind | mapped | id and fields: dump name | src/seam/quest/entity.rs `create_entity` |
+| `QuestCreateEntityRsp` | S->C | 3512 | quest_id, parent_quest_id, entity, entity_id, is_rewind, retcode | mapped | id and fields: dump name | src/seam/quest/entity.rs `create_entity` |
+| `QuestDestroyEntityReq` | C->S | 9293 | scene_id, entity_id | mapped | id and fields: dump name | src/seam/quest/entity.rs `destroy_entity` |
+| `QuestDestroyEntityRsp` | S->C | 20032 | scene_id, entity_id, retcode | mapped | id and fields: dump name | src/seam/quest/entity.rs `destroy_entity` |
+| `QuestDestroyNpcReq` | C->S | 21951 | npc_id, parent_quest_id | mapped | id and fields: dump name | src/seam/quest/entity.rs `destroy_npc` |
+| `QuestDestroyNpcRsp` | S->C | 3635 | npc_id, parent_quest_id, retcode | mapped | id and fields: dump name | src/seam/quest/entity.rs `destroy_npc` |
+| `QuestTransmitReq` | C->S | 8227 | quest_id, point_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (quest_id, point_id) | src/seam/quest/transmit.rs `quest_transmit` |
+| `QuestTransmitRsp` | S->C | 3380 | quest_id, point_id, retcode | mapped | id and fields: dump name | src/seam/quest/transmit.rs `quest_transmit` |
 | `BackMyWorldReq` | C->S | 28289 | none | mapped | id: cmd id getter, sender match against an older client, logged packets | src/coop/leave.rs `on_back_my_world` |
 | `BackMyWorldRsp` | S->C | 606 | retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_back_my_world` |
 | `ChangeWorldToSingleModeReq` | C->S | 6686 | none | mapped | id: cmd id getter, field shape (its sender waits out the reply's `quit_mp_valid_time`) | src/coop/leave.rs `on_change_world_to_single_mode` |
@@ -262,35 +262,35 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `SceneKickPlayerRsp` | S->C | 7699 | target_uid, retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerNotify` | S->C | 9299 | kicker_uid, target_uid | mapped | id and fields: dump name | src/coop/leave.rs `kick` |
 | `PlayerQuitFromMpNotify` | S->C | 6906 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit`, `go_home`, `quit_now` |
-| `ClientReconnectNotify` | S->C | 25625 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit_now`; src/console/commands.rs `relog` sends it with no field set |
-| `PlayerQuitFromHomeNotify` | S->C | 731 | reason | mapped | id and fields: dump name | src/coop/home.rs `leave_home` |
-| `TryEnterHomeRsp` | S->C | 21603 | retcode, target_uid, param_list | mapped | id and fields: dump name | src/coop/home_entry.rs `answer` |
+| `ClientReconnectNotify` | S->C | 25625 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit_now`; src/console/commands/mod.rs `relog` sends it with no field set |
+| `PlayerQuitFromHomeNotify` | S->C | 731 | reason | mapped | id and fields: dump name | src/coop/home/mod.rs `leave_home` |
+| `TryEnterHomeRsp` | S->C | 21603 | retcode, target_uid, param_list | mapped | id and fields: dump name | src/coop/home/entry.rs `answer` |
 | `GetWorldMpInfoReq` | C->S | 3966 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/coop/search.rs `on_world_info` |
 | `GetWorldMpInfoRsp` | S->C | 5681 | is_in_mp_mode, quit_mp_valid_time | mapped | id and fields: dump name | src/coop/search.rs `on_world_info` |
 | `GetOnlinePlayerInfoReq` | C->S | 22360 | target_uid, online_id, psn_id | mapped | id and fields: dump name | src/coop/search.rs `on_info`, `wanted` |
 | `GetOnlinePlayerInfoRsp` | S->C | 8094 | target_uid, target_player_info, retcode | mapped | id and fields: dump name | src/coop/search.rs `info_rsp` |
 | `GetOnlinePlayerListReq` | C->S | 22361 | none | mapped | id: cmd id getter, sender match against an older client | src/coop/search.rs `on_list` |
 | `GetOnlinePlayerListRsp` | S->C | 24184 | player_info_list, retcode | mapped | id and fields: dump name | src/coop/search.rs `list_rsp` |
-| `GetPlayerMpModeAvailabilityReq` | C->S | 3902 | none | mapped | id: cmd id getter, sender match against an older client | src/coop/apply.rs `on_availability` |
-| `GetPlayerMpModeAvailabilityRsp` | S->C | 21234 | mp_ret, param_list | mapped | id and fields: dump name | src/coop/apply.rs `on_availability` |
-| `JoinPlayerSceneReq` | C->S | 5840 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (target_uid) | src/coop/apply.rs `on_join_player_scene` |
-| `JoinPlayerSceneRsp` | S->C | 5538 | retcode | mapped | id and fields: dump name | src/coop/apply.rs `on_join_player_scene` (answers `JOIN_OTHER_WAIT` and defers the move) |
-| `PlayerApplyEnterMpReq` | C->S | 9526 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (target_uid) | src/coop/apply.rs `on_apply` |
-| `PlayerApplyEnterMpRsp` | S->C | 28177 | target_uid, retcode | mapped | id and fields: dump name | src/coop/apply.rs `on_apply` |
-| `PlayerApplyEnterMpNotify` | S->C | 5948 | src_player_info | mapped | id and fields: dump name | src/coop/apply.rs `on_apply`, `judge_apply` |
-| `PlayerApplyEnterMpResultReq` | C->S | 4544 | apply_uid, is_agreed | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (apply_uid, is_agreed) | src/coop/apply.rs `on_apply_result` |
-| `PlayerApplyEnterMpResultRsp` | S->C | 9447 | apply_uid, is_agreed, retcode | mapped | id and fields: dump name | src/coop/apply.rs `on_apply_result` |
-| `PlayerApplyEnterMpResultNotify` | S->C | 806 | target_uid, target_nickname, is_agreed, reason | mapped | id and fields: dump name | src/coop/apply.rs `apply_result` |
+| `GetPlayerMpModeAvailabilityReq` | C->S | 3902 | none | mapped | id: cmd id getter, sender match against an older client | src/coop/apply/mod.rs `on_availability` |
+| `GetPlayerMpModeAvailabilityRsp` | S->C | 21234 | mp_ret, param_list | mapped | id and fields: dump name | src/coop/apply/mod.rs `on_availability` |
+| `JoinPlayerSceneReq` | C->S | 5840 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (target_uid) | src/coop/apply/mod.rs `on_join_player_scene` |
+| `JoinPlayerSceneRsp` | S->C | 5538 | retcode | mapped | id and fields: dump name | src/coop/apply/mod.rs `on_join_player_scene` (answers `JOIN_OTHER_WAIT` and defers the move) |
+| `PlayerApplyEnterMpReq` | C->S | 9526 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (target_uid) | src/coop/apply/mod.rs `on_apply` |
+| `PlayerApplyEnterMpRsp` | S->C | 28177 | target_uid, retcode | mapped | id and fields: dump name | src/coop/apply/mod.rs `on_apply` |
+| `PlayerApplyEnterMpNotify` | S->C | 5948 | src_player_info | mapped | id and fields: dump name | src/coop/apply/mod.rs `on_apply`, `judge_apply` |
+| `PlayerApplyEnterMpResultReq` | C->S | 4544 | apply_uid, is_agreed | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (apply_uid, is_agreed) | src/coop/apply/mod.rs `on_apply_result` |
+| `PlayerApplyEnterMpResultRsp` | S->C | 9447 | apply_uid, is_agreed, retcode | mapped | id and fields: dump name | src/coop/apply/mod.rs `on_apply_result` |
+| `PlayerApplyEnterMpResultNotify` | S->C | 806 | target_uid, target_nickname, is_agreed, reason | mapped | id and fields: dump name | src/coop/apply/mod.rs `apply_result` |
 | `PlayerPreEnterMpNotify` | S->C | 25817 | uid, nickname, state | mapped | id and fields: dump name | src/coop/admit.rs `pre_enter` |
 | `WorldPlayerInfoNotify` | S->C | 20401 | player_info_list, player_uid_list | mapped | id and fields: dump name | src/coop/admit.rs `entered`; built by world-scene `notify_world_players` |
 | `WorldDataNotify` | S->C | 7828 | world_prop_map | mapped | id and fields: dump name | src/coop/admit.rs `to_multi`, src/coop/leave.rs `quit_now`; built by world-scene `notify_mp_mode` |
-| `PlayerChatReq` | C->S | 8841 | channel_id, chat_info | mapped | id and fields: dump name | src/coop/world_chat.rs `on_chat`, `chat` |
-| `PlayerChatRsp` | S->C | 996 | retcode | mapped | id and fields: dump name | src/coop/world_chat.rs `on_chat` |
-| `PlayerChatNotify` | S->C | 21635 | chat_info, channel_id | mapped | id and fields: dump name | src/coop/chat.rs `world_line`, `hint`; src/coop/world_chat.rs `chat`; system hints from src/coop/admit.rs `deliver_lines`, `entered` and src/coop/leave.rs `left` |
-| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/console/chat.rs `on_contact_message` via feature-social `contact::reply` |
-| `PlayerChatCDNotify` | S->C | 21023 | over_time | mapped | id and fields: dump name | src/coop/world_chat.rs `chat` |
+| `PlayerChatReq` | C->S | 8841 | channel_id, chat_info | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat`, `chat` |
+| `PlayerChatRsp` | S->C | 996 | retcode | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat` |
+| `PlayerChatNotify` | S->C | 21635 | chat_info, channel_id | mapped | id and fields: dump name | src/coop/chat/mod.rs `world_line`, `hint`; src/coop/chat/world.rs `chat`; system hints from src/coop/admit.rs `deliver_lines`, `entered` and src/coop/leave.rs `left` |
+| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/console/frontend/chat.rs `on_contact_message` via feature-social `contact::reply` |
+| `PlayerChatCDNotify` | S->C | 21023 | over_time | mapped | id and fields: dump name | src/coop/chat/world.rs `chat` |
 | `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | src/coop/availability.rs, via player-core `set_prop_and_notify` for prop 10018 |
-| `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | src/coop/matchjoin.rs `join_host_world`, `answered`; built by feature-match `agreed_result` |
+| `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | src/coop/apply/matchjoin.rs `join_host_world`, `answered`; built by feature-match `agreed_result` |
 | `PlayerLoginReq` | C->S | 23172 | language_type, client_token* | partial | id and fields: dump name; not mapped: client_token, which the 7.2 client never sends; the gate fills it from the session's KCP token (b11de853e) and the other starred fields on the way to the game (009) | src/login/enter.rs `enter_world`, `rebind`; waited for in src/login/driver.rs `wait_for_request` |
 | `PlayerLoginRsp` | S->C | 20835 | retcode, is_new_player, is_relogin, player_data_version, total_tick_time, is_transfer, target_uid, target_home_owner_uid, game_biz, client_data_version, client_silence_data_version, client_md5, client_silence_md5, client_version_suffix, client_silence_version_suffix, res_version_config, next_res_version_config, next_resource_url | mapped | id: dump name; fields: dump name (retcode, is_relogin, total_tick_time, target_uid, game_biz, client_data_version, client_silence_data_version, client_version_suffix, client_silence_version_suffix, res_version_config, next_res_version_config, next_resource_url; is_transfer and target_home_owner_uid by the obfuscated names they share with the request); AstaPS (client_md5, client_silence_md5); field shape (player_data_version; is_new_player, by elimination among the reply's small bools) | src/login/enter.rs `login_rsp`, `respond`; src/login/hotfix.rs `with_versions`; src/login/driver.rs refusal |
 | `PingReq` | C->S | 26605 | seq, client_time, total_tick_time, ue_time | mapped | id: dump name; fields: AstaPS (seq, client_time); dump name (total_tick_time, ue_time) | src/login/ping.rs `on_ping` |
@@ -305,52 +305,52 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `PlayerLogoutReq` | C->S | 22252 | none | mapped | id: dump name | src/save/mod.rs `on_logout`; no response |
 | `PlayerForceExitReq` | C->S | 22134 | none | mapped | id: logged packets | src/save/mod.rs `on_force_exit` |
 | `PlayerForceExitRsp` | S->C | 6417 | none | mapped | id: dump name | src/save/mod.rs `on_force_exit` (empty ack) |
-| `ServerAnnounceNotify` | S->C | 2228 | announce_data_list | mapped | id and fields: dump name | src/console/serve.rs `announce_notify`, `announce_to_all` |
+| `ServerAnnounceNotify` | S->C | 2228 | announce_data_list | mapped | id and fields: dump name | src/console/frontend/serve.rs `announce_notify`, `announce_to_all` |
 | `GCGAskDuelRsp` | S->C | 27205 | retcode | mapped | id: cmd id getter; fields: dump name (retcode, by the name translation) | src/multi/gcg.rs `ask_answer` |
 | `MailChangeNotify` | S->C | 1675 | mail_list | mapped | id and fields: dump name | src/multi/push.rs `deliver_mail`; built by feature-mail `reply::on_new_mail` |
 | `ClientNewMailNotify` | S->C | 1412 | not_got_attachment_num*, not_read_num*, AABECKMMEAC | partial | id: dump name; fields: writer tags, field shape (AABECKMMEAC); not mapped: not_got_attachment_num, not_read_num; the 7.2 client draws the red dot from `AABECKMMEAC` alone | src/multi/push.rs `deliver_mail`; built by feature-mail `reply::on_new_mail` |
-| `AddRandTaskInfoNotify` | S->C | 6579 | rand_task_id, pos | mapped | id and fields: dump name | src/seam/rand_task.rs `notify_added` |
-| `AvatarChangeElementTypeReq` | C->S | 9279 | scene_id, area_id | mapped | id and fields: dump name | src/seam/avatar.rs `change_element_type` |
-| `DungeonEntryToBeExploreNotify` | S->C | 26153 | scene_id, dungeon_entry_config_id, dungeon_entry_scene_point_id | mapped | id and fields: dump name | src/seam/dungeon_entry.rs `to_be_explored` |
-| `EnterFishingReq` | C->S | 21676 | fish_pool_id | mapped | id and fields: dump name | src/seam/fishing.rs `enter_fishing` |
-| `EnterFishingRsp` | S->C | 20313 | fish_pool_id, retcode | mapped | id and fields: dump name | src/seam/fishing.rs `enter_fishing` |
-| `ExitFishingRsp` | S->C | 24435 | retcode | mapped | id and fields: dump name | src/seam/fishing.rs `exit_fishing` |
-| `FishBattleBeginReq` | C->S | 29630 | none | mapped | id: dump name | src/seam/fishing.rs `battle_begin` |
-| `FishBattleBeginRsp` | S->C | 23871 | retcode | mapped | id and fields: dump name | src/seam/fishing.rs `battle_begin` |
-| `FishBattleEndReq` | C->S | 25815 | battle_result, max_bonus_time | mapped | id and fields: dump name | src/seam/fishing.rs `battle_end`, `end_battle` |
-| `FishBiteReq` | C->S | 26576 | none | mapped | id: dump name | src/seam/fishing.rs `fish_bite` |
-| `FishBiteRsp` | S->C | 8380 | retcode | mapped | id and fields: dump name | src/seam/fishing.rs `fish_bite` |
-| `FishCastRodRsp` | S->C | 20933 | retcode | mapped | id and fields: dump name | src/seam/fishing.rs `cast_rod` |
-| `GCGSettleOptionReq` | C->S | 27669 | none | mapped | id: field shape | src/seam/tavern.rs `settle_option`; feature-gcg `on_settle_option` reads it |
-| `GCGSettleOptionRsp` | S->C | 25780 | none | mapped | id: cmd id getter | src/seam/tavern.rs `settle_option`; built by feature-gcg `on_settle_option` |
-| `GetDungeonEntryExploreConditionReq` | C->S | 22287 | scene_id, dungeon_entry_scene_point_id | mapped | id: field shape; fields: writer tags | src/seam/dungeon_entry.rs `dungeon_entry_explore_condition` |
-| `GetDungeonEntryExploreConditionRsp` | S->C | 5635 | retcode, dungeon_entry_cond | mapped | id and fields: dump name | src/seam/dungeon_entry.rs `dungeon_entry_explore_condition` |
-| `HideAndSeekSelectAvatarReq` | C->S | 29019 | avatar_id | mapped | id: field shape; fields: field shape | src/seam/hide_and_seek.rs `select_avatar` |
-| `HideAndSeekSelectSkillReq` | C->S | 20612 | skill_list | mapped | id: field shape; fields: field shape | src/seam/hide_and_seek.rs `select_skill` |
-| `HideAndSeekSelectSkillRsp` | S->C | 2876 | skill_list, retcode | mapped | id: field shape; fields: field shape | src/seam/hide_and_seek.rs `select_skill` |
-| `HideAndSeekSetReadyReq` | C->S | 9876 | none | mapped | id: field shape | src/seam/hide_and_seek.rs `set_ready` |
+| `AddRandTaskInfoNotify` | S->C | 6579 | rand_task_id, pos | mapped | id and fields: dump name | src/seam/quest/rand_task.rs `notify_added` |
+| `AvatarChangeElementTypeReq` | C->S | 9279 | scene_id, area_id | mapped | id and fields: dump name | src/seam/avatar/mod.rs `change_element_type` |
+| `DungeonEntryToBeExploreNotify` | S->C | 26153 | scene_id, dungeon_entry_config_id, dungeon_entry_scene_point_id | mapped | id and fields: dump name | src/seam/dungeon/entry.rs `to_be_explored` |
+| `EnterFishingReq` | C->S | 21676 | fish_pool_id | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `enter_fishing` |
+| `EnterFishingRsp` | S->C | 20313 | fish_pool_id, retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `enter_fishing` |
+| `ExitFishingRsp` | S->C | 24435 | retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `exit_fishing` |
+| `FishBattleBeginReq` | C->S | 29630 | none | mapped | id: dump name | src/seam/exploration/fishing.rs `battle_begin` |
+| `FishBattleBeginRsp` | S->C | 23871 | retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `battle_begin` |
+| `FishBattleEndReq` | C->S | 25815 | battle_result, max_bonus_time | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `battle_end`, `end_battle` |
+| `FishBiteReq` | C->S | 26576 | none | mapped | id: dump name | src/seam/exploration/fishing.rs `fish_bite` |
+| `FishBiteRsp` | S->C | 8380 | retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `fish_bite` |
+| `FishCastRodRsp` | S->C | 20933 | retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `cast_rod` |
+| `GCGSettleOptionReq` | C->S | 27669 | none | mapped | id: field shape | src/seam/gcg/tavern.rs `settle_option`; feature-gcg `on_settle_option` reads it |
+| `GCGSettleOptionRsp` | S->C | 25780 | none | mapped | id: cmd id getter | src/seam/gcg/tavern.rs `settle_option`; built by feature-gcg `on_settle_option` |
+| `GetDungeonEntryExploreConditionReq` | C->S | 22287 | scene_id, dungeon_entry_scene_point_id | mapped | id: field shape; fields: writer tags | src/seam/dungeon/entry.rs `dungeon_entry_explore_condition` |
+| `GetDungeonEntryExploreConditionRsp` | S->C | 5635 | retcode, dungeon_entry_cond | mapped | id and fields: dump name | src/seam/dungeon/entry.rs `dungeon_entry_explore_condition` |
+| `HideAndSeekSelectAvatarReq` | C->S | 29019 | avatar_id | mapped | id: field shape; fields: field shape | src/seam/activity/hide_and_seek.rs `select_avatar` |
+| `HideAndSeekSelectSkillReq` | C->S | 20612 | skill_list | mapped | id: field shape; fields: field shape | src/seam/activity/hide_and_seek.rs `select_skill` |
+| `HideAndSeekSelectSkillRsp` | S->C | 2876 | skill_list, retcode | mapped | id: field shape; fields: field shape | src/seam/activity/hide_and_seek.rs `select_skill` |
+| `HideAndSeekSetReadyReq` | C->S | 9876 | none | mapped | id: field shape | src/seam/activity/hide_and_seek.rs `set_ready` |
 | `HitTreeNotify` | C->S | 27250 | tree_type, tree_pos, drop_pos | mapped | id and fields: dump name | src/seam/tree.rs `on_hit_tree` |
-| `HomePreviewBlueprintReq` | C->S | 21622 | none | mapped | id: cmd id getter | src/seam/home_world.rs `on_preview_blueprint`; feature-home `preview` reads it |
-| `HomeUpdateFishFarmingInfoReq` | C->S | 7256 | fish_farming_info | mapped | id and fields: dump name | src/seam/home_world.rs `on_update_fish` |
-| `HomeUpdateFishFarmingInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | src/seam/home_world.rs `on_update_fish` |
-| `HomeUpdateScenePointFishFarmingInfoReq` | C->S | 22050 | fish_farming_info | mapped | id and fields: dump name | src/seam/home_world.rs `on_update_scene_point_fish` |
-| `HomeUpdateScenePointFishFarmingInfoRsp` | S->C | 6433 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_update_scene_point_fish` |
-| `InteractDailyDungeonInfoNotify` | C->S | 23788 | none | mapped | id: field shape | src/seam/dungeon_entry.rs `interact_daily_dungeon_info` |
-| `MistTrialSelectAvatarAndEnterDungeonReq` | C->S | 9887 | enter_point_id, trial_id | mapped | id: cmd id getter, writer tags; fields: writer tags (likely) (enter_point_id); writer tags (trial_id) | src/seam/activity_dungeon.rs `mist_trial_select_avatar_and_enter_dungeon` |
-| `MistTrialSelectAvatarAndEnterDungeonRsp` | S->C | 26643 | retcode, trial_id | mapped | id: field shape; fields: field shape (retcode); dump name (trial_id) | src/seam/activity_dungeon.rs `mist_trial_select_avatar_and_enter_dungeon` |
-| `PathfindingLeaveSceneReq` | C->S | 2343 | none | mapped | id: field shape | src/seam/pathfinding.rs `pathfinding_leave_scene` |
-| `PathfindingLeaveSceneRsp` | S->C | 2359 | retcode | mapped | id: field shape; fields: dump name | src/seam/pathfinding.rs `pathfinding_leave_scene` |
-| `PlayerApplyEnterHomeNotify` | S->C | 24164 | src_player_info | mapped | id and fields: dump name | src/coop/home_apply.rs `apply_notify` |
-| `PlayerApplyEnterHomeResultNotify` | S->C | 24268 | target_uid, target_nickname, is_agreed, reason | mapped | id and fields: dump name | src/coop/home_apply.rs `visitor_result` |
-| `PlayerApplyEnterHomeResultReq` | C->S | 7623 | apply_uid, is_agreed | mapped | id: cmd id getter; fields: writer tags, dump name | src/coop/home_apply.rs `on_result` |
-| `PlayerApplyEnterHomeResultRsp` | S->C | 20697 | retcode, apply_uid, is_agreed | mapped | id and fields: dump name | src/coop/home_apply.rs `on_result` |
-| `PlayerDeathZoneNotify` | S->C | 22687 | cur_death_zone_id | mapped | id and fields: dump name | src/seam/exploration.rs `check_polygon` |
-| `RemoveRandTaskInfoNotify` | S->C | 29932 | rand_task_id, is_succ, reason | mapped | id and fields: dump name | src/seam/rand_task.rs `notify_removed` |
-| `SetEquipLockStateBatchReq` | C->S | 26018 | is_locked, equip_guid_list | mapped | id: logged packets; fields: writer tags, dump name (is_locked); dump name, logged packets (equip_guid_list) | src/seam/item.rs `set_equip_lock_state_batch` |
-| `SetEquipLockStateBatchRsp` | S->C | 8244 | retcode, is_locked | mapped | id: cmd id getter; fields: parser tags | src/seam/item.rs `set_equip_lock_state_batch` |
-| `StartFishingRsp` | S->C | 5015 | fish_pool_id, retcode | mapped | id and fields: dump name | src/seam/fishing.rs `start_fishing` |
-| `ToTheMoonLeaveSceneReq` | C->S | 6151 | none | mapped | id: field shape | src/seam/pathfinding.rs `to_the_moon_leave_scene` |
-| `ToTheMoonLeaveSceneRsp` | S->C | 6112 | retcode | mapped | id: field shape; fields: dump name | src/seam/pathfinding.rs `to_the_moon_leave_scene` |
+| `HomePreviewBlueprintReq` | C->S | 21622 | none | mapped | id: cmd id getter | src/seam/home/world.rs `on_preview_blueprint`; feature-home `preview` reads it |
+| `HomeUpdateFishFarmingInfoReq` | C->S | 7256 | fish_farming_info | mapped | id and fields: dump name | src/seam/home/world.rs `on_update_fish` |
+| `HomeUpdateFishFarmingInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | src/seam/home/world.rs `on_update_fish` |
+| `HomeUpdateScenePointFishFarmingInfoReq` | C->S | 22050 | fish_farming_info | mapped | id and fields: dump name | src/seam/home/world.rs `on_update_scene_point_fish` |
+| `HomeUpdateScenePointFishFarmingInfoRsp` | S->C | 6433 | retcode | mapped | id and fields: dump name | src/seam/home/world.rs `on_update_scene_point_fish` |
+| `InteractDailyDungeonInfoNotify` | C->S | 23788 | none | mapped | id: field shape | src/seam/dungeon/entry.rs `interact_daily_dungeon_info` |
+| `MistTrialSelectAvatarAndEnterDungeonReq` | C->S | 9887 | enter_point_id, trial_id | mapped | id: cmd id getter, writer tags; fields: writer tags (likely) (enter_point_id); writer tags (trial_id) | src/seam/activity/dungeon.rs `mist_trial_select_avatar_and_enter_dungeon` |
+| `MistTrialSelectAvatarAndEnterDungeonRsp` | S->C | 26643 | retcode, trial_id | mapped | id: field shape; fields: field shape (retcode); dump name (trial_id) | src/seam/activity/dungeon.rs `mist_trial_select_avatar_and_enter_dungeon` |
+| `PathfindingLeaveSceneReq` | C->S | 2343 | none | mapped | id: field shape | src/seam/scene/pathfinding.rs `pathfinding_leave_scene` |
+| `PathfindingLeaveSceneRsp` | S->C | 2359 | retcode | mapped | id: field shape; fields: dump name | src/seam/scene/pathfinding.rs `pathfinding_leave_scene` |
+| `PlayerApplyEnterHomeNotify` | S->C | 24164 | src_player_info | mapped | id and fields: dump name | src/coop/home/apply.rs `apply_notify` |
+| `PlayerApplyEnterHomeResultNotify` | S->C | 24268 | target_uid, target_nickname, is_agreed, reason | mapped | id and fields: dump name | src/coop/home/apply.rs `visitor_result` |
+| `PlayerApplyEnterHomeResultReq` | C->S | 7623 | apply_uid, is_agreed | mapped | id: cmd id getter; fields: writer tags, dump name | src/coop/home/apply.rs `on_result` |
+| `PlayerApplyEnterHomeResultRsp` | S->C | 20697 | retcode, apply_uid, is_agreed | mapped | id and fields: dump name | src/coop/home/apply.rs `on_result` |
+| `PlayerDeathZoneNotify` | S->C | 22687 | cur_death_zone_id | mapped | id and fields: dump name | src/seam/exploration/mod.rs `check_polygon` |
+| `RemoveRandTaskInfoNotify` | S->C | 29932 | rand_task_id, is_succ, reason | mapped | id and fields: dump name | src/seam/quest/rand_task.rs `notify_removed` |
+| `SetEquipLockStateBatchReq` | C->S | 26018 | is_locked, equip_guid_list | mapped | id: logged packets; fields: writer tags, dump name (is_locked); dump name, logged packets (equip_guid_list) | src/seam/avatar/item.rs `set_equip_lock_state_batch` |
+| `SetEquipLockStateBatchRsp` | S->C | 8244 | retcode, is_locked | mapped | id: cmd id getter; fields: parser tags | src/seam/avatar/item.rs `set_equip_lock_state_batch` |
+| `StartFishingRsp` | S->C | 5015 | fish_pool_id, retcode | mapped | id and fields: dump name | src/seam/exploration/fishing.rs `start_fishing` |
+| `ToTheMoonLeaveSceneReq` | C->S | 6151 | none | mapped | id: field shape | src/seam/scene/pathfinding.rs `to_the_moon_leave_scene` |
+| `ToTheMoonLeaveSceneRsp` | S->C | 6112 | retcode | mapped | id: field shape; fields: dump name | src/seam/scene/pathfinding.rs `to_the_moon_leave_scene` |
 | `TreasureMapDetectorDataNotify` | S->C | 9329 | data | mapped | id and fields: dump name | src/seam/widget/detect.rs `search_treasure` |
 | `WidgetQuickHitTreeReq` | C->S | 7605 | hit_tree_info_list | mapped | id and fields: dump name | src/seam/widget/hit_tree.rs `on_quick_hit_tree`, `quick_hit_tree` |
 | `WidgetQuickHitTreeRsp` | S->C | 24606 | retcode | mapped | id and fields: dump name | src/seam/widget/hit_tree.rs `on_quick_hit_tree` |
@@ -396,14 +396,14 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `AddNoGachaAvatarCardNotify` | S->C | 8119 | avatar_id, initial_level*, initial_promote_level*, is_transfer_to_item, item_id, reason, transfer_item_list | partial | id and fields: dump name; not mapped: initial_level, initial_promote_level | `src/avatar/obtain.rs` `gain_from_card` / `convert_duplicate` |
 | `AdjustWorldLevelReq` | C->S | 4101 | cur_world_level, expect_world_level | mapped | id: field shape (the world level dialog's only sender builds the 4101 class); fields: writer tags; its Rsp is mapped (27417) | `src/basic/level.rs` `on_adjust_world_level` |
 | `AdjustWorldLevelRsp` | S->C | 27417 | after_world_level, cd_over_time, retcode | mapped | id and fields: dump name | `src/basic/level.rs` `on_adjust_world_level` |
-| `AllMarkPointNotify` | S->C | 9998 | mark_list | mapped | id and fields: dump name | `src/scene_progress/marks.rs` `notify_all_marks` |
+| `AllMarkPointNotify` | S->C | 9998 | mark_list | mapped | id and fields: dump name | `src/scene_progress/marks/mod.rs` `notify_all_marks` |
 | `AvatarAddNotify` | S->C | 3231 | avatar, is_in_team | mapped | id and fields: dump name | `src/avatar/mirror.rs` `snapshot`, `src/avatar/obtain.rs` `send_add_notify`, `src/avatar/trial.rs` `grant` |
-| `AvatarChangeCostumeReq` | C->S | 8716 | avatar_guid, costume_id | mapped | id and fields: dump name | `src/avatar/fashion.rs` `on_avatar_change_costume` |
-| `AvatarChangeCostumeRsp` | S->C | 6216 | avatar_guid, costume_id, retcode | mapped | id and fields: dump name | `src/avatar/fashion.rs` `on_avatar_change_costume` |
-| `AvatarChangeTraceEffectReq` | C->S | 23711 | avatar_guid, trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (avatar_guid, trace_effect_id) | `src/avatar/skin.rs` `on_avatar_change_trace_effect` |
-| `AvatarChangeTraceEffectRsp` | S->C | 25284 | avatar_guid, retcode, trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (avatar_guid); writer tags (retcode, trace_effect_id) | `src/avatar/skin.rs` `on_avatar_change_trace_effect` |
-| `AvatarChangeWeaponSkinReq` | C->S | 25745 | avatar_guid_list, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin.rs` `on_avatar_change_weapon_skin` |
-| `AvatarChangeWeaponSkinRsp` | S->C | 9892 | avatar_guid_list, retcode, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin.rs` `on_avatar_change_weapon_skin` |
+| `AvatarChangeCostumeReq` | C->S | 8716 | avatar_guid, costume_id | mapped | id and fields: dump name | `src/avatar/skin/fashion.rs` `on_avatar_change_costume` |
+| `AvatarChangeCostumeRsp` | S->C | 6216 | avatar_guid, costume_id, retcode | mapped | id and fields: dump name | `src/avatar/skin/fashion.rs` `on_avatar_change_costume` |
+| `AvatarChangeTraceEffectReq` | C->S | 23711 | avatar_guid, trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (avatar_guid, trace_effect_id) | `src/avatar/skin/mod.rs` `on_avatar_change_trace_effect` |
+| `AvatarChangeTraceEffectRsp` | S->C | 25284 | avatar_guid, retcode, trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (avatar_guid); writer tags (retcode, trace_effect_id) | `src/avatar/skin/mod.rs` `on_avatar_change_trace_effect` |
+| `AvatarChangeWeaponSkinReq` | C->S | 25745 | avatar_guid_list, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin/mod.rs` `on_avatar_change_weapon_skin` |
+| `AvatarChangeWeaponSkinRsp` | S->C | 9892 | avatar_guid_list, retcode, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin/mod.rs` `on_avatar_change_weapon_skin` |
 | `AvatarDataNotify` | S->C | 20143 | avatar_list, avatar_rename_list, avatar_team_map, backup_avatar_team_order_list, choose_avatar_guid, cur_avatar_team_id, owned_costume_list, owned_flycloak_list, owned_trails_list, temp_avatar_guid_list | mapped | id: dump name; fields: dump name (avatar_list, avatar_rename_list, avatar_team_map, choose_avatar_guid, cur_avatar_team_id, temp_avatar_guid_list); writer tags, field shape (backup_avatar_team_order_list); writer tags (owned_costume_list, owned_flycloak_list, owned_trails_list); AstaPS (owned_trails_list) | `src/avatar/info.rs` `avatar_data_notify`, `src/team/active.rs` `fill_avatar_data` |
 | `AvatarDelNotify` | S->C | 7646 | avatar_guid_list | mapped | id and fields: dump name | `src/avatar/mirror.rs` `despawn_removed`, `src/avatar/trial.rs` `despawn_removed` |
 | `AvatarEquipChangeNotify` | S->C | 5724 | avatar_guid, equip_guid, equip_type, item_id, reliquary, weapon | mapped | id: dump name; fields: dump name (avatar_guid, equip_guid, reliquary, weapon); field shape (equip_type, item_id) | `src/equip/mod.rs` `equip_change_notify` |
@@ -421,104 +421,104 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `AvatarFetterDataNotify` | S->C | 7234 | fetter_info_map | mapped | id and fields: dump name | `src/avatar/fetter.rs` `send_fetter_data` |
 | `AvatarFetterLevelRewardReq` | C->S | 22668 | avatar_guid, fetter_level | mapped | id and fields: dump name | `src/avatar/fetter.rs` `on_avatar_fetter_level_reward` |
 | `AvatarFetterLevelRewardRsp` | S->C | 21503 | avatar_guid, fetter_level, retcode, reward_id, reward_id_list | mapped | id and fields: dump name; client (reward_id_list at 9, the list the 7.2 reward popup reads) | `src/avatar/fetter.rs` `on_avatar_fetter_level_reward` |
-| `AvatarGainCostumeNotify` | S->C | 3152 | costume_id | mapped | id and fields: dump name | `src/avatar/fashion.rs` `unlock_costume` |
-| `AvatarGainTraceEffectNotify` | S->C | 29672 | trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (trace_effect_id) | `src/avatar/skin.rs` `unlock_trace_effect` |
+| `AvatarGainCostumeNotify` | S->C | 3152 | costume_id | mapped | id and fields: dump name | `src/avatar/skin/fashion.rs` `unlock_costume` |
+| `AvatarGainTraceEffectNotify` | S->C | 29672 | trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (trace_effect_id) | `src/avatar/skin/mod.rs` `unlock_trace_effect` |
 | `AvatarPromoteGetRewardReq` | C->S | 28280 | avatar_guid, promote_level | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_promote_get_reward` |
 | `AvatarPromoteGetRewardRsp` | S->C | 27361 | avatar_guid, promote_level, retcode, reward_id | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_promote_get_reward` |
 | `AvatarPromoteReq` | C->S | 6528 | guid | mapped | id: cmd id getter; fields: writer tags, dump name, field shape (guid) | `src/avatar/level.rs` `on_avatar_promote` |
 | `AvatarPromoteRsp` | S->C | 6321 | guid, retcode | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_promote` |
 | `AvatarPropNotify` | S->C | 561 | avatar_guid, prop_map | mapped | id and fields: dump name | `src/avatar/info.rs` `send_changed_props` |
-| `AvatarRenameInfoNotify` | S->C | 24921 | avatar_rename_list | mapped | id and fields: dump name | `src/avatar/rename.rs` `notify_renames` |
-| `AvatarSkillChangeNotify` | S->C | 21869 | avatar_guid, avatar_skill_id, cur_level, entity_id, old_level, skill_depot_id | mapped | id: dump name; fields: dump name (avatar_guid, entity_id, skill_depot_id); AstaPS (avatar_skill_id, cur_level, old_level) | `src/avatar/skill.rs` `upgrade_skill` |
-| `AvatarSkillDepotChangeNotify` | S->C | 25666 | avatar_guid, core_proud_skill_level, entity_id, proud_skill_extra_level_map, proud_skill_list, skill_depot_id, skill_level_map, talent_id_list, unlocked_skill_depot_id_list | mapped | id and fields: dump name | `src/avatar/depot.rs` `change_element` |
-| `AvatarSkillMaxChargeCountNotify` | S->C | 22892 | avatar_guid, max_charge_count, skill_id | mapped | id and fields: dump name | `src/avatar/skill.rs` `send_mixin_notifies` |
-| `AvatarSkillUpgradeReq` | C->S | 5959 | avatar_guid, avatar_skill_id, old_level | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS, field shape (avatar_guid); writer tags, dump name, AstaPS (avatar_skill_id, old_level) | `src/avatar/skill.rs` `on_avatar_skill_upgrade` |
-| `AvatarSkillUpgradeRsp` | S->C | 22610 | avatar_guid, avatar_skill_id, cur_level, old_level, retcode | mapped | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (avatar_skill_id, cur_level, old_level) | `src/avatar/skill.rs` `on_avatar_skill_upgrade` |
+| `AvatarRenameInfoNotify` | S->C | 24921 | avatar_rename_list | mapped | id and fields: dump name | `src/avatar/rename/mod.rs` `notify_renames` |
+| `AvatarSkillChangeNotify` | S->C | 21869 | avatar_guid, avatar_skill_id, cur_level, entity_id, old_level, skill_depot_id | mapped | id: dump name; fields: dump name (avatar_guid, entity_id, skill_depot_id); AstaPS (avatar_skill_id, cur_level, old_level) | `src/avatar/skill/mod.rs` `upgrade_skill` |
+| `AvatarSkillDepotChangeNotify` | S->C | 25666 | avatar_guid, core_proud_skill_level, entity_id, proud_skill_extra_level_map, proud_skill_list, skill_depot_id, skill_level_map, talent_id_list, unlocked_skill_depot_id_list | mapped | id and fields: dump name | `src/avatar/skill/depot.rs` `change_element` |
+| `AvatarSkillMaxChargeCountNotify` | S->C | 22892 | avatar_guid, max_charge_count, skill_id | mapped | id and fields: dump name | `src/avatar/skill/mod.rs` `send_mixin_notifies` |
+| `AvatarSkillUpgradeReq` | C->S | 5959 | avatar_guid, avatar_skill_id, old_level | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS, field shape (avatar_guid); writer tags, dump name, AstaPS (avatar_skill_id, old_level) | `src/avatar/skill/mod.rs` `on_avatar_skill_upgrade` |
+| `AvatarSkillUpgradeRsp` | S->C | 22610 | avatar_guid, avatar_skill_id, cur_level, old_level, retcode | mapped | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (avatar_skill_id, cur_level, old_level) | `src/avatar/skill/mod.rs` `on_avatar_skill_upgrade` |
 | `AvatarTeamAllDataNotify` | S->C | 1108 | avatar_team_map, backup_avatar_team_order_list, cur_avatar_team_id, temp_avatar_guid_list | mapped | id and fields: dump name | `src/team/presets.rs` `send_all_data` |
 | `AvatarTeamUpdateNotify` | S->C | 29481 | avatar_team_map, temp_avatar_guid_list | mapped | id and fields: dump name | `src/avatar/trial.rs` `send_temp_team`, `src/team/presets.rs` `set_up_team` |
-| `AvatarUnlockTalentNotify` | S->C | 3996 | avatar_guid, entity_id, skill_depot_id, talent_id | mapped | id: dump name; fields: dump name (avatar_guid, entity_id); field shape (skill_depot_id, talent_id) | `src/avatar/skill.rs` `unlock_talent` |
-| `AvatarWeaponSkinDataNotify` | S->C | 26932 | record_weapon_skin_id_list, weapon_skin_info_list | mapped | id: cmd id getter; fields: writer tags (record_weapon_skin_id_list, weapon_skin_info_list) | `src/avatar/skin.rs` `weapon_skin_data` |
+| `AvatarUnlockTalentNotify` | S->C | 3996 | avatar_guid, entity_id, skill_depot_id, talent_id | mapped | id: dump name; fields: dump name (avatar_guid, entity_id); field shape (skill_depot_id, talent_id) | `src/avatar/skill/mod.rs` `unlock_talent` |
+| `AvatarWeaponSkinDataNotify` | S->C | 26932 | record_weapon_skin_id_list, weapon_skin_info_list | mapped | id: cmd id getter; fields: writer tags (record_weapon_skin_id_list, weapon_skin_info_list) | `src/avatar/skin/mod.rs` `weapon_skin_data` |
 | `BuyResinReq` | C->S | 20545 | none | mapped | id: cmd id getter | `src/basic/resin.rs` `on_buy_resin` |
 | `BuyResinRsp` | S->C | 3194 | cur_value, retcode | mapped | id: cmd id getter; fields: writer tags, field shape (cur_value); writer tags (retcode) | `src/basic/resin.rs` `on_buy_resin` |
-| `CalcWeaponUpgradeReturnItemsReq` | C->S | 20346 | food_weapon_guid_list, item_param_list, target_weapon_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_weapon_guid_list, item_param_list); writer tags, AstaPS, field shape (target_weapon_guid) | `src/item/weapon.rs` `on_calc_return_items` |
-| `CalcWeaponUpgradeReturnItemsRsp` | S->C | 104 | item_param_list, retcode, target_weapon_guid | mapped | id and fields: dump name | `src/item/weapon.rs` `on_calc_return_items` |
+| `CalcWeaponUpgradeReturnItemsReq` | C->S | 20346 | food_weapon_guid_list, item_param_list, target_weapon_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_weapon_guid_list, item_param_list); writer tags, AstaPS, field shape (target_weapon_guid) | `src/item/weapon/mod.rs` `on_calc_return_items` |
+| `CalcWeaponUpgradeReturnItemsRsp` | S->C | 104 | item_param_list, retcode, target_weapon_guid | mapped | id and fields: dump name | `src/item/weapon/mod.rs` `on_calc_return_items` |
 | `CheckAddItemExceedLimitNotify` | S->C | 23995 | exceeded_item_list, exceeded_item_type_list, is_drop, msg_type, reason | mapped | id and fields: dump name (the two item lists by the obfuscated names `GCGStartChallengeByCheckRewardRsp` gives them) | `src/item/notify.rs` `send_exceed_limit` |
 | `DestroyMaterialReq` | C->S | 26446 | material_list | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: field shape (material_list) | `src/item/destroy.rs` `on_destroy_material` |
 | `DestroyMaterialRsp` | S->C | 20672 | item_count_list, item_id_list, retcode | mapped | id: cmd id getter, AstaPS; fields: writer tags (item_count_list, item_id_list); writer tags, field shape (retcode) | `src/item/destroy.rs` `on_destroy_material` |
 | `GadgetChainLevelChangeNotify` | S->C | 21874 | gadget_chain_level_map | mapped | id and fields: dump name | `src/scene_progress/chains.rs` `set_chain_level` |
 | `GadgetChainLevelUpdateNotify` | S->C | 26386 | gadget_chain_level_map | mapped | id and fields: dump name | `src/scene_progress/chains.rs` `notify_all` |
-| `GetAllUnlockNameCardReq` | C->S | 812 | none | mapped | id: cmd id getter, sender match against an older client | `src/basic/profile.rs` `on_get_all_name_cards` |
-| `GetAllUnlockNameCardRsp` | S->C | 3306 | name_card_list | mapped | id and fields: dump name | `src/basic/profile.rs` `on_get_all_name_cards` |
+| `GetAllUnlockNameCardReq` | C->S | 812 | none | mapped | id: cmd id getter, sender match against an older client | `src/basic/profile/mod.rs` `on_get_all_name_cards` |
+| `GetAllUnlockNameCardRsp` | S->C | 3306 | name_card_list | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_get_all_name_cards` |
 | `GetAvatarRecommendationReq` | C->S | 9775 | none | mapped | id: cmd id getter | `src/avatar/recommend.rs` `on_get_avatar_recommendation` |
 | `GetAvatarRecommendationRsp` | S->C | 7342 | none | mapped | id: cmd id getter | `src/avatar/recommend.rs` `on_get_avatar_recommendation` |
-| `GetProfilePictureDataReq` | C->S | 21907 | none | mapped | id: cmd id getter | `src/basic/profile.rs` `on_get_profile_picture_data` |
-| `GetProfilePictureDataRsp` | S->C | 27386 | special_profile_picture_list | mapped | id: AstaPS, field shape; fields: writer tags (special_profile_picture_list) | `src/basic/profile.rs` `on_get_profile_picture_data` |
+| `GetProfilePictureDataReq` | C->S | 21907 | none | mapped | id: cmd id getter | `src/basic/profile/mod.rs` `on_get_profile_picture_data` |
+| `GetProfilePictureDataRsp` | S->C | 27386 | special_profile_picture_list | mapped | id: AstaPS, field shape; fields: writer tags (special_profile_picture_list) | `src/basic/profile/mod.rs` `on_get_profile_picture_data` |
 | `GetReliquaryRecommendationReq` | C->S | 4111 | avatar_id, element_type | mapped | id: cmd id getter; fields: writer tags (avatar_id, element_type) | `src/avatar/recommend.rs` `on_get_reliquary_recommendation` |
 | `GetReliquaryRecommendationRsp` | S->C | 9326 | avatar_id, element_type | mapped | id: cmd id getter, dump name; fields: writer tags (avatar_id, element_type) | `src/avatar/recommend.rs` `on_get_reliquary_recommendation` |
 | `GetSceneAreaRsp` | S->C | 4256 | area_id_list, scene_id | mapped | id and fields: dump name | `src/scene_progress/mod.rs` `fill_scene_area_rsp` |
 | `GetScenePointRsp` | S->C | 28627 | belong_uid, group_unlimit_point_list, hide_point_list, locked_point_list, scene_id, unhide_point_list, unlock_area_list, unlocked_point_list, not_explored_dungeon_entry_list, not_interact_dungeon_entry_list, to_be_explore_dungeon_entry_list | mapped | id: dump name; fields: dump name (belong_uid, scene_id); AstaPS (group_unlimit_point_list, unlock_area_list); writer tags, dump name (hide_point_list, unhide_point_list); writer tags, dump name, field shape (locked_point_list); writer tags (unlocked_point_list, not_explored_dungeon_entry_list, not_interact_dungeon_entry_list, to_be_explore_dungeon_entry_list) | `src/scene_progress/mod.rs` `fill_scene_point_rsp` |
 | `ItemAddHintNotify` | S->C | 5662 | item_list, overflow_transformed_item_list, reason, quest_id | mapped | id: dump name; fields: writer tags, field shape (item_list); writer tags (overflow_transformed_item_list); dump name (reason); also dump name (quest_id) | `src/item/notify.rs` `queue_hint` |
-| `ItemCdGroupTimeNotify` | S->C | 1609 | item_cd_map | mapped | id and fields: dump name | `src/item/cooldown.rs` `send_cooldowns` |
+| `ItemCdGroupTimeNotify` | S->C | 1609 | item_cd_map | mapped | id and fields: dump name | `src/item/use_item/cooldown.rs` `send_cooldowns` |
 | `MapAreaChangeNotify` | S->C | 5170 | map_area_info_list | mapped | id and fields: dump name | `src/scene_progress/mod.rs` `open_all` / `change_map_area` |
-| `MarkMapReq` | C->S | 6510 | mark, old, op | mapped | id and fields: dump name | `src/scene_progress/marks.rs` `on_mark_map` |
-| `MarkMapRsp` | S->C | 4145 | mark_list, retcode | mapped | id and fields: dump name | `src/scene_progress/marks.rs` `on_mark_map` |
+| `MarkMapReq` | C->S | 6510 | mark, old, op | mapped | id and fields: dump name | `src/scene_progress/marks/mod.rs` `on_mark_map` |
+| `MarkMapRsp` | S->C | 4145 | mark_list, retcode | mapped | id and fields: dump name | `src/scene_progress/marks/mod.rs` `on_mark_map` |
 | `OpenStateChangeNotify` | S->C | 22263 | open_state_map | mapped | id and fields: dump name | `src/basic/open_state.rs` `set` |
 | `OpenStateUpdateNotify` | S->C | 5804 | open_state_map | mapped | id and fields: dump name | `src/basic/notify.rs` `notify_all`, `src/basic/open_state.rs` `set_many` |
 | `PlayerDataNotify` | S->C | 7193 | is_first_login_today, nick_name, prop_map, region_id, server_time | mapped | id and fields: dump name | `src/basic/notify.rs` `notify_all` |
 | `PlayerLevelRewardUpdateNotify` | S->C | 26146 | level_list | mapped | id and fields: dump name | `src/basic/notify.rs` `notify_all` |
-| `PlayerNicknameAuditDataNotify` | S->C | 7718 | info | mapped | id and fields: dump name | `src/basic/audit.rs` `send_audit_data` |
-| `PlayerNicknameNotify` | S->C | 20881 | nickname | mapped | id and fields: dump name | `src/basic/profile.rs` `set_text` |
+| `PlayerNicknameAuditDataNotify` | S->C | 7718 | info | mapped | id and fields: dump name | `src/basic/profile/audit.rs` `send_audit_data` |
+| `PlayerNicknameNotify` | S->C | 20881 | nickname | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `set_text` |
 | `PlayerPropChangeReasonNotify` | S->C | 27727 | cur_value, old_value, prop_type, reason | mapped | id and fields: dump name | `src/basic/props.rs` `iter` / `queue_reason` |
 | `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | `src/basic/props.rs` `set_prop_and_notify` / `flush_prop_notifies` |
 | `PlayerSetPauseReq` | C->S | 28734 | is_paused | mapped | id and fields: dump name | `src/basic/time.rs` `on_set_pause` |
 | `PlayerSetPauseRsp` | S->C | 24681 | none | mapped | id: dump name | `src/basic/time.rs` `on_set_pause` |
-| `PlayerSignatureAuditDataNotify` | S->C | 24086 | info | mapped | id and fields: dump name | `src/basic/audit.rs` `send_audit_data` |
-| `PlayerSignatureNotify` | S->C | 344 | signature | mapped | id and fields: dump name | `src/basic/profile.rs` `set_text` |
+| `PlayerSignatureAuditDataNotify` | S->C | 24086 | info | mapped | id and fields: dump name | `src/basic/profile/audit.rs` `send_audit_data` |
+| `PlayerSignatureNotify` | S->C | 344 | signature | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `set_text` |
 | `PlayerStoreNotify` | S->C | 20892 | item_list, store_type, weight_limit | mapped | id and fields: dump name | `src/item/notify.rs` `notify_all` |
 | `PlayerTimeNotify` | S->C | 28073 | is_paused, player_time, server_time | mapped | id: dump name; fields: dump name (is_paused); field shape (player_time, server_time) | `src/basic/time.rs` `follow_request` |
 | `ProudSkillChangeNotify` | S->C | 29161 | avatar_guid, entity_id, proud_skill_list, skill_depot_id | mapped | id and fields: dump name | `src/avatar/level.rs` `send_proud_skill_change` |
-| `ProudSkillExtraLevelNotify` | S->C | 4283 | avatar_guid, extra_level, talent_index, talent_type | mapped | id: dump name; fields: dump name (avatar_guid); AstaPS (extra_level); writer tags (talent_index, talent_type) | `src/avatar/skill.rs` `send_mixin_notifies` |
-| `ReliquaryUpgradeReq` | C->S | 27964 | food_reliquary_guid_list, item_param_list, target_reliquary_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_reliquary_guid_list, item_param_list); writer tags, AstaPS, field shape (target_reliquary_guid) | `src/item/relic_upgrade.rs` `on_reliquary_upgrade` |
-| `ReliquaryUpgradeRsp` | S->C | 26976 | cur_append_prop_list, cur_level, old_append_prop_list, old_level, power_up_rate, retcode, target_reliquary_guid | mapped | id: dump name; fields: writer tags (cur_append_prop_list, old_append_prop_list); dump name (retcode, target_reliquary_guid); dump name, field shape (cur_level, old_level); AstaPS (power_up_rate) | `src/item/relic_upgrade.rs` `on_reliquary_upgrade` |
+| `ProudSkillExtraLevelNotify` | S->C | 4283 | avatar_guid, extra_level, talent_index, talent_type | mapped | id: dump name; fields: dump name (avatar_guid); AstaPS (extra_level); writer tags (talent_index, talent_type) | `src/avatar/skill/mod.rs` `send_mixin_notifies` |
+| `ReliquaryUpgradeReq` | C->S | 27964 | food_reliquary_guid_list, item_param_list, target_reliquary_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_reliquary_guid_list, item_param_list); writer tags, AstaPS, field shape (target_reliquary_guid) | `src/item/relic/upgrade.rs` `on_reliquary_upgrade` |
+| `ReliquaryUpgradeRsp` | S->C | 26976 | cur_append_prop_list, cur_level, old_append_prop_list, old_level, power_up_rate, retcode, target_reliquary_guid | mapped | id: dump name; fields: writer tags (cur_append_prop_list, old_append_prop_list); dump name (retcode, target_reliquary_guid); dump name, field shape (cur_level, old_level); AstaPS (power_up_rate) | `src/item/relic/upgrade.rs` `on_reliquary_upgrade` |
 | `ResinChangeNotify` | S->C | 24057 | cur_buy_count, cur_value, next_add_timestamp | mapped | id: dump name; fields: writer tags (cur_buy_count, next_add_timestamp); writer tags, field shape (cur_value) | `src/basic/resin.rs` `send_change` |
 | `SceneAreaUnlockNotify` | S->C | 5612 | area_list, scene_id | mapped | id and fields: dump name | `src/scene_progress/mod.rs` `unlock_area` / `unlock_all` |
 | `ScenePointUnlockNotify` | S->C | 9454 | hide_point_list, locked_point_list, point_list, scene_id, unhide_point_list | mapped | id: dump name; fields: writer tags (hide_point_list, locked_point_list, point_list, unhide_point_list); dump name (scene_id) | `src/scene_progress/mod.rs` `unlock_point` / `set_points_hidden` / `lock_points` / `relock_points` / `unlock_all` |
 | `ServerTimeNotify` | S->C | 8392 | server_time | mapped | id and fields: dump name | `src/basic/daily.rs` `on_boundary` |
-| `SetNameCardReq` | C->S | 3230 | name_card_id | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_name_card` |
-| `SetNameCardRsp` | S->C | 5735 | name_card_id, retcode | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_name_card` |
+| `SetNameCardReq` | C->S | 3230 | name_card_id | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_name_card` |
+| `SetNameCardRsp` | S->C | 5735 | name_card_id, retcode | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_name_card` |
 | `SetOpenStateReq` | C->S | 20353 | key, value | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (key, value) | `src/basic/open_state.rs` `on_set_open_state` |
 | `SetOpenStateRsp` | S->C | 23367 | key, retcode, value | mapped | id and fields: dump name | `src/basic/open_state.rs` `on_set_open_state` |
-| `SetPlayerBirthdayReq` | C->S | 26764 | birthday | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_birthday` |
-| `SetPlayerBirthdayRsp` | S->C | 459 | birthday, retcode | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_birthday` |
-| `SetPlayerHeadImageReq` | C->S | 22526 | avatar_id*, profile_picture_id | partial | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, dump name, field shape (profile_picture_id); not mapped: avatar_id; the 7.2 request carries the picture only | `src/basic/profile.rs` `on_set_head_image` |
-| `SetPlayerHeadImageRsp` | S->C | 8692 | profile_picture, retcode | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_head_image` |
-| `SetPlayerNameReq` | C->S | 9429 | nick_name | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_name` |
-| `SetPlayerNameRsp` | S->C | 21931 | nick_name, retcode | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_name` |
+| `SetPlayerBirthdayReq` | C->S | 26764 | birthday | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_birthday` |
+| `SetPlayerBirthdayRsp` | S->C | 459 | birthday, retcode | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_birthday` |
+| `SetPlayerHeadImageReq` | C->S | 22526 | avatar_id*, profile_picture_id | partial | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, dump name, field shape (profile_picture_id); not mapped: avatar_id; the 7.2 request carries the picture only | `src/basic/profile/mod.rs` `on_set_head_image` |
+| `SetPlayerHeadImageRsp` | S->C | 8692 | profile_picture, retcode | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_head_image` |
+| `SetPlayerNameReq` | C->S | 9429 | nick_name | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_name` |
+| `SetPlayerNameRsp` | S->C | 21931 | nick_name, retcode | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_name` |
 | `SetPlayerPropReq` | C->S | 8505 | prop_list | mapped | id and fields: dump name | `src/basic/props.rs` `on_set_player_prop` |
 | `SetPlayerPropRsp` | S->C | 8100 | retcode | mapped | id and fields: dump name | `src/basic/props.rs` `on_set_player_prop` |
-| `SetPlayerSignatureReq` | C->S | 4867 | signature | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_signature` |
-| `SetPlayerSignatureRsp` | S->C | 1869 | retcode, signature | mapped | id and fields: dump name | `src/basic/profile.rs` `on_set_signature` |
+| `SetPlayerSignatureReq` | C->S | 4867 | signature | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_signature` |
+| `SetPlayerSignatureRsp` | S->C | 1869 | retcode, signature | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `on_set_signature` |
 | `StoreItemChangeNotify` | S->C | 7608 | item_list, store_type | mapped | id and fields: dump name | `src/item/notify.rs` `send_store_change` / `flush_store_for` |
 | `StoreItemDelNotify` | S->C | 24980 | guid_list, store_type | mapped | id and fields: dump name | `src/item/notify.rs` `flush_store_for` |
 | `StoreWeightLimitNotify` | S->C | 22609 | furniture_count_limit, material_count_limit, reliquary_count_limit, store_type, weapon_count_limit, weight_limit | mapped | id: dump name; fields: field shape (furniture_count_limit, material_count_limit, reliquary_count_limit, weapon_count_limit); dump name (store_type, weight_limit) | `src/item/notify.rs` `weight_limit_notify` |
 | `TakePlayerLevelRewardReq` | C->S | 8154 | level | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name, field shape (level) | `src/basic/level.rs` `on_take_level_reward` |
 | `TakePlayerLevelRewardRsp` | S->C | 24429 | level, retcode | mapped | id and fields: dump name | `src/basic/level.rs` `on_take_level_reward` |
 | `UnfreezeGroupLimitNotify` | S->C | 23381 | point_id, scene_id | mapped | id and fields: dump name | `src/scene_progress/mod.rs` `unfreeze_group_limit` |
-| `UnlockAvatarTalentReq` | C->S | 9415 | avatar_guid, talent_id | mapped | id and fields: dump name | `src/avatar/skill.rs` `on_unlock_avatar_talent` |
-| `UnlockAvatarTalentRsp` | S->C | 1528 | avatar_guid, retcode, talent_id | mapped | id and fields: dump name | `src/avatar/skill.rs` `on_unlock_avatar_talent` |
-| `UnlockNameCardNotify` | S->C | 23430 | name_card_id | mapped | id and fields: dump name | `src/basic/profile.rs` `unlock_name_card` |
-| `WeaponAwakenReq` | C->S | 21900 | awaken_material_count, item_guid_list, target_weapon_guid | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: AstaPS, field shape (awaken_material_count, item_guid_list); dump name, AstaPS, field shape (target_weapon_guid) | `src/item/awaken.rs` `on_weapon_awaken` |
-| `WeaponAwakenRsp` | S->C | 6841 | avatar_guid, cur_affix_level_map, old_affix_level_map, retcode, target_weapon_awaken_level, target_weapon_guid | mapped | id: dump name; fields: dump name (avatar_guid, retcode, target_weapon_awaken_level, target_weapon_guid); AstaPS (cur_affix_level_map, old_affix_level_map) | `src/item/awaken.rs` `on_weapon_awaken` |
-| `WeaponPromoteReq` | C->S | 2437 | target_weapon_guid | mapped | id and fields: dump name | `src/item/weapon.rs` `on_weapon_promote` |
-| `WeaponPromoteRsp` | S->C | 26301 | cur_promote_level, old_promote_level, retcode, target_weapon_guid | mapped | id: dump name; fields: writer tags, field shape (cur_promote_level, old_promote_level); dump name (retcode, target_weapon_guid) | `src/item/weapon.rs` `on_weapon_promote` |
-| `WeaponUpgradeReq` | C->S | 5955 | food_weapon_guid_list, item_param_list, target_weapon_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_weapon_guid_list, item_param_list); writer tags, AstaPS, field shape (target_weapon_guid) | `src/item/weapon.rs` `on_weapon_upgrade` |
-| `WeaponUpgradeRsp` | S->C | 26830 | cur_level, item_param_list, old_level, retcode, target_weapon_guid | mapped | id: dump name; fields: AstaPS (cur_level, old_level); dump name (item_param_list, retcode, target_weapon_guid) | `src/item/weapon.rs` `on_weapon_upgrade` |
-| `AvatarFlycloakChangeNotify` | S->C | 29543 | flycloak_id, avatar_guid*, avatar_guid_list | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/fashion.rs `wear_flycloak` |
-| `AvatarGainFlycloakNotify` | S->C | 5376 | flycloak_id | mapped | id and fields: dump name | src/avatar/fashion.rs `unlock_flycloak` |
+| `UnlockAvatarTalentReq` | C->S | 9415 | avatar_guid, talent_id | mapped | id and fields: dump name | `src/avatar/skill/mod.rs` `on_unlock_avatar_talent` |
+| `UnlockAvatarTalentRsp` | S->C | 1528 | avatar_guid, retcode, talent_id | mapped | id and fields: dump name | `src/avatar/skill/mod.rs` `on_unlock_avatar_talent` |
+| `UnlockNameCardNotify` | S->C | 23430 | name_card_id | mapped | id and fields: dump name | `src/basic/profile/mod.rs` `unlock_name_card` |
+| `WeaponAwakenReq` | C->S | 21900 | awaken_material_count, item_guid_list, target_weapon_guid | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: AstaPS, field shape (awaken_material_count, item_guid_list); dump name, AstaPS, field shape (target_weapon_guid) | `src/item/weapon/awaken.rs` `on_weapon_awaken` |
+| `WeaponAwakenRsp` | S->C | 6841 | avatar_guid, cur_affix_level_map, old_affix_level_map, retcode, target_weapon_awaken_level, target_weapon_guid | mapped | id: dump name; fields: dump name (avatar_guid, retcode, target_weapon_awaken_level, target_weapon_guid); AstaPS (cur_affix_level_map, old_affix_level_map) | `src/item/weapon/awaken.rs` `on_weapon_awaken` |
+| `WeaponPromoteReq` | C->S | 2437 | target_weapon_guid | mapped | id and fields: dump name | `src/item/weapon/mod.rs` `on_weapon_promote` |
+| `WeaponPromoteRsp` | S->C | 26301 | cur_promote_level, old_promote_level, retcode, target_weapon_guid | mapped | id: dump name; fields: writer tags, field shape (cur_promote_level, old_promote_level); dump name (retcode, target_weapon_guid) | `src/item/weapon/mod.rs` `on_weapon_promote` |
+| `WeaponUpgradeReq` | C->S | 5955 | food_weapon_guid_list, item_param_list, target_weapon_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_weapon_guid_list, item_param_list); writer tags, AstaPS, field shape (target_weapon_guid) | `src/item/weapon/mod.rs` `on_weapon_upgrade` |
+| `WeaponUpgradeRsp` | S->C | 26830 | cur_level, item_param_list, old_level, retcode, target_weapon_guid | mapped | id: dump name; fields: AstaPS (cur_level, old_level); dump name (item_param_list, retcode, target_weapon_guid) | `src/item/weapon/mod.rs` `on_weapon_upgrade` |
+| `AvatarFlycloakChangeNotify` | S->C | 29543 | flycloak_id, avatar_guid*, avatar_guid_list | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/skin/fashion.rs `wear_flycloak` |
+| `AvatarGainFlycloakNotify` | S->C | 5376 | flycloak_id | mapped | id and fields: dump name | src/avatar/skin/fashion.rs `unlock_flycloak` |
 | `AvatarPriorityListNotify` | S->C | 27330 | none | mapped | id: field shape | src/avatar/info.rs `notify_all` (sent with empty lists) |
 | `AvatarSkillInfoNotify` | S->C | 23069 | guid, skill_map | mapped | id and fields: dump name | src/avatar/info.rs `skill_info_notify` |
-| `AvatarWearFlycloakReq` | C->S | 679 | avatar_guid_list, avatar_guid*, flycloak_id | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/fashion.rs `on_avatar_wear_flycloak` |
-| `AvatarWearFlycloakRsp` | S->C | 3624 | retcode, avatar_guid*, avatar_guid_list, flycloak_id | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/fashion.rs `on_avatar_wear_flycloak` |
+| `AvatarWearFlycloakReq` | C->S | 679 | avatar_guid_list, avatar_guid*, flycloak_id | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/skin/fashion.rs `on_avatar_wear_flycloak` |
+| `AvatarWearFlycloakRsp` | S->C | 3624 | retcode, avatar_guid*, avatar_guid_list, flycloak_id | partial | id: dump name; fields: dump name; not mapped: avatar_guid | src/avatar/skin/fashion.rs `on_avatar_wear_flycloak` |
 | `BatchGetGameplayRecommendationReq` | C->S | 23630 | req_list, option_flag, reason, source_page, avatar_id | mapped | id: cmd id getter, logged packets; fields: dump name | src/avatar/recommend.rs `on_batch_get_gameplay_recommendation`, `batch_answer` |
 | `BatchGetGameplayRecommendationRsp` | S->C | 9239 | rsp_list, option_flag, reason, source_page, avatar_id | mapped | id: cmd id getter; fields: dump name | src/avatar/recommend.rs `on_batch_get_gameplay_recommendation`, `batch_answer` |
 | `ClientLockGameTimeNotify` | C->S | 4743 | is_lock | mapped | id: cmd id getter, sender match against an older client; fields: field shape | src/basic/mod.rs `register`; src/basic/time.rs `on_client_lock_game_time` |
@@ -527,8 +527,8 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `GadgetAutoPickDropInfoNotify` | S->C | 6237 | item_list | mapped | id and fields: dump name | src/item/notify.rs `auto_pick_drop_info` |
 | `GetGameplayRecommendationReq` | C->S | 3515 | avatar_id | mapped | id and fields: dump name | src/avatar/recommend.rs `unrecommended` |
 | `GetGameplayRecommendationRsp` | S->C | 28383 | avatar_id, retcode | mapped | id and fields: dump name | src/avatar/recommend.rs `unrecommended` |
-| `ItemRenameAvatarReq` | C->S | 7985 | rename_id, avatar_name | mapped | id and fields: dump name | src/avatar/rename.rs `on_item_rename` |
-| `ItemRenameAvatarRsp` | S->C | 29499 | rename_id, retcode | mapped | id and fields: dump name | src/avatar/rename.rs `on_item_rename` |
+| `ItemRenameAvatarReq` | C->S | 7985 | rename_id, avatar_name | mapped | id and fields: dump name | src/avatar/rename/mod.rs `on_item_rename` |
+| `ItemRenameAvatarRsp` | S->C | 29499 | rename_id, retcode | mapped | id and fields: dump name | src/avatar/rename/mod.rs `on_item_rename` |
 | `MaterialDeleteReturnNotify` | S->C | 25858 | delete_material_map, return_item_map | mapped | id: dump name; fields: writer tags | src/item/expire.rs `take_returns` |
 | `McoinExchangeHcoinReq` | C->S | 6708 | mcoin_cost, hcoin | mapped | id: cmd id getter; fields: writer tags, dump name | src/item/exchange.rs `on_mcoin_exchange_hcoin` |
 | `McoinExchangeHcoinRsp` | S->C | 9352 | mcoin_cost, hcoin, retcode | mapped | id and fields: dump name | src/item/exchange.rs `on_mcoin_exchange_hcoin` |
@@ -552,19 +552,19 @@ Folder `crates/open-shen-player-watcher`. Watchers and push tips; registered in 
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `GetPushTipsRewardReq` | C->S | 24813 | push_tips_id_list | mapped | id and fields: dump name | `src/push_tips.rs` `on_get_reward` |
-| `GetPushTipsRewardRsp` | S->C | 9626 | push_tips_id_list, retcode | mapped | id and fields: dump name | `src/push_tips.rs` `on_get_reward` |
-| `PushTipsAllDataNotify` | S->C | 26129 | push_tips_list | mapped | id and fields: dump name | `src/push_tips.rs` `all_data`, `src/lib.rs` `login_burst` |
-| `PushTipsChangeNotify` | S->C | 22373 | push_tips_list | mapped | id and fields: dump name | `src/push_tips.rs` `start`, `read_finish`, `take_reward` |
-| `PushTipsReadFinishReq` | C->S | 23199 | push_tips_id | mapped | id: cmd id getter, sender; fields: field shape (push_tips_id) (009, 11-24-2026) | `src/push_tips.rs` `on_read_finish` |
-| `PushTipsReadFinishRsp` | S->C | 24454 | retcode, push_tips_id | mapped | id and fields: dump name | `src/push_tips.rs` `on_read_finish` |
-| `WatcherAllDataNotify` | S->C | 329 | watcher_list | mapped | id and fields: dump name | `src/client.rs` `all_data`, `src/lib.rs` `login_burst` |
-| `WatcherChangeNotify` | S->C | 682 | new_watcher_list, removed_watcher_list | mapped | id: dump name; fields: writer tags (new_watcher_list); writer tags, AstaPS (removed_watcher_list) | `src/client.rs` `announce`, `announce_added`, `announce_removed` (callers: `src/global.rs` `finish` and `on_quest_finished`; `src/api.rs`) |
-| `WatcherEventNotify` | C->S | 29994 | watcher_id, add_progress | mapped | id and fields: dump name | `src/client.rs` `on_event_notify` |
-| `WatcherEventTypeNotify` | C->S | 27620 | param_list, watcher_trigger_type, add_progress | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (param_list, add_progress); field shape (watcher_trigger_type) | `src/client.rs` `on_event_type_notify` |
-| `CataLogFinishedGlobalWatcherAllDataNotify` | S->C | 1703 | finished_global_watcher_data_list | mapped | id and fields: dump name | src/global.rs `catalog_all_data` |
-| `CataLogNewFinishedGlobalWatcherNotify` | S->C | 25414 | new_finished_global_watcher_data_list | mapped | id and fields: dump name | src/global.rs `notify_catalog_finished` |
-| `WatcherEventStageNotify` | C->S | 6245 | watcher_id, stage, add_progress | mapped | id and fields: dump name | src/stage.rs `on_event_stage_notify` |
+| `GetPushTipsRewardReq` | C->S | 24813 | push_tips_id_list | mapped | id and fields: dump name | `src/global/push_tips.rs` `on_get_reward` |
+| `GetPushTipsRewardRsp` | S->C | 9626 | push_tips_id_list, retcode | mapped | id and fields: dump name | `src/global/push_tips.rs` `on_get_reward` |
+| `PushTipsAllDataNotify` | S->C | 26129 | push_tips_list | mapped | id and fields: dump name | `src/global/push_tips.rs` `all_data`, `src/lib.rs` `login_burst` |
+| `PushTipsChangeNotify` | S->C | 22373 | push_tips_list | mapped | id and fields: dump name | `src/global/push_tips.rs` `start`, `read_finish`, `take_reward` |
+| `PushTipsReadFinishReq` | C->S | 23199 | push_tips_id | mapped | id: cmd id getter, sender; fields: field shape (push_tips_id) (009, 11-24-2026) | `src/global/push_tips.rs` `on_read_finish` |
+| `PushTipsReadFinishRsp` | S->C | 24454 | retcode, push_tips_id | mapped | id and fields: dump name | `src/global/push_tips.rs` `on_read_finish` |
+| `WatcherAllDataNotify` | S->C | 329 | watcher_list | mapped | id and fields: dump name | `src/client/mod.rs` `all_data`, `src/lib.rs` `login_burst` |
+| `WatcherChangeNotify` | S->C | 682 | new_watcher_list, removed_watcher_list | mapped | id: dump name; fields: writer tags (new_watcher_list); writer tags, AstaPS (removed_watcher_list) | `src/client/mod.rs` `announce`, `announce_added`, `announce_removed` (callers: `src/global/mod.rs` `finish` and `on_quest_finished`; `src/api.rs`) |
+| `WatcherEventNotify` | C->S | 29994 | watcher_id, add_progress | mapped | id and fields: dump name | `src/client/mod.rs` `on_event_notify` |
+| `WatcherEventTypeNotify` | C->S | 27620 | param_list, watcher_trigger_type, add_progress | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (param_list, add_progress); field shape (watcher_trigger_type) | `src/client/mod.rs` `on_event_type_notify` |
+| `CataLogFinishedGlobalWatcherAllDataNotify` | S->C | 1703 | finished_global_watcher_data_list | mapped | id and fields: dump name | src/global/mod.rs `catalog_all_data` |
+| `CataLogNewFinishedGlobalWatcherNotify` | S->C | 25414 | new_finished_global_watcher_data_list | mapped | id and fields: dump name | src/global/mod.rs `notify_catalog_finished` |
+| `WatcherEventStageNotify` | C->S | 6245 | watcher_id, stage, add_progress | mapped | id and fields: dump name | src/client/stage.rs `on_event_stage_notify` |
 
 ## open-shen-ecs
 
@@ -604,7 +604,7 @@ No rows: the component sends, handles or forwards no client message.
 Named here, catalogued elsewhere:
 
 - `PlayerLoginRsp` (20835): named in the doc comment of `src/hotfix.rs`; the crate holds the `HotfixConfig` the game copies into it.
-- `PingReq` (26605), `PingRsp` (25763): internal `server.ping`, which `src/broker.rs` `serve_ping` answers; `PingReq` is also in a `GamePayload` golden test in `src/payload.rs`.
+- `PingReq` (26605), `PingRsp` (25763): internal `server.ping`, which `src/broker/mod.rs` `serve_ping` answers; `PingReq` is also in a `GamePayload` golden test in `src/wire/payload.rs`.
 - Internal social messages of the crate's own `proto/multi.proto`, not client commands: `AddBlacklistReq`/`Rsp`, `DeleteFriendReq`/`Rsp`, `RemoveBlacklistReq`/`Rsp`, `PullPrivateChatReq`/`Rsp`, `PullRecentChatReq`/`Rsp`.
 - `proto/multi.proto` says the 7.2 client has no id for `GCGOperationRsp`; v72 maps it at 27313, so that comment is stale.
 
@@ -668,7 +668,7 @@ Named here, catalogued elsewhere:
 - `GetPlayerTokenReq` (24604): the `first_packets` entry of every version in `protocol.toml`.
 - `CombatInvocationsNotify` (5791): schema fragment in test strings.
 - `PingReq` (26605): schema fragment in test strings.
-- `PingRsp` (25763): test input in `src/correlate.rs` and `src/ir.rs`.
+- `PingRsp` (25763): test input in `src/correlate.rs` and `src/ir/mod.rs`.
 
 ## open-shen-protobuf-fixtures
 
@@ -684,159 +684,159 @@ No rows: the component sends, handles or forwards no client message.
 
 Named here, catalogued elsewhere:
 
-- `UnlockTransPointReq` (20494): doc comment of `TransPointType` in `src/binout/scene_point.rs`; the game seam handles it.
-- `UseItemReq` (2122): doc comment of `max_use_count` in `src/excel/item.rs`; the game seam handles it.
+- `UnlockTransPointReq` (20494): doc comment of `TransPointType` in `src/binout/scene/point.rs`; the game seam handles it.
+- `UseItemReq` (2122): doc comment of `max_use_count` in `src/excel/item/mod.rs`; the game seam handles it.
 - `DungeonDataNotify` (29727), `EvtDestroyServerGadgetNotify` (29377), `GetBattlePassProductReq` (21283), `WidgetQuickHitTreeReq` (7605): doc comments in `src/excel/` and `src/binout/`.
 
 ## open-shen-feature-activity
 
-Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `src/stubs.rs`: every `Req` there is a fallback a plugin handler replaces, every `Rsp` carries only `retcode` `ACTIVITY_CLOSE`. `ActivityInfo` is written by `src/info.rs` `activity_info`, except `is_starting`, which `src/lifecycle.rs` `send_changes` sets on the start notify.
+Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `src/handlers/stubs.rs`: every `Req` there is a fallback a plugin handler replaces, every `Rsp` carries only `retcode` `ACTIVITY_CLOSE`. `ActivityInfo` is written by `src/info/mod.rs` `activity_info`, except `is_starting`, which `src/calendar/lifecycle.rs` `send_changes` sets on the start notify.
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `ActivityBannerClearReq` | C->S | 26842 | activity_id, schedule_id | mapped | id: cmd id getter, sender match (the banner page's close, 009 11-27); fields: dump name | `src/handlers.rs` `on_banner_clear` |
-| `ActivityBannerClearRsp` | S->C | 28239 | activity_id, schedule_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_banner_clear` |
-| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list, activated_sale_id_list | mapped | id: dump name; fields: dump name (activity_id, schedule_id, activated_sale_id_list); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | `src/cond.rs` `update_record_conds` (from `update_conds`, `src/lifecycle.rs`, `src/vintage.rs`, `src/luminance.rs`, `src/find_hilichurl.rs`); also `src/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/score.rs` `add_score`, `take_score_reward` through `update_conds` |
-| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info.rs` `send_info` (kinds: `src/channeller_slab.rs`, `src/char_amusement.rs`, `src/find_hilichurl.rs`, `src/lantern_rite.rs`, `src/luminance.rs`, `src/vintage.rs`, `src/vintage_camp.rs`), `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/push_tips.rs`, `src/expedition.rs`, `src/fungus_fighter.rs` |
-| `ActivityPlayOpenAnimNotify` | C->S | 1920 | activity_id | mapped | id: cmd id getter, field shape (the activity module's sender, 009 11-27 second pass); fields: dump name; `ActivityInfo` reports the played state at 10 (009 open question 8) | `src/handlers.rs` `on_play_open_anim` |
-| `ActivityScheduleInfoNotify` | S->C | 23766 | activity_schedule_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/info.rs` `schedule_list` |
-| `ActivitySelectAvatarCardReq` | C->S | 4473 | activity_id, reward_id | mapped | id and fields: dump name | `src/handlers.rs` `on_select_avatar_card` |
-| `ActivitySelectAvatarCardRsp` | S->C | 22998 | activity_id, reward_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_select_avatar_card` |
-| `ActivityTakeScoreRewardReq` | C->S | 25112 | activity_id, reward_config_id | mapped | id and fields: dump name | `src/handlers.rs` `on_take_score_reward`, `src/score.rs` `take_score_reward` |
-| `ActivityTakeScoreRewardRsp` | S->C | 178 | activity_id, reward_config_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_take_score_reward` |
-| `ActivityTakeWatcherRewardBatchReq` | C->S | 24101 | activity_id, watcher_id_list | mapped | id: cmd id getter; fields: dump name (activity_id, watcher_id_list) | `src/handlers.rs` `on_take_watcher_reward_batch` |
-| `ActivityTakeWatcherRewardBatchRsp` | S->C | 8777 | activity_id, watcher_id_list, item_list, retcode | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (activity_id, watcher_id_list, item_list, retcode) | `src/handlers.rs` `on_take_watcher_reward_batch` |
-| `ActivityTakeWatcherRewardReq` | C->S | 1504 | activity_id, watcher_id | mapped | id: cmd id getter; fields: dump name (activity_id, watcher_id) | `src/handlers.rs` `on_take_watcher_reward`, `src/watcher.rs` `take_watcher_reward` |
-| `ActivityTakeWatcherRewardRsp` | S->C | 6246 | activity_id, watcher_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_take_watcher_reward` |
-| `ActivityUpdateWatcherNotify` | S->C | 24207 | activity_id, watcher_info | mapped | id and fields: dump name | `src/watcher.rs` `send_watcher` |
-| `AkaFesRhythmFinishPlayReq` | C->S | none | none | missing | absent from the 7.2 client: its export class (score, is_success, level_id) has no cmd id, and no command holds the three (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `AkaFesRhythmFinishPlayRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: its export class has no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderCancelOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderCancelOrderRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderCompleteOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name; 1054 is `QuestCheckReq` (009 12-03) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderCompleteOrderRsp` | S->C | none | retcode* | missing | unpaired: the dump's `BartenderCompleteOrderRsp` 22650 is `QuestCheckRsp` (009 12-03) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id, and its Rsp has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BonusActivityInfoReq` | C->S | 27856 | none | mapped | id: cmd id getter | `src/bonus.rs` `on_bonus_activity_info` |
-| `BonusActivityInfoRsp` | S->C | 867 | bonus_activity_info_list (BonusActivityInfo: bonus_activity_id, state) | mapped | id and fields: dump name | `src/bonus.rs` `on_bonus_activity_info` |
-| `ChannelerSlabEnterLoopDungeonReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannelerSlabEnterLoopDungeonRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannelerSlabLoopDungeonSelectConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannelerSlabLoopDungeonSelectConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannelerSlabLoopDungeonTakeFirstPassRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannelerSlabLoopDungeonTakeFirstPassRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannelerSlabSaveAssistInfoReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannelerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannellerSlabLoopDungeonSelectConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannellerSlabLoopDungeonSelectConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannellerSlabLoopDungeonTakeFirstPassRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannellerSlabSaveAssistInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannellerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `CoinCollectChooseSkillReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `choose_skill_no` (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `CoinCollectChooseSkillRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `CrystalLinkEnterDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `CrystalLinkEnterDungeonRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `EchoShellTakeRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `EchoShellTakeRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `EffigyChallengeV2ChooseSkillReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `EffigyChallengeV2ChooseSkillRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ElectroherculesBattleSelectDifficultyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ElectroherculesBattleSelectDifficultyRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `EnterChessDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `EnterChessDungeonRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `EnterTrialAvatarActivityDungeonReq` | C->S | 20741 | trial_avatar_index_id, activity_id, enter_point_id | mapped | id: field shape (the only 7.2 class holding the obfuscated `trial_avatar_index_id`, `activity_id` and `enter_point_id` together); its Rsp is mapped (29493) | src/seam/activity_dungeon.rs `enter_trial_avatar_activity_dungeon`; src/trial_avatar.rs `start_trial_avatar` |
-| `EnterTrialAvatarActivityDungeonRsp` | S->C | 29493 | retcode, activity_id, trial_avatar_index_id | mapped | id and fields: dump name | src/seam/activity_dungeon.rs `enter_trial_avatar_activity_dungeon` |
-| `EquipRoguelikeRuneReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `EquipRoguelikeRuneRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | `src/expedition.rs` `enter_region` |
-| `ExpeditionStartReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command, the 7.2 client cannot reach it | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ExpeditionStartRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `FleurFairMusicGameSettleReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `FleurFairMusicGameSettleRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `FleurFairMusicGameStartReq` | C->S | none | none | missing | absent from the 7.2 client: the export has no class of its shape and no command holds `music_basic_id`'s obfuscated name (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `FleurFairMusicGameStartRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `FleurFairReplayMiniGameReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `FleurFairReplayMiniGameRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `FungusCultivateReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `FungusCultivateRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `FungusRenameReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `FungusRenameRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `GachaActivityTakeRewardReq` | C->S | none | none | missing | absent from the 7.2 client: its export class (the robot map alone) has no cmd id, and no command holds the map's obfuscated name (009 11-27 census) | `src/gacha_activity.rs` `on_take_reward` (official `onTakeReward`) |
-| `GachaActivityTakeRewardRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: its export class (retcode and the robot map) has no cmd id (009 11-27 census) | `src/gacha_activity.rs` `on_take_reward` |
-| `GearActivityFinishPlayPictureReq` | C->S | none | none | missing | absent from the 7.2 client: no command has its shape or its reply's field names (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `GearActivityFinishPlayPictureRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `GetActivityInfoReq` | C->S | 22947 | activity_id_list | mapped | id: cmd id getter, logged packets; fields: writer tags, logged packets, field shape (activity_id_list) | `src/handlers.rs` `on_get_activity_info` |
-| `GetActivityInfoRsp` | S->C | 26746 | activity_info_list (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*), activated_sale_id_list | partial | id: cmd id getter; fields: writer tags (activity_info_list, activated_sale_id_list); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/handlers.rs` `on_get_activity_info`, `src/info.rs` `activity_info` |
-| `GetBonusActivityRewardReq` | C->S | 4668 | bonus_activity_id | mapped | id: cmd id getter; fields: dump name (bonus_activity_id); the uint32 at 1 has no base field and is ignored | `src/bonus.rs` `on_get_bonus_activity_reward` |
-| `GetBonusActivityRewardRsp` | S->C | 8909 | bonus_activity_info_list, retcode | mapped | id and fields: dump name | `src/bonus.rs` `on_get_bonus_activity_reward` |
-| `GetSignInRewardReq` | C->S | 7846 | none | mapped | id: dump name | `src/op.rs` `on_get_sign_in_reward` |
-| `GetSignInRewardRsp` | S->C | 9501 | retcode | mapped | id and fields: dump name | `src/op.rs` `on_get_sign_in_reward` (`OP_ACTIVITY_NOT_OPEN`) |
-| `GravenInnocencePhotoFinishReq` | C->S | none | none | missing | absent from the 7.2 client: no command holds `object_id` (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `GravenInnocencePhotoFinishRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `LanternRiteDoFireworksReformReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `LanternRiteDoFireworksReformRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ReceivedTrialAvatarActivityRewardReq` | C->S | 20742 | trial_avatar_index_id | mapped | id and fields: client (sender) | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward`; src/trial_avatar.rs `receive_reward` |
-| `ReceivedTrialAvatarActivityRewardRsp` | S->C | 23468 | retcode, trial_avatar_index_id, activity_id | mapped | id and fields: dump name | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward` |
-| `RogueSwitchAvatarReq` | C->S | 1365 | onstage_avatar_guid_list, cur_avatar_guid, dungeon_id*, cell_id* | partial | id: cmd id getter, sender match (a team page's swap, 009 12-01), AstaPS; fields: writer tags, field shape; the 7.2 class has no dungeon or room id, so the spring check refuses it | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `RogueSwitchAvatarRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SalesmanTakeRewardReq` | C->S | 23930 | none | mapped | id: dump name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE` although 7.2 maps it) |
-| `SalesmanTakeRewardRsp` | S->C | 28712 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SeaLampContributeItemReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SeaLampContributeItemRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SeaLampTakeContributionRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SeaLampTakeContributionRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SeaLampTakePhaseRewardReq` | C->S | none | none | missing | absent from the 7.2 client: its two shape candidates are a post-3.4 command (34102) and a generic activity module request (25678), 009 11-27 second pass | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SeaLampTakePhaseRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SelectAsterMidDifficultyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SelectAsterMidDifficultyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SelectEffigyChallengeConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SelectEffigyChallengeConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SignInInfoReq` | C->S | 28108 | none | mapped | id: cmd id getter | `src/op.rs` `on_sign_in_info` |
-| `SignInInfoRsp` | S->C | 27018 | none | mapped | id: cmd id getter | `src/op.rs` `on_sign_in_info` (empty list) |
-| `SpiceActivityFinishMakeSpiceReq` | C->S | none | none | missing | absent from the 7.2 client: its export class has no cmd id, and no command holds its material list or turn count names (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SpiceActivityFinishMakeSpiceRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelReq` | C->S | none | none | missing | the 7.2 client has no such class: 7.1 had it on 26836, and the 7.2 arena levels start on a newer pair, `CheckArenaChallengeLevelReq` (21238) then `EnterArenaChallengeLevelReq` (1151), which the game seam answers (009 11-27) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | the 7.2 client has no such class: 7.1 had it on 21838, and the 7.2 arena levels start on a newer pair, answered on `CheckArenaChallengeLevelRsp` (8517) and `EnterArenaChallengeLevelRsp` (28646) by the game seam (009 11-27) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `StartBuoyantCombatGalleryReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `StartBuoyantCombatGalleryRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `StartRogueDiaryPlayReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `StartRogueDiaryPlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SumoSwitchTeamReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `activity_id` with `stage_id` (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `SumoSwitchTeamRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `TakeEffigyFirstPassRewardReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `TakeEffigyFirstPassRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `TriggerRoguelikeRuneReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `TriggerRoguelikeRuneRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `UpdateSalvageBundleMarkReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `challenge_type` (009 11-27 census); 062: no 7.2 command, stays stubbed | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `UpdateSalvageBundleMarkRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census); 062: no 7.2 command, stays stubbed | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `UpgradeRoguelikeShikigamiReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `UpgradeRoguelikeShikigamiRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketDeliverItemReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketDeliverItemRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketFinishStorePlayReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketFinishStorePlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketStartStorePlayReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketStartStorePlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketStoreChooseStrategyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketStoreChooseStrategyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketStoreUnlockSlotReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketStoreUnlockSlotRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `VintageMarketStoreViewStrategyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `VintageMarketStoreViewStrategyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ActivityCoinInfoNotify` | S->C | 2175 | activity_id, schedule_id, activity_coin_map | mapped | id and fields: dump name | src/info.rs `send_coin_info` |
+| `ActivityBannerClearReq` | C->S | 26842 | activity_id, schedule_id | mapped | id: cmd id getter, sender match (the banner page's close, 009 11-27); fields: dump name | `src/handlers/mod.rs` `on_banner_clear` |
+| `ActivityBannerClearRsp` | S->C | 28239 | activity_id, schedule_id, retcode | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_banner_clear` |
+| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list, activated_sale_id_list | mapped | id: dump name; fields: dump name (activity_id, schedule_id, activated_sale_id_list); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | `src/cond/mod.rs` `update_record_conds` (from `update_conds`, `src/calendar/lifecycle.rs`, `src/activities/vintage/mod.rs`, `src/activities/luminance.rs`, `src/activities/find_hilichurl.rs`); also `src/progress/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/progress/score.rs` `add_score`, `take_score_reward` through `update_conds` |
+| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info/mod.rs` `send_info` (kinds: `src/activities/channeller_slab/mod.rs`, `src/activities/char_amusement.rs`, `src/activities/find_hilichurl.rs`, `src/activities/lantern_rite.rs`, `src/activities/luminance.rs`, `src/activities/vintage/mod.rs`, `src/activities/vintage/camp.rs`), `src/handlers/mod.rs` `notify_schedule`, `src/calendar/lifecycle.rs` `send_changes`, `src/info/push_tips.rs`, `src/activities/expedition/mod.rs`, `src/activities/fungus_fighter/mod.rs` |
+| `ActivityPlayOpenAnimNotify` | C->S | 1920 | activity_id | mapped | id: cmd id getter, field shape (the activity module's sender, 009 11-27 second pass); fields: dump name; `ActivityInfo` reports the played state at 10 (009 open question 8) | `src/handlers/mod.rs` `on_play_open_anim` |
+| `ActivityScheduleInfoNotify` | S->C | 23766 | activity_schedule_list | mapped | id and fields: dump name | `src/handlers/mod.rs` `notify_schedule`, `src/calendar/lifecycle.rs` `send_changes`, `src/info/mod.rs` `schedule_list` |
+| `ActivitySelectAvatarCardReq` | C->S | 4473 | activity_id, reward_id | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_select_avatar_card` |
+| `ActivitySelectAvatarCardRsp` | S->C | 22998 | activity_id, reward_id, retcode | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_select_avatar_card` |
+| `ActivityTakeScoreRewardReq` | C->S | 25112 | activity_id, reward_config_id | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_take_score_reward`, `src/progress/score.rs` `take_score_reward` |
+| `ActivityTakeScoreRewardRsp` | S->C | 178 | activity_id, reward_config_id, retcode | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_take_score_reward` |
+| `ActivityTakeWatcherRewardBatchReq` | C->S | 24101 | activity_id, watcher_id_list | mapped | id: cmd id getter; fields: dump name (activity_id, watcher_id_list) | `src/handlers/mod.rs` `on_take_watcher_reward_batch` |
+| `ActivityTakeWatcherRewardBatchRsp` | S->C | 8777 | activity_id, watcher_id_list, item_list, retcode | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (activity_id, watcher_id_list, item_list, retcode) | `src/handlers/mod.rs` `on_take_watcher_reward_batch` |
+| `ActivityTakeWatcherRewardReq` | C->S | 1504 | activity_id, watcher_id | mapped | id: cmd id getter; fields: dump name (activity_id, watcher_id) | `src/handlers/mod.rs` `on_take_watcher_reward`, `src/progress/watcher.rs` `take_watcher_reward` |
+| `ActivityTakeWatcherRewardRsp` | S->C | 6246 | activity_id, watcher_id, retcode | mapped | id and fields: dump name | `src/handlers/mod.rs` `on_take_watcher_reward` |
+| `ActivityUpdateWatcherNotify` | S->C | 24207 | activity_id, watcher_info | mapped | id and fields: dump name | `src/progress/watcher.rs` `send_watcher` |
+| `AkaFesRhythmFinishPlayReq` | C->S | none | none | missing | absent from the 7.2 client: its export class (score, is_success, level_id) has no cmd id, and no command holds the three (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `AkaFesRhythmFinishPlayRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: its export class has no cmd id (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BartenderCancelOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `BartenderCancelOrderRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BartenderCompleteOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name; 1054 is `QuestCheckReq` (009 12-03) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `BartenderCompleteOrderRsp` | S->C | none | retcode* | missing | unpaired: the dump's `BartenderCompleteOrderRsp` 22650 is `QuestCheckRsp` (009 12-03) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id, and its Rsp has no 7.2 type | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BonusActivityInfoReq` | C->S | 27856 | none | mapped | id: cmd id getter | `src/activities/op/bonus.rs` `on_bonus_activity_info` |
+| `BonusActivityInfoRsp` | S->C | 867 | bonus_activity_info_list (BonusActivityInfo: bonus_activity_id, state) | mapped | id and fields: dump name | `src/activities/op/bonus.rs` `on_bonus_activity_info` |
+| `ChannelerSlabEnterLoopDungeonReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannelerSlabEnterLoopDungeonRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannelerSlabLoopDungeonSelectConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannelerSlabLoopDungeonSelectConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannelerSlabLoopDungeonTakeFirstPassRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannelerSlabLoopDungeonTakeFirstPassRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannelerSlabSaveAssistInfoReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannelerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannellerSlabLoopDungeonSelectConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannellerSlabLoopDungeonSelectConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannellerSlabLoopDungeonTakeFirstPassRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannellerSlabSaveAssistInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannellerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `CoinCollectChooseSkillReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `choose_skill_no` (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `CoinCollectChooseSkillRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `CrystalLinkEnterDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `CrystalLinkEnterDungeonRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `EchoShellTakeRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `EchoShellTakeRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `EffigyChallengeV2ChooseSkillReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `EffigyChallengeV2ChooseSkillRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ElectroherculesBattleSelectDifficultyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ElectroherculesBattleSelectDifficultyRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `EnterChessDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `EnterChessDungeonRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `EnterTrialAvatarActivityDungeonReq` | C->S | 20741 | trial_avatar_index_id, activity_id, enter_point_id | mapped | id: field shape (the only 7.2 class holding the obfuscated `trial_avatar_index_id`, `activity_id` and `enter_point_id` together); its Rsp is mapped (29493) | src/seam/activity/dungeon.rs `enter_trial_avatar_activity_dungeon`; src/activities/trial_avatar.rs `start_trial_avatar` |
+| `EnterTrialAvatarActivityDungeonRsp` | S->C | 29493 | retcode, activity_id, trial_avatar_index_id | mapped | id and fields: dump name | src/seam/activity/dungeon.rs `enter_trial_avatar_activity_dungeon` |
+| `EquipRoguelikeRuneReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `EquipRoguelikeRuneRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | `src/activities/expedition/mod.rs` `enter_region` |
+| `ExpeditionStartReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command, the 7.2 client cannot reach it | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ExpeditionStartRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `FleurFairMusicGameSettleReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `FleurFairMusicGameSettleRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `FleurFairMusicGameStartReq` | C->S | none | none | missing | absent from the 7.2 client: the export has no class of its shape and no command holds `music_basic_id`'s obfuscated name (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `FleurFairMusicGameStartRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `FleurFairReplayMiniGameReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `FleurFairReplayMiniGameRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `FungusCultivateReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `FungusCultivateRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `FungusRenameReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `FungusRenameRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `GachaActivityTakeRewardReq` | C->S | none | none | missing | absent from the 7.2 client: its export class (the robot map alone) has no cmd id, and no command holds the map's obfuscated name (009 11-27 census) | `src/activities/gacha_activity.rs` `on_take_reward` (official `onTakeReward`) |
+| `GachaActivityTakeRewardRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: its export class (retcode and the robot map) has no cmd id (009 11-27 census) | `src/activities/gacha_activity.rs` `on_take_reward` |
+| `GearActivityFinishPlayPictureReq` | C->S | none | none | missing | absent from the 7.2 client: no command has its shape or its reply's field names (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `GearActivityFinishPlayPictureRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `GetActivityInfoReq` | C->S | 22947 | activity_id_list | mapped | id: cmd id getter, logged packets; fields: writer tags, logged packets, field shape (activity_id_list) | `src/handlers/mod.rs` `on_get_activity_info` |
+| `GetActivityInfoRsp` | S->C | 26746 | activity_info_list (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*), activated_sale_id_list | partial | id: cmd id getter; fields: writer tags (activity_info_list, activated_sale_id_list); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/handlers/mod.rs` `on_get_activity_info`, `src/info/mod.rs` `activity_info` |
+| `GetBonusActivityRewardReq` | C->S | 4668 | bonus_activity_id | mapped | id: cmd id getter; fields: dump name (bonus_activity_id); the uint32 at 1 has no base field and is ignored | `src/activities/op/bonus.rs` `on_get_bonus_activity_reward` |
+| `GetBonusActivityRewardRsp` | S->C | 8909 | bonus_activity_info_list, retcode | mapped | id and fields: dump name | `src/activities/op/bonus.rs` `on_get_bonus_activity_reward` |
+| `GetSignInRewardReq` | C->S | 7846 | none | mapped | id: dump name | `src/activities/op/sign_in.rs` `on_get_sign_in_reward` |
+| `GetSignInRewardRsp` | S->C | 9501 | retcode | mapped | id and fields: dump name | `src/activities/op/sign_in.rs` `on_get_sign_in_reward` (`OP_ACTIVITY_NOT_OPEN`) |
+| `GravenInnocencePhotoFinishReq` | C->S | none | none | missing | absent from the 7.2 client: no command holds `object_id` (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `GravenInnocencePhotoFinishRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `LanternRiteDoFireworksReformReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `LanternRiteDoFireworksReformRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ReceivedTrialAvatarActivityRewardReq` | C->S | 20742 | trial_avatar_index_id | mapped | id and fields: client (sender) | src/seam/activity/trial_avatar.rs `received_trial_avatar_activity_reward`; src/activities/trial_avatar.rs `receive_reward` |
+| `ReceivedTrialAvatarActivityRewardRsp` | S->C | 23468 | retcode, trial_avatar_index_id, activity_id | mapped | id and fields: dump name | src/seam/activity/trial_avatar.rs `received_trial_avatar_activity_reward` |
+| `RogueSwitchAvatarReq` | C->S | 1365 | onstage_avatar_guid_list, cur_avatar_guid, dungeon_id*, cell_id* | partial | id: cmd id getter, sender match (a team page's swap, 009 12-01), AstaPS; fields: writer tags, field shape; the 7.2 class has no dungeon or room id, so the spring check refuses it | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `RogueSwitchAvatarRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SalesmanTakeRewardReq` | C->S | 23930 | none | mapped | id: dump name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE` although 7.2 maps it) |
+| `SalesmanTakeRewardRsp` | S->C | 28712 | retcode | mapped | id and fields: dump name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SeaLampContributeItemReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SeaLampContributeItemRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SeaLampTakeContributionRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SeaLampTakeContributionRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SeaLampTakePhaseRewardReq` | C->S | none | none | missing | absent from the 7.2 client: its two shape candidates are a post-3.4 command (34102) and a generic activity module request (25678), 009 11-27 second pass | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SeaLampTakePhaseRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SelectAsterMidDifficultyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SelectAsterMidDifficultyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SelectEffigyChallengeConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SelectEffigyChallengeConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SignInInfoReq` | C->S | 28108 | none | mapped | id: cmd id getter | `src/activities/op/sign_in.rs` `on_sign_in_info` |
+| `SignInInfoRsp` | S->C | 27018 | none | mapped | id: cmd id getter | `src/activities/op/sign_in.rs` `on_sign_in_info` (empty list) |
+| `SpiceActivityFinishMakeSpiceReq` | C->S | none | none | missing | absent from the 7.2 client: its export class has no cmd id, and no command holds its material list or turn count names (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SpiceActivityFinishMakeSpiceRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelReq` | C->S | none | none | missing | the 7.2 client has no such class: 7.1 had it on 26836, and the 7.2 arena levels start on a newer pair, `CheckArenaChallengeLevelReq` (21238) then `EnterArenaChallengeLevelReq` (1151), which the game seam answers (009 11-27) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | the 7.2 client has no such class: 7.1 had it on 21838, and the 7.2 arena levels start on a newer pair, answered on `CheckArenaChallengeLevelRsp` (8517) and `EnterArenaChallengeLevelRsp` (28646) by the game seam (009 11-27) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `StartBuoyantCombatGalleryReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `StartBuoyantCombatGalleryRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `StartRogueDiaryPlayReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `StartRogueDiaryPlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `SumoSwitchTeamReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `activity_id` with `stage_id` (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SumoSwitchTeamRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `TakeEffigyFirstPassRewardReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `TakeEffigyFirstPassRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `TriggerRoguelikeRuneReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `TriggerRoguelikeRuneRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `UpdateSalvageBundleMarkReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `challenge_type` (009 11-27 census); 062: no 7.2 command, stays stubbed | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `UpdateSalvageBundleMarkRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census); 062: no 7.2 command, stays stubbed | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `UpgradeRoguelikeShikigamiReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `UpgradeRoguelikeShikigamiRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketDeliverItemReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketDeliverItemRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketFinishStorePlayReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketFinishStorePlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketStartStorePlayReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketStartStorePlayRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketStoreChooseStrategyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketStoreChooseStrategyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketStoreUnlockSlotReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketStoreUnlockSlotRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `VintageMarketStoreViewStrategyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `VintageMarketStoreViewStrategyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/handlers/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ActivityCoinInfoNotify` | S->C | 2175 | activity_id, schedule_id, activity_coin_map | mapped | id and fields: dump name | src/info/mod.rs `send_coin_info` |
 | `ActivitySaleChangeNotify` | S->C | 6654 | sale_id, is_close | mapped | id and fields: dump name | src/sale.rs `change` |
-| `MistTrialSelectAvatarAndEnterDungeonReq` | C->S | 9887 | trial_id, select_trial_avatar_id_list, select_avatar_index_list | mapped | id: cmd id getter, writer tags; fields: writer tags (trial_id, select_avatar_index_list); writer tags (likely) (select_trial_avatar_id_list) | src/mist_trial.rs `start_mist_trial`, `picks_of` |
-| `MistTrialSettleNotify` | S->C | 1059 | dungeon_scene_id, first_pass_time, best_avatar_list, best_hit_avatar | mapped | id and fields: dump name | src/mist_trial.rs `gallery_settled` |
-| `TreasureMapDetectorDataNotify` | S->C | 9329 | data | mapped | id and fields: dump name | src/treasure_map.rs `broadcast` |
+| `MistTrialSelectAvatarAndEnterDungeonReq` | C->S | 9887 | trial_id, select_trial_avatar_id_list, select_avatar_index_list | mapped | id: cmd id getter, writer tags; fields: writer tags (trial_id, select_avatar_index_list); writer tags (likely) (select_trial_avatar_id_list) | src/activities/mist_trial.rs `start_mist_trial`, `picks_of` |
+| `MistTrialSettleNotify` | S->C | 1059 | dungeon_scene_id, first_pass_time, best_avatar_list, best_hit_avatar | mapped | id and fields: dump name | src/activities/mist_trial.rs `gallery_settled` |
+| `TreasureMapDetectorDataNotify` | S->C | 9329 | data | mapped | id and fields: dump name | src/activities/treasure_map.rs `broadcast` |
 
 Named here, catalogued elsewhere:
 
-- `ChannellerSlabEnterLoopDungeonReq` (no 7.2 id): named in the `src/stubs.rs` test; the game handles it.
-- `EffigyChallengeV2EnterDungeonReq` (no 7.2 id): named in the `src/stubs.rs` test; the game handles it.
-- `StartEffigyChallengeReq` (no 7.2 id): named in the `src/stubs.rs` test; the game handles it.
+- `ChannellerSlabEnterLoopDungeonReq` (no 7.2 id): named in the `src/handlers/stubs.rs` test; the game handles it.
+- `EffigyChallengeV2EnterDungeonReq` (no 7.2 id): named in the `src/handlers/stubs.rs` test; the game handles it.
+- `StartEffigyChallengeReq` (no 7.2 id): named in the `src/handlers/stubs.rs` test; the game handles it.
 - `ExpeditionChallengeFinishedNotify` (no 7.2 id): named in a comment; base gives it no command.
 - `VintagePresentFinishNotify` (no 7.2 id): named in a comment; base gives it no command.
 - `ItemParam` and `GadgetGeneralRewardInfo` are shared `define.proto` types: one numbering across versions.
@@ -847,19 +847,19 @@ Folder `crates/open-shen-script-feature-activity`. `ScriptLib` bindings for acti
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list, activated_sale_id_list | mapped | id: dump name; fields: dump name (activity_id, schedule_id, activated_sale_id_list); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | indirect through `open-shen-feature-activity` `update_record_conds`: `src/find_hilichurl.rs` `finish_hilichurl_level`, `src/bundle_play.rs` (vintage present finish, luminance stage finish); `src/exhibition.rs` exhibition writes, through the watcher |
-| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | indirect through `open-shen-feature-activity` `send_info`: `src/activity.rs` `try_record_push_tips`, `src/expedition.rs` `finish`, `src/find_hilichurl.rs`, `src/bundle_play.rs` |
+| `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list, activated_sale_id_list | mapped | id: dump name; fields: dump name (activity_id, schedule_id, activated_sale_id_list); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | indirect through `open-shen-feature-activity` `update_record_conds`: `src/activities/find_hilichurl.rs` `finish_hilichurl_level`, `src/bundle_play.rs` (vintage present finish, luminance stage finish); `src/exhibition.rs` exhibition writes, through the watcher |
+| `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | indirect through `open-shen-feature-activity` `send_info`: `src/activity.rs` `try_record_push_tips`, `src/activities/expedition.rs` `finish`, `src/activities/find_hilichurl.rs`, `src/bundle_play.rs` |
 | `ActivityUpdateWatcherNotify` | S->C | 24207 | activity_id, watcher_info | mapped | id and fields: dump name | indirect through `open-shen-feature-activity` watchers: `src/exhibition.rs` (exhibition writes move exhibition watchers) |
-| `CommonPlayerTipsNotify` | S->C | 25872 | notify_type, text_map_id_list | mapped | id and fields: dump name | `src/find_hilichurl.rs` `finish_hilichurl_level` (to the scene players) |
-| `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | indirect through `open-shen-feature-activity` `expedition::enter_region`: `src/expedition.rs` `enter_region` |
-| `MistTrialDunegonFailNotify` | S->C | 22339 | dungeon_id | mapped | id and fields: dump name | `src/mist_trial.rs` `fail_dungeon_challenge` |
-| `MistTrialFloorLevelNotify` | S->C | 29696 | dungeon_scene_id, floor_level | mapped | id: field shape (the only 7.2 class beside `MistTrialSettleNotify` holding the obfuscated `dungeon_scene_id`); fields: dump name (dungeon_scene_id); field shape (floor_level) | `src/mist_trial.rs` `set_floor_level` |
+| `CommonPlayerTipsNotify` | S->C | 25872 | notify_type, text_map_id_list | mapped | id and fields: dump name | `src/activities/find_hilichurl.rs` `finish_hilichurl_level` (to the scene players) |
+| `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | indirect through `open-shen-feature-activity` `activities::expedition::enter_region`: `src/activities/expedition.rs` `enter_region` |
+| `MistTrialDunegonFailNotify` | S->C | 22339 | dungeon_id | mapped | id and fields: dump name | `src/activities/mist_trial.rs` `fail_dungeon_challenge` |
+| `MistTrialFloorLevelNotify` | S->C | 29696 | dungeon_scene_id, floor_level | mapped | id: field shape (the only 7.2 class beside `MistTrialSettleNotify` holding the obfuscated `dungeon_scene_id`); fields: dump name (dungeon_scene_id); field shape (floor_level) | `src/activities/mist_trial.rs` `set_floor_level` |
 
 Named here, catalogued elsewhere:
 
 - `CrystalLinkEnterDungeonReq` (no 7.2 id): named in an error string; stubbed in feature-activity.
-- `DigActivityMarkPointChangeNotify` (no 7.2 id): named in a log line of `src/dig.rs`; not sent.
-- `GadgetGeneralRewardInfoNotify` (23495): asserted not sent in `src/aster.rs`, `src/effigy.rs` tests; the gadgets carry `GeneralReward` and world-gadget sends the notify on a co-op take.
+- `DigActivityMarkPointChangeNotify` (no 7.2 id): named in a log line of `src/activities/dig.rs`; not sent.
+- `GadgetGeneralRewardInfoNotify` (23495): asserted not sent in `src/activities/aster.rs`, `src/activities/effigy.rs` tests; the gadgets carry `GeneralReward` and world-gadget sends the notify on a co-op take.
 - `TreasureSeelieCollectOrbsNotify` (no 7.2 id): named in code; base gives it no command.
 - `DisableRoguelikeTrapNotify` (no 7.2 id): named in code; base gives it no command.
 - `LunaRiteSacrificeReq` (no 7.2 id): named in code; base gives it no command.
@@ -872,108 +872,108 @@ Folder `crates/open-shen-player-quest`. Quests, talks, givings, bargains, person
 |---|---|---|---|---|---|---|
 | `AddQuestContentProgressReq` | C->S | 6284 | content_type, param, add_progress | mapped | id and fields: dump name | `src/handlers.rs` `on_add_content_progress` |
 | `AddQuestContentProgressRsp` | S->C | 816 | retcode, content_type | mapped | id and fields: dump name | `src/handlers.rs` `on_add_content_progress` |
-| `AssociateInferenceWordReq` | C->S | 24350 | page_id, base_word_id, associate_word_id | mapped | id: cmd id getter, dump name, AstaPS; fields: writer tags (page_id); writer tags, field shape (base_word_id); writer tags, dump name, AstaPS (associate_word_id) | `src/inference.rs` `on_associate` |
-| `AssociateInferenceWordRsp` | S->C | 29444 | retcode, page_id, base_word_id, associate_word_id | mapped | id and fields: dump name | `src/inference.rs` `on_associate` |
-| `BargainOfferPriceReq` | C->S | 29926 | bargain_id, price | mapped | id: cmd id getter, AstaPS; fields: dump name (bargain_id); field shape (price) | `src/bargain.rs` `on_offer_price` |
-| `BargainOfferPriceRsp` | S->C | 3140 | retcode, result_param, bargain_result, cur_mood | mapped | id and fields: dump name | `src/bargain.rs` `on_offer_price` |
-| `BargainStartNotify` | S->C | 22198 | bargain_id, snapshot | mapped | id and fields: dump name | `src/bargain.rs` `start` |
-| `BargainTerminateNotify` | S->C | 5746 | bargain_id | mapped | id and fields: dump name | `src/bargain.rs` `stop` |
-| `CancelCoopTaskReq` | C->S | 26546 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/coop.rs` `on_cancel_task` |
-| `CancelCoopTaskRsp` | S->C | 3565 | retcode, chapter_id | mapped | id and fields: dump name | `src/coop.rs` `on_cancel_task` |
+| `AssociateInferenceWordReq` | C->S | 24350 | page_id, base_word_id, associate_word_id | mapped | id: cmd id getter, dump name, AstaPS; fields: writer tags (page_id); writer tags, field shape (base_word_id); writer tags, dump name, AstaPS (associate_word_id) | `src/pages/inference.rs` `on_associate` |
+| `AssociateInferenceWordRsp` | S->C | 29444 | retcode, page_id, base_word_id, associate_word_id | mapped | id and fields: dump name | `src/pages/inference.rs` `on_associate` |
+| `BargainOfferPriceReq` | C->S | 29926 | bargain_id, price | mapped | id: cmd id getter, AstaPS; fields: dump name (bargain_id); field shape (price) | `src/pages/bargain.rs` `on_offer_price` |
+| `BargainOfferPriceRsp` | S->C | 3140 | retcode, result_param, bargain_result, cur_mood | mapped | id and fields: dump name | `src/pages/bargain.rs` `on_offer_price` |
+| `BargainStartNotify` | S->C | 22198 | bargain_id, snapshot | mapped | id and fields: dump name | `src/pages/bargain.rs` `start` |
+| `BargainTerminateNotify` | S->C | 5746 | bargain_id | mapped | id and fields: dump name | `src/pages/bargain.rs` `stop` |
+| `CancelCoopTaskReq` | C->S | 26546 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/story/coop.rs` `on_cancel_task` |
+| `CancelCoopTaskRsp` | S->C | 3565 | retcode, chapter_id | mapped | id and fields: dump name | `src/story/coop.rs` `on_cancel_task` |
 | `CancelFinishParentQuestNotify` | S->C | 5441 | parent_quest_id | mapped | id and fields: dump name | `src/notify.rs` `send_cancel_finished` |
-| `ChapterStateNotify` | S->C | 21105 | chapter_id, chapter_state | mapped | id and fields: dump name | `src/chapter.rs` `send_chapter` |
-| `CoopChapterUpdateNotify` | S->C | 21311 | chapter_list | mapped | id and fields: dump name | `src/coop.rs` `refresh`, `notify_chapter` |
-| `CoopDataNotify` | S->C | 7031 | chapter_list, viewed_chapter_list, cur_coop_point, is_have_progress | mapped | id and fields: dump name | `src/coop.rs` `notify_all` |
-| `CoopProgressUpdateNotify` | S->C | 8104 | cur_coop_point, is_have_progress | mapped | id and fields: dump name | `src/coop.rs` `notify_progress` |
-| `DailyTaskDataNotify` | S->C | 26315 | score_reward_id, is_taken_score_reward, finished_num | mapped | id and fields: dump name | `src/daily.rs` `send_data` |
-| `DailyTaskFilterCityReq` | C->S | 4468 | city_id | mapped | id: cmd id getter; fields: dump name, field shape (city_id) | `src/daily.rs` `on_filter_city` |
-| `DailyTaskFilterCityRsp` | S->C | 27919 | retcode, city_id | mapped | id and fields: dump name | `src/daily.rs` `on_filter_city` |
-| `DailyTaskProgressNotify` | S->C | 22202 | info | mapped | id and fields: dump name | `src/daily.rs` `add_progress` |
-| `DailyTaskScoreRewardNotify` | S->C | 26619 | reward_id | mapped | id and fields: dump name | `src/daily.rs` `take_score_reward` |
-| `DailyTaskUnlockedCitiesNotify` | S->C | 29345 | unlocked_city_list | mapped | id and fields: dump name | `src/daily.rs` `notify_cities` |
-| `FinishMainCoopReq` | C->S | 28348 | id, ending_save_point_id | mapped | id and fields: dump name | `src/coop.rs` `on_finish_main_coop` |
-| `FinishMainCoopRsp` | S->C | 7808 | id, ending_save_point_id, retcode | mapped | id and fields: dump name | `src/coop.rs` `on_finish_main_coop` (always `FAIL`: no coop graph in the pack) |
+| `ChapterStateNotify` | S->C | 21105 | chapter_id, chapter_state | mapped | id and fields: dump name | `src/chapter/mod.rs` `send_chapter` |
+| `CoopChapterUpdateNotify` | S->C | 21311 | chapter_list | mapped | id and fields: dump name | `src/story/coop.rs` `refresh`, `notify_chapter` |
+| `CoopDataNotify` | S->C | 7031 | chapter_list, viewed_chapter_list, cur_coop_point, is_have_progress | mapped | id and fields: dump name | `src/story/coop.rs` `notify_all` |
+| `CoopProgressUpdateNotify` | S->C | 8104 | cur_coop_point, is_have_progress | mapped | id and fields: dump name | `src/story/coop.rs` `notify_progress` |
+| `DailyTaskDataNotify` | S->C | 26315 | score_reward_id, is_taken_score_reward, finished_num | mapped | id and fields: dump name | `src/daily/mod.rs` `send_data` |
+| `DailyTaskFilterCityReq` | C->S | 4468 | city_id | mapped | id: cmd id getter; fields: dump name, field shape (city_id) | `src/daily/mod.rs` `on_filter_city` |
+| `DailyTaskFilterCityRsp` | S->C | 27919 | retcode, city_id | mapped | id and fields: dump name | `src/daily/mod.rs` `on_filter_city` |
+| `DailyTaskProgressNotify` | S->C | 22202 | info | mapped | id and fields: dump name | `src/daily/mod.rs` `add_progress` |
+| `DailyTaskScoreRewardNotify` | S->C | 26619 | reward_id | mapped | id and fields: dump name | `src/daily/mod.rs` `take_score_reward` |
+| `DailyTaskUnlockedCitiesNotify` | S->C | 29345 | unlocked_city_list | mapped | id and fields: dump name | `src/daily/mod.rs` `notify_cities` |
+| `FinishMainCoopReq` | C->S | 28348 | id, ending_save_point_id | mapped | id and fields: dump name | `src/story/coop.rs` `on_finish_main_coop` |
+| `FinishMainCoopRsp` | S->C | 7808 | id, ending_save_point_id, retcode | mapped | id and fields: dump name | `src/story/coop.rs` `on_finish_main_coop` (always `FAIL`: no coop graph in the pack) |
 | `FinishedParentQuestNotify` | S->C | 897 | parent_quest_list | mapped | id and fields: dump name | `src/notify.rs` `notify_all` |
 | `FinishedParentQuestUpdateNotify` | S->C | 26691 | parent_quest_list | mapped | id and fields: dump name | `src/notify.rs` `send_parent_update` |
-| `FinishedTalkIdListNotify` | S->C | 28276 | finished_talk_id_list | mapped | id and fields: dump name | `src/talk.rs` `finished_notify` (login burst) |
-| `GetAllActivatedBargainDataReq` | C->S | 26676 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/bargain.rs` `on_get_all_activated` |
-| `GetAllActivatedBargainDataRsp` | S->C | 22497 | snapshot_list | mapped | id and fields: dump name | `src/bargain.rs` `on_get_all_activated` |
-| `GetBargainDataReq` | C->S | 27398 | bargain_id | mapped | id and fields: dump name | `src/bargain.rs` `on_get_data` |
-| `GetBargainDataRsp` | S->C | 25632 | retcode, snapshot, bargain_id | mapped | id and fields: dump name | `src/bargain.rs` `on_get_data` |
+| `FinishedTalkIdListNotify` | S->C | 28276 | finished_talk_id_list | mapped | id and fields: dump name | `src/talk/mod.rs` `finished_notify` (login burst) |
+| `GetAllActivatedBargainDataReq` | C->S | 26676 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/pages/bargain.rs` `on_get_all_activated` |
+| `GetAllActivatedBargainDataRsp` | S->C | 22497 | snapshot_list | mapped | id and fields: dump name | `src/pages/bargain.rs` `on_get_all_activated` |
+| `GetBargainDataReq` | C->S | 27398 | bargain_id | mapped | id and fields: dump name | `src/pages/bargain.rs` `on_get_data` |
+| `GetBargainDataRsp` | S->C | 25632 | retcode, snapshot, bargain_id | mapped | id and fields: dump name | `src/pages/bargain.rs` `on_get_data` |
 | `GetParentQuestVideoKeyReq` | C->S | 2974 | parent_quest_id | mapped | id: cmd id getter; fields: writer tags, field shape (parent_quest_id) | `src/handlers.rs` `on_get_video_key` |
 | `GetParentQuestVideoKeyRsp` | S->C | 9768 | retcode, parent_quest_id, video_key*, video_key_text, aes_key_text | partial | id: cmd id getter, AstaPS; fields: writer tags (retcode); writer tags, field shape (parent_quest_id); field shape (video_key_text, aes_key_text); not mapped: video_key; 7.2 carries the key as text in `video_key_text`; 079 "Parent quest video keys" | `src/handlers.rs` `on_get_video_key` |
 | `GivingRecordChangeNotify` | S->C | 22665 | giving_record, is_deactive | mapped | id and fields: dump name | `src/giving.rs` `tell` |
 | `GivingRecordNotify` | S->C | 27680 | giving_record_list | mapped | id and fields: dump name | `src/giving.rs` `notify_all` |
-| `InterpretInferenceWordReq` | C->S | 22523 | page_id, word_id | mapped | id: cmd id getter; fields: writer tags, dump name (page_id, word_id) | `src/inference.rs` `on_interpret` |
-| `InterpretInferenceWordRsp` | S->C | 24741 | retcode, word_id, page_id | mapped | id and fields: dump name | `src/inference.rs` `on_interpret` |
+| `InterpretInferenceWordReq` | C->S | 22523 | page_id, word_id | mapped | id: cmd id getter; fields: writer tags, dump name (page_id, word_id) | `src/pages/inference.rs` `on_interpret` |
+| `InterpretInferenceWordRsp` | S->C | 24741 | retcode, word_id, page_id | mapped | id and fields: dump name | `src/pages/inference.rs` `on_interpret` |
 | `ItemGivingReq` | C->S | 3192 | giving_id, item_param_list | mapped | id: cmd id getter, dump name, AstaPS; fields: writer tags (giving_id, item_param_list) | `src/giving.rs` `on_item_giving` |
 | `ItemGivingRsp` | S->C | 4706 | retcode, giving_id, giving_group_id | mapped | id and fields: dump name | `src/giving.rs` `on_item_giving` |
-| `MainCoopFailNotify` | S->C | 22035 | chapter_id, textmap_id | mapped | id and fields: dump name | `src/coop.rs` `fail_maincoop` |
-| `MainCoopUpdateNotify` | S->C | 29522 | main_coop_list | mapped | id and fields: dump name | `src/coop.rs` `notify_all`, `clear_progress` |
-| `MetNpcIdListNotify` | S->C | 4368 | npc_first_met_id_list | mapped | id and fields: dump name | `src/talk.rs` `notify_all` |
-| `MiscRenameDataNotify` | S->C | 24709 | misc_rename_data (misc_rename_info_list: name, rename_id) | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc`, `notify_misc_names` |
-| `NpcTalkReq` | C->S | 28616 | entity_id, talk_id, npc_entity_id | mapped | id and fields: dump name | `src/talk.rs` `on_npc_talk` |
-| `NpcTalkRsp` | S->C | 20221 | retcode, entity_id, cur_talk_id, npc_entity_id | mapped | id: dump name; fields: dump name (retcode, entity_id); field shape (cur_talk_id, npc_entity_id) | `src/talk.rs` `on_npc_talk` |
-| `ParentQuestInferenceDataNotify` | S->C | 26333 | parent_quest_id, inference_page_list | mapped | id and fields: dump name | `src/inference.rs` `send_pages` |
-| `PersonalLineAllDataReq` | C->S | 23596 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/personal_line.rs` `on_all_data` |
-| `PersonalLineAllDataRsp` | S->C | 24543 | retcode, can_be_unlocked_personal_line_list, ongoing_personal_line_list, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count | mapped | id: dump name; fields: dump name (retcode, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count); writer tags (can_be_unlocked_personal_line_list, ongoing_personal_line_list) | `src/personal_line.rs` `all_data` |
-| `PersonalLineNewUnlockNotify` | S->C | 160 | personal_line_id_list | mapped | id and fields: dump name | `src/personal_line.rs` `refresh` |
-| `QuestCheckDataNotify` | S->C | 20814 | parent_quest_id, check_record_list | mapped | id: cmd id getter; fields: writer tags (009 12-03) | `src/check.rs` `clear` |
-| `QuestCheckReq` | C->S | 1054 | parent_quest_id, check_id | mapped | id: cmd id getter, sender match against an older client (`ActorUtils.ActiveQuestCheck`); fields: writer tags (009 12-03) | `src/check.rs` `on_check` |
-| `QuestCheckRsp` | S->C | 22650 | check_id, total_point, parent_quest_id, retcode, bonus_id_list, is_success | mapped | id: cmd id getter; fields: writer tags, dump name (009 12-03) | `src/check.rs` `on_check` |
+| `MainCoopFailNotify` | S->C | 22035 | chapter_id, textmap_id | mapped | id and fields: dump name | `src/story/coop.rs` `fail_maincoop` |
+| `MainCoopUpdateNotify` | S->C | 29522 | main_coop_list | mapped | id and fields: dump name | `src/story/coop.rs` `notify_all`, `clear_progress` |
+| `MetNpcIdListNotify` | S->C | 4368 | npc_first_met_id_list | mapped | id and fields: dump name | `src/talk/mod.rs` `notify_all` |
+| `MiscRenameDataNotify` | S->C | 24709 | misc_rename_data (misc_rename_info_list: name, rename_id) | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/pages/rename.rs` `on_rename_misc`, `notify_misc_names` |
+| `NpcTalkReq` | C->S | 28616 | entity_id, talk_id, npc_entity_id | mapped | id and fields: dump name | `src/talk/mod.rs` `on_npc_talk` |
+| `NpcTalkRsp` | S->C | 20221 | retcode, entity_id, cur_talk_id, npc_entity_id | mapped | id: dump name; fields: dump name (retcode, entity_id); field shape (cur_talk_id, npc_entity_id) | `src/talk/mod.rs` `on_npc_talk` |
+| `ParentQuestInferenceDataNotify` | S->C | 26333 | parent_quest_id, inference_page_list | mapped | id and fields: dump name | `src/pages/inference.rs` `send_pages` |
+| `PersonalLineAllDataReq` | C->S | 23596 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/story/personal_line.rs` `on_all_data` |
+| `PersonalLineAllDataRsp` | S->C | 24543 | retcode, can_be_unlocked_personal_line_list, ongoing_personal_line_list, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count | mapped | id: dump name; fields: dump name (retcode, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count); writer tags (can_be_unlocked_personal_line_list, ongoing_personal_line_list) | `src/story/personal_line.rs` `all_data` |
+| `PersonalLineNewUnlockNotify` | S->C | 160 | personal_line_id_list | mapped | id and fields: dump name | `src/story/personal_line.rs` `refresh` |
+| `QuestCheckDataNotify` | S->C | 20814 | parent_quest_id, check_record_list | mapped | id: cmd id getter; fields: writer tags (009 12-03) | `src/pages/check.rs` `clear` |
+| `QuestCheckReq` | C->S | 1054 | parent_quest_id, check_id | mapped | id: cmd id getter, sender match against an older client (`ActorUtils.ActiveQuestCheck`); fields: writer tags (009 12-03) | `src/pages/check.rs` `on_check` |
+| `QuestCheckRsp` | S->C | 22650 | check_id, total_point, parent_quest_id, retcode, bonus_id_list, is_success | mapped | id: cmd id getter; fields: writer tags, dump name (009 12-03) | `src/pages/check.rs` `on_check` |
 | `QuestDelNotify` | S->C | 21564 | quest_id | mapped | id and fields: dump name | `src/notify.rs` `send_del` |
-| `QuestGlobalVarNotify` | S->C | 2810 | var_list | mapped | id and fields: dump name | `src/vars.rs` `set_global_var`, `send_all_global_vars` |
+| `QuestGlobalVarNotify` | S->C | 2810 | var_list | mapped | id and fields: dump name | `src/vars/mod.rs` `set_global_var`, `send_all_global_vars` |
 | `QuestListNotify` | S->C | 7876 | quest_list | mapped | id and fields: dump name | `src/notify.rs` `notify_all` |
 | `QuestListUpdateNotify` | S->C | 24303 | quest_list | mapped | id and fields: dump name | `src/notify.rs` `send_list_update` |
-| `QuestProgressUpdateNotify` | S->C | 4955 | quest_id, finish_progress_list, fail_progress_list* | partial | id and fields: dump name; not mapped: fail_progress_list | `src/content.rs` `send_progress` |
-| `QuestRenameAvatarReq` | C->S | 20095 | avatar_name, is_check, rename_id | mapped | id and fields: dump name | `src/rename.rs` `on_rename_avatar` |
-| `QuestRenameAvatarRsp` | S->C | 24045 | avatar_name, retcode, rename_id, is_check | mapped | id and fields: dump name | `src/rename.rs` `on_rename_avatar` |
-| `QuestRenameMiscReq` | C->S | 9338 | misc_rename_info (name, rename_id), is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc` |
-| `QuestRenameMiscRsp` | S->C | 27653 | rename_id, retcode, name, is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc` |
-| `QuestUpdateQuestTimeVarNotify` | S->C | none | time_var_map* | missing | no 7.2 type paired with this name; no 7.2 cmd id: no class with a cmd id getter carries `time_var_map` except `ParentQuest` (009); the gate drops this notify, time vars reach 7.2 only on `ParentQuest.time_var_map` | `src/time_var.rs` `send_time_vars` (time vars also ride `ParentQuest.time_var_map`, `src/notify.rs`) |
-| `QuestUpdateQuestVarNotify` | S->C | 2181 | parent_quest_id, quest_var, parent_quest_var_seq | mapped | id and fields: dump name | `src/vars.rs` `send_quest_vars` |
-| `QuestUpdateQuestVarReq` | C->S | 27263 | quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list | mapped | id: dump name; fields: writer tags (quest_id, parent_quest_var_seq); writer tags, dump name (parent_quest_id); dump name (quest_var_op_list) | `src/vars.rs` `on_update_quest_var`, `update_by_client` |
-| `QuestUpdateQuestVarRsp` | S->C | 25328 | retcode, quest_id, parent_quest_id, parent_quest_var_seq | mapped | id and fields: dump name | `src/vars.rs` `on_update_quest_var` |
-| `RedeemLegendaryKeyReq` | C->S | 21489 | none | mapped | id: field shape (the empty 21489 request's only sender is the story key page's redeem action); its Rsp is mapped (25939) | `src/personal_line.rs` `on_redeem` |
-| `RedeemLegendaryKeyRsp` | S->C | 25939 | legendary_key_count, retcode | mapped | id and fields: dump name | `src/personal_line.rs` `on_redeem` |
-| `SaveMainCoopReq` | C->S | 20118 | id | mapped | id and fields: dump name | `src/coop.rs` `on_save_main_coop` |
-| `SaveMainCoopRsp` | S->C | 20536 | id, retcode | mapped | id and fields: dump name | `src/coop.rs` `on_save_main_coop` (always `FAIL`: no coop graph in the pack) |
-| `ServerCondMeetQuestListUpdateNotify` | S->C | 27761 | add_quest_id_list, del_quest_id_list | mapped | id: dump name; fields: writer tags (add_quest_id_list, del_quest_id_list) | `src/cond_meet.rs` `flush`, `notify_all` |
-| `SetCoopChapterViewedReq` | C->S | 29066 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/coop.rs` `on_set_viewed` |
-| `SetCoopChapterViewedRsp` | S->C | 29832 | retcode, chapter_id | mapped | id and fields: dump name | `src/coop.rs` `on_set_viewed` |
-| `ShowMessageNotify` | S->C | 25545 | msg_id | mapped | id and fields: dump name | `src/daily.rs` `reward_one` |
-| `StartCoopPointReq` | C->S | 5660 | coop_point | mapped | id and fields: dump name | `src/coop.rs` `on_start_point` |
-| `StartCoopPointRsp` | S->C | 7276 | retcode, coop_point | mapped | id and fields: dump name | `src/coop.rs` `on_start_point` |
-| `SubmitInferenceWordReq` | C->S | 28815 | page_id, word_id | mapped | id: cmd id getter; fields: writer tags (page_id); writer tags, dump name (word_id) | `src/inference.rs` `on_submit` |
-| `SubmitInferenceWordRsp` | S->C | 5160 | retcode, page_id, word_id, conclusion_id | mapped | id and fields: dump name | `src/inference.rs` `on_submit` |
+| `QuestProgressUpdateNotify` | S->C | 4955 | quest_id, finish_progress_list, fail_progress_list* | partial | id and fields: dump name; not mapped: fail_progress_list | `src/content/mod.rs` `send_progress` |
+| `QuestRenameAvatarReq` | C->S | 20095 | avatar_name, is_check, rename_id | mapped | id and fields: dump name | `src/pages/rename.rs` `on_rename_avatar` |
+| `QuestRenameAvatarRsp` | S->C | 24045 | avatar_name, retcode, rename_id, is_check | mapped | id and fields: dump name | `src/pages/rename.rs` `on_rename_avatar` |
+| `QuestRenameMiscReq` | C->S | 9338 | misc_rename_info (name, rename_id), is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/pages/rename.rs` `on_rename_misc` |
+| `QuestRenameMiscRsp` | S->C | 27653 | rename_id, retcode, name, is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/pages/rename.rs` `on_rename_misc` |
+| `QuestUpdateQuestTimeVarNotify` | S->C | none | time_var_map* | missing | no 7.2 type paired with this name; no 7.2 cmd id: no class with a cmd id getter carries `time_var_map` except `ParentQuest` (009); the gate drops this notify, time vars reach 7.2 only on `ParentQuest.time_var_map` | `src/vars/time.rs` `send_time_vars` (time vars also ride `ParentQuest.time_var_map`, `src/notify.rs`) |
+| `QuestUpdateQuestVarNotify` | S->C | 2181 | parent_quest_id, quest_var, parent_quest_var_seq | mapped | id and fields: dump name | `src/vars/mod.rs` `send_quest_vars` |
+| `QuestUpdateQuestVarReq` | C->S | 27263 | quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list | mapped | id: dump name; fields: writer tags (quest_id, parent_quest_var_seq); writer tags, dump name (parent_quest_id); dump name (quest_var_op_list) | `src/vars/mod.rs` `on_update_quest_var`, `update_by_client` |
+| `QuestUpdateQuestVarRsp` | S->C | 25328 | retcode, quest_id, parent_quest_id, parent_quest_var_seq | mapped | id and fields: dump name | `src/vars/mod.rs` `on_update_quest_var` |
+| `RedeemLegendaryKeyReq` | C->S | 21489 | none | mapped | id: field shape (the empty 21489 request's only sender is the story key page's redeem action); its Rsp is mapped (25939) | `src/story/personal_line.rs` `on_redeem` |
+| `RedeemLegendaryKeyRsp` | S->C | 25939 | legendary_key_count, retcode | mapped | id and fields: dump name | `src/story/personal_line.rs` `on_redeem` |
+| `SaveMainCoopReq` | C->S | 20118 | id | mapped | id and fields: dump name | `src/story/coop.rs` `on_save_main_coop` |
+| `SaveMainCoopRsp` | S->C | 20536 | id, retcode | mapped | id and fields: dump name | `src/story/coop.rs` `on_save_main_coop` (always `FAIL`: no coop graph in the pack) |
+| `ServerCondMeetQuestListUpdateNotify` | S->C | 27761 | add_quest_id_list, del_quest_id_list | mapped | id: dump name; fields: writer tags (add_quest_id_list, del_quest_id_list) | `src/cond/meet.rs` `flush`, `notify_all` |
+| `SetCoopChapterViewedReq` | C->S | 29066 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/story/coop.rs` `on_set_viewed` |
+| `SetCoopChapterViewedRsp` | S->C | 29832 | retcode, chapter_id | mapped | id and fields: dump name | `src/story/coop.rs` `on_set_viewed` |
+| `ShowMessageNotify` | S->C | 25545 | msg_id | mapped | id and fields: dump name | `src/daily/mod.rs` `reward_one` |
+| `StartCoopPointReq` | C->S | 5660 | coop_point | mapped | id and fields: dump name | `src/story/coop.rs` `on_start_point` |
+| `StartCoopPointRsp` | S->C | 7276 | retcode, coop_point | mapped | id and fields: dump name | `src/story/coop.rs` `on_start_point` |
+| `SubmitInferenceWordReq` | C->S | 28815 | page_id, word_id | mapped | id: cmd id getter; fields: writer tags (page_id); writer tags, dump name (word_id) | `src/pages/inference.rs` `on_submit` |
+| `SubmitInferenceWordRsp` | S->C | 5160 | retcode, page_id, word_id, conclusion_id | mapped | id and fields: dump name | `src/pages/inference.rs` `on_submit` |
 | `TakeBackGivingItemReq` | C->S | 9292 | giving_id | mapped | id and fields: dump name | `src/giving.rs` `on_take_back` |
 | `TakeBackGivingItemRsp` | S->C | 29228 | retcode, giving_id | mapped | id and fields: dump name | `src/giving.rs` `on_take_back` |
-| `TakeCoopRewardReq` | C->S | 2646 | reward_config_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (reward_config_id) | `src/coop.rs` `on_take_reward` |
-| `TakeCoopRewardRsp` | S->C | 3619 | retcode, reward_config_id | mapped | id and fields: dump name | `src/coop.rs` `on_take_reward` |
-| `TaskVarNotify` | S->C | 2634 | task_var_list | mapped | id and fields: dump name | `src/daily.rs` `notify_vars` |
-| `TribalChapterDataNotify` | S->C | 27792 | chapter_list | mapped | id: cmd id getter; fields: writer tags (chapter_list) | `src/tribal.rs` `notify_all` |
-| `TribalChapterUpdateNotify` | S->C | 20150 | chapter | mapped | id: cmd id getter; fields: writer tags (chapter) | `src/tribal.rs` `chapter_changed` |
-| `UnlockCoopChapterReq` | C->S | 687 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/coop.rs` `on_unlock_chapter` |
-| `UnlockCoopChapterRsp` | S->C | 27010 | retcode, chapter_id | mapped | id and fields: dump name | `src/coop.rs` `on_unlock_chapter` |
-| `UnlockPersonalLineReq` | C->S | 28530 | personal_line_id | mapped | id: cmd id getter; fields: dump name, field shape (personal_line_id) | `src/personal_line.rs` `on_unlock` |
-| `UnlockPersonalLineRsp` | S->C | 27915 | retcode, personal_line_id, level, chapter_id | mapped | id and fields: dump name | `src/personal_line.rs` `on_unlock` |
-| `WorldOwnerDailyTaskNotify` | S->C | 27757 | task_list, finished_daily_task_num, filter_city_id | mapped | id: dump name; fields: dump name (task_list); AstaPS (finished_daily_task_num, filter_city_id) | `src/daily.rs` `owner_notify` |
-| `CoopPointUpdateNotify` | S->C | 1076 | coop_point | mapped | id and fields: dump name | src/coop.rs `finish_point` |
-| `DailyAttendanceDataNotify` | S->C | 7297 | max_point, point, taken_reward_num, long_term_point | mapped | id: field shape; fields: field shape | src/daily.rs `send_attendance` |
-| `DailyAttendanceTakeRewardReq` | C->S | 27764 | none | mapped | id: cmd id getter | src/daily.rs `on_take_attendance_reward` |
-| `DailyAttendanceTakeRewardRsp` | S->C | 4259 | retcode, item_list | mapped | id: field shape; fields: dump name | src/daily.rs `on_take_attendance_reward` |
-| `TakeDailyTaskScoreRewardReq` | C->S | 20001 | is_claim_daily_attendance | mapped | id and fields: dump name | src/daily.rs `on_take_score_reward` |
-| `TakeDailyTaskScoreRewardRsp` | S->C | 7357 | retcode, item_list, is_claim_daily_attendance | mapped | id and fields: dump name | src/daily.rs `on_take_score_reward` |
+| `TakeCoopRewardReq` | C->S | 2646 | reward_config_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (reward_config_id) | `src/story/coop.rs` `on_take_reward` |
+| `TakeCoopRewardRsp` | S->C | 3619 | retcode, reward_config_id | mapped | id and fields: dump name | `src/story/coop.rs` `on_take_reward` |
+| `TaskVarNotify` | S->C | 2634 | task_var_list | mapped | id and fields: dump name | `src/daily/mod.rs` `notify_vars` |
+| `TribalChapterDataNotify` | S->C | 27792 | chapter_list | mapped | id: cmd id getter; fields: writer tags (chapter_list) | `src/chapter/tribal.rs` `notify_all` |
+| `TribalChapterUpdateNotify` | S->C | 20150 | chapter | mapped | id: cmd id getter; fields: writer tags (chapter) | `src/chapter/tribal.rs` `chapter_changed` |
+| `UnlockCoopChapterReq` | C->S | 687 | chapter_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (chapter_id) | `src/story/coop.rs` `on_unlock_chapter` |
+| `UnlockCoopChapterRsp` | S->C | 27010 | retcode, chapter_id | mapped | id and fields: dump name | `src/story/coop.rs` `on_unlock_chapter` |
+| `UnlockPersonalLineReq` | C->S | 28530 | personal_line_id | mapped | id: cmd id getter; fields: dump name, field shape (personal_line_id) | `src/story/personal_line.rs` `on_unlock` |
+| `UnlockPersonalLineRsp` | S->C | 27915 | retcode, personal_line_id, level, chapter_id | mapped | id and fields: dump name | `src/story/personal_line.rs` `on_unlock` |
+| `WorldOwnerDailyTaskNotify` | S->C | 27757 | task_list, finished_daily_task_num, filter_city_id | mapped | id: dump name; fields: dump name (task_list); AstaPS (finished_daily_task_num, filter_city_id) | `src/daily/mod.rs` `owner_notify` |
+| `CoopPointUpdateNotify` | S->C | 1076 | coop_point | mapped | id and fields: dump name | src/story/coop.rs `finish_point` |
+| `DailyAttendanceDataNotify` | S->C | 7297 | max_point, point, taken_reward_num, long_term_point | mapped | id: field shape; fields: field shape | src/daily/mod.rs `send_attendance` |
+| `DailyAttendanceTakeRewardReq` | C->S | 27764 | none | mapped | id: cmd id getter | src/daily/mod.rs `on_take_attendance_reward` |
+| `DailyAttendanceTakeRewardRsp` | S->C | 4259 | retcode, item_list | mapped | id: field shape; fields: dump name | src/daily/mod.rs `on_take_attendance_reward` |
+| `TakeDailyTaskScoreRewardReq` | C->S | 20001 | is_claim_daily_attendance | mapped | id and fields: dump name | src/daily/mod.rs `on_take_score_reward` |
+| `TakeDailyTaskScoreRewardRsp` | S->C | 7357 | retcode, item_list, is_claim_daily_attendance | mapped | id and fields: dump name | src/daily/mod.rs `on_take_score_reward` |
 
 Named here, catalogued elsewhere:
 
-- `AvatarAddNotify` (3231): sent by the player-core trial avatar helper (`src/exec/trial.rs`); asserted in tests.
+- `AvatarAddNotify` (3231): sent by the player-core trial avatar helper (`src/exec/trial/mod.rs`); asserted in tests.
 - `AvatarDelNotify` (7646): sent by the player-core trial avatar helper.
 - `AvatarTeamUpdateNotify` (29481): sent by the player-core trial avatar helper.
-- `AvatarRenameInfoNotify` (24921): sent by player-core `avatar::rename::notify_renames` (`src/rename.rs`).
-- `ItemAddHintNotify` (5662): sent by player-core `item::grant` for the parent quest reward (`src/reward.rs`).
+- `AvatarRenameInfoNotify` (24921): sent by player-core `avatar::rename::notify_renames` (`src/pages/rename.rs`).
+- `ItemAddHintNotify` (5662): sent by player-core `item::grant` for the parent quest reward (`src/lifecycle/reward.rs`).
 - `PlayerPropNotify` (22660): sent by player-core `item::grant`.
-- `StoreItemChangeNotify` (7608): sent by player-core `item::grant` (`src/exec/items.rs`, `src/reward.rs`, `src/giving.rs`).
+- `StoreItemChangeNotify` (7608): sent by player-core `item::grant` (`src/exec/items.rs`, `src/lifecycle/reward.rs`, `src/giving.rs`).
 - `StoreItemDelNotify` (24980): sent by player-core `item::remove`.
 - `OpenStateChangeNotify` (22263): sent by player-core `open_state::set` (`src/exec/player.rs`).
 - `ScenePointUnlockNotify` (9454): sent by player-core `scene_progress` for the point execs (`src/exec/player.rs`).
@@ -1002,18 +1002,18 @@ Folder `crates/open-shen-script`. Core `ScriptLib` functions. The list below nam
 
 Named here, catalogued elsewhere:
 
-- `AvatarFollowRouteNotify` (7558): `MoveAvatarByPointArray*` via world-scene `avatar_route`.
-- `CutSceneBeginNotify` (21974): `PlayCutScene*` via world-scene `cutscene::play_cut_scene`.
+- `AvatarFollowRouteNotify` (7558): `MoveAvatarByPointArray*` via world-scene `movement::route`.
+- `CutSceneBeginNotify` (21974): `PlayCutScene*` via world-scene `scene::cutscene::play_cut_scene`.
 - `GadgetChainLevelChangeNotify` (21874): `SetChainLevel` via player-core `scene_progress::set_chain_level`.
-- `LevelTagDataNotify` (25174): `ChangeToTargetLevelTag*` via world-scene `tags::change_level_tag_jumping`.
+- `LevelTagDataNotify` (25174): `ChangeToTargetLevelTag*` via world-scene `scene::tags::change_level_tag_jumping`.
 - `PlayerEyePointStateNotify` (28986): `SetPlayerEyePoint*`, `ClearPlayerEyePoint` via world-scene `aoi::eye`.
 - `SceneForceLockNotify` (8403): `LockForce` via world-scene and player-core.
 - `SceneForceUnlockNotify` (20389): `UnlockForce` via world-scene and player-core.
 - `ScenePointUnlockNotify` (9454): point functions via player-core `scene_progress`.
 - `UnfreezeGroupLimitNotify` (23381): `UnfreezeGroupLimit` via player-core `scene_progress`.
 - `SceneAreaWeatherNotify` (25995): `EnterWeatherArea` via world-scene `weather`.
-- `PlayerGameTimeByLuaNotify` (25690): `SkipTeyvatTime` via world-scene `time`.
-- `GetScenePointRsp` (28627): inspected in `src/fns/points.rs` tests; the seam sends it.
+- `PlayerGameTimeByLuaNotify` (25690): `SkipTeyvatTime` via world-scene `world::time`.
+- `GetScenePointRsp` (28627): inspected in `src/fns/scene/points.rs` tests; the seam sends it.
 
 ## open-shen-script-feature-exploration
 
@@ -1021,18 +1021,18 @@ Folder `crates/open-shen-script-feature-exploration`. `ScriptLib` bindings for e
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `BlossomChestCreateNotify` | S->C | 1107 | refresh_id, circle_camp_id | mapped | id and fields: dump name | `src/blossom.rs` `create_blossom_chest` (`CreateBlossomChestByGroupId`) |
-| `RegionSearchNotify` | S->C | 28985 | uid | mapped | id and fields: dump name | `src/region_search.rs` `add_search_progress` (`AddRegionSearchProgress`) |
-| `WorldOwnerBlossomScheduleInfoNotify` | S->C | 5954 | schedule_info | mapped | id and fields: dump name | `src/blossom.rs` `send_schedule` |
+| `BlossomChestCreateNotify` | S->C | 1107 | refresh_id, circle_camp_id | mapped | id and fields: dump name | `src/open_world/blossom.rs` `create_blossom_chest` (`CreateBlossomChestByGroupId`) |
+| `RegionSearchNotify` | S->C | 28985 | uid | mapped | id and fields: dump name | `src/open_world/region_search.rs` `add_search_progress` (`AddRegionSearchProgress`) |
+| `WorldOwnerBlossomScheduleInfoNotify` | S->C | 5954 | schedule_info | mapped | id and fields: dump name | `src/open_world/blossom.rs` `send_schedule` |
 
 Named here, catalogued elsewhere:
 
-- `DeathZoneInfoNotify` (6911): `ChangeDeathZone` via feature-exploration `death_zone::set_switch`.
-- `GroupLinkChangeNotify` (22695): `ActivateGroupLinkBundle*`, `DeactivateGroupLinkBundle*` via feature-exploration `group_link`.
-- `GroupLinkMarkUpdateNotify` (5049): `updateBundleMarkShowStateByGroupId` via feature-exploration `group_link::set_mark_shown`.
-- `GroupLinkDeleteNotify` (24562): `FinishGroupLinkBundle`, `FinishGroupLinkBundleByBundleId` via feature-exploration `group_link`.
-- `BlossomBriefInfoNotify` (4404): `RefreshBlossomGroup` via feature-exploration `blossom::refresh_camp` when the camp moves.
-- `WorldOwnerBlossomBriefInfoNotify` (20409): `RefreshBlossomGroup` via feature-exploration `blossom::refresh_camp` when the camp moves.
+- `DeathZoneInfoNotify` (6911): `ChangeDeathZone` via feature-exploration `open_world::regional_play::death_zone::set_switch`.
+- `GroupLinkChangeNotify` (22695): `ActivateGroupLinkBundle*`, `DeactivateGroupLinkBundle*` via feature-exploration `open_world::group_link`.
+- `GroupLinkMarkUpdateNotify` (5049): `updateBundleMarkShowStateByGroupId` via feature-exploration `open_world::group_link::set_mark_shown`.
+- `GroupLinkDeleteNotify` (24562): `FinishGroupLinkBundle`, `FinishGroupLinkBundleByBundleId` via feature-exploration `open_world::group_link`.
+- `BlossomBriefInfoNotify` (4404): `RefreshBlossomGroup` via feature-exploration `open_world::blossom::refresh_camp` when the camp moves.
+- `WorldOwnerBlossomBriefInfoNotify` (20409): `RefreshBlossomGroup` via feature-exploration `open_world::blossom::refresh_camp` when the camp moves.
 - `EnterSceneReadyReq` (5046): built only by the test harness (`src/testing.rs`).
 - `SceneInitFinishReq` (4905): built only by the test harness (`src/testing.rs`).
 - `EnterSceneDoneReq` (1017): built only by the test harness (`src/testing.rs`).
@@ -1078,8 +1078,8 @@ Folder `crates/open-shen-script-world-gadget`. Gadget and monster `ScriptLib` bi
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `ExecuteGadgetLuaReq` | C->S | 23979 | source_entity_id, param1, param2, param3 | mapped | id: dump name; fields: dump name (source_entity_id); AstaPS (param1, param2, param3) | `src/controller.rs` `on_execute_gadget_lua_req` |
-| `ExecuteGadgetLuaRsp` | S->C | 26984 | retcode | mapped | id and fields: dump name | `src/controller.rs` `on_execute_gadget_lua_req` |
+| `ExecuteGadgetLuaReq` | C->S | 23979 | source_entity_id, param1, param2, param3 | mapped | id: dump name; fields: dump name (source_entity_id); AstaPS (param1, param2, param3) | `src/controller/mod.rs` `on_execute_gadget_lua_req` |
+| `ExecuteGadgetLuaRsp` | S->C | 26984 | retcode | mapped | id and fields: dump name | `src/controller/mod.rs` `on_execute_gadget_lua_req` |
 
 Named here, catalogued elsewhere:
 
@@ -1118,64 +1118,64 @@ Folder `crates/open-shen-world-scene`. Scene entry, visibility, movement, time, 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
 | `AvatarChangeCostumeNotify` | S->C | 21746 | entity_info | mapped | id and fields: dump name | `src/info.rs` `sync_avatar_look` |
-| `AvatarFollowRouteNotify` | S->C | 7558 | route, client_params, start_scene_time_ms, entity_id, template_id | mapped | id and fields: dump name | `src/avatar_route.rs` `move_avatar_by_point_array` |
-| `ChangeGameTimeReq` | C->S | 9625 | extra_days, game_time, is_force_set | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: field shape (extra_days, is_force_set); dump name (game_time) | `src/time.rs` `on_change_game_time`, `check_change_game_time` |
-| `ChangeGameTimeRsp` | S->C | 4965 | retcode, cur_game_time, extra_days | mapped | id: dump name; fields: dump name (retcode); AstaPS (cur_game_time, extra_days) | `src/time.rs` `on_change_game_time` |
-| `ClientSetGameTimeReq` | C->S | 792 | client_game_time, game_time, is_force_set | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (client_game_time, game_time); AstaPS (is_force_set) | `src/time.rs` `on_client_set_game_time` |
-| `ClientSetGameTimeRsp` | S->C | 3517 | retcode, client_game_time, game_time | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (retcode, client_game_time, game_time) | `src/time.rs` `on_client_set_game_time` |
+| `AvatarFollowRouteNotify` | S->C | 7558 | route, client_params, start_scene_time_ms, entity_id, template_id | mapped | id and fields: dump name | `src/movement/route.rs` `move_avatar_by_point_array` |
+| `ChangeGameTimeReq` | C->S | 9625 | extra_days, game_time, is_force_set | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: field shape (extra_days, is_force_set); dump name (game_time) | `src/world/time.rs` `on_change_game_time`, `check_change_game_time` |
+| `ChangeGameTimeRsp` | S->C | 4965 | retcode, cur_game_time, extra_days | mapped | id: dump name; fields: dump name (retcode); AstaPS (cur_game_time, extra_days) | `src/world/time.rs` `on_change_game_time` |
+| `ClientSetGameTimeReq` | C->S | 792 | client_game_time, game_time, is_force_set | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (client_game_time, game_time); AstaPS (is_force_set) | `src/world/time.rs` `on_client_set_game_time` |
+| `ClientSetGameTimeRsp` | S->C | 3517 | retcode, client_game_time, game_time | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (retcode, client_game_time, game_time) | `src/world/time.rs` `on_client_set_game_time` |
 | `CombatInvocationsNotify` | both | 5791 | invoke_list | mapped | id and fields: dump name | `src/invoke.rs` `on_combat_invocations` |
-| `CutSceneBeginNotify` | S->C | 21974 | cutscene_id, is_wait_others, extra_param_list | mapped | id and fields: dump name | `src/cutscene.rs` `play_cut_scene` |
-| `CutSceneEndNotify` | S->C | 29046 | cutscene_id, retcode | mapped | id and fields: dump name | `src/cutscene.rs` `end` |
-| `CutSceneFinishNotify` | C->S | 25299 | cutscene_id | mapped | id and fields: dump name | `src/cutscene.rs` `on_cut_scene_finish` |
+| `CutSceneBeginNotify` | S->C | 21974 | cutscene_id, is_wait_others, extra_param_list | mapped | id and fields: dump name | `src/scene/cutscene.rs` `play_cut_scene` |
+| `CutSceneEndNotify` | S->C | 29046 | cutscene_id, retcode | mapped | id and fields: dump name | `src/scene/cutscene.rs` `end` |
+| `CutSceneFinishNotify` | C->S | 25299 | cutscene_id | mapped | id and fields: dump name | `src/scene/cutscene.rs` `on_cut_scene_finish` |
 | `DelTeamEntityNotify` | S->C | 22143 | del_entity_id_list, scene_id | mapped | id and fields: dump name | `src/enter/membership.rs` `leave_scene` |
-| `EnterSceneDoneReq` | C->S | 1017 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_enter_scene_done` |
-| `EnterSceneDoneRsp` | S->C | 298 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_enter_scene_done` |
-| `EnterScenePeerNotify` | S->C | 28392 | dest_scene_id, enter_scene_token, peer_id, host_peer_id | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_enter_scene_ready` |
-| `EnterSceneReadyReq` | C->S | 5046 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_enter_scene_ready` |
-| `EnterSceneReadyRsp` | S->C | 9948 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_enter_scene_ready` |
-| `EnterWorldAreaReq` | C->S | 1142 | area_id, area_type | mapped | id and fields: dump name | `src/area.rs` `on_enter_world_area`, `echo` |
-| `EnterWorldAreaRsp` | S->C | 2758 | retcode, area_type, area_id | mapped | id and fields: dump name | `src/area.rs` `on_enter_world_area`, `echo` |
+| `EnterSceneDoneReq` | C->S | 1017 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_enter_scene_done` |
+| `EnterSceneDoneRsp` | S->C | 298 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_enter_scene_done` |
+| `EnterScenePeerNotify` | S->C | 28392 | dest_scene_id, enter_scene_token, peer_id, host_peer_id | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_enter_scene_ready` |
+| `EnterSceneReadyReq` | C->S | 5046 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_enter_scene_ready` |
+| `EnterSceneReadyRsp` | S->C | 9948 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_enter_scene_ready` |
+| `EnterWorldAreaReq` | C->S | 1142 | area_id, area_type | mapped | id and fields: dump name | `src/area/mod.rs` `on_enter_world_area`, `echo` |
+| `EnterWorldAreaRsp` | S->C | 2758 | retcode, area_type, area_id | mapped | id and fields: dump name | `src/area/mod.rs` `on_enter_world_area`, `echo` |
 | `EntityAuthorityChangeNotify` | S->C | 3518 | authority_change_list | mapped | id and fields: dump name | `src/authority.rs` `announce` |
-| `EntityForceSyncReq` | C->S | 25153 | entity_id, scene_time, motion_info, room_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (entity_id, scene_time, motion_info, room_id) | `src/movement.rs` `on_entity_force_sync`, `force_sync` |
-| `EntityForceSyncRsp` | S->C | 20971 | fail_motion, retcode, entity_id, scene_time | mapped | id and fields: dump name | `src/movement.rs` `on_entity_force_sync` |
+| `EntityForceSyncReq` | C->S | 25153 | entity_id, scene_time, motion_info, room_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (entity_id, scene_time, motion_info, room_id) | `src/movement/mod.rs` `on_entity_force_sync`, `force_sync` |
+| `EntityForceSyncRsp` | S->C | 20971 | fail_motion, retcode, entity_id, scene_time | mapped | id and fields: dump name | `src/movement/mod.rs` `on_entity_force_sync` |
 | `EntityMoveRoomNotify` | C->S | 8527 | dest_room_id, entity_id | mapped | id: field shape (its only sender fires when the local avatar enters another room); fields: dump name (entity_id); writer tags (dest_room_id) | `src/aoi/system.rs` `on_entity_move_room` |
-| `ForceDragAvatarNotify` | S->C | 27804 | is_first_valid, entity_id, motion_info, scene_time, last_move_time_ms, delta_time_ms | mapped | id and fields: dump name (entity_id, motion_info, scene_time); field shape (delta_time_ms and is_first_valid: the client's handler; last_move_time_ms: elimination, likely) | `src/movement.rs` `check_and_drag`, `speed_drag_notify` |
-| `ForceDragBackTransferNotify` | C->S | 29057 | none | mapped | id: cmd id getter (the class the `ForceDragAvatarNotify` handler sends) | `src/movement.rs` `on_force_drag_back_transfer` |
-| `GuestPostEnterSceneNotify` | S->C | 3660 | scene_id, uid | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_post_enter_scene` |
-| `HostPlayerNotify` | S->C | 3672 | host_uid, host_peer_id | mapped | id and fields: dump name | `src/players.rs` `host_player` |
-| `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `change_level_tag_jumping` |
+| `ForceDragAvatarNotify` | S->C | 27804 | is_first_valid, entity_id, motion_info, scene_time, last_move_time_ms, delta_time_ms | mapped | id and fields: dump name (entity_id, motion_info, scene_time); field shape (delta_time_ms and is_first_valid: the client's handler; last_move_time_ms: elimination, likely) | `src/movement/mod.rs` `check_and_drag`, `speed_drag_notify` |
+| `ForceDragBackTransferNotify` | C->S | 29057 | none | mapped | id: cmd id getter (the class the `ForceDragAvatarNotify` handler sends) | `src/movement/mod.rs` `on_force_drag_back_transfer` |
+| `GuestPostEnterSceneNotify` | S->C | 3660 | scene_id, uid | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_post_enter_scene` |
+| `HostPlayerNotify` | S->C | 3672 | host_uid, host_peer_id | mapped | id and fields: dump name | `src/world/players.rs` `host_player` |
+| `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/handshake/burst.rs` `world_rows`; `src/scene/tags.rs` `change_level_tag_jumping` |
 | `PlayerEnterSceneInfoNotify` | S->C | 21761 | team_enter_info, mp_level_entity_info, avatar_enter_info, cur_avatar_entity_id, enter_scene_token | mapped | id: dump name; fields: dump name (team_enter_info, mp_level_entity_info, avatar_enter_info); field shape (cur_avatar_entity_id); writer tags, dump name, field shape (enter_scene_token) | `src/team/notify.rs` `player_enter_scene_info` |
-| `PlayerEnterSceneNotify` | S->C | 27748 | scene_id, pos, type, prev_scene_id, prev_pos, enter_reason, target_uid, world_level, enter_scene_token, scene_begin_time, scene_transaction, is_first_login_enter_scene, dungeon_id, scene_tag_id_list, world_type | mapped | id: dump name; fields: dump name (scene_id, type, target_uid, scene_begin_time, scene_transaction, scene_tag_id_list, world_type); writer tags (pos, prev_scene_id, prev_pos, enter_reason, world_level, enter_scene_token, dungeon_id); field shape (is_first_login_enter_scene) | `src/enter/notify.rs` `player_enter_scene_notify` |
+| `PlayerEnterSceneNotify` | S->C | 27748 | scene_id, pos, type, prev_scene_id, prev_pos, enter_reason, target_uid, world_level, enter_scene_token, scene_begin_time, scene_transaction, is_first_login_enter_scene, dungeon_id, scene_tag_id_list, world_type | mapped | id: dump name; fields: dump name (scene_id, type, target_uid, scene_begin_time, scene_transaction, scene_tag_id_list, world_type); writer tags (pos, prev_scene_id, prev_pos, enter_reason, world_level, enter_scene_token, dungeon_id); field shape (is_first_login_enter_scene) | `src/enter/handshake/notify.rs` `player_enter_scene_notify` |
 | `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point, is_filter_stream_pos, region_shape, region_config_id, region_entity_id, region_group_id | mapped | id and fields: dump name; is_use_eye_point, is_filter_stream_pos, region_shape, region_entity_id: client handler; region_group_id at 13, region_config_id at 14: 7.2 behaviour (079 "Eye point region ids"), the 7.2 client reads neither | `src/aoi/eye.rs` `eye_notify` |
-| `PlayerGameTimeByLuaNotify` | S->C | 25690 | uid, game_time, sim_speed | mapped | id and fields: dump name | `src/time.rs` `skip_game_time` |
-| `PlayerGameTimeNotify` | S->C | 2518 | is_home, uid, game_time | mapped | id and fields: dump name | `src/time.rs` `game_time_notify` |
-| `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | `src/area.rs` `world_scene_info_list` |
-| `PostEnterSceneReq` | C->S | 1696 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_post_enter_scene` |
-| `PostEnterSceneRsp` | S->C | 26760 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_post_enter_scene` |
-| `SceneAreaWeatherNotify` | S->C | 25995 | weather_area_id, climate_type, trans_duration | mapped | id and fields: dump name | `src/weather.rs` `weather_notify` |
-| `SceneDataNotify` | S->C | 3377 | scene_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `apply_scene_tag_ops` |
+| `PlayerGameTimeByLuaNotify` | S->C | 25690 | uid, game_time, sim_speed | mapped | id and fields: dump name | `src/world/time.rs` `skip_game_time` |
+| `PlayerGameTimeNotify` | S->C | 2518 | is_home, uid, game_time | mapped | id and fields: dump name | `src/world/time.rs` `game_time_notify` |
+| `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | `src/area/mod.rs` `world_scene_info_list` |
+| `PostEnterSceneReq` | C->S | 1696 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_post_enter_scene` |
+| `PostEnterSceneRsp` | S->C | 26760 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_post_enter_scene` |
+| `SceneAreaWeatherNotify` | S->C | 25995 | weather_area_id, climate_type, trans_duration | mapped | id and fields: dump name | `src/weather/mod.rs` `weather_notify` |
+| `SceneDataNotify` | S->C | 3377 | scene_tag_id_list | mapped | id and fields: dump name | `src/enter/handshake/burst.rs` `world_rows`; `src/scene/tags.rs` `apply_scene_tag_ops` |
 | `SceneEntityAppearNotify` | S->C | 4469 | entity_list, appear_type, param | mapped | id and fields: dump name | `src/aoi/batch.rs` `push_appear` |
 | `SceneEntityDisappearNotify` | S->C | 1530 | entity_list, disappear_type, param | mapped | id and fields: dump name | `src/aoi/batch.rs` `push_disappear` |
 | `SceneEntityMoveNotify` | S->C | 1647 | entity_id, motion_info, scene_time, reliable_seq | mapped | id and fields: dump name | `src/aoi/batch.rs` `push_appear` |
-| `SceneForceLockNotify` | S->C | 8403 | force_id_list | mapped | id and fields: dump name | `src/area.rs` `lock_notify` |
-| `SceneForceUnlockNotify` | S->C | 20389 | force_id_list, is_add | mapped | id and fields: dump name | `src/area.rs` `unlock_notify`; `src/enter/burst.rs` `world_rows` |
-| `SceneInitFinishReq` | C->S | 4905 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_scene_init_finish` |
-| `SceneInitFinishRsp` | S->C | 21392 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_scene_init_finish` |
+| `SceneForceLockNotify` | S->C | 8403 | force_id_list | mapped | id and fields: dump name | `src/area/mod.rs` `lock_notify` |
+| `SceneForceUnlockNotify` | S->C | 20389 | force_id_list, is_add | mapped | id and fields: dump name | `src/area/mod.rs` `unlock_notify`; `src/enter/handshake/burst.rs` `world_rows` |
+| `SceneInitFinishReq` | C->S | 4905 | enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_scene_init_finish` |
+| `SceneInitFinishRsp` | S->C | 21392 | retcode, enter_scene_token | mapped | id and fields: dump name | `src/enter/handshake/handlers.rs` `on_scene_init_finish` |
 | `ScenePlayerBackgroundAvatarRefreshNotify` | S->C | 9170 | entity_list, appear_type, param | mapped | id and fields: dump name | `src/aoi/batch.rs` `push_appear` |
-| `ScenePlayerInfoNotify` | S->C | 29039 | player_info_list | mapped | id and fields: dump name | `src/players.rs` `scene_player_info` |
-| `ScenePlayerLocationNotify` | S->C | 20584 | scene_id, player_loc_list | mapped | id and fields: dump name | `src/location.rs` `scene_locations` |
+| `ScenePlayerInfoNotify` | S->C | 29039 | player_info_list | mapped | id and fields: dump name | `src/world/players.rs` `scene_player_info` |
+| `ScenePlayerLocationNotify` | S->C | 20584 | scene_id, player_loc_list | mapped | id and fields: dump name | `src/movement/location.rs` `scene_locations` |
 | `SceneTeamUpdateNotify` | S->C | 1144 | scene_team_avatar_list, is_in_mp | mapped | id and fields: dump name | `src/team/notify.rs` `scene_team_update` |
-| `SceneTimeNotify` | S->C | 2094 | is_paused, scene_id, scene_time | mapped | id and fields: dump name | `src/time.rs` `scene_time_notify` |
-| `ServerTimeNotify` | S->C | 8392 | server_time | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows` |
-| `SyncScenePlayTeamEntityNotify` | S->C | 25445 | scene_id | mapped | id and fields: dump name | `src/enter/burst.rs` `scene_init_burst` |
+| `SceneTimeNotify` | S->C | 2094 | is_paused, scene_id, scene_time | mapped | id and fields: dump name | `src/world/time.rs` `scene_time_notify` |
+| `ServerTimeNotify` | S->C | 8392 | server_time | mapped | id and fields: dump name | `src/enter/handshake/burst.rs` `world_rows` |
+| `SyncScenePlayTeamEntityNotify` | S->C | 25445 | scene_id | mapped | id and fields: dump name | `src/enter/handshake/burst.rs` `scene_init_burst` |
 | `SyncTeamEntityNotify` | S->C | 28486 | team_entity_info_list, scene_id | mapped | id and fields: dump name | `src/team/notify.rs` `sync_team_entity` |
-| `WorldDataNotify` | S->C | 7828 | world_prop_map | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/world.rs` `notify_mp_mode` |
-| `WorldPlayerInfoNotify` | S->C | 20401 | player_uid_list, player_info_list | mapped | id and fields: dump name | `src/players.rs` `world_player_info` |
-| `WorldPlayerLocationNotify` | S->C | 486 | player_world_loc_list | mapped | id and fields: dump name | `src/location.rs` `world_locations` |
+| `WorldDataNotify` | S->C | 7828 | world_prop_map | mapped | id and fields: dump name | `src/enter/handshake/burst.rs` `world_rows`; `src/world/mod.rs` `notify_mp_mode` |
+| `WorldPlayerInfoNotify` | S->C | 20401 | player_uid_list, player_info_list | mapped | id and fields: dump name | `src/world/players.rs` `world_player_info` |
+| `WorldPlayerLocationNotify` | S->C | 486 | player_world_loc_list | mapped | id and fields: dump name | `src/movement/location.rs` `world_locations` |
 | `AvatarChangeTraceEffectNotify` | S->C | 1453 | entity_info | mapped | id: cmd id getter, writer tags, sender match against an older client; fields: writer tags | src/info.rs `sync_avatar_look` |
-| `SceneWeatherForcastReq` | C->S | 23101 | weather_area_id | mapped | id and fields: dump name | src/forecast.rs `on_scene_weather_forcast`; src/plugin.rs `build` |
-| `SceneWeatherForcastRsp` | S->C | 2833 | retcode, forcast_climate_list, next_climate_time | mapped | id and fields: dump name | src/forecast.rs `on_scene_weather_forcast`; src/plugin.rs `build` |
-| `WorldPlayerRTTNotify` | S->C | 28137 | player_rtt_list | mapped | id and fields: dump name | src/players.rs `world_player_rtt` |
+| `SceneWeatherForcastReq` | C->S | 23101 | weather_area_id | mapped | id and fields: dump name | src/weather/forecast.rs `on_scene_weather_forcast`; src/plugin.rs `build` |
+| `SceneWeatherForcastRsp` | S->C | 2833 | retcode, forcast_climate_list, next_climate_time | mapped | id and fields: dump name | src/weather/forecast.rs `on_scene_weather_forcast`; src/plugin.rs `build` |
+| `WorldPlayerRTTNotify` | S->C | 28137 | player_rtt_list | mapped | id and fields: dump name | src/world/players.rs `world_player_rtt` |
 
 Named here, catalogued elsewhere:
 
@@ -1190,13 +1190,13 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 |---|---|---|---|---|---|---|
 | `ChallengeDataNotify` | S->C | 3386 | challenge_index, param_index, value | mapped | id and fields: dump name | `src/challenge/mod.rs` `initial_data`, `notify_data` |
 | `ChallengeRecordNotify` | S->C | 28097 | group_id, challenge_record_list | mapped | id and fields: dump name | `src/challenge/record.rs` `notify_records` |
-| `ClientScriptEventNotify` | C->S | 2568 | event_type, param_list, source_entity_id, target_entity_id | mapped | id and fields: dump name | `src/packet.rs` `on_client_script_event` |
+| `ClientScriptEventNotify` | C->S | 2568 | event_type, param_list, source_entity_id, target_entity_id | mapped | id and fields: dump name | `src/event/packet.rs` `on_client_script_event` |
 | `DungeonChallengeBeginNotify` | S->C | 5314 | challenge_id, challenge_index, group_id, uid_list, param_list, father_index | mapped | id and fields: dump name | `src/challenge/mod.rs` `begin_notify` |
 | `DungeonChallengeFinishNotify` | S->C | 5786 | challenge_record_type, current_value, is_new_record, challenge_index, is_success, finish_type, time_cost | mapped | id: dump name; fields: AstaPS (challenge_record_type, current_value); dump name (is_new_record, challenge_index, is_success, finish_type, time_cost) | `src/challenge/record.rs` `record_finish`; `src/challenge/mod.rs` `finish`, `notify_guest_exit` |
 | `DungeonInterruptChallengeReq` | C->S | 2469 | group_id, challenge_index, challenge_id | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt`, `interrupt` |
 | `DungeonInterruptChallengeRsp` | S->C | 20455 | retcode, challenge_id, group_id, challenge_index | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt` |
-| `ExecuteGroupTriggerReq` | C->S | 28215 | param1, param2, param3, source_entity_id, source_name, target_entity_id | mapped | id: dump name; fields: AstaPS (param1, param2, param3); dump name (source_entity_id, source_name, target_entity_id) | `src/packet.rs` `on_execute_group_trigger`, `execute_group_trigger` |
-| `ExecuteGroupTriggerRsp` | S->C | 1665 | retcode | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (retcode) | `src/packet.rs` `on_execute_group_trigger` |
+| `ExecuteGroupTriggerReq` | C->S | 28215 | param1, param2, param3, source_entity_id, source_name, target_entity_id | mapped | id: dump name; fields: AstaPS (param1, param2, param3); dump name (source_entity_id, source_name, target_entity_id) | `src/event/packet.rs` `on_execute_group_trigger`, `execute_group_trigger` |
+| `ExecuteGroupTriggerRsp` | S->C | 1665 | retcode | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (retcode) | `src/event/packet.rs` `on_execute_group_trigger` |
 | `GroupSuiteNotify` | S->C | 22857 | group_map | mapped | id and fields: dump name | `src/load.rs` `notify_suite`, `on_scene_enter_done` |
 | `GroupUnloadNotify` | S->C | 23385 | group_list | mapped | id and fields: dump name | `src/load.rs` `on_finish_unload` |
 
@@ -1211,31 +1211,31 @@ Folder `crates/open-shen-world-gadget`. Gadgets, monsters, worktops, platforms a
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `BlossomChestInfoNotify` | S->C | 26105 | entity_id, blossom_chest_info | mapped | id and fields: dump name | `src/blossom_chest.rs` `notify_info` |
+| `BlossomChestInfoNotify` | S->C | 26105 | entity_id, blossom_chest_info | mapped | id and fields: dump name | `src/chest/blossom.rs` `notify_info` |
 | `DropHintNotify` | S->C | 24196 | position, item_id_list | mapped | id and fields: dump name | `src/gather.rs` `hint_drop` |
 | `EntityPropNotify` | S->C | 27039 | entity_id, prop_map | mapped | id and fields: dump name | `src/gear.rs` `notify_value` |
 | `EvtCreateGadgetNotify` | both | 3100 | config_id, entity_id, forward_type, init_euler_angles, init_pos, is_true_life_time_by_owner, owner_entity_id, prop_owner_entity_id, room_id, target_entity_id, camp_id, camp_type, is_async_load*, is_peer_id_from_player, sight_group_with_owner | partial | id: cmd id getter, logged packets; fields: logged packets (config_id, entity_id, forward_type, init_euler_angles, init_pos, owner_entity_id, prop_owner_entity_id, target_entity_id, camp_id, camp_type, is_peer_id_from_player); writer tags, sender match against an older client (is_true_life_time_by_owner, sight_group_with_owner); AstaPS (room_id); not mapped: is_async_load | `src/client.rs` `on_create`, `refuse`, `forward` |
 | `EvtDestroyGadgetNotify` | both | 23557 | entity_id, forward_type | mapped | id and fields: dump name | `src/client.rs` `on_destroy`, `forward` |
 | `EvtDestroyServerGadgetNotify` | C->S | 29377 | entity_id | mapped | id: cmd id getter; fields: writer tags | `src/client.rs` `on_destroy_server` |
 | `EvtLocalGadgetOwnerLeaveSceneNotify` | S->C | 9176 | entity_id | mapped | id and fields: dump name | `src/client.rs` `notify_owner_left` |
-| `GadgetGeneralRewardInfoNotify` | S->C | 23495 | entity_id, general_reward_info | mapped | id and fields: dump name | `src/reward.rs` `notify_info` |
-| `GadgetStateNotify` | S->C | 4303 | gadget_entity_id, gadget_state, is_enable_interact | mapped | id: dump name; fields: writer tags (gadget_entity_id); writer tags, field shape (gadget_state); dump name (is_enable_interact) | `src/state.rs` `notify_state` |
-| `GadgetTalkChangeNotify` | S->C | 3850 | gadget_entity_id, cur_gadget_talk_state | mapped | id and fields: dump name | `src/state.rs` `set_talk_state` |
-| `LifeStateChangeNotify` | S->C | 7450 | entity_id, life_state | mapped | id: dump name; fields: dump name (entity_id); field shape (life_state) | `src/gadget.rs` `notify_dead` |
+| `GadgetGeneralRewardInfoNotify` | S->C | 23495 | entity_id, general_reward_info | mapped | id and fields: dump name | `src/loot/reward.rs` `notify_info` |
+| `GadgetStateNotify` | S->C | 4303 | gadget_entity_id, gadget_state, is_enable_interact | mapped | id: dump name; fields: writer tags (gadget_entity_id); writer tags, field shape (gadget_state); dump name (is_enable_interact) | `src/gadget/state.rs` `notify_state` |
+| `GadgetTalkChangeNotify` | S->C | 3850 | gadget_entity_id, cur_gadget_talk_state | mapped | id and fields: dump name | `src/gadget/state.rs` `set_talk_state` |
+| `LifeStateChangeNotify` | S->C | 7450 | entity_id, life_state | mapped | id: dump name; fields: dump name (entity_id); field shape (life_state) | `src/gadget/mod.rs` `notify_dead` |
 | `MonsterAlertChangeNotify` | C->S | 1568 | avatar_entity_id, is_alert, monster_entity_list | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS (avatar_entity_id); writer tags, AstaPS, field shape (is_alert, monster_entity_list) | `src/monster/alert.rs` `on_alert_change` |
 | `MonsterForceAlertNotify` | S->C | 8523 | monster_entity_id | mapped | id and fields: dump name | `src/monster/mod.rs` `force_alert` |
 | `MonsterPointArrayRouteUpdateNotify` | S->C | 5997 | entity_id, monster_route | mapped | id and fields: dump name | `src/monster/route.rs` `set_monster_route` |
-| `PlatformChangeRouteNotify` | S->C | 1089 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform.rs` `notify` |
-| `PlatformStartRouteNotify` | S->C | 28296 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform.rs` `notify` |
-| `PlatformStopRouteNotify` | S->C | 25529 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform.rs` `notify` |
-| `SelectWorktopOptionReq` | C->S | 23200 | gadget_entity_id, option_id | mapped | id and fields: dump name | `src/worktop.rs` `select_option`, `select` |
-| `SelectWorktopOptionRsp` | S->C | 25915 | retcode, gadget_entity_id, option_id | mapped | id and fields: dump name | `src/worktop.rs` `select_option` |
-| `TriggerCreateGadgetToEquipPartNotify` | S->C | 23663 | entity_id, gadget_entity_id, gadget_id, equip_part | mapped | id and fields: dump name | `src/equip_parts.rs` `notify_created` |
-| `VehicleInteractReq` | C->S | 23392 | entity_id, interact_type, pos | mapped | id and fields: dump name | `src/vehicle.rs` `on_interact` |
-| `VehicleInteractRsp` | S->C | 26532 | entity_id, interact_type, member, retcode | mapped | id and fields: dump name | `src/vehicle.rs` `interact_rsp`, `on_interact` |
-| `VehicleStaminaNotify` | S->C | 3393 | entity_id, cur_stamina | mapped | id and fields: dump name | `src/vehicle.rs` `drive` |
-| `WorktopOptionNotify` | S->C | 5287 | gadget_entity_id, option_list | mapped | id and fields: dump name | `src/worktop.rs` `notify_options` |
-| `BossChestActivateNotify` | S->C | 8678 | entity_id, qualify_uid_list | mapped | id and fields: dump name | src/boss_chest.rs `activate_live` |
+| `PlatformChangeRouteNotify` | S->C | 1089 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform/mod.rs` `notify` |
+| `PlatformStartRouteNotify` | S->C | 28296 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform/mod.rs` `notify` |
+| `PlatformStopRouteNotify` | S->C | 25529 | platform, scene_time, entity_id | mapped | id and fields: dump name | `src/platform/mod.rs` `notify` |
+| `SelectWorktopOptionReq` | C->S | 23200 | gadget_entity_id, option_id | mapped | id and fields: dump name | `src/interact/worktop.rs` `select_option`, `select` |
+| `SelectWorktopOptionRsp` | S->C | 25915 | retcode, gadget_entity_id, option_id | mapped | id and fields: dump name | `src/interact/worktop.rs` `select_option` |
+| `TriggerCreateGadgetToEquipPartNotify` | S->C | 23663 | entity_id, gadget_entity_id, gadget_id, equip_part | mapped | id and fields: dump name | `src/ability/equip_parts.rs` `notify_created` |
+| `VehicleInteractReq` | C->S | 23392 | entity_id, interact_type, pos | mapped | id and fields: dump name | `src/vehicle/mod.rs` `on_interact` |
+| `VehicleInteractRsp` | S->C | 26532 | entity_id, interact_type, member, retcode | mapped | id and fields: dump name | `src/vehicle/mod.rs` `interact_rsp`, `on_interact` |
+| `VehicleStaminaNotify` | S->C | 3393 | entity_id, cur_stamina | mapped | id and fields: dump name | `src/vehicle/mod.rs` `drive` |
+| `WorktopOptionNotify` | S->C | 5287 | gadget_entity_id, option_list | mapped | id and fields: dump name | `src/interact/worktop.rs` `notify_options` |
+| `BossChestActivateNotify` | S->C | 8678 | entity_id, qualify_uid_list | mapped | id and fields: dump name | src/chest/boss.rs `activate_live` |
 | `ExitFishingRsp` | S->C | 24435 | none | mapped | id: dump name | src/fish_pool/angler.rs `exit_pool` (sent empty) |
 | `FishAttractNotify` | S->C | 2170 | fish_id_list, pos, uid | mapped | id and fields: dump name | src/fish_pool/angler.rs `filter` |
 | `FishBaitGoneNotify` | S->C | 28142 | uid | mapped | id and fields: dump name | src/fish_pool/angler.rs `bite`, `fail` |
@@ -1244,7 +1244,7 @@ Folder `crates/open-shen-world-gadget`. Gadgets, monsters, worktops, platforms a
 | `FishEscapeNotify` | S->C | 7022 | fish_id_list, pos, reason, uid | mapped | id and fields: dump name | src/fish_pool/angler.rs `shock_fish`, `filter` |
 | `FishPoolDataNotify` | S->C | 4435 | entity_id, today_fish_num | mapped | id and fields: dump name | src/fish_pool/upkeep.rs `notify_pool_data` |
 | `MonsterSummonTagNotify` | S->C | 21355 | monster_entity_id, summon_tag_map | mapped | id and fields: dump name | src/monster/summon.rs `notify_counts` |
-| `ScenePlayerLocationNotify` | S->C | 20584 | vehicle_loc_list | mapped | id and fields: dump name | src/vehicle.rs `vehicle_locations` (the vehicles in world-scene's notify) |
+| `ScenePlayerLocationNotify` | S->C | 20584 | vehicle_loc_list | mapped | id and fields: dump name | src/vehicle/mod.rs `vehicle_locations` (the vehicles in world-scene's notify) |
 
 Named here, catalogued elsewhere:
 
@@ -1263,14 +1263,14 @@ Folder `crates/open-shen-world-ability`. Ability invocations, init, global value
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
 | `AbilityChangeNotify` | S->C | 3232 | entity_id, ability_control_block | mapped | id and fields: dump name | `src/sync.rs` `send_ability_change` |
-| `AbilityInvocationFailNotify` | S->C | 8013 | invoke, reason, entity_id | mapped | id and fields: dump name | `src/invoke.rs` `dispatch` |
-| `AbilityInvocationFixedNotify` | C->S | 6391 | invoke1st*, invoke2nd*, invoke3rd*, invoke4th*, invoke5th*, invoke6th* | partial | id: dump name; not mapped: invoke1st, invoke2nd, invoke3rd, invoke4th, invoke5th, invoke6th; none of the six invoke fields has a 7.2 number | `src/invoke.rs` `on_ability_invocation_fixed` |
-| `AbilityInvocationsNotify` | both | 4433 | invokes | mapped | id and fields: dump name | `src/invoke.rs` `on_ability_invocations`, `forward` |
+| `AbilityInvocationFailNotify` | S->C | 8013 | invoke, reason, entity_id | mapped | id and fields: dump name | `src/invoke/mod.rs` `dispatch` |
+| `AbilityInvocationFixedNotify` | C->S | 6391 | invoke1st*, invoke2nd*, invoke3rd*, invoke4th*, invoke5th*, invoke6th* | partial | id: dump name; not mapped: invoke1st, invoke2nd, invoke3rd, invoke4th, invoke5th, invoke6th; none of the six invoke fields has a 7.2 number | `src/invoke/mod.rs` `on_ability_invocation_fixed` |
+| `AbilityInvocationsNotify` | both | 4433 | invokes | mapped | id and fields: dump name | `src/invoke/mod.rs` `on_ability_invocations`, `forward` |
 | `AvatarEquipAffixStartNotify` | S->C | 27131 | avatar_guid, equip_affix_info | mapped | id and fields: dump name | `src/exec/actions/affix.rs` `equip_affix_start` |
-| `CanUseSkillNotify` | S->C | 3222 | is_can_use_skill | mapped | id and fields: dump name | `src/group.rs` `set_allow_use_skill` |
-| `ClientAbilitiesInitFinishCombineNotify` | both | 27048 | entity_invoke_list | mapped | id and fields: dump name | `src/init.rs` `on_init_finish_combine` |
-| `ClientAbilityChangeNotify` | both | 29899 | entity_id, invokes | mapped | id and fields: dump name | `src/init.rs` `on_ability_change` |
-| `ClientAbilityInitFinishNotify` | both | 20121 | entity_id, invokes | mapped | id and fields: dump name | `src/init.rs` `on_init_finish` |
+| `CanUseSkillNotify` | S->C | 3222 | is_can_use_skill | mapped | id and fields: dump name | `src/grant/group.rs` `set_allow_use_skill` |
+| `ClientAbilitiesInitFinishCombineNotify` | both | 27048 | entity_invoke_list | mapped | id and fields: dump name | `src/invoke/init.rs` `on_init_finish_combine` |
+| `ClientAbilityChangeNotify` | both | 29899 | entity_id, invokes | mapped | id and fields: dump name | `src/invoke/init.rs` `on_ability_change` |
+| `ClientAbilityInitFinishNotify` | both | 20121 | entity_id, invokes | mapped | id and fields: dump name | `src/invoke/init.rs` `on_init_finish` |
 | `EntityTagChangeNotify` | S->C | 23837 | tag, entity_id, is_add | mapped | id and fields: dump name | `src/exec/actions/tag.rs` `change_tag` |
 | `ServerGlobalValueChangeNotify` | S->C | 21972 | entity_id, key_hash, value | mapped | id and fields: dump name | `src/values.rs` `write_server_global_value` |
 | `ServerUpdateGlobalValueNotify` | S->C | 26688 | entity_id, key_hash, update_type, value, delta | mapped | id and fields: dump name | `src/exec/actions/values.rs` `set_global_value_v2`; `src/values.rs` `send_global_value_update` |
@@ -1281,49 +1281,49 @@ Folder `crates/open-shen-world-combat`. Combat invocations, fight props, life st
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `AnimatorForceSetAirMoveNotify` | both | 21512 | forward_type, entity_id | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
+| `AnimatorForceSetAirMoveNotify` | both | 21512 | forward_type, entity_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
 | `AvatarFightPropNotify` | S->C | 1629 | fight_prop_map, avatar_guid | mapped | id and fields: dump name | `src/props/notify.rs` `send_full_avatar_props` |
-| `AvatarFightPropUpdateNotify` | S->C | 6762 | fight_prop_map, avatar_guid | mapped | id and fields: dump name | `src/props/notify.rs` `send_diff`; `src/revive.rs` `tell_refreshed` |
-| `AvatarLifeStateChangeNotify` | S->C | 21416 | attack_tag, life_state, source_entity_id, move_reliable_seq, die_type, avatar_guid, server_buff_list | mapped | id: dump name; fields: dump name (attack_tag, life_state, source_entity_id, die_type, avatar_guid, server_buff_list); AstaPS (move_reliable_seq) | `src/life.rs` `notify`; `src/revive.rs` `tell_refreshed` |
-| `AvatarPropNotify` | S->C | 561 | prop_map, avatar_guid | mapped | id and fields: dump name | `src/satiation.rs` `notify_props` |
-| `AvatarSatiationDataNotify` | S->C | 9478 | satiation_data_list | mapped | id and fields: dump name | `src/satiation.rs` `add_satiation`, `reset_satiation`, `avatar_satiation_data` (the login entries, sent by player-core `notify_all`) |
-| `EntityAiSyncNotify` | both | 9308 | local_avatar_alerted_monster_list | mapped | id and fields: dump name | `src/forward.rs` `on_entity_ai_sync` |
-| `EntityFightPropChangeReasonNotify` | S->C | 2257 | entity_id, prop_type, prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts, param_list, change_energy_reason | mapped | id: dump name; fields: dump name (entity_id, prop_type, param_list, change_energy_reason); client (prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts at 11) | `src/debt.rs` `send_to_viewers`, `heal_paying_debts`, `send_debt_reason`; `src/energy.rs` `change_energy`; `src/hp.rs` `send_hp_reason` |
-| `EntityFightPropUpdateNotify` | S->C | 23211 | fight_prop_map, entity_id | mapped | id and fields: dump name | `src/props/notify.rs` `send_diff`; `src/revive.rs` `tell_refreshed` |
-| `EvtAnimatorParameterNotify` | both | 29059 | forward_type, animator_param_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtAnimatorStateChangedNotify` | both | 3267 | forward_type, evt_animator_state_changed_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtAvatarEnterFocusNotify` | both | 24033 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtAvatarExitFocusNotify` | both | 9718 | forward_type, entity_id, finish_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtAvatarLockChairReq` | C->S | 5375 | chair_id, position | mapped | id and fields: dump name; unread `direction` (11): obfuscated dump name, AstaPS name | `src/chair.rs` `on_lock_chair` |
-| `EvtAvatarLockChairRsp` | S->C | 29981 | position, chair_id, retcode, entity_id | mapped | id and fields: dump name | `src/chair.rs` `on_lock_chair` |
-| `EvtAvatarSitDownNotify` | both | 9888 | chair_id, position | mapped | id and fields: dump name; forwarded `direction` (7): obfuscated dump name, AstaPS name | `src/chair.rs` `on_sit_down` |
-| `EvtAvatarStandUpNotify` | both | 23346 | none | mapped | id: dump name | `src/chair.rs` `on_stand_up` |
-| `EvtAvatarUpdateFocusNotify` | both | 25472 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtBeingHitNotify` | both | 28582 | being_hit_info, forward_type | mapped | id and fields: dump name | `src/evt.rs` `on_being_hit` |
-| `EvtBeingHitsCombineNotify` | both | 8440 | evt_being_hit_info_list | mapped | id and fields: dump name | `src/evt.rs` `on_being_hits_combine` |
-| `EvtBulletDeactiveNotify` | both | 2060 | forward_type, entity_id, disappear_pos | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtBulletHitNotify` | both | 29141 | forward_type, entity_id, hit_point, hit_normal, forward_peer | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtBulletMoveNotify` | both | 2475 | forward_type, entity_id | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtDoSkillSuccNotify` | both | 21893 | caster_id, forward, forward_type, skill_id | mapped | id and fields: dump name | `src/forward.rs` `on_do_skill_succ` |
-| `EvtEntityRenderersChangedNotify` | both | 25907 | forward_type, entity_id | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtEntityStartDieEndNotify` | both | 135 | forward_type, entity_id | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtFaceToDirNotify` | both | 20780 | forward_type, evt_face_to_dir_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtFaceToEntityNotify` | both | 7118 | forward_type, entity_id | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtRushMoveNotify` | both | 20119 | forward_type, evt_rush_move_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtSetAttackTargetNotify` | both | 29999 | forward_type, evt_set_attack_target_info | mapped | id and fields: dump name | `src/forward.rs` `on_set_attack_target`, `on_forwarded` |
-| `LifeStateChangeNotify` | S->C | 7450 | attack_tag, life_state, source_entity_id, move_reliable_seq, die_type, entity_id, server_buff_list | mapped | id: dump name; fields: dump name (attack_tag, die_type, entity_id, server_buff_list); field shape (life_state, source_entity_id); AstaPS (move_reliable_seq) | `src/life.rs` `notify` |
-| `MassiveEntityElementOpBatchNotify` | both | 3101 | source_element_type, user_id, attack_element_durability, op_idx, reaction_source_type, shape_sphere, shape_box | mapped | id and fields: dump name | `src/forward.rs` `on_massive_element_op` |
-| `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | `src/stamina.rs` `write` |
-| `SceneAvatarStaminaStepReq` | C->S | 24614 | rot, use_client_rot | mapped | id and fields: dump name | `src/stamina.rs` `on_stamina_step` |
-| `SceneAvatarStaminaStepRsp` | S->C | 23102 | rot, use_client_rot, retcode | mapped | id and fields: dump name | `src/stamina.rs` `on_stamina_step` |
-| `SceneEntityDrownReq` | C->S | 1724 | entity_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (entity_id) | `src/drown.rs` `on_drown` |
-| `SceneEntityDrownRsp` | S->C | 21549 | retcode | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (retcode) | `src/drown.rs` `on_drown` |
-| `ServerBuffChangeNotify` | S->C | 714 | server_buff_change_type, avatar_guid_list, server_buff_list | mapped | id and fields: dump name | `src/buff.rs` `notify` |
-| `EvtAnimatorParameterListNotify` | both | 26877 | entity_id | mapped | id: logged packets; fields: dump name, logged packets | src/forward.rs `register`, its `Forwarded` impl (forwarded whole to the other players) |
+| `AvatarFightPropUpdateNotify` | S->C | 6762 | fight_prop_map, avatar_guid | mapped | id and fields: dump name | `src/props/notify.rs` `send_diff`; `src/life/team.rs` `tell_refreshed` |
+| `AvatarLifeStateChangeNotify` | S->C | 21416 | attack_tag, life_state, source_entity_id, move_reliable_seq, die_type, avatar_guid, server_buff_list | mapped | id: dump name; fields: dump name (attack_tag, life_state, source_entity_id, die_type, avatar_guid, server_buff_list); AstaPS (move_reliable_seq) | `src/life/mod.rs` `notify`; `src/life/team.rs` `tell_refreshed` |
+| `AvatarPropNotify` | S->C | 561 | prop_map, avatar_guid | mapped | id and fields: dump name | `src/vitals/satiation.rs` `notify_props` |
+| `AvatarSatiationDataNotify` | S->C | 9478 | satiation_data_list | mapped | id and fields: dump name | `src/vitals/satiation.rs` `add_satiation`, `reset_satiation`, `avatar_satiation_data` (the login entries, sent by player-core `notify_all`) |
+| `EntityAiSyncNotify` | both | 9308 | local_avatar_alerted_monster_list | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_entity_ai_sync` |
+| `EntityFightPropChangeReasonNotify` | S->C | 2257 | entity_id, prop_type, prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts, param_list, change_energy_reason | mapped | id: dump name; fields: dump name (entity_id, prop_type, param_list, change_energy_reason); client (prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts at 11) | `src/hp/debt.rs` `send_to_viewers`, `heal_paying_debts`, `send_debt_reason`; `src/vitals/energy.rs` `change_energy`; `src/hp/mod.rs` `send_hp_reason` |
+| `EntityFightPropUpdateNotify` | S->C | 23211 | fight_prop_map, entity_id | mapped | id and fields: dump name | `src/props/notify.rs` `send_diff`; `src/life/team.rs` `tell_refreshed` |
+| `EvtAnimatorParameterNotify` | both | 29059 | forward_type, animator_param_info | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtAnimatorStateChangedNotify` | both | 3267 | forward_type, evt_animator_state_changed_info | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtAvatarEnterFocusNotify` | both | 24033 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtAvatarExitFocusNotify` | both | 9718 | forward_type, entity_id, finish_forward | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtAvatarLockChairReq` | C->S | 5375 | chair_id, position | mapped | id and fields: dump name; unread `direction` (11): obfuscated dump name, AstaPS name | `src/invoke/chair.rs` `on_lock_chair` |
+| `EvtAvatarLockChairRsp` | S->C | 29981 | position, chair_id, retcode, entity_id | mapped | id and fields: dump name | `src/invoke/chair.rs` `on_lock_chair` |
+| `EvtAvatarSitDownNotify` | both | 9888 | chair_id, position | mapped | id and fields: dump name; forwarded `direction` (7): obfuscated dump name, AstaPS name | `src/invoke/chair.rs` `on_sit_down` |
+| `EvtAvatarStandUpNotify` | both | 23346 | none | mapped | id: dump name | `src/invoke/chair.rs` `on_stand_up` |
+| `EvtAvatarUpdateFocusNotify` | both | 25472 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtBeingHitNotify` | both | 28582 | being_hit_info, forward_type | mapped | id and fields: dump name | `src/hit/evt.rs` `on_being_hit` |
+| `EvtBeingHitsCombineNotify` | both | 8440 | evt_being_hit_info_list | mapped | id and fields: dump name | `src/hit/evt.rs` `on_being_hits_combine` |
+| `EvtBulletDeactiveNotify` | both | 2060 | forward_type, entity_id, disappear_pos | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtBulletHitNotify` | both | 29141 | forward_type, entity_id, hit_point, hit_normal, forward_peer | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtBulletMoveNotify` | both | 2475 | forward_type, entity_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtDoSkillSuccNotify` | both | 21893 | caster_id, forward, forward_type, skill_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_do_skill_succ` |
+| `EvtEntityRenderersChangedNotify` | both | 25907 | forward_type, entity_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtEntityStartDieEndNotify` | both | 135 | forward_type, entity_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtFaceToDirNotify` | both | 20780 | forward_type, evt_face_to_dir_info | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtFaceToEntityNotify` | both | 7118 | forward_type, entity_id | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtRushMoveNotify` | both | 20119 | forward_type, evt_rush_move_info | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_forwarded` |
+| `EvtSetAttackTargetNotify` | both | 29999 | forward_type, evt_set_attack_target_info | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_set_attack_target`, `on_forwarded` |
+| `LifeStateChangeNotify` | S->C | 7450 | attack_tag, life_state, source_entity_id, move_reliable_seq, die_type, entity_id, server_buff_list | mapped | id: dump name; fields: dump name (attack_tag, die_type, entity_id, server_buff_list); field shape (life_state, source_entity_id); AstaPS (move_reliable_seq) | `src/life/mod.rs` `notify` |
+| `MassiveEntityElementOpBatchNotify` | both | 3101 | source_element_type, user_id, attack_element_durability, op_idx, reaction_source_type, shape_sphere, shape_box | mapped | id and fields: dump name | `src/invoke/forward.rs` `on_massive_element_op` |
+| `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | `src/vitals/stamina.rs` `write` |
+| `SceneAvatarStaminaStepReq` | C->S | 24614 | rot, use_client_rot | mapped | id and fields: dump name | `src/vitals/stamina.rs` `on_stamina_step` |
+| `SceneAvatarStaminaStepRsp` | S->C | 23102 | rot, use_client_rot, retcode | mapped | id and fields: dump name | `src/vitals/stamina.rs` `on_stamina_step` |
+| `SceneEntityDrownReq` | C->S | 1724 | entity_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (entity_id) | `src/hazard/drown.rs` `on_drown` |
+| `SceneEntityDrownRsp` | S->C | 21549 | retcode | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (retcode) | `src/hazard/drown.rs` `on_drown` |
+| `ServerBuffChangeNotify` | S->C | 714 | server_buff_change_type, avatar_guid_list, server_buff_list | mapped | id and fields: dump name | `src/buff/mod.rs` `notify` |
+| `EvtAnimatorParameterListNotify` | both | 26877 | entity_id | mapped | id: logged packets; fields: dump name, logged packets | src/invoke/forward.rs `register`, its `Forwarded` impl (forwarded whole to the other players) |
 
 Named here, catalogued elsewhere:
 
-- `CombatInvocationsNotify` (5791): named in a comment (`src/invoke.rs`); world-scene routes it, this crate handles the arguments.
+- `CombatInvocationsNotify` (5791): named in a comment (`src/invoke/mod.rs`); world-scene routes it, this crate handles the arguments.
 
 ## open-shen-world-dungeon
 
@@ -1331,56 +1331,56 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `DungeonCandidateTeamChangeAvatarReq` | C->S | 5316 | avatar_guid_list | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (avatar_guid_list) | `src/candidate.rs` `on_change_avatar` |
-| `DungeonCandidateTeamChangeAvatarRsp` | S->C | 3491 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_change_avatar` |
-| `DungeonCandidateTeamCreateReq` | C->S | 9387 | dungeon_id, point_id | mapped | id and fields: dump name | `src/candidate.rs` `on_create`, `create` |
-| `DungeonCandidateTeamCreateRsp` | S->C | 5213 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_create` |
-| `DungeonCandidateTeamInviteReq` | C->S | 28226 | player_uids | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (player_uids) | `src/candidate.rs` `on_invite`, `invite` |
-| `DungeonCandidateTeamInviteRsp` | S->C | 9119 | retcode, invalid_player_uids | mapped | id and fields: dump name | `src/candidate.rs` `on_invite` |
-| `DungeonCandidateTeamInviteNotify` | S->C | 22038 | player_uid, dungeon_id, valid_deadline_time_sec | mapped | id: dump name; fields: dump name (player_uid, dungeon_id); writer tags (valid_deadline_time_sec) | `src/candidate.rs` `invite` |
-| `DungeonCandidateTeamReplyInviteReq` | C->S | 8475 | is_accept | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_accept) | `src/candidate.rs` `on_reply_invite` |
-| `DungeonCandidateTeamReplyInviteRsp` | S->C | 20477 | dungeon_id, retcode, is_trans_point | mapped | id and fields: dump name | `src/candidate.rs` `on_reply_invite` |
-| `DungeonCandidateTeamRefuseNotify` | S->C | 28856 | player_uid | mapped | id and fields: dump name | `src/candidate.rs` `reply_invite` |
-| `DungeonCandidateTeamKickReq` | C->S | 6833 | player_uid | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (player_uid) | `src/candidate.rs` `on_kick` |
-| `DungeonCandidateTeamKickRsp` | S->C | 28715 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_kick` |
-| `DungeonCandidateTeamLeaveReq` | C->S | 3442 | none | mapped | id: cmd id getter, sender match against an older client | `src/candidate.rs` `on_leave` |
-| `DungeonCandidateTeamLeaveRsp` | S->C | 6951 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_leave` |
-| `DungeonCandidateTeamPlayerLeaveNotify` | S->C | 8211 | reason, player_uid | mapped | id and fields: dump name | `src/candidate.rs` `on_member_left` |
-| `DungeonCandidateTeamDismissNotify` | S->C | 4876 | reason, player_uid | mapped | id and fields: dump name | `src/candidate.rs` `dismiss` |
-| `DungeonCandidateTeamSetReadyReq` | C->S | 21699 | is_ready | mapped | id and fields: dump name | `src/candidate.rs` `on_set_ready` |
-| `DungeonCandidateTeamSetReadyRsp` | S->C | 24480 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_ready` |
-| `DungeonCandidateTeamSetChangingAvatarReq` | C->S | 1274 | is_changing_avatar | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_changing_avatar) | `src/candidate.rs` `on_set_changing_avatar` |
-| `DungeonCandidateTeamSetChangingAvatarRsp` | S->C | 26034 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_changing_avatar` |
-| `DungeonDataNotify` | S->C | 29727 | dungeon_data_map | mapped | id and fields: dump name; the map's keys are base `DungeonDataType`, which the 7.2 dump does not carry, so its 3.4 numbers (1 end time, 2 kill count, 4 and 5 tower level config ids) are assumed | `src/data.rs` `on_scene_init_finished`, `notify_end_time`, `notify_kills` |
-| `DungeonDieOptionReq` | C->S | 2504 | die_option, is_quit_immediately | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option`, `src/revive.rs` `DieOption::from_req` |
+| `DungeonCandidateTeamChangeAvatarReq` | C->S | 5316 | avatar_guid_list | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (avatar_guid_list) | `src/enter/candidate.rs` `on_change_avatar` |
+| `DungeonCandidateTeamChangeAvatarRsp` | S->C | 3491 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_change_avatar` |
+| `DungeonCandidateTeamCreateReq` | C->S | 9387 | dungeon_id, point_id | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_create`, `create` |
+| `DungeonCandidateTeamCreateRsp` | S->C | 5213 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_create` |
+| `DungeonCandidateTeamInviteReq` | C->S | 28226 | player_uids | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (player_uids) | `src/enter/candidate.rs` `on_invite`, `invite` |
+| `DungeonCandidateTeamInviteRsp` | S->C | 9119 | retcode, invalid_player_uids | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_invite` |
+| `DungeonCandidateTeamInviteNotify` | S->C | 22038 | player_uid, dungeon_id, valid_deadline_time_sec | mapped | id: dump name; fields: dump name (player_uid, dungeon_id); writer tags (valid_deadline_time_sec) | `src/enter/candidate.rs` `invite` |
+| `DungeonCandidateTeamReplyInviteReq` | C->S | 8475 | is_accept | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_accept) | `src/enter/candidate.rs` `on_reply_invite` |
+| `DungeonCandidateTeamReplyInviteRsp` | S->C | 20477 | dungeon_id, retcode, is_trans_point | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_reply_invite` |
+| `DungeonCandidateTeamRefuseNotify` | S->C | 28856 | player_uid | mapped | id and fields: dump name | `src/enter/candidate.rs` `reply_invite` |
+| `DungeonCandidateTeamKickReq` | C->S | 6833 | player_uid | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (player_uid) | `src/enter/candidate.rs` `on_kick` |
+| `DungeonCandidateTeamKickRsp` | S->C | 28715 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_kick` |
+| `DungeonCandidateTeamLeaveReq` | C->S | 3442 | none | mapped | id: cmd id getter, sender match against an older client | `src/enter/candidate.rs` `on_leave` |
+| `DungeonCandidateTeamLeaveRsp` | S->C | 6951 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_leave` |
+| `DungeonCandidateTeamPlayerLeaveNotify` | S->C | 8211 | reason, player_uid | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_member_left` |
+| `DungeonCandidateTeamDismissNotify` | S->C | 4876 | reason, player_uid | mapped | id and fields: dump name | `src/enter/candidate.rs` `dismiss` |
+| `DungeonCandidateTeamSetReadyReq` | C->S | 21699 | is_ready | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_set_ready` |
+| `DungeonCandidateTeamSetReadyRsp` | S->C | 24480 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_set_ready` |
+| `DungeonCandidateTeamSetChangingAvatarReq` | C->S | 1274 | is_changing_avatar | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_changing_avatar) | `src/enter/candidate.rs` `on_set_changing_avatar` |
+| `DungeonCandidateTeamSetChangingAvatarRsp` | S->C | 26034 | retcode | mapped | id and fields: dump name | `src/enter/candidate.rs` `on_set_changing_avatar` |
+| `DungeonDataNotify` | S->C | 29727 | dungeon_data_map | mapped | id and fields: dump name; the map's keys are base `DungeonDataType`, which the 7.2 dump does not carry, so its 3.4 numbers (1 end time, 2 kill count, 4 and 5 tower level config ids) are assumed | `src/instance/data.rs` `on_scene_init_finished`, `notify_end_time`, `notify_kills` |
+| `DungeonDieOptionReq` | C->S | 2504 | die_option, is_quit_immediately | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option`, `src/revive/mod.rs` `DieOption::from_req` |
 | `DungeonDieOptionRsp` | S->C | 9224 | revive_count, retcode, die_option | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option` |
-| `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | `src/revive.rs` `on_all_dead` |
+| `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | `src/revive/mod.rs` `on_all_dead` |
 | `DungeonPlayerDieReq` | C->S | 2409 | die_type | mapped | id and fields: dump name | `src/handlers.rs` `on_player_die` |
 | `DungeonPlayerDieRsp` | S->C | 5880 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_player_die` |
 | `DungeonRestartReq` | C->S | 7857 | none | mapped | id: cmd id getter, logged packets (the reward panel's Continue Challenge button) | `src/handlers.rs` `on_restart` |
 | `DungeonRestartRsp` | S->C | 9666 | retcode, dungeon_id | mapped | id and fields: dump name | `src/handlers.rs` `on_restart` |
-| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level, scene_level | mapped | id and fields: dump name (dungeon_id); field shape (revise_level 3, read by the client's level readers; scene_level 12 by elimination, 7.0's number) | `src/data.rs` `notify_revise_level` |
-| `DungeonSlipRevivePointActivateReq` | C->S | 21374 | slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
-| `DungeonSlipRevivePointActivateRsp` | S->C | 22091 | retcode, slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
-| `DungeonWayPointActivateReq` | C->S | 27218 | way_point_id | mapped | id and fields: dump name | `src/points.rs` `on_way_point_activate` |
-| `DungeonWayPointActivateRsp` | S->C | 21633 | retcode, way_point_id | mapped | id and fields: dump name | `src/points.rs` `on_way_point_activate` |
-| `DungeonWayPointNotify` | S->C | 26672 | active_way_point_list, is_add | mapped | id and fields: dump name | `src/points.rs` `broadcast_new_point`, `notify_way_points` |
+| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level, scene_level | mapped | id and fields: dump name (dungeon_id); field shape (revise_level 3, read by the client's level readers; scene_level 12 by elimination, 7.0's number) | `src/instance/data.rs` `notify_revise_level` |
+| `DungeonSlipRevivePointActivateReq` | C->S | 21374 | slip_revive_point_id | mapped | id and fields: dump name | `src/revive/points.rs` `on_slip_revive_point_activate` |
+| `DungeonSlipRevivePointActivateRsp` | S->C | 22091 | retcode, slip_revive_point_id | mapped | id and fields: dump name | `src/revive/points.rs` `on_slip_revive_point_activate` |
+| `DungeonWayPointActivateReq` | C->S | 27218 | way_point_id | mapped | id and fields: dump name | `src/revive/points.rs` `on_way_point_activate` |
+| `DungeonWayPointActivateRsp` | S->C | 21633 | retcode, way_point_id | mapped | id and fields: dump name | `src/revive/points.rs` `on_way_point_activate` |
+| `DungeonWayPointNotify` | S->C | 26672 | active_way_point_list, is_add | mapped | id and fields: dump name | `src/revive/points.rs` `broadcast_new_point`, `notify_way_points` |
 | `PlayerQuitDungeonReq` | C->S | 6698 | is_quit_immediately, point_id | mapped | id and fields: dump name | `src/handlers.rs` `on_quit` |
 | `PlayerQuitDungeonRsp` | S->C | 6314 | retcode, point_id | mapped | id and fields: dump name | `src/handlers.rs` `on_quit` |
 | `TowerLevelStarCondNotify` | S->C | 27584 | floor_id, level_index, cond_data_list | mapped | id and fields: dump name | `src/tower.rs` `check_stars` |
 | `TowerMiddleLevelChangeTeamNotify` | S->C | 23124 | none | mapped | id: dump name | `src/tower.rs` `set_up_team` |
 | `ClientRemoveCombatEndModifierNotify` | C->S | 21875 | combat_end_type_list | mapped | id and fields: dump name | src/combat_end.rs `on_client_removed` |
-| `DungeonRestartInviteNotify` | S->C | 452 | player_uid, point_id, dungeon_id, cd | mapped | id and fields: dump name | src/restart.rs `start_invite` |
-| `DungeonRestartInviteReplyNotify` | S->C | 8305 | player_uid, is_accept | mapped | id and fields: dump name | src/restart.rs `tell_reply` |
+| `DungeonRestartInviteNotify` | S->C | 452 | player_uid, point_id, dungeon_id, cd | mapped | id and fields: dump name | src/enter/restart_invite.rs `start_invite` |
+| `DungeonRestartInviteReplyNotify` | S->C | 8305 | player_uid, is_accept | mapped | id and fields: dump name | src/enter/restart_invite.rs `tell_reply` |
 | `DungeonRestartInviteReplyReq` | C->S | 27209 | is_accept | mapped | id: cmd id getter (likely); fields: field shape | src/handlers.rs `on_restart_invite_reply` |
 | `DungeonRestartInviteReplyRsp` | S->C | 28710 | retcode | mapped | id and fields: dump name | src/handlers.rs `on_restart_invite_reply` |
-| `DungeonRestartResultNotify` | S->C | 7794 | is_add_accept | mapped | id and fields: dump name | src/restart.rs `end_invite` |
+| `DungeonRestartResultNotify` | S->C | 7794 | is_add_accept | mapped | id and fields: dump name | src/enter/restart_invite.rs `end_invite` |
 | `ServerCombatEndNotify` | S->C | 25135 | combat_end_type_list | mapped | id and fields: dump name | src/combat_end.rs `notify` |
 
 Named here, catalogued elsewhere:
 
 - `DungeonCandidateTeamInfoNotify` (6323): sent by the game seam when `CandidateTeamChanged` fires; named in a doc comment and tests.
-- `DungeonSettleNotify` (26907): built and sent by the game seam from `DungeonSettled` (`src/settle.rs`).
+- `DungeonSettleNotify` (26907): built and sent by the game seam from `DungeonSettled` (`src/settle/mod.rs`).
 - `PlayerEnterSceneNotify` (27748): sent by world-scene on dungeon entry and quit; asserted in tests.
 - `SceneForceLockNotify` (8403): sent by world-scene; asserted in a test.
 - `EnterSceneReadyReq` (5046): played by the test harness (`src/testing.rs`).
@@ -1398,17 +1398,17 @@ Folder `crates/open-shen-world-play`. Galleries, multistage plays and seal battl
 | `InterruptGalleryRsp` | S->C | 22393 | gallery_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_interrupt` |
 | `GetAllSceneGalleryInfoReq` | C->S | 346 | none | mapped | id: AstaPS | `src/handlers.rs` `on_get_all` |
 | `GetAllSceneGalleryInfoRsp` | S->C | 29016 | gallery_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_all` |
-| `SceneGalleryInfoNotify` | S->C | 8663 | gallery_info | mapped | id and fields: dump name | `src/gallery/mod.rs` `send_info_notifies`; the per-kind `fill_info` in `src/gallery/balloon.rs`, `char_amusement.rs`, `counts.rs`, `flower.rs`, `handball.rs`, `luminance.rs` |
+| `SceneGalleryInfoNotify` | S->C | 8663 | gallery_info | mapped | id and fields: dump name | `src/gallery/mod.rs` `send_info_notifies`; the per-kind `fill_info` in `src/gallery/kinds/balloon.rs`, `char_amusement.rs`, `counts.rs`, `flower.rs`, `handball.rs`, `luminance.rs` |
 | `GalleryPreStartNotify` | S->C | 28914 | pre_start_end_time, gallery_id | mapped | id and fields: dump name | `src/gallery/mod.rs` `pre_start` |
-| `GalleryStartNotify` | S->C | 21594 | gallery_id, player_count, start_time, owner_uid, end_time, flower_start_param | mapped | id and fields: dump name | `src/gallery/mod.rs` `do_start`; the flower param from `src/gallery/flower.rs` |
+| `GalleryStartNotify` | S->C | 21594 | gallery_id, player_count, start_time, owner_uid, end_time, flower_start_param | mapped | id and fields: dump name | `src/gallery/mod.rs` `do_start`; the flower param from `src/gallery/kinds/flower.rs` |
 | `GalleryStopNotify` | S->C | 20042 | gallery_id, reason | mapped | id and fields: dump name (`reason` by the dump's `stop_reason`); 079 "Common Lua module bodies" | `src/gallery/mod.rs` `stop` |
-| `GalleryBalloonShootNotify` | S->C | none | gallery_id*, add_score*, cur_score*, trigger_entity_id*, combo_disable_time*, combo* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/balloon.rs` `update_score` |
-| `GalleryBalloonScoreNotify` | S->C | none | uid_score_map*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/balloon.rs` `update_score` |
-| `GalleryBrokenFloorFallNotify` | S->C | none | gallery_id*, fall_count* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/counts.rs` `add_falls` |
-| `GalleryBulletHitNotify` | S->C | none | gallery_id*, hit_count* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/counts.rs` `add_hits` |
-| `GalleryFallCatchNotify` | S->C | none | ball_catch_count_map*, time_cost*, add_score*, is_ground*, gallery_id*, cur_score* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/fall.rs` `catch_notify` |
-| `GalleryFallScoreNotify` | S->C | none | uid_brief_map*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/fall.rs` `update_score` |
-| `GalleryFlowerCatchNotify` | S->C | none | cur_score*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/flower.rs` `update_score` |
+| `GalleryBalloonShootNotify` | S->C | none | gallery_id*, add_score*, cur_score*, trigger_entity_id*, combo_disable_time*, combo* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/kinds/balloon.rs` `update_score` |
+| `GalleryBalloonScoreNotify` | S->C | none | uid_score_map*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/kinds/balloon.rs` `update_score` |
+| `GalleryBrokenFloorFallNotify` | S->C | none | gallery_id*, fall_count* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/kinds/counts.rs` `add_falls` |
+| `GalleryBulletHitNotify` | S->C | none | gallery_id*, hit_count* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/kinds/counts.rs` `add_hits` |
+| `GalleryFallCatchNotify` | S->C | none | ball_catch_count_map*, time_cost*, add_score*, is_ground*, gallery_id*, cur_score* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/kinds/fall.rs` `catch_notify` |
+| `GalleryFallScoreNotify` | S->C | none | uid_brief_map*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not | `src/gallery/kinds/fall.rs` `update_score` |
+| `GalleryFlowerCatchNotify` | S->C | none | cur_score*, gallery_id* | missing | no 7.2 type paired with this name; plan 051 "Client recovery" lists the seven gallery score notifies; the 7.0 numbering maps them, v72 does not; 079 "Common Lua module bodies" | `src/gallery/kinds/flower.rs` `update_score` |
 | `MultistagePlayInfoNotify` | S->C | 23302 | info | mapped | id and fields: dump name | `src/multistage/mod.rs` `notify_stage`, `notify_player`; the info built in `src/multistage/char_amusement.rs` and `hide_and_seek.rs` |
 | `MultistagePlayStageEndNotify` | S->C | 9751 | play_index, group_id | mapped | id and fields: dump name | `src/multistage/mod.rs` `end_stage` |
 | `MultistagePlayEndNotify` | S->C | 26192 | play_index, group_id | mapped | id and fields: dump name | `src/multistage/mod.rs` `end` |
@@ -1420,7 +1420,7 @@ Folder `crates/open-shen-world-play`. Galleries, multistage plays and seal battl
 
 Named here, catalogued elsewhere:
 
-- `CoinCollectChooseSkillReq` (no 7.2 id): named in a doc comment (`src/gallery/coin_collect.rs`); no handler, `CoinCollectSkills` stays empty.
+- `CoinCollectChooseSkillReq` (no 7.2 id): named in a doc comment (`src/gallery/kinds/coin_collect.rs`); no handler, `CoinCollectSkills` stays empty.
 - `InBattleMechanicusBuildingPointsNotify` (no 7.2 id): named in a comment (`src/multistage/mechanicus.rs`); base gives it no command.
 - `EnterSceneReadyReq` (5046): played by the test harness (`src/testing.rs`).
 - `SceneInitFinishReq` (4905): played by the test harness (`src/testing.rs`).
@@ -1435,7 +1435,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 |---|---|---|---|---|---|---|
 | `HomeChangeEditModeReq` | C->S | 29979 | is_enter_edit_mode | mapped | id and fields: dump name | `src/handlers.rs` `on_change_edit_mode` |
 | `HomeChangeEditModeRsp` | S->C | 27429 | is_enter_edit_mode, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_change_edit_mode` |
-| `HomePreChangeEditModeNotify` | S->C | 9102 | is_enter_edit_mode | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode` |
+| `HomePreChangeEditModeNotify` | S->C | 9102 | is_enter_edit_mode | mapped | id and fields: dump name | `src/arrangement/edit.rs` `change_edit_mode` |
 | `HomeEnterEditModeFinishReq` | C->S | 7167 | none | mapped | id: cmd id getter | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeEnterEditModeFinishRsp` | S->C | 7570 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeGetArrangementInfoReq` | C->S | 28756 | scene_id_list | mapped | id: cmd id getter, logged packets; fields: list codec tag (scene_id_list 3) | `src/handlers.rs` `on_get_arrangement` |
@@ -1449,14 +1449,14 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeKickPlayerRsp` | S->C | 22527 | target_uid, is_kick_all, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_kick` |
 | `HomePlantWeedReq` | C->S | 25383 | field_guid, index | mapped | id and fields: dump name | `src/handlers.rs` `on_plant_weed` |
 | `HomePlantWeedRsp` | S->C | 26934 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_plant_weed` |
-| `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; the list from `src/plant.rs` `field_list` |
+| `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; the list from `src/plant/mod.rs` `field_list` |
 | `HomePlantFieldNotify` | S->C | 6600 | field | mapped | id and fields: dump name | `src/handlers.rs` `notify_field` |
 | `HomeUpdatePictureFrameInfoReq` | C->S | 26542 | picture_frame_info | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame` |
 | `HomeUpdatePictureFrameInfoRsp` | S->C | 685 | picture_frame_info, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame` |
-| `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame`, `notify_after_init`; the list from `src/frames.rs` `frame_list` |
-| `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list, used_sub_furniture_count_map, delete_custom_furniture_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; built by `src/frames.rs` `custom_info`, `notify_custom_change` |
-| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/edit.rs` `change_edit_mode`, `src/handlers.rs` `on_get_basic_info`) |
-| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode`; built by `src/comfort.rs` `info_notify` |
+| `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame`, `notify_after_init`; the list from `src/arrangement/frames.rs` `frame_list` |
+| `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list, used_sub_furniture_count_map, delete_custom_furniture_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; built by `src/arrangement/frames.rs` `custom_info`, `notify_custom_change` |
+| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/arrangement/edit.rs` `change_edit_mode`, `src/handlers.rs` `on_get_basic_info`) |
+| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/arrangement/edit.rs` `change_edit_mode`; built by `src/arrangement/comfort.rs` `info_notify` |
 | `HomeLimitedShopInfoChangeNotify` | S->C | 1122 | goods_list | mapped | id and fields: dump name | `src/shop.rs` `apply_buy` |
 | `OtherPlayerEnterHomeNotify` | S->C | 6557 | nickname, reason | mapped | id and fields: dump name | `src/visitors.rs` `tell_owner` |
 | `PlayerQuitFromHomeNotify` | S->C | 731 | reason | mapped | id and fields: dump name | `src/visitors.rs` `quit_notify` |
@@ -1476,17 +1476,17 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeGetGroupRecordRsp` | S->C | 20025 | retcode, record_type | mapped | id and fields: dump name | src/handlers.rs `on_get_group_record` |
 | `HomeGetOnlineStatusReq` | C->S | 3385 | none | mapped | id: cmd id getter, sender match against an older client | src/handlers.rs `on_get_online_status` |
 | `HomeGetOnlineStatusRsp` | S->C | 28241 | player_info_list | mapped | id and fields: dump name | src/handlers.rs `on_get_online_status` |
-| `HomeMarkPointNotify` | S->C | 5234 | mark_point_data_list | mapped | id and fields: dump name | src/marks.rs `mark_points`, `current_mark_points` |
+| `HomeMarkPointNotify` | S->C | 5234 | mark_point_data_list | mapped | id and fields: dump name | src/scenes/marks.rs `mark_points`, `current_mark_points` |
 | `HomeSaveArrangementNoChangeReq` | C->S | 21325 | scene_id | mapped | id and fields: dump name | src/handlers.rs `on_save_no_change` |
 | `HomeSaveArrangementNoChangeRsp` | S->C | 20008 | retcode | mapped | id and fields: dump name | src/handlers.rs `on_save_no_change` |
 | `HomeScenePointFishFarmingInfoNotify` | S->C | 2070 | fish_farming_info_list | mapped | id and fields: dump name | src/fish.rs `point_info_notify` |
 
 Named here, catalogued elsewhere:
 
-- `HomeEditCustomFurnitureReq` (2609): the game seam handles it; this crate supplies the checks (`src/frames.rs`).
-- `HomeUpdateArrangementInfoReq` (26470): the game seam handles it; this crate supplies `src/edit.rs` `check_update`.
-- `HomePlantSeedReq` (20900): the game seam's transaction; the world half is `src/plant.rs` `seed`.
-- `HomePlantInfoRsp` (26057): named in a doc comment of `src/plant.rs`; nothing sends it, `HomePlantInfoNotify` carries the same list.
+- `HomeEditCustomFurnitureReq` (2609): the game seam handles it; this crate supplies the checks (`src/arrangement/frames.rs`).
+- `HomeUpdateArrangementInfoReq` (26470): the game seam handles it; this crate supplies `src/arrangement/edit.rs` `check_update`.
+- `HomePlantSeedReq` (20900): the game seam's transaction; the world half is `src/plant/mod.rs` `seed`.
+- `HomePlantInfoRsp` (26057): named in a doc comment of `src/plant/mod.rs`; nothing sends it, `HomePlantInfoNotify` carries the same list.
 
 ## open-shen-feature-home
 
@@ -1509,40 +1509,40 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 | `UnlockedFurnitureSuiteDataNotify` | S->C | 22804 | furniture_suite_id_list, is_all | mapped | id and fields: dump name | `src/unlock.rs` `unlock_suite`, `notify_all_suites` |
 | `HomeNewUnlockedBgmIdListNotify` | S->C | 2838 | new_unlocked_bgm_id_list | mapped | id and fields: dump name | `src/unlock.rs` `unlock_bgm` |
 | `HomeAllUnlockedBgmIdListNotify` | S->C | 6736 | all_unlocked_bgm_id_list | mapped | id and fields: dump name | `src/unlock.rs` `notify_all_bgms` |
-| `FurnitureMakeReq` | C->S | 28799 | none | mapped | id: field shape (likely), AstaPS: the fieldless class the realm entry routine sends third; its Rsp is mapped (5508) | `src/make.rs` `on_make` |
-| `FurnitureMakeRsp` | S->C | 5508 | furniture_make_slot, helped_data_list, make_info_list, furniture_make_slot_num | mapped | id: dump name; fields: dump name; writer tags (furniture_make_slot_num) | `src/make.rs` `on_make` |
-| `FurnitureMakeStartReq` | C->S | 23474 | make_id, avatar_id | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (make_id, avatar_id) | `src/make.rs` `on_start` |
-| `FurnitureMakeStartRsp` | S->C | 7946 | furniture_make_slot, retcode | mapped | id and fields: dump name | `src/make.rs` `on_start` |
-| `TakeFurnitureMakeReq` | C->S | 22440 | make_id, index, is_fast_finish | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (make_id, index); field shape (is_fast_finish) | `src/make.rs` `on_take` |
-| `TakeFurnitureMakeRsp` | S->C | 27476 | make_id, output_item_list, return_item_list, furniture_make_slot, retcode | mapped | id and fields: dump name (the two item lists by the obfuscated names of `TakeAllForgeOutputRsp`'s) | `src/make.rs` `on_take` |
-| `FurnitureMakeCancelReq` | C->S | 6034 | make_id, index | mapped | id and fields: dump name | `src/make.rs` `on_cancel` |
-| `FurnitureMakeCancelRsp` | S->C | 5970 | make_id, furniture_make_slot, retcode | mapped | id and fields: dump name | `src/make.rs` `on_cancel` |
-| `FurnitureMakeBeHelpedNotify` | S->C | 9956 | furniture_make_helped_data, furniture_make_slot | mapped | id and fields: dump name | `src/make.rs` `apply_help` |
-| `FurnitureMakeFinishNotify` | S->C | 58 | none | mapped | id: dump name | `src/make.rs` `check_finish` |
-| `FunitureMakeMakeInfoChangeNotify` | S->C | 894 | make_info | mapped | id and fields: dump name | `src/make.rs` `take` |
-| `FurnitureCurModuleArrangeCountNotify` | S->C | 27587 | furniture_arrange_count_list | mapped | id and fields: dump name | `src/snapshot.rs` `notify_arrange_counts` |
-| `GetHomeExchangeWoodInfoReq` | C->S | 4386 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/wood.rs` `on_info` |
-| `GetHomeExchangeWoodInfoRsp` | S->C | 25452 | wood_info_list | mapped | id and fields: dump name | `src/wood.rs` `on_info` |
-| `HomeExchangeWoodReq` | C->S | 25790 | wood_id, material_count_map | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (the class's only map and only uint32) | `src/wood.rs` `on_exchange` |
-| `HomeExchangeWoodRsp` | S->C | 5942 | wood_id, wood_count, retcode, exchanged_count | mapped | id: dump name; fields: dump name (wood_id, by the request's name for it; retcode, exchanged_count); field shape (wood_count); 079 "Home wood exchange limit" | `src/wood.rs` `on_exchange` |
-| `HomeResourceNotify` | S->C | 26107 | home_coin, fetter_exp | mapped | id: dump name; fields: reader offsets and the Trust Rank page's reads (home_coin, fetter_exp) | `src/resource.rs` `notify` |
-| `HomeResourceTakeHomeCoinReq` | C->S | 3464 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/resource.rs` `on_take_coin` |
-| `HomeResourceTakeHomeCoinRsp` | S->C | 1322 | home_coin, retcode | mapped | id: the Trust Rank page's handler for the home coin take; fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/resource.rs` `on_take_coin` |
-| `HomeResourceTakeFetterExpReq` | C->S | 1980 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/resource.rs` `on_take_fetter` |
-| `HomeResourceTakeFetterExpRsp` | S->C | 3653 | fetter_exp, retcode | mapped | id: the Trust Rank page's handler for the companionship exp take; fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/resource.rs` `on_take_fetter` |
-| `HomeAvatarTalkReq` | C->S | 28860 | avatar_id, talk_id | mapped | id and fields: dump name | `src/companion.rs` `on_talk` |
-| `HomeAvatarTalkRsp` | S->C | 22912 | avatar_talk_info, retcode | mapped | id and fields: dump name | `src/companion.rs` `on_talk` |
-| `HomeAvatarTalkFinishInfoNotify` | S->C | 23838 | avatar_talk_info_list | mapped | id and fields: dump name | `src/companion.rs` `notify_all` |
-| `HomeAvatarRewardEventGetReq` | C->S | 9267 | event_id | mapped | id and fields: dump name | `src/companion.rs` `on_reward_get` |
-| `HomeAvatarRewardEventGetRsp` | S->C | 28386 | event_id, item_list, retcode | mapped | id and fields: dump name | `src/companion.rs` `on_reward_get` |
-| `HomeAvatarRewardEventNotify` | S->C | 748 | reward_event, pending_list, is_event_trigger | mapped | id and fields: dump name | `src/companion.rs` `notify_events` |
-| `HomeAvatarAllFinishRewardNotify` | S->C | 21929 | event_id_list | mapped | id and fields: dump name | `src/companion.rs` `notify_finished` |
-| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/snapshot.rs` `comfort_info` (built here, sent by the game seam) |
-| `FurnitureMakeSlotUnlockReq` | C->S | 3084 | furniture_make_slot_num | mapped | id: cmd id getter, logged packets; fields: logged packets | src/make.rs `on_slot_unlock` |
-| `FurnitureMakeSlotUnlockRsp` | S->C | 25257 | furniture_make_slot_num | mapped | id: cmd id getter; fields: writer tags | src/make.rs `on_slot_unlock` |
-| `GetFurnitureCurModuleArrangeCountReq` | C->S | 498 | none | mapped | id: field shape (likely) | src/snapshot.rs `on_get_arrange_count` |
-| `GetHomeLevelUpRewardReq` | C->S | 4857 | level | mapped | id: field shape; fields: field shape | src/trust.rs `on_level_reward` |
-| `GetHomeLevelUpRewardRsp` | S->C | 2562 | level, retcode | mapped | id: field shape; fields: field shape | src/trust.rs `on_level_reward` |
+| `FurnitureMakeReq` | C->S | 28799 | none | mapped | id: field shape (likely), AstaPS: the fieldless class the realm entry routine sends third; its Rsp is mapped (5508) | `src/make/mod.rs` `on_make` |
+| `FurnitureMakeRsp` | S->C | 5508 | furniture_make_slot, helped_data_list, make_info_list, furniture_make_slot_num | mapped | id: dump name; fields: dump name; writer tags (furniture_make_slot_num) | `src/make/mod.rs` `on_make` |
+| `FurnitureMakeStartReq` | C->S | 23474 | make_id, avatar_id | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (make_id, avatar_id) | `src/make/mod.rs` `on_start` |
+| `FurnitureMakeStartRsp` | S->C | 7946 | furniture_make_slot, retcode | mapped | id and fields: dump name | `src/make/mod.rs` `on_start` |
+| `TakeFurnitureMakeReq` | C->S | 22440 | make_id, index, is_fast_finish | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (make_id, index); field shape (is_fast_finish) | `src/make/mod.rs` `on_take` |
+| `TakeFurnitureMakeRsp` | S->C | 27476 | make_id, output_item_list, return_item_list, furniture_make_slot, retcode | mapped | id and fields: dump name (the two item lists by the obfuscated names of `TakeAllForgeOutputRsp`'s) | `src/make/mod.rs` `on_take` |
+| `FurnitureMakeCancelReq` | C->S | 6034 | make_id, index | mapped | id and fields: dump name | `src/make/mod.rs` `on_cancel` |
+| `FurnitureMakeCancelRsp` | S->C | 5970 | make_id, furniture_make_slot, retcode | mapped | id and fields: dump name | `src/make/mod.rs` `on_cancel` |
+| `FurnitureMakeBeHelpedNotify` | S->C | 9956 | furniture_make_helped_data, furniture_make_slot | mapped | id and fields: dump name | `src/make/mod.rs` `apply_help` |
+| `FurnitureMakeFinishNotify` | S->C | 58 | none | mapped | id: dump name | `src/make/mod.rs` `check_finish` |
+| `FunitureMakeMakeInfoChangeNotify` | S->C | 894 | make_info | mapped | id and fields: dump name | `src/make/mod.rs` `take` |
+| `FurnitureCurModuleArrangeCountNotify` | S->C | 27587 | furniture_arrange_count_list | mapped | id and fields: dump name | `src/snapshot/mod.rs` `notify_arrange_counts` |
+| `GetHomeExchangeWoodInfoReq` | C->S | 4386 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/shop/wood.rs` `on_info` |
+| `GetHomeExchangeWoodInfoRsp` | S->C | 25452 | wood_info_list | mapped | id and fields: dump name | `src/shop/wood.rs` `on_info` |
+| `HomeExchangeWoodReq` | C->S | 25790 | wood_id, material_count_map | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (the class's only map and only uint32) | `src/shop/wood.rs` `on_exchange` |
+| `HomeExchangeWoodRsp` | S->C | 5942 | wood_id, wood_count, retcode, exchanged_count | mapped | id: dump name; fields: dump name (wood_id, by the request's name for it; retcode, exchanged_count); field shape (wood_count); 079 "Home wood exchange limit" | `src/shop/wood.rs` `on_exchange` |
+| `HomeResourceNotify` | S->C | 26107 | home_coin, fetter_exp | mapped | id: dump name; fields: reader offsets and the Trust Rank page's reads (home_coin, fetter_exp) | `src/snapshot/resource.rs` `notify` |
+| `HomeResourceTakeHomeCoinReq` | C->S | 3464 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/snapshot/resource.rs` `on_take_coin` |
+| `HomeResourceTakeHomeCoinRsp` | S->C | 1322 | home_coin, retcode | mapped | id: the Trust Rank page's handler for the home coin take; fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/snapshot/resource.rs` `on_take_coin` |
+| `HomeResourceTakeFetterExpReq` | C->S | 1980 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/snapshot/resource.rs` `on_take_fetter` |
+| `HomeResourceTakeFetterExpRsp` | S->C | 3653 | fetter_exp, retcode | mapped | id: the Trust Rank page's handler for the companionship exp take; fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/snapshot/resource.rs` `on_take_fetter` |
+| `HomeAvatarTalkReq` | C->S | 28860 | avatar_id, talk_id | mapped | id and fields: dump name | `src/snapshot/companion.rs` `on_talk` |
+| `HomeAvatarTalkRsp` | S->C | 22912 | avatar_talk_info, retcode | mapped | id and fields: dump name | `src/snapshot/companion.rs` `on_talk` |
+| `HomeAvatarTalkFinishInfoNotify` | S->C | 23838 | avatar_talk_info_list | mapped | id and fields: dump name | `src/snapshot/companion.rs` `notify_all` |
+| `HomeAvatarRewardEventGetReq` | C->S | 9267 | event_id | mapped | id and fields: dump name | `src/snapshot/companion.rs` `on_reward_get` |
+| `HomeAvatarRewardEventGetRsp` | S->C | 28386 | event_id, item_list, retcode | mapped | id and fields: dump name | `src/snapshot/companion.rs` `on_reward_get` |
+| `HomeAvatarRewardEventNotify` | S->C | 748 | reward_event, pending_list, is_event_trigger | mapped | id and fields: dump name | `src/snapshot/companion.rs` `notify_events` |
+| `HomeAvatarAllFinishRewardNotify` | S->C | 21929 | event_id_list | mapped | id and fields: dump name | `src/snapshot/companion.rs` `notify_finished` |
+| `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/snapshot/mod.rs` `comfort_info` (built here, sent by the game seam) |
+| `FurnitureMakeSlotUnlockReq` | C->S | 3084 | furniture_make_slot_num | mapped | id: cmd id getter, logged packets; fields: logged packets | src/make/mod.rs `on_slot_unlock` |
+| `FurnitureMakeSlotUnlockRsp` | S->C | 25257 | furniture_make_slot_num | mapped | id: cmd id getter; fields: writer tags | src/make/mod.rs `on_slot_unlock` |
+| `GetFurnitureCurModuleArrangeCountReq` | C->S | 498 | none | mapped | id: field shape (likely) | src/snapshot/mod.rs `on_get_arrange_count` |
+| `GetHomeLevelUpRewardReq` | C->S | 4857 | level | mapped | id: field shape; fields: field shape | src/snapshot/trust.rs `on_level_reward` |
+| `GetHomeLevelUpRewardRsp` | S->C | 2562 | level, retcode | mapped | id: field shape; fields: field shape | src/snapshot/trust.rs `on_level_reward` |
 | `HomeBlueprintInfoNotify` | S->C | 22111 | is_allow_friend_copy, is_need_owner_confirm | mapped | id and fields: dump name | src/blueprint.rs `info_notify` |
 | `HomeCreateBlueprintReq` | C->S | 21734 | slot_id, scene_arrangement_info | mapped | id and fields: dump name | src/blueprint.rs `on_create` |
 | `HomeCreateBlueprintRsp` | S->C | 25045 | retcode, slot_info | mapped | id and fields: dump name | src/blueprint.rs `on_create`, `published`, `create_refusal` |
@@ -1550,7 +1550,7 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 | `HomeDeleteBlueprintRsp` | S->C | 23779 | slot_id, retcode | mapped | id and fields: dump name | src/blueprint.rs `delete_answer` |
 | `HomeGetBlueprintSlotInfoReq` | C->S | 1177 | none | mapped | id: logged packets | src/blueprint.rs `on_slot_info` |
 | `HomeGetBlueprintSlotInfoRsp` | S->C | 9551 | retcode, slot_info_list | mapped | id and fields: dump name | src/blueprint.rs `on_slot_info` |
-| `HomeMarkPointNotify` | S->C | 5234 | none | mapped | id: dump name | src/snapshot.rs `on_owner_left`, `mark_points` (kept and resent whole; world-home builds it) |
+| `HomeMarkPointNotify` | S->C | 5234 | none | mapped | id: dump name | src/snapshot/mod.rs `on_owner_left`, `mark_points` (kept and resent whole; world-home builds it) |
 | `HomePreviewBlueprintReq` | C->S | 21622 | share_code | mapped | id: cmd id getter; fields: field shape | src/blueprint.rs `preview` |
 | `HomePreviewBlueprintRsp` | S->C | 27937 | share_code, retcode, scene_arrangement_info | mapped | id and fields: dump name | src/blueprint.rs `preview`, `previewed` |
 | `HomeSearchBlueprintReq` | C->S | 1311 | share_code | mapped | id: field shape; fields: dump name | src/blueprint.rs `on_search` |
@@ -1561,13 +1561,13 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 | `HomeSetBlueprintSlotOptionRsp` | S->C | 9185 | slot_id, is_allow_copy, retcode | mapped | id and fields: dump name | src/blueprint.rs `option_answer` |
 | `PlayerApplyCreateBlueprintResultReq` | C->S | 25479 | apply_uid, is_agreed | mapped | id: cmd id getter; fields: dump name | src/blueprint.rs `on_apply_result` |
 | `PlayerApplyCreateBlueprintResultRsp` | S->C | 26914 | retcode, apply_uid, is_agreed | mapped | id: cmd id getter; fields: dump name | src/blueprint.rs `on_apply_result` |
-| `TakeFurnitureMakeAllReq` | C->S | 29927 | take_info_list | mapped | id: cmd id getter, logged packets; fields: writer tags, logged packets | src/make.rs `on_take_all` |
-| `TakeFurnitureMakeAllRsp` | S->C | 23934 | output_item_list, return_item_list, furniture_make_slot, retcode, make_id_list | mapped | id: cmd id getter; fields: writer tags, dump name (output_item_list, return_item_list, furniture_make_slot, retcode); writer tags (make_id_list) | src/make.rs `on_take_all` |
+| `TakeFurnitureMakeAllReq` | C->S | 29927 | take_info_list | mapped | id: cmd id getter, logged packets; fields: writer tags, logged packets | src/make/mod.rs `on_take_all` |
+| `TakeFurnitureMakeAllRsp` | S->C | 23934 | output_item_list, return_item_list, furniture_make_slot, retcode, make_id_list | mapped | id: cmd id getter; fields: writer tags, dump name (output_item_list, return_item_list, furniture_make_slot, retcode); writer tags (make_id_list) | src/make/mod.rs `on_take_all` |
 
 Named here, catalogued elsewhere:
 
-- `AvatarFetterDataNotify` (7234): asserted in a test (`src/resource.rs`); player-core sends it.
-- `HomeComfortInfoNotify` (24226): built in `src/snapshot.rs` for the game seam to send outside the home.
+- `AvatarFetterDataNotify` (7234): asserted in a test (`src/snapshot/resource.rs`); player-core sends it.
+- `HomeComfortInfoNotify` (24226): built in `src/snapshot/mod.rs` for the game seam to send outside the home.
 
 ## open-shen-feature-tower
 
@@ -1582,16 +1582,16 @@ Folder `crates/open-shen-feature-tower`. Spiral Abyss. `TowerEnterLevelRsp` and 
 | `TowerFloorRecordChangeNotify` | S->C | 23941 | tower_floor_record_list, is_finished_entrance_floor | mapped | id and fields: dump name | `src/handlers.rs` `notify_floor_records` |
 | `TowerRecordHandbookReq` | C->S | 25739 | none | mapped | id: cmd id getter | `src/handlers.rs` `on_record_handbook` |
 | `TowerRecordHandbookRsp` | S->C | 23737 | monthly_detail_list | mapped | id and fields: dump name | `src/handlers.rs` `on_record_handbook` |
-| `TowerTeamSelectReq` | C->S | 25913 | floor_id, tower_team_list | mapped | id and fields: dump name | `src/team.rs` `on_team_select`, `select_teams` |
-| `TowerTeamSelectRsp` | S->C | 3450 | retcode | mapped | id and fields: dump name | `src/team.rs` `on_team_select` |
-| `TowerBuffSelectReq` | C->S | 705 | tower_buff_id | mapped | id and fields: dump name | `src/progress.rs` `on_buff_select` |
-| `TowerBuffSelectRsp` | S->C | 8282 | retcode, tower_buff_id | mapped | id and fields: dump name | `src/progress.rs` `on_buff_select` |
-| `TowerEnterLevelRsp` | S->C | 28131 | tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | `src/progress.rs` `enter_level` (built here, the game seam sends it and fills the retcode) |
-| `TowerSurrenderReq` | C->S | 5339 | none | mapped | id: cmd id getter, sender match against an older client | `src/progress.rs` `on_surrender` |
-| `TowerSurrenderRsp` | S->C | 2048 | none | mapped | id: dump name | `src/progress.rs` `on_surrender` |
-| `TowerGetFloorStarRewardReq` | C->S | 22750 | floor_id | mapped | id and fields: dump name | `src/reward.rs` `on_floor_star_reward` |
-| `TowerGetFloorStarRewardRsp` | S->C | 6516 | retcode, floor_id | mapped | id and fields: dump name | `src/reward.rs` `on_floor_star_reward` |
-| `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | `src/settle.rs` `pass_level`, `on_dungeon_settled` (built here, the game seam sends it as `DungeonSettleNotify.tower_level_end_notify`); never sent alone, only inside `DungeonSettleNotify` field `tower_level_end_notify` |
+| `TowerTeamSelectReq` | C->S | 25913 | floor_id, tower_team_list | mapped | id and fields: dump name | `src/progress/team.rs` `on_team_select`, `select_teams` |
+| `TowerTeamSelectRsp` | S->C | 3450 | retcode | mapped | id and fields: dump name | `src/progress/team.rs` `on_team_select` |
+| `TowerBuffSelectReq` | C->S | 705 | tower_buff_id | mapped | id and fields: dump name | `src/progress/mod.rs` `on_buff_select` |
+| `TowerBuffSelectRsp` | S->C | 8282 | retcode, tower_buff_id | mapped | id and fields: dump name | `src/progress/mod.rs` `on_buff_select` |
+| `TowerEnterLevelRsp` | S->C | 28131 | tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | `src/progress/mod.rs` `enter_level` (built here, the game seam sends it and fills the retcode) |
+| `TowerSurrenderReq` | C->S | 5339 | none | mapped | id: cmd id getter, sender match against an older client | `src/progress/mod.rs` `on_surrender` |
+| `TowerSurrenderRsp` | S->C | 2048 | none | mapped | id: dump name | `src/progress/mod.rs` `on_surrender` |
+| `TowerGetFloorStarRewardReq` | C->S | 22750 | floor_id | mapped | id and fields: dump name | `src/settle/reward.rs` `on_floor_star_reward` |
+| `TowerGetFloorStarRewardRsp` | S->C | 6516 | retcode, floor_id | mapped | id and fields: dump name | `src/settle/reward.rs` `on_floor_star_reward` |
+| `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | `src/settle/mod.rs` `pass_level`, `on_dungeon_settled` (built here, the game seam sends it as `DungeonSettleNotify.tower_level_end_notify`); never sent alone, only inside `DungeonSettleNotify` field `tower_level_end_notify` |
 
 Named here, catalogued elsewhere:
 
@@ -1603,102 +1603,102 @@ Folder `crates/open-shen-feature-exploration`. Reputation, bounties, blossoms, o
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `AcceptCityReputationRequestReq` | C->S | 2948 | city_id, request_id | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (city_id, request_id) | `src/request.rs` `on_accept` |
-| `AcceptCityReputationRequestRsp` | S->C | 7298 | city_id, request_id, retcode | mapped | id and fields: dump name | `src/request.rs` `on_accept` |
+| `AcceptCityReputationRequestReq` | C->S | 2948 | city_id, request_id | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (city_id, request_id) | `src/city/reputation/request.rs` `on_accept` |
+| `AcceptCityReputationRequestRsp` | S->C | 7298 | city_id, request_id, retcode | mapped | id and fields: dump name | `src/city/reputation/request.rs` `on_accept` |
 | `AddAranaraCollectionNotify` | S->C | 870 | from_state, collection_type, collection_id, target_state | mapped | id: dump name; fields: writer tags (from_state, target_state); dump name (collection_type, collection_id) | `src/aranara.rs` `change` |
 | `AranaraCollectionDataNotify` | S->C | 21372 | collection_suite_list (AranaraCollectionSuite: collection_id_state_map, collection_type) | mapped | id and fields: dump name | `src/aranara.rs` `notify_all` (login burst) |
-| `BlossomBriefInfoNotify` | S->C | 4404 | brief_info_list (BlossomBriefInfo: pos, city_id, reward_id, monster_level, state, refresh_id, circle_camp_id, scene_id, is_guide_opened, resin) | mapped | id and fields: dump name | `src/blossom.rs` `notify_all` (login burst), `broadcast` |
-| `CancelCityReputationRequestReq` | C->S | 22728 | city_id, request_id | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (city_id, request_id) | `src/request.rs` `on_cancel` |
-| `CancelCityReputationRequestRsp` | S->C | 24345 | city_id, request_id, retcode | mapped | id and fields: dump name | `src/request.rs` `on_cancel` |
-| `CityReputationDataNotify` | S->C | 4854 | simple_info_list (CityReputationSimpleInfo: city_id, level) | mapped | id and fields: dump name | `src/reputation.rs` `notify_all` (login burst) |
-| `CityReputationLevelupNotify` | S->C | 25466 | city_id, level | mapped | id and fields: dump name | `src/reputation.rs` `add_exp` |
-| `DeathZoneInfoNotify` | S->C | 6911 | death_zone_info_list (DeathZoneInfo: id, is_open) | mapped | id and fields: dump name | `src/death_zone.rs` `world_notify` (sent on world entry by the game seam) |
-| `GetAreaExplorePointReq` | C->S | 8137 | area_id_list | mapped | id: cmd id getter, sender match against an older client; fields: field shape (area_id_list) | `src/explore.rs` `on_get_area_explore_point` |
-| `GetAreaExplorePointRsp` | S->C | 9854 | area_id_list, explore_point_list | mapped | id and fields: dump name | `src/explore.rs` `on_get_area_explore_point` |
-| `GetBlossomBriefInfoListReq` | C->S | 27168 | city_id_list | mapped | id: AstaPS; fields: field shape (city_id_list) | `src/blossom.rs` `on_get_brief_info_list` |
-| `GetBlossomBriefInfoListRsp` | S->C | 20090 | brief_info_list (`BlossomBriefInfo`), retcode | mapped | id and fields: dump name | `src/blossom.rs` `on_get_brief_info_list` |
-| `GetCityHuntingOfferReq` | C->S | 26957 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/hunting.rs` `on_get_offer` |
-| `GetCityHuntingOfferRsp` | S->C | 22960 | city_id, retcode, hunting_offer_list (HuntingOfferData: hunting_pair, city_id, state), ongoing_hunting_pair, cur_week_finished_count, next_refresh_time | mapped | id and fields: dump name | `src/hunting.rs` `on_get_offer` |
-| `GetCityReputationInfoReq` | C->S | 26100 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/reputation.rs` `on_get_info` |
-| `GetCityReputationInfoRsp` | S->C | 21262 | city_id, retcode, city_reputation_info (CityReputationInfo: level, exp, taken_level_reward_list, next_refresh_time, explore_info, hunt_info, request_info, quest_info, total_accept_request_num*; CityReputationQuestInfo: is_open, taken_parent_quest_reward_list*, finished_parent_quest_list*) | partial | id and fields: dump name; nested fields marked `*` are not mapped | `src/reputation.rs` `on_get_info`, `info` |
-| `GetCityReputationMapInfoReq` | C->S | 29401 | none | mapped | id: cmd id getter, sender match against an older client | `src/reputation.rs` `on_get_map_info` |
-| `GetCityReputationMapInfoRsp` | S->C | 27248 | retcode, reward_info_list (CityReputationRewardInfo: type, reward_city_list, reward_tribe_list), unlock_hunting_city_list*, reward_city_list*, is_new_request*, is_new_hunting* | partial | id: dump name; reward_info_list: dump name, parser tags; not in 7.2: unlock_hunting_city_list, reward_city_list; not mapped: is_new_request, is_new_hunting (bools 2, 3, 10 unread) | `src/reputation.rs` `on_get_map_info` |
-| `GetHuntingOfferRewardReq` | C->S | 25097 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/hunting.rs` `on_get_reward` |
-| `GetHuntingOfferRewardRsp` | S->C | 20985 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_get_reward` |
-| `GetSceneAreaRsp` | S->C | 4256 | city_info_list (CityInfo: city_id, level, crystal_num), scene_id | mapped | id and fields: dump name | `src/city.rs` `fill_scene_area_rsp` (the scene code sends the reply; `scene_id` is read, not written) |
-| `GroupLinkAllNotify` | S->C | 4929 | bundle_list (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `world_notify`, `notify_all` (login burst) |
-| `GroupLinkChangeNotify` | S->C | 22695 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `register`, `set_activated` |
-| `GroupLinkDeleteNotify` | S->C | 24562 | bundle_id | mapped | id and fields: dump name | `src/group_link.rs` `unregister` |
-| `GroupLinkMarkUpdateNotify` | S->C | 5049 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `set_mark_shown` |
-| `HuntingFailNotify` | S->C | 24546 | hunting_pair | mapped | id and fields: dump name | `src/hunting.rs` `terminate` |
-| `HuntingGiveUpReq` | C->S | 28339 | hunting_pair | mapped | id and fields: dump name | `src/hunting.rs` `on_give_up`, `give_up` |
-| `HuntingGiveUpRsp` | S->C | 23520 | hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_give_up` |
-| `HuntingOngoingNotify` | S->C | 20887 | hunting_pair, next_position, is_started, is_final, finish_clue_count, fail_time | mapped | id and fields: dump name | `src/hunting.rs` `notify_ongoing` (login burst) |
-| `HuntingRevealClueNotify` | S->C | 9486 | hunting_pair, clue_position, finished_group_id, finish_clue_count | mapped | id and fields: dump name | `src/hunting.rs` `advance` |
-| `HuntingRevealFinalNotify` | S->C | 7247 | hunting_pair, final_position, finished_group_id | mapped | id and fields: dump name | `src/hunting.rs` `advance` |
-| `HuntingStartNotify` | S->C | 9151 | hunting_pair, clue_position, is_final, fail_time | mapped | id and fields: dump name | `src/hunting.rs` `advance` |
-| `HuntingSuccessNotify` | S->C | 23514 | hunting_pair | mapped | id and fields: dump name | `src/hunting.rs` `succeed` |
-| `LevelupCityReq` | C->S | 9518 | area_id, item_num, scene_id | mapped | id and fields: dump name | `src/city.rs` `on_levelup`, `check` |
-| `LevelupCityRsp` | S->C | 2872 | scene_id, area_id, city_info (`CityInfo`), retcode | mapped | id and fields: dump name | `src/city.rs` `on_levelup` |
+| `BlossomBriefInfoNotify` | S->C | 4404 | brief_info_list (BlossomBriefInfo: pos, city_id, reward_id, monster_level, state, refresh_id, circle_camp_id, scene_id, is_guide_opened, resin) | mapped | id and fields: dump name | `src/open_world/blossom.rs` `notify_all` (login burst), `broadcast` |
+| `CancelCityReputationRequestReq` | C->S | 22728 | city_id, request_id | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (city_id, request_id) | `src/city/reputation/request.rs` `on_cancel` |
+| `CancelCityReputationRequestRsp` | S->C | 24345 | city_id, request_id, retcode | mapped | id and fields: dump name | `src/city/reputation/request.rs` `on_cancel` |
+| `CityReputationDataNotify` | S->C | 4854 | simple_info_list (CityReputationSimpleInfo: city_id, level) | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `notify_all` (login burst) |
+| `CityReputationLevelupNotify` | S->C | 25466 | city_id, level | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `add_exp` |
+| `DeathZoneInfoNotify` | S->C | 6911 | death_zone_info_list (DeathZoneInfo: id, is_open) | mapped | id and fields: dump name | `src/open_world/regional_play/death_zone.rs` `world_notify` (sent on world entry by the game seam) |
+| `GetAreaExplorePointReq` | C->S | 8137 | area_id_list | mapped | id: cmd id getter, sender match against an older client; fields: field shape (area_id_list) | `src/city/explore.rs` `on_get_area_explore_point` |
+| `GetAreaExplorePointRsp` | S->C | 9854 | area_id_list, explore_point_list | mapped | id and fields: dump name | `src/city/explore.rs` `on_get_area_explore_point` |
+| `GetBlossomBriefInfoListReq` | C->S | 27168 | city_id_list | mapped | id: AstaPS; fields: field shape (city_id_list) | `src/open_world/blossom.rs` `on_get_brief_info_list` |
+| `GetBlossomBriefInfoListRsp` | S->C | 20090 | brief_info_list (`BlossomBriefInfo`), retcode | mapped | id and fields: dump name | `src/open_world/blossom.rs` `on_get_brief_info_list` |
+| `GetCityHuntingOfferReq` | C->S | 26957 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/open_world/hunting.rs` `on_get_offer` |
+| `GetCityHuntingOfferRsp` | S->C | 22960 | city_id, retcode, hunting_offer_list (HuntingOfferData: hunting_pair, city_id, state), ongoing_hunting_pair, cur_week_finished_count, next_refresh_time | mapped | id and fields: dump name | `src/open_world/hunting.rs` `on_get_offer` |
+| `GetCityReputationInfoReq` | C->S | 26100 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/city/reputation/mod.rs` `on_get_info` |
+| `GetCityReputationInfoRsp` | S->C | 21262 | city_id, retcode, city_reputation_info (CityReputationInfo: level, exp, taken_level_reward_list, next_refresh_time, explore_info, hunt_info, request_info, quest_info, total_accept_request_num*; CityReputationQuestInfo: is_open, taken_parent_quest_reward_list*, finished_parent_quest_list*) | partial | id and fields: dump name; nested fields marked `*` are not mapped | `src/city/reputation/mod.rs` `on_get_info`, `info` |
+| `GetCityReputationMapInfoReq` | C->S | 29401 | none | mapped | id: cmd id getter, sender match against an older client | `src/city/reputation/mod.rs` `on_get_map_info` |
+| `GetCityReputationMapInfoRsp` | S->C | 27248 | retcode, reward_info_list (CityReputationRewardInfo: type, reward_city_list, reward_tribe_list), unlock_hunting_city_list*, reward_city_list*, is_new_request*, is_new_hunting* | partial | id: dump name; reward_info_list: dump name, parser tags; not in 7.2: unlock_hunting_city_list, reward_city_list; not mapped: is_new_request, is_new_hunting (bools 2, 3, 10 unread) | `src/city/reputation/mod.rs` `on_get_map_info` |
+| `GetHuntingOfferRewardReq` | C->S | 25097 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/open_world/hunting.rs` `on_get_reward` |
+| `GetHuntingOfferRewardRsp` | S->C | 20985 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/open_world/hunting.rs` `on_get_reward` |
+| `GetSceneAreaRsp` | S->C | 4256 | city_info_list (CityInfo: city_id, level, crystal_num), scene_id | mapped | id and fields: dump name | `src/city/mod.rs` `fill_scene_area_rsp` (the scene code sends the reply; `scene_id` is read, not written) |
+| `GroupLinkAllNotify` | S->C | 4929 | bundle_list (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/open_world/group_link.rs` `world_notify`, `notify_all` (login burst) |
+| `GroupLinkChangeNotify` | S->C | 22695 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/open_world/group_link.rs` `register`, `set_activated` |
+| `GroupLinkDeleteNotify` | S->C | 24562 | bundle_id | mapped | id and fields: dump name | `src/open_world/group_link.rs` `unregister` |
+| `GroupLinkMarkUpdateNotify` | S->C | 5049 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/open_world/group_link.rs` `set_mark_shown` |
+| `HuntingFailNotify` | S->C | 24546 | hunting_pair | mapped | id and fields: dump name | `src/open_world/hunting.rs` `terminate` |
+| `HuntingGiveUpReq` | C->S | 28339 | hunting_pair | mapped | id and fields: dump name | `src/open_world/hunting.rs` `on_give_up`, `give_up` |
+| `HuntingGiveUpRsp` | S->C | 23520 | hunting_pair, retcode | mapped | id and fields: dump name | `src/open_world/hunting.rs` `on_give_up` |
+| `HuntingOngoingNotify` | S->C | 20887 | hunting_pair, next_position, is_started, is_final, finish_clue_count, fail_time | mapped | id and fields: dump name | `src/open_world/hunting.rs` `notify_ongoing` (login burst) |
+| `HuntingRevealClueNotify` | S->C | 9486 | hunting_pair, clue_position, finished_group_id, finish_clue_count | mapped | id and fields: dump name | `src/open_world/hunting.rs` `advance` |
+| `HuntingRevealFinalNotify` | S->C | 7247 | hunting_pair, final_position, finished_group_id | mapped | id and fields: dump name | `src/open_world/hunting.rs` `advance` |
+| `HuntingStartNotify` | S->C | 9151 | hunting_pair, clue_position, is_final, fail_time | mapped | id and fields: dump name | `src/open_world/hunting.rs` `advance` |
+| `HuntingSuccessNotify` | S->C | 23514 | hunting_pair | mapped | id and fields: dump name | `src/open_world/hunting.rs` `succeed` |
+| `LevelupCityReq` | C->S | 9518 | area_id, item_num, scene_id | mapped | id and fields: dump name | `src/city/mod.rs` `on_levelup`, `check` |
+| `LevelupCityRsp` | S->C | 2872 | scene_id, area_id, city_info (`CityInfo`), retcode | mapped | id and fields: dump name | `src/city/mod.rs` `on_levelup` |
 | `MarkTargetInvestigationMonsterNotify` | C->S | 7277 | selected_investigation_id, selected_monster (InvestigationMonsterBasicInfo: group_id, scene_id, monster_id), investigation_monster_id*, scene_id*, group_id*, monster_id* | partial | id and fields: dump name; not mapped: investigation_monster_id, scene_id, group_id, monster_id | `src/investigation.rs` `on_mark_target_monster` |
-| `OfferingInteractReq` | C->S | 8367 | offering_id | mapped | id: sender match against an older client; fields: dump name, field shape (offering_id) | `src/offering.rs` `on_interact` |
-| `OfferingInteractRsp` | S->C | 8177 | offering_data (PlayerOfferingData: offering_id, level, taken_level_reward_list, is_new_max_level, is_first_interact), retcode | mapped | id and fields: dump name | `src/offering.rs` `on_interact`, `client_data` |
-| `OpenBlossomCircleCampGuideNotify` | C->S | 26611 | refresh_id, circle_camp_id_list | mapped | id: AstaPS; fields: dump name, field shape (refresh_id); field shape (circle_camp_id_list) | `src/blossom.rs` `on_open_guide` |
-| `PlayerFishingDataNotify` | S->C | 4851 | last_fish_rod_id | mapped | id and fields: dump name | `src/fishing.rs` `notify_all` (login burst), `set_last_rod` |
+| `OfferingInteractReq` | C->S | 8367 | offering_id | mapped | id: sender match against an older client; fields: dump name, field shape (offering_id) | `src/offering/mod.rs` `on_interact` |
+| `OfferingInteractRsp` | S->C | 8177 | offering_data (PlayerOfferingData: offering_id, level, taken_level_reward_list, is_new_max_level, is_first_interact), retcode | mapped | id and fields: dump name | `src/offering/mod.rs` `on_interact`, `client_data` |
+| `OpenBlossomCircleCampGuideNotify` | C->S | 26611 | refresh_id, circle_camp_id_list | mapped | id: AstaPS; fields: dump name, field shape (refresh_id); field shape (circle_camp_id_list) | `src/open_world/blossom.rs` `on_open_guide` |
+| `PlayerFishingDataNotify` | S->C | 4851 | last_fish_rod_id | mapped | id and fields: dump name | `src/open_world/fishing.rs` `notify_all` (login burst), `set_last_rod` |
 | `PlayerInvestigationAllInfoNotify` | S->C | 507 | investigation_list (Investigation: id, state, progress, total_progress), investigation_target_list (InvestigationTarget: quest_id, investigation_id, state, progress, total_progress) | mapped | id and fields: dump name | `src/investigation.rs` `notify_all` (login burst) |
 | `PlayerInvestigationNotify` | S->C | 27147 | investigation_list | mapped | id and fields: dump name | `src/investigation.rs` `notify_chapter` |
 | `PlayerInvestigationTargetNotify` | S->C | 24668 | investigation_target_list | mapped | id and fields: dump name | `src/investigation.rs` `notify_targets` |
-| `PlayerOfferingDataNotify` | S->C | 8849 | offering_data_list (PlayerOfferingData: offering_id, level, taken_level_reward_list, is_new_max_level, is_first_interact) | mapped | id and fields: dump name | `src/offering.rs` `notify_all` (login burst) |
-| `PlayerOfferingReq` | C->S | 148 | offering_id | mapped | id: sender match against an older client; fields: dump name, field shape (offering_id) | `src/offering.rs` `on_offering` |
-| `PlayerOfferingRsp` | S->C | 20556 | offering_data (`PlayerOfferingData`), item_list, retcode | mapped | id and fields: dump name | `src/offering.rs` `on_offering` |
-| `PlayerRoutineDataNotify` | S->C | 2582 | routine_info_list (PlayerRoutineInfo: finished_num, routine_type) | mapped | id and fields: dump name | `src/routine.rs` `notify_all` (login burst) |
-| `ShowMessageNotify` | S->C | 25545 | msg_id, params (MsgParam: int_param) | mapped | id and fields: dump name | `src/routine.rs` `show_message` |
-| `TakeCityReputationExploreRewardReq` | C->S | 5894 | explore_id_list, city_id | mapped | id and fields: dump name | `src/reputation.rs` `on_take_explore_reward` |
-| `TakeCityReputationExploreRewardRsp` | S->C | 20679 | city_id, explore_id_list, item_list, retcode | mapped | id and fields: dump name | `src/reputation.rs` `on_take_explore_reward` |
-| `TakeCityReputationLevelRewardReq` | C->S | 2027 | city_id, level | mapped | id and fields: dump name | `src/reputation.rs` `on_take_level_reward` |
-| `TakeCityReputationLevelRewardRsp` | S->C | 20351 | city_id, level, item_list, retcode | mapped | id and fields: dump name | `src/reputation.rs` `on_take_level_reward` |
-| `TakeCityReputationParentQuestReq` | C->S | 3863 | parent_quest_list, city_id | mapped | id and fields: dump name | `src/reputation.rs` `on_take_parent_quest_reward` |
-| `TakeCityReputationParentQuestRsp` | S->C | 8748 | city_id, parent_quest_list, item_list, retcode | mapped | id and fields: dump name | `src/reputation.rs` `on_take_parent_quest_reward` |
-| `TakeHuntingOfferReq` | C->S | 22553 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/hunting.rs` `on_take_offer`, `take_offer` |
-| `TakeHuntingOfferRsp` | S->C | 27750 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_take_offer` |
+| `PlayerOfferingDataNotify` | S->C | 8849 | offering_data_list (PlayerOfferingData: offering_id, level, taken_level_reward_list, is_new_max_level, is_first_interact) | mapped | id and fields: dump name | `src/offering/mod.rs` `notify_all` (login burst) |
+| `PlayerOfferingReq` | C->S | 148 | offering_id | mapped | id: sender match against an older client; fields: dump name, field shape (offering_id) | `src/offering/mod.rs` `on_offering` |
+| `PlayerOfferingRsp` | S->C | 20556 | offering_data (`PlayerOfferingData`), item_list, retcode | mapped | id and fields: dump name | `src/offering/mod.rs` `on_offering` |
+| `PlayerRoutineDataNotify` | S->C | 2582 | routine_info_list (PlayerRoutineInfo: finished_num, routine_type) | mapped | id and fields: dump name | `src/open_world/routine.rs` `notify_all` (login burst) |
+| `ShowMessageNotify` | S->C | 25545 | msg_id, params (MsgParam: int_param) | mapped | id and fields: dump name | `src/open_world/routine.rs` `show_message` |
+| `TakeCityReputationExploreRewardReq` | C->S | 5894 | explore_id_list, city_id | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_explore_reward` |
+| `TakeCityReputationExploreRewardRsp` | S->C | 20679 | city_id, explore_id_list, item_list, retcode | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_explore_reward` |
+| `TakeCityReputationLevelRewardReq` | C->S | 2027 | city_id, level | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_level_reward` |
+| `TakeCityReputationLevelRewardRsp` | S->C | 20351 | city_id, level, item_list, retcode | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_level_reward` |
+| `TakeCityReputationParentQuestReq` | C->S | 3863 | parent_quest_list, city_id | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_parent_quest_reward` |
+| `TakeCityReputationParentQuestRsp` | S->C | 8748 | city_id, parent_quest_list, item_list, retcode | mapped | id and fields: dump name | `src/city/reputation/mod.rs` `on_take_parent_quest_reward` |
+| `TakeHuntingOfferReq` | C->S | 22553 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/open_world/hunting.rs` `on_take_offer`, `take_offer` |
+| `TakeHuntingOfferRsp` | S->C | 27750 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/open_world/hunting.rs` `on_take_offer` |
 | `TakeInvestigationRewardReq` | C->S | 9056 | id | mapped | id: AstaPS; fields: dump name, field shape (id) | `src/investigation.rs` `on_take_reward` |
 | `TakeInvestigationRewardRsp` | S->C | 21327 | retcode | mapped | id and fields: dump name | `src/investigation.rs` `on_take_reward` |
 | `TakeInvestigationTargetRewardReq` | C->S | 29063 | quest_id | mapped | id: AstaPS; fields: dump name, field shape (quest_id) | `src/investigation.rs` `on_take_target_reward` |
 | `TakeInvestigationTargetRewardRsp` | S->C | 21430 | retcode | mapped | id and fields: dump name | `src/investigation.rs` `on_take_target_reward` |
-| `TakeOfferingLevelRewardReq` | C->S | 26724 | offering_id, level | mapped | id and fields: dump name | `src/offering.rs` `on_take_level_reward` |
-| `TakeOfferingLevelRewardRsp` | S->C | 24799 | offering_id, take_level, item_list, retcode | mapped | id and fields: dump name | `src/offering.rs` `on_take_level_reward` |
-| `WorldAllRoutineTypeNotify` | S->C | 8889 | world_routine_type_list (WorldRoutineTypeInfo: routine_type, next_refresh_time, world_routine_info_list; WorldRoutineInfo: routine_id, progress, finish_progress, is_finished) | mapped | id and fields: dump name | `src/routine.rs` `world_notify` (sent on world entry by the game seam) |
-| `WorldOwnerBlossomBriefInfoNotify` | S->C | 20409 | brief_info_list (`BlossomBriefInfo`) | mapped | id and fields: dump name | `src/blossom.rs` `world_notify` (sent on world entry by the game seam), `broadcast` |
-| `WorldRoutineChangeNotify` | S->C | 21220 | routine_type, routine_info (`WorldRoutineInfo`) | mapped | id and fields: dump name | `src/routine.rs` `add_progress` |
-| `WorldRoutineTypeCloseNotify` | S->C | 28414 | routine_type | mapped | id and fields: dump name | `src/routine.rs` `close` |
-| `WorldRoutineTypeRefreshNotify` | S->C | 28291 | world_routine_type (`WorldRoutineTypeInfo`) | mapped | id and fields: dump name | `src/routine.rs` `try_refresh` |
-| `CutSceneBeginNotify` | S->C | 21974 | cutscene_id | mapped | id and fields: dump name | src/offering.rs `play_cutscene` |
-| `GetHuntingV2OfferReq` | C->S | 26037 | city_id | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_get_offer` |
-| `GetHuntingV2OfferRsp` | S->C | 22591 | city_id, retcode, offer_list, next_refresh_time | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_get_offer` |
-| `GetTribalReputationInfoReq` | C->S | 2632 | tribe_id | mapped | id: cmd id getter; fields: field shape | src/tribal.rs `on_get_info` |
-| `GetTribalReputationInfoRsp` | S->C | 20531 | tribal_reputation_info, retcode | mapped | id: cmd id getter; fields: field shape | src/tribal.rs `on_get_info` |
-| `HuntingV2GiveUpReq` | C->S | 28326 | region_id, city_id | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_give_up` |
-| `HuntingV2GiveUpRsp` | S->C | 25569 | region_id, city_id, retcode | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_give_up` |
-| `TakeHuntingV2OfferReq` | C->S | 27080 | city_id, region_id, tribe_id | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_take_offer` |
-| `TakeHuntingV2OfferRsp` | S->C | 28842 | tribe_id, city_id, region_id, retcode | mapped | id: cmd id getter; fields: dump name | src/natlan_bounty.rs `on_take_offer` |
-| `TakeTribalReputationExploreRewardReq` | C->S | 4488 | tribe_id, explore_id_list | mapped | id: cmd id getter; fields: field shape (tribe_id); dump name (explore_id_list) | src/tribal.rs `on_take_explore_reward` |
-| `TakeTribalReputationExploreRewardRsp` | S->C | 4390 | tribe_id, explore_id_list, item_list, retcode | mapped | id: cmd id getter; fields: field shape (tribe_id, retcode); dump name (explore_id_list, item_list) | src/tribal.rs `on_take_explore_reward` |
-| `TakeTribalReputationLevelRewardReq` | C->S | 8637 | tribe_id, level | mapped | id: cmd id getter; fields: field shape | src/tribal.rs `on_take_level_reward` |
-| `TakeTribalReputationLevelRewardRsp` | S->C | 27642 | tribe_id, level, retcode | mapped | id: cmd id getter; fields: field shape | src/tribal.rs `on_take_level_reward` |
-| `TakeTribalReputationParentQuestReq` | C->S | 27435 | tribe_id, parent_quest_list | mapped | id: cmd id getter; fields: field shape (tribe_id); dump name (parent_quest_list) | src/tribal.rs `on_take_parent_quest_reward` |
-| `TakeTribalReputationParentQuestRsp` | S->C | 1494 | tribe_id, parent_quest_list, item_list, retcode | mapped | id: cmd id getter; fields: field shape (tribe_id, retcode); dump name (parent_quest_list, item_list) | src/tribal.rs `on_take_parent_quest_reward` |
-| `TribalReputationDataNotify` | S->C | 2674 | brief_info_list | mapped | id: cmd id getter; fields: dump name | src/tribal.rs `notify_all` |
-| `TribalReputationExpNotify` | S->C | 9664 | tribe_id, level, exp, old_level | mapped | id: cmd id getter; fields: field shape | src/tribal.rs `add_exp` |
+| `TakeOfferingLevelRewardReq` | C->S | 26724 | offering_id, level | mapped | id and fields: dump name | `src/offering/mod.rs` `on_take_level_reward` |
+| `TakeOfferingLevelRewardRsp` | S->C | 24799 | offering_id, take_level, item_list, retcode | mapped | id and fields: dump name | `src/offering/mod.rs` `on_take_level_reward` |
+| `WorldAllRoutineTypeNotify` | S->C | 8889 | world_routine_type_list (WorldRoutineTypeInfo: routine_type, next_refresh_time, world_routine_info_list; WorldRoutineInfo: routine_id, progress, finish_progress, is_finished) | mapped | id and fields: dump name | `src/open_world/routine.rs` `world_notify` (sent on world entry by the game seam) |
+| `WorldOwnerBlossomBriefInfoNotify` | S->C | 20409 | brief_info_list (`BlossomBriefInfo`) | mapped | id and fields: dump name | `src/open_world/blossom.rs` `world_notify` (sent on world entry by the game seam), `broadcast` |
+| `WorldRoutineChangeNotify` | S->C | 21220 | routine_type, routine_info (`WorldRoutineInfo`) | mapped | id and fields: dump name | `src/open_world/routine.rs` `add_progress` |
+| `WorldRoutineTypeCloseNotify` | S->C | 28414 | routine_type | mapped | id and fields: dump name | `src/open_world/routine.rs` `close` |
+| `WorldRoutineTypeRefreshNotify` | S->C | 28291 | world_routine_type (`WorldRoutineTypeInfo`) | mapped | id and fields: dump name | `src/open_world/routine.rs` `try_refresh` |
+| `CutSceneBeginNotify` | S->C | 21974 | cutscene_id | mapped | id and fields: dump name | src/offering/mod.rs `play_cutscene` |
+| `GetHuntingV2OfferReq` | C->S | 26037 | city_id | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_get_offer` |
+| `GetHuntingV2OfferRsp` | S->C | 22591 | city_id, retcode, offer_list, next_refresh_time | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_get_offer` |
+| `GetTribalReputationInfoReq` | C->S | 2632 | tribe_id | mapped | id: cmd id getter; fields: field shape | src/natlan/tribal.rs `on_get_info` |
+| `GetTribalReputationInfoRsp` | S->C | 20531 | tribal_reputation_info, retcode | mapped | id: cmd id getter; fields: field shape | src/natlan/tribal.rs `on_get_info` |
+| `HuntingV2GiveUpReq` | C->S | 28326 | region_id, city_id | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_give_up` |
+| `HuntingV2GiveUpRsp` | S->C | 25569 | region_id, city_id, retcode | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_give_up` |
+| `TakeHuntingV2OfferReq` | C->S | 27080 | city_id, region_id, tribe_id | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_take_offer` |
+| `TakeHuntingV2OfferRsp` | S->C | 28842 | tribe_id, city_id, region_id, retcode | mapped | id: cmd id getter; fields: dump name | src/natlan/bounty.rs `on_take_offer` |
+| `TakeTribalReputationExploreRewardReq` | C->S | 4488 | tribe_id, explore_id_list | mapped | id: cmd id getter; fields: field shape (tribe_id); dump name (explore_id_list) | src/natlan/tribal.rs `on_take_explore_reward` |
+| `TakeTribalReputationExploreRewardRsp` | S->C | 4390 | tribe_id, explore_id_list, item_list, retcode | mapped | id: cmd id getter; fields: field shape (tribe_id, retcode); dump name (explore_id_list, item_list) | src/natlan/tribal.rs `on_take_explore_reward` |
+| `TakeTribalReputationLevelRewardReq` | C->S | 8637 | tribe_id, level | mapped | id: cmd id getter; fields: field shape | src/natlan/tribal.rs `on_take_level_reward` |
+| `TakeTribalReputationLevelRewardRsp` | S->C | 27642 | tribe_id, level, retcode | mapped | id: cmd id getter; fields: field shape | src/natlan/tribal.rs `on_take_level_reward` |
+| `TakeTribalReputationParentQuestReq` | C->S | 27435 | tribe_id, parent_quest_list | mapped | id: cmd id getter; fields: field shape (tribe_id); dump name (parent_quest_list) | src/natlan/tribal.rs `on_take_parent_quest_reward` |
+| `TakeTribalReputationParentQuestRsp` | S->C | 1494 | tribe_id, parent_quest_list, item_list, retcode | mapped | id: cmd id getter; fields: field shape (tribe_id, retcode); dump name (parent_quest_list, item_list) | src/natlan/tribal.rs `on_take_parent_quest_reward` |
+| `TribalReputationDataNotify` | S->C | 2674 | brief_info_list | mapped | id: cmd id getter; fields: dump name | src/natlan/tribal.rs `notify_all` |
+| `TribalReputationExpNotify` | S->C | 9664 | tribe_id, level, exp, old_level | mapped | id: cmd id getter; fields: field shape | src/natlan/tribal.rs `add_exp` |
 
 Named here, catalogued elsewhere:
 
-- `FishCastRodReq` (1654): named in a comment (`src/fishing.rs`); the game seam handles it (`src/seam/fishing.rs` `cast_rod`).
+- `FishCastRodReq` (1654): named in a comment (`src/open_world/fishing.rs`); the game seam handles it (`src/seam/exploration/fishing.rs` `cast_rod`).
 - `GadgetChainLevelChangeNotify` (21874): read in tests; player-core sends it.
 - `ItemAddHintNotify` (5662): read in tests; player-core sends it.
 - `GetInvestigationMonsterReq` (29386): the game seam handles it with `monster_listing` (`src/investigation.rs`).
 - `GetInvestigationMonsterRsp` (22631): the game seam sends it from `monster_listing`.
 - `InvestigationMonsterUpdateNotify` (26189): the game seam sends it from `retrack`, which reads base `InvestigationMonster` fields 7.2 moved.
-- `WorldOwnerBlossomScheduleInfoNotify` (5954): its `BlossomScheduleInfo` comes from `src/blossom.rs` `schedule_info`; script-feature-exploration sends it.
+- `WorldOwnerBlossomScheduleInfoNotify` (5954): its `BlossomScheduleInfo` comes from `src/open_world/blossom.rs` `schedule_info`; script-feature-exploration sends it.
 
 ## open-shen-feature-craft
 
@@ -1706,14 +1706,14 @@ Folder `crates/open-shen-feature-craft`. Combine, compound, cooking, forging and
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `AvatarEscoffierSkillCookReq` | C->S | 2787 | none | mapped | id: sender match against an older client | `src/cook.rs` `on_escoffier_cook` |
-| `AvatarEscoffierSkillCookRsp` | S->C | 2713 | item_list, retcode | mapped | id: AstaPS, field shape; fields: AstaPS (item_list); AstaPS, field shape (retcode) | `src/cook.rs` `on_escoffier_cook`, `ability_cook` (always answers a failure retcode, the 7.2 dish rule is not recovered) |
+| `AvatarEscoffierSkillCookReq` | C->S | 2787 | none | mapped | id: sender match against an older client | `src/cook/mod.rs` `on_escoffier_cook` |
+| `AvatarEscoffierSkillCookRsp` | S->C | 2713 | item_list, retcode | mapped | id: AstaPS, field shape; fields: AstaPS (item_list); AstaPS, field shape (retcode) | `src/cook/mod.rs` `on_escoffier_cook`, `ability_cook` (always answers a failure retcode, the 7.2 dish rule is not recovered) |
 | `CombineDataNotify` | S->C | 24832 | combine_id_list | mapped | id and fields: dump name | `src/combine.rs` `notify_all` (login burst) |
 | `CombineFormulaDataNotify` | S->C | 263 | combine_id, is_locked | mapped | id and fields: dump name | `src/unlock.rs` `unlock_combine` |
 | `CombineReq` | C->S | 3580 | avatar_guid, combine_count, combine_id | mapped | id and fields: dump name | `src/combine.rs` `on_combine`, `combine` |
 | `CombineRsp` | S->C | 1150 | combine_id, combine_count, avatar_guid, retcode, cost_item_list, result_item_list, total_random_item_list, total_return_item_list*, total_extra_item_list* | partial | id: dump name; fields: dump name (combine_id, combine_count, avatar_guid, retcode, cost_item_list); writer tags (result_item_list); field shape (total_random_item_list); not mapped: total_return_item_list, total_extra_item_list | `src/combine.rs` `on_combine` |
-| `CompoundDataNotify` | S->C | 23233 | unlock_compound_list, compound_que_data_list (CompoundQueueData: wait_count, output_count, compound_id, output_time) | mapped | id and fields: dump name | `src/compound.rs` `notify_all` (login burst) |
-| `CookDataNotify` | S->C | 3732 | recipe_data_list (CookRecipeData: recipe_id, proficiency), grade | mapped | id and fields: dump name | `src/cook.rs` `notify_all` (login burst) |
+| `CompoundDataNotify` | S->C | 23233 | unlock_compound_list, compound_que_data_list (CompoundQueueData: wait_count, output_count, compound_id, output_time) | mapped | id and fields: dump name | `src/cook/compound.rs` `notify_all` (login burst) |
+| `CookDataNotify` | S->C | 3732 | recipe_data_list (CookRecipeData: recipe_id, proficiency), grade | mapped | id and fields: dump name | `src/cook/mod.rs` `notify_all` (login burst) |
 | `CookRecipeDataNotify` | S->C | 3020 | recipe_data (CookRecipeData: recipe_id) | mapped | id and fields: dump name | `src/unlock.rs` `unlock_recipe` |
 | `ForgeDataNotify` | S->C | 27588 | forge_id_list, max_queue_num, forge_queue_map (ForgeQueueData: total_finish_timestamp, unfinished_count, next_finish_timestamp, forge_id, avatar_id, finish_count, queue_id) | mapped | id and fields: dump name | `src/forge.rs` `notify_all` (login burst) |
 | `ForgeFormulaDataNotify` | S->C | 25150 | forge_id, is_locked | mapped | id and fields: dump name | `src/unlock.rs` `unlock_forge` |
@@ -1724,22 +1724,22 @@ Folder `crates/open-shen-feature-craft`. Combine, compound, cooking, forging and
 | `ForgeQueueManipulateRsp` | S->C | 3772 | manipulate_type, retcode, output_item_list, extra_output_item_list, return_item_list (ItemHint: item_id, count) | mapped | id: dump name; fields: dump name (manipulate_type, retcode); writer tags (output_item_list, return_item_list); AstaPS (extra_output_item_list) | `src/forge.rs` `on_forge_queue_manipulate` |
 | `ForgeStartReq` | C->S | 5943 | forge_id, forge_count, avatar_id | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (forge_id, forge_count, avatar_id) | `src/forge.rs` `on_forge_start`, `start` |
 | `ForgeStartRsp` | S->C | 1759 | retcode | mapped | id and fields: dump name | `src/forge.rs` `on_forge_start` |
-| `GetCompoundDataReq` | C->S | 29739 | none | mapped | id: cmd id getter, AstaPS | `src/compound.rs` `on_get_compound_data` |
-| `GetCompoundDataRsp` | S->C | 23550 | unlock_compound_list, compound_que_data_list | mapped | id and fields: dump name | `src/compound.rs` `on_get_compound_data` |
+| `GetCompoundDataReq` | C->S | 29739 | none | mapped | id: cmd id getter, AstaPS | `src/cook/compound.rs` `on_get_compound_data` |
+| `GetCompoundDataRsp` | S->C | 23550 | unlock_compound_list, compound_que_data_list | mapped | id and fields: dump name | `src/cook/compound.rs` `on_get_compound_data` |
 | `MarkNewNotify` | S->C | 21109 | id_list, mark_new_type | mapped | id and fields: dump name | `src/unlock.rs` `mark_new` (from `unlock_forge`, `unlock_combine`) |
-| `PlayerCompoundMaterialBoostReq` | C->S | 3054 | is_boost_all, consume_material_id, target_compound_group_id, consume_material_count | mapped | id: cmd id getter, AstaPS; fields: writer tags, field shape (is_boost_all, consume_material_count); writer tags (consume_material_id, target_compound_group_id) | `src/compound.rs` `on_compound_boost`, `boost` |
-| `PlayerCompoundMaterialBoostRsp` | S->C | 23127 | take_status, take_item_list, compound_que_data_list, retcode | mapped | id and fields: dump name | `src/compound.rs` `on_compound_boost` |
-| `PlayerCompoundMaterialReq` | C->S | 22579 | compound_id, count | mapped | id and fields: dump name | `src/compound.rs` `on_compound_material`, `enqueue` |
-| `PlayerCompoundMaterialRsp` | S->C | 1895 | compound_que_data, retcode | mapped | id and fields: dump name | `src/compound.rs` `on_compound_material` |
-| `PlayerCookArgsReq` | C->S | 3024 | assist_avatar, recipe_id | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (assist_avatar, recipe_id) | `src/cook.rs` `on_player_cook_args`, `qte_range_ratio` |
-| `PlayerCookArgsRsp` | S->C | 6026 | qte_range_ratio, retcode | mapped | id and fields: dump name | `src/cook.rs` `on_player_cook_args` |
-| `PlayerCookReq` | C->S | 7106 | assist_avatar, recipe_id, qte_quality, cook_count | mapped | id: dump name; fields: AstaPS (assist_avatar, recipe_id); dump name (qte_quality, cook_count) | `src/cook.rs` `on_player_cook`, `cook` |
-| `PlayerCookRsp` | S->C | 8867 | recipe_data (CookRecipeData: recipe_id, proficiency), item_list, extra_item_list, cook_count, qte_quality, retcode | mapped | id and fields: dump name | `src/cook.rs` `on_player_cook` |
+| `PlayerCompoundMaterialBoostReq` | C->S | 3054 | is_boost_all, consume_material_id, target_compound_group_id, consume_material_count | mapped | id: cmd id getter, AstaPS; fields: writer tags, field shape (is_boost_all, consume_material_count); writer tags (consume_material_id, target_compound_group_id) | `src/cook/compound.rs` `on_compound_boost`, `boost` |
+| `PlayerCompoundMaterialBoostRsp` | S->C | 23127 | take_status, take_item_list, compound_que_data_list, retcode | mapped | id and fields: dump name | `src/cook/compound.rs` `on_compound_boost` |
+| `PlayerCompoundMaterialReq` | C->S | 22579 | compound_id, count | mapped | id and fields: dump name | `src/cook/compound.rs` `on_compound_material`, `enqueue` |
+| `PlayerCompoundMaterialRsp` | S->C | 1895 | compound_que_data, retcode | mapped | id and fields: dump name | `src/cook/compound.rs` `on_compound_material` |
+| `PlayerCookArgsReq` | C->S | 3024 | assist_avatar, recipe_id | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (assist_avatar, recipe_id) | `src/cook/mod.rs` `on_player_cook_args`, `qte_range_ratio` |
+| `PlayerCookArgsRsp` | S->C | 6026 | qte_range_ratio, retcode | mapped | id and fields: dump name | `src/cook/mod.rs` `on_player_cook_args` |
+| `PlayerCookReq` | C->S | 7106 | assist_avatar, recipe_id, qte_quality, cook_count | mapped | id: dump name; fields: AstaPS (assist_avatar, recipe_id); dump name (qte_quality, cook_count) | `src/cook/mod.rs` `on_player_cook`, `cook` |
+| `PlayerCookRsp` | S->C | 8867 | recipe_data (CookRecipeData: recipe_id, proficiency), item_list, extra_item_list, cook_count, qte_quality, retcode | mapped | id and fields: dump name | `src/cook/mod.rs` `on_player_cook` |
 | `TakeAllForgeOutputReq` | C->S | 20915 | none | mapped | id: cmd id getter | `src/forge.rs` `on_take_all_forge_output`, `take_all` |
 | `TakeAllForgeOutputRsp` | S->C | 5436 | retcode_list, output_item_list, extra_output_item_list, return_item_list | mapped | id: dump name, AstaPS; fields: writer tags (retcode_list, output_item_list, return_item_list); writer tags, dump name (extra_output_item_list) | `src/forge.rs` `on_take_all_forge_output` |
-| `TakeCompoundOutputReq` | C->S | 1715 | compound_group_id, compound_id, is_claim_all | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (compound_group_id, compound_id); writer tags, dump name, AstaPS, field shape (is_claim_all) | `src/compound.rs` `on_take_compound_output`, `take`, `take_all` |
-| `TakeCompoundOutputRsp` | S->C | 8528 | item_list, retcode_list, retcode | mapped | id: dump name; fields: dump name (item_list, retcode); dump name, AstaPS, field shape (retcode_list) | `src/compound.rs` `on_take_compound_output` |
-| `CompoundUnlockNotify` | S->C | 5725 | compound_id | mapped | id and fields: dump name | src/compound.rs `unlock_compound` |
+| `TakeCompoundOutputReq` | C->S | 1715 | compound_group_id, compound_id, is_claim_all | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (compound_group_id, compound_id); writer tags, dump name, AstaPS, field shape (is_claim_all) | `src/cook/compound.rs` `on_take_compound_output`, `take`, `take_all` |
+| `TakeCompoundOutputRsp` | S->C | 8528 | item_list, retcode_list, retcode | mapped | id: dump name; fields: dump name (item_list, retcode); dump name, AstaPS, field shape (retcode_list) | `src/cook/compound.rs` `on_take_compound_output` |
+| `CompoundUnlockNotify` | S->C | 5725 | compound_id | mapped | id and fields: dump name | src/cook/compound.rs `unlock_compound` |
 
 Named here, catalogued elsewhere:
 
@@ -1772,20 +1772,20 @@ Folder `crates/open-shen-feature-gacha`. Wishes, history and paths.
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `DoGachaReq` | C->S | 8150 | gacha_times, gacha_type, gacha_random, gacha_schedule_id | mapped | id: dump name; fields: AstaPS (gacha_times, gacha_type, gacha_random, gacha_schedule_id) | `src/wish.rs` `on_do_gacha`, `do_gacha` |
-| `DoGachaRsp` | S->C | 6373 | gacha_item_list (`GachaItem`, `GachaTransferItem`), gacha_times, gacha_type, gacha_schedule_id, cur_schedule_daily_gacha_times, daily_gacha_times, new_gacha_random, cost_item_id, cost_item_num, ten_cost_item_id, ten_cost_item_num, gacha_times_limit, left_gacha_times, wish_item_id, wish_progress, wish_max_progress, retcode, make_win_50_50 | mapped | id: dump name; fields: dump name (gacha_item_list, retcode, make_win_50_50); AstaPS (gacha_times, gacha_type, gacha_schedule_id, cur_schedule_daily_gacha_times, daily_gacha_times, new_gacha_random, cost_item_id, cost_item_num, ten_cost_item_id, ten_cost_item_num, gacha_times_limit, left_gacha_times, wish_item_id, wish_progress, wish_max_progress) | `src/wish.rs` `on_do_gacha`, `do_gacha`, `fill_record_fields`, `apply_grant` |
+| `DoGachaReq` | C->S | 8150 | gacha_times, gacha_type, gacha_random, gacha_schedule_id | mapped | id: dump name; fields: AstaPS (gacha_times, gacha_type, gacha_random, gacha_schedule_id) | `src/wish/mod.rs` `on_do_gacha`, `do_gacha` |
+| `DoGachaRsp` | S->C | 6373 | gacha_item_list (`GachaItem`, `GachaTransferItem`), gacha_times, gacha_type, gacha_schedule_id, cur_schedule_daily_gacha_times, daily_gacha_times, new_gacha_random, cost_item_id, cost_item_num, ten_cost_item_id, ten_cost_item_num, gacha_times_limit, left_gacha_times, wish_item_id, wish_progress, wish_max_progress, retcode, make_win_50_50 | mapped | id: dump name; fields: dump name (gacha_item_list, retcode, make_win_50_50); AstaPS (gacha_times, gacha_type, gacha_schedule_id, cur_schedule_daily_gacha_times, daily_gacha_times, new_gacha_random, cost_item_id, cost_item_num, ten_cost_item_id, ten_cost_item_num, gacha_times_limit, left_gacha_times, wish_item_id, wish_progress, wish_max_progress) | `src/wish/mod.rs` `on_do_gacha`, `do_gacha`, `fill_record_fields`, `apply_grant` |
 | `GachaOpenWishNotify` | C->S | 6518 | gacha_type, gacha_schedule_id | mapped | id: cmd id getter, AstaPS; fields: writer tags (gacha_type, gacha_schedule_id) | `src/handlers.rs` `on_gacha_open_wish` |
 | `GachaSimpleInfoNotify` | S->C | 1463 | is_new | mapped | id and fields: dump name | `src/handlers.rs` `notify_simple_info` (login burst) |
 | `GachaWishReq` | C->S | 24302 | gacha_type, gacha_schedule_id, item_id | mapped | id: cmd id getter, AstaPS; fields: writer tags (gacha_type, gacha_schedule_id, item_id) | `src/handlers.rs` `on_gacha_wish`, `set_wish` |
 | `GachaWishRsp` | S->C | 25996 | wish_item_id, wish_max_progress, wish_progress, gacha_type, gacha_schedule_id, retcode | mapped | id: dump name; fields: AstaPS (wish_item_id, wish_max_progress, wish_progress, gacha_type, gacha_schedule_id); dump name (retcode) | `src/handlers.rs` `on_gacha_wish`, `set_wish` |
-| `GetAuthkeyReq` | C->S | 24322 | auth_appid, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_get_authkey` |
-| `GetAuthkeyRsp` | S->C | 21983 | authkey, game_biz, auth_appid, retcode, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_authkey_issued` |
+| `GetAuthkeyReq` | C->S | 24322 | auth_appid, sign_type, authkey_ver | mapped | id and fields: dump name | `src/wish/history.rs` `on_get_authkey` |
+| `GetAuthkeyRsp` | S->C | 21983 | authkey, game_biz, auth_appid, retcode, sign_type, authkey_ver | mapped | id and fields: dump name | `src/wish/history.rs` `on_authkey_issued` |
 | `GetGachaInfoReq` | C->S | 1481 | none | mapped | id: cmd id getter, AstaPS | `src/handlers.rs` `on_get_gacha_info` |
 | `GetGachaInfoRsp` | S->C | 1508 | gacha_info_list (GachaInfo: gacha_record_url_oversea, gacha_prob_url_oversea, gacha_up_info_list, display_up4_item_list, gacha_prob_url, display_up5_item_list, gacha_prefab_path, gacha_preview_prefab_path, gacha_record_url, title_textmap, is_new_wish, begin_time, wish_item_id, end_time, cost_item_id, schedule_id, wish_max_progress, gacha_type, wish_progress, ten_cost_item_id, gacha_times_limit, cur_schedule_daily_gacha_times, left_gacha_times, cost_item_num, ten_cost_item_num, gacha_sort_id; GachaUpInfo: item_id_list, item_parent_type), retcode, daily_gacha_times, gacha_random, is_under_general_restrict | mapped | id: dump name; fields: dump name (gacha_info_list, retcode, is_under_general_restrict by `DoGachaRsp`'s name); AstaPS (daily_gacha_times, gacha_random) | `src/handlers.rs` `on_get_gacha_info`, `gacha_info` |
 
 Named here, catalogued elsewhere:
 
-- `AvatarAddNotify` (3231): player-core builds it through `avatar::obtain` (`src/wish.rs`); asserted in tests.
+- `AvatarAddNotify` (3231): player-core builds it through `avatar::obtain` (`src/wish/mod.rs`); asserted in tests.
 - `StoreItemChangeNotify` (7608): player-core sends it while granting a pull.
 - `AddNoGachaAvatarCardNotify` (8119): player-core sends it while granting a pull.
 
@@ -1800,25 +1800,25 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGBackToDuelReq` | C->S | 1562 | is_back | mapped | id: field shape (likely); fields: field shape (is_back) | `src/duel.rs` `on_back` |
 | `GCGBackToDuelRsp` | S->C | 25883 | retcode | mapped | id: cmd id getter (likely); fields: field shape (retcode, the class's only field) | `src/duel.rs` `on_back` |
 | `GCGBasicDataNotify` | S->C | 26708 | level_reward_taken_list, exp, level | mapped | id and fields: dump name | `src/progress.rs` `basic_notify`, `src/login.rs` `notify_all` |
-| `GCGBossChallengeUpdateNotify` | S->C | 29369 | boss_challenge | mapped | id and fields: dump name | `src/unlock.rs` `notify_bosses` |
-| `GCGDSCardNumChangeNotify` | S->C | 7436 | num, card_id | mapped | id: dump name; fields: dump name (card_id, num, by `GCGDSCardData`'s obfuscated names) | `src/items.rs` `on_player_event` |
+| `GCGBossChallengeUpdateNotify` | S->C | 29369 | boss_challenge | mapped | id and fields: dump name | `src/challenge/unlock.rs` `notify_bosses` |
+| `GCGDSCardNumChangeNotify` | S->C | 7436 | num, card_id | mapped | id: dump name; fields: dump name (card_id, num, by `GCGDSCardData`'s obfuscated names) | `src/deck/items.rs` `on_player_event` |
 | `GCGDSCardProficiencyNotify` | S->C | 7416 | card_id, proficiency | mapped | id: dump name; fields: dump name (card_id, proficiency, by the obfuscated names other classes give them) | `src/duel.rs` `gain_proficiency` |
-| `GCGDSChangeCardBackReq` | C->S | 25566 | card_back_id, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (card_back_id, deck_id) | `src/deck.rs` `on_change_card_back` |
-| `GCGDSChangeCardBackRsp` | S->C | 22760 | retcode, card_back_id, deck_id | mapped | id: cmd id getter; fields: dump name (by the name translation and `GCGDSDeckData`'s card back); its Req is mapped (25566) | `src/deck.rs` `on_change_card_back` |
-| `GCGDSChangeCardFaceReq` | C->S | 27268 | card_id, face_type | mapped | id: field shape (likely); fields: dump name (likely) (card_id, face_type) | `src/deck.rs` `on_change_card_face` |
-| `GCGDSChangeCardFaceRsp` | S->C | 625 | card_id, face_type, retcode | mapped | id: dump name; fields: dump name (likely) (card_id); field shape (likely) (face_type); dump name (retcode) | `src/deck.rs` `on_change_card_face` |
-| `GCGDSChangeCurDeckReq` | C->S | 3159 | deck_id | mapped | id: field shape (likely); fields: dump name, field shape (likely) (deck_id) | `src/deck.rs` `on_change_current` |
-| `GCGDSChangeCurDeckRsp` | S->C | 9624 | retcode, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (retcode, deck_id) | `src/deck.rs` `on_change_current` |
-| `GCGDSChangeDeckNameReq` | C->S | 2004 | name, is_only_check, deck_id | mapped | id and fields: dump name (the name translation); its Rsp is mapped (24095) | `src/deck.rs` `on_change_deck_name` |
-| `GCGDSChangeDeckNameRsp` | S->C | 24095 | name, deck_id, retcode, is_only_check | mapped | id: dump name; fields: dump name (name, deck_id, retcode); dump name, field shape (likely) (is_only_check) | `src/deck.rs` `on_change_deck_name` |
-| `GCGDSChangeFieldReq` | C->S | 258 | deck_id, field_id | mapped | id: field shape (likely); fields: dump name (likely) (deck_id, field_id) | `src/deck.rs` `on_change_field` |
-| `GCGDSChangeFieldRsp` | S->C | 4848 | retcode, deck_id, field_id | mapped | id: cmd id getter; fields: dump name (by the name translation and `GCGDSDeckData`'s field); its Req is mapped (258) | `src/deck.rs` `on_change_field` |
+| `GCGDSChangeCardBackReq` | C->S | 25566 | card_back_id, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (card_back_id, deck_id) | `src/deck/mod.rs` `on_change_card_back` |
+| `GCGDSChangeCardBackRsp` | S->C | 22760 | retcode, card_back_id, deck_id | mapped | id: cmd id getter; fields: dump name (by the name translation and `GCGDSDeckData`'s card back); its Req is mapped (25566) | `src/deck/mod.rs` `on_change_card_back` |
+| `GCGDSChangeCardFaceReq` | C->S | 27268 | card_id, face_type | mapped | id: field shape (likely); fields: dump name (likely) (card_id, face_type) | `src/deck/mod.rs` `on_change_card_face` |
+| `GCGDSChangeCardFaceRsp` | S->C | 625 | card_id, face_type, retcode | mapped | id: dump name; fields: dump name (likely) (card_id); field shape (likely) (face_type); dump name (retcode) | `src/deck/mod.rs` `on_change_card_face` |
+| `GCGDSChangeCurDeckReq` | C->S | 3159 | deck_id | mapped | id: field shape (likely); fields: dump name, field shape (likely) (deck_id) | `src/deck/mod.rs` `on_change_current` |
+| `GCGDSChangeCurDeckRsp` | S->C | 9624 | retcode, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (retcode, deck_id) | `src/deck/mod.rs` `on_change_current` |
+| `GCGDSChangeDeckNameReq` | C->S | 2004 | name, is_only_check, deck_id | mapped | id and fields: dump name (the name translation); its Rsp is mapped (24095) | `src/deck/mod.rs` `on_change_deck_name` |
+| `GCGDSChangeDeckNameRsp` | S->C | 24095 | name, deck_id, retcode, is_only_check | mapped | id: dump name; fields: dump name (name, deck_id, retcode); dump name, field shape (likely) (is_only_check) | `src/deck/mod.rs` `on_change_deck_name` |
+| `GCGDSChangeFieldReq` | C->S | 258 | deck_id, field_id | mapped | id: field shape (likely); fields: dump name (likely) (deck_id, field_id) | `src/deck/mod.rs` `on_change_field` |
+| `GCGDSChangeFieldRsp` | S->C | 4848 | retcode, deck_id, field_id | mapped | id: cmd id getter; fields: dump name (by the name translation and `GCGDSDeckData`'s field); its Req is mapped (258) | `src/deck/mod.rs` `on_change_field` |
 | `GCGDSDataNotify` | S->C | 24479 | deck_list, unlock_field_id_list, unlock_deck_id_list, card_list (GCGDSCardData: card_id, proficiency, num, face_type, unlock_face_type_list, proficiency_reward_taken_idx_list), unlock_card_back_id_list, cur_deck_id | mapped | id: dump name; fields: dump name (deck_list, card_list, cur_deck_id; every `GCGDSCardData` field); writer tags (unlock_field_id_list, unlock_deck_id_list, unlock_card_back_id_list) | `src/login.rs` `ds_data_notify`, `src/lib.rs` `send_deck_data` |
-| `GCGDSDeckSaveReq` | C->S | 24208 | card_list, name, character_card_list, deck_id | mapped | id and fields: dump name | `src/deck.rs` `on_deck_save` |
-| `GCGDSDeckSaveRsp` | S->C | 8471 | retcode, deck_id, create_time, is_valid | mapped | id and fields: dump name | `src/deck.rs` `on_deck_save` |
-| `GCGDSDeckUpdateNotify` | S->C | 28711 | deck_id, is_valid | mapped | id and fields: dump name | `src/deck.rs` `on_deck_save` |
-| `GCGDSDeleteDeckReq` | C->S | 27455 | deck_id | mapped | id: field shape (likely); fields: dump name, field shape (likely) (deck_id) | `src/deck.rs` `on_delete_deck` |
-| `GCGDSDeleteDeckRsp` | S->C | 25230 | retcode, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (retcode, deck_id) | `src/deck.rs` `on_delete_deck` |
+| `GCGDSDeckSaveReq` | C->S | 24208 | card_list, name, character_card_list, deck_id | mapped | id and fields: dump name | `src/deck/mod.rs` `on_deck_save` |
+| `GCGDSDeckSaveRsp` | S->C | 8471 | retcode, deck_id, create_time, is_valid | mapped | id and fields: dump name | `src/deck/mod.rs` `on_deck_save` |
+| `GCGDSDeckUpdateNotify` | S->C | 28711 | deck_id, is_valid | mapped | id and fields: dump name | `src/deck/mod.rs` `on_deck_save` |
+| `GCGDSDeleteDeckReq` | C->S | 27455 | deck_id | mapped | id: field shape (likely); fields: dump name, field shape (likely) (deck_id) | `src/deck/mod.rs` `on_delete_deck` |
+| `GCGDSDeleteDeckRsp` | S->C | 25230 | retcode, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (retcode, deck_id) | `src/deck/mod.rs` `on_delete_deck` |
 | `GCGGameBriefDataNotify` | S->C | 8691 | gcg_brief_data (GCGGameBriefData: game_uid*, verify_code*, business_type, game_id), is_new_game | partial | id: field shape (likely); fields: field shape (gcg_brief_data, is_new_game); not mapped: `GCGGameBriefData.game_uid`, `verify_code` | `src/duel.rs` `on_created`, `src/login.rs` `brief_notify` |
 | `GCGGrowthLevelNotify` | S->C | 6893 | level, exp | mapped | id and fields: dump name | `src/progress.rs` `growth_notify` |
 | `GCGGrowthLevelRewardNotify` | S->C | 4434 | level_reward_taken_list | mapped | id and fields: dump name | `src/progress.rs` `take_level_reward` |
@@ -1826,10 +1826,10 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGGrowthLevelTakeRewardRsp` | S->C | 25925 | retcode, level | mapped | id: cmd id getter; fields: writer tags (retcode, level) | `src/progress.rs` `on_take_level_reward` |
 | `GCGInitFinishReq` | C->S | 28305 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_init_finish` |
 | `GCGInitFinishRsp` | S->C | 6879 | retcode | mapped | id: field shape (likely); fields: field shape (retcode, the class's only field) | `src/duel.rs` `on_init_finish` |
-| `GCGInviteBattleNotify` | S->C | 9200 | confirm_end_time | mapped | id and fields: dump name | `src/invite.rs` `invite` |
-| `GCGInviteGuestBattleReq` | C->S | 8032 | uid | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (uid) (009, 11-24-2026) | `src/invite.rs` `on_invite_guest` |
-| `GCGInviteGuestBattleRsp` | S->C | 27960 | uid, confirm_end_time, retcode, punish_end_time | mapped | id and fields: dump name | `src/invite.rs` `on_invite_guest` |
-| `GCGLevelChallengeDeleteNotify` | S->C | 4888 | level_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler empties each listed level's finished challenges); fields: reader tags (level_id_list 6) (009, 11-25-2026) | `src/week.rs` `delete_notify`, `drop_finished_levels` |
+| `GCGInviteBattleNotify` | S->C | 9200 | confirm_end_time | mapped | id and fields: dump name | `src/pvp/invite.rs` `invite` |
+| `GCGInviteGuestBattleReq` | C->S | 8032 | uid | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (uid) (009, 11-24-2026) | `src/pvp/invite.rs` `on_invite_guest` |
+| `GCGInviteGuestBattleRsp` | S->C | 27960 | uid, confirm_end_time, retcode, punish_end_time | mapped | id and fields: dump name | `src/pvp/invite.rs` `on_invite_guest` |
+| `GCGLevelChallengeDeleteNotify` | S->C | 4888 | level_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler empties each listed level's finished challenges); fields: reader tags (level_id_list 6) (009, 11-25-2026) | `src/tavern/week.rs` `delete_notify`, `drop_finished_levels` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
 | `GCGOperationReq` | C->S | 21496 | op_seq | mapped | id: dump name; fields: writer tags, dump name (op_seq) | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
 | `GCGPVEStartGameReq` | C->S | 330 | level_id, game_id, affix_list | mapped | id: cmd id getter (the activity module's sender); fields: writer tags (level_id, game_id, affix_list) | `src/duel.rs` `start_pve`, `src/pve.rs` `plan_start` |
@@ -1842,24 +1842,24 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGStartChallengeReq` | C->S | 28796 | level_type, level_id, config_id | mapped | id: field shape; fields: writer tags, field shape (level_type); writer tags (level_id, config_id) | `src/duel.rs` `on_start`, `start_duel`; `src/pve.rs` `plan_stage` (level types 12 and 13, the Endless Swarm and puzzle stages, as no 7.2 request is recovered for them) |
 | `GCGStartChallengeRsp` | S->C | 20162 | level_type, level_id, retcode, config_id | mapped | id and fields: dump name | `src/duel.rs` `answer_start` |
 | `GCGTCTavernChallengeDataNotify` | S->C | 22616 | tavern_challenge_list | mapped | id and fields: dump name | `src/login.rs` `tavern_notify` |
-| `GCGWeekChallengeInfoNotify` | S->C | 9792 | challenge_info_list, next_refresh_time, is_notify_npc_change | mapped | id and fields: dump name | `src/week.rs` `info_notify`, `send_info` |
-| `GCGWorldChallengeUnlockNotify` | S->C | 5231 | unlock_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler merges it into the world challenge list); fields: writer tags (unlock_id_list) (009, 11-25-2026) | `src/unlock.rs` `notify_worlds` |
-| `GCGApplyInviteBattleNotify` | S->C | 6791 | is_agree, retcode | mapped | id and fields: dump name | src/invite.rs `apply` |
-| `GCGApplyInviteBattleReq` | C->S | 26351 | is_agree | mapped | id: cmd id getter; fields: dump name | src/invite.rs `on_apply_invite` |
-| `GCGApplyInviteBattleRsp` | S->C | 2160 | retcode, punish_end_time | mapped | id and fields: dump name | src/invite.rs `on_apply_invite` |
-| `GCGDSCardBackUnlockNotify` | S->C | 8953 | card_back_id | mapped | id: cmd id getter; fields: writer tags | src/items.rs `send_gained` |
-| `GCGDSCardFaceUnlockNotify` | S->C | 25533 | card_id, face_type | mapped | id: field shape (likely); fields: field shape (likely) | src/items.rs `send_gained` |
-| `GCGDSDeckCodeReq` | C->S | 27768 | deck_code | mapped | id: cmd id getter, logged packets; fields: field shape | src/deck.rs `on_deck_code` |
-| `GCGDSDeckCodeRsp` | S->C | 5218 | retcode, deck_code | mapped | id: cmd id getter; fields: dump name | src/deck.rs `on_deck_code` |
-| `GCGDSFieldUnlockNotify` | S->C | 8809 | field_id | mapped | id: cmd id getter; fields: writer tags | src/items.rs `send_gained` |
+| `GCGWeekChallengeInfoNotify` | S->C | 9792 | challenge_info_list, next_refresh_time, is_notify_npc_change | mapped | id and fields: dump name | `src/tavern/week.rs` `info_notify`, `send_info` |
+| `GCGWorldChallengeUnlockNotify` | S->C | 5231 | unlock_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler merges it into the world challenge list); fields: writer tags (unlock_id_list) (009, 11-25-2026) | `src/challenge/unlock.rs` `notify_worlds` |
+| `GCGApplyInviteBattleNotify` | S->C | 6791 | is_agree, retcode | mapped | id and fields: dump name | src/pvp/invite.rs `apply` |
+| `GCGApplyInviteBattleReq` | C->S | 26351 | is_agree | mapped | id: cmd id getter; fields: dump name | src/pvp/invite.rs `on_apply_invite` |
+| `GCGApplyInviteBattleRsp` | S->C | 2160 | retcode, punish_end_time | mapped | id and fields: dump name | src/pvp/invite.rs `on_apply_invite` |
+| `GCGDSCardBackUnlockNotify` | S->C | 8953 | card_back_id | mapped | id: cmd id getter; fields: writer tags | src/deck/items.rs `send_gained` |
+| `GCGDSCardFaceUnlockNotify` | S->C | 25533 | card_id, face_type | mapped | id: field shape (likely); fields: field shape (likely) | src/deck/items.rs `send_gained` |
+| `GCGDSDeckCodeReq` | C->S | 27768 | deck_code | mapped | id: cmd id getter, logged packets; fields: field shape | src/deck/mod.rs `on_deck_code` |
+| `GCGDSDeckCodeRsp` | S->C | 5218 | retcode, deck_code | mapped | id: cmd id getter; fields: dump name | src/deck/mod.rs `on_deck_code` |
+| `GCGDSFieldUnlockNotify` | S->C | 8809 | field_id | mapped | id: cmd id getter; fields: writer tags | src/deck/items.rs `send_gained` |
 | `GCGDuelPrepareReq` | C->S | 21398 | none | mapped | id: cmd id getter, logged packets | src/duel.rs `on_prepare` |
 | `GCGDuelPrepareRsp` | S->C | 838 | retcode | mapped | id: cmd id getter; fields: dump name | src/duel.rs `on_prepare` |
 | `GCGLevelChallengeFinishNotify` | S->C | 7313 | finished_challenge_id_list, level_id | mapped | id and fields: dump name | src/duel.rs `challenge_finish_notify` |
-| `GCGTCInviteReq` | C->S | 8457 | level_id, character_id | mapped | id and fields: dump name | src/tavern.rs `on_invite` |
-| `GCGTCInviteRsp` | S->C | 5308 | character_id, retcode | mapped | id and fields: dump name | src/tavern.rs `on_invite` |
-| `GCGTCTavernChallengeUpdateNotify` | S->C | 25489 | tavern_challenge | mapped | id and fields: dump name | src/tavern.rs `notify_changed`, `update_notify` |
-| `GCGTCTavernInfoNotify` | S->C | 25517 | avatar_id, element_type, character_id, level_id, point_id, is_owner_in_duel, is_last_duel_win | mapped | id: dump name; fields: dump name (avatar_id, element_type, character_id, level_id, point_id); field shape (is_owner_in_duel, is_last_duel_win) | src/tavern.rs `info_of`; `src/intent.rs` `BroadcastTavernInfo` hands it to the game |
-| `GCGTavernNpcInfoNotify` | S->C | 28275 | const_npc_list, week_npc_list, character_npc | mapped | id: dump name; fields: writer tags (const_npc_list, week_npc_list); dump name (character_npc) | src/scene.rs `npc_notify`, `notify_of`; `src/intent.rs` `BroadcastTavernNpcs` hands it to the game |
+| `GCGTCInviteReq` | C->S | 8457 | level_id, character_id | mapped | id and fields: dump name | src/tavern/mod.rs `on_invite` |
+| `GCGTCInviteRsp` | S->C | 5308 | character_id, retcode | mapped | id and fields: dump name | src/tavern/mod.rs `on_invite` |
+| `GCGTCTavernChallengeUpdateNotify` | S->C | 25489 | tavern_challenge | mapped | id and fields: dump name | src/tavern/mod.rs `notify_changed`, `update_notify` |
+| `GCGTCTavernInfoNotify` | S->C | 25517 | avatar_id, element_type, character_id, level_id, point_id, is_owner_in_duel, is_last_duel_win | mapped | id: dump name; fields: dump name (avatar_id, element_type, character_id, level_id, point_id); field shape (is_owner_in_duel, is_last_duel_win) | src/tavern/mod.rs `info_of`; `src/intent.rs` `BroadcastTavernInfo` hands it to the game |
+| `GCGTavernNpcInfoNotify` | S->C | 28275 | const_npc_list, week_npc_list, character_npc | mapped | id: dump name; fields: writer tags (const_npc_list, week_npc_list); dump name (character_npc) | src/tavern/scene.rs `npc_notify`, `notify_of`; `src/intent.rs` `BroadcastTavernNpcs` hands it to the game |
 | `GCGOperationRsp` | S->C | 27313 | retcode, op_seq | mapped | id and fields: field shape (likely): its handler hands the op seq and whether the retcode is 0 to the client's op tracker | src/duel.rs `on_push` (answers multi's `op_seq` so the client clears its pending op) |
 
 Named here, catalogued elsewhere:
@@ -1891,43 +1891,43 @@ Folder `crates/open-shen-feature-match`. Matching, drafts and force quit bans.
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `DraftGuestReplyInviteNotify` | S->C | 25009 | guest_uid, is_agree, draft_id | mapped | id and fields: dump name | `src/draft.rs` `guest_reply` |
-| `DraftGuestReplyInviteReq` | C->S | 2104 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's draft case, the owner invite handler's refusal); fields: writer tags | `src/draft.rs` `on_guest_reply_invite` |
-| `DraftGuestReplyInviteRsp` | S->C | 22684 | is_agree, retcode, draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_guest_reply_invite` |
-| `DraftGuestReplyTwiceConfirmNotify` | S->C | 27137 | guest_uid, draft_id, is_agree | mapped | id and fields: dump name | `src/draft.rs` `guest_reply` |
-| `DraftGuestReplyTwiceConfirmReq` | C->S | 23440 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's twice confirm case); fields: writer tags | `src/draft.rs` `on_guest_reply_twice_confirm` |
-| `DraftGuestReplyTwiceConfirmRsp` | S->C | 21833 | retcode, is_agree, draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_guest_reply_twice_confirm` |
-| `DraftInviteResultNotify` | S->C | 20843 | is_all_agree, draft_id | mapped | id and fields: dump name (draft_id); writer tags (is_all_agree) | `src/draft.rs` `on_outcome` |
-| `DraftOwnerInviteNotify` | S->C | 26352 | invite_deadline_time, draft_id | mapped | id and fields: dump name | `src/draft.rs` `start` |
-| `DraftOwnerStartInviteReq` | C->S | 27831 | draft_id | mapped | id and fields: dump name | `src/draft.rs` `on_owner_start` |
-| `DraftOwnerStartInviteRsp` | S->C | 6369 | draft_id, retcode, wrong_uid | mapped | id and fields: dump name | `src/draft.rs` `on_owner_start` |
-| `DraftOwnerTwiceConfirmNotify` | S->C | 9495 | twice_confirm_deadline_time, draft_id | mapped | id and fields: dump name | `src/draft.rs` `twice_confirm` |
-| `DraftTwiceConfirmResultNotify` | S->C | 9206 | draft_id, is_all_agree | mapped | id and fields: dump name (draft_id); writer tags (is_all_agree) | `src/draft.rs` `on_outcome` |
+| `DraftGuestReplyInviteNotify` | S->C | 25009 | guest_uid, is_agree, draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `guest_reply` |
+| `DraftGuestReplyInviteReq` | C->S | 2104 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's draft case, the owner invite handler's refusal); fields: writer tags | `src/draft/mod.rs` `on_guest_reply_invite` |
+| `DraftGuestReplyInviteRsp` | S->C | 22684 | is_agree, retcode, draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `on_guest_reply_invite` |
+| `DraftGuestReplyTwiceConfirmNotify` | S->C | 27137 | guest_uid, draft_id, is_agree | mapped | id and fields: dump name | `src/draft/mod.rs` `guest_reply` |
+| `DraftGuestReplyTwiceConfirmReq` | C->S | 23440 | draft_id, is_agree | mapped | id: cmd id getter, sender match (the invite popup's twice confirm case); fields: writer tags | `src/draft/mod.rs` `on_guest_reply_twice_confirm` |
+| `DraftGuestReplyTwiceConfirmRsp` | S->C | 21833 | retcode, is_agree, draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `on_guest_reply_twice_confirm` |
+| `DraftInviteResultNotify` | S->C | 20843 | is_all_agree, draft_id | mapped | id and fields: dump name (draft_id); writer tags (is_all_agree) | `src/draft/mod.rs` `on_outcome` |
+| `DraftOwnerInviteNotify` | S->C | 26352 | invite_deadline_time, draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `start` |
+| `DraftOwnerStartInviteReq` | C->S | 27831 | draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `on_owner_start` |
+| `DraftOwnerStartInviteRsp` | S->C | 6369 | draft_id, retcode, wrong_uid | mapped | id and fields: dump name | `src/draft/mod.rs` `on_owner_start` |
+| `DraftOwnerTwiceConfirmNotify` | S->C | 9495 | twice_confirm_deadline_time, draft_id | mapped | id and fields: dump name | `src/draft/mod.rs` `twice_confirm` |
+| `DraftTwiceConfirmResultNotify` | S->C | 9206 | draft_id, is_all_agree | mapped | id and fields: dump name (draft_id); writer tags (is_all_agree) | `src/draft/mod.rs` `on_outcome` |
 | `PlayerCancelMatchReq` | C->S | 2937 | match_type | mapped | id and fields: dump name | `src/request.rs` `on_cancel` |
 | `PlayerCancelMatchRsp` | S->C | 28081 | retcode, match_type | mapped | id and fields: dump name | `src/request.rs` `on_cancel` |
 | `PlayerConfirmMatchReq` | C->S | 8928 | match_type, is_agreed | mapped | id: cmd id getter, sender match against an older client; fields: writer tags (match_type); writer tags, dump name (is_agreed) | `src/request.rs` `on_confirm` |
 | `PlayerConfirmMatchRsp` | S->C | 26126 | retcode, match_type, match_id, is_agreed | mapped | id and fields: dump name | `src/request.rs` `on_confirm` |
-| `PlayerGCGMatchConfirmNotify` | S->C | 37 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/events.rs` `relay_agrees` |
-| `PlayerGCGMatchDismissNotify` | S->C | 23926 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
-| `PlayerGeneralMatchConfirmNotify` | S->C | 26973 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/events.rs` `relay_agrees` |
-| `PlayerGeneralMatchDismissNotify` | S->C | 26019 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
+| `PlayerGCGMatchConfirmNotify` | S->C | 37 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/match_state/events.rs` `relay_agrees` |
+| `PlayerGCGMatchDismissNotify` | S->C | 23926 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/match_state/events.rs` `dismiss` |
+| `PlayerGeneralMatchConfirmNotify` | S->C | 26973 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/match_state/events.rs` `relay_agrees` |
+| `PlayerGeneralMatchDismissNotify` | S->C | 26019 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/match_state/events.rs` `dismiss` |
 | `PlayerGetForceQuitBanInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; no candidate sender fits (375, 26756 and 7857 ruled out by their senders, 009 11-27; the 26490 handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass), so no id is pinned (plan 071, plan 009 progress); the handler is registered but unreachable; its Rsp is mapped (26490); 079 "Match punish daily recover" | `src/punish.rs` `on_ban_info` |
 | `PlayerGetForceQuitBanInfoRsp` | S->C | 26490 | none | mapped | id: dump name | `src/punish.rs` `on_ban_info` |
-| `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | `src/events.rs` `formed`, `src/join.rs` `agreed_result` |
-| `PlayerMatchInfoNotify` | S->C | 29576 | match_param_list, match_id, dungeon_id, host_uid, match_type, mp_play_id, match_begin_time*, estimate_match_cost_time* | partial | id and fields: dump name; not mapped: match_begin_time, estimate_match_cost_time | `src/match_state.rs` `info_notify`, `MatchTarget::info` |
-| `PlayerMatchStopNotify` | S->C | 5621 | reason, host_uid | mapped | id and fields: dump name | `src/match_state.rs` `stop` |
-| `PlayerMatchSuccNotify` | S->C | 20579 | match_type, dungeon_id, mp_play_id, confirm_end_time, host_uid, general_match_info, gcg_match_info | mapped | id and fields: dump name | `src/events.rs` `succ_notify`, `offer` |
+| `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | `src/match_state/events.rs` `formed`, `src/match_state/join.rs` `agreed_result` |
+| `PlayerMatchInfoNotify` | S->C | 29576 | match_param_list, match_id, dungeon_id, host_uid, match_type, mp_play_id, match_begin_time*, estimate_match_cost_time* | partial | id and fields: dump name; not mapped: match_begin_time, estimate_match_cost_time | `src/match_state/mod.rs` `info_notify`, `MatchTarget::info` |
+| `PlayerMatchStopNotify` | S->C | 5621 | reason, host_uid | mapped | id and fields: dump name | `src/match_state/mod.rs` `stop` |
+| `PlayerMatchSuccNotify` | S->C | 20579 | match_type, dungeon_id, mp_play_id, confirm_end_time, host_uid, general_match_info, gcg_match_info | mapped | id and fields: dump name | `src/match_state/events.rs` `succ_notify`, `offer` |
 | `PlayerStartMatchReq` | C->S | 20106 | match_type, dungeon_id, match_id, match_param_list, mp_play_id, mechanicus_difficult_level* | partial | id: cmd id getter, sender match against an older client, AstaPS; fields: writer tags (match_type); writer tags, dump name (dungeon_id, match_id, match_param_list, mp_play_id); not mapped: mechanicus_difficult_level; the unmapped level is only echoed; 079 "Match punish daily recover" | `src/request.rs` `on_start`, `check_start` |
 | `PlayerStartMatchRsp` | S->C | 21663 | retcode, punish_end_time, match_type, dungeon_id, mp_play_id, match_id, mechanicus_difficult_level* | partial | id and fields: dump name; not mapped: mechanicus_difficult_level; 079 "Match punish daily recover" | `src/request.rs` `on_start` |
-| `ScenePlayInfoListNotify` | S->C | 27732 | play_info_list | mapped | id and fields: dump name | `src/play.rs` `notify_scene_plays` |
-| `MpPlayGuestReplyInviteReq` | C->S | 21206 | is_agree, mp_play_id | mapped | id and fields: dump name | src/mp_play.rs `on_guest_reply` |
-| `MpPlayGuestReplyInviteRsp` | S->C | 5250 | retcode | mapped | id and fields: dump name | src/mp_play.rs `on_guest_reply` |
-| `MpPlayGuestReplyNotify` | S->C | 7881 | is_agree, uid, mp_play_id | mapped | id and fields: dump name | src/mp_play.rs `guest_reply` |
-| `MpPlayInviteResultNotify` | S->C | 1747 | all_agree, mp_play_id | mapped | id and fields: dump name | src/mp_play.rs `guest_reply` |
-| `MpPlayOwnerCheckReq` | C->S | 29037 | mp_play_id, is_skip_match | mapped | id: field shape; fields: field shape | src/mp_play.rs `on_owner_check` |
-| `MpPlayOwnerCheckRsp` | S->C | 7359 | is_skip_match, retcode, wrong_uid, mp_play_id | mapped | id and fields: dump name | src/mp_play.rs `on_owner_check` |
-| `MpPlayOwnerStartInviteReq` | C->S | 8549 | mp_play_id, is_skip_match | mapped | id: field shape; fields: field shape | src/mp_play.rs `on_owner_start_invite` |
-| `MpPlayOwnerStartInviteRsp` | S->C | 3688 | mp_play_id, retcode, is_skip_match | mapped | id and fields: dump name | src/mp_play.rs `on_owner_start_invite` |
+| `ScenePlayInfoListNotify` | S->C | 27732 | play_info_list | mapped | id and fields: dump name | `src/play/mod.rs` `notify_scene_plays` |
+| `MpPlayGuestReplyInviteReq` | C->S | 21206 | is_agree, mp_play_id | mapped | id and fields: dump name | src/play/mp.rs `on_guest_reply` |
+| `MpPlayGuestReplyInviteRsp` | S->C | 5250 | retcode | mapped | id and fields: dump name | src/play/mp.rs `on_guest_reply` |
+| `MpPlayGuestReplyNotify` | S->C | 7881 | is_agree, uid, mp_play_id | mapped | id and fields: dump name | src/play/mp.rs `guest_reply` |
+| `MpPlayInviteResultNotify` | S->C | 1747 | all_agree, mp_play_id | mapped | id and fields: dump name | src/play/mp.rs `guest_reply` |
+| `MpPlayOwnerCheckReq` | C->S | 29037 | mp_play_id, is_skip_match | mapped | id: field shape; fields: field shape | src/play/mp.rs `on_owner_check` |
+| `MpPlayOwnerCheckRsp` | S->C | 7359 | is_skip_match, retcode, wrong_uid, mp_play_id | mapped | id and fields: dump name | src/play/mp.rs `on_owner_check` |
+| `MpPlayOwnerStartInviteReq` | C->S | 8549 | mp_play_id, is_skip_match | mapped | id: field shape; fields: field shape | src/play/mp.rs `on_owner_start_invite` |
+| `MpPlayOwnerStartInviteRsp` | S->C | 3688 | mp_play_id, retcode, is_skip_match | mapped | id and fields: dump name | src/play/mp.rs `on_owner_start_invite` |
 
 ## open-shen-feature-shop
 
@@ -1976,54 +1976,54 @@ Folder `crates/open-shen-feature-social`. Friends, chat, profiles, blacklist and
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `AddBlacklistReq` | C->S | 27219 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_add_blacklist` |
-| `AddBlacklistRsp` | S->C | 22850 | target_friend_brief, retcode | mapped | id and fields: dump name | `src/friends.rs` `respond_block` |
-| `AddFriendNotify` | S->C | 537 | target_friend_brief, target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_added_push` |
-| `AskAddFriendNotify` | S->C | 21995 | target_friend_brief, target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_asked_push` |
-| `AskAddFriendReq` | C->S | 29876 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_ask_add_friend` |
-| `AskAddFriendRsp` | S->C | 4237 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_asked` |
-| `DealAddFriendReq` | C->S | 9350 | target_uid, deal_add_friend_result | mapped | id and fields: dump name | `src/friends.rs` `on_deal_add_friend` |
-| `DealAddFriendRsp` | S->C | 7832 | target_uid, deal_add_friend_result, retcode | mapped | id and fields: dump name | `src/friends.rs` `respond_deal` |
-| `DeleteFriendNotify` | S->C | 23556 | target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_removed_push` |
-| `DeleteFriendReq` | C->S | 29990 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_delete_friend` |
-| `DeleteFriendRsp` | S->C | 22275 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `respond_delete` |
-| `GetBeyondPlayerInfoReq` | C->S | 25656 | player_uid_list, reason | mapped | id: cmd id getter; fields: writer tags | `src/friends.rs` `on_get_beyond_player_info` |
-| `GetBeyondPlayerInfoRsp` | S->C | 22697 | reason, player_info_list | mapped | id: cmd id getter; fields: writer tags, dump name (reason), parser tag and reply handler (player_info_list) | `src/friends.rs` `on_online_briefs` |
-| `GetChatEmojiCollectionReq` | C->S | 27745 | none | mapped | id: cmd id getter, sender match against an older client | `src/chat.rs` `on_get_emoji_collection` |
-| `GetChatEmojiCollectionRsp` | S->C | 9375 | chat_emoji_collection_data | mapped | id and fields: dump name | `src/chat.rs` `on_get_emoji_collection` |
-| `GetFriendShowAvatarInfoReq` | C->S | 5651 | uid | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (uid) | `src/showcase.rs` `on_get_show_avatar_info` |
-| `GetFriendShowAvatarInfoRsp` | S->C | 2283 | uid, show_avatar_info_list, retcode | mapped | id and fields: dump name | `src/showcase.rs` `on_show_avatars`, `own_show_avatar_info` |
-| `GetPlayerBlacklistReq` | C->S | 20276 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends.rs` `on_get_blacklist` |
-| `GetPlayerBlacklistRsp` | S->C | 23647 | blacklist, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_blacklist_briefs` |
-| `GetPlayerFriendListReq` | C->S | 1684 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends.rs` `on_get_friend_list` |
-| `GetPlayerFriendListRsp` | S->C | 29281 | friend_list, ask_friend_list | mapped | id: dump name; fields: writer tags (friend_list, ask_friend_list) | `src/friends.rs` `respond_friend_list` |
-| `GetPlayerSocialDetailReq` | C->S | 533 | uid | mapped | id and fields: dump name | `src/profile.rs` `on_get_social_detail` |
-| `GetPlayerSocialDetailRsp` | S->C | 9233 | detail_data, retcode | mapped | id and fields: dump name | `src/profile.rs` `respond` |
-| `GetRecentMpPlayerListReq` | C->S | 3402 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends.rs` `on_get_recent_mp_players` |
-| `GetRecentMpPlayerListRsp` | S->C | 20871 | none | mapped | id: dump name | `src/friends.rs` `on_get_recent_mp_players` |
-| `PlayerReportReq` | C->S | 27416 | target_uid, reason | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid); dump name (reason) | `src/friends.rs` `on_player_report` |
-| `PlayerReportRsp` | S->C | 6611 | target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_player_report` |
-| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | `src/chat.rs` `notify`, `on_chat_push`; `src/contact.rs` `record` |
-| `PrivateChatReq` | C->S | 2018 | target_uid, text, icon | mapped | id and fields: dump name | `src/chat.rs` `on_private_chat` |
-| `PrivateChatRsp` | S->C | 24603 | retcode | mapped | id and fields: dump name | `src/chat.rs` `respond` |
-| `PullPrivateChatReq` | C->S | 9281 | pull_num, target_uid | mapped | id and fields: dump name | `src/chat.rs` `on_pull_private_chat` (`from_sequence` unread) |
-| `PullPrivateChatRsp` | S->C | 29757 | chat_info, retcode | mapped | id: dump name; fields: dump name, field shape (chat_info); dump name (retcode) | `src/chat.rs` `respond_pull` |
-| `PullRecentChatReq` | C->S | 1556 | none | mapped | id: dump name | `src/chat.rs` `on_pull_recent_chat` (`pull_num` and `begin_sequence` unread) |
-| `PullRecentChatRsp` | S->C | 25574 | chat_info | mapped | id: dump name; fields: dump name, field shape (chat_info) | `src/chat.rs` `on_recent` |
-| `ReadPrivateChatReq` | C->S | 22944 | target_uid | mapped | id and fields: dump name | `src/chat.rs` `on_read_private_chat` |
-| `ReadPrivateChatRsp` | S->C | 23267 | retcode | mapped | id and fields: dump name | `src/chat.rs` `on_read_private_chat` |
-| `RemoveBlacklistReq` | C->S | 20093 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_remove_blacklist` |
-| `RemoveBlacklistRsp` | S->C | 5960 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_unblocked` |
-| `SetChatEmojiCollectionReq` | C->S | 2125 | none | mapped | id: dump name | `src/chat.rs` `on_set_emoji_collection` (accepted, not stored) |
-| `SetChatEmojiCollectionRsp` | S->C | 9390 | retcode | mapped | id and fields: dump name | `src/chat.rs` `on_set_emoji_collection` |
-| `SetFriendRemarkNameReq` | C->S | 28252 | remark_name, uid | mapped | id and fields: dump name | `src/friends.rs` `on_set_remark` |
-| `SetFriendRemarkNameRsp` | S->C | 29846 | remark_name, uid, is_clear_remark, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_remarked` |
-| `UpdatePlayerShowAvatarListReq` | C->S | 21087 | show_avatar_id_list, is_show_avatar | mapped | id: cmd id getter, sender match against an older client; fields: field shape (show_avatar_id_list); writer tags, sender match against an older client (is_show_avatar) | `src/showcase.rs` `on_update_show_avatars` |
-| `UpdatePlayerShowAvatarListRsp` | S->C | 29078 | show_avatar_id_list, is_show_avatar, retcode | mapped | id and fields: dump name | `src/showcase.rs` `on_update_show_avatars` |
-| `UpdatePlayerShowNameCardListReq` | C->S | 28628 | show_name_card_id_list | mapped | id and fields: dump name | `src/showcase.rs` `on_update_show_name_cards` |
-| `UpdatePlayerShowNameCardListRsp` | S->C | 21097 | show_name_card_id_list, retcode | mapped | id and fields: dump name | `src/showcase.rs` `on_update_show_name_cards` |
-| `GetBeyondPlayerSocialInfoReq` | C->S | 6368 | param | mapped | id: cmd id getter, logged packets; fields: dump name | src/friends.rs `on_get_beyond_player_social_info` |
-| `GetBeyondPlayerSocialInfoRsp` | S->C | 24893 | param | mapped | id: cmd id getter; fields: field shape | src/friends.rs `on_get_beyond_player_social_info` |
+| `AddBlacklistReq` | C->S | 27219 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends/mod.rs` `on_add_blacklist` |
+| `AddBlacklistRsp` | S->C | 22850 | target_friend_brief, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `respond_block` |
+| `AddFriendNotify` | S->C | 537 | target_friend_brief, target_uid | mapped | id and fields: dump name | `src/friends/mod.rs` `on_added_push` |
+| `AskAddFriendNotify` | S->C | 21995 | target_friend_brief, target_uid | mapped | id and fields: dump name | `src/friends/mod.rs` `on_asked_push` |
+| `AskAddFriendReq` | C->S | 29876 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends/mod.rs` `on_ask_add_friend` |
+| `AskAddFriendRsp` | S->C | 4237 | target_uid, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `on_asked` |
+| `DealAddFriendReq` | C->S | 9350 | target_uid, deal_add_friend_result | mapped | id and fields: dump name | `src/friends/mod.rs` `on_deal_add_friend` |
+| `DealAddFriendRsp` | S->C | 7832 | target_uid, deal_add_friend_result, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `respond_deal` |
+| `DeleteFriendNotify` | S->C | 23556 | target_uid | mapped | id and fields: dump name | `src/friends/mod.rs` `on_removed_push` |
+| `DeleteFriendReq` | C->S | 29990 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends/mod.rs` `on_delete_friend` |
+| `DeleteFriendRsp` | S->C | 22275 | target_uid, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `respond_delete` |
+| `GetBeyondPlayerInfoReq` | C->S | 25656 | player_uid_list, reason | mapped | id: cmd id getter; fields: writer tags | `src/friends/mod.rs` `on_get_beyond_player_info` |
+| `GetBeyondPlayerInfoRsp` | S->C | 22697 | reason, player_info_list | mapped | id: cmd id getter; fields: writer tags, dump name (reason), parser tag and reply handler (player_info_list) | `src/friends/mod.rs` `on_online_briefs` |
+| `GetChatEmojiCollectionReq` | C->S | 27745 | none | mapped | id: cmd id getter, sender match against an older client | `src/chat/mod.rs` `on_get_emoji_collection` |
+| `GetChatEmojiCollectionRsp` | S->C | 9375 | chat_emoji_collection_data | mapped | id and fields: dump name | `src/chat/mod.rs` `on_get_emoji_collection` |
+| `GetFriendShowAvatarInfoReq` | C->S | 5651 | uid | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (uid) | `src/profile/showcase.rs` `on_get_show_avatar_info` |
+| `GetFriendShowAvatarInfoRsp` | S->C | 2283 | uid, show_avatar_info_list, retcode | mapped | id and fields: dump name | `src/profile/showcase.rs` `on_show_avatars`, `own_show_avatar_info` |
+| `GetPlayerBlacklistReq` | C->S | 20276 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends/mod.rs` `on_get_blacklist` |
+| `GetPlayerBlacklistRsp` | S->C | 23647 | blacklist, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `on_blacklist_briefs` |
+| `GetPlayerFriendListReq` | C->S | 1684 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends/mod.rs` `on_get_friend_list` |
+| `GetPlayerFriendListRsp` | S->C | 29281 | friend_list, ask_friend_list | mapped | id: dump name; fields: writer tags (friend_list, ask_friend_list) | `src/friends/mod.rs` `respond_friend_list` |
+| `GetPlayerSocialDetailReq` | C->S | 533 | uid | mapped | id and fields: dump name | `src/profile/mod.rs` `on_get_social_detail` |
+| `GetPlayerSocialDetailRsp` | S->C | 9233 | detail_data, retcode | mapped | id and fields: dump name | `src/profile/mod.rs` `respond` |
+| `GetRecentMpPlayerListReq` | C->S | 3402 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends/mod.rs` `on_get_recent_mp_players` |
+| `GetRecentMpPlayerListRsp` | S->C | 20871 | none | mapped | id: dump name | `src/friends/mod.rs` `on_get_recent_mp_players` |
+| `PlayerReportReq` | C->S | 27416 | target_uid, reason | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid); dump name (reason) | `src/friends/mod.rs` `on_player_report` |
+| `PlayerReportRsp` | S->C | 6611 | target_uid | mapped | id and fields: dump name | `src/friends/mod.rs` `on_player_report` |
+| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | `src/chat/mod.rs` `notify`, `on_chat_push`; `src/chat/contact.rs` `record` |
+| `PrivateChatReq` | C->S | 2018 | target_uid, text, icon | mapped | id and fields: dump name | `src/chat/mod.rs` `on_private_chat` |
+| `PrivateChatRsp` | S->C | 24603 | retcode | mapped | id and fields: dump name | `src/chat/mod.rs` `respond` |
+| `PullPrivateChatReq` | C->S | 9281 | pull_num, target_uid | mapped | id and fields: dump name | `src/chat/mod.rs` `on_pull_private_chat` (`from_sequence` unread) |
+| `PullPrivateChatRsp` | S->C | 29757 | chat_info, retcode | mapped | id: dump name; fields: dump name, field shape (chat_info); dump name (retcode) | `src/chat/mod.rs` `respond_pull` |
+| `PullRecentChatReq` | C->S | 1556 | none | mapped | id: dump name | `src/chat/mod.rs` `on_pull_recent_chat` (`pull_num` and `begin_sequence` unread) |
+| `PullRecentChatRsp` | S->C | 25574 | chat_info | mapped | id: dump name; fields: dump name, field shape (chat_info) | `src/chat/mod.rs` `on_recent` |
+| `ReadPrivateChatReq` | C->S | 22944 | target_uid | mapped | id and fields: dump name | `src/chat/mod.rs` `on_read_private_chat` |
+| `ReadPrivateChatRsp` | S->C | 23267 | retcode | mapped | id and fields: dump name | `src/chat/mod.rs` `on_read_private_chat` |
+| `RemoveBlacklistReq` | C->S | 20093 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends/mod.rs` `on_remove_blacklist` |
+| `RemoveBlacklistRsp` | S->C | 5960 | target_uid, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `on_unblocked` |
+| `SetChatEmojiCollectionReq` | C->S | 2125 | none | mapped | id: dump name | `src/chat/mod.rs` `on_set_emoji_collection` (accepted, not stored) |
+| `SetChatEmojiCollectionRsp` | S->C | 9390 | retcode | mapped | id and fields: dump name | `src/chat/mod.rs` `on_set_emoji_collection` |
+| `SetFriendRemarkNameReq` | C->S | 28252 | remark_name, uid | mapped | id and fields: dump name | `src/friends/mod.rs` `on_set_remark` |
+| `SetFriendRemarkNameRsp` | S->C | 29846 | remark_name, uid, is_clear_remark, retcode | mapped | id and fields: dump name | `src/friends/mod.rs` `on_remarked` |
+| `UpdatePlayerShowAvatarListReq` | C->S | 21087 | show_avatar_id_list, is_show_avatar | mapped | id: cmd id getter, sender match against an older client; fields: field shape (show_avatar_id_list); writer tags, sender match against an older client (is_show_avatar) | `src/profile/showcase.rs` `on_update_show_avatars` |
+| `UpdatePlayerShowAvatarListRsp` | S->C | 29078 | show_avatar_id_list, is_show_avatar, retcode | mapped | id and fields: dump name | `src/profile/showcase.rs` `on_update_show_avatars` |
+| `UpdatePlayerShowNameCardListReq` | C->S | 28628 | show_name_card_id_list | mapped | id and fields: dump name | `src/profile/showcase.rs` `on_update_show_name_cards` |
+| `UpdatePlayerShowNameCardListRsp` | S->C | 21097 | show_name_card_id_list, retcode | mapped | id and fields: dump name | `src/profile/showcase.rs` `on_update_show_name_cards` |
+| `GetBeyondPlayerSocialInfoReq` | C->S | 6368 | param | mapped | id: cmd id getter, logged packets; fields: dump name | src/friends/mod.rs `on_get_beyond_player_social_info` |
+| `GetBeyondPlayerSocialInfoRsp` | S->C | 24893 | param | mapped | id: cmd id getter; fields: field shape | src/friends/mod.rs `on_get_beyond_player_social_info` |
 
 ## open-shen-feature-ugc
 
@@ -2054,43 +2054,43 @@ Folder `crates/open-shen-feature-widget`. Gadget widgets, quick slots, anchors, 
 |---|---|---|---|---|---|---|
 | `AllWidgetBackgroundActiveStateNotify` | S->C | 21236 | background_active_widget_list | mapped | id and fields: dump name | `src/handlers.rs` `change_background` |
 | `AllWidgetDataNotify` | S->C | 1743 | oneoff_gather_point_detector_data_list, lunch_box_data, material_id_list, EHHHNEBOJIL, slot_list, cool_down_group_data_list, client_collector_data_list, background_active_widget_list, weather_wizard_data, anchor_point_list, sky_crystal_detector_data, next_anchor_point_usable_time*, anchor_point_material_next_usable_time_list | partial | id: dump name; fields: dump name (oneoff_gather_point_detector_data_list, lunch_box_data, material_id_list, slot_list, client_collector_data_list, background_active_widget_list, weather_wizard_data, sky_crystal_detector_data, anchor_point_material_next_usable_time_list); AstaPS (cool_down_group_data_list, anchor_point_list); client (EHHHNEBOJIL at 340: the quick slot setter's second argument); not mapped: next_anchor_point_usable_time, which 7.2 replaces with the per-material list | `src/handlers.rs` `notify_all` |
-| `AnchorPointDataNotify` | S->C | 29928 | anchor_point_list, next_usable_time*, anchor_point_material_next_usable_time_list | partial | id: dump name; fields: dump name (anchor_point_list, the list `AllWidgetDataNotify` holds at 11; anchor_point_material_next_usable_time_list); not mapped: next_usable_time, which 7.2 replaces with the per-material list (plan 072) | `src/anchor.rs` `notify` |
+| `AnchorPointDataNotify` | S->C | 29928 | anchor_point_list, next_usable_time*, anchor_point_material_next_usable_time_list | partial | id: dump name; fields: dump name (anchor_point_list, the list `AllWidgetDataNotify` holds at 11; anchor_point_material_next_usable_time_list); not mapped: next_usable_time, which 7.2 replaces with the per-material list (plan 072) | `src/widgets/anchor.rs` `notify` |
 | `ChangeWidgetBackgroundActiveStateReq` | C->S | 5053 | is_active, material_id | mapped | id and fields: dump name | `src/handlers.rs` `on_change_background` |
 | `ChangeWidgetBackgroundActiveStateRsp` | S->C | 20924 | retcode, material_id | mapped | id and fields: dump name | `src/handlers.rs` `on_change_background` |
 | `ClientCollectorDataNotify` | S->C | 1432 | client_collector_data_list | mapped | id and fields: dump name | `src/report.rs` `report` |
-| `FireworksLaunchDataNotify` | S->C | 8277 | scheme_data_list, last_use_scheme_id | mapped | id and fields: dump name | `src/fireworks.rs` `notify_launch` |
-| `FireworksReformDataNotify` | S->C | 24879 | fireworks_reform_data_list | mapped | id and fields: dump name | `src/fireworks.rs` `notify_reform` |
+| `FireworksLaunchDataNotify` | S->C | 8277 | scheme_data_list, last_use_scheme_id | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `notify_launch` |
+| `FireworksReformDataNotify` | S->C | 24879 | fireworks_reform_data_list | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `notify_reform` |
 | `GetWidgetQuickSlotListReq` | C->S | 6949 | none | mapped | id: cmd id getter, AstaPS | `src/handlers.rs` `on_get_quick_slot_list` |
 | `GetWidgetQuickSlotListRsp` | S->C | 9610 | material_id_list, EHHHNEBOJIL | mapped | id: cmd id getter, AstaPS; fields: writer tags (material_id_list); writer tags, dump name, field shape (EHHHNEBOJIL) | `src/handlers.rs` `on_get_quick_slot_list` |
 | `GetWidgetSlotReq` | C->S | 20085 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/handlers.rs` `on_get_slot` |
 | `GetWidgetSlotRsp` | S->C | 8352 | slot_list | mapped | id and fields: dump name | `src/handlers.rs` `on_get_slot` |
-| `LaunchFireworksReq` | C->S | 3257 | scheme_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
-| `LaunchFireworksRsp` | S->C | 2109 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
+| `LaunchFireworksReq` | C->S | 3257 | scheme_data | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `on_launch` |
+| `LaunchFireworksRsp` | S->C | 2109 | retcode | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `on_launch` |
 | `OneoffGatherPointDetectorDataNotify` | S->C | 3178 | oneoff_gather_point_detector_data_list | mapped | id and fields: dump name | `src/report.rs` `notify_detectors` |
 | `QuickUseWidgetReq` | C->S | 9655 | is_force_ignore_cd, location_info, camera_info, creator_info, client_detector_info | mapped | id and fields: dump name (`is_force_ignore_cd`: the request's only bool, as in 7.0) | `src/use_plan.rs` `UseParam::of_quick_use`, `check_quick_use` (the game seam answers; `thunder_bird_feather_info` and `sorush_info` read as unhandled) |
-| `ReformFireworksReq` | C->S | 73 | fireworks_reform_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
-| `ReformFireworksRsp` | S->C | 22328 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
+| `ReformFireworksReq` | C->S | 73 | fireworks_reform_data | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `on_reform` |
+| `ReformFireworksRsp` | S->C | 22328 | retcode | mapped | id and fields: dump name | `src/widgets/fireworks.rs` `on_reform` |
 | `SetUpLunchBoxWidgetReq` | C->S | 670 | lunch_box_data | mapped | id and fields: dump name | `src/handlers.rs` `on_set_up_lunch_box` |
 | `SetUpLunchBoxWidgetRsp` | S->C | 8439 | lunch_box_data, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_set_up_lunch_box` |
 | `SetWidgetQuickSlotListReq` | C->S | 7927 | material_id_list, EHHHNEBOJIL | mapped | id: cmd id getter, AstaPS; fields: writer tags (material_id_list, EHHHNEBOJIL) | `src/handlers.rs` `on_set_quick_slot_list` |
 | `SetWidgetQuickSlotListRsp` | S->C | 29311 | material_id_list, EHHHNEBOJIL | mapped | id: cmd id getter; fields: writer tags (material_id_list); writer tags, field shape (EHHHNEBOJIL) | `src/handlers.rs` `on_set_quick_slot_list` |
-| `SetWidgetSlotReq` | C->S | 9432 | material_id, op | mapped | id and fields: dump name | `src/slot.rs` `set_slot_req`, `src/handlers.rs` `on_set_slot` (`tag_list` ignored) |
+| `SetWidgetSlotReq` | C->S | 9432 | material_id, op | mapped | id and fields: dump name | `src/slot/mod.rs` `set_slot_req`, `src/handlers.rs` `on_set_slot` (`tag_list` ignored) |
 | `SetWidgetSlotRsp` | S->C | 29458 | material_id, op, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_set_slot` |
 | `SkyCrystalDetectorDataUpdateNotify` | S->C | 7152 | sky_crystal_detector_data | mapped | id and fields: dump name | `src/report.rs` `notify_sky_crystal` |
 | `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | `src/cooldown.rs` `start_and_notify` |
 | `WidgetDoBagReq` | C->S | 8050 | material_id, location_info, widget_creator_info | mapped | id and fields: dump name | `src/use_plan.rs` `UseParam::of_bag`, `check_bag_use` (the game seam answers) |
 | `WidgetReportReq` | C->S | 5815 | material_id, weather_wizard_shield_value, is_client_collect, is_clear_hint, is_clear_sky_crystal_hint | mapped | id and fields: dump name (the three flags: the widget module's report sender and its callers) | `src/handlers.rs` `on_report`, `src/report.rs` `report` |
 | `WidgetReportRsp` | S->C | 5758 | retcode, material_id | mapped | id and fields: dump name | `src/handlers.rs` `on_report` |
-| `WidgetSlotChangeNotify` | S->C | 3081 | slot, op | mapped | id and fields: dump name | `src/slot.rs` `change_notify` |
-| `WidgetUpdateExtraCDReq` | C->S | 23717 | cd_group, extra_cd_type, material_id | mapped | id and fields: dump name | `src/attach_group.rs` `on_update_extra_cd` |
-| `WidgetUpdateExtraCDRsp` | S->C | 2955 | cool_data, extra_cd_type, retcode, cd_group, material_id | mapped | id and fields: dump name | `src/attach_group.rs` `on_update_extra_cd` |
-| `WidgetUseAttachAbilityGroupChangeNotify` | S->C | 3683 | material_id, is_attach | mapped | id and fields: dump name | `src/attach_group.rs` `notify` |
-| `WidgetWeatherWizardDataNotify` | S->C | 25712 | shield_value | mapped | id and fields: dump name | `src/weather_wizard.rs` `refresh` |
+| `WidgetSlotChangeNotify` | S->C | 3081 | slot, op | mapped | id and fields: dump name | `src/slot/mod.rs` `change_notify` |
+| `WidgetUpdateExtraCDReq` | C->S | 23717 | cd_group, extra_cd_type, material_id | mapped | id and fields: dump name | `src/widgets/attach_group.rs` `on_update_extra_cd` |
+| `WidgetUpdateExtraCDRsp` | S->C | 2955 | cool_data, extra_cd_type, retcode, cd_group, material_id | mapped | id and fields: dump name | `src/widgets/attach_group.rs` `on_update_extra_cd` |
+| `WidgetUseAttachAbilityGroupChangeNotify` | S->C | 3683 | material_id, is_attach | mapped | id and fields: dump name | `src/widgets/attach_group.rs` `notify` |
+| `WidgetWeatherWizardDataNotify` | S->C | 25712 | shield_value | mapped | id and fields: dump name | `src/widgets/weather_wizard.rs` `refresh` |
 
 Named here, catalogued elsewhere:
 
 - `QuickUseWidgetRsp` (27638): named in a doc comment; the game seam builds it with this crate's detector data.
-- `AnchorPointOpReq` (27029): named in doc comments (`src/anchor.rs`); the game seam decodes it and calls `on_anchor_op`.
+- `AnchorPointOpReq` (27029): named in doc comments (`src/widgets/anchor.rs`); the game seam decodes it and calls `on_anchor_op`.
 
 ## Gaps by priority
 

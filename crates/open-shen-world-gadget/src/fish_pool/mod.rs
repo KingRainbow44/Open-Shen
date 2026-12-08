@@ -24,8 +24,8 @@ use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
+use crate::gadget::state::set_state;
 use crate::gadget::{Gadget, MISS, now_s};
-use crate::state::set_state;
 use angler::exit_pool;
 use upkeep::{disperse, refresh_daily, tick};
 

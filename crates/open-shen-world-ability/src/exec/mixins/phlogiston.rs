@@ -91,7 +91,7 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, mixin};
-    use crate::team::init_server_entity_abilities;
+    use crate::grant::team::init_server_entity_abilities;
     use crate::testing::OWNER;
 
     const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };

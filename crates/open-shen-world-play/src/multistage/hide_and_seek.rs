@@ -12,8 +12,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSlot, HideAndSeekTables};
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
-use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::find_or_load_group;
+use open_shen_world_group::group::dynamic::{
+    Unload, register_dynamic_group, unregister_dynamic_group,
+};
 use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
@@ -976,8 +978,8 @@ mod tests {
         HideAndSeekPlayerReadyNotify, HideAndSeekPlayerSetAvatarNotify,
         HideAndSeekV4PlayerBattleInfo, MultistagePlayEndNotify, MultistagePlayInfoNotify,
     };
-    use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_group::find_group;
+    use open_shen_world_group::group::dynamic::DynamicGroups;
     use open_shen_world_group::load::{UnloadReason, unload_group};
 
     use super::*;

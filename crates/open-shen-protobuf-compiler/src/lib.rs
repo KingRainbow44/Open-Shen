@@ -1,6 +1,5 @@
 //! Build-script code generator for client protocol and internal protobuf schemas.
 
-mod boxing;
 mod correlate;
 mod diag;
 mod emit;
@@ -10,10 +9,8 @@ pub mod lock;
 mod manifest;
 mod mask;
 mod names;
-mod payload;
 #[cfg(feature = "runtime")]
 pub mod runtime;
-mod spelling;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -506,7 +503,7 @@ fn compile_internal(
         .collect();
     let mut schema = ir::build_schema(&pool, &roles, Some(COMMON_PACKAGE), diags);
     schema.package = package.clone();
-    boxing::mark_boxed(&mut schema);
+    ir::boxing::mark_boxed(&mut schema);
     if diags.has_errors() {
         return None;
     }
@@ -641,8 +638,8 @@ fn load_base(files: &[SourceFile], shared: &[String], diags: &mut Diagnostics) -
         .collect();
 
     let mut schema = ir::build_schema(&pool, &roles, None, diags);
-    payload::resolve_payloads(&mut schema, diags);
-    boxing::mark_boxed(&mut schema);
+    ir::payload::resolve_payloads(&mut schema, diags);
+    ir::boxing::mark_boxed(&mut schema);
 
     (!diags.has_errors()).then_some(schema)
 }

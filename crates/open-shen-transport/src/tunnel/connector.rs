@@ -8,17 +8,17 @@ use tokio::sync::{Mutex as AsyncMutex, mpsc};
 use tokio::time::{Instant, timeout};
 use tracing::debug;
 
+use crate::address::identity::{Identity, Incarnation, ServerId, ServiceKind};
 use crate::broker::Broker;
 use crate::catalogue::game;
-use crate::envelope::Context;
 use crate::error::BrokerError;
-use crate::identity::{Identity, Incarnation, ServerId, ServiceKind};
 use crate::proto::{TunnelHello, TunnelOpenRefusal, TunnelOpenReq};
 use crate::tunnel::connection::{DEFAULT_MAX_QUEUED_BYTES, Handshake};
 use crate::tunnel::endpoint::TunnelEndpoint;
 use crate::tunnel::frame::Frame;
 use crate::tunnel::listener::PROTOCOL_VERSION;
 use crate::tunnel::{Role, Tunnel, TunnelError, TunnelEvent, TunnelTx};
+use crate::wire::envelope::Context;
 
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(5);
@@ -290,11 +290,11 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::address::identity::{Region, Scope};
+    use crate::address::subject::Delivery;
+    use crate::broker::in_process::InProcessBus;
     use crate::config::BrokerConfig;
-    use crate::identity::{Region, Scope};
-    use crate::in_process::InProcessBus;
     use crate::proto::TunnelOpenRsp;
-    use crate::subject::Delivery;
     use crate::tunnel::{
         DEFAULT_MAX_HANDSHAKES, LostReason, TunnelIdentity, TunnelListenConfig, TunnelListener,
     };

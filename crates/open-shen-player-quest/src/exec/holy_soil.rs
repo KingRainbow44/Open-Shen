@@ -3,7 +3,7 @@
 use open_shen_resources::QuestExec;
 
 use super::{ExecCx, ExecError, ExecParams};
-use crate::exec_state::exec_state;
+use crate::exec::state::exec_state;
 use crate::tables;
 
 pub(super) fn begin_holy_soil(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
@@ -57,7 +57,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::exec_state::{ExecState, HolySoil};
+    use crate::exec::state::{ExecState, HolySoil};
     use crate::testing::{Harness, MAIN, QUEST, run_exec};
 
     fn holy_soil(harness: &Harness) -> HolySoil {

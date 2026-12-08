@@ -2,9 +2,9 @@ use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{GroupId, ItemId, SceneId, Vec3};
 use open_shen_world_home::ArrangementFacts;
 use open_shen_world_home::arrangement::SceneArrangement;
+use open_shen_world_home::arrangement::validate::{furniture_needed, validate};
 use open_shen_world_home::groups::{GroupRecordType, record_type};
 use open_shen_world_home::module::ModuleState;
-use open_shen_world_home::validate::{furniture_needed, validate};
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {

@@ -5,20 +5,22 @@ use open_shen_protobuf::Message;
 use open_shen_resources::FishStockType;
 use open_shen_types::{ConfigId, DropId, ItemLimitType, RewardId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
-use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::{SuiteState, suite_script};
+use open_shen_world_group::tide::pool::FromMonsterPool;
 use open_shen_world_group::{member, spawn_by_config};
 use tracing::debug;
 
-use crate::blossom_chest::BlossomChest;
-use crate::boss_chest::{BossChest, BossDeath, BossDeaths};
 use crate::chest::Chest;
-use crate::consts::GadgetType;
+use crate::chest::blossom::BlossomChest;
+use crate::chest::boss::{BossChest, BossDeath, BossDeaths};
 use crate::custom_gadget::CustomGadgetTree;
-use crate::custom_tree::TreeNode;
+use crate::custom_gadget::tree::TreeNode;
 use crate::fish_pool::{FishPoolSave, FishStock};
+use crate::gadget::consts::GadgetType;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
+use crate::interact::worktop::Worktop;
+use crate::loot::reward::{GeneralReward, RewardDrop};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
@@ -27,8 +29,6 @@ use crate::proto::{
     GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, RewardPartBin,
     WorktopPartBin,
 };
-use crate::reward::{GeneralReward, RewardDrop};
-use crate::worktop::Worktop;
 
 pub const GADGET_PARTS: PersistEntry = PersistEntry {
     tag: "world-gadget/gadgets",
@@ -607,11 +607,11 @@ mod tests {
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
-    use crate::consts::GadgetState;
+    use crate::gadget::consts::GadgetState;
+    use crate::gadget::state::{set_interactable, set_state, set_talk_state};
     use crate::interact::{InteractOp, apply, plan};
     use crate::platform::{PointArraySetup, RecordMode, RouteType};
     use crate::proto::SCHEMA_LOCK;
-    use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
         ROUND_ROUTE, SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
@@ -661,7 +661,7 @@ mod tests {
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
         set_talk_state(&mut harness.world, gear, 6800101).unwrap();
-        crate::worktop::set_options(&mut harness.world, worktop, &[7, 3]).unwrap();
+        crate::interact::worktop::set_options(&mut harness.world, worktop, &[7, 3]).unwrap();
 
         let group = reload(&mut harness, scene, group);
         let gear = harness.gadget(group, 1).unwrap();
@@ -946,7 +946,7 @@ mod tests {
         let group = harness.load(scene, 7);
 
         let worktop = harness.gadget(group, 4).unwrap();
-        crate::worktop::set_options(&mut harness.world, worktop, &[7]).unwrap();
+        crate::interact::worktop::set_options(&mut harness.world, worktop, &[7]).unwrap();
         set_state(&mut harness.world, worktop, GadgetState::GEAR_START).unwrap();
 
         let group = reload(&mut harness, scene, group);
@@ -1400,10 +1400,10 @@ mod tests {
 
         use open_shen_lua::{MonsterPoolScript, MonsterScript};
         use open_shen_world_group::persist::GROUP_STATE;
-        use open_shen_world_group::pool_tide::{
+        use open_shen_world_group::proto::GroupStateCompBin;
+        use open_shen_world_group::tide::pool::{
             MonsterPools, PointFilter, PoolFill, PoolTideSpec, start_pool_tide,
         };
-        use open_shen_world_group::proto::GroupStateCompBin;
 
         let source = "points = { { config_id = 21, pos = { x = 150, y = 0, z = 150 }, tag = 2 } }\n\
              init_config = { suite = 1 }\n\

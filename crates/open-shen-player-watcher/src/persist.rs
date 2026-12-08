@@ -7,11 +7,11 @@ use open_shen_protobuf::Message;
 use open_shen_resources::ResourcePack;
 use tracing::warn;
 
-use crate::counters::UpgradeCounters;
+use crate::global::push_tips::{PushTips, PushTipsState};
+use crate::input::stats::Records;
 use crate::proto::{RecordValueBin, RelicLevelCountsBin, WatcherCompBin, WatcherProgressBin};
-use crate::push_tips::{PushTips, PushTipsState};
+use crate::state::counters::UpgradeCounters;
 use crate::state::{Saved, WatcherId, WatcherKind, Watchers};
-use crate::stats::Records;
 
 pub const WATCHERS: PersistEntry = PersistEntry {
     tag: "player-watcher/watchers",

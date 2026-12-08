@@ -44,14 +44,14 @@ use crate::event::{
     PlayerEnteredRegion, raise,
 };
 use crate::group::MemberKind;
+use crate::group::variable::GroupVariableSet;
 use crate::group::{FromGroup, GroupIndex, GroupKey, GroupOrigin};
 use crate::load::{GroupLoadConfig, load_group};
 use crate::records::{DeathKind, on_member_died};
+use crate::scripts::vm::{CurrentCall, ScriptInputs, VmInstallers};
 use crate::scripts::{MemberLevels, RowLevel, load_scene_scripts};
 use crate::spawn::{MEET, MISS, MemberBuilders, RemoveMode, SpawnError, SpawnSource, SpawnSpec};
 use crate::suite::ChestRecords;
-use crate::variable::GroupVariableSet;
-use crate::vm::{CurrentCall, ScriptInputs, VmInstallers};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
@@ -263,7 +263,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, name, value): (Table, String, i64)| {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
-                crate::variable::set_variable(world, group, &name, value).is_ok()
+                crate::group::variable::set_variable(world, group, &name, value).is_ok()
             })
         })
         .map_err(probe)?;

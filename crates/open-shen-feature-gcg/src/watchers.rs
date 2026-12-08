@@ -11,10 +11,10 @@ use open_shen_player_watcher::{
 use open_shen_resources::{GcgFestivalMode, GcgTables, WatcherTriggerType};
 
 use crate::challenge::{self, Settle};
+use crate::deck::items::GOLD_FACE;
 use crate::deck::{self, DeckLimits};
-use crate::festival::AUTOMATIC_ARTISTRY;
-use crate::items::GOLD_FACE;
 use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem, GcgTavern};
+use crate::pvp::festival::AUTOMATIC_ARTISTRY;
 
 use WatcherTriggerType as T;
 

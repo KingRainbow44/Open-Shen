@@ -10,7 +10,9 @@ use open_shen_ecs::prelude::{
     owner_of,
 };
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::arena_challenge::{ArenaChallengeKey, level_won, report_level_won};
+use open_shen_feature_activity::activities::arena_challenge::{
+    ArenaChallengeKey, level_won, report_level_won,
+};
 #[cfg(feature = "feature-gcg")]
 use open_shen_feature_gcg::progress::GcgLeveledUp;
 use open_shen_player_core::avatar::AvatarDepots;
@@ -23,9 +25,9 @@ use open_shen_player_quest::event::{
 };
 use open_shen_player_quest::state::{ChapterState, ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
+use open_shen_player_watcher::input::stats::{self, Activity, MotionStep};
 #[cfg(feature = "feature-gcg")]
 use open_shen_player_watcher::on_gcg_level_up;
-use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
@@ -50,11 +52,11 @@ use open_shen_world_combat::{
 };
 use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::chest::ChestOpened;
+use open_shen_world_gadget::gadget::state::InteractEnabled;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::{EnvAnimalCaught, GadgetInteracted};
+use open_shen_world_gadget::loot::reward::GeneralRewardTaken;
 use open_shen_world_gadget::platform::PlatformStarted;
-use open_shen_world_gadget::reward::GeneralRewardTaken;
-use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleDashEnded, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
     rider_vehicle_type, riding,
@@ -66,7 +68,7 @@ use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
-use open_shen_world_group::variable::GroupVariableSet;
+use open_shen_world_group::group::variable::GroupVariableSet;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::scene_play::BattleWatchers;
 #[cfg(feature = "world-play")]
@@ -498,7 +500,7 @@ fn gallery_scored(world: &mut World, event: &GallerySettled) {
 /// The fleur fair hears the same owner-only settle events, co-op runs included.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
-    use open_shen_feature_activity::fleur_fair::minigame_settled;
+    use open_shen_feature_activity::activities::fleur_fair::minigame_settled;
 
     let Some(settle) = fleur_fair_settle(event) else {
         return;
@@ -515,8 +517,8 @@ fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn fleur_fair_settle(
     event: &GallerySettled,
-) -> Option<open_shen_feature_activity::fleur_fair::MinigameSettle> {
-    use open_shen_feature_activity::fleur_fair::{MinigameSettle, ScoredMinigame};
+) -> Option<open_shen_feature_activity::activities::fleur_fair::MinigameSettle> {
+    use open_shen_feature_activity::activities::fleur_fair::{MinigameSettle, ScoredMinigame};
 
     let (minigame, settle) = match &event.result.detail {
         SettleDetail::Balloon(settle) => (ScoredMinigame::Balloon, settle),
@@ -1683,7 +1685,7 @@ mod tests {
     fn the_owners_balloon_or_fall_settle_reaches_the_fleur_fair_co_op_too() {
         use std::collections::BTreeMap;
 
-        use open_shen_feature_activity::fleur_fair::ScoredMinigame;
+        use open_shen_feature_activity::activities::fleur_fair::ScoredMinigame;
         use open_shen_world_play::PlayerScores;
 
         let (owner, guest) = (Uid(1), Uid(2));

@@ -97,7 +97,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   queue on the session for
   `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read. With
   `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
-- `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
+- `src/session/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
   the ticket's client version, uid, account and its `updated_at_ms` at the token check, KCP
   token, routed game, last KCP rtt).

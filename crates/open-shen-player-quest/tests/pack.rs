@@ -8,13 +8,13 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId, OpenStates};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
-use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
+use open_shen_player_quest::analysis::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
+use open_shen_player_quest::analysis::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::daily::{ChestTier, chest_tier, set_by_gm};
-use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
-use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
+use open_shen_player_quest::story::personal_line::unlock;
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{

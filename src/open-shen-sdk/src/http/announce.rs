@@ -21,7 +21,7 @@ const ASSET_ROUTE: &str = "/announcement/assets";
 
 /// Where the 7.2 client opens the board as a web page.
 pub(crate) const PAGE_PATH: &str = "/hk4e/announcement/index.html";
-const PAGE: &str = include_str!("../../static/announcement.html");
+const PAGE: &str = include_str!("../../static/pages/announcement.html");
 
 /// `[sdk.announcements]`: content and banner files live in `<static_dir>/announcement/`.
 #[derive(Clone, Debug, Default, Deserialize)]

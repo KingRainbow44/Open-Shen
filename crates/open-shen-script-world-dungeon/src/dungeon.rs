@@ -4,7 +4,7 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, roster_dungeons};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{DungeonId, PointId, Uid, Vec3};
-use open_shen_world_dungeon::persistent::is_persistent;
+use open_shen_world_dungeon::instance::persistent::is_persistent;
 use open_shen_world_dungeon::{
     DungeonError, DungeonOutcome, DungeonScene, EnterPlan, FailReason, activate_check_point,
     count_time, enter, set_up_team, settle,

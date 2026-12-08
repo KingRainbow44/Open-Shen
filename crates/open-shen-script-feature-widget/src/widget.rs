@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::capture;
 use open_shen_feature_widget::config::SlotTag;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::slot::WidgetSlots;
+use open_shen_feature_widget::widgets::capture;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ItemId, MonsterId, Uid};

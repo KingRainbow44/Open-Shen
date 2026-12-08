@@ -14,7 +14,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::{debug, warn};
 
-use crate::trifle::Trifle;
+use crate::loot::trifle::Trifle;
 
 const LOG_DISTANCE: &str = "CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE";
 const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";

@@ -8,20 +8,23 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 ---
 
-- `abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a level
-  with a level row to state 3, assumed), `on_set_limit_region` (`QuestAbyssWarSetLimitRegionReq`,
-  a region a level row names to state 3, assumed; 0 does nothing), `on_account`
-  (`QuestAbyssWarAccountReq`, the account values in `QuestAbyssWarAccountRsp`), and
-  `QuestAbyssWarDataNotify` with the state and account lists whole, in the login burst
-  (`notify_all`) and after each write (`notify_changed`).
-- `accept_text.rs`: Accept rows for steps with no accept row from text facts (the client's
-  successor links, the wiki's requirement): a main's first step waits on each named main's single
-  `finishParent` step and the named adventure rank, a shown step right after a shown step on that
-  step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
+- `analysis/chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world
+  through the real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
+  `External`, `Client`, `Group` for a global var only group Lua writes), every client event fired
+  once (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its `Outcome`, `Stall` and
+  server-data touchpoints, `era` (`Official` rows or not), `broken_execs` (`ExecFinding`, `Missing`)
+  and `render_json`.
+- `analysis/mod.rs`: Static check module list: the chain check and the accept shape check.
+- `analysis/shape/accept_text.rs`: Accept rows for steps with no accept row from text facts (the
+  client's successor links, the wiki's requirement): a main's first step waits on each named main's
+  single `finishParent` step and the named adventure rank, a shown step right after a shown step on
+  that step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
   `infer` writes rows only where a cell matches 85% of at least 20 cases.
-- `anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
-  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
-  an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
+- `analysis/shape/begin.rs`: Talk begin conds read over quest vars, quest global vars and gender for
+  D12 (`VarBranchAnd`): `BeginConds::never_together`, `feeding_pairs`.
+- `analysis/shape/mod.rs`: 080's accept shape check over `QuestTables`: `finished_before` (followed
+  within a main), `shape` with `ShapeFinding`, `ShapeKind` and its `Strength`, `render_text` and
+  `render_json` for `quest-report --shape`.
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_finish_parent` (official
   GM `QUEST FINISH FATHER`), `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
@@ -29,31 +32,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
   each step it skipped (35604 of main 356).
-- `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
-  and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
-  `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
-  `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, the
-  `START_BARGAIN` and `STOP_BARGAIN` execs, and the `ITEM_LESS_THAN_BARGAIN` content over
-  `below_limit` (official `isPlayerItemLessThanBargainLimit`).
-- `chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world through the
-  real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
-  `External`, `Client`, `Group` for a global var only group Lua writes), every client event fired
-  once (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its `Outcome`, `Stall` and
-  server-data touchpoints, `era` (`Official` rows or not), `broken_execs`
-  (`ExecFinding`, `Missing`) and `render_json`.
-- `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
+- `chapter/mod.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
   level and `tryRecordChapterPreOpenByQuestId`), `notify_unsent` (begun chapters only) and
   `ChapterStateNotify`, sent once per state.
-- `check.rs`: The assumed 7.2 quest check: `QuestCheckReq` (1054; a live parent's check row,
-  a die over its faces plus the bonuses whose conds hold, the first result stands), the parent's
-  records (`recorded`, `records_proto` for `ParentQuest` 7) and `clear` (`QuestCheckDataNotify`).
-- `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
-  and `holds` (an unknown or unsupported cond holds, as official `checkCond`'s `default:`, or is
-  false under `QuestConfig`'s `strict_unsupported_cond`; its type logged once per process), the
-  `LUA_NOTIFY` cond and its runtime
-  `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
+- `chapter/tribal.rs`: Tribal Chronicles, post-3.4 and assumed (058): `TribalChapterDataNotify` in
+  the quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
+  `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`, any
+  other is left out.
 - `cond/activity.rs`: Through `WorldReads`, each needing feature-activity: `ACTIVITY_COND` (a
   cond, then 1 for met or 2 for expired), `ACTIVITY_END` (a schedule id past its end) and
   `ACTIVITY_SCHEDULE_OPEN_AND_COND` (a schedule open on its activity, then a met cond).
@@ -67,6 +54,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or
   `<` `params[1]`) and `PACK_HAVE_ITEM_WITH_ID` (the quick-use widget is `params[0]`, or is not
   unless `params[1]` is 1).
+- `cond/meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
+  back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
+  accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
+  deltas and the whole set in the quest burst.
+- `cond/mod.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
+  and `holds` (an unknown or unsupported cond holds, as official `checkCond`'s `default:`, or is
+  false under `QuestConfig`'s `strict_unsupported_cond`; its type logged once per process), the
+  `LUA_NOTIFY` cond and its runtime
+  `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` (the current depot's energy skill
   element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
@@ -82,20 +78,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   started or finished, `params[1]` not finished or failed).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`, the
   recovered `_NOT_EQUAL` of each included.
-- `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
-  back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
-  accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
-  deltas and the whole set in the quest burst.
 - `config.rs`: `QuestConfig` (`[game.quest]`, inserted by the game): `strict_unsupported_cond`,
   off by default.
-- `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
-  `has_passed` (blank or unparsable has passed).
-- `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
-  official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
-  guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
-  a quest state, parent state or quest var event tries only the steps `content_kinds` can move,
-  as official `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at
-  login) and `reach` (one content set to its count, the chain check's assumed event).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
@@ -108,23 +92,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
   while none is) and the assumed `FINISH_ANY_FOOD_COOK` (a dish at the pot's group and config,
   any or one `param_str` lists; feature-craft's pot cooks raise it through the seam).
-- `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
-  dungeon id; the settle two also read the recorded last settle in the login refresh, outside
-  that dungeon), `DUNGEON_OPEN_STATUE` (a statue claim of its dungeon), `FINISH_DAILY_DUNGEON`
-  and `FINISH_WEEKLY_DUNGEON` (any finished dungeon of the row type, reading the dungeon tables),
-  and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower); no 7.2 quest uses the
-  last four.
 - `content/gcg.rs`: `GCG_LEVEL_WIN` (exactly the level and 1 for a win or 2 for a loss, from
   feature-gcg's settles) and the assumed `GCG_GUIDE_PROGRESS` (set to a won level's place in its
   `GCGGameGroupExcelConfigData` group), needing feature-gcg.
-- `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
-  `TriggerExcelConfigData` id),
-  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
-  `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
-  `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
-  `param_str`), `INTERACT_GADGET` (the quest gadget's id), `PATTERN_GROUP_CLEAR_MONSTER` (the
-  pattern, owned by the step's parent) and `OPEN_CHEST_WITH_GADGET_ID` (scene 3, the city of the
-  chest group's area unless `params[0]` is 0, the `param_str` gadget list).
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list), `OBTAIN_MATERIAL_WITH_SUBTYPE` (a 3.4 material type number),
   `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
@@ -135,6 +105,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `"avatar;monster"` pair of a catch, feature-widget's settle of Linnea's own net) and
   `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot, feature-widget's slot
   change).
+- `content/mod.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
+  official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
+  guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
+  a quest state, parent state or quest var event tries only the steps `content_kinds` can move,
+  as official `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at
+  login) and `reach` (one content set to its count, the chain check's assumed event).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
@@ -157,8 +133,23 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestAbyssWarSetLimitRegionReq`), `EVENTS_ITEM_STATUS` (every listed
   entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL` (the check's filed result, a check with
   none reading 0, set on its own `QuestChecked`).
-- `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
-  `param_str` carries, read by `placed_point`, or the scene dummy point it names),
+- `content/world/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
+  dungeon id; the settle two also read the recorded last settle in the login refresh, outside
+  that dungeon), `DUNGEON_OPEN_STATUE` (a statue claim of its dungeon), `FINISH_DAILY_DUNGEON`
+  and `FINISH_WEEKLY_DUNGEON` (any finished dungeon of the row type, reading the dungeon tables),
+  and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower); no 7.2 quest uses the
+  last four.
+- `content/world/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
+  `TriggerExcelConfigData` id),
+  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
+  `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
+  `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
+  `param_str`), `INTERACT_GADGET` (the quest gadget's id), `PATTERN_GROUP_CLEAR_MONSTER` (the
+  pattern, owned by the step's parent) and `OPEN_CHEST_WITH_GADGET_ID` (scene 3, the city of the
+  chest group's area unless `params[0]` is 0, the `param_str` gadget list).
+- `content/world/mod.rs`: World content module list (`dungeon`, `group`, `scene`).
+- `content/world/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the
+  7.2 `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
   count as leaving),
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
@@ -172,29 +163,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `VehicleExcelConfigData` tag group holds the tag `params[0]`), and the assumed
   `CALL_PLAYER_TRAIN_IN_RANGE` (a train call from inside `LEAVE_SCENE_RANGE`'s range; its trigger
   is unbuilt, so its mains stay refused).
-- `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
-  their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
-  with its save points, confidence and vars), opening chapters by begin time, the coop conds and
-  1-based lock reasons (`COND_MEET` once none is left), the burst's `CoopDataNotify` and
-  `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is resent on level up and
-  quest finish), the unlock (points from the excel, the start point started with its coop from
-  `MainCoopConfig`), point start (its quest accepted past its conds), save (save points moved,
-  `MainCoopSaved` raised, the save point contents and conds checked), finish (an end save point
-  reached from the current point finishes its end point), the point finish by `endQuestList`,
-  the point move on a start quest's start (`on_quest_started`, from `lifecycle::start`), the
-  per-quest coop snapshots a quest of the current point restores on its next start
-  (`snapshots`; `on_rollback` drops those after a rollback's target), the
-  coop point accept rule (`can_accept_quest`), the login repair of a save's current point
-  (`repair_point`), the chapters' pictures (listed, unlocked silently or by
-  `CoopCgUpdateNotify`, shown on a point finish) and `check_picture` (052's picture frames),
-  the login reload of the start coop, cancel, reward, dialog save (echoed,
-  stores nothing) and viewed requests, the progress clear (the
-  coop sent `INVALID`, its quest series cancelled), the `MAIN_COOP_START` and
-  `MAIN_COOP_ENTER_SAVE_POINT` conds, the two `MAIN_COOP_*` save point contents and the
-  `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).
-- `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
-  (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
-  each progress event), the clear, generation (the common pool over `DailyTaskTables::pool`,
+- `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
+  `Attendance` (today's points and claims, the long-term store past the daily max, the resin
+  carry), `PointSource`, `ChestTier` (the digit after `_Lv` by official 3.4's chest names: 2
+  and 3 exquisite, 4 precious, 5 luxurious; any other common), `Rules`, the reached and
+  claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
+- `daily/mod.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`,
+  `try_refresh` (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and
+  before each progress event), the clear, generation (the common pool over `DailyTaskTables::pool`,
   its conds read as official `isDailyTaskSatisfiedCondition`, the activity type cond false)
   and start (scene groups as
   `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
@@ -211,11 +187,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
   score reward, `DailyAttendanceDataNotify` (page open) in the burst, at the reset and after each
   change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
-- `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
-  `Attendance` (today's points and claims, the long-term store past the daily max, the resin
-  carry), `PointSource`, `ChestTier` (the digit after `_Lv` by official 3.4's chest names: 2
-  and 3 exquisite, 4 precious, 5 luxurious; any other common), `Rules`, the reached and
-  claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, the sure pool, the front possible pool, then the common pool over
   `Server/DailyTaskPool.json` rows: satisfied, outside the exclude tags, cycle not spent, by
@@ -225,35 +196,21 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `GadgetGivingChanged`,
   `BargainFinished`, `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
-- `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
-  `splitToList`), `scene_point` (a scene and a dummy point name or a placed `[...]` point, shared
-  with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
-  failing or unsupported exec is skipped), `QuestExecFailures` and the
-  `open_shen_game_quest_exec_failures_total` counter.
 - `exec/abyss_war.rs`: The assumed Abyss war execs on `ExecState`: `SET_ABYSS_WAR_LEVEL_STATE`
   (a `,` list of levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`,
   `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends, then the notify; the four-param
   form logged and skipped), `CLEAR_ABYSS_WAR_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`
   (the notify).
-- `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
-  dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
-  `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
-  `SetDungeonWeatherArea`; run at once in their dungeon in the own world, else held in `ExecState`
-  (once per equal exec, with the quest's state) until `run_held` on its next entry there;
-  `drop_held` forgets a rolled back step's.
 - `exec/holy_soil.rs`: The assumed holy soil execs on `ExecState`: `BEGIN_HOLY_SOIL`,
   `FINISH_HOLY_SOIL` and the map region enable and disable, kept only where they differ from the
   region row's starting state.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
-- `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials
-  and the lending main), `LOCK_MIRROR_AVATAR_TEAM` (an earlier loan released first; the `;` list
-  naming an owned avatar no other list names, else the first, lent as the 3.4 batch grant and
-  lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
-  `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when
-  their own main lent it), the loan ending with its main (`end_loan_of_ended_main`, from
-  `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
-  step names, removed silently with the loan).
+- `exec/mod.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
+  `splitToList`), `scene_point` (a scene and a dummy point name or a placed `[...]` point, shared
+  with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
+  failing or unsupported exec is skipped), `QuestExecFailures` and the
+  `open_shen_game_quest_exec_failures_total` counter.
 - `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
@@ -279,15 +236,22 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
 - `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
-  `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`check::clear`
+  `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`pages::check::clear`
   on the exec's parent) and the official `OPEN_BORED` (the saved bored play switch).
-- `exec/scene.rs`: The assumed `ACTIVATE_SCENERY` (a known sub scenery recorded on its row's
-  primary, its group suites not applied),
-  `SET_SCENE_VAR`, `ACTIVATE_PERSISTENT_DUNGEON_SCENE` (a check of the scene),
-  `CLEAR_PERSISTENT_DUNGEON_SCENE` (`ResetPersistentDungeon`, own world only),
-  `DEL_SCENE_TEMP_RES` and `INHERIT_FINISHED_PARENT_QUEST_SCENE_TEMP_RESOURCE` (no temp resource
-  exists to touch).
-- `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
+- `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
+  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs, misc rename names),
+  `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
+  limit region to a state, telling the client, then moving the steps reading it;
+  `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
+- `exec/trial/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials
+  and the lending main), `LOCK_MIRROR_AVATAR_TEAM` (an earlier loan released first; the `;` list
+  naming an owned avatar no other list names, else the first, lent as the 3.4 batch grant and
+  lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
+  `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when
+  their own main lent it), the loan ending with its main (`end_loan_of_ended_main`, from
+  `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
+  step names, removed silently with the loan).
+- `exec/trial/mod.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's
   `lock_avatar_ids`), `UNLOCK_AVATAR_TEAM` (player-core's `unlock`),
@@ -300,13 +264,13 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   a running main, or unfinished when its begin exec granted it; a mirror loan of an ended main
   released first), run with notifies after each quest op drain and silently at `Login`, after
   `clear_loan_on_login`.
-- `exec/vehicle.rs`: The assumed vehicle execs: `ENTER_VEHICLE` and `CREATE_VEHICLE` (gadget,
-  scene and a named or placed point, `exec.rs`'s `scene_point`, into `SpawnVehicle` with the
-  player driving or nobody; refused outside the own world), `EXIT_VEHICLE` (`ExitVehicle`, `0` or
-  no param for any vehicle), `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget) and
-  `CLEAR_FEATURE_TAG_VEHICLE` (a feature tag, then scene: one `ClearVehicle` per vehicle gadget
-  whose tag group holds it), all refused outside the own world too.
-- `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
+- `exec/world/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
+  dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
+  `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
+  `SetDungeonWeatherArea`; run at once in their dungeon in the own world, else held in `ExecState`
+  (once per equal exec, with the quest's state) until `run_held` on its next entry there;
+  `drop_held` forgets a rolled back step's.
+- `exec/world/mod.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
   non-zero state opens), `MODIFY_CLIMATE_AREA` (`SetClimateArea`: scene, area, climate type), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
@@ -318,12 +282,23 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`, `OPTIONAL_REVIVAL_TEAM` (`ReviveTeam`, the revival type
   picking the refill), `CREATE_PATTERN_GROUP` (`CreatePatternGroup`, the pattern at a dummy point
   of scene 3) and `REMOVE_PATTERN_GROUP` (`RemovePatternGroup`), owned by the exec's parent quest.
-- `exec_state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs, misc rename names),
-  `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
-  limit region to a state, telling the client, then moving the steps reading it;
-  `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
-- `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
+- `exec/world/scene.rs`: The assumed `ACTIVATE_SCENERY` (a known sub scenery recorded on its row's
+  primary, its group suites not applied),
+  `SET_SCENE_VAR`, `ACTIVATE_PERSISTENT_DUNGEON_SCENE` (a check of the scene),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` (`ResetPersistentDungeon`, own world only),
+  `DEL_SCENE_TEMP_RES` and `INHERIT_FINISHED_PARENT_QUEST_SCENE_TEMP_RESOURCE` (no temp resource
+  exists to touch).
+- `exec/world/vehicle.rs`: The assumed vehicle execs: `ENTER_VEHICLE` and `CREATE_VEHICLE` (gadget,
+  scene and a named or placed point, `exec/mod.rs`'s `scene_point`, into `SpawnVehicle` with the
+  player driving or nobody; refused outside the own world), `EXIT_VEHICLE` (`ExitVehicle`, `0` or
+  no param for any vehicle), `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget) and
+  `CLEAR_FEATURE_TAG_VEHICLE` (a feature tag, then scene: one `ClearVehicle` per vehicle gadget
+  whose tag group holds it), all refused outside the own world too.
+- `gate/handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER`
+  (the plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet,
+  which keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads,
+  tests swap them, with each kind's needs and provenance) and the sorted table lookup.
+- `gate/mod.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
   on), or waits on an exhibition the pack has no row for (`NoExhibitionData`); a talk the main
@@ -331,6 +306,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
   one pack, plugin list and handler table, shared by every world; the world paths read it.
+- `gate/report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
+  per reason kind, startable mains running recovered handlers, talk execs included),
+  `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_text`,
+  `render_json`, `render_main_json` (one main's startability), `describe`.
 - `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
   clears its materials and the notify carries them; untaken materials refuse a restart; no quest
@@ -340,20 +319,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
-- `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER` (the
-  plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet, which
-  keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests
-  swap them, with each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's
   `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens.
-- `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
-  `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
-  list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
-  407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
-  `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
-  for `handlers.rs` to register.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `RefreshGroupMonster`, `CreatePatternGroup`, `RemovePatternGroup`,
   `RegisterDynamicGroup` with `InitSuite`,
@@ -369,7 +338,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
-- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
+- `lifecycle/mod.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
   for a live parent, a new parent told before its first quest, a finished one kept finished),
   start (held `Unstarted` under the chapter's level, but not by a GM accept past the gate; scene
   ranges, the content refresh and the parent's var update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit,
@@ -384,6 +353,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
   to its last live rewind step, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
+- `lifecycle/reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
+  `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
+  parent update.
 - `notify.rs`: `quest_proto` (`quest_wire` adds a random step's row id and an unstarted step's
   lacking lists), `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
@@ -415,68 +387,104 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `is_accept_queued`, `is_remove_queued`, the official `QuestOperator` queue and guard, with
   official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
   warning once a drain passes 10,000.
-- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
+- `pages/abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a
+  level with a level row to state 3, assumed), `on_set_limit_region`
+  (`QuestAbyssWarSetLimitRegionReq`, a region a level row names to state 3, assumed; 0 does
+  nothing), `on_account` (`QuestAbyssWarAccountReq`, the account values in
+  `QuestAbyssWarAccountRsp`), and `QuestAbyssWarDataNotify` with the state and account lists whole,
+  in the login burst (`notify_all`) and after each write (`notify_changed`).
+- `pages/bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected
+  price and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official
+  `offerPrice`), `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
+  `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, the
+  `START_BARGAIN` and `STOP_BARGAIN` execs, and the `ITEM_LESS_THAN_BARGAIN` content over
+  `below_limit` (official `isPlayerItemLessThanBargainLimit`).
+- `pages/check.rs`: The assumed 7.2 quest check: `QuestCheckReq` (1054; a live parent's check row,
+  a die over its faces plus the bonuses whose conds hold, the first result stands), the parent's
+  records (`recorded`, `records_proto` for `ParentQuest` 7) and `clear` (`QuestCheckDataNotify`).
+- `pages/inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
+  `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
+  list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
+  407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
+  `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
+  for `handlers.rs` to register.
+- `pages/mod.rs`: Quest page module list: Abyss war, bargains, checks, deductions and renames.
+- `pages/rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
+  `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
+  name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
+  `params[0]`, refreshed from player-core's renames; no remote word filter, no audit. The
+  assumed 7.2 misc rename on the same rules: `QuestRenameMiscReq` (9338, the name kept in
+  `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
+- `persist/mod.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
   chapters accepted into while pre-open and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
-- `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
+- `persist/tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
   (`player-quest/daily-tasks` with the encounter points, the sure and possible pools and the
   cycle counts, a task the pack lacks dropped),
   `RAND_TASKS` (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`,
   also seeding the locked set) and `COOP` (`player-quest/coop`).
-- `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
-  `check_unlockable` (start time 8006, chapter level 8005 or the in-activity one, then, for a line
-  with a start quest, pre quests 8007 with the lowest-level chapter under the level limit), `unlock`
-  (open state 57, one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded
-  commission counter and prop 10041, `all_data` (repairs lines whose start quest was accepted),
-  `refresh` (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before),
-  the `PERSONAL_LINE_UNLOCK` cond (also held in a pre-open chapter) and the three request handlers.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
-- `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
-  `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
-  `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
-- `random.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
+- `random/mod.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
   entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
   `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, the `sub_row` (public,
   for the seam) and `main_row` lookups the lifecycle and contents read a random step through, and `step_npcs` and
   `steps_naming`, each step's NPC lists and the steps naming an NPC.
+- `random/task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
+  `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
+  `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene, group
   position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
   own world, city level, reputation request, Aranara state, activity cond, activity schedule,
   activity open, activity quest content, exhibition accumulable value, learned recipe, achievement
   status, shop sell-out, widget slot, quick-use widget, current vehicle, Invokation exp overflow, group region and
   talked-to gadget reads the seam installs.
-- `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
-  `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
-  name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
-  `params[0]`, refreshed from player-core's renames; no remote word filter, no audit. The
-  assumed 7.2 misc rename on the same rules: `QuestRenameMiscReq` (9338, the name kept in
-  `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
-- `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
-  per reason kind, startable mains running recovered handlers, talk execs included),
-  `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_text`,
-  `render_json`, `render_main_json` (one main's startability), `describe`.
-- `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
-  `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
-  parent update.
-- `rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
-  `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
-  `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
-- `scripts.rs`: `QuestScripts` (official `ParentQuestScriptConfig` per main: `rewind_data` and
+- `scripts/mod.rs`: `QuestScripts` (official `ParentQuestScriptConfig` per main: `rewind_data` and
   `quest_data` with avatar, NPC, transmit and enter-dungeon points, monsters, items, gadgets and
   quest vars), `resolve` (official `rewriteQuestScript`), `rewind_vars`, `rewind_avatar`,
   `end_execs`, `enter_dungeon_point` and `EnterDungeonPointScript::place`.
-- `shape.rs`: 080's accept shape check over `QuestTables`: `finished_before` (followed within a
-  main), `shape` with `ShapeFinding`, `ShapeKind` and its `Strength`, `render_text` and
-  `render_json` for `quest-report --shape`.
-- `shape/begin.rs`: Talk begin conds read over quest vars, quest global vars and gender for D12
-  (`VarBranchAnd`): `BeginConds::never_together`, `feeding_pairs`.
+- `scripts/rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
+  `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
+  `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`with_parents`, hidden
   test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
   the unlocked deduction words and conclusions, the quest check records), `CheckRecord`, `WordState`, `Done`, `Chapter`, `Notified`,
   `DungeonSettle`.
-- `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
+- `story/config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
+  `has_passed` (blank or unparsable has passed).
+- `story/coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
+  their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
+  with its save points, confidence and vars), opening chapters by begin time, the coop conds and
+  1-based lock reasons (`COND_MEET` once none is left), the burst's `CoopDataNotify` and
+  `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is resent on level up and
+  quest finish), the unlock (points from the excel, the start point started with its coop from
+  `MainCoopConfig`), point start (its quest accepted past its conds), save (save points moved,
+  `MainCoopSaved` raised, the save point contents and conds checked), finish (an end save point
+  reached from the current point finishes its end point), the point finish by `endQuestList`,
+  the point move on a start quest's start (`on_quest_started`, from `lifecycle::start`), the
+  per-quest coop snapshots a quest of the current point restores on its next start
+  (`snapshots`; `on_rollback` drops those after a rollback's target), the
+  coop point accept rule (`can_accept_quest`), the login repair of a save's current point
+  (`repair_point`), the chapters' pictures (listed, unlocked silently or by
+  `CoopCgUpdateNotify`, shown on a point finish) and `check_picture` (052's picture frames),
+  the login reload of the start coop, cancel, reward, dialog save (echoed,
+  stores nothing) and viewed requests, the progress clear (the
+  coop sent `INVALID`, its quest series cancelled), the `MAIN_COOP_START` and
+  `MAIN_COOP_ENTER_SAVE_POINT` conds, the two `MAIN_COOP_*` save point contents and the
+  `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).
+- `story/mod.rs`: Story module list: story co-op, personal lines and their Excel time strings.
+- `story/personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
+  `check_unlockable` (start time 8006, chapter level 8005 or the in-activity one, then, for a line
+  with a start quest, pre quests 8007 with the lowest-level chapter under the level limit), `unlock`
+  (open state 57, one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded
+  commission counter and prop 10041, `all_data` (repairs lines whose start quest was accepted),
+  `refresh` (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before),
+  the `PERSONAL_LINE_UNLOCK` cond (also held in a pre-open chapter) and the three request handlers.
+- `talk/anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
+  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
+  an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
+- `talk/mod.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
   and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME`, `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
@@ -502,19 +510,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
   the repeatable main 997 of three GM-only steps (the middle one's finish exec rolls back to the
   first), 14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
-- `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
-  now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
-  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the
-  recovered `TIME_VAR_PASS_REFRESH_POLICY` content (a refresh policy's next refresh, guessed as
-  one daily reset for a missing policy and `time` resets for an unknown type; a typeless row never
-  passes), and the
-  300 s check timer that moves the contents and runs the accepts, started by the exec or at login
-  with a first check at once; `on_clock_rewound` moves every time var back by a live rewind and
-  resends each moved parent's map.
-- `tribal.rs`: Tribal Chronicles, post-3.4 and assumed (058): `TribalChapterDataNotify` in the
-  quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
-  `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,
-  any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal battle
   ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish,
   card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too,
@@ -533,7 +528,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `FINISH_PLOT` report, for a server stand-in), `accept_by_cond` (official `tryAcceptQuestByCond`),
   `quest_var_changed` (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live
   with no `Remove` queued), and the player-core events turned into accepts and content events.
-- `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
+- `vars/mod.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
   `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the
   var notifies and `QuestUpdateQuestVarReq` (no bump, no notify); every write runs
   `quest_var_changed`.
+- `vars/time.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
+  now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
+  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the
+  recovered `TIME_VAR_PASS_REFRESH_POLICY` content (a refresh policy's next refresh, guessed as
+  one daily reset for a missing policy and `time` resets for an unknown type; a typeless row never
+  passes), and the
+  300 s check timer that moves the contents and runs the accepts, started by the exec or at login
+  with a first check at once; `on_clock_rewound` moves every time var back by a live rewind and
+  resends each moved parent's map.

@@ -11,12 +11,12 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::ids::InScene;
 
-use crate::death::ScriptDeath;
-use crate::guest_ban::{GuestBanDrop, drop_players};
+use crate::gadget::death::ScriptDeath;
+use crate::loot::guest_ban::{GuestBanDrop, drop_players};
+use crate::loot::trifle::{DropOrigin, drop_origin};
 use crate::monster::death::drop_owners;
 use crate::monster::summon::BanAllDrop;
 use crate::monster::{BanExcelDrop, Monster};
-use crate::trifle::{DropOrigin, drop_origin};
 
 /// Percent of max HP at full health.
 const FULL: f32 = 100.0;

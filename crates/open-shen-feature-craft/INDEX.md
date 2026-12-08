@@ -17,11 +17,11 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `CombineDataNotify`; a `QUEST` row unlocked between its two steps through `CombineQuestReads`,
   with `on_quest_accepted`, `on_quest_ended` and `on_parent_quest_ended` sending its formula
   notifies.
-- `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
+- `src/cook/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
   and `CompoundDataNotify`; `unlock_compound` (official `unlockCompoundId`, a caught fish's
   compound, with `CompoundUnlockNotify`).
-- `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
+- `src/cook/mod.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency, a `FoodCooked` per dish cooked at a named pot), `PlayerCookArgsReq`,
   `CookDataNotify`, and `ability_cook` (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks,
   `ESCOFFIER_SKILL_COOK_OVER_LIMIT` once the week's `EscoffierCooks` reach `CookRules`' cap, then

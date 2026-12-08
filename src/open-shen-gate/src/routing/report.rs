@@ -122,11 +122,11 @@ mod tests {
     use crate::metrics::testing::Counters;
     use crate::routing::testing::{GAME, deps, game_listener, next_event};
     use crate::session::DriverCmd;
+    use crate::session::table::SessionTable;
     use crate::session::testing::shared;
-    use crate::table::SessionTable;
     use crate::udp::NewSession;
 
-    fn insert(table: &Arc<SessionTable>) -> crate::table::SessionLease {
+    fn insert(table: &Arc<SessionTable>) -> crate::session::table::SessionLease {
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
         table.insert(Conv::new(9).unwrap(), peer, mpsc::channel(1).0)
     }

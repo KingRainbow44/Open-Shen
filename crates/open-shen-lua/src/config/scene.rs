@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_types::{BlockId, GroupId, SceneId, Vec2, Vec3};
 
+use crate::config::extract::TableReader;
 use crate::error::LuaError;
-use crate::extract::TableReader;
 
 /// Plane values (`begin_pos`, `size`, `vision_anchor`, rects) hold the Lua `z` in `y`.
 #[derive(Clone, Debug, PartialEq)]

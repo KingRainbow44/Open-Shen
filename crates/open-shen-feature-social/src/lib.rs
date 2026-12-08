@@ -1,14 +1,11 @@
 //! Social: friends, profiles, the showcase and chat through multi, and the server contact.
 
-pub mod cache;
 pub mod call;
 pub mod chat;
-pub mod contact;
 pub mod friends;
 pub mod profile;
 pub mod proto;
 pub mod save;
-pub mod showcase;
 #[cfg(test)]
 mod testing;
 
@@ -24,8 +21,8 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-social", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
-    r.init_world(contact::init);
-    r.on_player(PlayerPhase::Spawned, cache::on_spawned);
+    r.init_world(chat::contact::init);
+    r.on_player(PlayerPhase::Spawned, friends::cache::on_spawned);
     r.persist(save::SHOWCASE);
     r.persist(save::EMOJI_COLLECTION);
     r.on_notify::<GetPlayerFriendListReq>(friends::on_get_friend_list);
@@ -42,9 +39,9 @@ fn build(r: &mut Registrar) {
     r.on_request(friends::on_get_beyond_player_social_info);
     r.on_request(friends::on_player_report);
     r.on_notify::<GetPlayerSocialDetailReq>(profile::on_get_social_detail);
-    r.on_request(showcase::on_update_show_avatars);
-    r.on_request(showcase::on_update_show_name_cards);
-    r.on_notify::<GetFriendShowAvatarInfoReq>(showcase::on_get_show_avatar_info);
+    r.on_request(profile::showcase::on_update_show_avatars);
+    r.on_request(profile::showcase::on_update_show_name_cards);
+    r.on_notify::<GetFriendShowAvatarInfoReq>(profile::showcase::on_get_show_avatar_info);
     r.on_notify::<PrivateChatReq>(chat::on_private_chat);
     r.on_notify::<PullPrivateChatReq>(chat::on_pull_private_chat);
     r.on_notify::<PullRecentChatReq>(chat::on_pull_recent_chat);

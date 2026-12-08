@@ -7,12 +7,12 @@ use open_shen_types::{AvatarId, ItemId, UnixMillis};
 use tracing::warn;
 
 use super::ChatBlock;
-use super::audit::{AuditState, ContentAudit, ContentAudits};
-use super::birthday::{BirthdayBenefit, LoginOnBirthday};
 use super::daily::DailyReset;
 use super::guid::GuidSeq;
 use super::level::LevelRewardsTaken;
 use super::open_state::{OpenStateId, OpenStates};
+use super::profile::audit::{AuditState, ContentAudit, ContentAudits};
+use super::profile::birthday::{BirthdayBenefit, LoginOnBirthday};
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
 use super::resin::ResinRecord;

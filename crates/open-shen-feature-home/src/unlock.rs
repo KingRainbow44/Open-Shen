@@ -18,7 +18,9 @@ use open_shen_types::{ItemId, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::{
-    OPEN_STATE, OPEN_STATE_ENTER, send_to, snapshot::HomeSnapshot, trust::TrustRewards, watchers,
+    OPEN_STATE, OPEN_STATE_ENTER, send_to,
+    snapshot::{HomeSnapshot, trust::TrustRewards},
+    watchers,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

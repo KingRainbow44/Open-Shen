@@ -1,36 +1,21 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
 pub mod buff;
-mod chair;
 pub mod config;
-pub mod creature_buff;
-pub mod debt;
-mod drown;
 pub mod element;
-pub mod energy;
 pub mod error;
 pub mod events;
-mod evt;
-pub mod fall;
-mod forward;
-pub mod guard;
-pub mod healed;
+pub mod hazard;
 pub mod hit;
 pub mod hp;
 pub mod invoke;
-pub mod kill;
 pub mod life;
-pub mod mist_trial;
 pub mod persist;
 pub mod props;
 pub mod proto;
-pub mod reaction;
-pub mod recompute;
-pub mod revive;
-pub mod satiation;
 pub mod share_cd;
-pub mod stamina;
-pub mod statistic;
+pub mod stats;
+pub mod vitals;
 
 #[cfg(test)]
 mod testing;
@@ -44,49 +29,54 @@ use open_shen_world_scene::invoke::CombatInvokeRoutes;
 use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
+pub use buff::creature::{CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff};
 pub use buff::{
     AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
     add_avatar_buff, add_server_buff, add_team_buff, buff_modifier_id, del_all_buffs,
     del_avatar_buff, del_team_buff_id, record_modifier_added, server_buff_list,
 };
 pub use config::CombatConfig;
-pub use creature_buff::{CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff};
-pub use debt::{
-    DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
-    set_hp_debt_limit, split_heal,
-};
+pub use element::reaction::{ReactionSite, ShockSource, WatchedReaction, reaction_by_attack_tag};
 pub use element::{
     AuraEntry, ElementAura, ElementReactionTriggered, ReactionReport, ReactionType, record_reaction,
-};
-pub use energy::{
-    EnergyGain, EnergyRatios, FieldPosition, add_energy, add_special_energy, ball_energy,
-    clear_energy, clear_special_energy, energy_element, item_energy, use_energy_item, zero_energy,
 };
 pub use error::CombatError;
 pub use events::{
     AvatarFellHurt, AvatarHpChanged, AvatarMotionChanged, AvatarSatDown, AvatarSatiationFull,
     ElementEnergyItemUsed, HpRatioChanged, LifeStateChanged, SkillSucceeded,
 };
-pub use fall::FallingDamageRatio;
-pub use forward::AiSyncAlerts;
-pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
-pub use healed::{being_healed_entry, notify_being_healed};
+pub use hazard::fall::FallingDamageRatio;
+pub use hit::recompute::{
+    AttackConfig, DAMAGE_PROPS, DamageClamp, DamageHooks, DamageProps, HitCalc, MasteryCurve,
+    MixinHook, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, Recomputed, creature_level,
+    mastery_bonus, reaction_add_hurt_prop, server_damage,
+};
 pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
     HitSourceFn, HitVerdict, NoDamage, ShieldAbsorbed, validate_hit,
 };
+pub use hp::debt::{
+    DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
+    set_hp_debt_limit, split_heal,
+};
+pub use hp::guard::{GmInvincible, HpGuards, Pile, PileSlot};
+pub use hp::healed::{being_healed_entry, notify_being_healed};
 pub use hp::{
     Blocked, HealAmount, HpChange, HpOutcome, HpReason, PropChangeParam, change_hp, heal,
     set_hp_ratio,
 };
+pub use invoke::forward::AiSyncAlerts;
 pub use invoke::{AttackTarget, SkillAnchor};
-pub use kill::{
+pub use life::kill::{
     AvatarDied, CreatureDied, DeadModifier, DieInvincible, DieInvincibleWindow, DieRecord,
     DieRecords, KillHooks, LastDeath, all_avatar_die, all_avatars_dead, is_die_invincible, kill,
     original_player, start_die_invincible,
 };
+pub use life::team::{
+    AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
+    take_all_died_entry, team_death,
+};
 pub use life::{DieInfo, Life, ReviveHp, revive, revive_by, set_life_state};
-pub use mist_trial::{MistTrialStatRaised, MistTrialStats};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
@@ -95,29 +85,24 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
-pub use reaction::{ReactionSite, ShockSource, WatchedReaction, reaction_by_attack_tag};
-pub use recompute::{
-    AttackConfig, DAMAGE_PROPS, DamageClamp, DamageHooks, DamageProps, HitCalc, MasteryCurve,
-    MixinHook, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, Recomputed, creature_level,
-    mastery_bonus, reaction_add_hurt_prop, server_damage,
-};
-pub use revive::{
-    AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
-    take_all_died_entry, team_death,
-};
-pub use satiation::{
-    Satiation, SatiationParams, add_satiation, avatar_satiation_data, fill_info_props,
-    reset_satiation, satiation_full,
-};
 pub use share_cd::{
     ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
     clear_share_cd, update_share_cd,
 };
-pub use stamina::{
+pub use stats::fight::DungeonFightStatistic;
+pub use stats::mist_trial::{MistTrialStatRaised, MistTrialStats};
+pub use vitals::energy::{
+    EnergyGain, EnergyRatios, FieldPosition, add_energy, add_special_energy, ball_energy,
+    clear_energy, clear_special_energy, energy_element, item_energy, use_energy_item, zero_energy,
+};
+pub use vitals::satiation::{
+    Satiation, SatiationParams, add_satiation, avatar_satiation_data, fill_info_props,
+    reset_satiation, satiation_full,
+};
+pub use vitals::stamina::{
     StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, VehicleStaminaHooks,
     change_avatar_stamina, change_stamina, set_limit, set_temporary_stamina,
 };
-pub use statistic::DungeonFightStatistic;
 
 /// The game's `RANK_COMBAT`.
 ///
@@ -147,20 +132,20 @@ fn build(registrar: &mut Registrar) {
         );
     });
 
-    registrar.on_request(stamina::on_stamina_step);
-    registrar.on_request(drown::on_drown);
-    registrar.on_notify(evt::on_being_hit);
-    registrar.on_notify(evt::on_being_hits_combine);
-    chair::register(registrar);
-    forward::register(registrar);
+    registrar.on_request(vitals::stamina::on_stamina_step);
+    registrar.on_request(hazard::drown::on_drown);
+    registrar.on_notify(hit::evt::on_being_hit);
+    registrar.on_notify(hit::evt::on_being_hits_combine);
+    invoke::chair::register(registrar);
+    invoke::forward::register(registrar);
     registrar.on_event(buff::on_team_changed);
     registrar.on_event(buff::on_left_scene);
-    registrar.on_event(creature_buff::on_clock_rewound);
-    registrar.on_event(kill::on_avatar_out_of_bounds);
-    registrar.on_event(kill::on_monster_out_of_bounds);
-    registrar.on_event(mist_trial::on_reaction);
-    registrar.on_event(revive::on_scene_init_finished);
-    registrar.on_player(PlayerPhase::Spawned, satiation::start_decay_on_load);
+    registrar.on_event(buff::creature::on_clock_rewound);
+    registrar.on_event(life::kill::on_avatar_out_of_bounds);
+    registrar.on_event(life::kill::on_monster_out_of_bounds);
+    registrar.on_event(stats::mist_trial::on_reaction);
+    registrar.on_event(life::team::on_scene_init_finished);
+    registrar.on_player(PlayerPhase::Spawned, vitals::satiation::start_decay_on_load);
     registrar.login_notify(BURST_RANK, props::notify::notify_all);
     registrar.persist(persist::AVATAR_COMBAT_STATE);
     registrar.persist(persist::STAMINA);
@@ -176,7 +161,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<DieRecords>();
     world.init_resource::<KillHooks>();
     world.init_resource::<ReviveHooks>();
-    world.init_resource::<stamina::StaminaHooks>();
+    world.init_resource::<vitals::stamina::StaminaHooks>();
     world.init_resource::<hit::PendingHits>();
 
     register_info_hooks(world);
@@ -196,9 +181,9 @@ fn insert_pack_resources(world: &mut World) {
         error!("the pack lacks a stamina cost constant, using the 7.2 costs");
         StaminaCosts::default()
     });
-    let fall_hurt = fall::FallHurt::from_consts(consts).unwrap_or_else(|| {
+    let fall_hurt = hazard::fall::FallHurt::from_consts(consts).unwrap_or_else(|| {
         error!("the pack has no usable CONST_VALUE_FALL_HURT, using the 7.2 one");
-        fall::FallHurt::default()
+        hazard::fall::FallHurt::default()
     });
     let window = DieInvincibleWindow::from_consts(consts).unwrap_or_else(|| {
         error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
@@ -230,22 +215,28 @@ fn register_info_hooks(world: &mut World) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
-    hooks.entity.push(creature_buff::fill_entity_info);
+    hooks.entity.push(buff::creature::fill_entity_info);
     hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);
-    hooks.joined.push(revive::revive_on_entry);
+    hooks.joined.push(life::team::revive_on_entry);
     hooks.joined.push(buff::recover_on_entry);
-    hooks.avatar_entered.push(stamina::restart_timer);
-    hooks.avatar_left.push(chair::on_avatar_left);
-    hooks.avatar_left.push(stamina::clear_motion_state);
+    hooks.avatar_entered.push(vitals::stamina::restart_timer);
+    hooks.avatar_left.push(invoke::chair::on_avatar_left);
+    hooks.avatar_left.push(vitals::stamina::clear_motion_state);
     hooks.dead.push(life::is_dead);
 }
 
 fn register_invoke_routes(world: &mut World) {
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
-    routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
-    routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+    routes.add(
+        CombatTypeArgument::ENTITY_MOVE,
+        hazard::fall::on_entity_move,
+    );
+    routes.add(
+        CombatTypeArgument::ENTITY_MOVE,
+        vitals::stamina::on_entity_move,
+    );
     routes.add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
     routes.add(
         CombatTypeArgument::SET_ATTACK_TARGET,
@@ -260,10 +251,10 @@ fn register_invoke_routes(world: &mut World) {
 fn schedule_stamina_tick(world: &mut World) {
     let spec = TimerSpec {
         clock: Clock::Wall,
-        delay: stamina::STAMINA_TICK,
-        repeat: Repeat::Every(stamina::STAMINA_TICK),
+        delay: vitals::stamina::STAMINA_TICK,
+        repeat: Repeat::Every(vitals::stamina::STAMINA_TICK),
         owner: world.resource::<WorldState>().root,
-        callback: stamina::stamina_tick,
+        callback: vitals::stamina::stamina_tick,
         payload: 0,
     };
     schedule(world, spec).expect("a wall timer with a non-zero period");

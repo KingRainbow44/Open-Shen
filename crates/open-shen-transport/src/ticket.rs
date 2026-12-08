@@ -2,8 +2,8 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use open_shen_crypto::{RsaKeys, verify_server};
 
-use crate::identity::Region;
-use crate::subject::SubjectError;
+use crate::address::identity::Region;
+use crate::address::subject::SubjectError;
 
 const MAX_VERSION_LEN: usize = 32;
 

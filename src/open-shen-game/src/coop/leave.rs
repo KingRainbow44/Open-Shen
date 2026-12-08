@@ -222,7 +222,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
     // The host is punished first, while its guests still stay.
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if !reason.forgives_quit() {
-        crate::seam::bounce_conjuring::punish_host(cx.world, host);
+        crate::seam::activity::bounce_conjuring::punish_host(cx.world, host);
     }
 
     cx.world.insert_resource(Dissolving(reason));

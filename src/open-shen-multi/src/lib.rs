@@ -1,23 +1,20 @@
 //! Multi: the region's mail, social, offline, calendar and match services, partitioned by uid.
 
 mod activity;
-mod blobs;
 mod blueprint;
 mod config;
+mod delivery;
 mod gcg;
 mod limits;
 mod mail;
 mod matching;
 mod metrics;
 mod mp;
-mod offline;
-mod partition;
 pub mod proto;
-mod push;
 mod service;
-mod slots;
 mod social;
 mod status;
+mod store;
 
 use std::num::NonZeroU16;
 
@@ -34,17 +31,17 @@ use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::config::{
     BlacklistCap, GcgConfig, MailConfig, MatchConfig, MultiConfig, OperationTimers, SocialConfig,
     load_config,
 };
+pub use crate::delivery::push::{Pushed, Pusher};
 pub use crate::limits::MissingConst;
 use crate::limits::{Limits, MatchSizes};
-pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
-pub use crate::slots::{Slot, SlotGuard, Slots};
 use crate::status::Offline;
+pub use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+pub use crate::store::slots::{Slot, SlotGuard, Slots};
 
 /// Node stores it verbatim, as `"mail,social"`.
 const SERVICES_ENDPOINT: &str = "services";
@@ -85,9 +82,9 @@ pub async fn run(
 
     let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
     let map = PartitionMap::new(count);
-    partition::check_count(&broker, map).await?;
+    service::partition::check_count(&broker, map).await?;
 
-    let served = partition::served(&config.serve, map);
+    let served = service::partition::served(&config.serve, map);
     let assignments = service::assignments(&config.services, &served);
     warn_skipped(&config.services, &assignments);
     if assignments.is_empty() {
@@ -191,7 +188,7 @@ async fn start_services(
     social::start(broker, config, limits.social, &clock, &social, tasks).await?;
 
     let offline = served_by(assignments, MultiService::Offline);
-    offline::start(broker, config, &offline, tasks).await?;
+    delivery::offline::start(broker, config, &offline, tasks).await?;
 
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
         let banners = limits.banners.clone();

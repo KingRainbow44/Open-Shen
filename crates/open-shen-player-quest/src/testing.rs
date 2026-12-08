@@ -48,10 +48,10 @@ use crate::{
     },
     exec::{ExecCx, ExecError, ExecHandler},
     gate::Gate,
-    handler::ACTIVITY,
-    handler::EXPLORATION,
-    handler::GCG,
-    handler::{Handlers, Needs, Provenance},
+    gate::handler::ACTIVITY,
+    gate::handler::EXPLORATION,
+    gate::handler::GCG,
+    gate::handler::{Handlers, Needs, Provenance},
     intent::{
         ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
         ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
@@ -2568,12 +2568,15 @@ static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
     cond_entry(
         QuestCondType::PersonalLineUnlock,
-        crate::personal_line::personal_line_unlock,
+        crate::story::personal_line::personal_line_unlock,
     ),
-    cond_entry(QuestCondType::MainCoopStart, crate::coop::main_coop_start),
+    cond_entry(
+        QuestCondType::MainCoopStart,
+        crate::story::coop::main_coop_start,
+    ),
     cond_entry(
         QuestCondType::TimeVarPassDay,
-        crate::time_var::time_var_pass_day_cond,
+        crate::vars::time::time_var_pass_day_cond,
     ),
 ];
 

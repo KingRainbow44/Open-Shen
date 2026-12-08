@@ -5,8 +5,8 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId};
 
 use crate::chat::EmojiCollection;
+use crate::profile::showcase::{Showcase, Visibility};
 use crate::proto::{ChatEmojiCollectionBin, ShowcaseCompBin};
-use crate::showcase::{Showcase, Visibility};
 
 pub const SHOWCASE: PersistEntry = PersistEntry {
     tag: "feature-social/showcase",

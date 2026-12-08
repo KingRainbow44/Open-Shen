@@ -10,9 +10,9 @@ use super::item_counts;
 use crate::error::PackError;
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::PackDir;
-use crate::server::home_auto_gen::{HomeBlockCenter, read_block_centers};
-use crate::server::home_group::{HomeGroupConfig, read_home_groups};
-use crate::server::home_wood::{WOOD_OVERLAY, apply_wood_server_rows};
+use crate::server::home::auto_gen::{HomeBlockCenter, read_block_centers};
+use crate::server::home::group::{HomeGroupConfig, read_home_groups};
+use crate::server::home::wood::{WOOD_OVERLAY, apply_wood_server_rows};
 use crate::table::{MultiTable, Row, Table};
 
 const MODULE_EXCEL: &str = "ExcelBinOutput/HomeworldModuleExcelConfigData.json";

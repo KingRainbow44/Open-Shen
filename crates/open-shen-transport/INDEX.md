@@ -53,6 +53,15 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
+- `src/address/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
+  `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
+  `IdentityError`.
+- `src/address/mod.rs`: Address module list: identities, the subject grammar and typed routes.
+- `src/address/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
+  `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
+- `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
+  `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
+  they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes,
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
   `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
@@ -66,9 +75,16 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `set_maintenance`, `list_audit`, the region clock op on sdk's `clock/<region>`; `next_offset` and
   `clock_lines`, the clock op's arithmetic and reply (`clock.rs`); `audit` and the one row each call
   ends with (`audit.rs`).
-- `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
+- `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
+  binary.
+- `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,
+  `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
+- `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
+- `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
+  connect, event log, publish and request error mapping, a `close` that waits for the connection
+  to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
@@ -79,54 +95,42 @@ the `Broker` handle and its NATS, hub and in-process backends.
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
   subject in `sdk::*`, `server::PING`.
-- `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
-  requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
   and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
   the 10 MiB payload cap.
-- `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
-  `Context` and its `rpc` span, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
 - `src/hotfix.rs`: `HotfixConfig` and `ResVersionConfigToml` (a `[[dispatch.hotfix]]` entry),
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and
   `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
-- `src/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
-  `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
-  `IdentityError`.
-- `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
-- `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;
-  undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
   `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
-- `src/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats` connect,
-  event log, publish and request error mapping, a `close` that waits for the connection to close;
-  S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
-- `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`),
   `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
-- `src/region_clock.rs`: `ClockOffset`, the region's admin offset shared by every clone (`shift`,
+- `src/router/client.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
+  requests shared by the hub and in-process clients; `RawMessage`.
+- `src/router/mod.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
+  queue group round robin, reply inboxes, no-responders.
+- `src/settings/clock.rs`: `ClockOffset`, the region's admin offset shared by every clone (`shift`,
   `now`), and `follow_clock`, sdk's `clock/<region>` setting into it, listed at start and every
   60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at `warn!`. Game and
   multi follow it.
-- `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
-  queue group round robin, reply inboxes, no-responders.
-- `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
+- `src/settings/mod.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
   `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
-- `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
-  `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
   key) and `TicketError`.
 - `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and
   connector.
-- `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
-  `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
-  they resolve to.
+- `src/wire/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a
+  copy), `Context` and its `rpc` span, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
+- `src/wire/mod.rs`: Wire module list: the envelope codec and the game payload.
+- `src/wire/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden
+  tests.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends, S1 to
   S10 against NATS when `OPEN_SHEN_TEST_NATS_URL` is set.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each

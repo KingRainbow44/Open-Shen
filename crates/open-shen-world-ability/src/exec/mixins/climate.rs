@@ -181,7 +181,7 @@ mod tests {
     use super::*;
     use crate::exec::mixins::MixinSource;
     use crate::exec::testing::{Stage, TESTED, mixin};
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::OWNER;
 
@@ -319,14 +319,14 @@ mod tests {
             ..ClientAbilityInitFinishNotify::default()
         };
 
-        crate::init::on_init_finish(world, &ctx, init);
+        crate::invoke::init::on_init_finish(world, &ctx, init);
         let reinit = ClientAbilityChangeNotify {
             entity_id,
             is_init_hash: true,
             ..ClientAbilityChangeNotify::default()
         };
 
-        crate::init::on_ability_change(world, &ctx, reinit);
+        crate::invoke::init::on_ability_change(world, &ctx, reinit);
 
         assert_eq!(ratio(&mut stage), 1.0);
     }

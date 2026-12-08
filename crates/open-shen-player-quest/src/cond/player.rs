@@ -10,7 +10,7 @@ use open_shen_resources::{QuestCond, ResourcePack};
 use open_shen_types::{AvatarId, ConfigId, ElementType, GroupId, LifeState};
 
 use crate::cond::CondCx;
-use crate::content::scene::vehicle_has_tag;
+use crate::content::world::scene::vehicle_has_tag;
 use crate::reads::WorldReads;
 use crate::tables;
 

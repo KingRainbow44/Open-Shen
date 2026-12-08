@@ -13,21 +13,22 @@ queue-group rpcs.
 - `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`, the block save limit), `load_config` and its checks (`max_connections` above 0, `lanes` at most a set one;
   it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
   `[broker] request_timeout_ms`, capped at `max_node_hold_ms`, as `node_hold_timeout`).
-- `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
-  ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
-- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (player,
-  home, account, multi blob `(kind, owner)`, unkeyed), `Job`, `SupersedeTable`.
 - `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
   `load_config` re-export.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
-- `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
+- `src/ops/mod.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
   verification, offline ops, find, the staged import (begin, block pages, commit), bans, deletes, wish history.
-- `src/paging.rs`: `BlockPage`, the block page cursor rule and `LoginPages`, the block pages
+- `src/ops/paging.rs`: `BlockPage`, the block page cursor rule and `LoginPages`, the block pages
   each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
-- `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject (`player.exists`
-  for multi, the `player_uid` row official muip's `isUidExist` reads), the caller kind check, validation, lane submit, the supersede skip, each import step's node hold, replies,
-  metrics and the shutdown drain.
+- `src/service/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions
+  both ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
+- `src/service/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (player,
+  home, account, multi blob `(kind, owner)`, unkeyed), `Job`, `SupersedeTable`.
+- `src/service/mod.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject
+  (`player.exists` for multi, the `player_uid` row official muip's `isUidExist` reads), the
+  caller kind check, validation, lane submit, the supersede skip, each import step's node hold,
+  replies, metrics and the shutdown drain.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: a uid existing before any save, undecodable
   requests, two instances on one

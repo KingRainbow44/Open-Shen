@@ -8,10 +8,10 @@ use open_shen_resources::WeaponRow;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
-use super::guarantee::{self, MainPropGuarantees};
 use super::notify::queue_change;
 use super::pay::owned_equipment;
 use super::relic;
+use super::relic::guarantee::{self, MainPropGuarantees};
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop, set_prop_and_notify};
 

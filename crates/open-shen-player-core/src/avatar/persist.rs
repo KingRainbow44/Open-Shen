@@ -7,11 +7,11 @@ use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, Un
 use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
-use super::extra_prop::AvatarExtraProps;
 use super::focus::AvatarFocus;
 use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
+use super::props::extra::AvatarExtraProps;
+use super::rename::audit::RenameCooldown;
 use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
-use super::rename_audit::RenameCooldown;
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
     FlycloakId, PhotographPoseId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId,

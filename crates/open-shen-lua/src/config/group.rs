@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, NpcId, Vec2, Vec3};
 use tracing::warn;
 
+use crate::config::extract::TableReader;
 use crate::error::LuaError;
-use crate::extract::TableReader;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroupScript {

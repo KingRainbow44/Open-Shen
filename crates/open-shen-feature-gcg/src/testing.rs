@@ -25,8 +25,8 @@ use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
     ForwardDuelInit, ForwardPickCall, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
-use crate::matching::MATCH_OPEN_STATE;
 use crate::progress::GcgLeveledUp;
+use crate::pvp::matching::MATCH_OPEN_STATE;
 use crate::tavern::{INVITE_OPEN_STATE, SCENE_BUILDER_OPEN_STATE, V72_SIT_POINT};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 

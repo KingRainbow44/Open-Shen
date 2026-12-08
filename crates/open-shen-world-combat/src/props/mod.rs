@@ -62,7 +62,7 @@ pub const DERIVED: [FightProp; 5] = [
     FightProp::ChargeEfficiency,
 ];
 
-/// Written only through hp.rs, energy.rs and the debt rules.
+/// Written only through `hp`, `vitals::energy` and the debt rules.
 ///
 /// A source naming one is ignored.
 pub const CUR: [FightProp; 11] = [

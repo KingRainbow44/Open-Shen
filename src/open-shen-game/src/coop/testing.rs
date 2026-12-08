@@ -31,7 +31,7 @@ use open_shen_world_scene::enter::{
 };
 use open_shen_world_scene::entity::VisionContext;
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 use open_shen_world_scene::world::{WORLD_PROP_IS_MP, WorldState};
 use tokio::task::JoinHandle;

@@ -1,53 +1,34 @@
 //! Per-player quest state: sub and parent quests, chapters, quest and global vars.
 
-mod abyss_war;
-pub mod accept_text;
-mod anecdote;
+pub mod analysis;
 pub mod api;
-pub mod bargain;
-pub mod chain;
 mod chapter;
-mod check;
 pub mod cond;
-mod cond_meet;
 mod config;
-mod config_time;
 pub mod content;
-pub mod coop;
 pub mod daily;
 pub mod error;
 pub mod event;
 pub mod exec;
-pub mod exec_state;
 pub mod gate;
 pub mod giving;
-mod handler;
 mod handlers;
-pub mod inference;
 pub mod intent;
 mod lifecycle;
 pub mod notify;
 pub mod occupancy;
 mod ops;
+pub mod pages;
 mod persist;
-mod persist_tasks;
-pub mod personal_line;
 pub mod proto;
-pub mod rand_task;
 pub mod random;
 pub mod reads;
-mod rename;
-pub mod report;
-mod reward;
-mod rewind;
 pub mod scripts;
-pub mod shape;
 pub mod state;
+pub mod story;
 pub mod talk;
 #[cfg(test)]
 mod testing;
-mod time_var;
-mod tribal;
 pub mod trigger;
 pub mod vars;
 
@@ -67,15 +48,15 @@ pub use api::{
 pub use config::QuestConfig;
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
-pub use exec_state::EXEC_STATE;
+pub use exec::state::EXEC_STATE;
+pub use gate::handler::{Needs, Provenance};
 pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
-pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
-pub use persist_tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
+pub use persist::tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
 pub use reads::WorldReads;
-pub use rewind::{PendingRewindMove, take_rewind_move};
 pub use scripts::QuestScripts;
+pub use scripts::rewind::{PendingRewindMove, take_rewind_move};
 pub use trigger::{Entered, IrodoriKind, QuestTrigger, lua_notify, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
@@ -107,61 +88,61 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(EXEC_STATE);
     registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
-    registrar.on_player(PlayerPhase::Login, time_var::on_login);
+    registrar.on_player(PlayerPhase::Login, vars::time::on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::unlock_finished_pictures);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
-    registrar.on_player(PlayerPhase::Login, personal_line::on_login);
-    registrar.on_player(PlayerPhase::Login, coop::on_login);
+    registrar.on_player(PlayerPhase::Login, story::personal_line::on_login);
+    registrar.on_player(PlayerPhase::Login, story::coop::on_login);
     registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
-    registrar.login_notify(COOP_RANK, coop::notify_all);
+    registrar.login_notify(COOP_RANK, story::coop::notify_all);
     registrar.on_event::<event::TalkFinished>(daily::on_talk_finished);
     registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
-    registrar.on_event::<event::DailyTaskFinished>(personal_line::on_daily_task_finished);
+    registrar.on_event::<event::DailyTaskFinished>(story::personal_line::on_daily_task_finished);
     registrar.on_event::<event::ParentQuestStateChanged>(daily::on_parent_quest_changed);
-    registrar.on_event::<event::ParentQuestStateChanged>(anecdote::on_parent_quest_changed);
+    registrar.on_event::<event::ParentQuestStateChanged>(talk::anecdote::on_parent_quest_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
-    registrar.on_event::<WallClockRewound>(time_var::on_clock_rewound);
+    registrar.on_event::<WallClockRewound>(vars::time::on_clock_rewound);
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
     registrar.on_request(occupancy::on_get_lacking_resource);
-    registrar.on_notify(abyss_war::on_start_level);
-    registrar.on_notify(abyss_war::on_set_limit_region);
-    registrar.on_request(abyss_war::on_account);
-    registrar.on_request(anecdote::on_get_data);
-    registrar.on_request(anecdote::on_finish);
-    registrar.on_request(rename::on_rename_avatar);
-    registrar.on_request(rename::on_rename_misc);
-    registrar.on_request(check::on_check);
+    registrar.on_notify(pages::abyss_war::on_start_level);
+    registrar.on_notify(pages::abyss_war::on_set_limit_region);
+    registrar.on_request(pages::abyss_war::on_account);
+    registrar.on_request(talk::anecdote::on_get_data);
+    registrar.on_request(talk::anecdote::on_finish);
+    registrar.on_request(pages::rename::on_rename_avatar);
+    registrar.on_request(pages::rename::on_rename_misc);
+    registrar.on_request(pages::check::on_check);
     registrar.on_request(daily::on_filter_city);
     registrar.on_request(daily::on_take_attendance_reward);
     registrar.on_request(daily::on_take_score_reward);
-    registrar.on_request(inference::on_interpret);
-    registrar.on_request(inference::on_associate);
-    registrar.on_request(inference::on_submit);
+    registrar.on_request(pages::inference::on_interpret);
+    registrar.on_request(pages::inference::on_associate);
+    registrar.on_request(pages::inference::on_submit);
     registrar.on_request(talk::on_npc_talk);
     registrar.on_request(talk::on_meet_npc);
     registrar.on_request(giving::on_item_giving);
     registrar.on_request(giving::on_take_back);
-    registrar.on_request(bargain::on_offer_price);
-    registrar.on_request(bargain::on_get_data);
-    registrar.on_request(bargain::on_get_all_activated);
-    registrar.on_request(personal_line::on_unlock);
-    registrar.on_request(personal_line::on_redeem);
-    registrar.on_request(personal_line::on_all_data);
-    registrar.on_request(coop::on_unlock_chapter);
-    registrar.on_request(coop::on_start_point);
-    registrar.on_request(coop::on_save_main_coop);
-    registrar.on_request(coop::on_finish_main_coop);
-    registrar.on_request(coop::on_cancel_task);
-    registrar.on_request(coop::on_take_reward);
-    registrar.on_request(coop::on_save_dialog);
-    registrar.on_request(coop::on_set_viewed);
+    registrar.on_request(pages::bargain::on_offer_price);
+    registrar.on_request(pages::bargain::on_get_data);
+    registrar.on_request(pages::bargain::on_get_all_activated);
+    registrar.on_request(story::personal_line::on_unlock);
+    registrar.on_request(story::personal_line::on_redeem);
+    registrar.on_request(story::personal_line::on_all_data);
+    registrar.on_request(story::coop::on_unlock_chapter);
+    registrar.on_request(story::coop::on_start_point);
+    registrar.on_request(story::coop::on_save_main_coop);
+    registrar.on_request(story::coop::on_finish_main_coop);
+    registrar.on_request(story::coop::on_cancel_task);
+    registrar.on_request(story::coop::on_take_reward);
+    registrar.on_request(story::coop::on_save_dialog);
+    registrar.on_request(story::coop::on_set_viewed);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
@@ -186,8 +167,8 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         }
         PlayerEventKind::LevelUp { .. } => {
             trigger::on_player_event(world, event);
-            personal_line::refresh(world, event.player);
-            coop::refresh(world, event.player);
+            story::personal_line::refresh(world, event.player);
+            story::coop::refresh(world, event.player);
         }
         _ => trigger::on_player_event(world, event),
     }
@@ -203,9 +184,9 @@ fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
     };
 
     daily::on_quest_finished(world, player, event.quest_id);
-    personal_line::on_quest_finished(world, player, event.quest_id);
-    coop::on_quest_finished(world, player, event.quest_id);
-    coop::refresh(world, player);
+    story::personal_line::on_quest_finished(world, player, event.quest_id);
+    story::coop::on_quest_finished(world, player, event.quest_id);
+    story::coop::refresh(world, player);
 }
 
 /// Refreshes a parent quest's today finish count at the daily reset.

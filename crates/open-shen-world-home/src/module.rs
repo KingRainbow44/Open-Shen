@@ -12,14 +12,14 @@ use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::scene::{despawn_scene, players_in_scene, scene_entity};
 use tracing::debug;
 
+use crate::arrangement::comfort::module_comfort;
+use crate::arrangement::frames::{HomeCustomFurniture, sync_custom};
 use crate::arrangement::{SceneArrangement, arrangement_changed};
-use crate::comfort::module_comfort;
 use crate::error::HomeError;
 use crate::events::{HomeComfortChanged, ModuleComfort};
-use crate::frames::{HomeCustomFurniture, sync_custom};
-use crate::marks::send_mark_points;
 use crate::root::{HomeLevel, HomeUnlocks, home_root, owner_of_root};
 use crate::scenes::LiveScenes;
+use crate::scenes::marks::send_mark_points;
 use crate::visitors::{HomeAction, require, visitors};
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]

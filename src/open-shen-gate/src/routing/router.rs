@@ -20,8 +20,8 @@ use crate::metrics::TUNNEL_LOST;
 use crate::routing::token::broker_failed;
 use crate::routing::{RoutingDeps, TunnelInput};
 use crate::session::outbound::count_left_out;
+use crate::session::table::{SessionHandle, SessionTable};
 use crate::session::{DriverCmd, SessionInput};
-use crate::table::{SessionHandle, SessionTable};
 use crate::throttle::Throttle;
 
 /// Never awaits on the event path, so one slow session cannot stall the tunnels.
@@ -248,7 +248,7 @@ mod tests {
         GAME, Harness, OTHER_GAME, broker, deps, game_listener, game_listener_at,
     };
     use crate::routing::{Phase, RoutingDeps};
-    use crate::table::SessionLease;
+    use crate::session::table::SessionLease;
 
     struct Setup {
         router: Router,

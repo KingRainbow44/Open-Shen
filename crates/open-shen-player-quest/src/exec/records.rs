@@ -6,7 +6,7 @@ use open_shen_types::AvatarId;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
-use crate::exec_state::exec_state;
+use crate::exec::state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
 use crate::trigger::update;
 
@@ -51,7 +51,7 @@ pub(super) fn change_current_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result
 ///
 /// Agent pick: the quest checks of the exec's own parent quest.
 pub(super) fn clear_quest_check_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
-    crate::check::clear(cx.world, cx.player, cx.main);
+    crate::pages::check::clear(cx.world, cx.player, cx.main);
     Ok(())
 }
 
@@ -67,7 +67,7 @@ mod tests {
 
     use super::*;
     use crate::api;
-    use crate::exec_state::ExecState;
+    use crate::exec::state::ExecState;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;

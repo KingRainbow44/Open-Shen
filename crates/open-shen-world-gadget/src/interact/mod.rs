@@ -1,6 +1,11 @@
 //! The check and act halves of the `GadgetInteractReq` transaction.
 
 mod check;
+pub mod echo_shell;
+pub mod projector;
+pub mod ui;
+pub mod view;
+pub mod worktop;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{InterOpType, InteractType, Retcode};
@@ -20,14 +25,14 @@ pub use check::{
 pub(crate) use check::{visible as visible_gadget, within_reach};
 
 use crate::chest::{self, Chest};
-use crate::echo_shell::{self, EchoShell, ShellAct};
-use crate::env_animal::EnvAnimal;
+use crate::env_animal::gadget::EnvAnimal;
+use crate::gadget::state::set_state;
 use crate::gadget::{Gadget, Interactable, QuestGadget, leave_dead, record_left};
 use crate::gather::{self, Gather};
+use crate::interact::echo_shell::{EchoShell, ShellAct};
+use crate::interact::view::View;
+use crate::loot::trifle::{self, Trifle};
 use crate::monster::{Monster, env_animal};
-use crate::state::set_state;
-use crate::trifle::{self, Trifle};
-use crate::view::View;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractOp {
@@ -90,7 +95,7 @@ pub enum ItemLimit {
     None,
     /// The code the chest resolved at spawn, `Chest::item_limit`.
     Chest(ItemLimitType),
-    /// The code `blossom_chest::plan` resolved from the chest's refresh row.
+    /// The code `chest::blossom::plan` resolved from the chest's refresh row.
     Blossom(ItemLimitType),
     /// The code of the drop that left the trifle.
     Trifle(ItemLimitType),
@@ -290,7 +295,7 @@ pub fn plan(
     } else if world.get::<EnvAnimal>(gadget).is_some() {
         if op == InteractOp::Finish {
             let data = world.resource::<GameData>().0.clone();
-            plan.reward = crate::env_animal::reward(&data, held.gadget_id)?;
+            plan.reward = crate::env_animal::gadget::reward(&data, held.gadget_id)?;
         }
         plan.effect = InteractEffect::Capture;
     } else if world.get::<QuestGadget>(gadget).is_some() {
@@ -445,7 +450,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         InteractEffect::OpenChest => chest::open(world, gadget, plan.uid),
         InteractEffect::Gather => gather::gather(world, gadget, plan.uid, plan.reward.items()),
         InteractEffect::Capture if plan.kind == InteractKind::GadgetEnvAnimal => {
-            crate::env_animal::capture(world, gadget)
+            crate::env_animal::gadget::capture(world, gadget)
         }
         InteractEffect::Capture => env_animal::capture(world, gadget),
         InteractEffect::PickUp => {
@@ -456,7 +461,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             record_left(world, gadget);
             leave_dead(world, gadget);
         }
-        InteractEffect::View => crate::view::view(world, gadget, plan.uid),
+        InteractEffect::View => crate::interact::view::view(world, gadget, plan.uid),
         InteractEffect::EchoShell(shell_act) => echo_shell::act(world, gadget, plan.uid, shell_act),
     }
 
@@ -524,8 +529,8 @@ mod tests {
     use open_shen_world_scene::ids::InScene;
 
     use super::*;
-    use crate::consts::GadgetState;
-    use crate::state::gadget_state;
+    use crate::gadget::consts::GadgetState;
+    use crate::gadget::state::gadget_state;
     use crate::testing::{
         CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP, SAKURA_CHAIN, SHRINE_KEY, THUNDER_SEED,
     };

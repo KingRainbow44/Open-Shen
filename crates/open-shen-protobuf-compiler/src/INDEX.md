@@ -8,7 +8,6 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 
 ---
 
-- `boxing.rs`: Recursion detection (Tarjan's SCC); which singular message fields become `Box`.
 - `correlate.rs`: `BaseView` (base names, shapes and options, from the IR or a descriptor set);
   pairs a version's messages and fields with it by marker-stripped name and `alts`; shape,
   referent, mask, payload and cmd id checks; produces the version `Numbering` and `Pairing`.
@@ -28,23 +27,24 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `emit/version.rs`: One version crate: constants, cmd id tables, `decode`, `encode`,
   `encode_standalone`, `encode_drops`, `remap`, `clear_remaps`, `remap_len`, `remap_encode`,
   `remap_merge`, `install_schema` and the loaded schema's cmd ids ahead of the compiled tables.
-- `ir.rs`: Schema IR from a protox `DescriptorPool`: roles, Rust paths, labels, option placement,
-  command id and entity id checks, scope collisions.
+- `ir/boxing.rs`: Recursion detection (Tarjan's SCC); which singular message fields become `Box`.
+- `ir/mod.rs`: Schema IR from a protox `DescriptorPool`: roles, Rust paths, labels, option
+  placement, command id and entity id checks, scope collisions.
+- `ir/payload.rs`: `payload_by` checks and resolution into `PayloadIr` variants.
 - `lib.rs`: Public API (`ProtocolBuild`, `Part`, `InternalBuild`, `Report`, `emit_cargo`) and the
   per-part pipelines; base's `SHARED_FILES`.
-- `load.rs`: Reads proto directories, the in-memory resolver serving `open_shen/options.proto`
+- `load/mod.rs`: Reads proto directories, the in-memory resolver serving `open_shen/options.proto`
   and `open_shen/common.proto`, every file passed through `spelling::normalize`, version and
   internal import rules.
+- `load/options.proto`: The bundled `open_shen.*` custom options.
+- `load/spelling.rs`: The reference pipeline syntax, `// CmdId: N` and bare `[mask = "..."]`,
+  rewritten to `(open_shen.cmd_id)` and `(open_shen.mask)` before protox resolves options; a
+  `CmdId:` line anywhere but directly above a message is an error.
 - `lock.rs`: Schema lock rendering, `compare` against the evolution rules, blessing, `check`,
   `unreserve` behind `OPEN_SHEN_UNRESERVE_LOCK`.
 - `manifest.rs`: `protocol.toml` and `client_codes.toml` types and validation, entity id limits.
 - `mask.rs`: The `(open_shen.mask)` expression parser.
 - `names.rs`: Marker stripping, Rust identifiers and keywords, enum prefix stripping, codec names.
-- `options.proto`: The bundled `open_shen.*` custom options.
-- `payload.rs`: `payload_by` checks and resolution into `PayloadIr` variants.
 - `runtime.rs`: Feature `runtime`: `load_version_schema`, `CompiledVersion`, `LoadOutcome`,
   `LoadReport`, `LoadError`; the base view of a descriptor set, unpaired base messages kept as
   compiled, shared ones numbered as base, version-only messages appended after base's.
-- `spelling.rs`: The reference pipeline syntax, `// CmdId: N` and bare `[mask = "..."]`,
-  rewritten to `(open_shen.cmd_id)` and `(open_shen.mask)` before protox resolves options; a
-  `CmdId:` line anywhere but directly above a message is an error.

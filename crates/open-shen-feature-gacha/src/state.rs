@@ -6,8 +6,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::GuaranteeReset;
 use open_shen_types::UnixMillis;
 
-use crate::roll::{GuaranteeRule, PityState, WishConfig};
 use crate::types::PityKey;
+use crate::wish::roll::{GuaranteeRule, PityState, WishConfig};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GachaState {
@@ -78,8 +78,8 @@ mod tests {
     use open_shen_types::ItemId;
 
     use super::*;
-    use crate::roll::Wish;
     use crate::types::{GachaType, Rarity};
+    use crate::wish::roll::Wish;
 
     fn rule(id: u32, reset: GuaranteeReset) -> GuaranteeRule {
         GuaranteeRule {

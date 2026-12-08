@@ -26,13 +26,13 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
 use crate::config::NodeConfig;
-use crate::epoch::{HomeEpoch, LoginEpoch};
-use crate::homes::HomeClaim;
 use crate::metrics;
-use crate::online::{
+use crate::store::epoch::{HomeEpoch, LoginEpoch};
+use crate::store::homes::HomeClaim;
+use crate::store::online::{
     CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
 };
-use crate::registry::{CommandMatch, HeartbeatOutcome, ServerRecord};
+use crate::store::registry::{CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
 
 /// How long startup waits for another node to answer `server.list`.

@@ -44,51 +44,53 @@ and the registration page.
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
-- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, a
+- `src/http/gacha/details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
+  up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
+  items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the
+  row's up items), `percent`.
+- `src/http/gacha/items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
+  the pack, an avatar card as a Character, names in the page's language then English),
+  `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
+- `src/http/gacha/mod.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, a
   store failure answered as unavailable, not expired, then that region's `R.dbgate.gacha.list`,
   20 per page, newest first), the official tabs (`TABS`,
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-- `src/http/gacha_details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
-  up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
-  items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the
-  row's up items), `percent`.
-- `src/http/gacha_items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
-  the pack, an avatar card as a Character, names in the page's language then English),
-  `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
 - `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_address`
   (`GateEndpoint`) as the one `address_list` entry (`ip`, `port`); 404 while unset.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
-- `src/http/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session token
-  for a combo token.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require;
   `for_login` warns (throttled) when it is absent, as behind a proxy that drops it.
-- `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>`
-  order with the same `session_token` and cluster `default`), `pay_page` (`static/free_pay.html`
-  at `CHECKOUT_PATH`, the 7.2 client's checkout page) and `pay_page_or_unknown`, the router's
-  fallback serving the same page to any other `GET` carrying our order number.
+- `src/http/login/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session
+  token for a combo token.
+- `src/http/login/mod.rs`: Login module list: the combo granter, passport and shield logins.
+- `src/http/login/passport.rs`: `POST {P}/account/ma-passport/api/appLoginByPassword` (both fields
+  RSA) and `POST {P}/account/ma-passport/token/verifySToken` (`token` and `tokens` both sent).
+- `src/http/login/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
+  account carries both `id` and `uid`.
+- `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>` order
+  with the same `session_token` and cluster `default`), `pay_page` (`static/pages/free_pay.html` at
+  `CHECKOUT_PATH`, the 7.2 client's checkout page) and `pay_page_or_unknown`, the router's fallback
+  serving the same page to any other `GET` carrying our order number.
 - `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
   stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
   other than the free pay page, and for unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
   `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
-- `src/http/passport.rs`: `POST {P}/account/ma-passport/api/appLoginByPassword` (both fields RSA)
-  and `POST {P}/account/ma-passport/token/verifySToken` (`token` and `tokens` both sent).
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
   `rsa_key_xml`, `patch_config_body`.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` and `Tier_bp_N` in USD cents), `tier_list`
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
-- `src/http/register.rs`: `GET` and `POST /account/register` (`Register`) and the client's register
-  link `/login-platform/index.html`, 5 attempts per address
-  (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
-- `src/http/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
-  account carries both `id` and `uid`.
+- `src/http/register/mod.rs`: `GET` and `POST /account/register` (`Register`) and the client's
+  register link `/login-platform/index.html`, 5 attempts per address (IPv6 per /64) per hour through
+  bootstrap's `AddressLimiter`.
+- `src/http/register/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`,
+  `read_siteverify`.
 - `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths; `getAlertAnn` also under
   `/common/hk4eugc_global/`), `StubSet` with the
-  `<static_dir>/<name>.json` overrides; the bodies are `static/<name>.json`.
-- `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
+  `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
   for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
   registration router, `http::router` and the wish history and details pages; a failing task
@@ -96,18 +98,19 @@ and the registration page.
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
-- `static/announcement.html`: The Notices board page, calling `getAnnList` and `getAnnContent`
+- `static/pages/announcement.html`: The Notices board page, calling `getAnnList` and `getAnnContent`
   with its own query; titles as text, content as the operator's HTML.
-- `static/free_pay.html`: The free top-up pay page, reporting `pay_ready` then `pay_success`
+- `static/pages/free_pay.html`: The free top-up pay page, reporting `pay_ready` then `pay_success`
   through a hidden `uniwebview://` iframe.
-- `static/gacha_details.html`: The wish details page, with `{{message}}`, `{{rates}}` and
+- `static/pages/gacha_details.html`: The wish details page, with `{{message}}`, `{{rates}}` and
   `{{items}}` placeholders.
-- `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{tabs}}`, `{{rows}}`
-  and `{{links}}` placeholders.
-- `static/login_platform.html`: The client's register link target; a `#...register` hash moves on
-  to `/account/register`, anything else says only registration is offered.
-- `static/register.html`: The registration form in the site's dark theme over its hero scene, with
-  `{{message}}` and `{{turnstile_site_key}}` placeholders; Turnstile's widget is its only script.
+- `static/pages/gacha_record.html`: The wish history page, with `{{message}}`, `{{tabs}}`,
+  `{{rows}}` and `{{links}}` placeholders.
+- `static/pages/login_platform.html`: The client's register link target; a `#...register` hash moves
+  on to `/account/register`, anything else says only registration is offered.
+- `static/pages/register.html`: The registration form in the site's dark theme over its hero scene,
+  with `{{message}}` and `{{turnstile_site_key}}` placeholders; Turnstile's widget is its only
+  script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.

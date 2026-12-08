@@ -20,7 +20,7 @@ use tracing::debug;
 
 use crate::exec::mixins::{MixinSlot, hook_eval};
 use crate::exec::{ExecCtx, ExecError, MixinHooks, eval};
-use crate::group::teams_of;
+use crate::grant::group::teams_of;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
 use crate::modifier::Modifiers;
@@ -479,10 +479,10 @@ mod tests {
     use super::*;
     use crate::exec::mixins::detach_ability;
     use crate::exec::testing::{Stage, TESTED, mixin};
-    use crate::ids::InstancedAbilityId;
+    use crate::grant::team::init_server_entity_abilities;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::sync::ability_sync_state;
-    use crate::team::init_server_entity_abilities;
     use crate::testing::{GUEST, OWNER};
 
     const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";

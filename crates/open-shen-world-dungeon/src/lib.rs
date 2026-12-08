@@ -1,25 +1,16 @@
 //! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
 
-pub mod candidate;
 pub mod combat_end;
 pub mod config;
-pub mod data;
 pub mod def;
 pub mod enter;
-pub mod entry;
 pub mod error;
 pub mod events;
 mod handlers;
 pub mod instance;
-pub mod level_config;
-pub mod pass;
-pub mod persistent;
-pub mod points;
 pub mod proto;
-pub mod restart;
 pub mod revive;
 pub mod settle;
-pub mod statue;
 pub mod tower;
 
 #[cfg(test)]
@@ -28,10 +19,11 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
-pub use candidate::{CandidateChecks, CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
 pub use config::DungeonConfig;
-pub use data::relax_time;
 pub use def::DungeonDef;
+pub use enter::candidate::{
+    CandidateChecks, CandidateTeam, CandidateTeamChanged, CandidateTeamStarted,
+};
 pub use enter::{
     EnterPlan, EntryLead, QuitReason, RestartReason, ReturnPoint, check_enter, check_enter_led,
     enter, enter_from, enter_led, in_lone_run, leave_to, quit, replace_rule, restart,
@@ -39,20 +31,21 @@ pub use enter::{
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
+pub use instance::data::relax_time;
+pub use instance::pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
+pub use instance::persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use instance::{
     ChallengeLeftTimes, DungeonPhase, DungeonScene, TowerTime, apply_input, dungeon_of, pass_input,
 };
-pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
-pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
-pub use points::activate_check_point;
+pub use revive::points::activate_check_point;
 pub use revive::{
     DieOption, DungeonDeath, Killer, ReviveState, die_option, on_all_dead, revive_by_slip,
     revives_left, revives_used,
 };
+pub use settle::statue::StatuePlan;
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
-pub use statue::StatuePlan;
 pub use tower::{
     Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, TowerTeamSetUp,
     add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,
@@ -64,13 +57,13 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
     r.persist(PERSISTENT_ENTRY);
-    r.on_event(data::on_scene_init_finished);
+    r.on_event(instance::data::on_scene_init_finished);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
-    r.on_event(restart::on_left_scene);
+    r.on_event(enter::restart_invite::on_left_scene);
     r.on_event(tower::on_avatar_beaten);
     r.on_event(tower::on_challenge_finished);
     r.on_event(tower::on_challenge_started);
@@ -78,28 +71,28 @@ fn build(r: &mut Registrar) {
     r.on_event(tower::on_settled);
     r.on_event(tower::on_team_changed);
     r.on_event(tower::on_transfer_finished);
-    r.on_event(candidate::on_avatar_died);
-    r.on_event(candidate::on_invite_accept_move);
-    r.on_event(candidate::on_left_scene);
-    r.on_event(candidate::on_member_left);
+    r.on_event(enter::candidate::on_avatar_died);
+    r.on_event(enter::candidate::on_invite_accept_move);
+    r.on_event(enter::candidate::on_left_scene);
+    r.on_event(enter::candidate::on_member_left);
     r.on_event(combat_end::on_transfer_finished);
-    r.on_player(PlayerPhase::Leaving, candidate::on_leaving_world);
+    r.on_player(PlayerPhase::Leaving, enter::candidate::on_leaving_world);
     r.on_notify(combat_end::on_client_removed);
-    r.on_request(candidate::on_change_avatar);
-    r.on_request(candidate::on_create);
-    r.on_request(candidate::on_invite);
-    r.on_request(candidate::on_kick);
-    r.on_request(candidate::on_leave);
-    r.on_request(candidate::on_reply_invite);
-    r.on_request(candidate::on_set_changing_avatar);
-    r.on_request(candidate::on_set_ready);
+    r.on_request(enter::candidate::on_change_avatar);
+    r.on_request(enter::candidate::on_create);
+    r.on_request(enter::candidate::on_invite);
+    r.on_request(enter::candidate::on_kick);
+    r.on_request(enter::candidate::on_leave);
+    r.on_request(enter::candidate::on_reply_invite);
+    r.on_request(enter::candidate::on_set_changing_avatar);
+    r.on_request(enter::candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
     r.on_request(handlers::on_player_die);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
     r.on_request(handlers::on_restart_invite_reply);
-    r.on_request(points::on_slip_revive_point_activate);
-    r.on_request(points::on_way_point_activate);
+    r.on_request(revive::points::on_slip_revive_point_activate);
+    r.on_request(revive::points::on_way_point_activate);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -110,7 +103,9 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.dungeon_id.push(instance::scene_dungeon_id);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
-    hooks.despawning.insert(0, persistent::on_scene_despawning);
+    hooks
+        .despawning
+        .insert(0, instance::persistent::on_scene_despawning);
     // Ahead of the save too, so it keeps what the groups did on hearing the settle.
     hooks.despawning.insert(0, instance::on_scene_despawning);
 }

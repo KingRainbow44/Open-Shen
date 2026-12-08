@@ -2,15 +2,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Vec3};
 use open_shen_world_group::consts::GroupKillPolicy;
+use open_shen_world_group::group::origin::del_sub_entities;
 use open_shen_world_group::group::{FromGroup, GroupMembers, MemberKind};
-use open_shen_world_group::origin::del_sub_entities;
 use open_shen_world_group::remove_by_config;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::entity::Transform;
 
 use super::bad;
+use crate::bind::cx::ScriptCx;
 use crate::bind::{Ret, bind};
-use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -314,7 +314,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         use open_shen_proto::game::VisionType;
         use open_shen_types::{ConfigId, EntityCategory};
         use open_shen_world_group::group::Group;
-        use open_shen_world_group::origin::OriginOwner;
+        use open_shen_world_group::group::origin::OriginOwner;
         use open_shen_world_scene::aoi::{Visibility, VisionLevel};
         use open_shen_world_scene::authority::AuthorityRule;
         use open_shen_world_scene::entity::{

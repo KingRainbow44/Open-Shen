@@ -21,8 +21,8 @@ use crate::exec::actions::top_owner;
 use crate::exec::mixins::MixinStates;
 use crate::exec::{ExecCtx, Executors, eval};
 use crate::instance::Abilities;
+use crate::modifier::state::{AbilityStates, TalentParams};
 use crate::modifier::{AbilitySwitches, Modifiers};
-use crate::state::{AbilityStates, TalentParams};
 use crate::values::{GlobalValues, ServerGlobalValues};
 
 /// Float `Equal` tolerance in `relate`.
@@ -527,9 +527,9 @@ mod tests {
     use super::*;
     use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, hook_ctx, set_state};
     use crate::exec::testing::{Stage, TESTED};
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::modifier::AppliedModifier;
-    use crate::state::push_state;
+    use crate::modifier::state::push_state;
     use crate::testing::OWNER;
     use crate::values::set_global_value;
 

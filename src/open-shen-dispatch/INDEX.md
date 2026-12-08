@@ -12,12 +12,10 @@ region answer with its signed gate ticket.
 - `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `[[dispatch.hotfix]]` as
   transport's `HotfixConfig`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and
   its checks (it also takes `[broker] heartbeat_interval_ms`), the default custom configs.
-- `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
-  `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
-- `src/gate_list.rs`: `poll`, one `R.node.server.list` request per configured region every 5 s
-  into the gate table; a failed list keeps the last good one until it is node's default
-  `server_ttl_ms` (15 s) old, then clears the region; warnings throttled per region and kind.
-- `src/gates.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
+- `src/gates/list.rs`: `poll`, one `R.node.server.list` request per configured region every 5 s into
+  the gate table; a failed list keeps the last good one until it is node's default `server_ttl_ms`
+  (15 s) old, then clears the region; warnings throttled per region and kind.
+- `src/gates/mod.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
   `Chosen`: node's gates by their `kcp` endpoint (`ip:port`, `[v6]:port`, bare IPv6 split at the
   last `:`, or `name:port`), least loaded live gate, pending picks for order.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
@@ -30,16 +28,20 @@ region answer with its signed gate ticket.
   `G.sdk.setting.changed` subscription and maintenance follow, joined so the first error stops
   the rest) and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
-- `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
-  `MaintenanceError`; `follow`, sdk's `G.sdk.setting.list` at start and every 60 s and each
-  `G.sdk.setting.changed` between.
 - `src/presence.rs`: `register_with_node`, dispatch's node `Presence` in one region (no
   endpoints, no load), `DispatchError::Superseded` when node reports a newer process.
-- `src/region_list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
+- `src/region/cur.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and `build_cur_region`:
+  retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
+- `src/region/list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
   forwarded value, `Host`, else the listen address; host values checked); golden bytes for one
   region.
-- `src/seal.rs`: `Sealed`, `seal_response` (RSA per `key_id`, else plain), `seal_region_config`,
-  `xor_client_config`.
+- `src/region/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the
+  config's, `MaintenanceError`; `follow`, sdk's `G.sdk.setting.list` at start and every 60 s and
+  each `G.sdk.setting.changed` between.
+- `src/region/mod.rs`: Region module list: the region list, the cur region answer, its sealing
+  and the maintenance windows.
+- `src/region/seal.rs`: `Sealed`, `seal_response` (RSA per `key_id`, else plain),
+  `seal_region_config`, `xor_client_config`.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
 - `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
   node stops listing it or fails for 15 s (paused time); trusted proxy addresses, the cur region

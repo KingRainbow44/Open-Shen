@@ -1,4 +1,4 @@
-//! The quest requests that only touch quest state, with the var request living in `vars.rs`.
+//! The quest requests that only touch quest state, with the var request living in `vars/mod.rs`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;

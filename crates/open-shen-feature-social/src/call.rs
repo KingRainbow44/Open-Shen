@@ -6,7 +6,9 @@ use open_shen_proto::game::ShowAvatarInfo;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
-use crate::{cache, chat, friends, profile, showcase};
+use crate::friends::cache;
+use crate::profile::showcase;
+use crate::{chat, friends, profile};
 
 /// The game executes it through multi and answers with `on_social_reply`.
 #[derive(Clone, Debug)]

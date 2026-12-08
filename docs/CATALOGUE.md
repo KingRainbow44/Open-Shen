@@ -301,7 +301,7 @@ Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plan
   - [ ] **In-game:** run the game binary's `quest-report` subcommand against the 7.2 pack; it prints the main, startable and blocked counts, and `--main 357` prints only 357's reasons.
 
 ### 1.6 Profile: nickname, signature, birthday, name cards and pictures
-Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M8.
+Crates: player-core (`basic/profile/mod.rs`). Plans: 054, 056. Milestones: M1, M4, M8.
 
 - [x] **ACC-53** Changing the nickname (`SetPlayerNameReq`) follows the official checks: 14 characters at most, not empty, at most six digits, no control or four-byte characters, not the current name, the monthly change limit.
   - unit-tested: player-core `a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected`, `an_empty_nickname_is_rejected_with_nickname_is_empty`, `a_nickname_with_more_than_six_digits_is_rejected`, `control_and_four_byte_characters_are_refused_with_nickname_utf8_error`, `an_unchanged_nickname_is_refused_with_nickname_not_changed`, `the_monthly_limit_refuses_with_nickname_monthly_limit`, `the_name_reply_carries_the_current_nickname_only_on_success`
@@ -335,7 +335,7 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - [x] **In-game:** wear Barbara's picture (400), grant item 340000 by command and change her outfit to Summertime Sparkle (costume 201401); the profile page still shows picture 400. Then open the profile picture page; Barbara: Summertime Sparkle (401) is listed, can be worn, and shows on the profile page, also after a relog.
 
 ### 1.7 Nickname and signature audit
-Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
+Crates: player-core (`basic/profile/audit.rs`), game (seam `audit/mod.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
 
 - [x] **ACC-60** With `[game.audit]` set, a nickname or signature change is posted to the audit service (`queue_key` `hk4e_nickname` or the signature key) and shows as under review until the verdict; without one it is set at once.
   - unit-tested: player-core `with_no_audit_service_a_nickname_is_set_at_once`, `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`, `a_long_nickname_is_refused_before_any_audit`; game `the_audit_is_off_without_a_url`
@@ -515,7 +515,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** send the server contact `give 216001 1`; the reply grants it (no retcode -1) and item 216001 is not in the bag.
 
 ### 1.13 Bag limits and overflow
-Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
+Crates: player-core (`item/limits/mod.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
 
 - [x] **ACC-94** Bag limits: soft and hard limits for weapons, artifacts, furniture and material kinds from the 7.2 constants and the pack weight, overridable per store in `[game.player.bag]`; the bag header shows the soft limit.
   - unit-tested: player-core `the_soft_and_hard_limits_default_to_the_7_2_constants`, `an_override_replaces_only_its_own_store_and_never_the_weight`, `store_limits_are_the_soft_limits_and_the_pack_weight`, `a_world_takes_the_pack_limits_under_the_preset_overrides`; game `a_preset_world_carries_the_bag_store_overrides`
@@ -592,7 +592,7 @@ Crates: player-core (`item/stacks.rs`), game (`save/offline.rs`, console `prop`)
   - [x] **In-game:** holding 160 Primogems, type `prop player_wait_sub_hcoin 50 @<uid>` on stdin, then press Buy in the resin panel; the purchase is refused (`BuyResinRsp` retcode 624, nothing granted), the property 10015 stays 160 and the panel's Primogem counter reads 110 (the 7.2 client shows what is held minus what is owed), before and after.
 
 ### 1.16 Item use and cooldowns
-Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.rs`, `intents.rs`), world-combat. Plans: 055, 032, 043. Milestones: M4, M5.
+Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game (seam `avatar/item.rs`, `intents.rs`), world-combat. Plans: 055, 032, 043. Milestones: M4, M5.
 
 - [x] **ACC-107** Item use (`UseItemReq`) follows official `checkUseItem`: count, use limit, use level, cooldown, held count, the use target, the satiation filter; weapons and artifacts and unbuilt ops answer `ITEM_NOT_USABLE` and keep the item.
   - unit-tested: player-core `a_count_of_0_past_the_use_limit_or_past_what_is_held_is_refused`, `a_weapon_guid_is_not_usable`, `a_missing_target_is_an_invalid_target`, `a_full_avatar_refuses_a_satiation_dish`; game `a_rejected_item_use_leaves_inventory_and_hp_unchanged`
@@ -687,7 +687,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
   is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
   - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
-    `phlogiston.rs`), world-gadget (`vehicle.rs`), resources
+    `phlogiston.rs`), world-gadget (`vehicle/mod.rs`), resources
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
     `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
     `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
@@ -783,7 +783,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     operator and holds the lock itself; each end of either hands it to the other or unlocks it.
   - plan: 045 ("Human-dragon phlogiston ball pick")
   - crates: resources (`MixinKind`, `PickPhlogistonBallParams`), world-ability
-    (`AppliedModifier::added_by`), world-gadget (`phlogiston_ball.rs`, `operate.rs`, `vehicle.rs`)
+    (`AppliedModifier::added_by`), world-gadget (`vehicle/phlogiston_ball.rs`, `vehicle/operate.rs`, `vehicle/mod.rs`)
   - unit-tested: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`;
     resources `the_gadget_mixins_read_their_fields`; world-ability
     `a_client_added_modifier_records_its_sender`; world-gadget
@@ -853,7 +853,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
 
 ### 1.17 Weapons
-Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.
+Crates: player-core (`item/weapon/mod.rs`, `item/weapon/awaken.rs`, `item/equipment.rs`), game (seam `avatar/item.rs`). Plans: 055. Milestone: M4.
 
 - [x] **ACC-116** Weapon upgrade (`WeaponUpgradeReq`): ore and food weapon exp, Mora at a tenth of the exp, a level walk to the promote cap, a feed that wastes a whole food refused; leftover exp past the cap returns as ores (largest first).
   - unit-tested: player-core `one_mystic_ore_takes_a_five_star_weapon_from_level_1_to_7_with_50_exp`, `upgrade_mora_is_one_tenth_of_base_and_ore_exp_and_at_least_one`, `a_feed_that_wastes_a_whole_food_is_refused`, `leftover_exp_returns_the_largest_ores_first`, `exp_past_the_promote_cap_is_returned_as_ores_and_still_charged`, `a_full_ore_stack_still_upgrades_and_only_what_fits_returns`
@@ -894,7 +894,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
-Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.rs`). Plans: 055, 018. Milestones: M2, M4.
+Crates: player-core (`item/relic/mod.rs`, `item/relic/upgrade.rs`, `item/equipment.rs`). Plans: 055, 018. Milestones: M2, M4.
 
 - [x] **ACC-121** A new artifact rolls its main stat and its starting sub stats from the pack's weights (a new sub stat never repeats the main or a held one); an artifact the weights cannot roll is not dropped. A 5 star artifact of a set with a guarantee depot counts every guarantee row's misses in that depot, saved with the player, and the most overdue main stat of its slot replaces the roll (official `generateReliquaryMainPropId`).
   - unit-tested: player-core `roll_main_walks_the_depot_weights_in_row_order`, `a_new_sub_stat_never_repeats_the_main_or_a_held_stat`, `initial_appends_roll_each_stat_after_the_ones_before_it`, `depots_roll_only_with_append_prop_num_weighted_groups_besides_each_main_type`, `a_new_artifact_has_level_one_a_rolled_main_prop_and_its_sub_stat_count`, `an_artifact_with_no_main_prop_weight_spawns_nothing_and_takes_no_guid`, `an_artifact_of_a_set_without_a_guarantee_depot_saves_no_guarantee_counts`, `a_first_guaranteed_drop_starts_every_count_and_keeps_the_roll`, `a_main_prop_missed_its_guarantee_count_times_replaces_the_roll_and_starts_over`, `the_most_overdue_then_the_larger_count_then_the_lower_id_is_forced`, `a_due_main_prop_of_another_slot_only_counts_another_miss`, `a_count_outside_its_rows_range_restarts_at_one_miss`, `a_roll_no_guarantee_row_names_leaves_the_counts_alone`, `only_a_five_star_of_a_guaranteed_set_and_main_depot_is_guaranteed`, `main_prop_guarantees_round_trip`; resources `each_count_end_is_the_base_times_its_range_end_rounded_up`, `an_unknown_main_prop_or_a_range_without_two_ends_fails_naming_the_row`
@@ -908,7 +908,7 @@ Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.r
   - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the level bar rises.
 
 ### 1.19 Destroying, converting and expiring items
-Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/material_delete.rs`). Plans: 055. Milestones: M4, M8.
+Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/item/material_delete.rs`). Plans: 055. Milestones: M4, M8.
 
 - [x] **ACC-123** Destroying items (`DestroyMaterialReq`): a weapon returns its ores, an artifact its Mora, a destroyable material returns nothing; a refused entry destroys nothing; a return past its stack is cut.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
@@ -965,7 +965,7 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born screen shows and the same traveler is on the field at level 1.
 
 ### 1.21 Character level, ascension and levels 95 to 100
-Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Milestones: M4, M8.
+Crates: player-core (`avatar/level.rs`), game (seam `avatar/equip.rs`). Plans: 056. Milestones: M4, M8.
 
 - [x] **ACC-131** Levelling a character with exp books (`AvatarUpgradeReq`, the 7.2 `item_param_list`): Mora a fifth of the exp, exp stops at the promote cap, a feed that reaches the cap without one book is refused, each item applied in order until the first refusal.
   - unit-tested: player-core `six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp`, `upgrade_mora_is_one_fifth_of_the_exp_and_the_books_are_paid`, `exp_stops_at_the_promote_cap_and_is_zeroed_there`, `an_upgrade_that_still_reaches_the_cap_without_one_book_is_refused`, `a_refused_item_stops_the_rest_and_keeps_what_was_applied`, `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`
@@ -987,7 +987,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
 - [x] **ACC-307** A living character's current HP goes full on every level-up and ascension, as official 3.4 `upgradeLevel` and `internalUpgradePromoteLevel` (`setCurHpFull`, no change reason); a fallen one stays at 0.
   - unit-tested: game `a_level_up_or_a_promotion_fills_a_living_avatar_s_hp`, `a_dead_avatar_s_level_up_leaves_it_at_zero_hp`
-  - crates: game (seam `avatar.rs`)
+  - crates: game (seam `avatar/mod.rs`)
   - [ ] **In-game:** let a hilichurl hurt the field avatar, then level it with one Hero's Wit in the character screen; back on the field its HP bar is full. Hurt it again at its level cap and ascend it; the HP bar is full again.
 - [x] **ACC-134** Ascension reward chests (`AvatarPromoteGetRewardReq`) are listed until taken and granted once.
   - unit-tested: player-core `a_promote_reward_is_listed_until_taken_and_granted_once`, `a_level_without_a_reward_and_a_stranger_s_avatar_are_refused`, `the_promote_reward_handler_echoes_the_request_and_names_the_reward_on_success`
@@ -997,7 +997,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - [x] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`, `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90 at ascension 6. `give 104300 3`; the traveler's level page offers the Masterless Stella Fortuna step for one. Confirm it: the level shows 95 and the attributes page's base HP, ATK and DEF rise. Confirm the next step for two: it shows 100, the max level panel shows, and both hold after a relog.
 
 ### 1.22 Talents and constellations
-Crates: player-core (`avatar/skill.rs`, `avatar/props.rs`). Plans: 056. Milestone: M4.
+Crates: player-core (`avatar/skill/mod.rs`, `avatar/props/mod.rs`). Plans: 056. Milestone: M4.
 
 - [x] **ACC-136** A depot opens its skills and reached passives (the born traveler only its normal attack).
   - unit-tested: player-core `the_born_traveler_depot_opens_only_its_normal_attack`, `ayaka_s_depot_opens_four_skills_and_her_promote_zero_passive`, `opening_again_keeps_raised_levels_and_adds_reached_passives`
@@ -1014,7 +1014,7 @@ Crates: player-core (`avatar/skill.rs`, `avatar/props.rs`). Plans: 056. Mileston
   - [x] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows Energy Recharge 16% higher than before.
 
 ### 1.23 Equipping weapons and artifacts
-Crates: player-core (`equip/mod.rs`), game (seam `equip.rs`). Plans: 056, 032. Milestone: M4.
+Crates: player-core (`equip/mod.rs`), game (seam `avatar/equip.rs`). Plans: 056, 032. Milestone: M4.
 
 - [x] **ACC-139** Equipping (`WearEquipReq`) needs the avatar on the scene and owned; a weapon or artifact held by another avatar swaps (an artifact slot left empty when ours was), a weapon of another type is refused; `AvatarEquipChangeNotify` goes to the world and the field weapon changes.
   - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `wearing_a_weapon_worn_by_another_avatar_swaps_both`, `wearing_an_artifact_from_another_avatar_leaves_its_slot_empty_when_ours_was_empty`, `a_bow_cannot_go_on_a_sword_user`, `the_equip_change_notify_carries_the_worn_weapon_or_artifact`; game `wearing_equipment_updates_both_avatars_when_swapping`
@@ -1029,7 +1029,7 @@ Crates: player-core (`equip/mod.rs`), game (seam `equip.rs`). Plans: 056, 032. M
   - [x] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
 
 ### 1.24 Character stats and the character screen
-Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `avatar/focus.rs`, `avatar/anim.rs`), game (seam `avatar.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
+Crates: player-core (`avatar/props/mod.rs`, `avatar/info.rs`, `avatar/force/mod.rs`, `avatar/focus.rs`, `avatar/anim.rs`), game (seam `avatar/mod.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
 
 - [x] **ACC-142** Base stats from level and ascension rows, weapon base, sub stat and refinement affix, artifact main and sub stats and set bonuses (two and four piece) add up on the attributes page; ability props reach only max HP and max energy, as official.
   - unit-tested: player-core `ayaka_level_90_promote_6_base_hp_is_12858`, `totals_apply_the_percent_and_flat_props_with_hp_full`, `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`, `main_stat_value_is_the_level_row_entry_of_its_prop_type`, `a_two_piece_set_activates_only_the_first`, `a_four_piece_set_activates_both_set_affixes`, `ability_props_reach_only_max_hp_and_max_energy`
@@ -1078,13 +1078,13 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `av
     - waiting: client recovery (a runtime read of the 7.2 client: walking, sprinting, a party swap and a co-op domain send nothing (12-06 trace); trace the builder, RVA 0xBDB6C30, during an avatar route (`MoveAvatarByPointArray`, WLD-183's region), the mode whose move step sends the animator's state hash, 009 12-06)
 
 ### 1.25 Traveler elements
-Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
+Crates: player-core (`avatar/skill/depot.rs`), game (seam `quest/exec.rs`). Plans: 056, 059. Milestone: M5.
 
 - [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels. As official `changeSkillDepotId`'s `clearSkill`, every skill cooldown and spent charge is dropped, and `AvatarSkillInfoNotify` goes to the owner when the new depot lists a skill (official `notifySkillInfo`).
   - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`, `a_depot_change_clears_every_skill_cooldown_and_sends_no_empty_skill_info`, `a_depot_change_resends_the_skill_info_of_the_new_depot`
   - [x] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
 - [x] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`, official `onAvatarChangeElementTypeReq`): in the world scene the player stands in, an area the world owner unlocked (`AREA_LOCKED` otherwise) whose level 1 row names an element, for the traveler only; the energy is zeroed and the depot changes as ACC-148.
-  - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
+  - crates: player-core (`avatar/skill/depot.rs`), resources (`excel/scene.rs`), game seam `avatar/mod.rs`
   - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
   - partial: the request is handled / no `AvatarChangeElementTypeRsp` is sent: its 7.2 id is not told apart from the scene module's other retcode-only replies, and the 7.2 statue sends 9279 without waiting for one, so a refusal is only logged
   - [x] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
@@ -1097,7 +1097,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
     - waiting: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
 ### 1.26 Outfits, gliders, weapon skins and trace effects
-Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.rs`). Plans: 056. Milestones: M4, M8.
+Crates: player-core (`avatar/skin/fashion.rs`, `avatar/skin/mod.rs`), game (seam `avatar/mod.rs`). Plans: 056. Milestones: M4, M8.
 
 - [x] **ACC-151** Outfits are owned: a costume item unlocks its costume (`AvatarGainCostumeNotify` and its picture), default costumes are owned from login.
   - unit-tested: player-core `unlocking_a_costume_owns_it_unlocks_its_picture_and_notifies_once`, `the_default_unlock_costumes_are_owned_from_login_and_notified_once`
@@ -1227,7 +1227,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
       empty and My Characters reads "No selectable characters", so own Xingqiu cannot be picked.
 
 ### 1.30 Renames and recommendations
-Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
+Crates: player-core (`avatar/rename/mod.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
 
 - [x] **ACC-174** A quest rename of a character is stored and shown (the trimmed name, `AvatarRenameInfoNotify` of every rename, in the burst and saved); the naming request itself is QST-112.
   - unit-tested: player-core `a_quest_rename_stores_the_trimmed_name_and_the_notify_lists_every_rename`, `the_avatar_data_notify_lists_the_renames`, `renames_round_trip_through_the_save`
@@ -1266,7 +1266,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
     - waiting: client recovery (IDA: which screen sends the 1901/989 weapon variants)
 
 ### 1.31 Party setup
-Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (seam `team.rs`). Plans: 057, 032. Milestones: M1, M4.
+Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (seam `avatar/team.rs`). Plans: 057, 032. Milestones: M1, M4.
 
 - [x] **ACC-178** A first login has four teams with the traveler in team one, on the field; the selected team and its lead survive a relog, and broken saved teams fall back the official way (unknown team to the first, an empty one to the born avatar, stale guids dropped, a missing team 1 to 4 back empty as official `onLogin`).
   - unit-tested: player-core `a_first_login_has_four_teams_with_the_traveler_in_team_one`, `a_missing_default_team_comes_back_empty_on_spawn`, `no_team_at_all_gives_team_one_with_the_born_avatar`, `an_empty_blob_spawns_the_empty_default_teams_with_none_selected`, `teams_round_trip_with_their_active_team`, `an_unknown_current_team_falls_back_to_the_first`, `an_empty_current_team_gets_the_born_avatar`, `a_preset_guid_that_no_longer_resolves_is_dropped_on_spawn`, `repeated_and_surplus_guids_leave_the_team_on_spawn`
@@ -1294,7 +1294,7 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - unit-tested: player-core `the_avatar_data_notify_carries_every_team_and_the_current_avatar`, `the_all_team_data_notify_lists_the_trial_avatars`, `an_equal_active_team_is_not_rewritten`
 
 ### 1.32 The co-op team
-Crates: player-core (`team/active.rs`), game (seam `team.rs`, `facts.rs`). Plans: 057, 033. Milestone: M6.
+Crates: player-core (`team/active.rs`), game (seam `avatar/team.rs`, `facts.rs`). Plans: 057, 033. Milestone: M6.
 
 - **ACC-185** Co-op team share: see MP-22.
 - [x] **ACC-186** A trial character granted in co-op joins the player's share and leads it; a quest lock taken in co-op, or held by the host when its world turns co-op, becomes the share (a joining guest's lock is not kept, see 057), and a co-op team set over the lock fields over it (official ranks the share before the quest lock).
@@ -1306,7 +1306,7 @@ Crates: player-core (`team/active.rs`), game (seam `team.rs`, `facts.rs`). Plans
     unlocks it, your selected team returns as your share.
 
 ### 1.33 Quest team locks and scene teams
-Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`). Plans: 057, 059, 041. Milestone: M5.
+Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `avatar/team.rs`). Plans: 057, 059, 041. Milestone: M5.
 
 - [x] **ACC-187** A quest step can lock the team (official `lockTeamAvatarByQuest`: each listed id's formal or stronger trial avatar, else the born avatar); the party setup screen refuses changes until the unlock, switching still works, and the unlock fields the selected team.
   - unit-tested: player-core `a_quest_lock_team_replaces_the_active_team`, `unlock_restores_the_selected_team`, `a_lock_id_without_an_avatar_takes_the_born_avatar`, `a_lock_id_held_only_as_a_trial_takes_the_trial_avatar`, `a_locked_team_still_allows_switching`, `removing_the_locked_trial_falls_back_to_the_selected_team`
@@ -1331,20 +1331,20 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`)
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [x] **ACC-298** Team passives: a passive marked for the team (official `isTeamTalent`: `effectiveForTeam`, or a core proud skill) also applies to the same player's other field avatars, trial avatars included, as official `TalentComp::onSceneTeamChange`; a team change, an ascension or a depot change moves it, and another player's avatars in co-op get nothing. A passive's `AddTalentExtraLevel` (Childe's party normal attack +1) raises the skill of its owner and of each mate it reaches, as official `TalentAddExtraLevelMixin` on the cloned team talent: the raised level proud skill, `proud_skill_extra_level_map` and a `ProudSkillExtraLevelNotify` to the team.
   - unit-tested: resources `a_proud_skill_is_a_team_talent_by_its_flag_or_the_core_type`, `a_team_flag_reads_as_a_bool_too`; player-core `a_team_passive_reaches_the_owners_other_field_avatars_only`, `a_team_passive_grants_its_abilities_to_the_mate`, `another_players_field_avatar_gets_no_team_passive`, `leaving_the_field_drops_the_team_passive_from_both_sides`, `a_new_team_passive_on_a_field_avatar_reaches_its_mates_on_settle`, `a_new_team_passive_reaches_the_world_phase_in_the_same_settle`, `a_field_avatar_that_stops_being_a_member_loses_its_team_passive`, `a_team_level_passive_raises_the_mates_skill_and_tells_the_team`, `a_team_level_passive_raises_its_owners_own_skill_once`, `leaving_the_field_takes_the_mates_extra_level_back`
-  - crates: resources (`excel/avatar.rs`), player-core (`avatar/props.rs`, `team/talents.rs`), ecs (`seam.rs`), game seam `facts.rs`
+  - crates: resources (`excel/avatar/mod.rs`), player-core (`avatar/props/mod.rs`, `team/talents.rs`), ecs (`seam.rs`), game seam `facts.rs`
   - [ ] **In-game:** with Xiao (ascension 1 or more, his climbing passive) and another avatar in the team, switch to the other avatar and climb a cliff; the stamina bar drains about a fifth slower than with Xiao out of the team, and the gate trace shows no `AbilityInvocationFailNotify` for the other avatar (the client may also apply team passives itself).
   - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
   - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
   - [ ] **In-game:** with Childe (any ascension: his party passive opens with his skill depot) and another avatar in the team, open the other avatar's talents page; its normal attack shows one level above its own with the bonus marked, and with Childe out of the team it does not.
 - [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
-  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
+  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/team.rs`
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
   - [x] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
   - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
 ### 1.35 Waypoints, areas, world scenes and forces
-Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
+Crates: player-core (`scene_progress/mod.rs`), game (seam `scene/mod.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
 
 - [x] **ACC-192** Activating a waypoint (`UnlockTransPointReq`, own world only, a normal point of its gadget within reach) unlocks it with `ScenePointUnlockNotify`, saved across a relog.
   - unit-tested: player-core `a_point_is_unlocked_once_recorded_and_notified_to_the_world`, `the_client_unlocks_only_normal_points_of_unlocking_gadgets`, `scene_progress_round_trips_every_set`, `a_transient_dungeons_points_are_not_saved`
@@ -1368,7 +1368,7 @@ Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`
   - see also: WLD-77, WLD-78
 
 ### 1.36 Map pins and map areas
-Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (seam `scene.rs`). Plans: 057, 032. Milestone: M4.
+Crates: player-core (`scene_progress/marks/mod.rs`, `scene_progress/mod.rs`), game (seam `scene/mod.rs`). Plans: 057, 032. Milestone: M4.
 
 - [x] **ACC-197** Custom map pins (`MarkMapReq`): add, rename and remove, at most 350, names up to 100 characters; `AllMarkPointNotify` on every scene entry (login and same-scene teleports included), saved across a relog. A pin keeps the 7.2 client's map layer (`map_layer_id`, PRO-318) through every echo and the save.
   - unit-tested: player-core `the_three_hundred_fifty_first_mark_is_refused`, `a_mark_name_over_one_hundred_chars_is_refused`, `modify_and_delete_match_the_whole_mark`, `the_request_answers_every_mark_and_refuses_an_unknown_op`, `all_marks_go_to_the_player_in_one_notify`, `map_marks_round_trip`, `a_mark_keeps_its_map_layer_through_add_modify_and_the_notify`, `a_delete_naming_another_map_layer_misses_the_mark`
@@ -1420,7 +1420,7 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - see also: WLD-251
 
 ### 1.38 Domain records and the weekly boss discount
-Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entry.rs`). Plans: 057, 050, 032. Milestones: M7, M8.
+Crates: player-core (`dungeon_records/`), game (seam `dungeon/mod.rs`, `dungeon/entry.rs`). Plans: 057, 050, 032. Milestones: M7, M8.
 
 - [x] **ACC-202** A domain can be entered only at its `limitLevel`; co-op entry follows the row's `involveType` (a dynamic one once passed).
   - unit-tested: player-core `a_dungeon_above_the_player_level_cannot_be_entered`, `a_co_op_dungeon_can_be_entered_together`, `a_solo_or_unknown_dungeon_cannot_be_entered_together`, `a_dynamic_dungeon_can_be_entered_together_once_passed`
@@ -1618,7 +1618,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 - [x] **ACC-301** `gallery start <gallery_id>` starts a gallery in the target's scene for every player there, as official GM `GALLERY` `INIT` and `START` together (the row's `abilityGroupList` and `teamAbilityGroupList` attach); `gallery stop <gallery_id>` stops a running or only initialised one, as official `STOP` (no interrupt, reason `GALLERY_STOP_NONE`).
   - plan: 034, 051
-  - crates: game (`console/commands.rs`), world-play
+  - crates: game (`console/commands/mod.rs`), world-play
   - unit-tested: game `gallery_parses_start_and_stop_and_refuses_a_bad_line`; world-play `start_adds_the_rows_groups_and_stop_takes_every_list_away`
   - see also: CMB-33
   - [x] **In-game:** in scene 3, type `gallery start 89305 @<uid>` on stdin; the reply says `started gallery 89305` and the client gets `GalleryStartNotify` for 89305. Then `gallery stop 89305 @<uid>`; the reply says `stopped gallery 89305`, and a second `gallery stop 89305 @<uid>` answers `gallery 89305 is not running in the player's scene`.
@@ -1923,7 +1923,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     `MoveAvatarByPointArray`; the avatar's route starts in step with the client, not a jump ahead.
 
 ### 2.2 Teleports, waypoints and revive points
-Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milestones: M1, M3, M4.
+Crates: world-scene (`enter/`), game seam (`scene/mod.rs`). Plans: 041, 057. Milestones: M1, M3, M4.
 - [x] **WLD-13** Teleporting to a waypoint in the same map or another map (`SceneTransToPointReq`)
   shows a loading screen and lands on the chosen point.
   - unit-tested: world-scene `a_point_resolves_to_its_transfer_position`,
@@ -2066,7 +2066,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     data marks `MistOpen` show uncovered.
 
 ### 2.3 World and scene membership
-Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`). Plans: 039, 041. Milestones: M1, M6.
+Crates: world-scene (`enter/membership.rs`, `world/players.rs`, `world/mod.rs`, `peer.rs`). Plans: 039, 041. Milestones: M1, M6.
 - [x] **WLD-23** Each player of a world holds a peer (`EnterScenePeerNotify`): the owner peer 1,
   guests the lowest free one; a fifth player is refused and kicked.
   - unit-tested: world-scene `the_owner_gets_peer_one_and_guests_the_lowest_free`,
@@ -2271,7 +2271,7 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     the new effect on the next attack without a relog.
 
 ### 2.5 Entity ids and the scene entity
-Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. Milestones: M1.
+Crates: world-scene (`ids.rs`, `entity.rs`, `scene/mod.rs`, `kind.rs`). Plans: 039. Milestones: M1.
 - [x] **WLD-39** Every scene allocates entity ids from its own counter, carrying the entity
   category, wrapping and skipping ids still in use.
   - unit-tested: world-scene `allocated_ids_carry_their_category`,
@@ -2344,7 +2344,7 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     unknown entity warning for that id.
 
 ### 2.6 Movement, position and the speed check
-Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milestones: M1, M2, M6.
+Crates: world-scene (`movement/mod.rs`), game seam (`routes.rs`). Plans: 039. Milestones: M1, M2, M6.
 - [x] **WLD-47** Walking, sprinting, climbing and gliding are accepted and forwarded to the other
   viewers; the saved position follows the avatar.
   - unit-tested: world-scene `a_current_avatar_move_updates_player_location`,
@@ -2539,7 +2539,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `an_empty_vision_overlay_refuses_the_start`, `a_bad_vision_overlay_refuses_the_start`
 
 ### 2.8 Sight: rooms, eye points and group vision types
-Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans: 040, 046, 053. Milestones: M1, M2, M5.
+Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/vision/group.rs`). Plans: 040, 046, 053. Milestones: M1, M2, M5.
 - [x] **WLD-64** Room scenes (house interiors) use room sight: everything in the player's room is
   present at once, room 0 and 1 are the lobby, and an entity spawned into a room is seen only from
   it.
@@ -2723,7 +2723,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     trace's `EntityAuthorityChangeNotify` gives the mage and every Cicin the same peer.
 - [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
   no view change, script call or force-to-host rule moves it until the driver gets off.
-  - crates: world-scene (`authority.rs`), world-gadget (`vehicle.rs`)
+  - crates: world-scene (`authority.rs`), world-gadget (`vehicle/mod.rs`)
   Getting off drops the driver's forced hold too, so the boat is re-picked like any viewer's.
   - unit-tested: world-scene `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
     `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`; world-gadget
@@ -2789,7 +2789,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     same hit effect and damage number at the same moment.
 
 ### 2.10 Areas, scene unlocks and forces
-Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. Milestones: M1, M4, M5.
+Crates: world-scene (`area/mod.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. Milestones: M1, M4, M5.
 - [x] **WLD-74** Entering a world area (`EnterWorldAreaReq`) records the level 1 and 2 area with the
   city check and shows the area banner; an unknown area fails and other area types are echoed.
   - unit-tested: world-scene `a_level_two_area_records_its_level_one_parent`,
@@ -2811,7 +2811,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     moving, then wait one env animal pass (6 s); crabs come out without crossing an area line,
     and server.log shows "env animal zone 260" lines from the relog on.
 - [x] **WLD-409** A level 1 area's 7.2 `teamAbilityGroupList` and avatar group list are held while the player stands in it, through official 3.4's team and none-filter ability group adds and removes (3.4's `WorldAreaConfig` has no such lists, so the hold follows the add rule its quest and gallery lists use: a held name is refused). A move between areas swaps only the names one side names; the hold removes only the names it added, so a group another system held first stays; a scene change drops the groups before the new scene's team entity and avatars build. Level 2 rows' groups are not held.
-  - crates: world-ability (`area.rs`); plan: 045
+  - crates: world-ability (`grant/area.rs`); plan: 045
   - unit-tested: world-ability `entering_an_area_attaches_its_team_and_avatar_groups`, `moving_between_areas_keeps_the_groups_both_name_and_swaps_the_rest`, `moving_between_areas_swaps_the_avatar_groups_too`, `leaving_every_area_detaches_the_held_groups`, `an_area_without_a_row_holds_no_groups`, `a_group_another_system_held_first_stays_after_leaving_the_area`, `a_group_the_area_attached_first_leaves_with_the_area`, `a_scene_change_drops_the_area_groups_before_the_new_team_entity_builds`; resources `a_world_area_row_reads_its_ability_group_lists`, `the_real_pack_lists_the_snezhnaya_area_ability_groups`
   - partial: the level 1 hold / the level 2 rows' groups (no official rule)
   - [ ] **In-game:** dive in Fontaine (areas 33 to 39 or 42); the Fontaine dive abilities work (`DynamicAbility_FondanieAreaAbility_Team` and `_Avatar`), and on walking out into Mondstadt or Liyue they are gone (server.log shows the `AbilityChangeNotify` both ways).
@@ -2821,7 +2821,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   - [ ] **In-game:** in Nod-Krai (areas 70 to 77), use the maglev and the magnet skills; they work, and in 73 to 75 the Pohjola abilities come and go with the areas.
   - [ ] **In-game:** enter scene 11 (area 600) and scene 101 (area 800); each holds its area's groups (`TeamAbility_Scene_4_6_MusicAbility_Scene11`; `DynamicAbility_BigWorld_V5_0` with `DynamicAbility_Team_V5_5`), dropped on leaving.
 - [x] **WLD-417** Team ability zones: while the player stands inside a zone of the optional pack file `Server/TeamAbilityZone.json` (an outline on x and z, between its `bottom` and `top`), its team entity holds the zone's ability; a move inside keeps the instance, walking out removes it, and a name the team entity already holds (an area group's) is never added twice nor taken away. Inside a level 1 area of the zone's scene whose team groups give none of that scene's zone abilities (a row the pack lacks included) no zone holds, so the pack's outlines reaching into Mondstadt or Liyue give nothing there. A scene change drops the zones before the new scene's team entity builds. The file loads strictly: a blank name, a `bottom` above its `top` or an unknown field fails the load; an outline under three points holds nothing.
-  - crates: resources (`server/team_ability_zone.rs`), world-ability (`zone.rs`); plan: 045
+  - crates: resources (`server/world/team_ability_zone.rs`), world-ability (`grant/zone.rs`); plan: 045
   - see also: CMB-116, WLD-409
   - unit-tested: resources `a_zone_holds_a_point_inside_its_outline_and_height_band`, `overlapping_zones_give_each_name_once_in_file_order`, `an_outline_under_three_points_holds_nothing`, `a_blank_name_or_a_bottom_above_the_top_fails_the_load`, `a_misspelt_field_or_a_missing_band_is_refused`; world-ability `standing_in_a_zone_gives_the_team_entity_its_ability`, `moving_inside_a_zone_keeps_the_instance_and_walking_out_removes_it`, `a_zone_holds_nothing_above_its_top`, `a_zone_of_another_scene_holds_nothing`, `a_zone_never_doubles_an_ability_an_area_group_gives`, `leaving_the_area_keeps_an_ability_the_zone_still_gives`, `leaving_the_area_into_a_zone_in_one_pass_keeps_the_instance`, `leaving_a_zone_into_the_area_in_one_pass_keeps_the_instance`, `a_scene_change_drops_the_zones_before_the_new_team_entity_builds`, `a_zone_holds_nothing_in_an_area_whose_groups_give_no_zone_ability`, `a_zone_holds_in_an_area_whose_groups_give_another_zone_ability`, `crossing_into_an_admitting_area_without_moving_gives_the_zone`; resources `a_scene_places_only_the_abilities_its_own_zones_name`
   - partial: the zone hold on the pack's outlines / the official zone shapes
@@ -2891,7 +2891,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     airflow appears on both clients at once (`SceneForceUnlockNotify` to the scene).
 
 ### 2.11 Weather and climate
-Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam (`climate.rs`, `weather_lock.rs`). Plans: 039, 053. Milestones: M1, M2, M5, M8.
+Crates: world-scene (`weather/mod.rs`, `climate/mod.rs`, `climate/codes.rs`), game seam (`scene/climate.rs`, `scene/weather_lock.rs`). Plans: 039, 053. Milestones: M1, M2, M5, M8.
 - [x] **WLD-79** Weather areas open and close per scene (init once at spawn, none in a room), and
   the player's weather follows its position on entry, leave, each open or close and a 1 s check; the
   area by priority wins, ties to the higher id.
@@ -3117,7 +3117,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     notify. Note whether the client shows or drops a regional panel.
 
 ### 2.12 Game time
-Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
+Crates: world-scene (`world/time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
 - [x] **WLD-89** The world clock runs one game minute per real second, syncs to the clients every 10
   s with the owner's uid (`PlayerGameTimeNotify`, the scene clock in `SceneTimeNotify`), and writes
   the clock into the save each game hour.
@@ -3188,7 +3188,7 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     ends, followed by a `PlayerGameTimeNotify` and the game time moving again.
 
 ### 2.13 Scene tags, level tags and terrain reloads
-Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
+Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-95** A fresh account shows every map layer a fresh official account shows (default scene
   tags, those with a condition included).
   - unit-tested: world-scene `apply_tag_ops_applies_ops_in_order_over_defaults`,
@@ -3233,7 +3233,7 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     `LevelTagDataNotify`. Its dynamic group 133508481 has no script in the 7.2 pack.
 
 ### 2.14 Cutscenes and avatar routes
-Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Milestones: M2, M5.
+Crates: world-scene (`scene/cutscene.rs`, `movement/route.rs`). Plans: 039, 041, 053. Milestones: M2, M5.
 - [x] **WLD-100** A script cutscene plays for the scene (`CutSceneBeginNotify`); one with a wait
   keeps the scene waiting for every player's finish (`CutSceneFinishNotify`) or its timer, then
   ends (`CutSceneEndNotify`, `EVENT_CUTSCENE_END`), refusing another meanwhile.
@@ -3277,7 +3277,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     with no visible turn per leg, the same as the official server.
 
 ### 2.15 Pathfinding
-Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
+Crates: game seam (`scene/pathfinding.rs`). Plans: 032. Milestones: M3.
 - [x] **WLD-104** Both scene-entry pathfinding requests (`PathfindingEnterSceneReq`,
   `ToTheMoonEnterSceneReq`) answer `SUCC` on every scene entry.
   - partial: answered / no nav data loaded
@@ -3332,7 +3332,7 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
 Crates: world-group (all but `challenge/`), lua, script, script-world-gadget. Plans: 019, 046, 053. Milestones: M2, M3, M5, M6, M7, M8.
 
 ### 3.1 Group loading and unloading
-Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 046. Milestones: M2, M5.
+Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`). Plans: 046. Milestones: M2, M5.
 - [x] **WLD-106** Groups load around each player's load anchor on the official static load mesh as
   the avatar approaches, and unload out of range after the delay, a capped number per pass; no group
   loads twice.
@@ -3679,7 +3679,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     step's gadgets appear when the step starts.
 
 ### 3.3 Triggers, events, variables and timers
-Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans: 046. Milestones: M2.
+Crates: world-group (`event/trigger.rs`, `event/mod.rs`, `group/variable.rs`, `scripts/timer.rs`). Plans: 046. Milestones: M2.
 - [x] **WLD-130** Triggers fire on their event in name order, every condition before the first
   action, up to their trigger count (0 unlimited); a failing action does not count and a condition
   error reads false.
@@ -3807,7 +3807,7 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     the big region; the view snaps back to the avatar at once.
 
 ### 3.5 Group members, tides and pool tides
-Crates: world-group (`spawn.rs`, `tide.rs`, `pool_tide.rs`, `origin.rs`). Plans: 046, 049. Milestones: M2, M3.
+Crates: world-group (`spawn.rs`, `tide/mod.rs`, `tide/pool.rs`, `group/origin.rs`). Plans: 046, 049. Milestones: M2, M3.
 - [x] **WLD-141** Group members spawn in their script room, dropping their dead record; server
   global values are seeded before the appear.
   - unit-tested: world-group `a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2`,
@@ -3874,7 +3874,7 @@ Crates: world-group (`spawn.rs`, `tide.rs`, `pool_tide.rs`, `origin.rs`). Plans:
     monsters and trigger the reset; all stand at full HP with the first fallen one back.
 
 ### 3.6 Group persistence and dead groups
-Crates: world-group (`persist.rs`, `records.rs`, `oneoff_gather.rs`). Plans: 046. Milestones: M2, M7.
+Crates: world-group (`persist.rs`, `records.rs`, `scripts/oneoff_gather.rs`). Plans: 046. Milestones: M2, M7.
 - [x] **WLD-146** A group's state (suite, variables, dead members, one-off records) is saved per
   block and restored at load; a dungeon's groups live with the dungeon through seeds and a home's
   only when attached.
@@ -3922,7 +3922,7 @@ Crates: world-group (`persist.rs`, `records.rs`, `oneoff_gather.rs`). Plans: 046
     the puzzle stays finished and does not reload.
 
 ### 3.7 Pattern groups
-Crates: world-group (`dynamic.rs`). Plans: 046, 058, 060. Milestones: M5.
+Crates: world-group (`group/dynamic.rs`). Plans: 046, 058, 060. Milestones: M5.
 - [x] **WLD-150** Encounter and random task pattern groups spawn from their pattern script near the
   player: the pack's `Scripts/RandTask/pattern_<id>.lua` (none is fine, one with NPCs is refused)
   load at startup; a pattern group sits at its position (members at their script offsets from
@@ -3941,7 +3941,7 @@ Crates: world-group (`dynamic.rs`). Plans: 046, 058, 060. Milestones: M5.
     near the player with its monsters or gadgets, and finishing it removes them.
 
 ### 3.8 Client-driven group events
-Crates: world-group (`packet.rs`, `ability.rs`), script (`ability_lua.rs`). Plans: 045, 046, 053. Milestones: M2, M3.
+Crates: world-group (`event/packet.rs`, `event/ability.rs`), script (`call/ability.rs`). Plans: 045, 046, 053. Milestones: M2, M3.
 - [x] **WLD-151** `ExecuteGroupTriggerReq` raises `CLIENT_EXECUTE` on a member's group, at most once
   per 5 s per member, answered with a retcode.
   - unit-tested: world-group
@@ -4264,7 +4264,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
       any gallery of the scene runs; the check now starts a second device's board instead.
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
-Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
+Crates: script (`fns/scene/mod.rs`, `fns/scene/level_tag.rs`, `fns/scene/force.rs`, `fns/scene/points.rs`, `fns/player/avatar_route.rs`, `fns/player/vision.rs`). Plans: 053. Milestones: M2, M5.
 - [x] **WLD-175** Scene queries: scene uid list (`GetSceneUidList`), owner uid (`GetSceneOwnerUid`),
   game hour and time passed (`GetGameHour`, `GetGameTimePassed`), server time now, by date and by
   week (`GetServerTime`, `GetServerTimeByDate`, `GetServerTimeByWeek`), GMT offset
@@ -4410,7 +4410,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     (`StartGallery`).
 
 ### 3.14 ScriptLib: players, chains and challenges
-Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047, 053, 057. Milestones: M2, M5, M6, M8.
+Crates: script (`fns/player/mod.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047, 053, 057. Milestones: M2, M5, M6, M8.
 - [x] **WLD-185** Player transfer calls (`TransPlayerToPos`, `MovePlayerToPos`) spread the players
   around a position, in this scene or another world or room scene of this world.
   - unit-tested: script `trans_player_to_pos_spreads_the_players_around_the_position`,
@@ -4493,7 +4493,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     challenge UI counts kills and time, success spawns the reward chest.
 
 ### 3.15 ScriptLib: gadgets and gadget controllers
-Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: M2, M3, M8.
+Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: M2, M3, M8.
 - [x] **WLD-190** Gadget state calls set and read a gadget's state in the own or a named group
   (`SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`, `GetGadgetStateByConfigId`,
   `ChangeGroupGadget`, `ResetGadgetStateByConfigId`).
@@ -4776,7 +4776,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
 Crates: world-gadget, game seam (interact, scene, tree, monster drops). Plans: 048, 053. Milestones: M1, M2, M3, M6, M8.
 
 ### 4.1 Gadget spawn, state and interaction
-Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.rs`, `projector.rs`). Plans: 048. Milestones: M2, M3.
+Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`, `gadget/consts.rs`, `interact/projector.rs`). Plans: 048. Milestones: M2, M3.
 - [x] **WLD-209** Group gadgets appear in their script state with their gadget info as the player
   approaches and vanish out of range; spawning raises `GADGET_CREATE`.
   - unit-tested: world-gadget `a_group_gadget_spawns_with_its_script_state`,
@@ -4910,7 +4910,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     starts.
 
 ### 4.2 Chests and search points
-Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
+Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
 - [x] **WLD-222** Opening a common chest plays its open animation, fades in official order (die
   event, `ChestOpened`, state 102, then gone) and drops its loot around it from the script's
   `chest_drop_id` or its `drop_tag` row at the chest's level.
@@ -5034,7 +5034,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - unit-tested: world-gadget `a_chest_killed_through_its_hp_names_no_drop`
 
 ### 4.3 Ley line blossoms, boss chests and general rewards
-Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_point.rs`), game seam (`interact.rs`). Plans: 048, 050, 069. Milestones: M8.
+Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `chest/reward_point.rs`), game seam (`interact.rs`). Plans: 048, 050, 069. Milestones: M8.
 - [x] **WLD-233** A ley line blossom's chest appears with its blossom info (the row's chest gadget),
   and claiming it with 20 Original Resin rolls the rewards once, raises the blossom die events and
   fades it.
@@ -5234,7 +5234,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     after that time sends A home and turns B's world single.
 
 ### 4.4 Gathering, trees and ore
-Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.
+Crates: world-gadget (`gather.rs`, `gadget/death.rs`, `loot/subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.
 - [x] **WLD-244** Gather points spawn as their gather row's gadget (berries on bushes, apples on
   trees), and picking one gives its item with a drop hint, then the point dies and vanishes.
   - unit-tested: world-gadget `a_gather_point_spawns_as_its_rows_gadget`,
@@ -5345,7 +5345,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     attacking it; the drop/effect appears and the trigger's suite change follows.
   - [x] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
-    runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
+    runs `KillSelf`; the ore is its controller's subfield drop (`src/loot/subfield.rs`).
 - [x] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
   crystals) up to their maximum count.
   - partial: `drop_subfield`, the `DropSubfield` action and the pack's official 3.4
@@ -5366,7 +5366,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     drops at the tree and goes to the bag, and a second hit within half a second drops nothing.
 
 ### 4.5 Ground drops and energy particles
-Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
+Crates: world-gadget (`loot/trifle.rs`, `ability/elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
 - [x] **WLD-252** World drops (chest and monster loot) land as owner-only trifles inside the
   official scatter ring; Mora, exp and `autoEnterBag` materials go straight to the bag; weapons and
   artifacts drop one per piece and stacks split up to `max_split_count` (30 by default, 7.2
@@ -5452,7 +5452,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     there and can be picked up.
 
 ### 4.6 Client gadgets, ability gadgets and weapons
-Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs`, `weapon.rs`). Plans: 045, 048, 049. Milestones: M1, M3, M6.
+Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ability/equip_parts.rs`, `weapon.rs`). Plans: 045, 048, 049. Milestones: M1, M3, M6.
 - [x] **WLD-258** Client-announced gadgets (arrows, bullets, fields from `EvtCreateGadgetNotify`)
   spawn under the client's id, appear to every viewer but their creator, and only the creator
   destroys them (`EvtDestroyGadgetNotify`); leaving the scene or a by-owner owner's death removes
@@ -5709,8 +5709,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   (official `is_ban_hp_percetage_drop` in `dropChangeHp`). 7.2's `banDrop` is `FEFHBHCKEPE`; its
   `KKIEMHEJMHG`, of unknown meaning, sits on the creature kills where 3.4 set `banDrop`, so it bans
   the drops too (agent pick, keeps 3.4's no-drop outcome).
-  - plan: 045, 049; crates: resources, world-combat, world-gadget (`kill_self.rs`,
-    `monster/death.rs`, `monster/hp_drop.rs`, `death.rs`)
+  - plan: 045, 049; crates: resources, world-combat, world-gadget (`ability/kill_self.rs`,
+    `monster/death.rs`, `monster/hp_drop.rs`, `gadget/death.rs`)
   - unit-tested: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `kill_self_reads_the_7_2_creature_kill_bool_apart_from_ban_drop`; world-gadget
     `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
@@ -5787,7 +5787,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     club swings in step with its arm on both screens.
 
 ### 4.7 Platforms, routes and seelies
-Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Milestones: M2.
+Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation.rs`). Plans: 048. Milestones: M2.
 - [x] **WLD-271** Moving platforms follow their scene route as official `PlatformComp` (velocity per
   leg, waits, reciprocate, loop, backward), simulated on the scene clock so a player entering view
   sees them at the same point.
@@ -5927,7 +5927,7 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`
 
 ### 4.8 Worktops
-Crates: world-gadget (`worktop.rs`). Plans: 048. Milestones: M2.
+Crates: world-gadget (`interact/worktop.rs`). Plans: 048. Milestones: M2.
 - [x] **WLD-280** Worktops offer the script's `init_options` and script-set options; picking one
   (`SelectWorktopOptionReq`) raises `SELECT_OPTION`, too-far and missing options are refused.
   - unit-tested: world-gadget `a_worktop_starts_with_its_scripts_init_options`,
@@ -5975,7 +5975,7 @@ Crates: world-gadget (`persist.rs`). Plans: 048. Milestones: M2.
     gadget is there in the changed state.
 
 ### 4.10 Env animals
-Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
+Crates: world-gadget (`env_animal/gadget.rs`, `env_animal/zones.rs`, `monster/env_animal.rs`, `env_animal/mod.rs`). Plans: 049. Milestones: M2, M8.
 - [x] **WLD-284** Catching a butterfly or firefly (gadget env animal) gives its gather items and it
   leaves with a pickup; it flies off when left alone too long, at the end of its alive time, or when
   an avatar comes inside its escape radius.
@@ -6004,7 +6004,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
   - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand still
-    until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
+    until `env_animal/mod.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
     wait 7 s; it disappears.
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m and
     40 m from it for 61 s; it flies off (gather escape) without a death.
@@ -6095,8 +6095,8 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `a_login_on_another_day_from_four_in_the_morning_clears_every_count`,
     `a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count`
   - plan: 048, 049
-  - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
-    (`console/commands.rs`, `seam/scene.rs`)
+  - crates: world-gadget (`env_animal/gadget.rs`, `env_animal/zones.rs`, `env_animal/mod.rs`), game
+    (`console/commands/mod.rs`, `seam/scene/mod.rs`)
   - [x] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
   - [x] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
@@ -6153,7 +6153,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     - 2026-12-04: with Barbara, Amber, Kaeya and Lisa the enter adds the traveler as lead, and stopping fishing (Space, Confirm) brings the four back with Amber leading; the 7.2 rod-ready mode locks movement, so the walk cannot be done. Not ticked.
 
 ### 4.12 Vehicles
-Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Milestones: M8.
+Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048, 061. Milestones: M8.
 - [x] **WLD-291** Summoning a Waverider at an unlocked Waverider waypoint (`CreateVehicleReq`)
   spawns it with its stamina; a second one replaces the first, and a locked point is refused.
   - unit-tested: world-gadget `a_player_vehicle_appears_owned_with_its_config_stamina`,
@@ -6216,7 +6216,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
 - [x] **WLD-400** A rider moves with its vehicle: each applied vehicle move carries every seated
   rider's current avatar, player location and sight centre (official `processVehicleExtraMove`),
   so the vehicle and its rider stay in the rider's view however far it goes.
-  - plan: 039, 048; crates: world-scene (`movement.rs`), world-gadget (`riders.rs`)
+  - plan: 039, 048; crates: world-scene (`movement/mod.rs`), world-gadget (`vehicle/riders.rs`)
   - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
     `a_vehicle_fight_move_leaves_its_rider_in_place`,
@@ -6235,7 +6235,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
-  - plan: 048; crates: world-gadget (`riders.rs`)
+  - plan: 048; crates: world-gadget (`vehicle/riders.rs`)
   - unit-tested: world-gadget `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind`
   - see also: WLD-400, WLD-292
   - [ ] **In-game:** with the gate trace on, ride a Waverider until the client sends its move in
@@ -6327,7 +6327,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     where it was left, and a new summon at the waypoint makes a new boat and the old one goes.
 
 ### 4.13 Viewpoints
-Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
+Crates: world-gadget (`interact/view.rs`). Plans: 048, 069. Milestones: M8.
 - [x] **WLD-296** Viewing a viewpoint pans the camera, reports the scenery to the Archive, and the
   marker goes for good (every viewpoint treated as one-off, also through
   `Server/ViewpointOneoff.json`).
@@ -6352,7 +6352,7 @@ Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
     gone and the Archive's Scenery Spots page still lists it.
 
 ### 4.14 Reward statues and dungeon gadget records
-Crates: world-gadget (`gadget.rs`). Plans: 048, 050. Milestones: M7.
+Crates: world-gadget (`gadget/mod.rs`). Plans: 048, 050. Milestones: M7.
 - [x] **WLD-297** A domain's reward statue shows as already claimed after leaving its view or
   relogging into the domain.
   - plan: 050
@@ -6363,7 +6363,7 @@ Crates: world-gadget (`gadget.rs`). Plans: 048, 050. Milestones: M7.
     second claim.
 
 ## 5. World: monsters and NPCs
-Crates: world-gadget (`monster/`, `npc/`, `world_spawns.rs`), game seam (`monster_drop.rs`, `routes.rs`). Plans: 049. Milestones: M2, M3, M6, M8.
+Crates: world-gadget (`monster/`, `npc/`, `spawn/overlay.rs`), game seam (`monster_drop.rs`, `routes.rs`). Plans: 049. Milestones: M2, M3, M6, M8.
 
 ### 5.1 Monster spawn, names and levels
 Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 050. Milestones: M2, M3, M7.
@@ -6822,7 +6822,7 @@ Crates: world-gadget (`npc/`). Plans: 049, 059. Milestones: M2, M5.
     quest holder, and a co-op guest without the quest sees it too.
 
 ### 5.6 World spawns overlay
-Crates: world-gadget (`world_spawns.rs`), world-group (`load.rs`). Plans: 049, 046. Milestones: M2.
+Crates: world-gadget (`spawn/overlay.rs`), world-group (`load.rs`). Plans: 049, 046. Milestones: M2.
 - [x] **WLD-324** With `[game.world] world_spawns` on (off by default), a block the pack has no
   script for loads its `WorldSpawns` overlay monsters and gadgets as one-suite groups, with the
   row's refresh id.
@@ -6838,7 +6838,7 @@ Crates: world-gadget (`world_spawns.rs`), world-group (`load.rs`). Plans: 049, 0
 Crates: world-play, script-world-play. Plans: 051, 053, 062. Milestones: M5, M7, M8.
 
 ### 6.1 Galleries (timed minigames)
-Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`, `gallery/ability.rs`, `handlers.rs`), script-world-play (`gallery.rs`, `ability.rs`). Plans: 051, 053. Milestones: M8.
+Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`, `gallery/ability.rs`, `handlers.rs`), script-world-play (`gallery/mod.rs`, `gallery/ability.rs`). Plans: 051, 053. Milestones: M8.
 - [x] **WLD-325** A script starts a gallery for every scene player of its scene, or for a uid set of
   at most four (`StartGallery`, `SetPlayerStartGallery`); a second gallery in the scene, a player
   already in one, or the wrong scene is refused; single-player galleries prepare first
@@ -6978,7 +6978,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - [ ] **In-game:** in your realm with a friend visiting, start the furniture hide and seek (gallery 20001, `mpPrepareTime` 3) from its placed group furnishing 376171; both clients get `GalleryPreStartNotify` with a pre-start end three seconds out and the countdown shows before `GalleryStartNotify`.
 
 ### 6.2 Gallery kinds
-Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051, 053, 062. Milestones: M7, M8.
+Crates: world-play (`gallery/*.rs`, `gallery/kinds/*.rs`), script-world-play (`gallery/kinds.rs`). Plans: 051, 053, 062. Milestones: M7, M8.
 - [x] **WLD-335** Balloon shooting (Fleur Fair): the server scores each balloon by its value, a hit
   within the combo window multiplied by the combo ratio, a minus balloon taking points and clearing
   the combo, and settles every player (the client's per-hit display: WLD-344).
@@ -7143,7 +7143,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
       `GalleryBrokenFloorFallNotify`, 009 12-03)
 
 ### 6.3 Multistage plays
-Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_and_seek.rs`, `tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
+Crates: world-play (`multistage/`), script-world-play (`multistage/mod.rs`, `multistage/hide_and_seek.rs`, `multistage/tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
 - [x] **WLD-345** A script inits a multistage play (`InitSceneMultistagePlay`), starts and ends its
   stages on the scene clock (`StartSceneMultiStagePlayStage`, `EndSceneMultiStagePlayStage`,
   `EndSceneMultiStagePlay`) with group events and `MultistagePlayInfoNotify`,
@@ -7750,7 +7750,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     the ring and timer go and the seal stays closed.
 
 ### 6.5 Scene play battles
-Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), feature-match, game (seam `scene_play.rs`, `matched_play.rs`, `watcher.rs`, console `sceneplay`). Plans: 051, 053, 071. Milestones: M8.
+Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), feature-match, game (seam `play/scene.rs`, `play/matched.rs`, `watcher.rs`, console `sceneplay`). Plans: 051, 053, 071. Milestones: M8.
 - [x] **WLD-352** Scene play battles run (`PrestartScenePlayBattle`, `FailScenePlayBattle`,
   `AddScenePlayBattleProgress`, `GetScenePlayBattleProgress`, `GetScenePlayBattleStage`,
   `GetScenePlayBattleStageBeginProgress`, `GetScenePlayBattleType`, `GetScenePlayBattleHostUid`,
@@ -7960,10 +7960,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     the battle ends, a team death revives at the nearest waypoint again.
 
 ## 7. Combat and abilities
-Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
+Crates: world-combat, world-ability, script-world-ability, game seam (`avatar/revive.rs`, `avatar/mod.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
 
 ### 7.1 Fight properties and the attributes page
-Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`). Plans: 042, 044. Milestones: M3.
+Crates: world-combat (`props/`, `lib.rs`), world-ability (`modifier/props.rs`, `lib.rs`). Plans: 042, 044. Milestones: M3.
 - [x] **CMB-1** Each creature's fight props are the sum of its `PropSources` (base, equip, talent, extra, team, ability) in source order, recalculated only when a source changes, with the official formulas for max HP, ATK, DEF, speed and energy recharge.
   - unit-tested: world-combat `refresh_sums_sources_in_source_order`, `an_unchanged_source_write_runs_no_recalc`, `a_changed_source_recalculates_on_the_next_run`, `max_hp_applies_percent_then_flat_then_mp_percent`, `max_hp_of_ayaka_90_with_flat_and_percent_hp_matches_hand_value`, `cur_attack_applies_the_mp_percent`, `cur_defense_has_no_mp_multiplier`, `cur_speed_reads_speed_percent_in_whole_percent`, `charge_efficiency_never_goes_below_zero`, `a_percent_below_minus_one_clamps_to_zero`, `max_hp_never_goes_below_zero_or_nan`
   - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF, crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that level and gear.
@@ -8012,7 +8012,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [x] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the field HP bar and on the party and attributes pages.
 
 ### 7.2 HP changes, healing, guards and godmode
-Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.rs`, `modifier.rs`). Plans: 042, 044. Milestones: M3.
+Crates: world-combat (`hp/mod.rs`, `hp/guard.rs`, `persist.rs`), world-ability (`modifier/state.rs`, `modifier/mod.rs`). Plans: 042, 044. Milestones: M3.
 - [x] **CMB-12** HP changes carry the client's `ChangeHpReason`: damage never below 0, heals never above max, a max HP ratio heal resolves against max HP, each change sends the update notify then its reason notify, and a monster's change publishes its HP ratio.
   - unit-tested: world-combat `damage_never_takes_hp_below_zero`, `heal_never_exceeds_max_hp`, `a_max_hp_ratio_heal_resolves_against_max_hp`, `a_change_sends_the_update_then_its_reason_to_the_viewers`, `a_monster_change_publishes_its_hp_ratio`, `hp_reason_codes_match_the_protocol`, `a_dead_creature_takes_no_hp_change`, `an_entity_without_props_is_not_a_creature`
   - [x] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green heal number shows (the update notify, then its reason notify).
@@ -8046,7 +8046,7 @@ Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.
   - unit-tested: world-combat `set_hp_ratio_ignores_a_non_finite_ratio`, `set_hp_ratio_leaves_a_dead_creature_at_zero`, `set_hp_ratio_never_leaves_a_living_creature_below_one_hp`
 
 ### 7.3 Hits and damage intake
-Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
+Crates: world-combat (`hit/evt.rs`, `hit/mod.rs`). Plans: 043. Milestones: M3, M6.
 - [x] **CMB-19** `EvtBeingHitNotify` hits are validated (official `processEvtBeingHitInfo` bounds): a malformed hit (a non-finite float) is dropped and not forwarded; negative damage, an unknown attacker, or a defender that is dead, in transfer, invincible or HP-locked takes no damage, and the hit goes out with none.
   - unit-tested: world-combat `a_non_finite_float_drops_the_entry`, `a_dropped_hit_is_not_forwarded`, `negative_damage_is_dropped`, `a_defender_in_transfer_takes_no_damage`, `an_unknown_attacker_deals_no_damage_and_the_forward_shows_none`, `a_dead_attacker_from_die_records_still_deals_damage`, `a_dead_defender_takes_no_damage`, `an_invincible_or_hp_locked_defender_takes_no_damage`, `die_invincible_avatars_take_no_damage`, `a_hit_notify_from_a_player_outside_any_scene_is_dropped`
   - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers the client shows and it dies when the bar is empty.
@@ -8070,7 +8070,7 @@ Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
   - unit-tested: world-combat `a_guarded_or_prop_less_defender_is_hurt_without_damage`, `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, `an_accepted_hit_on_an_avatar_emits_avatar_beaten_and_a_kill_by_monster`, `an_accepted_hit_sets_the_reason_by_attacker_kind`, `an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event`, `a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability`, `a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death`, `an_entry_of_another_argument_is_dropped`; world-ability `a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner`, `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`
 
 ### 7.4 Server damage recompute
-Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`), game seam (`avatar.rs` avatar levels). Plans: 043, 045 (S4). Milestones: M3 (behind a switch, off), M8.
+Crates: world-combat (`hit/recompute.rs`, `hit/mod.rs`), world-ability (`exec/damage.rs`), game seam (`avatar/mod.rs` avatar levels). Plans: 043, 045 (S4). Milestones: M3 (behind a switch, off), M8.
 - [x] **CMB-25** With `[game.combat] recompute_damage = true` (off by default), an accepted hit takes the server's damage (official 3.4 `Creature::onBeingHit`: defense, level suppression, attack attenuation, the hashed critical roll, rock ratios, the 0.01 floor and 9,999,999 cap), written with `is_crit` into the forwarded hit.
   - unit-tested: world-combat `recompute_off_applies_the_client_damage`, `recompute_on_applies_the_server_damage`, `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`, `the_critical_roll_matches_the_hash`, `a_normal_hit_follows_the_formula`, `a_true_damage_hit_is_its_damage_extra`, `the_origin_owner_walk_gives_up_past_ten_owners`, `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `the_attack_resolves_from_the_hit_ability_site`, `s4_kinds_return_at_once_with_recompute_off`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack and an Anemo skill; the HP bar drops by the client's numbers and the server log has no "server damage" line for either (a Pyro hit keeps the client's number by design).
@@ -8140,7 +8140,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [x] **In-game:** at world level 8, with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, start The Grey's level 3 gallery as in the first check (`AreaLevelOverrideMixin` at level 20 with its world level flag and no world level) and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; a scripted read of the 7.2 client's area level getter (address 0x14D625FF0, not an RVA) inside the gallery returns 20, not 85, and the server's debug line for that hit reads `<key> at level 20`.
 
 ### 7.5 Kills, deaths and life state
-Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
+Crates: world-combat (`life/kill.rs`, `life/mod.rs`, `hp/mod.rs`). Plans: 042, 043. Milestones: M3.
 - [x] **CMB-34** A killing change sets the creature dead and emits `CreatureDied` (naming the killer's player, walking gadget owners up to the avatar) and, for an avatar, `AvatarDied` with its die type and the killing ability; a death carries its last move seq plus 50.
   - unit-tested: world-combat `lethal_damage_sets_dead_and_returns_killed`, `a_killing_hit_emits_creature_died_naming_the_killers_player`, `the_killer_uid_follows_an_owned_gadget_to_its_player`, `the_original_player_walks_a_gadgets_owners_up_to_the_avatar`, `an_avatar_death_also_emits_avatar_died_with_its_die_type`, `a_death_carries_the_dead_creatures_last_move_seq_plus_fifty`, `a_creature_that_never_moved_dies_with_seq_fifty`, `kill_ignores_invincible_and_lock_hp`
   - [x] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the party bar greys it out and a co-op partner sees the death animation.
@@ -8172,7 +8172,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** in Enkanomiya (scene 5, `die_y` 105), lure an ordinary monster to a platform's edge and knock it off with an Anemo skill while hosting; once it drops below y 105 it dies and despawns with its death animation, its loot appears where it spawned, and the server log shows no further moves for it.
 
 ### 7.6 Team death, revive and drowning
-Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
+Crates: world-combat (`life/team.rs`, `hazard/drown.rs`, `vitals/stamina.rs`), game seam (`avatar/revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
 - [x] **CMB-41** After a death animation (`AvatarDieAnimationEndReq`), a marked avatar revives in place, otherwise the first living field avatar in slot order is switched in on the same spot; with none left the team is dead (`TEAM_DEAD` to quests outside a dungeon).
   - unit-tested: world-combat `a_revive_after_die_is_marked_only_on_a_dead_avatar_and_not_after_a_no_hurt_death`, `the_die_animation_end_revives_a_marked_avatar_in_place`, `the_die_animation_end_tells_others_alive_from_all_dead`, `the_die_animation_end_picks_the_first_living_avatar_in_slot_order`, `the_die_animation_end_needs_a_current_avatar_on_the_scene`
   - [x] **In-game:** with a two-avatar team, let the current avatar die; once its die animation ends, the other avatar is switched in on the same spot.
@@ -8264,7 +8264,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     the statue; its HP stays, and dead party members still revive.
 
 ### 7.7 Fall damage
-Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
+Crates: world-combat (`hazard/fall.rs`). Plans: 043. Milestones: M3.
 - [x] **CMB-46** Every `LAND_SPEED` move hurts by the official `CONST_VALUE_FALL_HURT` rate of max HP (more per unit of speed past the minimum), with no repeat check; a hard enough fall kills with the fall die type, and an invincible or HP-locked avatar takes nothing.
   - unit-tested: world-combat `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`, `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`, `landing_hard_takes_the_rate_of_max_hp`, `only_a_landing_that_hurts_marks_the_owner_hurt`, `every_land_speed_entry_hurts_with_no_repeat_check`, `fall_on_ground_or_another_state_takes_nothing`, `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`
   - [x] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar greys it out.
@@ -8275,7 +8275,7 @@ Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air before landing; no HP is lost on landing, while the same fall without the burst hurts.
 
 ### 7.8 Elemental energy and special gauges
-Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exec/mixins/energy.rs`, `meta.rs`). Plans: 042, 045. Milestones: M3, M8.
+Crates: world-combat (`vitals/energy.rs`), world-ability (`exec/actions/skill/mod.rs`, `exec/mixins/energy.rs`, `invoke/meta.rs`). Plans: 042, 045. Milestones: M3, M8.
 - [x] **CMB-48** Particles and orbs fill energy as official: same element 3 on field at full efficiency, other elements less, off-field avatars a 0.6 share in a full team, all times energy recharge, capped at max; a picked particle fills the picker's team.
   - unit-tested: world-combat `a_same_element_particle_gives_three_on_field_at_full_efficiency`, `an_off_field_avatar_in_a_full_team_gets_point_six`, `an_other_element_orb_gives_three`, `charge_efficiency_multiplies_ball_energy`, `a_picked_particle_fills_the_pickers_team`, `energy_never_exceeds_max`, `energy_ratios_parse_from_the_7_2_constant`, `energy_element_follows_the_max_energy_prop`
   - see also: WLD-256
@@ -8304,7 +8304,7 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - blocked: prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body)
 
 ### 7.9 Stamina
-Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `exec/mixins/stamina.rs`, `exec/mixins/steer.rs`). Plans: 042, 043, 045. Milestones: M3.
+Crates: world-combat (`vitals/stamina.rs`), world-ability (`exec/actions/stamina.rs`, `exec/mixins/stamina.rs`, `exec/mixins/steer.rs`). Plans: 042, 043, 045. Milestones: M3.
 - [x] **CMB-55** Stamina drains every 200 ms by the motion's official cost: dash, alert dash, fly, swim, swim dash and climb by slope, with a step cost on each climb step.
   - unit-tested: world-combat `stamina_never_exceeds_the_limit`, `stamina_never_goes_below_zero`, `a_change_sends_only_the_props_that_moved`, `dashing_costs_the_dash_rate_and_holds_recovery`, `dashing_in_a_monsters_alert_costs_the_alert_rate`, `a_dash_start_costs_the_slot_of_the_alert`, `flying_costs_the_fly_rate`, `climbing_holds_the_timer_and_a_step_pays_the_slope_cost`, `the_climb_cost_follows_the_7_2_formula`, `the_slope_of_an_upright_avatar_is_ninety_degrees`, `the_dash_flag_follows_the_motion_state`, `motion_changes_cost_by_the_state_entered`, `diving_in_with_little_stamina_gives_the_walk_to_swim_bonus`, `stamina_costs_parse_from_the_7_2_constants`
   - [x] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and swimming and refills on land.
@@ -8336,7 +8336,7 @@ Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `
   - [x] **In-game:** reading the gate trace, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
 
 ### 7.10 Server buffs and satiation
-Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs`), world-ability (`exec/actions/buff.rs`, `meta.rs`). Plans: 043, 045. Milestones: M3, M4.
+Crates: world-combat (`buff/mod.rs`, `buff/creature.rs`, `vitals/satiation.rs`, `persist.rs`), world-ability (`exec/actions/buff/mod.rs`, `invoke/meta.rs`). Plans: 043, 045. Milestones: M3, M4.
 - [x] **CMB-62** Server buffs (official `BuffComp`): an avatar buff notifies its avatar with a server modifier id; a buff of the same group replaces the old one, and a refresh deletes it and adds it anew.
   - unit-tested: world-combat `an_avatar_buff_notifies_its_avatar_with_a_server_modifier_id`, `a_buff_of_the_same_group_replaces_the_old_one`, `a_refreshed_buff_is_deleted_then_added_anew`, `a_buff_of_the_other_type_is_refused`, `an_unknown_buff_id_fails`, `a_given_duration_overrides_the_row_time`
   - [x] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows once, with the second dish's duration; log out and in, the buff is still there.
@@ -8381,7 +8381,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - [x] **In-game:** feed three characters until full, restart the server and log in; the burst carries `AvatarSatiationDataNotify` (9478) right after `AvatarExpeditionDataNotify`, with a `finish_time` past the player's time for each fed one, the food's use dialog shows them full, and a dish for them is refused with 672 while the client agrees.
 
 ### 7.11 HP debts (Bond of Life)
-Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/mixins/debt.rs`). Plans: 043, 045. Milestones: M3.
+Crates: world-combat (`hp/debt.rs`), world-ability (`exec/actions/hp/debt.rs`, `exec/mixins/debt.rs`). Plans: 043, 045. Milestones: M3.
 - [x] **CMB-67** HP debt (Starlight rules): `AddHPDebts` and `ReduceHPDebts` move it, capped at twice max HP (or a tag limit) and never below 0; a heal pays the debt before HP rises, with the debt paid reason, then HP and its reason; monsters ignore debt.
   - unit-tested: world-combat `split_heal_pays_the_debt_then_heals_up_to_max`, `debt_is_capped_at_twice_max_hp`, `debt_never_drops_below_zero_and_reaching_zero_is_pay_finish`, `a_debt_change_sends_the_prop_then_its_reason`, `an_unchanged_debt_sends_no_reason`, `a_monster_ignores_debt_changes`, `a_heal_pays_the_debt_before_hp_rises`, `a_repaying_heal_sends_debt_paid_reason_reset_then_hp_and_its_reason`, `a_dead_locked_or_full_avatar_without_debt_is_not_healed`; world-ability `add_hp_debts_raises_the_debt_by_value`, `reduce_hp_debts_lowers_it`, `a_debt_action_on_a_monster_does_nothing`, `add_hp_debts_reaches_world_combat_once_installed`, `a_heal_on_an_indebted_avatar_pays_the_debt_first`
   - [x] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal; the debt bar fills, then drains, and HP does not rise until the debt is paid.
@@ -8401,7 +8401,7 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
   - [ ] **In-game:** with an HP-debt avatar in the team, take Bond of Life with its skill, then heal it off; the gate trace shows each debt change's `EntityFightPropChangeReasonNotify` (2257) with field 11 set (51 or 41 while it moves, 2 when paid off), and the bond bar fills and drains with no stale bar left.
 
 ### 7.12 Elemental auras and reactions
-Crates: world-combat (`element.rs`, `reaction.rs`), world-ability (`reaction_source.rs`, `meta.rs`). Plans: 043, 044. Milestones: M3, M8.
+Crates: world-combat (`element/mod.rs`, `element/reaction.rs`), world-ability (`modifier/reaction_source.rs`, `invoke/meta.rs`). Plans: 043, 044. Milestones: M3, M8.
 - [x] **CMB-73** Element auras are stored per applied element modifier and cleared when it detaches; a client-reported reaction on a monster is recorded with its trigger (code 0, avatars, unknown triggers and targets outside the scene ignored) and raises `ElementReactionTriggered`.
   - unit-tested: world-combat `attach_then_detach_by_modifier_leaves_no_element`, `a_reaction_on_a_monster_names_its_trigger`, `a_reaction_with_an_unknown_trigger_or_an_out_of_scene_target_is_ignored`, `a_reaction_on_an_avatar_or_of_type_zero_is_ignored`; world-ability `trigger_element_reaction_records_the_reaction`
   - [x] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the Pyro aura and the server log has no `AbilityInvocationFailNotify`.
@@ -8419,7 +8419,7 @@ Crates: world-combat (`element.rs`, `reaction.rs`), world-ability (`reaction_sou
   - [x] **In-game:** with achievement 82025 open, freeze four hilichurls within 2 s; the achievement completes.
 
 ### 7.13 Combat notify forwarding and co-op sync
-Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `invoke.rs`, `sync.rs`). Plans: 043, 044. Milestones: M3, M6.
+Crates: world-combat (`invoke/forward.rs`, `invoke/mod.rs`), world-ability (`invoke/init.rs`, `invoke/mod.rs`, `sync.rs`). Plans: 043, 044. Milestones: M3, M6.
 - [x] **CMB-76** The combat notifies official only forwards go to the entity's viewers by their forward type, and one with a non-finite vector is dropped; a host's aim (focus), bullets and rush moves reach the other players.
   - unit-tested: world-combat `a_forwarded_notify_goes_by_its_type_to_the_viewers_of_its_entity`, `a_notify_with_a_non_finite_vector_is_not_forwarded`, `a_forwarded_notify_from_a_player_outside_any_scene_is_dropped`
   - [x] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
@@ -8445,7 +8445,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
   - [x] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 
 ### 7.14 Chairs
-Crates: world-combat (`chair.rs`). Plans: 043. Milestones: M3, M6.
+Crates: world-combat (`invoke/chair.rs`). Plans: 043. Milestones: M3, M6.
 - [x] **CMB-80** Sitting on a chair (`EvtAvatarLockChairReq`, sit-down, stand-up): solo the lock is echoed and nothing held; in co-op a chair another current avatar holds is refused (`FAIL`), a lock frees after three seconds unless seated, and sit-down and stand-up reach the whole scene; leaving the scene frees the chair.
   - unit-tested: world-combat `a_lock_frees_its_chair_three_seconds_on_unless_seated`, `a_solo_lock_echoes_the_chair_and_holds_nothing`, `a_lock_without_a_current_avatar_fails`, `in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out`, `a_sit_down_holds_the_chair_until_the_stand_up`, `a_sit_down_and_a_stand_up_reach_the_whole_scene`, `a_sit_down_without_a_current_avatar_is_dropped`, `an_avatar_leaving_the_scene_frees_its_chair`, `a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included`
   - [x] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
@@ -8453,7 +8453,7 @@ Crates: world-combat (`chair.rs`). Plans: 043. Milestones: M3, M6.
   - [x] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the guest's avatar does not sit. Once the host stands up, the guest can sit there.
 
 ### 7.15 Skill cooldowns and share cooldowns
-Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), world-combat (`share_cd.rs`). Plans: 043, 045. Milestones: M3, M8. Their sync to the client and save are ACC-146.
+Crates: world-ability (`exec/actions/skill/cooldown.rs`, `exec/actions/affix.rs`), world-combat (`share_cd.rs`). Plans: 043, 045. Milestones: M3, M8. Their sync to the client and save are ACC-146.
 - [x] **CMB-81** A skill start queues the skill row's cooldown from the player clock (one more charge inside the cooldown), shortened by `cdMinusRatio` unless the skill ignores it; skills outside the depot queue nothing. Their sync to the client and save are ACC-146; ACC-138 holds the same Sucrose constellation 1 check, unticked there.
   - unit-tested: world-ability `a_skill_start_queues_the_rows_cooldown_from_the_player_clock`, `a_start_inside_the_cooldown_queues_one_more_charge`, `the_cd_minus_ratio_shortens_within_its_row_unless_the_skill_ignores_it`, `a_skill_outside_the_depot_queues_no_cooldown`
   - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show as cooling, the first returns after one cooldown and the second after another.
@@ -8474,7 +8474,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - partial: the grants, `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`), the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`) and the platform-exclusive weapon affix rules are built / weapons newer than 3.4 stay unruled (079 "Platform exclusive weapon affixes")
   - unit-tested: player-core `a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation`, `a_login_from_another_platform_refreshes_a_playstation_weapon_s_passive`, `a_playstation_login_restores_a_mirror_s_playstation_passive`, `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`, `the_cooling_affixes_are_notified_again_with_their_left_time`; player-core `cooling_equip_affixes_round_trip_and_finished_ones_drop`; game `a_relogin_rearms_the_cooling_affixes_after_the_avatar_appears`
   - plan: 044, 045, 056
-  - crates: player-core (`avatar/props.rs`, `avatar/persist.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
+  - crates: player-core (`avatar/props/mod.rs`, `avatar/persist.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar/mod.rs`)
   - not official: a full entry repeats each cooling affix's `AvatarEquipAffixStartNotify` at `PostEnterScene`, since the 7.2 client resets every affix to ready when it creates the avatar and ignores `equip_affix_list`'s `left_cd_time` (kept by the human, 11-28-2026)
   - [x] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [x] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
@@ -8487,7 +8487,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
 - [x] **CMB-154** The seam keeps its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146; human, 11-24-2026).
 
 ### 7.16 Fight statistics
-Crates: world-combat (`mist_trial.rs`, `statistic.rs`). Plans: 043, 050, 051. Milestones: M7, M8.
+Crates: world-combat (`stats/mist_trial.rs`, `stats/fight.rs`). Plans: 043, 050, 051. Milestones: M7, M8.
 - [x] **CMB-85** A mist trial dungeon keeps per-player stats from its level's statistics rows (hurts, kills by attack tag, heals, bursts, client-reported reactions on monsters by an avatar's trigger, gear stops, won challenges, damage borne, the strongest blow and its avatar); after the settle only hurts and bursts count.
   - unit-tested: world-combat `init_keys_each_stat_by_its_param`, `a_bad_param_a_missing_param_or_a_newer_type_is_left_out`, `an_avatar_hurt_counts_the_hit_the_gear_and_what_monsters_took`, `the_strongest_blow_takes_a_hit_over_the_kept_whole_blow`, `a_monster_death_counts_for_the_owner_and_by_the_killing_tag`, `a_kind_stat_counts_each_reaction_once_and_a_count_stat_every_time`, `a_burst_counts_for_its_player_and_the_dungeon`, `hits_and_a_kill_in_the_dungeon_reach_its_stats`, `a_settled_dungeon_counts_hurts_but_no_kill_heal_gear_or_challenge`, `a_reported_reaction_counts_for_the_triggering_avatars_player`, `a_reaction_a_monster_triggered_counts_nothing`, `a_stopped_gear_a_won_challenge_and_a_heal_count_for_the_players_in_the_scene`; world-ability `a_reported_freeze_reaches_the_mist_trial_stats`
   - [ ] **In-game:** in a mist trial level whose challenge list asks for kills by plunging attacks, kill a monster with one; that line counts up on the challenge list right away.
@@ -8497,7 +8497,7 @@ Crates: world-combat (`mist_trial.rs`, `statistic.rs`). Plans: 043, 050, 051. Mi
   - [ ] **In-game:** clear a Spiral Abyss chamber on floor 9 or above, then move the clock past the period's close (admin-set clock), log in and open the Abyss record; the finished period's most used and strongest single hit lines name the avatars that did them.
 
 ### 7.17 Ability runtime: instances, grants and embryos
-Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.rs`, `meta.rs`, `sync.rs`), resources (`binout/ability.rs`). Plans: 044. Milestones: M3, M6.
+Crates: world-ability (`instance/mod.rs`, `grant/mod.rs`, `grant/team.rs`, `invoke/init.rs`, `invoke/mod.rs`, `invoke/meta.rs`, `sync.rs`), resources (`binout/ability/mod.rs`). Plans: 044. Milestones: M3, M6.
 - [x] **CMB-87** Avatars get their abilities in the documented order (config abilities, the scene's level `avatarAbilities`, `defaultAvatarAbilities`, grants in source order, then the owner's avatar ability groups); a grant or talent change after init refreshes the owner, a depot swap keeps talent instances, and an ability the pack lacks is skipped with one warning.
   - unit-tested: world-ability `avatar_embryo_order_matches_the_documented_sources`, `an_avatar_holds_its_scenes_level_abilities_after_its_config`, `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_owner`, `a_removed_grant_removes_its_instance`, `a_removed_grant_leaves_a_client_instance_at_its_id`, `an_unknown_ability_hash_is_skipped_with_a_warning`, `a_grant_change_after_init_refreshes_the_owner`, `an_avatar_spawned_before_the_grant_sync_rebuilds_with_its_tags_and_params`, `an_avatar_gets_its_excel_feature_tags_with_its_grants`, `embryos_get_ids_one_to_n_in_embryo_order`
   - [x] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo plays and hits, with no `AbilityInvocationFailNotify` in the server log.
@@ -8682,7 +8682,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** reading the gate trace, hold Escoffier's elemental skill until her cook progress reaches 150; an `AbilityInvocationsNotify` entry for her pot's `RequestEscoffierFood` site reaches the server.
 - [x] **CMB-173** `CallPlayerSnezhnayaTrain` (7.2, run by the button of the train call trigger gadget 73154028 on the presser's avatar) emits `PlayerTrainCalled` for that avatar's player when that player sent the invoke, with the invoke's train state (argument 78's `AbilityActionCallPlayerSnezhnayaTrain`), which the game seam raises as the quest's train call (QST-59); the call menu's `SnezhnayaTrainCallReq` (24039) emits the same for its sender when the call is not refused, the GM `train call` with no state. A call with a state brings the caller's player train (the overall row's gadget) to the call point, stopped: the first call spawns it there, on the curve its route id names in the pack (the point, toward the next by the progress clamped to 0..1), else at the caller (never on a scene route of that id), with the state in its `SceneGadgetInfo`; a later one moves its server position there and tells its viewers with `SnezhnayaTrainStateNotify` (27003). A call in a scene with no track (a domain), with a speed or progress not finite or negative, or whose route is on none of its lines is refused; lines past one per curve of the scene's tracks are cut. One train per caller and scene, despawned when the caller leaves the scene. With `[game.world] station_train_state` on (off by default), a station train gadget of a track spawns with its track's route lines and speed; off, with no state at its Lua position.
   - plan: 045 ("Snezhnaya trains"), 059, 034
-  - crates: resources (`binout/ability/action.rs`, `excel/snezhnaya_train.rs`), world-ability (`exec/actions/train.rs`), world-gadget (`snezhnaya_train.rs`), game (seam `quest.rs`, console `commands.rs`)
+  - crates: resources (`binout/ability/action.rs`, `excel/gadget/snezhnaya_train.rs`), world-ability (`exec/actions/train.rs`), world-gadget (`snezhnaya_train.rs`), game (seam `quest/mod.rs`, console `commands/mod.rs`)
   - unit-tested: resources `the_train_call_action_is_a_server_kind_with_no_fields`, `the_rows_read_their_7_2_shapes`, `a_curve_with_a_bad_route_id_fails_to_read`, `the_player_train_is_the_overall_rows_gadget`, `a_track_is_found_by_its_gadget_in_its_own_scene_only`, `a_tracks_route_lines_follow_its_curve_order`, `a_track_naming_a_missing_curve_has_no_route_lines`, `a_path_is_found_by_its_route_id_in_its_own_scene_only`, `a_pack_without_train_curves_loads_them_empty`, `train_curves_load_their_scene_and_points_by_route_id`, `a_train_curve_with_an_unknown_field_fails_the_load`, `a_train_curve_point_with_an_unknown_field_fails_the_load`, `a_repeated_train_curve_keeps_the_first_and_the_load_goes_on`; world-ability `a_train_call_on_an_avatar_names_its_player`, `a_train_call_on_a_peers_avatar_names_nobody`, `a_train_call_on_no_avatar_names_nobody`, `a_train_call_carries_the_invokes_train_state`; world-gadget `a_called_train_stands_stopped_at_the_requested_point_from_now`, `a_call_past_the_end_of_its_leg_stands_at_the_end`, `a_call_with_a_negative_speed_or_progress_is_refused`, `a_call_keeps_no_more_route_lines_than_the_cap`, `a_call_whose_route_is_on_none_of_its_lines_is_refused`, `a_call_with_a_speed_or_progress_that_is_not_finite_is_refused`, `a_station_train_stands_at_the_first_route_of_its_first_line_at_the_track_speed`, `a_place_lies_between_its_point_and_the_next_by_the_clamped_progress`, `a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve`, `a_call_brings_the_player_train_onto_its_curve_with_its_state_in_the_appear`, `a_call_on_a_scene_route_with_no_curve_brings_the_train_to_the_caller`, `a_called_trains_start_time_is_the_scene_time`, `a_second_call_moves_the_same_train_and_tells_those_who_see_it`, `a_second_call_out_of_the_trains_sight_brings_it_into_the_callers`, `each_player_calls_a_train_of_their_own`, `a_callers_train_leaves_the_scene_with_them_and_no_one_elses_does`, `a_call_without_a_state_or_with_a_refused_one_brings_no_train`, `a_call_in_a_scene_no_train_runs_in_brings_no_train`, `only_a_call_request_that_brings_a_train_counts_as_a_train_call`, `the_call_request_brings_the_train_too`, `a_station_train_spawns_with_no_state_unless_station_train_state_is_on`, `a_station_train_spawns_with_its_tracks_state`; game `a_preset_world_carries_the_station_train_switch`; protocol `v72_call_player_snezhnaya_train_reads_the_train_state_at_4_on_78`
   - partial: the call, the train's state in its appear, the spawn, the move and the state notify are built, on assumed answers (the route lines read off `FOBELMAOAFE`, 73094085 as the called train) / the official call answer and a station train's start (079 "Snezhnaya train calls"), the train curves (client recovery: the 7.2 client places a train on the curve its state names and the server reads them from `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, but no pack carries the curves of blocks 3712, 3713 and 3721 yet, so a call stands the train at the caller; 045 "Snezhnaya trains"), the server moving the train along its route, the train's server global values, the source of the trigger gadget (no group places it; maybe the glasses widget 220133) and the placement of the station trains (079 "Server group, block and scene Lua")
   - see also: QST-286
@@ -8770,7 +8770,7 @@ Crates: script-world-ability. Plans: 053, 044. Milestones: M3, M8.
   - waiting: server data (079 "Gadget and monster controllers")
 
 ## 8. Dungeons, Spiral Abyss and challenges
-Crates: world-group (`challenge/`), world-dungeon, script-world-dungeon, feature-tower, game seam (`dungeon.rs`, `dungeon_entry.rs`, `interact.rs` statue path, `tower.rs`). Plans: 047, 050, 070, 032 (seam), 053 (bindings). Milestones: M2 (challenge lifecycle), M3 (combat-fed challenge conditions), M7 (dungeons and the Abyss, exit FUT-8), M8. Imaginarium Theater and Stygian Onslaught are FUT-11 and FUT-12.
+Crates: world-group (`challenge/`), world-dungeon, script-world-dungeon, feature-tower, game seam (`dungeon/mod.rs`, `dungeon/entry.rs`, `interact.rs` statue path, `dungeon/tower.rs`). Plans: 047, 050, 070, 032 (seam), 053 (bindings). Milestones: M2 (challenge lifecycle), M3 (combat-fed challenge conditions), M7 (dungeons and the Abyss, exit FUT-8), M8. Imaginarium Theater and Stygian Onslaught are FUT-11 and FUT-12.
 
 ### 8.1 Group challenges: start, banners, timers and view
 Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2, M3. The challenge `ScriptLib` functions are WLD-189.
@@ -8908,7 +8908,7 @@ Crates: world-group (`challenge/record.rs`). Plans: 047. Milestones: M2.
   - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish shows a new record.
 
 ### 8.5 Domain entrances and the entry panel
-Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`), player-core (`dungeon_records`). Plans: 050, 032, 057. Milestones: M7.
+Crates: world-dungeon (`enter/entry.rs`), game seam (`dungeon/entry.rs`, `dungeon/mod.rs`), player-core (`dungeon_records`). Plans: 050, 032, 057. Milestones: M7.
 - [x] **DUN-17** `DungeonEntryInfoReq` lists an entrance's dungeons (its `dungeonIds` with a row, then the day's random daily domains, then the open roster pool), live quest dungeons first and recommended, the rest recommended by level, with each dungeon's records.
   - unit-tested: world-dungeon `an_entrance_lists_its_dungeons_in_order_without_those_lacking_a_row`, `a_daily_domain_lists_the_days_dungeons_after_its_own_in_id_order`, `the_daily_part_ends_at_a_random_id_without_a_row_or_a_dungeon_that_day`, `only_an_entrance_point_lists_dungeons`, `the_recommendation_is_the_highest_dungeon_the_level_unlocks`, `below_every_unlock_level_the_lowest_dungeon_is_recommended`, `among_equal_levels_the_last_listed_is_recommended_and_the_first_when_locked`, `an_empty_list_recommends_nothing`, `the_valley_of_remembrance_lists_its_five_difficulties_and_recommends_by_level`, `a_daily_domain_lists_the_days_four_difficulties_and_every_series_on_sunday`
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the entry panel opens listing its difficulties, and the first one can be entered.
@@ -8942,7 +8942,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - [x] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; its new mark shows, clears once the tab is open and stays cleared after logging in again. The artifact domains list the domain at point 42 (Valley of Remembrance) as Unknown while its entrance is locked (official 3.4 lists only unlocked entrances); `tp 1716 257 -663.4 3`, walk up to the door, press F so it unlocks (`ScenePointUnlockNotify` [42]) and reopen the tab, and the row shows its name and rewards.
 
 ### 8.6 The handbook's Domains tab
-Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 032. Milestones: M7.
+Crates: world-dungeon (`enter/entry.rs`), game seam (`dungeon/entry.rs`). Plans: 050, 032. Milestones: M7.
 - [x] **DUN-22** `GetDailyDungeonEntryInfoReq` lists the unlocked handbook entrances by config id from any world (the home included), each with its recommendation for the requester, `is_explorable` from its explore conditions, and the day's dungeons for the reward previews.
   - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
@@ -8950,7 +8950,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 
   - [x] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
 
 ### 8.7 Entering, quitting and restarting a dungeon
-Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
+Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`), game seam (`dungeon/mod.rs`). Plans: 050, 032. Milestones: M7.
 - [x] **DUN-23** Entering a dungeon creates its instance in the host's world (one per dungeon scene per world), puts the dungeon type on the scene, transfers the requester first (its refusal fails the entry) and lands on the entry point or the given arrival; an unfinished earlier entry is replaced, not refused, as official (`[game.dungeon] refuse_unfinished_entry`, off by default, replaces only an unanswered one).
   - unit-tested: world-dungeon `an_entry_with_an_arrival_lands_there`, `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`, `an_unfinished_jump_in_place_is_replaced_by_a_dungeon_entry_as_official`, `the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump`, `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify`, `an_entry_point_with_tran_pos_sets_the_return_location`, `enter_puts_the_dungeon_type_on_the_scene`, `a_refused_leader_takes_nobody_in`, `an_unknown_dungeon_is_refused_without_a_scene`, `a_player_in_a_dungeon_cannot_enter_another`, `a_settled_instance_takes_no_new_entry`
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the loading screen clears inside the domain, the objective shows, and the party is the field party.
@@ -9007,7 +9007,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
 
 ### 8.8 Dungeon instances, levels and pass rules
-Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon. Plans: 050, 053. Milestones: M7.
+Crates: world-dungeon (`instance/mod.rs`, `instance/pass.rs`, `def.rs`), script-world-dungeon. Plans: 050, 053. Milestones: M7.
 - [x] **DUN-30** Dungeon monsters spawn at their script level plus the row's level revise (a dynamic level dungeon keeps the world level it was created at); the run starts at the entry with its time limit, and the last player leaving destroys the instance.
   - unit-tested: world-dungeon `a_dungeon_group_monster_spawns_at_its_script_level_plus_the_level_revise`, `a_dynamic_level_dungeon_keeps_the_world_level_it_was_created_at`, `the_entry_starts_the_instance_before_any_arrival`, `the_last_player_leaving_destroys_the_instance`, `a_two_player_plan_shares_one_instance`, `an_arrival_into_a_closing_instance_is_sent_back_out`, `an_expired_time_limit_fails_the_dungeon`
   - [x] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
@@ -9022,7 +9022,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
 - [x] **DUN-33** Dungeon definitions resolve the dungeon row with its pass row (unknown types `Other`, an absent revive count allows none, an absent countdown is 0, official special replay dungeons).
   - unit-tested: world-dungeon `resolve_joins_the_pass_row`, `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`, `an_unknown_dungeon_type_resolves_to_other`, `special_replay_dungeons_are_tower_mist_trial_and_duel_heart`, `a_missing_pass_row_leaves_the_rule_empty`, `a_statue_needs_its_cost_item`, `an_unknown_dungeon_is_an_error`
 - [x] **DUN-89** `DungeonDataNotify` (end time, monster count, level config ids) is sent before `EnterSceneDoneRsp` on entering a dungeon (official `notifyDungeonData` at the scene init: the end time, the way points, then the data); the run's clock starts when the instance is made and again on a restart, so the first arrival's init carries the end time; each kill of a foggy maze and a relax send their part to the scene.
-  - crates: world-dungeon (`data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`tower.rs`)
+  - crates: world-dungeon (`instance/data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`dungeon/tower.rs`)
   - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init`, `a_restart_s_arrival_gets_the_end_time_from_the_reset`, `the_entry_starts_the_instance_before_any_arrival`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
   - [x] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); before `EnterSceneDoneRsp` the gate trace shows `DungeonDataNotify` with key 1 about 480 past the scene second of the `SceneTimeNotify` beside it, then `DungeonWayPointNotify` and a data notify without key 1, and no `DungeonChallengeBeginNotify`. No countdown is drawn: the 7.2 client draws one only from a running challenge, and neither official 3.4 nor 4012's groups start one (050, 11-26 23:58 entry).
   - [x] **In-game:** in `dungeon 4012 @<uid>`, let the whole team fall and choose to retry; after the reload the gate trace shows a new `DungeonDataNotify` whose key 1 is about 480 past the restart's scene second.
@@ -9031,11 +9031,11 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
     - FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706, 0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt.
   - [x] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
 - [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
-  - crates: world-dungeon (`data.rs`)
+  - crates: world-dungeon (`instance/data.rs`)
   - unit-tested: world-dungeon `an_arrival_is_told_the_dungeon_and_its_level_revise`
   - [x] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008, `revise_level` 46 and `scene_level` 47 just before `PostEnterSceneRsp` (official sends it from `postEnterScene`, ahead of the reply), the client logs no decode error, and the monsters show Lv. 47 as before.
 - [x] **DUN-91** An `ITEM_USE_ADD_DUNGEON_COND_TIME` item (7.2's maze time items 2026 and 2027, used on gain) extends the running dungeon's time limit by its seconds times the count (official `useItemAddDungeonCondTime` and `relaxTimeRestriction`): play type 0 or the row's, the time limit timer moved, the new end time sent to the scene.
-  - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
+  - crates: world-dungeon (`instance/data.rs`, `instance/pass.rs`), resources (`excel/item/mod.rs`), player-core (`item/mod.rs`), game seam (`dungeon/mod.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_are_their_wire_values`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
@@ -9048,7 +9048,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
     its default state with option 7. The worktop stands at the room's centre, 22 m from the region:
     `tp 0 0 2 40950`, and F there shows the option; picking it starts the challenge.
 - [x] **DUN-114** Dungeon level entity configs (official `tryAddLevelConfigBeforeNotify` over `DungeonLevelEntityConfigData`): a new instance rolls its row's `levelConfigMap` by weight and adds every config of the picked id to the scene in file order, kept as `DungeonDataNotify` key 3; a tower level adds its monthly and floor ids the same way (keys 4 and 5 only for an id with rows); effigy `LEVEL_CONFIG` and slab loop `CONFIG` picks add their configs with no key; a config the pack lacks is skipped; `SceneDataNotify` lists every added config but the scene row's own. The configs' abilities are CMB-90.
-  - crates: world-dungeon (`level_config.rs`, `instance.rs`, `tower.rs`), world-scene (`level_config.rs`, `enter/burst.rs`, `tags.rs`), resources (`excel/dungeon.rs`), feature-activity (`dungeon_context.rs`), game seam (`dungeon.rs`)
+  - crates: world-dungeon (`instance/level_config.rs`, `instance/mod.rs`, `tower.rs`), world-scene (`scene/level_config.rs`, `enter/handshake/burst.rs`, `scene/tags.rs`), resources (`excel/dungeon/mod.rs`), feature-activity (`dungeon_context.rs`), game seam (`dungeon/mod.rs`)
   - unit-tested: world-dungeon `a_created_dungeon_holds_every_config_of_its_rolled_level_config_in_order`, `a_dungeon_without_weights_rolls_no_level_config`, `a_level_config_id_without_rows_adds_and_keeps_nothing`, `added_level_configs_are_not_kept_as_dungeon_data`, `a_tower_level_s_arrival_gets_its_level_config_ids`; world-scene `a_scene_spawns_holding_its_rows_config_when_the_pack_has_it`, `an_added_config_follows_the_rows_and_a_missing_one_is_refused`, `a_reset_keeps_only_the_rows_config`, `scene_data_lists_the_added_level_configs`; feature-activity `only_effigy_and_slab_level_config_picks_name_level_config_ids`; resources `a_dungeon_row_reads_its_level_config_weights`, `a_level_entity_row_reads_its_name_under_either_7_2_key`, `the_real_pack_dungeon_level_entity_configs_load_by_id`
   - plan: 050, 044
   - see also: CMB-90, DUN-89, FEA-245, FEA-248
@@ -9059,7 +9059,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
     (condition 55, level config 1501), and the challenge runs as FEA-245's check.
 
 ### 8.9 Death, revive and way points in dungeons
-Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
+Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
 - [x] **DUN-34** A whole-party death in a dungeon shows the die prompt (`DungeonPlayerDieNotify` with the revives used and the const wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`); revive brings the party back at the newest way point with the hurt revive percent (a trial avatar dungeon at full HP).
   - unit-tested: world-dungeon `the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time`, `a_repeated_all_dead_report_is_ignored`, `everyone_dead_without_revives_leaves_the_dungeon_running`, `revive_restores_the_hurt_revive_percent_at_the_newest_way_point`, `a_trial_avatar_dungeon_revives_at_full_hp`
   - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
@@ -9096,7 +9096,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
     - 2026-12-04 B-43: in 5008 the last hit came from client bullet 2687501333, whose owner gadget 2687501331 the client had destroyed before the death, so the notify named no murderer; official does the same.
 
 ### 8.10 Settle and the result screen
-Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
+Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
 - [x] **DUN-39** A settle (success, fail, cancel) happens once: the fallen revive on a success, `DungeonSettled` goes out, then `EVENT_DUNGEON_SETTLE` (0 for a fail), then the result's settle countdown sends everyone back to the entrance; the seam sends `DungeonSettleNotify` (result, close and use time, creator, fail conditions, the row's `settleShows` by official type: time cost, chest count with a trailing 0, kill count) and grants each player's records once.
   - unit-tested: world-dungeon `settle_emits_dungeon_settled_before_raising_the_lua_event`, `a_failed_settle_tells_lua_zero`, `settled_players_keep_entry_order`, `element_counts_come_from_the_team`, `the_close_time_adds_the_countdown_of_the_result`, `a_success_revives_the_fallen`, `the_settle_countdown_sends_everyone_back_to_the_entrance`; game `a_settled_dungeon_grants_rewards_once_per_player`, `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`, `the_settle_notify_carries_the_rows_settle_shows_by_type`
   - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3 point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show, the gate trace's `DungeonSettleNotify` carries `settle_show` key 1 with the seconds the run took, and when the row's 999 s settle countdown ends the player stands at the domain entrance.
@@ -9104,7 +9104,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it). Unticked: the failed challenge finish now also carries the strengthen advice (DUN-41).
 - [x] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
-  - plan: 050, 070; crates: resources, player-core (`avatar/strengthen.rs`), world-dungeon (`revive.rs`), world-group (`challenge/mod.rs`), game seam (`dungeon.rs` settle route and hook)
+  - plan: 050, 070; crates: resources, player-core (`avatar/force/strengthen.rs`), world-dungeon (`revive/mod.rs`), world-group (`challenge/mod.rs`), game seam (`dungeon/mod.rs` settle route and hook)
   - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_reads_its_code`, `a_point_without_a_row_is_zero`, `a_quality_reads_its_code`, `the_real_pack_carries_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; world-dungeon `the_die_notify_carries_the_strengthen_advice_for_its_player`; world-group `only_a_failed_challenge_carries_the_owners_strengthen_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`, `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points`, `a_lone_failed_settle_without_a_team_carries_no_strengthen_points`, `a_failed_tower_level_sums_both_halves_of_its_run`, `the_strengthen_hook_reads_the_dungeon_off_its_scene`
   - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domains 155 and 168, Abyss chambers 3665, 3666, 3689, 3692, 3693 and 3694, daily domains 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698 and 4705, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - waiting: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
@@ -9115,7 +9115,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - [x] **In-game:** fail an Abyss chamber on floors 1 to 8 by letting its timer run out, no surrender; the failure screen opens with the strengthen advice bars.
 
 ### 8.11 Reward tree (statue) claims
-Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`interact.rs` statue path). Plans: 050, 032. Milestones: M7.
+Crates: world-dungeon (`settle/statue.rs`), world-gadget (statue claims), game seam (`interact.rs` statue path). Plans: 050, 032. Milestones: M7.
 - [x] **DUN-42** A cleared domain's reward tree (`RewardStatue`, active state 401) is claimed once per player with Original Resin at the row's cost (twice the cost for a 7.2 double claim, two rolls); the statue drop is granted under `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` shows it, and the reward panel lists it with Leave and Continue challenge.
   - unit-tested: world-dungeon `original_resin_pays_the_row_cost_for_one_roll`, `a_double_claim_pays_twice_the_row_cost_for_two_rolls`, `a_statue_cannot_be_claimed_before_it_is_active`, `a_statue_outside_a_dungeon_is_refused`, `a_statue_cannot_be_claimed_twice_by_one_player`, `a_cost_type_without_a_resin_is_a_param_error`
   - partial: every domain's statue drop rolls; those of the 140 domains after 3.4 are the pack's equal fallbacks (079 "Drop trees") / dungeon 5116 (statue drop 0) refuses with `FAIL`, charging nothing
@@ -9148,7 +9148,7 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
     - waiting: client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06), 084 open question 1)
 
 ### 8.12 Co-op domains: candidate teams
-Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
+Crates: world-dungeon (`enter/candidate.rs`), game seam (`dungeon/mod.rs`). Plans: 050, 032. Milestones: M7.
 - [x] **DUN-45** The co-op domain lobby (official `DungeonCandidateTeam`): only the host in co-op creates it, invites and replies fill it, members ready up, and entering takes every member, leader first. In co-op means the world's multiplayer flag (official `isInMpMode`), not its player count: a held guest or a host left alone in a multiplayer world still creates a team. An entry replaces a member's unfinished entry, as official; `[game.dungeon] refuse_unfinished_entry` (off by default) replaces only an unanswered one.
   - unit-tested: world-dungeon `only_the_host_in_mp_can_create_a_team`, `an_invite_to_a_full_team_is_refused`, `entering_takes_every_member_leader_first`, `a_successful_invite_emits_candidate_team_started`, `a_refused_invite_emits_no_candidate_team_started`, `a_host_left_alone_in_a_multiplayer_world_still_creates_a_team`, `a_host_whose_world_is_not_multiplayer_yet_creates_no_team`, `a_host_whose_only_guest_is_held_still_creates_a_team`
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team invite; the guest's invite prompt shows, accepting puts the guest on the team panel with their avatars, both press ready and the host's challenge button takes both players in.
@@ -9203,14 +9203,14 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
     party back.
 
 ### 8.13 Persistent dungeons
-Crates: world-dungeon (`persistent.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
+Crates: world-dungeon (`instance/persistent.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
 - [x] **DUN-51** A persistent dungeon (scene subtype `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`) keeps its groups, dead groups and points per owner across leaving, snapshotted before each save of the owner (dormant while a guest); `EnterPersistentDungeon` enters one from script.
   - unit-tested: world-dungeon `schema_matches_the_lock_file`, `persistent_dungeons_comp_bin_encodes_to_the_golden_bytes`, `persistent_state_round_trips_through_its_entry`, `a_guest_keeps_persistent_dungeons_dormant`, `a_persistent_subtype_scene_makes_a_persistent_dungeon`, `a_dead_group_stays_dead_across_a_persistent_reentry`, `a_live_persistent_dungeon_reaches_the_owners_save_before_it_closes`, `a_guests_save_leaves_the_owners_entry_alone`, `an_unchanged_live_dungeon_leaves_the_owner_clean_after_a_save`, `a_dungeon_without_the_subtype_starts_over`; script-world-dungeon `enter_persistent_dungeon_refuses_with_minus_1_before_entering`, `enter_persistent_dungeon_answers_the_entry_retcode`, `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place`
   - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the mechanism is still open.
   - [ ] **In-game:** `tp -1888 61 9002 3`, press F at the entrance (scene 3 point 1358) and enter persistent dungeon 1222; open a mechanism, stay inside over a minute (the 60 s save interval), then kill the game server process without a clean stop; after a restart and a login, enter 1222 again and the mechanism is still open.
 
 ### 8.14 Spiral Abyss: schedule, menu and records
-Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. Milestones: M7.
+Crates: feature-tower (`record/schedule.rs`, `record/mod.rs`, `handlers.rs`). Plans: 070. Milestones: M7.
 - [x] **DUN-52** The current Abyss schedule is the open excel window (an operator override window first, the higher id on an overlap, daily-rules time zone); `TowerAllDataReq` answers the schedule, its end, the floor records, the next enterable floor and floor open times.
   - unit-tested: feature-tower `the_schedule_open_at_now_is_current`, `an_overlap_picks_the_higher_schedule_id`, `no_schedule_is_current_after_the_last_close_time`, `next_change_is_the_current_close_time`, `next_change_between_schedules_is_the_next_open_time`, `the_daily_rules_time_zone_shifts_every_window`, `floors_of_a_later_detail_open_at_its_own_time`, `the_override_overlay_replaces_the_excel_window`, `a_schedule_without_details_is_never_current`, `the_lineup_puts_the_entrance_first`, `all_data_lists_the_schedule_and_its_floor_open_times`, `the_first_interact_is_reported_once_per_schedule`, `all_data_opens_the_next_enterable_floor`, `a_floor_record_lists_each_passed_level_with_its_stars`, `the_7_2_schedule_on_2026_11_19_is_125_with_its_spire_floors`
   - [x] **In-game:** open the Spiral Abyss menu at the teleporter; the current period, its end date and the floors 9 to 12 lineup show, matching the 7.2 schedule for today.
@@ -9250,7 +9250,7 @@ Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. M
     - blocked: prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward)
 
 ### 8.15 Spiral Abyss: teams, entry and blessings
-Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans: 070, 050, 032. Milestones: M7.
+Crates: feature-tower (`progress/team.rs`, `progress/mod.rs`), game seam (`dungeon/tower.rs`). Plans: 070, 050, 032. Milestones: M7.
 - [x] **DUN-57** `TowerTeamSelectReq` checks the teams (the floor's team count, no empty or oversized team, no avatar in both halves or outside the roster, the floor enterable) and starts the run at chamber 1.
   - unit-tested: feature-tower `teams_are_ordered_by_their_tower_team_id`, `a_team_count_other_than_the_floor_team_num_is_refused`, `an_empty_or_oversized_team_fails`, `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`, `team_select_starts_the_run_at_the_first_level`, `a_locked_floor_answers_with_its_enterable_retcode`, `a_closed_tower_refuses_team_select`, `the_handler_answers_with_the_retcode`
   - [x] **In-game:** pick two teams for floor 9; the selection is accepted. Picking the same character in both teams is refused by the client or the server.
@@ -9279,7 +9279,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
   - [x] **In-game:** in a floor 9 chamber press Exit, Reconfigure Party, Confirm; the team page opens and stays open, with no move to the spire for 30 s (dungeon 3665's fail countdown), and starting from it enters the chamber again with the new teams.
 
 ### 8.16 Spiral Abyss: chamber runtime
-Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tower.rs`), script-world-dungeon. Plans: 050, 070. Milestones: M7.
+Crates: world-dungeon (`tower.rs`), feature-tower (`progress/mirror.rs`), game seam (`dungeon/tower.rs`), script-world-dungeon. Plans: 050, 070. Milestones: M7.
 - [x] **DUN-61** A chamber scene takes the level's monster level and star conditions: on each arrival the team buffs are replaced by the run's, every star condition is sent (`TowerLevelStarCondNotify`, numbered from 1), and a 1 s check notifies only changes; a finished challenge freezes its left time for the settle.
   - unit-tested: world-dungeon `a_level_group_monster_spawns_at_its_script_level_plus_the_monster_level`, `the_arrival_replaces_the_team_buffs_with_the_runs`, `the_arrival_sends_every_condition_then_the_tick_only_changes`, `the_notify_numbers_conditions_from_one`, `a_live_left_time_reads_the_lower_index_first`, `a_live_left_time_falls_back_to_the_upper_index_then_counts_as_met`, `a_settle_left_time_reads_only_the_lower_index`, `a_gadget_at_exactly_the_percent_still_meets_it`, `never_is_never_met`, `rows_read_their_arguments_by_cond_kind`, `a_finished_challenge_freezes_its_left_time_for_the_settle`; feature-tower `a_star_mask_lists_its_conditions_from_one`
   - [x] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three stars lit, the monsters show the chamber's level, and the blessing is on the team.
@@ -9298,12 +9298,12 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - [x] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team appears at the start with its skills greyed out until the second half begins, then usable.
   - [x] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341, scene 33401); finish the first half's challenge. Group 233401003's `TowerMirrorTeamSetUp(2)` brings the half change: the second team stands at the chamber start and the first team is gone from the field.
 - [x] **DUN-117** The run's record names its half (official `cur_tower_team_id`): every entry the dungeon accepts, a retry included, starts the upper half, a refused one keeps the half; the half change to team 2 makes `TowerCurLevelRecord.is_upper_part` false until the next entry, so a pass of the second half sends the run with it false.
-  - plan: 070; crates: feature-tower (`progress.rs`, `handlers.rs`), game seam (`tower.rs`)
+  - plan: 070; crates: feature-tower (`progress/mod.rs`, `handlers.rs`), game seam (`dungeon/tower.rs`)
   - unit-tested: feature-tower `an_entry_starts_the_upper_half_and_team_2_flips_it`, `a_stale_attempt_or_an_unchosen_team_keeps_the_half`, `passing_the_lower_half_keeps_it_until_the_next_entry`, `a_fail_in_the_lower_half_retries_the_level_from_the_upper_half`, `a_refused_entry_from_the_lower_half_keeps_it`
   - [x] **In-game:** pick two teams for floor 9 and enter chamber 1; clear the first half; the second half's monsters spawn with team 2 on the field. Clear it; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1.
   - [x] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341); clear both halves; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1. Fail chamber 2's second half and press Challenge Again; the retry starts with team 1.
 - [x] **DUN-65** Combat ends (`ServerCombatEndNotify`): the half change (`COMBAT_END_TOWER_HALF_LEVEL_END` 1), a tower level's settle (`COMBAT_END_TOWER_LEVEL_END` 2) and every dungeon settle (`COMBAT_END_DUNGEON_SETTLE` 3) join the player's unfinished list, sent whole on each end and after every scene entry until the client removes them (`ClientRemoveCombatEndModifierNotify`).
-  - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon.rs`)
+  - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon/mod.rs`)
   - unit-tested: world-dungeon `each_end_sends_every_end_the_client_has_not_removed`, `an_entry_resends_only_the_ends_the_client_has_not_removed`, `set_up_team_ends_the_first_halfs_combat`, `the_settle_ends_the_levels_combat`, `a_level_left_by_logout_still_ends_its_combat_and_drops_its_buffs`; game `every_settled_player_gets_the_dungeon_settle_combat_end_after_the_notify`
   - [x] **In-game:** reading the gate trace, clear the first half of a floor 9 chamber; a combat end of type `COMBAT_END_TOWER_HALF_LEVEL_END` goes out before the second team appears.
   - [x] **In-game:** finish any domain; the gate trace shows `DungeonSettleNotify`, then `ServerCombatEndNotify` (25135) with 3 at 9, and the client answers `ClientRemoveCombatEndModifierNotify` (21875) with 3 at 14; leaving the domain sends no `ServerCombatEndNotify` again.
@@ -9317,7 +9317,7 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - unit-tested: world-dungeon `a_damaging_hit_on_the_runs_avatar_marks_the_run_hurt`, `a_hurt_gadget_is_kept_and_a_retry_starts_clean`, `outcome_carries_the_hurt_marks_and_the_fight_statistic`, `outcome_is_none_off_a_tower_level`; game `the_level_fight_truncates_the_damage_taken_per_avatar`
 
 ### 8.17 Spiral Abyss: settle, stars and rewards
-Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tower.rs`). Plans: 070, 050. Milestones: M7.
+Crates: feature-tower (`settle/mod.rs`, `settle/reward.rs`, `watchers.rs`), game seam (`dungeon/tower.rs`). Plans: 070, 050. Milestones: M7.
 - [x] **DUN-68** A chamber settle joins its stars (the best bits per level kept), grants the first-pass reward once (or mails it) and sends the run then the floor records; the end screen rides in `DungeonSettleNotify.tower_level_end_notify`.
   - unit-tested: feature-tower `a_pass_records_its_stars_and_moves_to_the_next_level`, `stars_keep_the_best_bits_per_level`, `the_first_pass_reward_is_granted_once`, `a_schedule_floor_takes_the_reward_group_room_reward`, `a_cancel_answers_an_empty_notify`, `a_pass_sends_the_run_then_the_floor_records`, `a_run_a_rollover_marked_resets_on_its_settle`; world-dungeon `a_level_left_by_logout_hands_its_outcome_over_once`; game `tower_settle_is_built_from_the_outcome_and_the_met_conditions`
   - [x] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) enter floor 1 chamber 1 with a blessing picked, then teleport out mid-fight (`tp 977 261 -196 3`); `DungeonSettleNotify` arrives with result 3 and a `tower_level_end_notify`, `ServerCombatEndNotify` carries 2, the blessing is gone, and back at the entrance the chamber starts again with the same teams.
@@ -9346,10 +9346,10 @@ Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tow
   - [x] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050 shows as complete.
 
 ## 9. Quests, talks, commissions, watchers and achievements
-Crates: player-quest, script-player-quest, player-watcher, feature-achievement, game (seam `quest.rs`, `quest_entity.rs`, `quest_exec.rs`, `quest_transmit.rs`, `watcher.rs`, `achievement.rs`). Plans: 058, 059, 060, 061, 067, 080 (053 for the quest `ScriptLib` bindings, 032 for the seam). Milestones: M5 (quests, talks, commissions, watchers), M7 (domain watcher kinds), M8 and later (achievements, the Archive, the later handler and watcher stages).
+Crates: player-quest, script-player-quest, player-watcher, feature-achievement, game (seam `quest/mod.rs`, `quest/entity.rs`, `quest/exec.rs`, `quest/transmit.rs`, `watcher.rs`, `achievement.rs`). Plans: 058, 059, 060, 061, 067, 080 (053 for the quest `ScriptLib` bindings, 032 for the seam). Milestones: M5 (quests, talks, commissions, watchers), M7 (domain watcher kinds), M8 and later (achievements, the Archive, the later handler and watcher stages).
 
 ### 9.1 The quest lifecycle: accept, start, finish, fail, rollback
-Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.rs`), game (seam). Plans: 058. Milestone: M5.
+Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist/mod.rs`), game (seam). Plans: 058. Milestone: M5.
 
 - [x] **QST-1** A fresh account keeps the opening quest (35104) from its first login through the born step; once the opening cutscene and the name pick end, the first Archon quest is accepted and its objective shows on the HUD and in the quest log.
   - unit-tested: player-quest `a_new_player_keeps_the_opening_quest_from_the_first_login_through_the_born_step`
@@ -9433,7 +9433,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** on a host with a quest commission rolled for the day, run `time shift +1d`, then `time reset`, then have a guest join the host's world; server.log shows no `quest ops ... in one drain` error for either player's login, and the commission steps the day rolled (ids up to 2502xxx included) are accepted.
 - [x] **QST-15** The quest book is saved (`player-quest/quests`) with each parent's time vars and the last dungeon settles; a step whose row left the pack is dropped and progress counters are fitted to the row on load.
   - unit-tested: player-quest `quest_book_round_trips_through_its_save_bin`, `a_saved_quest_whose_row_vanished_is_dropped_on_load`, `short_progress_vectors_are_padded_on_load`, `a_state_outside_the_enum_fails_the_part`, `a_first_login_loads_an_empty_book`, `schema_matches_the_lock_file`, `a_main_quest_walks_to_its_end_and_the_save_keeps_it`, `state_reads_a_removed_child_from_its_parent`, `state_codes_round_trip_and_reject_values_outside_the_enum`
-- [x] **QST-16** Random parent quests (`random.rs`), as official 3.4 (human answer 2026-11-26): only the scene encounter (QST-128) creates one, when it rolls a zone's random quest bit for the owner alone in the world: an entrance of the zone's list (else the `RAND_TASK_QEST_PARAM` const's), a weighted template, one sample row per elem among those the entrance's filters pass, run-time ids from 100001 and 10000001, the placeholders filled into the steps' conds, contents and execs, the parent told with `is_random` and `random_info`, its steps accepted on their own conds. A finished parent drops the const's reward under the rand task cap; a finished or failed parent and its steps are removed, the encounter waits the const's cd, a guest joining fails them all, and a relog drops them.
+- [x] **QST-16** Random parent quests (`random/mod.rs`), as official 3.4 (human answer 2026-11-26): only the scene encounter (QST-128) creates one, when it rolls a zone's random quest bit for the owner alone in the world: an entrance of the zone's list (else the `RAND_TASK_QEST_PARAM` const's), a weighted template, one sample row per elem among those the entrance's filters pass, run-time ids from 100001 and 10000001, the placeholders filled into the steps' conds, contents and execs, the parent told with `is_random` and `random_info`, its steps accepted on their own conds. A finished parent drops the const's reward under the rand task cap; a finished or failed parent and its steps are removed, the encounter waits the const's cd, a guest joining fails them all, and a relog drops them.
   - unit-tested: player-quest `run_time_ids_start_above_the_fixed_ids_and_wrap_back`, `a_weighted_pick_walks_the_weights_and_refuses_all_zero`, `the_level_filter_reads_a_low_high_pair_and_nothing_else`, `the_ring_filter_needs_both_bounds_and_a_known_point`, `filters_pass_a_row_without_their_placeholder_and_combine_by_the_logic`, `placeholders_fill_from_the_rolled_rows_and_unknown_text_stays`, `a_built_step_points_its_quest_params_at_run_time_ids`, `a_rolled_parent_is_told_with_its_info_and_its_open_step_starts`, `a_finished_step_accepts_the_step_waiting_on_it_and_the_last_ends_the_parent`, `fail_and_remove_drops_the_steps_the_parent_and_their_rows`, `random_quests_stay_out_of_the_save`; resources `a_random_step_keeps_its_placeholder_params_as_text`, `a_template_and_a_sample_row_drop_their_padding`, `a_zone_reads_its_random_quest_entrances`, `the_real_pack_random_templates_read_their_steps_and_pools`, `an_entrance_reads_its_filters_under_their_named_keys`, `padding_and_unknown_filter_types_read_as_none`, `the_real_pack_random_entrances_read_their_filters`; game `the_quest_rules_read_the_quest_const_row`, `a_random_quest_takes_a_slot_beside_the_tasks_under_the_comp_cap`, `a_zone_without_entrances_takes_the_const_entrance`
   - partial: every template is met on the live pack, which carries the pattern scripts the 12 pattern group templates name (patterns 1, 19, 23, 29 and 30; a pack without one holds its templates back) / the random share Lua (`Q<template>ShareConfig.lua` with placeholders filled) is not read, so `QuestCreateEntityReq` does not list a random quest's NPCs; the NPC filter has no occupied NPC record; official GM `forceClearAllRandomQuestByGM` and the feature switches are not built
   - see also: QST-128, QST-216, QST-222
@@ -9463,7 +9463,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
   - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
   - [x] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
-- [x] **QST-18** Quest share config types (`scripts.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, read and resolved against the dummy points at startup, so a rollback restores its rewind vars and moves the player to its rewind avatar point (at once from `ROLLBACK_QUEST` with a live avatar, else held for the next login entry or revive: a login enters a big-world point through the return location and a room point as the saved scene, and a revive in the point's scene stands the team up there, official `findRebornPositionRotation`). The seam's quest entities and quest teleports (QST-79, QST-82) read the same startup-loaded configs, and a dungeon entry naming a quest (`PlayerEnterDungeonReq.enter_pos_info`) lands at that quest's enter-dungeon point while its parent runs (official `getEnterPosFromQuestConfig`), any miss refused with `FAIL`.
+- [x] **QST-18** Quest share config types (`scripts/mod.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, read and resolved against the dummy points at startup, so a rollback restores its rewind vars and moves the player to its rewind avatar point (at once from `ROLLBACK_QUEST` with a live avatar, else held for the next login entry or revive: a login enters a big-world point through the return location and a room point as the saved scene, and a revive in the point's scene stands the team up there, official `findRebornPositionRotation`). The seam's quest entities and quest teleports (QST-79, QST-82) read the same startup-loaded configs, and a dungeon entry naming a quest (`PlayerEnterDungeonReq.enter_pos_info`) lands at that quest's enter-dungeon point while its parent runs (official `getEnterPosFromQuestConfig`), any miss refused with `FAIL`.
   - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `an_enter_dungeon_point_is_found_in_quest_data_only`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`, `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`, `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`, `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`, `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, `a_revive_takes_a_held_rewind_move_in_its_scene`, `a_revive_in_another_scene_drops_the_held_rewind_move`, `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`, `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`
     - FAIL 2026-12-04 B-49: after the relog the player stood at `Q100015Player`, but the login re-accept of 100009 was refused (`accept conds of 100009 do not hold`) and the step left the log; 100009 had been accepted with `--force`.
       Not a bug: official 3.4 `internalRollbackParentQuest` re-accepts the step through an
@@ -9481,7 +9481,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** in main 375 with 37503 as its current step and no lower-numbered main on a live rewind step (finish 351 with `quest accept 35102 --force` and `quest finish 35102` if the revive check above left it live; `quest clear 351` re-accepts 35104 and the login rolls it back to 35100), stand in Mondstadt, log out and log back in; the player loads into room 1005 at its rewind point `PlayerPos`. Then `quest finish 37503 @<uid>`, walk out of the room, enter a domain, log out inside it and log back in; the login lands in Mondstadt by the domain's entrance, not in room 1005.
 
 ### 9.2 The quest log, variables and quest notifies
-Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `tribal.rs`, `cond_meet.rs`, `handlers.rs`). Plans: 058, 059. Milestone: M5.
+Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.rs`, `chapter/tribal.rs`, `cond/meet.rs`, `handlers.rs`). Plans: 058, 059. Milestone: M5.
 
 - [x] **QST-19** The quest login burst (rank 700) sends `FinishedParentQuestNotify`, `QuestListNotify` (each step with its progress, accept and start times), `QuestGlobalVarNotify`, the unsent chapters and the tribal chapter list, so the quest log shows every accepted quest with its current step.
   - unit-tested: player-quest `a_quest_reaches_the_client_with_its_progress_and_times`, `a_parent_carries_its_accept_time_to_the_client`, `the_burst_rank_matches_the_game_s_quest_rank`
@@ -9548,7 +9548,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair page's button once; the page plays its repair, shows its complete button and sends no second `AddQuestContentProgressReq`.
 
 ### 9.3 Accept conditions
-Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
+Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
 
 - [x] **QST-30** Accept conds run from the official 3.4 table (`eval_conds`, by the accept comb): an unknown or unsupported cond holds, as official's `default:` (only the off-by-default `strict_unsupported_cond` reads it false), every 3.4 type the data uses has an entry, and each post-3.4 entry is marked recovered.
   - unit-tested: player-quest `the_cond_table_is_sorted_by_kind_without_repeats`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`, `no_3_4_entry_is_marked_recovered`, `every_recovered_entry_is_marked_recovered`, `an_unknown_or_unsupported_cond_holds_by_default`, `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`
@@ -9603,7 +9603,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
     - waiting: server data (079 "Quest accept data")
 
 ### 9.4 Quest objectives (contents)
-Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest.rs` routes). Plans: 059. Milestones: M5, M8 (leaf contents).
+Crates: player-quest (`content/mod.rs`, `content/`, `trigger.rs`), game (seam `quest/mod.rs` routes). Plans: 059. Milestones: M5, M8 (leaf contents).
 
 - [x] **QST-41** Objective progress follows official `internalUpdateQuestContentProgress`: a matched content steps with no cap and notifies before the finish check, guests and single-mode quests in multiplayer never progress, a finished step ignores later triggers, and state contents refresh on start and at login.
   - unit-tested: player-quest `the_content_table_is_sorted_by_kind_without_repeats`, `an_event_step_is_not_capped_at_the_target`, `a_guest_does_not_progress_any_quest`, `a_single_mode_quest_does_not_progress_in_multiplayer`, `a_host_left_alone_in_co_op_mode_still_holds_back_single_mode_quests`, `a_finished_quest_ignores_later_triggers`, `a_state_content_is_refreshed_on_start`
@@ -9703,7 +9703,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** in single-player mode (a host whose guests left stays in co-op mode, where official moves no step of 407, a single-mode quest), in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); a `QuestProgressUpdateNotify` for 40702 follows at once and the step finishes, since its 3.4 comb `LOGIC_OR` takes the cricket alone.
 - [x] **QST-216** The 3.4 objectives no 7.2 quest row uses, as official 3.4 drives them: `OPEN_CHEST_WITH_GADGET_ID` (a chest of scene 3 listed in `param_str`, in the city `params[0]` unless 0, the city of the chest group's area), `PATTERN_GROUP_CLEAR_MONSTER` (a cleared pattern group of scene 3 whose pattern is `params[0]`, owned by the step's own parent quest; only the 7.2 random quest templates use it) and `UNLOCK_TRANS_POINT_WITH_TYPE` (an unlocked plain waypoint of scene 3 whose 3.4 point type code is `params[0]`, in the city `params[1]` unless 0; refreshed to the count of that city's unlocked points of the type).
   - plan: 059 (the M5 content rows with no driver)
-  - crates: player-quest (`content/group.rs`, `content/player.rs`, `trigger.rs`), game (seam `quest.rs`)
+  - crates: player-quest (`content/world/group.rs`, `content/player.rs`, `trigger.rs`), game (seam `quest/mod.rs`)
   - unit-tested: player-quest `pattern_group_clear_monster_needs_the_pattern_and_the_quest_s_own_parent`, `open_chest_with_gadget_id_counts_a_listed_chest_of_scene_3_in_its_city`, `unlock_trans_point_with_type_counts_a_plain_point_of_its_type_and_city`, `unlock_trans_point_with_type_refreshes_to_the_city_s_saved_unlocks_of_its_type`
   - see also: QST-16, QST-222
   - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3 and defeat its pattern group's monsters; the step finishes.
@@ -9711,7 +9711,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** with a pack edit giving a live step `UNLOCK_TRANS_POINT_WITH_TYPE` `[1, 1]` (a Mondstadt statue), activate a locked Mondstadt Statue of The Seven; the step finishes, and a relog shows it still finished.
 - [x] **QST-289** The 3.4 domain objectives no 7.2 quest row uses, as official 3.4 drives them: `DUNGEON_OPEN_STATUE` (a reward tree claimed in the dungeon `params[0]`, DUN-42) and `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON` (a successful settle of any dungeon whose row type is `DUNGEON_DAILY_FIGHT` or `DUNGEON_WEEKLY_FIGHT`, whatever the params; 7.2 has no weekly fight row).
   - plan: 059 (the M7 dungeon content rows)
-  - crates: player-quest (`content/dungeon.rs`, `trigger.rs`), game (seam `quest.rs`)
+  - crates: player-quest (`content/world/dungeon.rs`, `trigger.rs`), game (seam `quest/mod.rs`)
   - unit-tested: player-quest `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`, `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`
   - see also: QST-54, DUN-42
   - [x] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
@@ -9729,7 +9729,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
 - [x] **QST-59** The post-3.4 objectives the 7.2 data uses beyond `ITEM_NUM_*` and `PRESENT_AT_SPECIFIC_SCENE` (26 types over 205 steps of the 7.2.0 pack), each with a handler; a main whose content waits on a producer not built yet, or on exhibition rows the pack lacks, stays refused at accept. Recovered from the 7.2 client and data: `LEAVE_VEHICLE` (getting off the vehicle gadget `params[0]`, 0 for any; no refresh), the `*_FEATURE_TAG_VEHICLE` pair (boarding or getting off a vehicle whose `VehicleExcelConfigData` tag group holds the tag `params[0]`), `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` (their `_EQUAL` siblings with `!=`) and `ACTIVITY_END` (the schedule `params[0]` has ended, refreshed and set on an activity settle, with feature-activity).
-  - crates: player-quest (`abyss_war.rs`, `exec_state.rs`, `exec/abyss_war.rs`, `content/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `time_var.rs`, `trigger.rs`, `gate.rs`, `handler.rs`, `reads.rs`), resources (`excel/abyss_war.rs`, `excel/gcg.rs`, `excel/gadget.rs`, `excel/quest_place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), feature-activity (`exhibition.rs`), feature-craft (`cook.rs`), world-gadget (`vehicle.rs`), world-ability (`exec/actions/train.rs`), game (seam `quest.rs`, `shop.rs`, `achievement.rs`, `activity.rs`, `widget.rs`, `craft.rs`; console `commands.rs`)
+  - crates: player-quest (`pages/abyss_war.rs`, `exec/state.rs`, `exec/abyss_war.rs`, `content/world/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `vars/time.rs`, `trigger.rs`, `gate/mod.rs`, `gate/handler.rs`, `reads.rs`), resources (`excel/quest/abyss_war.rs`, `excel/gcg.rs`, `excel/gadget/mod.rs`, `excel/quest/place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), feature-activity (`progress/exhibition.rs`), feature-craft (`cook/mod.rs`), world-gadget (`vehicle/mod.rs`), world-ability (`exec/actions/train.rs`), game (seam `quest/mod.rs`, `shop.rs`, `achievement.rs`, `activity/mod.rs`, `widget/mod.rs`, `craft.rs`; console `commands/mod.rs`)
   - unit-tested: player-quest `scenery_state_equal_reads_the_primary_s_state_and_none_for_one_never_activated`, `the_abyss_war_contents_read_a_level_or_region_s_state_and_0_when_unset`, `starting_a_level_or_region_finishes_the_step_waiting_on_it`, `a_listed_level_the_map_asks_for_runs_and_finishes_the_step_waiting_on_it`, `a_finished_level_runs_again_and_one_with_no_row_never_does`, `the_notify_lists_every_level_and_region_with_its_state_in_id_order`, `the_quest_login_burst_sends_the_states_and_a_write_during_its_refresh_sends_nothing`, `a_running_level_s_region_the_map_sends_starts_and_finishes_the_step_waiting_on_it`, `the_watcher_s_zero_and_a_region_no_level_names_start_nothing`, `the_notify_lists_each_account_value_as_its_own_start`, `the_account_request_answers_every_account_value`, `events_item_status_holds_once_every_listed_entry_has_the_status`, `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`, `quest_check_equal_reads_a_check_with_no_result_as_0_and_no_event_moves_it`, `unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked`, `a_won_tutorial_level_sets_guide_progress_to_its_place_in_the_group`, `a_place_is_occupied_while_a_step_it_lists_runs_and_never_when_it_lists_none`, `avatar_capture_animal_counts_a_catch_of_its_animal_by_its_avatar`, `a_dish_cooked_at_its_pot_counts_when_any_dish_or_a_listed_one_does`, `misc_rename_complete_moves_on_a_rename_of_its_kind`, `shop_sell_out_moves_once_its_shop_type_sells_out`, `the_achievement_contents_read_the_status_an_achievement_moved_to`, `the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now`, `a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does`, `a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not`, `a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main`, on a real pack `a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded`, `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks`, `the_abyss_war_mains_need_no_plugin`, `the_avatar_catch_mains_need_feature_widget_and_no_other_plugin`, `main_74025_stays_refused_while_its_exhibitions_have_no_row`, `boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other`, `leave_vehicle_counts_getting_off_its_vehicle_or_any_and_never_refreshes`, `the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag`, `entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does`, `a_refresh_policy_time_var_waits_for_the_policy_s_next_refresh`, `a_refresh_policy_time_var_content_moves_only_on_the_check`, `a_widget_attached_content_sets_once_its_widget_sits_in_a_slot`, `an_exhibition_content_follows_its_accumulable_value`, `a_train_call_counts_only_from_inside_the_content_s_range`, `global_var_not_equal_sets_and_refreshes_while_the_var_differs`, `quest_var_not_equal_moves_on_its_own_parents_var_differing`, `activity_end_sets_once_its_schedule_has_ended`, `every_recovered_entry_is_marked_recovered`, `a_shipped_step_of_each_recovered_post_3_4_content_moves`, `main_800_s_global_var_step_waits_until_every_var_differs_from_1`, `main_800_s_global_var_step_finishes_on_accept_when_every_var_already_differs`, `getting_off_the_hookwalker_fails_7508307`, `an_or_branch_step_fails_once_its_second_var_leaves_the_branch_and_an_and_one_stays`, `an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays`, and on a pack with the resource pack's post-3.4 fail combs `the_post_3_4_multi_content_fail_lists_read_logic_or`, `a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays`, `getting_off_the_staff_saurian_alone_fails_7526703`; world-gadget `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`; resources `a_vehicle_row_reads_its_gadget_and_tag_group_and_a_bare_one_none`; feature-shop `a_shop_sells_out_once_every_goods_of_it_is_at_its_limit`; feature-activity `an_accumulable_write_announces_the_value_after_it_and_a_replaceable_one_nothing`; feature-craft `each_dish_cooked_at_a_pot_is_published_with_the_pot`, `a_cook_naming_no_pot_publishes_nothing`; feature-achievement `the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack`; resources `an_abyss_war_level_reads_its_level_id`, `an_abyss_war_level_reads_its_limit_region`; game `abysswar_takes_start_a_map_and_one_id`
   - partial: the six recovered types, `PARENT_QUEST_STATE_EQUAL` (QST-286) and, on assumed readings (059 Progress 11-30 15:49:02 and 16:35:50, 12-01 02:36:31, 06:10:39 and 12:17:22), `SCENERY_STATE_EQUAL` (a main with a step failing on `RUNNING` stays refused at accept: 71139), `EVENTS_ITEM_STATUS`, `UNLOCK_ANY_TRANS_POINT`, `GCG_GUIDE_PROGRESS`, the `PLACE_*` pair, `SHOP_SELL_OUT` (feature-shop's buy leaving every goods of the shop type at its limit) and the `ACHIEVEMENT_*` pair (feature-achievement's finish and reward claim), the last three refreshed at start and login, `FINISH_ANY_FOOD_COOK` (feature-craft's cook, one per dish, at the pot group and config the 7.2 `PlayerCookReq` names), `SPECIFIC_WIDGET_ATTACHED` (the widget material sitting in a quick-use or attach-avatar slot, feature-widget's slot change, refreshed at start and login; 7011, whose glasses 220133 have a pack widget row read off the 7.2 client), `TIME_VAR_PASS_REFRESH_POLICY` (a time var past the next refresh of the `RefreshPolicyExcelConfigData` policy `param_str` names: the param is read off the 7.2 data, but 990210, 200004 and 200005 are in no policy table and guessed as one daily reset), `AVATAR_CAPTURE_ANIMAL` (Linnea's own catch, FEA-385, needing feature-widget; 76189 to 76191, whose entrances still have no accept row), both `ABYSS_WAR_*_STATE_EQUAL` (5011 to 5013; state 3 is a level running or a limit region started: a level by the 7.2 Abyss war map's `QuestAbyssWarStartLevelReq` (1864; any level with a `QuestAbyssWarLevelExcelConfigData` row starts, finished or not), a region by the map's `QuestAbyssWarSetLimitRegionReq` (1708, sent with a running level's region; any region a level row names starts, the watcher's 0 does nothing), both built on assumed answers (059 Progress 12-02), or either by the GM `abysswar start`; every level, region or account write, the account performance finish and the login send `QuestAbyssWarDataNotify` (29802) with the level, region and account lists whole; the 7.2 map's `QuestAbyssWarAccountReq` (7295) is answered with every account value in `QuestAbyssWarAccountRsp` (7658), retcode 0 and an empty list when none is set); `QUEST_CHECK_EQUAL` (19182: the 7.2 `QuestCheckReq` files a check's result on its parent, a check with no result reads 0) and `MISC_RENAME_COMPLETE` (75000: the 7.2 `QuestRenameMiscReq` names the little one), both on assumed rolls and storage (059 Progress 12-03 `feat/player-quest-check-and-rename`); built but keeping its mains refused at accept until its producer exists: `CALL_PLAYER_TRAIN_IN_RANGE` (a train call from inside `LEAVE_SCENE_RANGE`'s range, raised by CMB-173's `CallPlayerSnezhnayaTrain` or the GM `train call`; 7013 and 7016, whose trigger gadget 73154028 has no known source; 701326 of 7013 also waits on `LUA_NOTIFY` `Q70132601`, which no pack Lua sends); built but keeping 74025 refused at accept until its exhibitions have rows: `EXHIBITION_ACCUMULATE_GT_EQ` (progress the exhibition's accumulable value, feature-activity's write, refreshed at start and login) / not built: the producer of the refused train call: a source of its trigger gadget 73154028; what moves a scenery on from `RUNNING`; and a grant of the quest pot recipes: no step of 76033 or 76059 grants recipe 2603, 2602, 2604 or 1601, and three of their unlock materials are shop goods
   - [x] **In-game:** on an account that never ran main 14032 (global var 1403201 still 0), `quest accept 1403405 --force`; the step fails at once (its fail content `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 1 holds). Then `quest accept 1403404 --force`; it stays open (its fail content waits on a value other than 0).
@@ -9772,7 +9772,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 7508310 --force`, summon a Waverider at a Waverider waypoint with no boat within 6 m of its summon spot (a kept, restored or co-op host's boat there makes the 7.2 client say "No space to summon" and send nothing, as official; sail it off first), board it and get off; step 7508310 (`LEAVE_VEHICLE` 0, any vehicle) finishes as the rider steps off, and not on boarding.
 
 ### 9.5 Quest effects (execs)
-Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.rs`). Plans: 059, 032. Milestones: M5, M8 (the later feature execs).
+Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/exec.rs`). Plans: 059, 032. Milestones: M5, M8 (the later feature execs).
 
 - [x] **QST-60** Execs run in data order on a step's begin, finish and fail; a failing or unsupported exec is skipped and counted per main quest and type (`open_shen_game_quest_exec_failures_total`, listed by `quest-report --live`); params parse as official `strVecToNum` and `splitToList`.
   - unit-tested: player-quest `execs_run_in_data_order_past_failing_and_unsupported_ones`, `a_failing_exec_is_counted_per_main_quest_and_type`, `clones_of_quest_exec_failures_record_into_one_table`, `the_exec_table_is_sorted_by_kind_without_repeats`, `params_read_a_blank_one_as_zero_and_refuse_padding`, `a_bad_or_missing_param_names_its_index`, `a_flag_takes_only_0_or_1`, `a_list_splits_on_every_separator`, `params_read_from_a_bare_slice_as_from_an_exec`, `only_a_trimmed_list_accepts_padded_pieces`
@@ -9876,7 +9876,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** with the 1503607 team held, relog; the trial characters are gone, the team can be changed, and finishing 1503607 again lends them with no refusal.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
-  - crates: player-quest (`exec/vehicle.rs`, `intent.rs`), game (seam `quest_vehicle.rs`), world-gadget (`vehicle.rs`)
+  - crates: player-quest (`exec/world/vehicle.rs`, `intent.rs`), game (seam `quest/vehicle.rs`), world-gadget (`vehicle/mod.rs`)
   - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`
   - see also: QST-77
   - [ ] **In-game:** alone in your world in scene 3, stand by (-1311.8, -6.0, 7522.7) first, `quest accept 7500004 --force`, then `quest finish 7500004` (its finish runs `ENTER_VEHICLE` `["45003011", "3", "[3_8916:-1311.829,-5.980,7522.670,0.000,352.905,0.000]"]`); the vehicle appears at that point with the avatar in the driver seat.
@@ -9887,7 +9887,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [x] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (the saved switch of the bored play, official `PlayerBoredComp::open`).
   - plan: 059 (the M5 exec rows with no target)
-  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`), world-scene (`tags.rs`)
+  - crates: player-quest (`exec/world/mod.rs`, `intent.rs`), game (seam `quest/exec.rs`), world-group (`group/dynamic.rs`), world-scene (`scene/tags.rs`)
   - built as official: the two pattern execs (only the 7.2 random quest templates of mains 30000 to 30033 use them), `RELOAD_SCENE_TAG` (each player of the scene in the player's own world jumps in place to reload its terrain), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` (the plain exec's pairs on an active group only, forced by `params[1]`) and `OPEN_BORED` (`ExecState`'s saved switch, official `PlayerBoredCompBin.is_open`; the bored play it enables, its events and monsters, has no plan); no 7.2 quest, random quest, talk or overlay row uses the last three
   - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_takes_the_last_zone_level_for_a_blank_or_zero_level`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`, `reload_scene_tag_reloads_only_a_scene_with_a_row`, `the_builtin_flow_refresh_takes_an_active_group_forced_only_by_params_1`, `open_bored_switches_the_bored_play_on`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
   - see also: WLD-150, QST-16, QST-70
@@ -9944,7 +9944,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries the holy soil regions, so nothing is sent)
 
 ### 9.6 Quest entities, quest teleports and world routes
-Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-player-quest (`quest.rs`). Plans: 032, 058, 053. Milestone: M5.
+Crates: game (seam `quest/mod.rs`, `quest/entity.rs`, `quest/transmit.rs`), script-player-quest (`quest.rs`). Plans: 032, 058, 053. Milestone: M5.
 
 - [x] **QST-78** A quest NPC the client asks for (`QuestCreateEntityReq`, official `createEntityFromClient`) becomes the player's quest NPC for its parent and offers its talks.
   - unit-tested: game `a_nonzero_quest_names_its_rows_main_and_an_unknown_one_names_none`, `a_quest_npc_is_found_only_by_its_owner_npc_and_parent`
@@ -9982,7 +9982,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - [ ] **In-game:** with quest 300007 accepted, enter single-player plot dungeon 1155 (scene 20150) and start the quest step group 220150001 waits on; its `EVENT_QUEST_START` trigger fires, where before `GetHostQuestState` answered -1 in a dungeon.
 
 ### 9.7 The startability gate and quest accept data
-Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report`). Plans: 058, 059, 080. Milestones: M5 (058, 059 gate and report); 080 has no roadmap milestone.
+Crates: player-quest (`gate/mod.rs`, `gate/report.rs`, `gate/handler.rs`), game (`quest-report`). Plans: 058, 059, 080. Milestones: M5 (058, 059 gate and report); 080 has no roadmap milestone.
 
 - [x] **QST-85** The startability gate holds a main quest with no live parent while any type it uses has no handler, needs a plugin this build lacks, or a step lacks accept data; a GM accept of such a main is refused unless forced, and once a parent is live each step answers to its own accept conds.
   - unit-tested: player-quest `a_main_quest_without_sub_quests_is_blocked`, `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`, `an_unknown_type_name_blocks_and_is_named_in_the_reason`, `a_main_quest_whose_types_all_have_handlers_is_startable`, `a_leaf_cond_blocks_only_when_its_plugin_is_absent`, `a_post_3_4_type_with_a_recovered_handler_does_not_block`, `a_type_without_a_handler_blocks_once_however_often_it_is_used`, `a_blocked_main_refuses_unless_the_gate_is_skipped`
@@ -10015,10 +10015,10 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - unit-tested: player-quest `main_2009_s_parent_finishes_on_its_seeded_rows` (real pack, forced from 200912, past the item giving)
   - see also: QST-96 (080 C2: 7.2 behaviour matches the seeded rows, and each shared talk follows its plot step's `FINISH_PLOT`)
   - [ ] **In-game:** play main 2009 to its end; the hidden 200926 finishes on talk 200935, 200905 is offered next, and the quest completes with its banner and leaves the log.
-- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs` (080's detectors D1 to D5 and D7 to D10 as 14 finding kinds, with anchors and blocking; D9 `FailPastRowless` and D10 `FailOnCoAccepted` catch the fail contents of B6's 74014 and 74246), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/data/quest-accept-shape.md`.
+- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `analysis/shape/mod.rs` (080's detectors D1 to D5 and D7 to D10 as 14 finding kinds, with anchors and blocking; D9 `FailPastRowless` and D10 `FailOnCoAccepted` catch the fail contents of B6's 74014 and 74246), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/data/quest-accept-shape.md`.
   - plan: 080 (task T1)
   - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `a_fail_on_the_entrance_past_a_rowless_step_fails_at_accept`, `a_fail_on_a_step_the_rules_co_accept_fails_at_once`, `a_fail_on_a_step_the_rows_co_accept_fails_at_once`, `a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged`, `only_the_five_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`; player-quest `the_b6_fail_content_mains_report_the_fail_kinds` (real pack)
-- [x] **QST-279** The static quest chain check: `chain.rs` walks each main from its first step through the server's own accept, content, talk and exec code on a level 60 player, each cond and content classed Server, External (another main's) or Client, every client event (talks while their begin conds hold, plots, Lua keys, world events, client quest var writes) fired once and recorded as a touchpoint of its step, time vars waited out; it reports per main whether the parent finishes or where and why it stalls, its touchpoints, external assumptions and broken execs (rollbacks to rowless quests, group execs naming a group with no script), split by era (`Official` rows or not). A hangout's walk first enters its coop at the main's earliest point and starts it as `StartCoopPointReq` does, since official `canAcceptCoopPointNormalQuest` refuses a point's quest outside one. The `quest_chain_check` example writes `docs/data/quest-chain-check.md` and the per-step JSON.
+- [x] **QST-279** The static quest chain check: `analysis/chain.rs` walks each main from its first step through the server's own accept, content, talk and exec code on a level 60 player, each cond and content classed Server, External (another main's) or Client, every client event (talks while their begin conds hold, plots, Lua keys, world events, client quest var writes) fired once and recorded as a touchpoint of its step, time vars waited out; it reports per main whether the parent finishes or where and why it stalls, its touchpoints, external assumptions and broken execs (rollbacks to rowless quests, group execs naming a group with no script), split by era (`Official` rows or not). A hangout's walk first enters its coop at the main's earliest point and starts it as `StartCoopPointReq` does, since official `canAcceptCoopPointNormalQuest` refuses a point's quest outside one. The `quest_chain_check` example writes `docs/data/quest-chain-check.md` and the per-step JSON.
   - plan: 080 (Design, "Static chain check")
   - unit-tested: player-quest `a_chain_of_plots_reaches_its_end`, `a_step_waiting_on_a_global_var_no_exec_sets_stalls_there`, `a_quest_var_no_exec_writes_is_the_client_s_touchpoint`, `a_talk_s_exec_sets_the_var_the_next_step_waits_on_and_is_a_touchpoint`, `an_and_over_two_talks_whose_begin_conds_clash_stalls`, `a_rollback_to_a_rowless_quest_and_a_scriptless_group_are_broken_execs`, `a_hangout_chain_from_its_start_point_reaches_its_end`, `a_hangout_chain_from_a_middle_point_s_quest_reaches_its_end`, `a_hangout_chain_whose_first_step_sits_at_a_later_point_enters_at_the_earliest`; `the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end` (real pack)
   - partial: the server side of every main is walked / its in-game follow-up is QST-286's check per touchpoint kind, not a playthrough per chain
@@ -10241,7 +10241,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-276** Quest accept audit B7: a step whose finish or fail talks branch, each beginning only on its own value of a quest var, a quest global var or the traveler's gender, takes `LOGIC_OR` (`Inferred` rows), so the one talk the dialog offers finishes or fails it; official 3.4 gives all 108 such lists it holds `LOGIC_OR`.
   - plan: 080 (tasks B7 and B8)
   - partial: 171 `Inferred` rows (162 finish, 9 fail) over 125 mains, and B8's 49 finish rows over 36 mains for the talks one dialog branches into (`LOGIC_OR` an assumption pending q253), and B7 widened (11-28, shape kind D12) to talks that clash only under their own begin comb or over several vars at once, 13 more finish rows over 6 mains (16004, 24008, 24009, 74025, 76085, 76093), and 080 C2 (11-30) gives some steps with no row and two or more finish talks a `Recorded` accept row, with no comb / 28 steps with no accept row wait on their accept data, B8's 12 too, and 35 lists that chain, only partly clash or hold a content that is not a talk wait on server-only data (080 Progress lists them); the combs of the rest and the open lists are in 079's open list (080 C1); B8 stays built on the assumed answer to q253
-  - unit-tested: player-quest `the_b7_branch_talk_lists_read_logic_or`, `talk_2402102_alone_finishes_a_forced_2402101` (real pack built with the B7 rows), `no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches`, `each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone` (real pack with the B8 rows), `no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together`, `each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone` (real pack with the widened B7 rows); `shape.rs`'s five dialog branch and seven var branch fixtures, `shape/begin.rs`'s begin cond reads
+  - unit-tested: player-quest `the_b7_branch_talk_lists_read_logic_or`, `talk_2402102_alone_finishes_a_forced_2402101` (real pack built with the B7 rows), `no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches`, `each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone` (real pack with the B8 rows), `no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together`, `each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone` (real pack with the widened B7 rows); `analysis/shape/mod.rs`'s five dialog branch and seven var branch fixtures, `analysis/shape/begin.rs`'s begin cond reads
   - [ ] **In-game:** main 601: `quest accept <step> --force @<uid>` for 60125 (talks 60115 and 60116, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
   - [x] **In-game:** main 4004: `quest accept <step> --force @<uid>` for 400428 (talks 400420 and 400413, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
   - [x] **In-game:** main 4012: play from its entrance to 401203 and talk to its NPC; at talk 401203's dialog choice pick either branch (talk 401225 or 401226), and 401203 finishes on that one talk.
@@ -10280,7 +10280,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-280** Quest accept audit B11: a post-3.4 Archon or story main whose first step had no accept row starts once the main its text names (the client's successor link, the wiki's previous part) ends, and its rowless shown steps follow the shown step before them (`Inferred` rows); 304 rows over 190 mains, calibrated on official 3.4's rows.
   - plan: 080 (task B11)
   - partial: Archon, story and event mains only, and 080 C2 (11-30) gives rowless steps 079's `Recorded` rows, AQ and LQ mains among those now rowed on every step / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on server-only data (079); the 1,012 world quest mains whose entrance still has no row are in 079's open list (080 C1)
-  - unit-tested: player-quest `accept_text` (15 tests)
+  - unit-tested: player-quest `analysis::shape::accept_text` (15 tests)
   - [x] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
   - [x] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
   - [ ] **In-game:** on a fresh account, reach main 10004 (A Dry Well Doth Not Reflect the Stars); its entrance 1000401 is accepted on its own.
@@ -10347,7 +10347,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - waiting: server data (079 "Quest accept data"): 1502518 and 1502521 have no accept row
 
 ### 9.8 NPC talks
-Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
+Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone: M5.
 
 - [x] **QST-97** Talking to an NPC (`NpcTalkReq`, official `PlayerTalkComp::onTalk`) runs the talk's finish execs in data order, then the `COMPLETE_TALK` and `COMPLETE_ANY_TALK` accepts and objectives, and answers after the quest notifies it caused; begin conds are not checked, an unknown talk is refused, a talk outside a scene answers `FAIL` and one with the current avatar off the scene 103.
   - unit-tested: player-quest `a_talk_runs_its_finish_execs_in_data_order`, `a_talk_is_not_refused_for_its_begin_conditions`, `an_unknown_talk_is_refused_and_changes_nothing`, `a_talk_finishes_the_step_waiting_on_it_and_then_any_listed_talk_counts`, `a_talk_accepts_the_quest_waiting_on_it_only_while_it_runs`, `complete_any_talk_reads_its_param_str_list`, `npc_talk_answers_after_the_quest_notifies_it_caused`, `npc_talk_outside_a_scene_is_refused`, `npc_talk_with_the_current_avatar_off_the_scene_is_refused_and_changes_nothing`
@@ -10396,7 +10396,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
     - blocked: server data (079 "Anecdote states and refresh": the refresh rule; QST-301 opens every anecdote until it is recovered)
 - [x] **QST-301** Anecdotes: `AnecdoteGetDataReq` is answered, once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, with every `AnecdoteExcelConfigData` anecdote no started step's place (its `QuestPlaceConfigData` places) holds, at state 2 or, finished, at 3 with one finish, and the areas holding one unlocked; before that it lists none. The guide quest's finish sends the opened anecdotes in `AnecdoteInfoUpdateNotify`, and `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
-  - crates: player-quest (`anecdote.rs`), resources (`excel/anecdote.rs`), proto
+  - crates: player-quest (`talk/anecdote.rs`), resources (`excel/quest/anecdote.rs`), proto
   - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes, wishes and the reward progress (server data, 079 "Anecdote states and refresh"); built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
   - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
   - [x] **In-game:** on a fresh account just past the prologue, open the map; no anecdote marker (portrait with a "..." bubble) shows in any region, and the client takes an empty `AnecdoteGetDataRsp` (20976) without an error.
@@ -10410,7 +10410,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
     - blocked: server data (079 "Anecdote states and refresh": which anecdotes official opens together)
 
 ### 9.9 Bargains
-Crates: player-quest (`bargain.rs`). Plans: 060. Milestone: M5.
+Crates: player-quest (`pages/bargain.rs`). Plans: 060. Milestone: M5.
 
 - [x] **QST-103** A bargain step starts a haggle (`START_BARGAIN`, `BargainStartNotify` with the expected price and mood drawn from the row; a running bargain left alone) and `STOP_BARGAIN` ends it (`BargainTerminateNotify`, only for a running one); bargains are runtime only, so a relog drops a running one.
   - unit-tested: player-quest `start_draws_from_the_row_and_leaves_a_running_bargain_alone`, `stop_tells_the_client_only_about_a_running_bargain`
@@ -10450,7 +10450,7 @@ Crates: player-quest (`giving.rs`), script-player-quest (`giving.rs`). Plans: 06
     - waiting: server data (079 "Quest accept data")
 
 ### 9.11 Sumeru deduction pages
-Crates: player-quest (`inference.rs`). Plans: 058. Milestone: M5.
+Crates: player-quest (`pages/inference.rs`). Plans: 058. Milestone: M5.
 
 - [x] **QST-110** A parent's deduction pages open their default words on its first accept; interpreting a clue (`InterpretInferenceWordReq`, a locked word refused), linking it to its partner (`AssociateInferenceWordReq`, the unlock word action run) and submitting it (`SubmitInferenceWordReq`, answering the word's conclusion, 407 without one) show at once and survive a relog (`ParentQuestInferenceDataNotify`); the pages clear when the parent finishes.
   - unit-tested: player-quest `default_unlock_words_open_with_the_parent`, `associating_runs_unlock_word_on_its_param`, `associating_a_word_outside_the_base_s_list_is_the_associate_error`, `interpret_refuses_a_locked_word`, `submit_returns_the_conclusion_holding_the_word`, `finishing_the_parent_clears_its_pages`, `the_parent_proto_lists_each_page_with_its_unlocked_words`
@@ -10459,7 +10459,7 @@ Crates: player-quest (`inference.rs`). Plans: 058. Milestone: M5.
   - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to the partner chosen both times.
 
 ### 9.12 Quest renames
-Crates: player-quest (`rename.rs`), player-core (renames). Plans: 059, 056. Milestone: M8.
+Crates: player-quest (`pages/rename.rs`), player-core (renames). Plans: 059, 056. Milestone: M8.
 
 - [x] **QST-112** Naming a character in a quest (`QuestRenameAvatarReq`, official `onQuestRenameAvatarReq`; the stored name is ACC-174): refusals in official order, a check request only checks, a rename stores the name, finishes the `AVATAR_RENAME_COMPLETE` step, then sends `AvatarRenameInfoNotify`; the reply echoes the untrimmed name.
   - unit-tested: player-quest `check_refuses_in_a_fixed_order`, `a_rename_row_without_a_quest_is_refused`, `a_check_request_answers_without_renaming`, `a_rename_stores_the_name_finishes_the_waiting_step_then_notifies`, `a_refused_rename_answers_its_retcode_and_renames_nothing`, `the_content_steps_only_on_its_own_rename`, `the_content_refreshes_to_1_once_the_avatar_was_renamed_by_quest`
@@ -10469,7 +10469,7 @@ Crates: player-quest (`rename.rs`), player-core (renames). Plans: 059, 056. Mile
   - [ ] **In-game:** on the same screen, enter a name the inappropriate name list holds for rename 1; the screen refuses it and the step stays open.
 
 ### 9.13 Daily commissions
-Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `quest_exec.rs`). Plans: 060. Milestone: M5.
+Crates: player-quest (`daily/mod.rs`, `daily/refresh.rs`), game (seam `quest/mod.rs`, `quest/exec.rs`). Plans: 060. Milestone: M5.
 
 - [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, at the score talk, on the page's `TakeDailyTaskScoreRewardReq` and on the console's `dailytask claim`, also for a guest in another world (its own state only: no scene groups in the host's world, only its own `DailyTaskDataNotify` and vars), and when a city's commission quest opens, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens; a refresh stamped on a later day (the clock set back since) holds until that day has passed.
   - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_city_quest_finished_as_a_guest_never_refreshes`, `a_guest_refreshes_at_the_daily_reset_and_hears_only_its_own_data`, `a_guest_past_yesterday_s_reward_cap_is_rewarded_after_the_daily_reset`, `a_guest_s_quest_commission_is_cancelled_and_accepted_again_at_the_daily_reset`, `a_guest_s_single_mode_quest_commission_waits_for_the_own_world_login`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`; game `a_guest_never_registers_or_unregisters_daily_task_groups_in_the_host_world`
@@ -10517,13 +10517,13 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 - [x] **QST-275** The console's `dailytask set <daily_task_id...>` (official GM `DAILYTASK CLEAR`, then `ADD` of each id) replaces the player's commissions the way a refresh does: the held quest tasks' parents cancelled and scene groups unregistered, then the given tasks held and started (quest steps through `DAILY_TASK_START`), stamped as today's refresh so a relog the same day keeps them, task vars kept (official clears them never); an id with no row, or a player in another's world, is refused. `dailytask claim` is Katheryne's score talk (official `onFinishTalk`: refresh, then `takeScoreReward`), every check kept: own world, the day's commissions finished, not taken yet. `dailytask resetvar [daily_task_id]` (official GM `DAILYTASK RESETVAR`) sets every var of the task, or of every task holding vars, to 0, one `TaskVarNotify` each.
   - unit-tested: player-quest `gm_tasks_hold_each_known_id_once_with_its_level_reward`, `gm_tasks_refuse_the_first_id_with_no_row`, `a_gm_set_cancels_the_old_tasks_and_starts_the_new_ones`, `a_gm_set_quest_task_accepts_its_step_and_holds_past_a_same_day_login`, `a_gm_set_is_refused_for_an_unknown_id_or_a_guest_and_keeps_the_tasks`, `a_gm_claim_takes_the_score_reward_once_the_day_is_done`, `a_gm_set_keeps_every_var`, `a_gm_reset_of_one_task_zeroes_only_its_vars`, `a_gm_reset_without_an_id_zeroes_every_task`, `a_gm_reset_of_a_task_with_no_vars_changes_and_sends_nothing`, `a_gm_reset_tells_the_client_each_zeroed_var`; game `dailytask_takes_set_with_task_ids_or_a_bare_claim`
   - plan: 060, 034
-  - crates: player-quest (`daily.rs`), game (console `commands.rs`)
+  - crates: player-quest (`daily/mod.rs`), game (console `commands/mod.rs`)
   - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
   - [x] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
   - [ ] **In-game:** run `dailytask set <id>` for a task whose quest or scene writes a var, play it until its `TaskVarNotify` shows a non-zero var, then run `dailytask resetvar <id> @<uid>`; the reply names the reset, the gate trace shows `TaskVarNotify` with the task's list all 0, and after a relog the burst's `TaskVarNotify` still lists it at 0.
 
 ### 9.14 Encounter points
-Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
+Crates: player-quest (`daily/mod.rs`, `daily/attendance.rs`), game (seam `quest/mod.rs`). Plans: 060. Milestone: M8.
 
 - [x] **QST-122** The handbook's commission page shows the encounter point bar (`DailyAttendanceDataNotify`, while open state 4104 or 4105 is open): empty, with four stages, sent in the burst, at the reset and after each change.
   - unit-tested: player-quest `encounter_points_need_the_page_open`, `the_bar_names_the_stage_reward_preview_for_the_player_level`
@@ -10554,7 +10554,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
   - [ ] **In-game:** on pack `7.2.0-wave97`, open the commission page with the bar empty, then open a common chest and reopen the page; the bar reads a daily max of 8000 in four stages and the chest fills half of the first stage.
 
 ### 9.15 Random tasks
-Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
+Crates: player-quest (`random/task.rs`). Plans: 060, 058. Milestone: M5.
 
 - [x] **QST-127** The random task reward counter (official `getRewardNum` and `updateRewardNum`) is kept and saved, and starts over after the daily boundary.
   - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rewards_dated_on_a_later_day_count_until_that_day_has_passed`, `rand_tasks_round_trip`
@@ -10564,7 +10564,7 @@ Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
   - [ ] **In-game:** with a pack holding a pattern script, run `randtask <id>` in a random task zone and clear the task's group; the marker leaves as finished and the drop arrives, and after the daily cap the drop no longer comes.
 
 ### 9.16 Story co-op (hangouts)
-Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Milestone: M8.
+Crates: player-quest (`story/coop.rs`), game (seam `watcher.rs`). Plans: 060. Milestone: M8.
 
 - [x] **QST-129** The co-op story page lists opening chapters by begin time with their 1-based lock reasons (`CoopDataNotify`, `MainCoopUpdateNotify` in the burst), resends a chapter whose reasons changed on level-up and quest finish, marks a chapter viewed once (`SetCoopChapterViewedReq`), and unlocking a chapter whose conds hold pays its cost and shows its points (`UnlockCoopChapterReq`).
   - unit-tested: player-quest `the_burst_lists_opening_chapters_with_1_based_lock_reasons`, `a_chapter_is_resent_when_its_reasons_change_and_meets_once_they_hold`, `an_unlock_refuses_in_check_order_then_pays_and_starts_the_chapter`, `a_chapter_is_viewed_once_and_only_when_open`, `the_burst_reports_progress_by_the_running_coop`, `coop_round_trips_with_its_points_and_running_coop`
@@ -10603,7 +10603,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - see also: PRO-89
 
 ### 9.17 Story quests and story keys
-Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
+Crates: player-quest (`story/personal_line.rs`). Plans: 060. Milestone: M5.
 
 - [x] **QST-136** The Story Quests page (`PersonalLineAllDataReq`) sorts lines into unlockable, ongoing and locked by start time, chapter level and pre quests (repairing a line whose start quest was accepted), with the key count and the day's rewarded commissions; a new line is told once (`PersonalLineNewUnlockNotify`) on a pre quest finish or the level-up that opens lines.
   - unit-tested: player-quest `all_data_sorts_started_lines_by_what_holds_them`, `a_line_whose_start_quest_was_accepted_is_repaired_into_ongoing`, `a_pre_quest_in_no_chapter_never_holds_a_line_back`, `finishing_a_pre_quest_tells_the_client_once_of_the_new_line`, `a_level_up_that_opens_the_lines_tells_only_lines_seen_locked`, `personal_lines_round_trip`
@@ -10621,7 +10621,7 @@ Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
   - [ ] **In-game:** with eight rewarded commissions counted, redeem a story key on a story quest page; the gate trace shows `RedeemLegendaryKeyReq` (21489) answered on 25939, and the story key count rises by one.
 
 ### 9.18 The watcher engine
-Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.rs`, `client.rs`, `report.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M8.
+Crates: player-watcher (`api.rs`, `state/mod.rs`, `input/mod.rs`, `table/mod.rs`, `persist.rs`, `client/mod.rs`, `report.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M8.
 
 - [x] **QST-139** Every "do X, N times" goal (achievements, battle pass missions, activity, handbook, reunion and world watchers) runs on one watcher engine (official `PlayerWatcherComp`): an owner adds its watchers at login, an add keeps progress already made, a watcher already at its target reports finished at once, progress may run past the target as official, and a removed watcher drops its progress; a forced finish (`ServerFinishWatcherMixin`) is WLD-320.
   - unit-tested: player-watcher `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`, `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`, `delete_drops_a_live_watcher_and_a_dormant_save_with_no_change_notify`, `re_adding_a_watcher_already_at_its_target_reports_it_finished`, `progress_runs_past_the_target`, `max_keeps_the_larger_value`, `progressed_is_emitted_only_on_change`, `an_unsupported_kind_never_progresses`, `a_watcher_added_with_a_zero_target_reports_it_finished_at_once`, `a_zero_target_stays_zero`, `params_read_as_ids`, `a_kind_code_round_trips`, `every_world_watcher_row_not_disused_is_live_from_spawn`
@@ -10640,7 +10640,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-145** The server-mode trigger types added after 3.4 (329 types over 3,410 rows: `ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH`, `FINISH_ACTIVITY_PLAY_LEVEL`, the `GCG_PVE_*` kinds, `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL`, the `*_AREA_EXPLORE_PERCENT` kinds and the rest); their watchers never progress until recovered.
   - partial: the 17 client-mode types the 7.2 client reports by code are recovered (QST-147), three server-mode ones are built on readings the maintainer confirmed (QST-255), and nine more on readings the orchestrator assumed (061 Progress 11-30, built on the assumed answer): the `*_AREA_EXPLORE_PERCENT` three from 069's explore points (`MULTI_AREA` the listed areas' pooled percent as the progress, `LEVEL1_AREA` and `MULTI_SCENE_LEVEL1_AREA` done once any listed area alone reaches the percent) and the six activity play level kinds (play `params[0]`, level `params[1]`, then success, a least score, collect count or hit points, a most time, or `FINISH_ACTIVITY_PLAY_LEVEL`'s cond expression); five more the Stellar Reunion V2 rows use, on readings assumed after their goal texts (061 Progress 12-01, built on the assumed answer): `UNLOCK_ANY_SPECIFIC_AREA` (scene p0, done once any area of p1 unlocks) and `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (any area of p0, in whichever scene) on player-core's area unlock, each refreshed from the areas unlocked before, `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (every level any character or weapon gains adds one) on its level-ups, and `BEYOND_FINISH_PLAY_CNT_REACH` (a leaf, one per Wonderland play finished, which nothing on main reports) / the `GCG_PVE_*` kinds are another branch's, the ranked match plays report their levels from their gallery settle (062 "Activity play levels": a ranked match level row naming the settled gallery gives the play key and level; the settle score reads 0, 079 "Ranked match level scores": a limited event that never reruns), no other play on main reports an activity play level, and the other server-mode types wait on their recovery
   - unit-tested: player-watcher `the_explore_percent_kinds_are_recovered_leaves`, `the_activity_play_level_kinds_are_recovered_leaves`, `unlock_any_specific_area_finishes_on_any_listed_area_of_its_scene`, `unlock_any_specific_area_skips_a_listed_area_unlocked_in_another_scene`, `unlock_any_specific_area_refresh_counts_an_area_unlocked_before_the_add`, `multi_scene_unlock_any_specific_area_finishes_on_an_area_of_any_scene`, `multi_scene_unlock_any_specific_area_refresh_reads_each_area_in_its_own_scene`, `any_avatar_upgrade_level_adds_every_level_any_avatar_gains`, `any_weapon_upgrade_level_adds_every_level_any_weapon_gains`, `a_wonderland_play_report_adds_one_to_its_paramless_watchers`; feature-exploration `a_multi_area_watcher_shows_its_areas_pooled_percent`, `a_level1_area_watcher_needs_one_listed_area_at_its_percent`, `a_multi_scene_level1_area_watcher_reads_its_areas_then_its_percent`, `an_explore_percent_watcher_added_later_counts_the_points_already_earned`; feature-activity `an_empty_cond_takes_any_finish_and_every_term_must_hold`, `a_param_reference_reads_the_rows_param_counted_from_one`, `each_field_the_data_names_is_read_and_an_unknown_one_never_holds`, `each_kind_moves_only_on_its_play_level_and_threshold`, `a_lost_level_moves_only_the_finish_kind`, `a_settled_ranked_match_gallery_reports_its_play_and_level`, `a_lost_or_other_gallery_moves_no_ranked_match_watcher`; resources `a_level_row_reads_its_7_2_shape`, `each_table_s_gallery_finds_its_play_key_and_level`; game `rankedmatch_parses_a_finish_and_refuses_a_bad_line`
-  - crates: player-watcher (`table.rs`, `table/scene.rs`, `table/avatar.rs`, `table/equip.rs`), feature-exploration (`watchers.rs`, `explore.rs`), feature-activity (`play_level.rs`), resources (`excel/ranked_match.rs`), game (`seam/ranked_match.rs`, `console/commands.rs`)
+  - crates: player-watcher (`table/mod.rs`, `table/world/scene.rs`, `table/avatar/mod.rs`, `table/avatar/equip.rs`), feature-exploration (`watchers.rs`, `city/explore.rs`), feature-activity (`play/level.rs`), resources (`excel/activity/ranked_match.rs`), game (`seam/activity/ranked_match.rs`, `console/commands/mod.rs`)
   - [ ] **In-game:** with activity 5241's watcher 15241002 (`MULTI_AREA_EXPLORE_PERCENT` areas 43 to 46, 40) open on the event page, open chests and unlock waypoints in those areas; the watcher's progress rises with the four areas' combined exploration percent and finishes at 40.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": what official counts for the explore percent kinds)
   - [ ] **In-game:** with the server built with the `feature-reunion` cargo feature and a reunion running (FUT-13; its V2 watchers are group 10002's, 084 "V2 watchers"), raise area 40 or 41 alone to 10% exploration; V2 watcher 53047 (`LEVEL1_AREA_EXPLORE_PERCENT` scene 3, areas 40 and 41, 10) completes: after a relog the player save's watcher part holds `ReunionV2` 53047 at 1. 53053 (`MULTI_SCENE_LEVEL1_AREA_EXPLORE_PERCENT` areas 42 and 600, 10) completes once either area reaches 10%.
@@ -10710,7 +10710,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-270** The 3.4 item, group and reward kinds that had no entry on main move their watchers as official: `COLLECT_SET_OF_READINGS` (an obtained book of reading set p0 finishes the watcher once every material of that set has ever been obtained, official `isOnceGotAllItemsInSet`; the refresh checks the same on add), `GROUP_VARIABLE_SET_VALUE_TO` (every script `SetGroupVariableValue`, changed or not, adds one for the world owner when p0 lists the group, the name is p1 and the value p2; a `ChangeGroupVariableValue` never counts) and `TAKE_GENERAL_REWARD` (a general reward take of a gadget p0 lists adds one for the taker).
   - unit-tested: resources `a_material_row_reads_its_reading_set_under_its_excel_spelling`; world-group `every_set_tells_the_watchers_and_a_change_does_not`, `an_equal_set_or_a_zero_change_still_raises_variable_change`; player-watcher `collect_set_of_readings_finishes_on_the_last_book_of_its_set`, `collect_set_of_readings_refresh_counts_books_obtained_before_the_add`, `group_variable_set_value_to_counts_a_listed_group_setting_its_variable_to_the_value`, `take_general_reward_counts_a_take_of_a_listed_gadget`
   - plan: 061 (task "032 routes into `feed`")
-  - crates: player-watcher (`table/item.rs`, `table/world.rs`), resources, world-group, game (seam `watcher.rs`)
+  - crates: player-watcher (`table/item.rs`, `table/world/mod.rs`), resources, world-group, game (seam `watcher.rs`)
   - [x] **In-game:** with achievement 80176 (`COLLECT_SET_OF_READINGS` 1037) open and neither book held before, run `give 120019 1`; 80176 stays open. Run `give 120020 1`; 80176 completes.
   - [x] **In-game:** with achievement 81198 (`GROUP_VARIABLE_SET_VALUE_TO`, nine Enkanomiya groups, `isfinished` 1) open, solve the puzzle of group 155002024 in scene 5 until its script sets `isfinished` to 1; 81198 shows 1/9.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2001 lists watcher 1200131, `TAKE_GENERAL_REWARD` 70950021, 14) and relog, then take the reward of a gadget 70950021 (a group one; a `spawn gadget 70950021` may carry no general reward); the watcher moves by one, and a reward of another gadget leaves it.
@@ -10739,7 +10739,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** with arena schedule 5034001 on the operator calendar and battle pass mission 75708 open (schedule 2000 running, or a pack edit), win level 2 of arenas 1 to 6 at the selector (`tp -2188 201 -3479 3`, an arena a day); 75708 stays 0/1. Win arena 7's level 2; 75708 completes.
 
 ### 9.19 Client-reported watchers
-Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8.
+Crates: player-watcher (`client/mod.rs`, `client/stage.rs`). Plans: 061. Milestones: M5, M8.
 
 - [x] **QST-147** Client watchers step on the client's reports: `WatcherEventNotify` (any kind, by bare id; a server watcher ignores it) and `WatcherEventTypeNotify` (by the 3.4 type code, or a post-3.4 type by its 7.2 code, matching the watcher's filled params); each finished watcher leaves the list through `WatcherChangeNotify`. The 3.4 client kinds are `COMBAT_CONFIG_COMMON`, `ELEMENT_VIEW`, `ENTER_AIRFLOW`, `NEW_MONSTER`, `NEW_AFFIX`, `CHANGE_INPUT_DEVICE_TYPE`, `PAIMON_ANGRY_VOICE_EASTER_EGG`, `WIND_CRYSTAL`, `TAKE_PHOTO`, `GENERAL_GADGET` and `GENERAL_GADGET_OR`, plus `FISHING_KEEP_BONUS` and `GCG_SHARE_DECK`.
   - unit-tested: player-watcher `a_server_watcher_ignores_client_progress`, `a_client_report_steps_the_client_watcher_whatever_its_kind`, `a_recovered_code_names_its_post_3_4_type`, `a_type_report_by_its_7_2_code_steps_a_recovered_client_watcher`, `a_type_report_with_no_params_finishes_a_watcher_with_empty_params`, `a_type_report_steps_only_watchers_whose_filled_params_match_its_list`, `a_type_report_leaves_other_types_and_server_watchers_alone`, `the_3_4_client_watchers_are_the_thirteen_client_entries`, `every_recovered_client_type_has_a_7_2_code`
@@ -10771,7 +10771,7 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** with achievement 82276 (`LevelAbility_Combat_Achievement_Watcher_4`, stages 1, 2 and 3, AND) open, meet all three stages its level ability reports; the gate trace shows three `WatcherEventStageNotify` and 82276 completes only after the third.
 
 ### 9.20 Global watchers and tips
-Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resources. Plans: 061. Milestones: M5, M8.
+Crates: player-watcher (`global/mod.rs`, `global/push_tips.rs`, `global/world_watcher.rs`), resources. Plans: 061. Milestones: M5, M8.
 
 - [x] **QST-151** Global watchers (tutorial tips, guide catalogs, world rows) are enabled at login when their predicates hold or from login with none, and on the quest finish that meets a quest predicate; a finished one is never added again and leaves the burst.
   - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_global_watcher_with_no_progress_retires_when_enabled`, `a_finished_global_watcher_is_never_added_again`, `a_disabled_global_watcher_keeps_its_progress`
@@ -10812,7 +10812,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - [x] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
 
 ### 9.21 Watcher triggers: characters and equipment
-Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Plans: 061. Milestones: M5, M8.
+Crates: player-watcher (`table/avatar/mod.rs`, `table/avatar/equip.rs`, `state/counters.rs`). Plans: 061. Milestones: M5, M8.
 
 - [x] **QST-155** Character kinds: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`, `AVATAR_PROMOTE_EXCLUDING_PLAYER` (promote level and element; the traveler never counts) with their refreshes.
   - unit-tested: player-watcher `player_level_steps_once_when_the_rank_is_crossed`, `player_level_refresh_finishes_a_watcher_added_above_the_rank`, `a_promotion_of_the_element_counts_unless_it_is_the_main_character_s`, `the_excluding_player_refresh_counts_the_non_main_avatars_promoted_far_enough`
@@ -10871,7 +10871,7 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
   - [ ] **In-game:** with achievement 84144 (`MAIN_COOP_VAR_EQUAL` hangout 107401, var 3 at 1) open, play hangout 107401 until a save point sets its var 3 to 1; the gate trace shows `SaveMainCoopReq` 20118 with the var at field 4 and 84144 completes with no relog.
 
 ### 9.23 Watcher triggers: the world, domains and challenges
-Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, `table/challenge.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M7, M8.
+Crates: player-watcher (`table/world/scene.rs`, `table/world/mod.rs`, `table/world/dungeon.rs`, `table/world/challenge.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M7, M8.
 
 - [x] **QST-166** Kill kinds: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`, `KILLED_BY_CERTAIN_MONSTER` (a death to a monster's own gadget counts as the monster), `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND` (its fallen monsters kept in the watcher's vars, also while dormant).
   - unit-tested: player-watcher `kill_group_monster_counts_kills_in_the_listed_groups`, `kill_group_specific_monster_needs_group_and_config`, `battle_for_monster_die_or_counts_every_listed_kill`, `battle_for_monster_die_and_waits_for_every_listed_monster`, `battle_for_monster_die_and_keeps_its_kills_while_dormant`; game `a_death_to_a_monster_s_gadget_counts_as_the_monster`
@@ -10925,7 +10925,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `bounce_conjuring_finish_count_counts_only_its_gallery_timing_out`, `coin_collect_result_reach_is_a_leaf_the_gallery_settle_reports`; game `only_a_gallery_s_time_up_reaches_its_watchers`, `only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers`, `a_reach_score_watcher_needs_its_gallery_and_at_least_its_score`, `a_coin_collect_result_needs_its_level_enough_coins_and_little_enough_time`
 
 ### 9.24 Watcher triggers: movement, combat stats and records
-Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`), world-ability (state timers). Plans: 061. Milestone: M8.
+Crates: player-watcher (`input/stats.rs`, `table/stats.rs`), game (seam `watcher.rs`), world-ability (state timers). Plans: 061. Milestone: M8.
 
 - [x] **QST-175** Movement and hurt kinds on a 1 s tick (the motion events are CMB-58): `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT`, `CUR_AVATAR_ABILITY_STATE` (the tick's 3.4 state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` (only `SceneObj_Storm_Lightning` kept, as official).
   - unit-tested: player-watcher `the_interval_keeps_only_an_allowed_ability_s_hit`, `the_interval_reports_each_mark_a_second_after_the_last_report_then_clears`, `each_ability_state_takes_its_bit_from_the_3_4_name_table`, `climbing_and_a_dash_start_shake_mark_their_activity`, `each_interval_kind_counts_only_its_own_activity`, `cur_avatar_ability_state_counts_a_tick_holding_its_state_bit`, `the_specific_ability_kinds_count_only_a_listed_ability`
@@ -10935,7 +10935,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005, 5006006, 5006007 and
     5006008 each progress on the next 1 s watcher tick after their element, with no tick skipped (up
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
-    watcher progress, or see the check on feature-activity's `delivery.rs`.
+    watcher progress, or see the check on feature-activity's `activities/delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
     - FAIL 2026-12-03 B-13: SLOW, `weather thunderstorm` and spawned lightning gadgets never strike the avatar.
   - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
@@ -10963,7 +10963,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     - FAIL 2026-12-03 B-25: Kokomi E + Ganyu Q freeze breaks within seconds, never held 10 s; no 82019 report.
 
 ### 9.25 Watcher kinds reported by other features
-Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 and each owner's plan. Milestone: M8.
+Crates: player-watcher (`table/mod.rs`), with the owning feature crates. Plans: 061 and each owner's plan. Milestone: M8.
 
 - [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137, FEA-138), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86 and HOM-108, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`), the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`), treasure map regions and Irodori flower themes (QST-271).
 - [ ] **QST-181** Kinds still waiting on their owners: the custom dungeon and music game kinds (073's UGC answers stubs only), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363 reports every score add, the GM `activity score` of ACC-300 included, but no play on main adds activity score: official's only sources are the hide and seek and lan V3 boat settles) and 19 3.4 activity kinds only 7.2 battle pass rows use (listed in 061 Progress 12-02), each waiting on its 062 play or a part of it main lacks.
@@ -10989,27 +10989,27 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
 - [x] **QST-269** `RAND_TASK` moves its watcher as official `SceneEncounterRandTask::finishRandTask`: each player a successful random task pays under the daily reward cap gets one count, after the drop; a failed task, or a player at the cap, moves nothing.
   - unit-tested: player-watcher `rand_task_counts_every_paid_random_task`; player-quest `a_reward_is_paid_and_counted_only_under_the_cap`
   - plan: 061 (task "M8 leaf entries with no table entry on main"), 060
-  - crates: player-watcher (`table/quest.rs`), game (seam `rand_task.rs`)
+  - crates: player-watcher (`table/quest.rs`), game (seam `quest/rand_task.rs`)
   - see also: QST-128
   - [ ] **In-game:** with a pack holding a pattern script and a pack edit giving an open achievement's watcher `RAND_TASK` (progress 2), run `randtask <id>` in a random task zone and clear the task's group; the achievement moves by one. A second task cleared after the daily reward cap leaves it.
 - [x] **QST-271** Two activity kinds whose play is on main move their watchers as official: `TREASURE_MAP_DONE_REGION` (FEA-273 reported a finished region, but with no table entry the report was dropped until 11-26) and `IRODORI_FINISH_FLOWER_THEME` (each newly finished flower theme adds one when it is p0; an empty p0 never matches).
   - unit-tested: player-watcher `the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report`; feature-activity `a_finished_theme_moves_its_flower_theme_watcher_once`
   - plan: 061 (task "032 routes into `feed`"), 062
-  - crates: player-watcher (`table.rs`), feature-activity (`irodori.rs`, `treasure_map.rs`)
+  - crates: player-watcher (`table/mod.rs`), feature-activity (`activities/irodori/mod.rs`, `activities/treasure_map.rs`)
   - see also: FEA-273, QST-58
   - [x] **In-game:** open activity 2012 as in QST-58's check and log in; with its watcher 12012301 (`IRODORI_FINISH_FLOWER_THEME` 1) listed on the event page, run `irodori flowerfinish 2`; 12012301 stays open. Run `irodori flowerfinish 1`; 12012301 completes.
   - [ ] **In-game:** run `open-shen-cli activity calendar set battle-pass 1200 1200 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and `open-shen-cli activity calendar set activity 5011001 5011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (treasure map activity 5011), then finish region 14 of schedule 5011001; mission 75205 (`TREASURE_MAP_DONE_REGION`) completes.
 - [x] **QST-272** `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` moves its watcher as official `ChannellerSlabActivity::onTakeGeneralRewardEvent`: each camp reward take sets a watcher of the slab's activity (p0) and schedule (p1) to 1 once every round of every stage is past its last camp, else to 0.
   - unit-tested: player-watcher `the_slab_finish_all_camp_kind_is_a_leaf_and_the_unraised_oneoff_kind_has_no_entry`; feature-activity `the_finish_all_camp_watcher_completes_only_on_the_last_camp_of_the_last_stage`
   - plan: 061 (task "M8 battle pass activity kinds"), 062 ("Slab camp rotation")
-  - crates: player-watcher (`table.rs`), feature-activity (`channeller_slab.rs`)
+  - crates: player-watcher (`table/mod.rs`), feature-activity (`activities/channeller_slab/mod.rs`)
   - see also: FEA-256, QST-181, QST-273
   - [ ] **In-game:** with a pack edit setting activity 2004's `levelRewardGadgetID` (`ChannellerSlabPreviewExcelConfigData` row 1) to 70210114, a `battle-pass` calendar entry on schedule 1500 and `open-shen-cli activity calendar set activity 2004001 2004 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` begun at least five days back, clear each camp of stages 1 to 3 in turn (from `tp 1145 212 849 3`, group 133104674) and take its reward gadget; mission 75503 stays open through the eighth take and completes on the ninth.
 - [x] **QST-273** `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` moves its watcher as official `FungusFighterCultivateFungusWatcher`: every GM `fungus cultivate <cultivate_id> <step>`, the fungus cultivated before or not, adds 1 to a watcher whose p0 is the row and whose p1 is 0 (any step) or at least the step.
   - unit-tested: player-watcher `fungus_cultivate_is_a_leaf_the_gm_cultivation_reports`; feature-activity `every_gm_cultivation_moves_the_watchers_its_row_and_step_match`
   - partial: the GM cultivation reports it / the cultivate request (`FungusCultivateReq`, no 7.2 command id) does not
   - plan: 061 (task "M8 battle pass activity kinds"), 062 ("Fungus fighter")
-  - crates: player-watcher (`table.rs`), feature-activity (`fungus_fighter.rs`), game (`console/commands.rs`)
+  - crates: player-watcher (`table/mod.rs`), feature-activity (`activities/fungus_fighter/mod.rs`), game (`console/commands/mod.rs`)
   - see also: ACC-278, FEA-266, QST-181, QST-272
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
   - [x] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
@@ -11018,7 +11018,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - partial: the 3.4 reaction codes count, the act end page's list at 5 is filled / the 7.2 Moon and Star reactions count toward no target (082 open question 33), the current act's list at 13 of 312 is unmapped
   - waiting: server data (079 "Imaginarium Theater acts and scenes": whether the Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets, 082 open question 33)
   - plan: 061 (task "`ELEMENT_REACTION`"), 082 ("Round 7: reaction targets")
-  - crates: feature-role-combat (`target.rs`, `fight.rs`, `settle.rs`), resources (`excel/role_combat.rs`), game (`seam/role_combat.rs`)
+  - crates: feature-role-combat (`fight/target.rs`, `fight/mod.rs`, `fight/settle.rs`), resources (`excel/role_combat.rs`), game (`seam/role_combat/mod.rs`)
   - partial: the reporting is recovered (677's target list at 5 and the current act's list at 13 carry each target's id and `is_finish`, never its count, so the count is the server's; 082 open question 27), and the 7.2 client's own reaction report on a monster reaches the server as world-combat's `ElementReactionTriggered` (the mist trial counts it, 11-29) / counting the act's targets from it, and the map from a row's reaction kinds (1 Swirl to 11 Bloom) to the client's reaction types, are not built
   - see also: FUT-11
   - [ ] **In-game:** on a pack whose `Server/RoleCombatAct.json` has the current season's act 1 on a level with a `TRIGGER_ELEMENT_REACTION` target (for example target 13, Swirl 20 times), enter act 1, trigger that reaction its count of times on the act's monsters (or spawn monsters by hand while the act has no group scripts) and win the act with `rolecombat win`; the act end page shows that target as done beside its coin (the act entry's, else the row's 20), and one short of the count shows it not done with the coin counter not raised by that entry. Then reach the count in an act, lose it (all down), take the retry and win with fewer reactions than the count; the act end page shows the target not done.
@@ -11685,7 +11685,7 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
 - [x] **FEA-66** Recharge state (cards, mcoin purchase counts and their last clear) is saved in the `feature-shop/recharge` save part (relog checks: FEA-61, FEA-63).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`
 ### 10.5 Mail
-Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.7). Plans: 065, 036, 034, 035. Milestone: M6.
+Crates: feature-mail, game (`multi/mail/mailbox.rs` glue), multi (mailbox, see MP 13.7). Plans: 065, 036, 034, 035. Milestone: M6.
 
 - [x] **FEA-67** Opening the mailbox (`GetAllMailNotify` on 7.2, `GetAllMailReq` on base) lists the inbox or the collection tab from the cached mailbox multi holds, in pages of 100 under one transaction, expired mails left out; requests that arrive before the first fetch are answered when it returns (`SVR_ERROR` past eight waiting or on a failed fetch).
   - unit-tested: feature-mail `merge_replaces_a_mail_with_the_same_id`, `list_splits_inbox_from_collection`, `a_mail_expires_at_its_expire_time`, `pages_of_an_empty_list_are_one_empty_page`, `a_mail_request_before_the_first_fetch_is_answered_when_the_fetch_returns`, `a_failed_fetch_answers_waiting_requests_with_svr_error`, `the_paged_mailbox_sends_pages_of_one_hundred_under_one_transaction`, `a_mailbox_request_past_eight_waiting_is_refused_at_once`, `an_older_fetch_answering_last_is_dropped`
@@ -12050,7 +12050,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
 - [x] **FEA-120** Cooking, compound, forge and combine state are saved in the `feature-craft/cook`, `/forge` and `/combine` save parts (relog checks: FEA-98, FEA-113).
   - unit-tested: feature-craft `cook_and_compound_state_round_trip`, `forge_queues_round_trip_without_the_runtime_timer`, `a_forge_queue_with_zero_item_time_is_invalid`, `schema_matches_the_lock_file`
 ### 10.8 Statues of the Seven
-Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053, 061. Milestone: M8.
+Crates: feature-exploration (`city/mod.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration/mod.rs`). Plans: 069, 053, 061. Milestone: M8.
 
 - [x] **FEA-121** Every city starts at statue level 1; `LevelupCityReq` pays oculi, fills levels and carries the rest (several levels at once, the excess past the last level returned); a locked area, too few oculi or a guest in another world is refused and nothing is paid.
   - unit-tested: feature-exploration `login_gives_every_city_a_level_1_record`, `oculi_fill_a_level_and_carry_the_rest`, `oculi_can_climb_several_levels_at_once`, `oculi_past_the_last_level_come_back`, `a_city_past_its_last_row_is_refused`, `a_locked_area_is_refused`, `too_few_oculi_are_refused_and_nothing_is_paid`, `no_oculi_at_all_is_a_plain_failure`, `a_guest_cannot_offer_in_another_world`, `the_scene_area_reply_lists_every_city`
@@ -12064,7 +12064,7 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
     around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
     names 0 gadgets of the old id (no 7.2 script places 70220012).
 - [x] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`); 7.2's one action names an id no 7.2 script places, so 7.2's winds keep their id.
-  - crates: world-gadget (`amber_wind.rs`), game (`seam/exploration.rs`)
+  - crates: world-gadget (`spawn/amber_wind.rs`), game (`seam/exploration/mod.rs`)
   - plan: 069 (task "World-gadget and the seam: `getModifiedCreateGadgetId`")
   - unit-tested: world-gadget `a_reached_level_names_the_new_gadget_and_a_lower_one_keeps_the_old`, `the_lowest_matching_level_wins_and_ids_are_not_chained`, `an_action_naming_more_than_one_id_or_another_kind_is_skipped`; game `a_wind_below_the_level_naming_a_new_id_keeps_its_own`, `a_city_action_remakes_the_wind_as_the_owners_level_names`, `a_wind_loaded_after_the_level_spawns_as_the_new_id`, `a_guests_city_level_does_not_change_the_wind`
   - [ ] **In-game:** with the Mondstadt statue at level 2 or more, teleport to scene 3 near
@@ -12086,7 +12086,7 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - [ ] **In-game:** raise a statue level, relog; the statue shows the same level and max stamina keeps the raise.
 
 ### 10.9 Ley line blossoms
-Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom.rs`), world-gadget (blossom chest), game (`seam/exploration.rs`). Plans: 069, 048, 053, 062. Milestone: M8.
+Crates: feature-exploration (`open_world/blossom.rs`), script-feature-exploration (`open_world/blossom.rs`), world-gadget (blossom chest), game (`seam/exploration/mod.rs`). Plans: 069, 048, 053, 062. Milestone: M8.
 
 - [x] **FEA-128** Each city's due blossom refreshes are placed on a camp at login (`BlossomBriefInfoNotify`, rank 2900; `GetBlossomBriefInfoListReq` for the asked cities), each lasting until its refresh time; the day's first section is never yesterday's, and a level-up places a refresh the player now meets.
   - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `sections_used_on_a_later_day_hold_until_that_day_has_passed`, `the_brief_info_request_lists_only_the_asked_cities`, `a_refresh_crosses_its_own_time_of_day_and_a_later_one_holds_past_the_reset`
@@ -12157,7 +12157,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
   - [x] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.
 
 ### 10.10 Offerings and world routines
-Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053. Milestone: M8.
+Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration/mod.rs`). Plans: 069, 053. Milestone: M8.
 
 - [x] **FEA-140** Offering trees (Frostbearing Tree, Sacred Sakura, ...): every offering starts at its first level (`PlayerOfferingDataNotify`, rank 4400); `PlayerOfferingReq` pays and raises one level (continuously while items last), stops at the version cap, refuses a closed offering or too few items; a guest may not offer.
   - unit-tested: feature-exploration `login_starts_every_offering_at_its_first_level_under_the_highest_cap`, `login_flags_a_raised_version_cap_as_new`, `a_closed_offering_is_refused_as_not_open`, `offering_pays_and_raises_one_level`, `a_paid_offering_resends_every_offerings_data_after_the_reply_and_a_refusal_none`, `too_few_items_are_refused_and_nothing_moves`, `the_version_cap_stops_offerings`, `a_continuous_offering_climbs_while_the_items_last`, `a_continuous_offering_with_nothing_to_give_succeeds_without_a_level`, `a_player_in_a_coop_world_may_offer_only_where_the_host_may`, `a_guest_may_not_offer_even_where_the_host_may`, `the_login_notify_lists_every_offering`, `the_offering_level_cond_reads_the_offering_record`; world-gadget `an_offering_gadget_appears_with_its_scripts_offering_id`
@@ -12240,7 +12240,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - unit-tested: feature-exploration `offerings_round_trip`, `routines_round_trip`
 
 ### 10.11 Exploration progress and the Adventurer's Handbook
-Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/exploration.rs`). Plans: 069, 061, 057. Milestone: M8. Elsewhere: the Domains tab is DUN 8.6, the Training Guide ACC-176.
+Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam/exploration/mod.rs`). Plans: 069, 061, 057. Milestone: M8. Elsewhere: the Domains tab is DUN 8.6, the Training Guide ACC-176.
 
 - [x] **FEA-148** Area explore points rise from chests, gathers, a temple interact and items obtained in an owned domain; a waypoint or temple pays its area once (a waypoint `CONST_VALUE_EXPLORE` times its `exploreRatio`); `GetAreaExplorePointReq` answers the areas with points.
   - unit-tested: feature-exploration `points_add_up_per_area_and_zero_adds_nothing`, `a_waypoint_or_temple_pays_its_area_once`, `an_unpaid_waypoint_is_not_remembered`, `only_a_normal_scene_trans_point_pays_its_ratio_times_the_const`, `the_explore_point_request_answers_only_areas_with_points`
@@ -12326,7 +12326,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - unit-tested: feature-exploration `area_points_round_trip`, `investigations_round_trip`
 
 ### 10.12 City reputation, requests and bounties
-Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), script-feature-exploration (`hunting.rs`), game (`seam/exploration.rs`, `seam/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.
+Crates: feature-exploration (`city/reputation/mod.rs`, `city/reputation/request.rs`, `open_world/hunting.rs`), script-feature-exploration (`open_world/hunting.rs`), game (`seam/exploration/mod.rs`, `seam/exploration/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.
 
 - [x] **FEA-155** City reputation: every city with levels starts at level 1 (`CityReputationDataNotify`, rank 3900); exp levels it up to its last row; the info and map info requests show level, exp, claims and explore percent.
   - unit-tested: feature-exploration `login_gives_every_city_with_levels_a_level_1_record`, `exp_levels_up_through_next_level_exp_and_notifies_an_open_city`, `exp_past_the_last_level_is_clamped_to_its_row`, `the_city_reputation_level_cond_reads_the_city_level`, `the_info_shows_level_exp_claims_and_the_explore_percent`, `the_map_info_lists_a_city_with_an_unclaimed_level_reward`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`, `the_login_notify_lists_every_city_level`, `city_reputation_names_resolve_to_their_ids`
@@ -12444,7 +12444,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
 - [x] **FEA-314** City reputation, requests and bounties are saved in the `feature-exploration/reputation` and `/hunting` save parts (relog check: FEA-164's taken bounty).
   - unit-tested: feature-exploration `city_reputation_round_trips`, `bounties_round_trip`
 - [x] **FEA-167** Natlan bounty board (`GetHuntingV2OfferReq`): one offer per region of the city with its bundle; taking one (`TakeHuntingV2OfferReq`) starts it under a tribe whose hunter page is open, the same one twice is refused, giving up (`HuntingV2GiveUpReq`) needs the taken one, and a new week drops it; saved in the `feature-exploration/natlan-bounty` part.
-  - crates: feature-exploration (`natlan_bounty.rs`, `tribal.rs`)
+  - crates: feature-exploration (`natlan/bounty.rs`, `natlan/tribal.rs`)
   - unit-tested: feature-exploration `the_board_offers_each_region_of_the_city_with_its_bundle`, `taking_a_bounty_starts_it_under_the_tribe`, `a_closed_tribe_or_hunter_entrance_refuses_the_take`, `taking_the_same_bounty_twice_is_refused`, `giving_up_needs_the_taken_region`, `a_new_week_drops_the_taken_bounty`, `natlan_bounties_round_trip`; resources `natlan_bounty_rows_read_their_obfuscated_7_2_keys`
   - partial: board, take and give up / the difficulty pick, the fight and the reward are FEA-352
   - [ ] **In-game:** with a Natlan tribe at level 1 or more, open its reputation page, then its
@@ -12453,7 +12453,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     it up from the board; it shows as not taken again.
 - [x] **FEA-352** Natlan bounty fights and rewards: the difficulty pick at the region's board, the bounty monster's fight, its success, fail and time limit, the reward and the weekly cap.
   - plan: 069
-  - crates: feature-exploration (`natlan_bounty.rs`), resources, game (`seam/hunting.rs`)
+  - crates: feature-exploration (`natlan/bounty.rs`), resources, game (`seam/exploration/hunting.rs`)
   - unit-tested: feature-exploration `picking_a_difficulty_starts_the_fight_with_its_row`, `the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift`, `the_pick_needs_the_taken_region_and_a_row_of_its_difficulty`, `killing_the_bounty_monster_pays_the_tribe_reward_once_and_counts_the_week`, `the_fail_time_fails_the_fight_and_drops_the_bounty`, `giving_up_or_leaving_the_scene_fails_a_running_fight`, `a_new_week_fails_a_running_fight_at_the_rollover`, `the_weekly_cap_refuses_the_take`, `the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none`, `natlan_bounties_round_trip`; game `the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve`; resources `natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys`
   - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap of 3, the official ones / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
@@ -12469,7 +12469,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     - waiting: server data (079 "Natlan bounty fights and rewards": all 12 region groups carry members only, no triggers)
 - [x] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
-  - crates: feature-exploration (`natlan_donation.rs`), resources
+  - crates: feature-exploration (`natlan/donation.rs`), resources
   - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `every_row_of_the_city_is_drawn_and_none_is_listed_every_week`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
   - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part; the limit and the reward are the official ones and no row is fixed / the info's `total_accept_request_num` and its unmapped uint32 at 11, the draw's weights (an equal draw stands in)
   - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
@@ -12478,7 +12478,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     donation is refused until the next week, when new rows show.
 
 ### 10.13 Tribal reputation (Natlan)
-Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Milestone: M8.
+Crates: feature-exploration (`natlan/tribal.rs`, `conds/open_state.rs`). Plans: 069. Milestone: M8.
 
 - [x] **FEA-168** Tribe records: every tribe starts at level 0, tribe exp items add exp, levels follow `nextLevelExp` and clamp at the last; level, explore (the tribe areas' percent) and parent quest rewards pay once; a closed tribe is refused, and an open state name with no known id counts as open (the 7.2 client gates the page); `TribalReputationFinishNum` counts tribes at their last level.
   - unit-tested: feature-exploration `login_gives_every_tribe_a_level_0_record`, `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`, `exp_past_the_last_level_is_clamped_and_the_level_stays`, `a_level_reward_needs_the_level_and_pays_once`, `an_explore_reward_needs_the_percent_of_the_tribe_areas`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`, `the_finish_num_cond_counts_tribes_at_their_last_level`, `tribal_reputation_names_resolve_to_their_7_2_ids`
@@ -12521,7 +12521,7 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
   - unit-tested: feature-exploration `tribes_round_trip`
 
 ### 10.14 Aranara, group link bundles, region search and death zones
-Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, `death_zone.rs`), script-feature-exploration, game (`seam/exploration.rs`, console `grouplink`). Plans: 069, 053, 062. Milestone: M8.
+Crates: feature-exploration (`aranara.rs`, `open_world/group_link.rs`, `open_world/region_search.rs`, `open_world/regional_play/death_zone.rs`), script-feature-exploration, game (`seam/exploration/mod.rs`, console `grouplink`). Plans: 069, 053, 062. Milestone: M8.
 
 - [x] **FEA-170** Aranara collections: a quest's `MODIFY_ARANARA_COLLECTION_STATE` sets an entry (`AddAranaraCollectionNotify`, `AranaraStateChanged` for quest conds), the catalog (`AranaraCollectionDataNotify`, rank 6700) shows it after a relog; scripts count collectable entries and receive them all (`EVENT_ARANARA_COLLECTION_COLLECTED`).
   - unit-tested: feature-exploration `set_state_emits_aranara_state_changed`, `setting_the_same_state_again_sends_nothing`, `a_wrong_type_id_or_state_is_refused`, `going_back_to_state_0_drops_the_record`, `the_count_reads_untouched_ids_as_state_0`, `receiving_all_moves_only_collectable_ones`, `the_data_notify_lists_each_type_with_its_states`; script-feature-exploration `aranara_count_reads_the_owners_states`, `recieve_all_aranara_collects_and_raises_the_collected_event_on_an_active_group`
@@ -12765,7 +12765,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
 
 ### 10.15 Fishing
-Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadget (fish pools), script-feature-exploration (`fishing.rs`), feature-craft (compound unlock). Plans: 069, 048, 068. Milestone: M8.
+Crates: game (`seam/exploration/fishing.rs`), feature-exploration (`open_world/fishing.rs`), world-gadget (fish pools), script-feature-exploration (`open_world/fishing.rs`), feature-craft (compound unlock). Plans: 069, 048, 068. Milestone: M8.
 
 - [x] **FEA-177** Entering fishing (`EnterFishingReq`) swaps the traveler in to lead with the rod out (official `changeDefaultAvatar`); the old team is kept per pool and restored on exit, walking more than 50 m away, entering a domain or logging out.
   - unit-tested: feature-exploration `the_traveler_already_current_keeps_the_team`, `the_traveler_joins_the_end_and_leads_the_swapped_team`, `a_full_team_drops_its_first_avatar_for_the_traveler`, `a_held_traveler_keeps_a_team_over_the_allowed_size`
@@ -12807,7 +12807,7 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [x] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
     fish.
 ### 10.16 Gadgets (widgets)
-Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/widget/capture.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
+Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam/widget/capture/mod.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
 
 - [x] **FEA-181** Widget kinds resolve from the 25 recovered 7.2 `$type` names, then 3.4 and legacy class names (legacy `AttachAvatar` as the ability group generator, the Adepti Abode and the 7.2 teapot as gadget creators); a material with no known kind is an invalid material.
   - unit-tested: feature-widget `kind_of_reads_the_recovered_type_name`, `an_obfuscated_type_falls_back_to_the_legacy_name`, `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`, `the_legacy_attach_avatar_is_the_ability_group_generator`, `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`, `recovered_types_are_sorted_and_read_as_their_class`, `a_7_2_type_with_no_legacy_row_reads_its_recovered_class`, `a_material_with_no_known_kind_has_no_kind`, `a_row_becomes_its_config`, `an_unknown_tag_takes_no_slot_and_zero_fields_read_as_absent`, `the_7_2_widgets_load_with_every_cooldown_group`, `the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets`
@@ -12982,7 +12982,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     refused.
 - [x] **FEA-385** Linnea's own net (7.2 `CaptureAnimalByAvatar`, her aimed shot at an animal outside combat): world-ability runs the action from an invoke on the sender's avatar or anything it owns, aimed at a target, and the seam settles it as a capture net's catch over the action's tags (1001 to 1003). `CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM` names the one avatar that may catch (10000130), the catches a week (5) and the quest animals of 76189 to 76191, which cost no net (agent pick, so those quests always finish). Checked before any drop is rolled: the target in the sender's view, a monster, her avatar, a net left this week (refilled at Monday's reset, saved); then official `checkMonsterCanCapture` and `checkAndGetDropResult` over the tags, bag room, the drops and trifles, the quest's `AVATAR_CAPTURE_ANIMAL` (QST-59) and the net's group events `ANY_MONSTER_CAPTURE` and `ANY_MONSTER_CAPTURE_AND_DISAPPEAR` (no material) around the `CAPTURE_DISAPPEAR` despawn. A shot refused for the week's spent nets sends `AvatarLinneaSkillCaptureNotify` with retcode 14780 (`RET_SKILL_CAPTURE_OVER_LIMIT`), the one field the 7.2 client reads, which shows the spent-nets hint; any other refusal does nothing. No codex entry or `CAPTURE_ANIMAL` watcher: such a catch counts toward no Zoo Tycoon achievement (Fandom wiki). The action's second 7.2 site, aimed at gadgets 73045051 and 73045146, does nothing. The GM `widget catch <monster_id>` settles the same net from the current avatar at the nearest such monster in view and answers the refusal.
   - plan: 072, 045, 059
-  - crates: resources (`binout/ability/action.rs`), world-ability (`exec/actions/capture.rs`), feature-widget (`capture.rs`, `avatar_net.rs`, `state.rs`, `persist.rs`), game (seam `widget/avatar_capture.rs`, `widget/capture.rs`; console `commands.rs`)
+  - crates: resources (`binout/ability/action.rs`), world-ability (`exec/actions/capture.rs`), feature-widget (`widgets/capture/mod.rs`, `widgets/capture/avatar_net.rs`, `state.rs`, `persist.rs`), game (seam `widget/capture/avatar.rs`, `widget/capture/mod.rs`; console `commands/mod.rs`)
   - unit-tested: resources `the_avatar_capture_action_reads_its_capture_tags`; world-ability `an_arrow_of_the_senders_avatar_nets_its_target_with_the_action_s_tags`, `the_avatar_itself_may_net_its_target`, `an_invoke_aimed_at_nothing_nets_nothing`, `a_peers_avatar_or_an_ownerless_entity_nets_nothing`; feature-widget `a_tag_list_captures_a_monster_holding_every_listed_tag`, `a_tag_list_loots_as_a_widget_with_those_tags`, `the_param_reads_the_avatar_the_week_s_count_and_the_free_animals`, `the_week_s_count_of_nets_and_no_more`, `the_nets_refill_at_the_next_monday_reset`, `a_rewound_clock_keeps_the_later_week_s_count`, `a_listed_quest_animal_costs_no_net_even_with_the_week_spent`, `only_the_param_s_avatar_nets_anything`, `the_view_then_the_monster_are_checked_before_the_avatar_and_the_count`, `only_the_spent_week_tells_the_client_its_over_limit_retcode`, `widget_state_round_trips`; game `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`
   - partial: the catch, its weekly count, the quest trigger, the group events and the spent-nets notify; the reset day and whether the quest animals count are assumed (079 "Avatar net reset and refusal"); no login sync of the count, as the 7.2 client has none to take: its `AvatarLinneaSkillCaptureNotify` handler reads only the retcode, and no other message carries the week's count (Starlight's 7.0 protocol)
   - see also: QST-59, QST-286
@@ -13069,7 +13069,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-206** Widget state and fireworks are saved in the `feature-widget/widget` and `/fireworks` save parts.
   - unit-tested: feature-widget `widget_state_round_trips`, `an_empty_widget_part_round_trips_to_defaults`, `fireworks_round_trip_under_their_own_tag`, `schema_matches_the_lock_file`
 ### 10.17 Matching and drafts
-Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see MP 13.6). Plans: 071, 037, 033, 050, 051. Milestones: M6, M7 (matched domain entry), M8 (card game matching).
+Crates: feature-match, game (`seam/play/draft.rs`, match glue), multi (matching, see MP 13.6). Plans: 071, 037, 033, 050, 051. Milestones: M6, M7 (matched domain entry), M8 (card game matching).
 
 - [x] **FEA-207** Co-op matching for a domain (`PlayerStartMatchReq`, answered before multi is called): the whole world is sent host first, the matching banner shows an estimate and cancelling (`PlayerCancelMatchReq`) clears it.
   - unit-tested: feature-match `a_dungeon_start_sends_every_world_member_host_first`, `a_multi_reply_moves_starting_to_queued_and_broadcasts_the_info`, `a_failed_start_stops_the_match_and_resets_the_setting`, `a_start_multi_accepts_after_the_match_stopped_removes_the_unit_again`, `cancelling_while_idle_answers_without_calling_multi`, `a_cancel_calls_multi_and_a_cancel_multi_did_not_know_stops_at_once`, `a_target_fills_its_own_id_field_of_the_info_notify`
@@ -13317,7 +13317,7 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
     on 23153 and `DelUgcReq` on 7662 decoded, the search shows its not found message, the beatmap
     plays, and the delete shows the refusal toast with the beatmap kept.
 ### 10.19 The activity calendar and the events menu
-Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs`, `record.rs`, `kind.rs`, `stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
+Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/mod.rs`, `info/mod.rs`, `record.rs`, `kind.rs`, `handlers/stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity/mod.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 
 - [x] **FEA-224** Operator `activity` calendar entries (admin `activity calendar set` and `remove`) reach every world: entries for unknown activities, types with no client code, empty windows, bad payloads or bad conditions are dropped, overlaps keep the later begin, an older revision is ignored, and one wall timer refreshes every player at the next edge.
   - unit-tested: feature-activity `an_entry_is_open_from_its_begin_until_just_before_its_end`, `overlapping_entries_of_one_activity_keep_the_later_begin`, `entries_of_a_type_without_a_client_code_are_rejected`, `unknown_activities_and_empty_windows_are_rejected`, `next_change_is_the_earliest_begin_or_end_after_now`, `an_entry_condition_maps_onto_a_cond_item_by_its_3_4_code`, `an_entry_with_an_unknown_condition_kind_is_rejected`, `a_recovered_cond_code_maps_by_its_client_name`, `an_older_revision_does_not_replace_the_calendar`
@@ -13522,7 +13522,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with a new activity scheduled, open its page so its opening plays, then relog and open the page again; the opening does not play a second time, and the gate trace shows `GetActivityInfoRsp` with the activity's `is_play_open_anim` at 10.
 - [x] **FEA-339** `ActivitySelectAvatarCardReq` (4473), official `selectAvatarCard`: on an open activity (closed: `ACTIVITY_CLOSE`, no ids echoed) its schedule's `NewActivityAvatarSelectionExcelConfigData` row (none: `FAIL`) needs its cond met and each watcher finished or taken (`ACTIVITY_AVATAR_REWARD_NOT_OPEN` 898), no earlier pick (`ACTIVITY_AVATAR_REWARD_HAS_TAKEN` 899) and a listed reward (`FAIL`); the reward's grant check under `ACTIVITY_AVATAR_SELECTION_REWARD` and the activity type's avatar limit type, a priced row's cost taken (`ITEM_COUNT_NOT_ENOUGH` short, `FAIL` on bad lists), then the pick kept on the record and the reward granted.
   - plan: 062 ("Handlers")
-  - crates: feature-activity (`activity_coin.rs`, `avatar_selection.rs`, `info.rs`, `roguelike.rs`), player-core (`item/stacks.rs`, `item/pay.rs`, `item/grant.rs`), resources (`excel/activity.rs`, `excel/avatar_selection.rs`)
+  - crates: feature-activity (`info/coin.rs`, `avatar/selection.rs`, `info/mod.rs`, `activities/roguelike/mod.rs`), player-core (`item/stacks.rs`, `item/pay.rs`, `item/grant.rs`), resources (`excel/activity/mod.rs`, `excel/activity/avatar_selection.rs`)
   - unit-tested: feature-activity `a_pick_waits_for_its_cond_and_every_watcher`, `a_second_pick_is_refused_and_keeps_the_first`, `a_reward_off_the_list_or_a_schedule_without_a_row_fails`, `a_priced_pick_takes_its_cost_then_grants_the_reward`, `a_pick_short_of_its_cost_is_refused_and_picks_nothing`, `a_pick_priced_in_an_activity_token_takes_the_tokens`, `a_cost_of_unequal_lists_or_a_zero_count_fails`, `the_request_echoes_an_open_activity_and_answers_a_closed_one_bare`, `a_pick_priced_in_coin_c_pays_from_the_coin_c_runs_earned`, `a_grant_of_coin_c_adds_to_the_open_roguelike_and_notifies_its_coins`, `coin_c_is_refused_closed_while_no_roguelike_is_open`, `a_typed_coin_belongs_to_its_class_and_a_listed_coin_to_its_row`, `the_owner_s_info_carries_its_held_coins`, `a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner`, `a_coin_no_open_activity_owns_notifies_nothing`, `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs`; resources `a_row_reads_the_coins_it_owns`, `a_selection_reads_its_rewards_cost_and_watchers`, `a_selection_without_a_cost_or_marked_free_consumes_nothing`, `each_activity_type_takes_its_avatar_limit_type_and_an_unlisted_one_none`, `the_real_pack_time_group_and_avatar_selection_rows_match_the_7_2_data`; player-core `activity_coins_are_granted_counted_checked_and_paid`, `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin`, `activity_coins_round_trip`, `each_roguelike_coin_is_checked_and_paid_through_the_installed_spend`, `roguelike_coins_are_refused_and_lost_while_no_roguelike_is_open`, `each_roguelike_coin_is_added_counted_and_capped_through_the_installed_grant`
   - partial: built / the 7.2 rows lack `isNotConsumeItem` (server-only: the 7.2 client holds none), so a row without a cost reads as free (official 3.4 marks exactly those rows); roguelike coin C (134) is granted to, counted from and taken from the open roguelike's detail (none open: `ACTIVITY_CLOSE`); the other activity tokens live on one per-player `ActivityCoins` counter, granted while their activity is closed and not cleared when it ends (062 Tasks), shown in their owning activity's `activity_coin_map` with `ActivityCoinInfoNotify` on each change (062 "Activity coin map"); official's load checks against other tables are not run
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
@@ -13571,7 +13571,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` with the gate trace on; at the set an `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Relog: the login `SceneTeamUpdateNotify` lists it in Fischl's `ability_control_block` (a login sends no `AbilityChangeNotify` for it). Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
 
 ### 10.20 Sign-in, bonus and operation activities
-Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).
+Crates: feature-activity (`activities/op/mod.rs`), resources (`excel/activity/op.rs`). Plans: 062, 018. Milestone: M8 (last).
 
 - [x] **FEA-242** `SignInInfoReq` (28108) answers an empty list with no sign-in schedule open or next (FEA-364 lists them); the bonus requests are FEA-243's (FEA-364 claims sign-in days).
   - unit-tested: feature-activity `sign_in_info_answers_an_empty_list`
@@ -13604,14 +13604,14 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - unit-tested: resources `the_7_2_rows_read_their_conds_without_padding`, `a_bad_param_or_an_unknown_cond_type_fails_the_row`, `each_activity_lists_its_watchers_by_id`, `a_large_id_a_day_count_on_an_activity_or_an_orphan_watcher_fails_the_load`, `a_schedule_row_reads_its_window_and_closes_its_content_at_its_end_by_default`, `a_zero_time_a_close_outside_the_window_or_an_unknown_activity_fails_the_load`, `two_open_windows_of_one_activity_fail_the_load_and_back_to_back_ones_load`; feature-activity `an_open_schedule_whose_conds_hold_adds_its_first_day_watchers`, `an_unmet_event_cond_or_a_closed_window_opens_nothing`, `a_day_count_cond_holds_from_that_day_of_the_schedule`, `a_finished_watcher_goes_and_only_a_daily_one_comes_back_the_next_day`, `a_daily_watcher_starts_over_the_next_day`, `the_content_close_takes_the_watchers_and_the_end_the_record`, `a_schedule_opening_mid_session_adds_its_watchers_and_sends_the_ids_at_its_begin`, `a_level_up_meeting_the_event_cond_opens_it`, `the_ids_list_each_record_with_the_red_dot`, `the_info_request_answers_each_record_with_its_window_and_link`, `a_finished_watcher_stays_finished_across_a_relog`, `a_relog_keeps_an_unfinished_watcher_s_progress`, `h5_activities_part_matches_the_golden_bytes`, `the_burst_rank_matches_the_game_table`, `the_7_2_web_event_rows_load_and_list_their_watchers`
   - partial: schedules, records, the watchers, the ids notify and the info request / the schedule rows themselves, the GM's `getPlayerMemH5ActivityData`
   - see also: FEA-373, QST-160, QST-167, FEA-400
-  - crates: feature-activity (`h5_activity.rs`), resources (`excel/h5_activity.rs`)
+  - crates: feature-activity (`activities/h5_activity/mod.rs`), resources (`excel/activity/h5.rs`)
   - waiting: server data (079 "Web event schedules")
   - [x] **In-game:** add a `Server/H5ActivitySchedule.json` row `{"scheduleId": 1002001, "activityId": 1002, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-12-01T04:00:00Z`) to the pack, restart the game server and log in at adventure rank 10 or above; the login burst's `WatcherAllDataNotify` lists web event 1002's watchers 5002001 and 5002002, and the server log shows `web event 1002 schedule 1002001 finished watcher 5002003` (its `LOGIN` watcher). Relog the same day; the log shows no second finish of 5002003.
   - [ ] **In-game:** with that row, log in; the login burst carries `H5ActivityIdsNotify` (21224) listing web event 1002 and the stored red dot timestamp, and the events menu's web event tab shows 1002 with no client error.
 - [x] **FEA-400** Ops red points (official `PlayerH5ActivityComp`'s red point check): rows come from the pack's optional `Server/RedPointConfig.json`, checked at load as official. A point shows at its trigger time, at each daily refresh second while open on a daily row, and at a level up reaching its level, and hides at its expire time; `UpdateRedPointNotify` (7692 on 7.2) lists each change whose level the player has, from the wall timer at the next change less than a day away and from the daily refresh. Login sends none.
   - unit-tested: resources `a_red_point_row_reads_its_window_level_and_daily_refresh`, `a_zero_time_an_empty_window_or_a_stray_daily_second_fails_the_red_point_load`; feature-activity `login_sends_no_red_point_even_for_an_open_one`, `a_point_triggering_mid_session_shows_at_its_trigger_time`, `a_point_expiring_mid_session_hides_at_its_expire_time`, `a_point_above_the_player_level_is_not_sent`, `a_change_a_day_or_more_away_arms_no_timer`, `a_level_up_reaching_an_open_point_s_level_shows_it`, `a_level_up_short_of_the_point_s_level_shows_nothing`, `a_daily_point_shows_again_at_each_daily_refresh_second`, `a_point_on_and_off_inside_one_check_ends_off`, `the_next_change_is_the_nearest_edge_after_now`
   - partial: the rows, their checks, the timer, daily and level up checks / the table rows; the ops table reload and the ops push
-  - crates: feature-activity (`red_point.rs`), resources (`excel/h5_activity.rs`)
+  - crates: feature-activity (`activities/h5_activity/red_point.rs`), resources (`excel/activity/h5.rs`)
   - see also: FEA-381
   - [x] **In-game:** add a `Server/RedPointConfig.json` row `{"id": 1, "redPointType": 1, "triggerTime": <two minutes ahead>, "expireTime": <four minutes ahead>}` (times like `2026-12-03T04:00:00Z`; type 1 is the client's red point 422001 in `ServerRedPointIdExcelConfigData`) to the pack, restart the game server and log in; two minutes later the gate trace shows `UpdateRedPointNotify` (7692) with type 1 and `is_show` true, two minutes after that one with `is_show` false, and the client shows no error.
 - [x] **FEA-364** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official. Each player keeps a sign-in record per open schedule (`feature-activity/sign-ins`): signed in once a reset day at login, the daily refresh, a level up, a quest or parent quest finish, an avatar level up, a new avatar or the 60 s timer while the next day has a row and the conds hold; `GetSignInRewardReq` (7846) claims a signed day's rewards (`SIGN_IN_RECORD_NOT_FOUND` 1506 without a record, `NOT_FOUND_CONFIG` without the day's row, `FAIL` unsigned, `SIGN_IN_REWARDED` 1510 claimed) and answers the record. `SignInInfoRsp` lists the records whose conds hold with their signed and claimed days (with no record, the next schedules), and `OpActivityDataNotify` (1348, login burst rank 4900) lists an op activity record per open schedule with the bonus count left today (`feature-activity/op-activities`), re-sent at the daily refresh, a level up and a window edge. The optional `Server/BonusActivitySchedule.json` (bonus activity windows, read only behind FEA-243's switch) loads with the same checks, less the overlap one; a window ending at its begin loads as empty and a row whose id has no excel row is dropped with a warning.
@@ -13626,7 +13626,7 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - [x] **In-game:** add a `Server/SignInSchedule.json` row (schedule 1001001, config 1001) beginning two minutes after the server starts and ending a week later, restart the game server and log in at once; no sign-in tag is sent at login, and within a minute of the begin `OpActivityStateNotify` (20380) arrives with config 1001 and the sign-in page opens with day 1 signed.
 
 ### 10.21 Activity domains: effigy, slab loop, char amusement and mist trial
-Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.rs`, `mist_trial.rs`), script-feature-activity (`effigy.rs`, `mist_trial.rs`), game (`seam/activity_dungeon.rs`, `seam/effigy_v2.rs`, `seam/char_amusement.rs`, `seam/mist_trial.rs`, console `actdungeon`), world-play (galleries), world-dungeon. Plans: 062, 050, 051, 053. Milestone: M8 (last).
+Crates: feature-activity (`dungeon_context.rs`, `activities/effigy_v2.rs`, `activities/char_amusement.rs`, `activities/mist_trial.rs`), script-feature-activity (`activities/effigy.rs`, `activities/mist_trial.rs`), game (`seam/activity/dungeon.rs`, `seam/activity/effigy_v2.rs`, `seam/char_amusement.rs`, `seam/activity/mist_trial.rs`, console `actdungeon`), world-play (galleries), world-dungeon. Plans: 062, 050, 051, 053. Milestone: M8 (last).
 
 - [x] **FEA-245** Effigy challenge (`StartEffigyChallengeReq`, the console's `actdungeon effigy`): a challenge its day has reached with its conditions and difficulty enters its dungeon; the reads (`GetEffigyChallengeLimitTime`, `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`) and `CreateEffigyChallengeMonster` (a pool monster on a free point of its tag with its affixes) drive the fight.
   - unit-tested: feature-activity `opening_of_type_finds_the_opening_record_of_a_type`, `start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty`, `start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick`, `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`, `effigy_affixes_map_each_monster_condition_onto_its_pools`; script-feature-activity `pool_monsters_take_free_points_of_their_tag_once`, `effigy_reads_are_minus_one_outside_a_dungeon_and_read_the_context_inside`, `is_effigy_condition_selected_is_true_in_a_dungeon_without_a_context`, `create_effigy_challenge_monster_spawns_one_pool_monster_per_pool_on_a_point_of_its_tag`, `create_effigy_challenge_monster_is_minus_one_for_a_bad_pool_list_or_no_activity`
@@ -13643,7 +13643,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - partial: the score, best and total, the condition pick (`SelectEffigyChallengeConditionReq`) and the first pass reward (`TakeEffigyFirstPassRewardReq`), both on the base schema / score rewards, `last_difficulty_id` and the start's score above 0 check
   - unit-tested: feature-activity `a_condition_pick_tells_the_world_its_score_and_echoes_nothing`, `a_condition_pick_before_its_day_off_the_own_big_world_or_without_an_effigy_is_refused`, `the_first_pass_reward_pays_once_after_a_scored_day`, `the_first_pass_reward_refuses_an_unscored_or_unknown_challenge_or_a_closed_effigy`; resources `an_effigy_challenge_reads_its_day_dungeon_picks_and_first_pass_reward`
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
-  - crates: feature-activity (`effigy.rs`), world-group (`challenge/mod.rs`), game (seam `activity_dungeon.rs`)
+  - crates: feature-activity (`activities/effigy.rs`), world-group (`challenge/mod.rs`), game (seam `activity/dungeon.rs`)
   - see also: FEA-245, FEA-368, QST-181
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`; start
@@ -13718,7 +13718,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-368** The slab loop dungeon settle (`DungeonChallengeFinishNotify`'s slab result at 990, a cancel's at `DungeonSettleNotify` 663): the finish challenge scores a win `(base + picks) x ratio` rounded up, its `LIMIT` picks dropped when out of time; a win above the dungeon's best keeps it and sets `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the activity, p1 its schedule) to the summed bests; the detail's loop dungeons show their best, resent on each settle.
   - unit-tested: feature-activity `the_loop_score_is_base_and_picks_times_the_ratio_rounded_up`, `a_won_loop_challenge_keeps_the_best_and_moves_its_schedules_total_watcher`, `a_win_out_of_time_drops_the_limit_picks`, `a_loss_resends_the_info_and_scores_nothing`, `the_detail_shows_each_loop_dungeons_best`, `a_cancelled_loop_run_names_its_dungeon`
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
-  - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), world-group, game (seam `activity_dungeon.rs`)
+  - crates: feature-activity (`activities/channeller_slab/loop_dungeon.rs`, `activities/channeller_slab/mod.rs`), world-group, game (seam `activity/dungeon.rs`)
   - see also: FEA-247, FEA-367, PRO-317, QST-181
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`, and
@@ -13733,7 +13733,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - unit-tested: feature-activity `an_entry_keeps_the_difficulty_and_the_dungeons_picks`, `a_condition_pick_tells_the_world_its_score_and_saves_nothing`, `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`, `the_first_pass_reward_pays_once_after_a_scored_run`, `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`, `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`, `a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit`, `a_buff_material_without_a_slab_is_used_up_for_nothing`, `a_buff_material_without_its_buff_row_stays_in_the_bag`, `a_condition_pick_out_of_the_own_big_world_is_refused`, `a_condition_pick_scoring_nothing_is_refused`, `the_detail_shows_the_buffs_picks_and_first_pass`, `self_energy_sums_each_avatars_level_band_in_either_mode`, `wearing_takes_the_energy_and_the_purple_buff_keeps_slot_one`, `a_wear_is_refused_past_the_energy_or_for_a_buff_not_held_or_worn`, `taking_off_needs_the_slot_to_hold_that_buff`, `the_total_energy_adds_the_assists_single_band_and_caps_at_the_const`, `an_assist_needs_a_friends_shown_avatar_named_once`, `a_save_naming_more_friends_than_a_team_fails_without_a_fetch`, `fewer_assists_take_off_the_cheapest_buffs_past_the_energy`, `the_scheme_lists_its_worn_buffs_and_their_ability_groups`, `a_loop_dungeon_takes_the_scheme_of_its_mode`, `entering_the_loop_scene_grants_the_groups_once_and_always_tells_the_scheme`, `an_avatar_level_up_resends_the_energy`, `slab_tokens_spend_only_what_is_held`, `the_score_reward_pays_once_the_bests_reach_its_grade`, `a_condition_pick_lists_the_co_op_schemes_buffs`; player-core `a_slab_buff_material_without_its_buff_row_goes_to_the_bag`, `check_grant_refuses_the_whole_batch_on_the_slab_token_check`, `slab_tokens_are_checked_and_paid_through_the_installed_spend`; resources `a_slab_loop_dungeon_reads_its_first_pass_reward`, `a_slab_buff_material_reads_its_buff_op`, `a_slab_buff_reads_its_quality_and_ability_and_costs_its_qualitys_energy`, `a_slab_buff_energy_band_is_the_lowest_one_the_level_does_not_pass`, `a_slab_loop_reward_reads_its_reward_and_score_grade`, `the_real_pack_effigy_and_slab_rows_match_the_7_2_data`; game `an_assist_reads_only_a_friends_showcase`, `without_social_an_assist_fetch_fails_its_request_at_once`
   - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and first pass reward requests)
   - plan: 062 ("Slab loop picks, first pass rewards, buffs and tokens", "Slab buff schemes, assists, score rewards and token spending")
-  - crates: feature-activity (`slab_loop.rs`, `slab_buff.rs`, `assist.rs`, `channeller_slab.rs`), resources, player-core, types, game (seam `dungeon.rs`, `activity_dungeon.rs`, `multi/social.rs`)
+  - crates: feature-activity (`activities/channeller_slab/loop_dungeon.rs`, `activities/channeller_slab/buff.rs`, `avatar/assist.rs`, `activities/channeller_slab/mod.rs`), resources, player-core, types, game (seam `dungeon/mod.rs`, `activity/dungeon.rs`, `multi/social.rs`)
   - see also: FEA-247, FEA-257, FEA-368
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`; the
@@ -13861,7 +13861,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command, answered on the base schema, q369 assumed, 009 12-01)
   - blocked: server data (079 "Crystal link level opens and difficulties": a limited event that never reruns)
   - plan: 062 ("Crystal link kind"), 053
-  - crates: feature-activity (`crystal_link.rs`, `dungeon_context.rs`, `stubs.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`, `life_state`), player-watcher (the two score kinds as leaves), ecs (`AbilitySource::ActivityBuff`), world-dungeon (the refused reenter), script-feature-activity, game (`seam/crystal_link.rs`, `seam/activity_dungeon.rs`)
+  - crates: feature-activity (`activities/crystal_link.rs`, `dungeon_context.rs`, `handlers/stubs.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`, `life_state`), player-watcher (the two score kinds as leaves), ecs (`AbilitySource::ActivityBuff`), world-dungeon (the refused reenter), script-feature-activity, game (`seam/activity/crystal_link.rs`, `seam/activity/dungeon.rs`)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5189001 5189 <begin> <end>`
     with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
     5189 lists levels 13 to 18, level 13 (open day 1) open.
@@ -13887,7 +13887,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - partial: the stages, the entry, the copies, the rounds and the settle are built / the team switch and both restarts (`InstableSpraySwitchTeamReq`, `InstableSprayRestartDungeonReq`, `InstableSprayRestartDungeonRoundReq` have no command id anywhere, so every round keeps the round 0 team), full energy and health on the copies, official `delAllBuffs` at entry and the GM stage calls
   - see also: WLD-343
   - plan: 062 ("Instable spray kind"), 061
-  - crates: feature-activity (`instable_spray.rs`, `dungeon_context.rs`, `cond_exec.rs`), resources, player-core (`TrialGrant::InstableSpray`, `SnapshotKind::INSTABLE_SPRAY`), player-watcher (the reach score leaf), game (`seam/instable_spray.rs`, `seam/activity_dungeon.rs`)
+  - crates: feature-activity (`activities/instable_spray.rs`, `dungeon_context.rs`, `cond/exec.rs`), resources, player-core (`TrialGrant::InstableSpray`, `SnapshotKind::INSTABLE_SPRAY`), player-watcher (the reach score leaf), game (`seam/activity/instable_spray.rs`, `seam/activity/dungeon.rs`)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5129001 5129 <begin> <end>`
     with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
     5129 lists stages 1 to 4, none finished and none with a best.
@@ -13916,7 +13916,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
       009 12-01)
 
 ### 10.22 Open-world activities
-Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
+Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/activity/fungus_fighter.rs`, `seam/activity/luminance.rs`, `seam/activity/hide_and_seek.rs`, `seam/exploration/mod.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
 
 - [x] **FEA-256** Channeller slab (Energy Amplifier Initiation, 2004 and 5053): each open stage's active camp of each round loads (registered dynamic groups), stages opening from their chapter's open day at login and each daily refresh; taking a camp's reward gadget unregisters it out of range, rechecks the activity's conds (official `updateAllConds`) and registers the round's next camp, kept across a relog; all unregistered at settle.
   - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`, `the_camp_reward_gadgets_born_appear_carries_the_owner_as_its_taker`, `create_channeller_slab_camp_reward_gadget_leaves_a_held_camp_gadget_alone`; world-group `a_component_given_to_the_spawn_rides_in_the_members_first_appear`, `a_held_member_refuses_a_spawn_with_a_component_and_keeps_its_own`
@@ -13970,7 +13970,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `tp -2302 225 -4228 3`; group 133209058 does not load and the expedition page shows its
     challenges closed.
   - [ ] **In-game:** with schedule 5017001 of activity 5017 open since today's reset (the
-    `expedition.rs` check in feature-activity's index), `tp -2302 225 -4228 3` into group
+    `activities/expedition/mod.rs` check in feature-activity's index), `tp -2302 225 -4228 3` into group
     133209058's region 58011 (scene 3); the server log has no
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client. Finish the challenge, then walk out
@@ -13981,7 +13981,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_a_fixed_check_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`, `each_finished_path_counts_and_moves_the_finish_watcher`, `a_settled_expedition_stops_its_timer_and_finishes_no_path`, `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`, `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`, `an_assist_needs_a_friends_shown_avatar_not_already_out`, `a_finished_assisted_path_tells_the_friend`, `an_assist_uid_without_its_avatar_is_neither_kept_nor_told`, `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`, `a_taken_reward_answers_the_level_paid`; player-core `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`, `offline_op_kind_numbers_match_the_oneof_field_numbers`; multi `op_kinds_are_the_oneof_field_numbers`
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`, 009 12-03)
   - plan: 062 ("Expedition paths", "Expedition assists"), 034
-  - crates: feature-activity (`expedition_path.rs`, `expedition.rs`, `assist.rs`), resources, transport, multi, game (console, `seam/activity.rs`, `save/offline.rs`, `multi/social.rs`)
+  - crates: feature-activity (`activities/expedition/path.rs`, `activities/expedition/mod.rs`, `avatar/assist.rs`), resources, transport, multi, game (console, `seam/activity/mod.rs`, `save/offline.rs`, `multi/social.rs`)
   - see also: FEA-258
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (a
@@ -14300,7 +14300,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`, `a_won_race_raises_its_reach_points_watchers_to_the_score`, `a_lost_race_or_a_group_of_no_race_scores_nothing`, `the_detail_lists_every_race_with_its_group_watchers_and_start_time`, `the_detail_carries_the_content_close_day_and_flag`; resources `a_summer_time_race_reads_its_7_2_shape`, `a_summer_time_preview_reads_its_content_duration`; player-watcher `the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report`
   - partial: each race's group from its medal watchers' `param[0]` and its start from its cond's open day (official `rewriteRaceConfig`), the marks scored and the best kept, the watchers raised, the detail's sprint boat records, content closed flag and close time / the stages, signals, coins, the race start's score reset (official `onChallengeBeginEvent`) and the settle notify (7.2 has none)
   - plan: 062 ("Summer time sprint boat races")
-  - crates: feature-activity (`summer_time.rs`), resources, player-watcher (`table.rs`), game (seam `activity.rs`)
+  - crates: feature-activity (`activities/summer_time.rs`), resources, player-watcher (`table/mod.rs`), game (seam `activity/mod.rs`)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005 <begin> <end>`,
     with `<begin>` ten days before now and `<end>` a month later, log in with quest 4001111
     finished and open the event page; the gate trace shows `summer_time_info.sprint_boat_info`
@@ -14336,7 +14336,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `opening_every_listed_chest_of_the_active_region_finishes_it`, `a_chest_of_an_unopened_region_or_another_group_finishes_nothing`, `the_next_region_is_active_once_the_first_is_done`, `a_closed_treasure_hunt_reads_no_region_done`, `region_groups_follow_the_open_day`, `the_open_regions_register_their_groups_until_settle`; resources `a_treasure_hunt_v4_region_reads_its_scrambled_group_and_chests`
   - partial: regions, chests and the done read (agent picks on the twin: the scrambled group and chest keys, the open day standing in for the open exec) / the `TREASURE_HUNT_V4_DONE_REGION` watcher and `TREASURE_HUNT_V4_FINISH_REGION` cond (079 "Post-3.4 quest, talk and watcher server types"), the detail (no 7.2 message in the protocol), the gallery and the coins
   - plan: 062 ("Treasure hunt V4 regions")
-  - crates: feature-activity (`treasure_hunt_v4.rs`), resources, game (seam `activity.rs`)
+  - crates: feature-activity (`activities/treasure_hunt_v4.rs`), resources, game (seam `activity/mod.rs`)
   - see also: FEA-377, FEA-365
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5174001 5174
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (every region open), log in and open chests
@@ -14545,11 +14545,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-283** The roguelike dungeon and rogue diary kinds; the room, card, curse, trap and diary calls answer from their runs.
   - unit-tested: script-feature-activity `the_rogue_cell_calls_fail_the_same_way_in_any_dungeon`, `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run`, `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`, `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`, `the_curse_answers_0_whatever_the_activity_answers_as_the_trap_does`, `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`, `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`, `the_rogue_diary_calls_answer_the_not_running_values`
   - partial: the `ROGUELIKE_DUNGEON` kind's stage open and content close execs, default runes, detail and `EquipRoguelikeRuneReq` (062 "Stubbed kinds, part 3"); its runs (062 "Roguelike runs and the rogue diary start"): the 9347 entry with its mirrored team and the left run's resume, each level's weighted dungeon, the level settle and `EnterRogueDungeonNextLevel`, the stage pass, records and combat fields, the revise monster level, `UpgradeRoguelikeShikigamiReq`, `TriggerRoguelikeRuneReq` and `ENTER_ROGUE_DUNGEON`; the `ROGUE_DIARY` kind's stage open and content close execs, detail and `StartRogueDiaryPlayReq`; the rooms (062 "Roguelike cells, give-up and the first pass reward"): each level's room kinds and monster pools, the construct and state change events, the room script calls, the coins won challenges pay, `EnterRoguelikeDungeonNotify`, the spring's `RogueSwitchAvatarReq`, and give-up, resume and the first pass reward as functions (no 7.2 command id); the cards and curses (062 "Roguelike cards and curses"): `DoRoguelikeCardGachaByLua`'s draws with the SSR guarantee, store refreshes for coin A, picks and give-up as functions (no 7.2 command id), the room `FINISH` an offer's close sets, the card and curse effects on team values (dynamic ones kept live from the team's changes), runes, coin A and curses, the pick and curse watchers, `TriggerRoguelikeCurseByLua`, the level entry's effect values, the view records as a function (no 7.2 command id) and the trap disable (logged, no command); the diary dungeon runtime (062 "Rogue diary dungeon runtime"): the card draws, the rooms, `EnterRogueDiaryDungeonReq`'s checks and team, the room start and finish with its coins, the round end, the repair with tiredness, reserve and card purchase, the settle with its records and watchers, `ResetRogueDiaryPlayReq` and the two room script calls, as `pub fn`s with no handler (no base or 7.2 command id); the spring heal (062 "Roguelike spring heal and room gadgets"): its checks, the spring ban curse's refusal, the copies it revives and heals, the room's `FINISH` and the used flag, as a function (no base or 7.2 command id), and the room doors and operators with their states, the spring ban's forbid state and the operators' room info; the diary's scene side (062 "Rogue diary scene side"): the entry's preview scene check and `RogueDiaryDungeonContext`, the load's dungeon check, the start fight, fight gadget, repair gadget and open access group events, the card buffs and the room monster lists / the guards with the guard ban card, the traps, breakages, blast buckets, screens and balls (server-only weight row columns, 079), the mist clear notify, the diary's load clearing other server buffs, the resume's repair gadget and card refund, the repair's scene team change and the reconnect resend, the avatars' HP, death and revive, `RefreshRogueDiaryCardReq`, the resume, interrupt, retry and stage 4's later dungeons
-  - unit-tested: feature-activity `rogue_diary_run.rs` `a_start_draws_one_sr_and_the_rest_r_cards_and_the_first_rounds_rooms`, `entering_holds_the_cards_and_team_and_lists_every_avatar_untired`, `an_entry_runs_the_card_and_team_checks`, `loading_steps_to_round_1_room_1_on_the_first_group`, `a_room_starts_hard_only_where_it_may_and_a_fail_only_stops_it`, `a_rounds_last_room_banks_its_coins_and_waits_on_the_repair`, `the_repair_draws_the_next_round_and_tires_the_whole_team_for_an_all_stage`, `a_select_stage_tires_all_but_the_kept_avatar_once_the_reserve_is_sent`, `finishing_the_repair_pays_for_kept_cards_and_steps_into_the_next_round`, `the_last_room_settles_the_stage_and_leaving_drops_the_progress`, `leaving_a_running_dungeon_keeps_the_progress_and_a_reload_resumes_its_round`, `a_reset_drops_its_own_stages_progress_outside_the_dungeon_only`, `a_stage_record_keeps_the_best_difficulty_time_and_rounds`, `a_room_left_normal_draws_from_its_normal_and_its_hard_pool`, `a_repair_after_a_dungeons_last_room_draws_the_next_dungeons_first_round`, `asking_for_the_repair_again_without_a_card_pool_tires_no_one_twice`, `a_rounds_end_and_the_stages_settle_move_their_watchers`, `the_settle_sends_no_dungeon_info_after_it`, `each_new_round_sends_its_unfinished_record`; resources `a_round_room_and_a_card_weight_read_their_7_2_keys_as_3_4_names_them`, `rounds_and_rooms_step_from_before_the_first_to_the_dungeons_last_room`, `a_trailing_round_without_rooms_is_not_one_of_the_dungeons_rounds`, `the_round_correction_sums_the_difficultys_earlier_dungeons`, `a_depot_lists_its_cards_of_one_type_without_the_held_ones`, `a_diary_stage_reads_its_card_counts_tiredness_trials_and_server_depot`
-  - unit-tested: feature-activity `rogue_diary_run.rs` `an_entry_needs_the_previews_world_or_room_scene`, `loading_another_dungeon_than_the_progresss_is_refused_and_drops_the_run`, `loading_raises_the_first_rooms_fight_gadget_and_attaches_the_held_cards`, `only_ability_cards_with_a_group_in_the_pack_give_buffs`, `a_started_room_raises_its_fight_with_its_tide_challenge_and_hp_correction`, `a_won_room_opens_access_then_raises_the_next_groups_fight_and_a_rounds_end_the_repair`, `a_finished_repair_swaps_the_card_buffs_and_raises_the_next_rounds_fight_gadget`, `the_boss_rooms_fight_gadget_says_so`, `a_repair_after_a_dungeons_last_room_only_opens_its_exit`, `a_reload_after_a_fought_round_raises_the_repair_gadget_and_the_buffs_again`, `the_settle_and_leaving_leave_none_of_the_held_cards_buffs_on`, `leaving_a_closed_diary_still_detaches_the_held_cards_buffs`, `reloading_a_fought_and_repaired_round_is_refused_and_drops_the_run`, `a_hard_start_without_a_hard_tide_fights_the_normal_one_with_the_challenge`, `an_activity_without_a_preview_row_has_no_entry_scene`, `a_rooms_info_lists_its_pool_monsters_once_each_at_the_dungeons_revise_level`, `a_dungeons_last_room_lists_the_next_dungeons_rooms_once_its_repair_is_drawn`; resources `the_hp_correction_is_a_round_of_the_dungeons_rounds_or_0`, `rooms_buffs_and_previews_read_their_tides_abilities_and_scenes`
+  - unit-tested: feature-activity `activities/rogue_diary/run.rs` `a_start_draws_one_sr_and_the_rest_r_cards_and_the_first_rounds_rooms`, `entering_holds_the_cards_and_team_and_lists_every_avatar_untired`, `an_entry_runs_the_card_and_team_checks`, `loading_steps_to_round_1_room_1_on_the_first_group`, `a_room_starts_hard_only_where_it_may_and_a_fail_only_stops_it`, `a_rounds_last_room_banks_its_coins_and_waits_on_the_repair`, `the_repair_draws_the_next_round_and_tires_the_whole_team_for_an_all_stage`, `a_select_stage_tires_all_but_the_kept_avatar_once_the_reserve_is_sent`, `finishing_the_repair_pays_for_kept_cards_and_steps_into_the_next_round`, `the_last_room_settles_the_stage_and_leaving_drops_the_progress`, `leaving_a_running_dungeon_keeps_the_progress_and_a_reload_resumes_its_round`, `a_reset_drops_its_own_stages_progress_outside_the_dungeon_only`, `a_stage_record_keeps_the_best_difficulty_time_and_rounds`, `a_room_left_normal_draws_from_its_normal_and_its_hard_pool`, `a_repair_after_a_dungeons_last_room_draws_the_next_dungeons_first_round`, `asking_for_the_repair_again_without_a_card_pool_tires_no_one_twice`, `a_rounds_end_and_the_stages_settle_move_their_watchers`, `the_settle_sends_no_dungeon_info_after_it`, `each_new_round_sends_its_unfinished_record`; resources `a_round_room_and_a_card_weight_read_their_7_2_keys_as_3_4_names_them`, `rounds_and_rooms_step_from_before_the_first_to_the_dungeons_last_room`, `a_trailing_round_without_rooms_is_not_one_of_the_dungeons_rounds`, `the_round_correction_sums_the_difficultys_earlier_dungeons`, `a_depot_lists_its_cards_of_one_type_without_the_held_ones`, `a_diary_stage_reads_its_card_counts_tiredness_trials_and_server_depot`
+  - unit-tested: feature-activity `activities/rogue_diary/run.rs` `an_entry_needs_the_previews_world_or_room_scene`, `loading_another_dungeon_than_the_progresss_is_refused_and_drops_the_run`, `loading_raises_the_first_rooms_fight_gadget_and_attaches_the_held_cards`, `only_ability_cards_with_a_group_in_the_pack_give_buffs`, `a_started_room_raises_its_fight_with_its_tide_challenge_and_hp_correction`, `a_won_room_opens_access_then_raises_the_next_groups_fight_and_a_rounds_end_the_repair`, `a_finished_repair_swaps_the_card_buffs_and_raises_the_next_rounds_fight_gadget`, `the_boss_rooms_fight_gadget_says_so`, `a_repair_after_a_dungeons_last_room_only_opens_its_exit`, `a_reload_after_a_fought_round_raises_the_repair_gadget_and_the_buffs_again`, `the_settle_and_leaving_leave_none_of_the_held_cards_buffs_on`, `leaving_a_closed_diary_still_detaches_the_held_cards_buffs`, `reloading_a_fought_and_repaired_round_is_refused_and_drops_the_run`, `a_hard_start_without_a_hard_tide_fights_the_normal_one_with_the_challenge`, `an_activity_without_a_preview_row_has_no_entry_scene`, `a_rooms_info_lists_its_pool_monsters_once_each_at_the_dungeons_revise_level`, `a_dungeons_last_room_lists_the_next_dungeons_rooms_once_its_repair_is_drawn`; resources `the_hp_correction_is_a_round_of_the_dungeons_rounds_or_0`, `rooms_buffs_and_previews_read_their_tides_abilities_and_scenes`
   - unit-tested: feature-activity `the_start_unlocks_the_default_runes_and_the_detail_lists_every_stage`, `the_open_exec_opens_a_stage_with_a_row_and_sends_the_info`, `up_to_three_unlocked_distinct_runes_are_equipped_in_order`, `equipping_needs_the_opening_activity_and_its_open_content`, `the_close_exec_sets_its_own_flag_and_resends_the_info_each_time`, `a_record_whose_stage_and_close_execs_were_skipped_catches_up_on_login`; resources `the_default_runes_and_the_content_stay_read_their_7_2_shapes`
   - unit-tested: feature-activity `a_stage_start_picks_its_level_one_dungeon_with_the_picked_team`, `a_start_runs_the_stage_and_team_checks`, `a_running_stage_refuses_any_other_start_and_a_passed_one_leaves_its_pre_quest`, `a_stage_without_a_weight_row_for_its_level_is_refused`, `entering_puts_the_stage_in_combat_with_its_team_and_rune_counts`, `a_won_level_leads_to_the_next_and_the_last_one_passes_the_stage`, `a_lost_level_ends_the_run_and_a_left_one_keeps_it_to_resume`, `a_triggered_rune_loses_a_use_until_none_is_left`, `a_shikigami_levels_up_one_level_at_a_time_paying_coin_b`, `a_shikigami_level_waits_on_its_stage_group_and_day_conds`, `only_a_player_inside_a_level_is_refused_the_shikigami_and_the_rune_equip`, `starting_the_left_stage_resumes_its_level_and_keeps_the_runs_records`, `a_player_inside_a_level_cannot_resume_its_stage`, `the_activitys_settle_takes_back_its_runs_team_copies`, `the_open_exec_lists_a_stage_with_a_row_once_with_its_empty_record`, `a_start_creates_the_progress_on_the_difficultys_first_dungeon`, `a_held_progress_answers_its_own_stage_again_and_refuses_another`, `a_start_runs_its_checks`, `a_login_after_the_content_closed_drops_the_progress`; resources `a_stage_and_a_rune_read_their_7_2_run_columns`, `the_weights_list_a_stage_levels_rows_and_none_for_another_level`, `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`, `a_diary_stages_first_dungeon_is_the_head_of_its_difficultys_list`; script-feature-activity `enter_rogue_dungeon_next_level_settles_a_runs_level_won_once`; game `a_won_level_hands_over_to_the_next_from_inside_it_with_the_same_copies`, `leaving_the_run_by_its_way_out_takes_back_the_copies`, `a_logout_inside_a_level_saves_no_copies`
-  - unit-tested: feature-activity `a_new_level_gives_each_room_its_kind_and_its_monster_pools`, `the_level_one_rooms_raise_their_construct_events`, `a_left_level_keeps_its_rooms_and_the_next_level_builds_its_own`, `script_state_changes_keep_the_room_kind_rules`, `a_started_challenge_names_its_pool_and_keeps_the_elite_difficulty`, `entering_a_room_moves_the_player_and_marks_it_explored`, `the_boss_waits_for_a_passed_path_from_the_start`, `a_won_challenge_pays_coins_by_its_rooms_difficulty`, `the_enter_notify_lists_the_levels_rooms_and_the_players_room`, `a_spring_room_swaps_the_fielded_copies_with_waiting_ones`, `a_switch_naming_no_dungeon_or_room_takes_the_players_room`, `a_temporary_leave_sets_a_fought_combat_room_back_to_none`, `a_challenge_won_outside_a_combat_room_pays_nothing`, `a_resumed_level_saved_without_rooms_builds_them`, `the_boss_stays_shut_on_a_level_with_no_rooms_built`, `a_room_listed_twice_in_a_sequence_is_built_once`, `a_passed_stages_first_pass_reward_pays_once`, `a_first_pass_reward_needs_the_stage_open_and_passed` and `roguelike_run.rs`'s give-up and resume tests; resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`
+  - unit-tested: feature-activity `a_new_level_gives_each_room_its_kind_and_its_monster_pools`, `the_level_one_rooms_raise_their_construct_events`, `a_left_level_keeps_its_rooms_and_the_next_level_builds_its_own`, `script_state_changes_keep_the_room_kind_rules`, `a_started_challenge_names_its_pool_and_keeps_the_elite_difficulty`, `entering_a_room_moves_the_player_and_marks_it_explored`, `the_boss_waits_for_a_passed_path_from_the_start`, `a_won_challenge_pays_coins_by_its_rooms_difficulty`, `the_enter_notify_lists_the_levels_rooms_and_the_players_room`, `a_spring_room_swaps_the_fielded_copies_with_waiting_ones`, `a_switch_naming_no_dungeon_or_room_takes_the_players_room`, `a_temporary_leave_sets_a_fought_combat_room_back_to_none`, `a_challenge_won_outside_a_combat_room_pays_nothing`, `a_resumed_level_saved_without_rooms_builds_them`, `the_boss_stays_shut_on_a_level_with_no_rooms_built`, `a_room_listed_twice_in_a_sequence_is_built_once`, `a_passed_stages_first_pass_reward_pays_once`, `a_first_pass_reward_needs_the_stage_open_and_passed` and `activities/roguelike/run.rs`'s give-up and resume tests; resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`
   - unit-tested: feature-activity `a_spring_heals_every_copy_once_and_finishes_its_room`, `a_spring_heal_keeps_its_refusals`, `a_held_spring_curse_bans_the_heal`, `a_spring_skips_the_copies_a_curse_keeps_from_healing`, `a_spring_room_gets_four_doors_and_its_two_operators`, `a_used_spring_opens_its_doors_and_a_ban_forbids_only_an_unused_one`, `a_fought_room_shuts_its_doors_until_it_finishes`; resources `the_room_gadget_tables_read_their_7_2_rows_and_recovered_columns`; world-gadget `scene_gadget_info_fills_a_roguelike_operators_room`
   - unit-tested: feature-activity `a_won_room_draws_three_distinct_cards_of_its_depot_and_keeps_the_offer`, `a_room_not_won_without_a_depot_or_out_of_the_level_draws_nothing`, `the_ssr_guarantee_leads_a_draw_once_the_stage_count_is_reached`, `a_picked_card_counts_once_and_finishes_its_room`, `picked_cards_leave_the_depot_at_their_limit_or_with_their_group`, `a_store_offer_refreshes_for_coin_a_and_its_pick_brings_a_curse`, `only_a_store_offer_refreshes_and_a_new_room_closes_it`, `lua_curses_stack_to_their_limit_then_leave_the_pool`, `a_noheal_curse_marks_a_fielded_copy`, `combat_and_rune_cards_set_the_team_values_and_the_rune_counts`, `clear_curse_cards_clear_one_curse_or_every_curse`, `giving_up_the_offer_finishes_its_room`, `a_new_level_drops_the_offer_and_the_level_bound_cards_and_curses`, `entering_a_level_lists_the_values_then_sends_the_effects_and_the_open_offer`, `drawing_again_in_the_same_room_sends_its_offer_again`, `a_failed_draw_that_replaced_a_store_offer_still_finishes_the_store_room`, `a_refresh_spends_its_coins_even_when_its_roll_fails`, `a_used_up_dynamic_charge_stays_used_after_an_unrelated_pick_and_on_reentry`, `curses_and_a_lost_runs_picks_move_their_watchers`, `a_viewed_record_reads_old_until_it_is_picked_again`; player-watcher `the_rogue_curse_and_card_pick_kinds_are_leaves_the_roguelike_reports`; world-ability `only_an_add_to_a_teams_held_key_raises_the_team_change`; resources `roguelike.rs` card, curse and pool table tests
   - unit-tested: feature-activity `grants_of_coins_a_and_b_add_to_the_open_roguelike_and_notify_its_coins`, `coins_a_and_b_are_checked_short_and_paid_from_the_open_roguelike`, `coins_a_and_b_are_refused_closed_while_no_roguelike_is_open`, `a_shikigami_upgrade_costing_coin_a_pays_it`, `a_first_pass_reward_holding_coin_b_adds_it_to_the_roguelike`; player-core `roguelike_coins_are_refused_and_lost_while_no_roguelike_is_open`, `each_roguelike_coin_is_added_counted_and_capped_through_the_installed_grant`, `each_roguelike_coin_is_checked_and_paid_through_the_installed_spend` (coins A and B, 132 and 133, granted, counted and paid on the open roguelike's detail as coin C, 062 Tasks "Roguelike coins A and B")
@@ -14811,7 +14811,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `the_execs_open_each_stage_once_and_register_its_bundle`, `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`, `a_finished_camp_level_moves_its_own_watcher_only`, `a_closed_content_still_finishes_a_won_camp_level`, `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`, `the_detail_lists_every_stage_with_its_state`, `cond_exec` parse tests; resources `the_graven_innocence_rows_read_their_7_2_shapes`; player-watcher `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`; script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
   - partial: the `GRAVEN_INNOCENCE` kind (2015), the pack's official stage open and close execs, the camp stages' bundles, challenges and level watchers, the detail, the photo records and watchers on the base schema (FEA-285; the 7.2 client lacks `GravenInnocencePhotoFinishReq`, PRO-181), the photo tracking marks (FEA-285 part 7, on the pack's official 3.4 `photoGroupVarName`) / the race scores (no race gallery settle in world-play), the carve edits (no 7.2 request) and the coins
   - plan: 062 ("Graven Innocence")
-  - crates: feature-activity (`graven_innocence.rs`), resources, game (seam `activity.rs`)
+  - crates: feature-activity (`activities/graven_innocence.rs`), resources, game (seam `activity/mod.rs`)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2015001 2015 <begin> <end>`,
     with `<begin>` before now and `<end>` a month later, and log in with quest 7350014 finished
     (`quest accept 7350014 --force @<uid>`, then `quest finish 7350014 @<uid>`; conds 2015002,
@@ -14838,7 +14838,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - partial: part 1 built: the salesman reward (official answers 0), the echo shell rewards, shells, summer time dungeon chests and passes, the spice stages (server exec, else the row's open day) and makes, the bartender order cancel and content close; part 2 built: the Graven Innocence photos; part 3 built: coin collect's skill choice, electrohercules battle's difficulty pick, buoyant combat's gallery start and the 3.4 `StartArenaChallengeLevelReq`; part 4 built: the bartender formulas and order matching (`BartenderGetFormulaReq`, `BartenderCompleteOrderReq`) with the default and quest formula unlocks, the buoyant combat and electrohercules gallery settles with their records and the buoyant new score level watcher, the Aster kind's phases and mid camps with `SelectAsterMidDifficultyReq` and its settle's content close; part 5 built: the effigy condition pick and first pass reward, the effigy V2 skill choice, the fleur fair music settle, start and replay, the Lantern Rite fireworks reform (official's refusal, as no base command starts a reform) and salvage marks, and the blessing picture accept (-1, as no base command gives a picture) / these answer `RET_ACTIVITY_CLOSE`: sumo's `SumoSwitchTeamReq` (no 7.2 or base command enters a sumo stage), the rhythm festival and the Sea Lamp contributions (no 3.4 logic), the roguelike rune trigger and shikigami (FEA-283's dungeon runtime); part 6 built: the Aster camp finish on world-gadget's general reward destroy event, the buoyant combat control group's revise level, the Aster little stages and their timer, the phase watchers, credit and token, the special reward (a function only: `TakeAsterSpecialRewardReq` has no command id in either schema) and the bartender level runtime (start, cancel and finish as functions only, no command id in either schema; the level orders, their scores, the timer and content close settles, `BartenderLevelProgressNotify` and the level score watcher); the Aster ability groups are FEA-369's; part 7 built: the echo shell gadget (`INTERACT_TYPE_ECHO_SHELL`), chest and dungeon hooks, the Graven photo tracking marks with `InvaildGravenPhotoBundleMark` and the photo group refresh, and the bartender room lock with its force quit (`ENTER_REASON_FORCE_QUIT_SCENE`); the photo variable and the room scene are the pack's official 3.4 server columns; part 8 built: the salesman MP kind (5012) with its day, drawn reward, conds and finished talks, and its three requests: the delivery (`SalesmanDeliverItemReq`), the special reward (`SalesmanTakeSpecialRewardReq`, official's swapped reward types kept) and the auth info (`GetAuthSalesmanInfoReq`, the world owner's reward) / not built: the Aster and bartender stat logs, the salesman MP stat logs, the photo reminders (`GravenInnocencePhotoReminderNotify` has no command id in either schema), the echo shell climate meter half, the bartender room's guest branch (its room is single player) and the echo shell's second group event after a plain echo (its type is not named in the 3.4 binary)
   - unit-tested: feature-activity `the_reward_request_answers_success_with_nothing_granted_or_echoed`, `the_draw_takes_one_listed_reward_not_drawn_before`, `each_new_day_draws_a_reward_resets_the_status_and_replays_the_opening`, `a_delivery_pays_the_day_grants_its_reward_and_moves_the_watcher`, `a_day_delivers_once_and_the_next_day_again`, `a_delivery_refuses_in_a_fixed_order_and_pays_nothing`, `a_schedule_without_an_opening_salesman_record_is_refused`, `the_special_reward_needs_its_delivered_days_and_pays_its_drop_once`, `material_grants_the_id_as_a_reward_and_reward_adds_one_item_of_it`, `the_special_reward_refusals_run_in_a_fixed_order`, `the_auth_reward_is_the_world_owners_else_the_players_own`, `the_auth_request_answers_the_reward_and_starts_the_day`, `a_guest_takes_the_special_reward_only_while_the_owner_holds_the_activity`, `the_conds_follow_the_deliveries_and_the_finished_talks`, `the_detail_shows_the_day_its_reward_and_the_special_reward_terms`; resources `the_salesman_rows_read_their_7_2_shapes`, `a_day_names_its_daily_row_by_its_place_in_the_schedule`, `the_day_count_reads_a_whole_number_param_only`; player-watcher `deliver_item_to_salesman_is_a_leaf_the_salesman_delivery_reports`; `a_reward_pays_once_its_shell_count_is_taken_and_only_once`, `a_reward_without_a_row_or_the_activity_closed_is_refused`, `a_shell_is_taken_once_notified_and_counted_in_its_summer_time_dungeon`, `a_taken_shell_resends_the_info_listing_it`, `chests_count_only_in_summer_time_dungeons_and_only_related_dungeons_pass`, `without_an_open_exec_a_stage_opens_on_its_day_and_raises_the_fetter_limit`, `an_open_exec_opens_its_stages_and_no_day_does`, `a_successful_make_pays_the_materials_for_one_spice_and_moves_both_watchers`, `a_failed_make_pays_nothing_and_moves_only_the_make_watcher`, `a_closed_stage_a_rowless_stage_or_a_closed_activity_is_refused`, `a_cancel_answers_success_while_the_content_is_open_and_fail_once_closed`, `a_cancel_without_the_opening_activity_answers_activity_close`, `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`, `a_stage_takes_photos_up_to_its_object_limit`, `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`, `a_photo_is_refused_outside_the_big_world_and_without_a_scene`, `a_photo_needs_the_opening_activity_with_its_content_open`, `the_detail_lists_each_photographed_object`, `the_open_exec_opens_a_level_with_a_row_and_sends_the_info`, `a_listed_skill_of_an_open_level_is_kept_and_sent_once`, `a_closed_level_or_an_unlisted_skill_is_refused`, `the_check_needs_the_opening_activity_its_content_and_a_free_player`, `the_open_exec_opens_a_stage_both_tables_know_and_sends_the_info`, `the_stage_checks_run_in_a_fixed_order`, `a_stages_difficulty_names_its_gallery`, `a_gallery_starts_from_its_level_day_with_the_activity_open`, `a_gallerys_levels_are_its_two_matching_param_lists`, `the_detail_lists_each_days_level_with_its_start`, `a_record_whose_level_open_exec_was_skipped_opens_it_on_login`, `a_record_whose_stage_open_exec_was_skipped_opens_it_on_login`, `cond_exec` `each_run_exec_reads_its_params`; resources `a_level_is_found_by_its_stage_and_difficulty`, `an_activitys_levels_read_by_day_and_gallery`, `the_cond_exec_names_read_as_their_actions`, the `echo_shell` and `spice` row reads; player-watcher `the_spice_make_kinds_are_leaves_the_spice_reports`, `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`; world-play `a_prepared_gallery_tells_no_one_and_holds_no_player`, `a_start_runs_the_prepared_gallery_after_the_events_raised_on_it`, `a_prepared_gallery_whose_player_plays_another_stays_prepared`; part 4: feature-activity `the_unlock_execs_open_materials_tasks_levels_and_the_develop_module`, `a_formula_request_names_the_formula_and_affixes_of_unlocked_materials`, `a_formula_request_refuses_locked_unknown_repeated_or_miscounted_materials`, `a_quest_order_finishes_its_met_order_and_unlocks_the_formula_once`, `the_default_fail_formula_unlocks_without_moving_the_formula_watcher`, `a_develop_module_drink_unlocks_its_formula_and_finishes_no_order`, `an_order_of_a_quest_without_a_row_is_refused_after_naming_its_formula`, `a_closed_content_fails_and_a_closed_activity_answers_activity_close`, `a_parent_quest_finishes_its_unlocked_tasks_once_and_moves_the_story_watcher`, `finish_bartender_level_holds_only_when_every_listed_level_finished`, `a_record_whose_unlock_execs_were_skipped_gets_them_on_login`, `the_start_unlocks_the_default_formulas_and_only_the_fail_one_moves_no_watcher`, `a_login_unlocks_the_default_formulas_a_record_lacks`, `a_quest_start_unlocks_its_formula_once_and_its_finish_unlocks_nothing`, `a_parent_quest_with_tasks_rechecks_the_conds_once_finished`, `a_settle_keeps_its_days_best_and_notifies_each_run`, `a_new_best_rising_past_a_score_level_moves_its_watcher`, `a_settle_before_its_day_or_outside_the_own_world_keeps_nothing_but_counts_the_score`, `a_settle_of_an_open_stage_keeps_its_fastest_finish`, `a_closed_stage_another_stages_level_or_a_failed_world_check_keeps_nothing`, `the_request_schedule_must_be_an_aster_the_player_holds`, `a_phase_opens_once_with_its_own_notify_and_shows_its_begin`, `the_mid_npc_talk_lays_out_camps_once_until_they_are_all_finished`, `another_talk_or_a_closed_mid_lays_out_nothing`, `a_pick_of_an_open_camp_holds_the_battle_until_its_seal_ends`, `a_pick_needs_the_open_mid_a_valid_camp_a_row_and_the_world_level`, `a_camp_listed_after_one_without_groups_is_still_valid`, `a_settle_closes_the_content_unloading_the_camps_and_the_battle`, `a_camp_reward_taken_counts_toward_the_collect_count`, `the_content_close_unloads_the_camps_and_keeps_every_phase_shut`, `a_login_drops_the_battle_and_loads_the_camps_again`, `the_refreshable_cond_holds_before_any_camp_and_once_all_are_finished`; resources `the_scrambled_basic_counts_and_the_materials_read`, `a_formula_s_own_mix_names_it_without_affixes`, `extra_affix_materials_up_to_the_limit_add_their_affixes_in_id_order`, `an_unknown_mix_is_the_default_fail_formula`, `an_order_is_met_by_its_formula_affixes_and_cup`, `the_default_and_quest_unlocks_read_and_rows_without_them_unlock_nothing`, `a_score_level_counts_the_watcher_scores_reached_in_order`, `a_camp_is_found_by_its_group_or_any_battle_group`, `a_phase_opens_on_its_chapters_day`, `the_real_pack_aster_mid_tables_match_the_7_2_data`; world-play `a_row_needs_two_score_lists_and_level_lists_of_one_length`, `kills_score_by_the_row_times_the_level_multiple`, `a_levelled_run_fills_its_info_and_settles_its_score_on_any_stop`, `a_level_the_row_lacks_is_refused_and_a_score_for_a_stranger_too`, `a_lua_success_settles_its_level_and_rounded_up_finish_time`, `any_other_stop_settles_nothing`, `a_discarded_prepared_gallery_can_be_prepared_again_and_a_running_one_stays`, `an_energy_charge_seal_is_won_once_charged_to_its_max_energy`; game `a_pick_names_a_gadget_of_a_group_else_504_or_fail`, `only_an_energy_charge_seal_ends_a_battle_and_on_the_scene_owner`; player-watcher `the_gallery_settle_kinds_are_leaves_their_settles_report`, `the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports`; part 6: world-gadget `a_single_player_take_opens_reports_and_destroys_the_gadget`, `a_coop_take_keeps_the_gadget_for_its_destroy_cd_and_notifies_its_viewers`; world-play `a_start_sets_the_control_groups_revise_level_to_its_levels`; feature-activity `the_little_phase_accepts_its_first_stage_started_on_its_day_with_its_watchers`, `taking_every_stage_watcher_finishes_it_and_waits_for_the_next_stages_day`, `a_login_waits_again_for_an_unstarted_stage_and_adds_the_open_phases_watchers`, `a_settle_deletes_the_phase_watchers_and_stops_the_stage_timer`, `credit_and_token_are_kept_by_the_aster_and_spent_through_it`, `the_special_reward_pays_once_after_its_watchers_finish`, `a_level_starts_once_unlocked_one_at_a_time_and_cancels_unsettled`, `delivering_every_level_order_settles_it_with_its_score_and_watcher`, `an_offer_outside_the_level_repeated_or_too_long_is_refused`, `the_timer_or_a_finish_settles_the_level_keeping_the_best_score`, `a_login_drops_the_level_and_the_content_close_settles_it`; resources `the_little_stages_run_from_the_unled_one_to_the_one_leading_nowhere`, `a_stage_and_a_phase_name_their_missions_watchers`, `a_level_reads_its_orders_and_duration_and_an_order_its_score`; player-core `aster_credit_and_token_are_checked_by_the_installed_check_else_refused`, `aster_credit_is_checked_and_paid_through_the_installed_spend`; player-watcher `the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports`; part 5: feature-activity `a_reform_with_none_started_is_refused_with_the_reset_checks`, `a_reform_without_a_lantern_rite_answers_activity_close`, `an_accept_finds_no_received_picture_and_echoes_the_sender_and_index`, `an_accept_without_a_blessing_answers_activity_close_still_echoing`; part 7: world-gadget `an_echo_shell_takes_its_first_argument_and_shows_it_as_its_shell`, `the_owner_plans_an_echo_shell_interact_and_a_guest_fails`, `a_picked_echo_shell_dies_out_of_its_group`, `a_played_echo_shell_raises_its_interact_event_and_stays`; feature-activity `an_interact_takes_the_shell_and_names_its_type_and_first_reminder`, `a_normal_interact_shell_is_answered_but_never_taken`, `an_interact_without_a_row_or_an_opening_echo_shell_is_refused`, `an_opened_photo_stage_marks_its_first_held_bundle_and_hides_the_rest`, `a_cleared_photo_bundle_is_hidden_and_the_next_one_marked`, `with_every_photo_bundle_cleared_the_first_is_marked_and_its_groups_refreshed`, `a_photo_bundle_whose_hint_group_is_not_found_is_left_alone`, `a_fully_photographed_bundle_is_unregistered_and_the_next_marked`, `a_photo_stage_at_its_limit_unregisters_every_bundle`, `a_bundle_the_script_invalidates_counts_as_cleared`, `the_start_unlocks_the_bar_room_and_the_content_close_locks_it`; world-scene `an_entered_room_locks_once_and_unlocks`, `the_main_scene_an_unentered_room_and_a_dungeon_are_not_locked`, `a_home_owner_locks_its_own_room`, `a_refused_lock_leaves_the_save_untouched`, `a_guests_lock_waits_for_its_own_world_and_leaves_the_hosts_room`, `a_pending_lock_lands_once_the_owner_holds_its_own_world`, `a_locked_room_sends_its_owner_to_the_main_scenes_last_valid_place`, `a_locked_room_with_no_saved_main_scene_place_sends_its_owner_to_the_born_point`, `presence_round_trips_a_guests_pending_room_locks`, `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; resources the `echo_shell`, `graven_innocence` and bartender basic row reads (the rest under FEA-246, FEA-264, FEA-279 and FEA-367)
   - plan: 062 ("Stubbed kinds, part 1"; "Stubbed requests, part 2"; "Stubbed kinds, part 3"; "Stubbed kinds, part 4"; "Stubbed requests, part 5"; "Stubbed kinds, part 7"; "Salesman MP kind"; "Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177), 079 ("Spice stage opens"; "Bartender formula unlocks"; "Group link bundle server fields")
-  - crates: part 3: feature-activity (`coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`), resources, world-play (`prepare_for`), game (seam `coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`, `arena_challenge.rs`); part 4: feature-activity (`bartender.rs`, `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`), resources (`excel/bartender.rs`, `excel/aster.rs`), world-play (`gallery/buoyant_combat.rs`, `gallery/electrohercules.rs`), player-watcher, game (seam `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`); part 6: world-gadget (`reward.rs`), world-play (`gallery/buoyant_combat.rs`), game (seam `aster.rs`), feature-activity (`aster.rs`, `bartender.rs`, `cond_exec.rs`), resources (`excel/aster.rs`, `excel/bartender.rs`), player-core (`item`), player-watcher, types; part 5: feature-activity (`effigy.rs`, `effigy_v2.rs`, `fleur_fair.rs`, `lantern_rite.rs`, `group_bundle.rs`, `blessing.rs`), resources (`excel/effigy.rs`, `excel/fleur_fair.rs`), player-watcher, world-scene (`TransferReason::Gallery`), game (seam `fleur_fair.rs`, `exploration.rs`); part 7: resources (`excel/echo_shell.rs`, `excel/graven_innocence.rs`, `excel/bartender.rs`), world-gadget (`echo_shell.rs`, `interact`), world-scene (`room_lock.rs`, `TransferReason::ForceQuitScene`), feature-activity (`echo_shell.rs`, `graven_innocence.rs`, `group_bundle.rs`, `bartender.rs`), script-feature-activity (`graven.rs`), game (seam `echo_shell.rs`, `interact.rs`, `exploration.rs`, `graven_innocence.rs`, `activity.rs`); part 8: resources (`excel/salesman.rs`), feature-activity (`salesman_mp.rs`, `stubs.rs`), player-watcher, types (`SALESMAN_ALREADY_DELIVERED`)
+  - crates: part 3: feature-activity (`activities/coin_collect.rs`, `activities/electrohercules.rs`, `activities/buoyant_combat.rs`), resources, world-play (`prepare_for`), game (seam `activity/coin_collect.rs`, `activity/electrohercules.rs`, `activity/buoyant_combat.rs`, `activity/arena_challenge.rs`); part 4: feature-activity (`activities/bartender.rs`, `activities/aster.rs`, `activities/buoyant_combat.rs`, `activities/electrohercules.rs`), resources (`excel/activity/bartender.rs`, `excel/activity/aster.rs`), world-play (`gallery/kinds/buoyant_combat.rs`, `gallery/kinds/electrohercules.rs`), player-watcher, game (seam `activity/aster.rs`, `activity/buoyant_combat.rs`, `activity/electrohercules.rs`); part 6: world-gadget (`loot/reward.rs`), world-play (`gallery/kinds/buoyant_combat.rs`), game (seam `activity/aster.rs`), feature-activity (`activities/aster.rs`, `activities/bartender.rs`, `cond/exec.rs`), resources (`excel/activity/aster.rs`, `excel/activity/bartender.rs`), player-core (`item`), player-watcher, types; part 5: feature-activity (`activities/effigy.rs`, `activities/effigy_v2.rs`, `activities/fleur_fair.rs`, `activities/lantern_rite.rs`, `world/group_bundle.rs`, `activities/blessing.rs`), resources (`excel/activity/effigy.rs`, `excel/activity/fleur_fair.rs`), player-watcher, world-scene (`TransferReason::Gallery`), game (seam `activity/fleur_fair.rs`, `exploration/mod.rs`); part 7: resources (`excel/activity/echo_shell.rs`, `excel/activity/graven_innocence.rs`, `excel/activity/bartender.rs`), world-gadget (`interact/echo_shell.rs`, `interact`), world-scene (`world/room_lock.rs`, `TransferReason::ForceQuitScene`), feature-activity (`activities/echo_shell.rs`, `activities/graven_innocence.rs`, `world/group_bundle.rs`, `activities/bartender.rs`), script-feature-activity (`activities/graven.rs`), game (seam `activity/echo_shell.rs`, `interact.rs`, `exploration/mod.rs`, `activity/graven_innocence.rs`, `activity/mod.rs`); part 8: resources (`excel/activity/salesman.rs`), feature-activity (`activities/salesman_mp.rs`, `handlers/stubs.rs`), player-watcher, types (`SALESMAN_ALREADY_DELIVERED`)
   - [ ] **In-game:** with a calendar entry for activity 5003, open the salesman page and take a reward; the gate trace shows `SalesmanTakeRewardReq` (23930) answered by `SalesmanTakeRewardRsp` (28712) with retcode 0.
   - [ ] **In-game:** with a calendar entry for activity 5012 as schedule 5012001 begun today,
     holding 5 each of items 100001, 100064 and 100012, open the salesman page; the gate trace
@@ -15119,7 +15119,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: prerequisite (the 7.2 client never sends 5980: only the quest module's receive dispatchers take it, keeping its uint32 at 10, and no 7.2 command has `SingleStartBrickBreakerRsp`'s shape, 009 12-01 second pass)
 
 ### 10.23 Exhibitions
-Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
+Crates: feature-activity (`progress/exhibition.rs`, `progress/watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
 
 - [x] **FEA-287** Exhibition values over official 3.4's exhibition rows (`Server/PlayerExhibition.json`, `ExhibitionSeries.json`, `ExhibitionLuaStorage.json`, `ExhibitionDisplay.json`): replaceable and accumulable values by id, written only while the id's series is active (permanent, its activity opening, or the player inside its dungeon), a Lua key landing on every id it names and only from a group or group tag its storage row lists (official `checkLuaWriteExhibition`), read by uid, cleared per key or per permanent series, a `refreshEachTime` series erased when its activity starts again, a dungeon series' replaceable values zeroed on entering the dungeon, and saved across a relog.
   - unit-tested: resources `every_file_reads_its_row`, `a_tag_that_is_not_a_number_or_an_unknown_field_is_refused`, `a_lua_key_names_every_lua_row_carrying_it_and_a_server_key_none`, `a_series_lists_the_ids_its_rows_name_whatever_their_number`, `a_storage_row_is_found_by_its_key`, `a_key_is_writable_by_a_listed_group_or_a_shared_tag_only`, `a_non_zero_initial_value_fails_the_load`, `a_storage_key_listed_twice_or_a_repeated_id_fails_the_load`, `the_real_pack_exhibition_rows_are_3_4s`; lua `block_extraction_reads_the_renamed_lua_keys`; feature-activity `a_key_write_adds_to_its_field_and_saturates`, `a_key_write_lands_on_each_id_of_the_key_whose_series_is_active`, `an_unknown_key_or_one_naming_no_id_is_refused_and_writes_nothing`, `a_key_is_writable_only_by_a_group_or_tag_its_storage_row_lists`, `an_activity_series_takes_writes_only_while_its_activity_is_opening`, `a_dungeon_series_takes_writes_only_inside_its_dungeon`, `an_id_takes_the_series_its_row_names_and_one_without_a_row_takes_no_write`, `clearing_a_key_zeroes_only_the_replaceable_value`, `clearing_a_permanent_series_erases_its_values_and_refuses_any_other`, `a_new_schedule_erases_the_refreshed_series_of_its_activity_and_keeps_the_rest`, `entering_a_dungeon_zeroes_the_replaceable_values_of_its_series_only`, `clearing_a_permanent_series_no_exhibition_names_is_refused`, `exhibitions_survive_a_relog`, `exhibitions_part_matches_the_golden_bytes`; script-feature-activity `entering_a_dungeon_scene_zeroes_its_series_replaceable_values`, `a_dungeon_restart_zeroes_its_series_replaceable_values_with_no_scene_entry`, `a_key_write_reaches_the_scene_player_and_reads_back_by_id`, `a_key_write_is_minus_one_for_an_unknown_key_or_a_player_outside_the_scene`, `a_key_write_clear_or_held_write_from_a_group_the_storage_row_lacks_is_minus_one`, `clearing_a_key_zeroes_the_replaceable_value_only`, `an_id_write_needs_a_recovered_series_and_lands_only_while_it_is_active`, `clearing_a_permanent_series_is_0_and_any_other_series_minus_one`, `a_read_for_a_player_outside_the_world_is_0`
@@ -15154,10 +15154,10 @@ Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activit
     the event page without a relog.
 
 ## 11. Serenitea Pot (home)
-Crates: world-home, feature-home, script-world-home, game (`coop/home*.rs`, seam `home.rs`, `home_world.rs`, `multi/blueprint.rs`), multi (`blueprint/`). Plans: 028, 031, 033, 036, 041, 051, 052, 053, 054, 061, 066, 067, 075. Milestone: M8 (last leaves).
+Crates: world-home, feature-home, script-world-home, game (`coop/home/`, seam `home/mod.rs`, `home/world.rs`, `multi/blueprint.rs`), multi (`blueprint/`). Plans: 028, 031, 033, 036, 041, 051, 052, 053, 054, 061, 066, 067, 075. Milestone: M8 (last leaves).
 
 ### 11.1 Unlocking the pot and choosing the first realm
-Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game seam `home.rs`. Plans: 075, 054. Milestone: M8.
+Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game seam `home/mod.rs`. Plans: 075, 054. Milestone: M8.
 
 - [x] **HOM-1** The login burst carries the home: `PlayerHomeCompInfoNotify` (realms, seen realms, the friend option), the unlocked formula, suite and music lists, and outside a home `HomeBasicInfoNotify` and the current realm's `HomeComfortInfoNotify`.
   - unit-tested: feature-home `the_burst_ranks_match_the_game_table`, `the_home_open_states_exist_in_7_2`, `home_state_round_trips`, `an_empty_save_loads_as_no_home`
@@ -15184,7 +15184,7 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
   - [x] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, press F at the placed pot; the 7.2 'Realm Layout Preview' page opens with no realm chosen, no `TryEnterHomeReq` is sent (only `WidgetDoBagReq`) and no loading screen shows. The client's realm choice hides the server's `HOME_STATE_NOT_OPEN` answer.
 
 ### 11.2 Entering, leaving and hosting the realm
-Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `home_world.rs`), world-home (`visitors.rs`, `scenes.rs`), node. Plans: 033, 052, 075, 028, 031. Milestone: M8.
+Crates: game (`coop/home/entry.rs`, `coop/home/mod.rs`, `coop/home/save.rs`, seam `home/world.rs`), world-home (`visitors.rs`, `scenes/mod.rs`), node. Plans: 033, 052, 075, 028, 031. Milestone: M8.
 
 - [x] **HOM-8** Entering the own realm from the pot loads the current realm's exterior at its born point, with Tubby and the realm's furniture in place; the big-world spot is kept as the return location.
   - unit-tested: game `an_allowed_verdict_keeps_the_spot_a_resume_from_the_home_comes_back_to`, `the_owner_comes_home_past_its_own_refusing_option_to_the_main_house`, `a_queued_first_realm_gives_way_to_the_owners_realm_and_trust_rank`
@@ -15238,7 +15238,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock keeps running.
 
 ### 11.3 Realm layouts, rooms and scenes
-Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.rs`. Plans: 052, 041. Milestone: M8.
+Crates: world-home (`module.rs`, `scenes/mod.rs`, `root.rs`), game seam `home/world.rs`. Plans: 052, 041. Milestone: M8.
 
 - [x] **HOM-18** Changing the realm layout (`HomeChangeModuleReq`) loads the new realm, despawns the old scenes once empty and respawns each companion, animal and the teapot spirit once; refused to a visitor or with a visitor present.
   - unit-tested: world-home `changing_module_despawns_the_old_scenes_it_does_not_reuse`, `changing_module_is_refused_to_a_visitor_and_with_a_visitor_present`, `changing_to_a_module_missing_from_home_unlocks_is_refused`, `an_old_scene_goes_when_its_last_player_leaves_it`, `choosing_or_changing_a_module_announces_its_live_scenes`, `an_unlocked_module_becomes_current_with_its_default_scenes`
@@ -15282,7 +15282,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its scene switch now offers world scene 101 (A's list, as official sends it into A's home).
 
 ### 11.4 Edit mode and furnishing
-Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `comfort.rs`), feature-home (`snapshot.rs`), game seam `home_world.rs`. Plans: 052, 075. Milestone: M8.
+Crates: world-home (`arrangement/edit.rs`, `arrangement/mod.rs`, `arrangement/validate.rs`, `arrangement/defaults.rs`, `arrangement/comfort.rs`), feature-home (`snapshot/mod.rs`), game seam `home/world.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-24** Edit mode: entering sends the pre-change notify to everyone in the home and waits for `HomeEnterEditModeFinishReq` (7.2 7167); leaving sends the basic and comfort info; refused while a visitor is present or inside the cooldown.
   - unit-tested: world-home `entering_edit_mode_sends_the_pre_change_notify_and_waits_for_finish`, `the_pre_change_notify_goes_to_every_player_in_the_home`, `changing_edit_mode_tells_the_owner_the_basic_and_comfort_info`, `edit_mode_is_refused_with_visitors`, `re_entering_edit_mode_inside_the_cooldown_is_refused`
@@ -15345,7 +15345,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** with a tune picked in the exterior (music furnishing placed), enter edit mode, move another furnishing and save; the save is accepted (no 9792 to 9795) and the tune keeps playing after leaving edit mode.
 
 ### 11.5 Trust rank, realm currency and companionship exp
-Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapshot.rs`), game seam `home.rs`. Plans: 052, 075. Milestone: M8.
+Crates: world-home (`root.rs`), feature-home (`snapshot/trust.rs`, `snapshot/resource.rs`, `snapshot/mod.rs`), game seam `home/mod.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-35** Trust rank level and exp live in the home (`HomeBasicComp`): exp levels up through the level table, stops at the last level, unlocks exterior blocks of the new level, and every player in the home gets `HomeBasicInfoNotify` on a change; placing furniture adds none, as official.
   - unit-tested: world-home `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`, `added_exp_tells_everyone_in_the_home_the_new_basic_info`, `added_exp_updates_the_root_and_unlocks_exterior_blocks_of_the_new_level`, `exp_for_an_unloaded_home_is_dropped_with_a_warning`
@@ -15369,7 +15369,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - [x] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 
 ### 11.6 Furniture crafting
-Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans: 075. Milestone: M8.
+Crates: feature-home (`make/mod.rs`, `make/return_share.rs`), game seam `home/mod.rs`. Plans: 075. Milestone: M8.
 
 - [x] **HOM-40** The craft page loads its slots (`FurnitureMakeReq` 28799), as many as the trust rank's `furnitureMakeSlotCount`.
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
@@ -15406,7 +15406,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** after that help, the owner still in the realm gets `FurnitureMakeBeHelpedNotify`; the running craft's remaining time drops by the help seconds and the creation queue lists the friend's help.
 
 ### 11.7 Companions, animals and the teapot spirit
-Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075. Milestone: M8.
+Crates: world-home (`scenes/spawn.rs`), feature-home (`snapshot/companion.rs`). Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-43** Placed companions, animals, pond fish, the teapot spirit and the merchant spawn in the live scenes for the owner and visitors.
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions for the owner and for a visiting friend.
@@ -15422,7 +15422,7 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
 - [x] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`, official `onHomeAvatarSummonEventReq`): the owner picks a companion placed in the realm from a placed suite its summon row names (`HomeAvatarSummonEventReq`, 7.2 25293); the event runs for the row's `lasttime` and every change sends the running events (`HomeAvatarSummonAllEventNotify`, 2245) to everyone in the home; it ends on `HomeAvatarSummonFinishReq` (2982), an applied save or a realm change. As official, a finished event is not recorded: no finished set, no reward, no watcher.
   - unit-tested: world-home `a_companion_placed_with_its_suite_finds_its_summon_row_not_the_reward_row`, `a_summon_of_a_companion_not_placed_in_the_realm_is_refused`, `a_summon_to_a_suite_not_placed_in_the_realm_is_refused`, `a_suite_the_companion_has_no_summon_row_for_is_refused`, `a_companion_and_suite_in_any_scene_of_the_realm_count`, `a_new_summon_ends_the_running_one_of_the_same_companion_or_guid`, `finishing_ends_the_event_once_and_an_unknown_id_changes_nothing`, `an_event_past_its_end_is_dropped_from_the_running_list`, `a_summon_starts_the_rows_event_and_tells_everyone_in_the_home`, `a_visitors_summon_is_refused_and_changes_nothing`, `a_finish_ends_the_event_and_tells_everyone_even_for_an_unknown_id`, `a_visitors_finish_succeeds_and_leaves_the_owners_event_running`, `both_requests_outside_a_home_world_are_refused`, `clearing_ends_every_event_and_sends_the_empty_list_to_everyone`, `the_init_notify_sends_the_running_events_to_the_asker_only_when_any_is_kept`
   - partial: the summon runs and ends / the row's two conditions (friendship and avatar level) are not checked
-  - crates: world-home (`summon.rs`), game seam `home_world.rs`
+  - crates: world-home (`summon.rs`), game seam `home/world.rs`
   - waiting: server data (079 "Home reward event conditions")
   - [x] **In-game:** in your realm with Jean placed as a companion and the suite "Amidst Poetic Pondering" (suite 33, blueprint 350033; the 7.2 pack has no blueprint for suite 31) placed, summon Jean from the suite; `HomeAvatarSummonEventRsp` carries event 1011, `HomeAvatarSummonAllEventNotify` lists event 1011 with Jean and the suite's guid, and Jean comes to the suite and her event talk plays.
   - [x] **In-game:** let Jean's summon event from the check above play to its end; the client sends `HomeAvatarSummonFinishReq` for event 1011, the next `HomeAvatarSummonAllEventNotify` is empty, and summoning Jean on the same suite again works.
@@ -15438,7 +15438,7 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [ ] **In-game:** in your realm, place the lift furnishing 371118 outdoors, save and leave edit mode; gadget 77309001 stands where the piece was placed for the owner and a visiting friend, and it is still there after leaving and re-entering the realm.
 
 ### 11.8 Gardening
-Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
+Crates: world-home (`plant/mod.rs`, `plant/crops.rs`), game seam `home/world.rs`. Plans: 052. Milestone: M8.
 
 - [x] **HOM-46** Sowing a field (`HomePlantSeedReq`) takes the seeds as a cost; a seed for another field type or a sown sub field is refused; visitors cannot sow.
   - unit-tested: world-home `sowing_fills_the_gathers_of_the_picked_crop`, `sowing_a_non_empty_sub_field_is_refused`, `a_seed_for_another_field_type_is_refused`, `visitors_may_not_edit_or_sow`
@@ -15467,7 +15467,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - partial: the plant data reaches the client in `HomePlantInfoNotify` (5720) after init and after a save (HOM-89) / `HomePlantInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomePlantInfoRsp` (26057 is in none of its dispatchers) and reads the plant data from the notify alone
 
 ### 11.9 Fish ponds
-Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
+Crates: world-home (`fish.rs`), game seam `home/world.rs`. Plans: 052. Milestone: M8.
 
 - [x] **HOM-52** Stocking a furniture pond (`HomeUpdateFishFarmingInfoReq`) checks every pond's fish against the owner's items (`HOME_FISH_COUNT_NOT_ENOUGH`) and the pond's capacity, in official order, and keeps the fish.
   - unit-tested: world-home `the_owner_may_fill_a_pond_and_needs_the_fish_of_every_other_pond_too`, `a_fish_update_is_refused_in_check_order`, `an_applied_update_fills_the_pond_and_the_notify_lists_every_pond`, `the_7_2_ponds_take_their_fish_and_hold_five`
@@ -15499,7 +15499,7 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
     - waiting: client recovery (a runtime read of the 7.2 client: on an account with open state 66 `OPEN_STATE_GUIDE_EXITMULTIPLAYER` closed, the realm shows the leave co-op guide hint by F2 and no F prompt at all, while the realm's world prop 2 = 1 is official `HomeWorld::notifyAllWorldPropData`; read the running guide in the realm, then `openstate 66 1 @<uid>`, re-enter and look for the pond, door and Tubby prompts)
 
 ### 11.10 Picture frames and custom furniture
-Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
+Crates: world-home (`arrangement/frames.rs`), world-gadget (`custom_gadget/tree.rs`), game seam `home/world.rs`. Plans: 052. Milestone: M8.
 
 - [x] **HOM-58** A placed co-op picture frame keeps the picture the owner picks (`HomeUpdatePictureFrameInfoReq`).
   - unit-tested: world-home `deployed_frames_keep_their_picture_and_removed_ones_go`, `only_the_owner_sets_a_known_frame`
@@ -15510,12 +15510,12 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
   - [x] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
 - [x] **HOM-111** A co-op picture frame takes only a hangout picture the owner may show (official `checkPictureValid`): a picture without a `CoopCGExcelConfigData` row fails, a male or female picture needs a traveller of that gender (`HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR`), and a locked one is refused (`HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK`); a refused picture leaves the frame as it was.
   - unit-tested: player-quest `a_frame_picture_needs_a_known_row_and_a_born_traveller_of_its_gender`, `a_frame_picture_fits_its_gender_before_it_must_be_unlocked`; world-home `a_refused_picture_leaves_the_frame_as_it_was`
-  - crates: player-quest (`coop.rs`), world-home (`frames.rs`), game seam `home_world.rs`
+  - crates: player-quest (`story/coop.rs`), world-home (`arrangement/frames.rs`), game seam `home/world.rs`
   - see also: QST-298
   - [ ] **In-game:** after finishing a hangout ending that unlocks a picture, place a co-op picture frame in your realm, save and pick that picture; it shows in the frame, while a picture of a still locked ending is refused with `HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK` and the frame keeps its picture.
 
 ### 11.11 The weekend merchant
-Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.
+Crates: world-home (`shop.rs`), feature-home (`shop/mod.rs`), game seam `home/mod.rs`, `home/world.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
   - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot`; game `a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info`
@@ -15542,7 +15542,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - [x] **In-game:** on a Saturday, enter the realm for the first time that week, then change the realm layout; the merchant stands in the realm both times.
 
 ### 11.12 Visitors
-Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors.rs`), feature-home (`unlock.rs`). Plans: 033, 052, 075, 066. Milestone: M8.
+Crates: game (`coop/home/entry.rs`, `coop/home/apply.rs`), world-home (`visitors.rs`), feature-home (`unlock.rs`). Plans: 033, 052, 075, 066. Milestone: M8.
 
 - [x] **HOM-63** The friend entry option (`SetFriendEnterHomeOptionReq`): "allow friends directly", "friends need my approval" or "don't allow friends", needing a home, announced to the owner's home on a change.
   - unit-tested: feature-home `the_friend_option_needs_the_home_and_announces_a_change`; game `a_friend_is_turned_away_or_the_owner_asked_by_the_homes_option`
@@ -15587,7 +15587,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [x] **In-game:** with the owner in the realm, a friend enters; the owner's map guest button lists the friend (with kick), and after the friend leaves it says "No guests currently" again.
 
 ### 11.13 Blueprints
-Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.
+Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home/world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.
 
 - [x] **HOM-71** The blueprint page (`HomeGetBlueprintSlotInfoReq` 1177) lists the 20 slots of the slot table with the filled ones.
   - unit-tested: feature-home `the_slot_list_names_every_table_slot_and_fills_the_saved_ones`, `the_blueprint_slot_table_has_twenty_slots`, `blueprint_requests_outside_a_home_are_refused`
@@ -15632,7 +15632,7 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
     - waiting: server data (079 "Home blueprint cooldown slots")
 
 ### 11.14 Wood exchange
-Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
+Crates: feature-home (`shop/wood.rs`). Plans: 075. Milestone: M8.
 
 - [x] **HOM-78** The wood exchange (`GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq` 25790) trades exchange materials for wood at the row's cost and gain per lot, refusals in official order.
   - unit-tested: feature-home `an_exchange_pays_cost_per_lot_and_grants_gain_per_lot`, `exchange_refusals_follow_a_fixed_order`
@@ -15646,7 +15646,7 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - [x] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
-Crates: world-home (`handlers.rs`, `groups.rs`, `records.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
+Crates: world-home (`handlers.rs`, `groups/mod.rs`, `groups/records.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
 
 - [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers with the group's kept record, if any, and its record type (the naming piece's `groupRecordType`, 0 for a group no piece config names); outside a home both are refused, and only the owner clears.
   - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `a_get_answers_the_groups_record_and_type`, `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
@@ -15674,13 +15674,13 @@ Crates: world-home (`handlers.rs`, `groups.rs`, `records.rs`, `galleries.rs`), s
   - [ ] **In-game:** after a racing run is on the board, store the racing track piece and place it again (a new piece), save; the board is empty. Moving the piece without storing it keeps the board.
 - [x] **HOM-100** Home racing and seek groups' following members take official `pos_follow_config_id_map`.
   - partial: a follower takes its leader's override position, keeping its rotation, skipped when the leader has none; the map is read from `follow_entity` on monsters, gadgets and regions, built on that candidate key / its confirmation (079 "Home group follow members")
-  - crates: lua (`config/group.rs`), world-group (`home.rs`)
+  - crates: lua (`config/group.rs`), world-group (`group/home.rs`)
   - unit-tested: lua `follow_entity_on_a_gadget_or_region_fills_the_follow_map`, `follow_entity_on_a_monster_fills_the_follow_map`; world-group `a_follower_takes_its_leaders_override_position_and_keeps_its_rotation`, `a_follower_of_a_member_the_override_leaves_alone_keeps_its_own_pose`, `a_follower_of_a_listed_leader_outside_the_script_takes_the_listed_position`
   - [ ] **In-game:** in your realm, place the racing track piece (376101), move its two flag pieces away from where they first stand, save and leave edit mode; the start option shows on its flag, not at the old spot, and a run started there ends at the other flag.
     - waiting: server data (079 "Home group follow members")
 
 ### 11.16 Home achievements and handbook targets
-Crates: feature-home (`watchers.rs`), game seam `home_world.rs`, player-watcher. Plans: 075, 061, 067. Milestone: M8.
+Crates: feature-home (`watchers.rs`), game seam `home/world.rs`, player-watcher. Plans: 075, 061, 067. Milestone: M8.
 
 - [x] **HOM-82** Entering the own realm and entering any home's room report to their watchers (`ENTER_SELF_HOME`, `HOME_ENTER_ROOM`).
   - [x] **In-game:** enter your own realm from the pot; achievement 81049 (`ENTER_SELF_HOME`) completes.
@@ -15710,7 +15710,7 @@ Crates: feature-home (`watchers.rs`), game seam `home_world.rs`, player-watcher.
   - [ ] **In-game:** with an `OBTAIN_WOOD_TYPE` achievement open, chop a tree in Teyvat whose wood type the account has never obtained; the achievement's progress counts the new type, and chopping the same type again adds nothing to it.
 
 ## 12. Genius Invokation TCG (card game)
-Crates: feature-gcg, gcg-engine, multi (`gcg/`, `matching/`), game (`multi/gcg.rs`, seam `tavern.rs`), resources (`excel/gcg.rs`), player-watcher, player-quest, world-group, world-dungeon. Plans: 009, 018, 037, 046, 050, 054, 055, 059, 061, 064, 067, 071, 074, 076. Milestone: M8.
+Crates: feature-gcg, gcg-engine, multi (`gcg/`, `matching/`), game (`multi/gcg.rs`, seam `gcg/tavern.rs`), resources (`excel/gcg.rs`), player-watcher, player-quest, world-group, world-dungeon. Plans: 009, 018, 037, 046, 050, 054, 055, 059, 061, 064, 067, 071, 074, 076. Milestone: M8.
 
 ### 12.1 Unlocking the card game and Invokation level
 Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059. Milestone: M8.
@@ -15739,7 +15739,7 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - [x] **In-game:** log in and open a deck's design settings; the default card back and field show as unlocked, with no lock.
 
 ### 12.2 Card collection
-Crates: feature-gcg (`items.rs`). Plans: 074, 055, 064. Milestone: M8.
+Crates: feature-gcg (`deck/items.rs`). Plans: 074, 055, 064. Milestone: M8.
 
 - [x] **GCG-6** A character or action card item (from `give`, a shop buy or a reward) adds the card at once (`GCGDSCardNumChangeNotify`) and reports to the card watchers.
   - unit-tested: feature-gcg `gain_card_ops_add_counts_and_unlock_faces_backs_and_fields`, `a_granted_card_item_adds_the_card_and_notifies_its_count`
@@ -15760,7 +15760,7 @@ Crates: feature-gcg (`items.rs`). Plans: 074, 055, 064. Milestone: M8.
   - [x] **In-game:** with `Server/Gcg/CardLimit.json` in the pack, `give` an action card's item until the card holds two copies, then once more; the collection still shows two.
 
 ### 12.3 The deck builder
-Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
+Crates: feature-gcg (`deck/mod.rs`). Plans: 074. Milestone: M8.
 
 - [x] **GCG-10** Deck slots unlock by their rule: four at once, the other sixteen by Invokation level, without a relog.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
@@ -15789,7 +15789,7 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** in the deck builder pick View Sharing Code on a deck; "Creating Sharing Code" clears and the code shows, the same string the client sent at 1 of 27768.
 
 ### 12.4 Starting a duel
-Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
+Crates: feature-gcg (`duel.rs`, `challenge/unlock.rs`, `challenge/mod.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
 
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
   - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`, `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`
@@ -15924,7 +15924,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
     - blocked: human decision (074 open question 5: which 7.2 request opens a journey draft; no 7.2 journey start was found, so no opener is built)
     - waiting: server data (079 "GCG pick draft rules": no pack carries `Server/GCGPickDraft.json`, so a journey draft is closed)
 - [x] **GCG-106** Heated Battle Mode (activity `GCG_FESTIVAL` 3404): the activity's `GCGFestivalDetailInfo.is_gcg_festival_mode_open` while its schedule names a festival row from that row's `openDay`, and a festival match (`PlayerStartMatchReq` 20106, `MATCH_TYPE_GCG`, the row's `matchId`) queued only while its schedule is open, formed into a `MATCH` duel of its mode's game.
-  - plan: 074, 062, 037; crates: feature-activity (`gcg_festival.rs`), feature-gcg (`festival.rs`, `matching.rs`), game (`seam/gcg_festival.rs`, `multi/gcg.rs`), multi (`matching/service.rs`, `gcg/create.rs`), resources (`excel/gcg.rs`)
+  - plan: 074, 062, 037; crates: feature-activity (`activities/gcg_festival.rs`), feature-gcg (`pvp/festival.rs`, `pvp/matching.rs`), game (`seam/gcg/festival.rs`, `multi/gcg.rs`), multi (`matching/service.rs`, `gcg/create.rs`), resources (`excel/gcg.rs`)
   - partial: the open flag, false while the schedule's mode is not built or its match has no row (agent), the match check (`GCG_FESTIVAL_MODE_NOT_OPEN` 12151 for another schedule's match or a mode not built) and the mode's game through multi's match (074 "Heated Battle Mode"); the match ids 103 to 125, which the 7.2 match table lacks, read as id-only rows as 101 and 102 are (agent); every settled festival match or invite duel reports `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (param 0 a mode's number, 0 any; agent: a loss counts too), which steps activity 5119's watchers through player-watcher's recovered leaf for it (12-01-2026), but an Automatic Artistry one (game 26 names no mode; agent: activity 5230 counts it by its own round triggers, GCG-65); an invite naming a `festival_mode_type` plays the host's open schedule's game when it plays that mode, a pick mode or any other refused with 12151 (agent); `closeDay` (10, 17 or 25 on 7.2) is not read, a neutral fallback keeping the mode open until its record ends (074 "Heated Battle Mode", 11-30-2026) / the match rows' server columns stay server data (079 "GCG Heated Battle Mode rules")
   - [ ] **In-game:** with a calendar entry for activity 5119 on schedule 5119001 (Omnipotent Guide) and open state 3302 open, open the Cat's Tail Heated Battle Mode page; it shows the Omnipotent Guide rules with its match button enabled, not an opening date (`ActivityInfoNotify` carries `gcg_festival_info` 1632 with field 14 true).
   - unit-tested: feature-activity `a_schedule_naming_a_festival_row_opens_its_mode_from_the_first_day`, `the_mode_stays_closed_until_its_open_day`, `a_schedule_no_festival_row_names_keeps_the_mode_closed`, `a_mode_whose_rules_are_not_built_stays_closed`, `a_built_mode_whose_match_has_no_row_stays_closed`, `the_pick_schedules_open_their_modes`, `automatic_artistry_s_own_activity_opens_its_mode_and_leaves_the_festival_flag_alone`, `both_open_activities_list_their_schedules_the_festival_first`; feature-gcg `a_match_no_festival_names_plays_the_default_game`, `the_open_omnipotent_guide_schedule_plays_its_mode_s_game`, `a_festival_match_of_a_schedule_that_is_not_open_is_refused`, `the_open_automatic_artistry_schedule_plays_the_pve_abc_game`, `with_both_activities_open_each_match_and_mode_plays_its_own_schedule_s_game`, `a_built_mode_no_game_plays_is_refused_as_not_open`, `a_festival_match_seats_its_mode_s_game_only_while_its_schedule_is_open`, `the_open_pick_schedules_play_their_modes_games`; multi `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_formed_festival_team_creates_its_duel_on_the_festival_game`; resources `a_festival_row_reads_its_match_mode_and_open_day`, `a_festival_game_row_reads_its_mode_and_whether_it_skips_the_reroll`, `a_festival_mode_a_later_pack_adds_reads_as_unknown`, real pack `each_7_2_festival_mode_but_automatic_artistry_is_played_by_exactly_one_game`, `a_festival_or_arena_match_id_the_match_table_lacks_reads_as_an_id_only_row`
@@ -15936,13 +15936,13 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [x] **In-game:** with the calendar entry on schedule 5119004 (Tactical Formation), open the page; it shows the pick mode's page with its match button enabled, not an opening date (`gcg_festival_info` field 14 true).
   - [x] **In-game:** with a second client on the same schedule, both press match and accept; the duel table loads for both, and `GCGGameBriefDataNotify` 8691 names game 21.
 - [x] **GCG-107** Heated Battle Mode: Omnipotent Guide (mode `PAIMON`, game 21): both sides start with the hidden combat status 510101, whose skill 77 (`Effect_Fix_Paimon_8`, built in) fixes all eight Roll Phase dice to Omni, and the round goes from the roll to its actions with no reroll (`isIgnoreDicePhase`).
-  - plan: 074, 076, 037; crates: gcg-engine (`setup.rs`, `state.rs`, `phase.rs`, `builtin/`), multi (`gcg/create.rs`)
+  - plan: 074, 076, 037; crates: gcg-engine (`setup.rs`, `state.rs`, `phase.rs`, `script/builtin/`), multi (`gcg/create.rs`)
   - partial: the mode card and the dice from the card text, its eight Omni ahead of any artifact's or support's fixed dice, and the change to `Dice` allowing no seat (074 "Heated Battle Mode"); built from the card text as the equal fallback (11-30-2026) / whether official places 510101 itself or through another hidden card, and what the 7.2 client expects of the skipped reroll, are not recovered (079 "GCG Heated Battle Mode rules")
   - unit-tested: gcg-engine `a_mode_s_combat_statuses_are_on_both_sides_from_the_start`, `a_skipped_reroll_allows_no_seat_and_goes_to_the_first_action`, `omnipotent_guide_rolls_eight_omni_dice_for_each_side`, `omnipotent_guide_s_omni_win_over_the_active_character_s_fixed_dice_next_round`, `a_mode_card_the_catalog_cannot_run_is_refused_at_setup`, `a_heated_battle_mode_round_trips_through_the_setup_bin`, real pack `the_test_pack_s_omnipotent_guide_status_runs_on_the_builtin_eight_omni`; multi `an_omnipotent_guide_game_starts_both_sides_on_its_status_with_no_reroll`, `a_heated_battle_mode_whose_rules_are_not_built_is_refused`, `duel_mode_runs_every_festival_mode_resources_call_built`
   - [ ] **In-game:** in an Omnipotent Guide match (two clients, schedule 5119001), after both opening characters are chosen each side shows eight Omni dice, no reroll prompt appears, and the first player can act at once; the next round rolls eight Omni again, also for a side whose active character wears an elemental artifact such as 312302.
     - waiting: server data (079 "GCG Heated Battle Mode rules": built from the card text)
 - [x] **GCG-108** Heated Battle Mode: The Profound Purpose of Practice (mode `COST_REDUCTION`, game 22): the first card each round costs 2 less (510201), and each character's first skill or talent each round costs 1 less (510202).
-  - plan: 074, 076, 037; crates: gcg-engine (`setup.rs`, `state.rs`, `effect.rs`, `modifier.rs`, `ops.rs`, `builtin/`), multi (`gcg/create.rs`), resources (`excel/gcg.rs`)
+  - plan: 074, 076, 037; crates: gcg-engine (`setup.rs`, `state.rs`, `script/effect.rs`, `script/modifier.rs`, `ops/mod.rs`, `script/builtin/`), multi (`gcg/create.rs`), resources (`excel/gcg.rs`)
   - partial: both sides start with 510201 in their combat statuses and 510202 on every character, scripted from the card text as built-ins (`Card_Rule_5102011`, `Card_Rule_5102021`); a cut that changes no cost takes no round use, a Talent card's 1 comes from its target's 510202, a Technique takes none, the active character's cut applies before the round's 2 and a standby character's after it, and a revived character gets a fresh 510202 (074 "Heated Battle Mode", agent) / the hidden 510203 is not placed, and how official places the cards, restores them on a revive and writes their scripts is not recovered (079 "GCG Heated Battle Mode rules"); the hidden card stays out as the neutral fallback, as no text says what it does (11-30-2026)
   - unit-tested: gcg-engine `practice_takes_two_dice_off_the_first_card_each_round`, `a_free_first_card_leaves_practice_s_two_for_the_next_card`, `each_character_s_first_skill_each_round_costs_one_less`, `a_technique_takes_no_cut_from_its_character_s_practice_status`, `a_talent_card_takes_one_from_its_character_before_two_from_the_round`, `a_talent_for_a_standby_character_takes_that_character_s_cut`, `a_revived_character_gets_practice_s_character_status_back`, `a_mode_s_character_statuses_are_on_every_character_of_both_sides`, `a_mode_character_status_the_catalog_cannot_run_is_refused_at_setup`, `a_heated_battle_mode_round_trips_through_the_setup_bin`, real pack `the_test_pack_s_practice_and_reinforcements_cards_run_on_the_builtins`; multi `a_practice_game_starts_both_sides_on_its_round_and_character_statuses`; feature-gcg `the_open_practice_and_reinforcements_schedules_play_their_modes_games`; feature-activity `practice_and_reinforcements_schedules_open_their_modes`
   - [x] **In-game:** in a Practice match (two clients, schedule 5119002, match 102), both sides show the Practice combat status and each character the Practice character status; in the first round a 3-die card asks for 1 die and the next card its full cost, and the next round the first card again shows 2 less.
@@ -15951,7 +15951,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** in the same match, at the start of a round play a 3-die Talent card onto a standby character; it asks for no dice, and the active character's Normal Attack still shows 1 die less afterwards.
     - waiting: server data (079 "GCG Heated Battle Mode rules": built from the card text)
 - [x] **GCG-109** Heated Battle Mode: Reinforcements (mode `FAST`, game 23): switching is a Fast Action, and defeating an opposing character with a Combat Action keeps the turn (510301).
-  - plan: 074, 076, 037; crates: gcg-engine (`builtin/`), multi (`gcg/create.rs`), resources (`excel/gcg.rs`)
+  - plan: 074, 076, 037; crates: gcg-engine (`script/builtin/`), multi (`gcg/create.rs`), resources (`excel/gcg.rs`)
   - partial: both sides start with 510301, scripted from the card text as built-ins (`Card_Rule_5103011` every switch quick, `Card_Rule_5103012` an extra action after an opposing defeat during the owner's action, spent by a Fast Action as the engine spends any; 074 "Heated Battle Mode", agent) ; match 103, which the 7.2 match table lacks, reads as an id-only row as 101 and 102 are, so the Reinforcements page opens and its match queues (agent, as for 109) / the hidden 510302 is not placed, as no text says what it does (neutral fallback, 11-30-2026); the scripts and match row 103's server columns are not recovered (079 "GCG Heated Battle Mode rules")
   - unit-tested: gcg-engine `reinforcements_makes_every_switch_a_fast_action`, `defeating_an_opposing_character_with_a_combat_action_keeps_the_turn`, `a_defeat_by_a_fast_action_keeps_no_extra_turn_but_a_later_combat_defeat_does`, real pack `the_test_pack_s_practice_and_reinforcements_cards_run_on_the_builtins`; multi `a_reinforcements_game_starts_both_sides_on_its_combat_status`; feature-gcg `the_open_practice_and_reinforcements_schedules_play_their_modes_games`; feature-activity `practice_and_reinforcements_schedules_open_their_modes`; resources `a_festival_or_arena_match_id_the_match_table_lacks_reads_as_an_id_only_row`
   - [x] **In-game:** in a Reinforcements match (two clients, schedule 5119003, match 103), switching characters keeps the turn every time, and a Normal Attack that defeats the opposing active character gives the turn back to the attacker once the opponent has chosen its next character.
@@ -16064,7 +16064,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
   - [x] **In-game:** challenge a world card game NPC three times, giving each duel up after the opening; after the redraw and the roll every duel gives you the first action, never the NPC (the gate trace shows the first-hand `GCGMessagePack` naming your controller, 1).
 
 ### 12.7 Challenges, proficiency and the settle
-Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
+Crates: feature-gcg (`challenge/mod.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done, told at once by `GCGLevelChallengeFinishNotify` (7.2 7313) before the settle notify, as official `notifyChallengeFinish`.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level`, `a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
@@ -16081,7 +16081,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
 
 ### 12.8 The Cat's Tail tavern
-Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
+Crates: feature-gcg (`tavern/scene.rs`, `tavern/mod.rs`, `tavern/week.rs`), game seam `gcg/tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
 
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
   - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`; game `leaving_the_duel_marks_only_the_next_scene_entry`
@@ -16138,7 +16138,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
     - waiting: server data (079 "GCG week guest open conditions")
 
 ### 12.9 Player versus player
-Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
+Crates: feature-gcg (`pvp/invite.rs`, `pvp/matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
 
 - [x] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order (invite bans included) and the guest's prompt with its countdown; the guest's answer (`GCGApplyInviteBattleReq` 26351, official `inviteApply`): the invite checked and cleared, the host told by `GCGApplyInviteBattleNotify`, and an accept creating one PvP duel (game 10) for both, after giving up each player's active duel (official `startMultiGame`, the host's first, the create sent after both give ups are answered); a duel still being created, or a player outside a player scene (`GCG_NOT_IN_PLAYER_WORLD`, at a duel table for one), refuses the invite and the answer.
   - [x] **In-game:** in co-op, the guest declines one duel invite and accepts the next (invites sent (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only)); the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
@@ -16264,7 +16264,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [x] **In-game:** in a duel, pass every round until your hand holds 10 cards, then pass round after round; each End Phase gives way to the next round's Reroll screen, with no relog and back to duel (L15-6).
 
 ### 12.11 Elemental reactions
-Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plans: 076. Milestone: M8.
+Crates: gcg-engine (`script/builtin/mod.rs`, `damage/reaction.rs`, `damage/mod.rs`, `script/effect.rs`). Plans: 076. Milestone: M8.
 
 - [x] **GCG-59** Rule 2's reaction skills (101 to 117) and the cards they create run as engine built-ins, so a rule 2 level starts.
   - unit-tested: gcg-engine `every_reaction_of_the_rule_runs_and_the_duel_starts`, `the_test_packs_rules_1_and_2_run_every_reaction`, `builtins_load_only_for_the_skills_a_row_names`, `a_pack_script_replaces_the_builtin_of_the_same_name`
@@ -16351,7 +16351,7 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - [ ] **In-game:** `give` Ganyu and Undivided Heart (211011), build a deck with both and duel an NPC guest; on your turn with Ganyu active, hover the talent card: the opposing characters show the damage Frostflake Arrow would deal, a standby character shows no preview, and nothing on the board changes until you play it.
 
 ### 12.13 Card behaviour (authored scripts)
-Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
+Crates: gcg-engine (`catalog/mod.rs`, `script/mod.rs`, `script/effect.rs`, `script/modifier.rs`, `script/trigger.rs`, `ops/mod.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
 
 - [x] **GCG-69** The card catalog loads every card, skill and declared value of the pack and reads `Server/Gcg/Skill/` scripts; a card is playable only when every skill and every card it creates can run, and the rules fingerprint guards stored duels.
   - unit-tested: gcg-engine `a_card_is_playable_only_when_every_skill_can_run`, `a_card_is_playable_only_when_every_card_it_creates_is`, `a_script_that_does_not_parse_or_creates_an_unknown_card_fails_the_load`, `the_fingerprint_is_stable_across_two_loads_of_the_same_tables`, `changing_a_row_a_tag_a_script_a_declared_value_or_the_revision_changes_the_fingerprint`
@@ -16677,7 +16677,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
 
 ### 13.2 Applying, accepting and joining a world
-Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`, login transfer), gate, node. Plans: 033, 027, 028, 031, 041. Milestone: M6.
+Crates: game (`coop/apply/mod.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat/mod.rs`, login transfer), gate, node. Plans: 033, 027, 028, 031, 041. Milestone: M6.
 
 - [x] **MP-9** Request to Join (`PlayerApplyEnterMpReq`) is checked on the guest in official order (co-op not unlocked, self, a target on the guest's blacklist, co-op unavailable, a dungeon, another player's world, a guest in the own world, an own multiplayer world, an apply in flight, entering a scene), then reaches the host's game over `mp.apply` as the join request popup.
   - unit-tested: game `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`, `applying_from_another_players_world_is_refused`, `applying_with_a_guest_in_your_world_is_refused`, `applying_alone_from_your_own_multiplayer_world_is_refused`, `a_second_apply_in_flight_is_refused`, `applying_while_entering_a_scene_is_refused`, `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`, `an_apply_reaches_the_host_as_an_apply_notify`, `applying_to_a_player_you_block_is_refused_after_the_self_check`, `applying_to_a_player_you_block_is_refused_after_the_open_state_check`, `an_apply_forwards_the_applicants_blacklist_on_its_card`
@@ -16745,7 +16745,7 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
   - [ ] **In-game:** only with a second protocol version feature enabled and a second patched client available: A on the 7.2 client and B on the other version join each other; both see each other move and fight.
 
 ### 13.3 Playing together in one world
-Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, `monster_drop.rs`), player-core, world-scene, world-combat. Plans: 033, 041, 054, 056. Milestone: M6.
+Crates: game (seam `avatar/mod.rs`, `avatar/team.rs`, `facts.rs`, `avatar/revive.rs`, `scene/mod.rs`, `monster_drop.rs`), player-core, world-scene, world-combat. Plans: 033, 041, 054, 056. Milestone: M6.
 
 - [x] **MP-20** Co-op party bars show the other players' avatars with their level and HP (`InfoHooks::team_avatar` in multiplayer), and the co-op party view shows their details.
   - see also: CMB-4, WLD-34
@@ -16841,7 +16841,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [ ] **In-game:** then B presses "Return to Single-Player"; B reloads with `WorldDataNotify` flag 0, and a single-mode quest B holds moves on its next objective event (quest 407's cricket step after `give 100121`).
 
 ### 13.5 Co-op world chat
-Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
+Crates: game (`coop/chat/world.rs`, `coop/chat/mod.rs`). Plans: 033. Milestone: M6.
 
 - [x] **MP-34** Typed lines and emoji icons on the world channel (`PlayerChatReq`) reach every player in the world under the sender's name; a home world counts as multiplayer, a single world refuses with `NOT_IN_MP_MODE`.
   - unit-tested: game `a_line_reaches_every_world_player_trimmed_and_stamped_with_the_sender_and_time`, `an_icon_reaches_the_world_as_it_came`, `a_world_out_of_multiplayer_refuses_with_not_in_mp_mode`, `a_home_world_counts_as_multiplayer_whatever_its_mode`
@@ -16858,7 +16858,7 @@ Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
   - [ ] **In-game:** with A in B's world, run `chatban @<A's uid> 120`; A's co-op chat line and A's private line to B both fail (the gate trace shows `PlayerChatRsp` and `PrivateChatRsp` with retcode 798 and the ban's end) and B sees neither; A relogs and a line still fails; `chatban @<A's uid> off`, then A's next line reaches B.
 
 ### 13.6 Co-op matching
-Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.
+Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/apply/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.
 
 - [x] **MP-37** Domain co-op matching: a single player is offered to the highest world level host that fits (world level, blacklists either way, a 20-host sample), confirms within 30 s, and loads into the host's world; the host opens the domain team at the entrance.
   - unit-tested: multi `a_single_player_is_offered_to_the_highest_world_level_host_that_fits`, `a_host_above_the_guests_world_level_is_never_offered`, `a_lower_world_level_single_hosts_apart_but_a_higher_one_joins_the_waiting_host`, `a_blacklist_either_way_keeps_a_guest_from_a_host`, `no_fitting_host_makes_the_single_player_a_host`, `an_agreed_guest_takes_a_slot_and_leaves_the_pool`, `a_dungeon_match_pushes_the_host_the_offer_and_the_agreement_to_each_game`
@@ -16895,7 +16895,7 @@ Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/match
   - [ ] **In-game:** Two clients start general match 103801 (a ley line challenge row); both get the confirm prompt with two players queued, and the team forms without a third or fourth.
 
 ### 13.7 Region services in multi
-Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `social/`, `offline.rs`, `limits.rs`), game (`multi/`). Plans: 036, 037, 062, 065, 066. Milestone: M6.
+Crates: multi (`lib.rs`, `service/mod.rs`, `service/partition.rs`, `activity/`, `mail/`, `social/`, `delivery/offline.rs`, `limits.rs`), game (`multi/`). Plans: 036, 037, 062, 065, 066. Milestone: M6.
 
 - [x] **MP-43** One multi binary serves the services its config names (mail, social, offline, calendar, blueprint index, co-op directory, match pools, duel rooms), partitioned by uid, with one owner per service partition; node lists it as live.
   - unit-tested: multi `a_second_multi_serving_the_same_mail_partition_refuses_to_start`, `a_multi_with_another_partition_count_refuses_to_start`, `a_multi_with_no_services_refuses_to_start`, `a_running_multi_serves_the_mail_subjects_of_its_partitions_only`
@@ -17051,7 +17051,7 @@ Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.
   - unit-tested: crypto `seal_region_chunks_to_the_key_size_minus_eleven`, `sealed_region_decrypts_with_the_client_private_key`, `region_signature_verifies_with_the_server_public_key`, `sign_server_verifies_with_the_server_public_key`, `verify_server_rejects_an_altered_message`, `encrypt_to_server_decrypts_with_the_server_private_key`
 
 ### 14.3 Accounts and the account login
-Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs`, `http/register.rs`, `broker.rs`), data, bootstrap. Plans: 023, 024, 014. Milestones: M1, M6.
+Crates: sdk (`accounts/`, `http/login/passport.rs`, `http/login/shield.rs`, `http/login/granter.rs`, `http/register/mod.rs`, `broker.rs`), data, bootstrap. Plans: 023, 024, 014. Milestones: M1, M6.
 
 - [x] **PLT-20** Password login (`appLoginByPassword`, both fields RSA-encrypted) answers a session token; a wrong password answers 3208, undecryptable fields -10, a deleted account 3203, a missing `x-rpc-device_id` header a parameter error (an absent one is warned of in sdk's log, throttled, as on every login: a proxy that drops it stalls the 7.2 client after its password login).
   - unit-tested: sdk `passport_login_with_encrypted_credentials_returns_a_session_token`, `passport_login_with_a_wrong_password_answers_3208`, `passport_login_with_undecryptable_fields_answers_minus_10`, `passport_login_for_a_deleted_account_answers_3203`, `passport_login_without_a_device_header_answers_parameter_error`, `a_wrong_password_is_rejected_and_issues_no_token`, `an_encrypted_password_is_revealed_with_the_password_key_file`
@@ -17133,7 +17133,7 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
   - unit-tested: sdk `sdk_registers_with_the_node_of_each_configured_region`, `a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdown_alone`
 
 ### 14.4 SDK web endpoints
-Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), resources. Plans: 024, 023, 063, 064. Milestones: M1, M8.
+Crates: sdk (`http/`), bootstrap (`http/mod.rs`, `http/client_ip.rs`, `http/limiter.rs`), resources. Plans: 024, 023, 063, 064. Milestones: M1, M8.
 
 - [x] **PLT-40** Every client route answers under `/hk4e_global` and bare; an unknown path or an unregistered method answers 404 with an empty body and logs one `unhandled` info line; bodies over 1 MiB are refused before the handler.
   - unit-tested: sdk `prefixed_yields_the_global_and_bare_forms`, `an_unknown_path_answers_404_with_an_empty_body`, `a_known_path_with_an_unregistered_method_answers_404`, `a_login_body_over_1_mib_is_rejected_before_the_handler`, `a_body_that_is_not_json_answers_the_groups_parameter_error`
@@ -17196,7 +17196,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - unit-tested: sdk `start_leaves_healthz_out_and_run_serves_it`
 
 ### 14.5 Region list and dispatch
-Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. Plans: 025, 004, 028. Milestones: M1, M6.
+Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings/mod.rs`), crypto. Plans: 025, 004, 028. Milestones: M1, M6.
 
 - [x] **PLT-52** `GET /query_region_list` offers every configured region accepting the client's version, with the dispatch url from `public_url`, a trusted proxy's forwarded host, or `Host` (bad host values refused).
   - unit-tested: dispatch `the_region_list_offers_only_regions_accepting_the_client_version`, `the_dispatch_url_uses_public_url_then_forwarded_headers_then_host`, `the_value_a_trusted_proxy_appends_wins_over_the_client_value`, `host_values_that_would_bend_the_url_are_refused`, `region_list_golden_bytes_match_for_a_fixed_ec2b`, `the_region_list_names_the_region_on_the_request_host`
@@ -17272,7 +17272,7 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
   - [ ] **In-game:** with `evict_oldest_pending` on and `max_pending_sessions` at a small value, flood the gate with spoofed connects and log in; the client still gets in and stays connected.
 
 ### 14.7 Gate sessions: frames, keys, version and limits
-Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp, crypto, proto. Plans: 026, 005, 008, 079. Milestone: M1.
+Crates: gate (`session/`, `udp.rs`, `session/table.rs`, `config.rs`, `metrics.rs`), kcp, crypto, proto. Plans: 026, 005, 008, 079. Milestone: M1.
 
 - [x] **PLT-69** The client frame codec (`0x4567`, cmd id, head and body lengths, `0x89AB`) parses and writes every frame; a malformed frame is a frame error, and eight bad frames in a row close the session.
   - unit-tested: gate `frame_golden_bytes_parse_and_write`, `a_frame_with_a_head_round_trips`, `parse_rejects_a_bad_head_magic`, `parse_rejects_a_bad_tail_magic`, `parse_rejects_trailing_bytes`, `parse_rejects_a_head_over_the_limit`, `eight_bad_frames_in_a_row_close_the_session`, `an_undecodable_head_is_a_bad_frame`
@@ -17507,7 +17507,7 @@ Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (My
   - unit-tested: sdk `migration_0002_adds_its_columns_to_an_existing_database`, `migration_0007_adds_the_setting_and_audit_tables`
 
 ### 14.12 The broker: in-process, hub and NATS
-Crates: transport (`broker.rs`, `router.rs`, `in_process.rs`, `hub/`, `nats.rs`, `envelope.rs`, `subject.rs`, `typed.rs`, `catalogue.rs`, `presence.rs`, `region_clock.rs`, `multi.rs`), common. Plans: 010, 011, 012, 036. Milestones: M1, M6 (NATS).
+Crates: transport (`broker/mod.rs`, `router/mod.rs`, `broker/in_process.rs`, `hub/`, `broker/nats.rs`, `wire/envelope.rs`, `address/subject.rs`, `address/typed.rs`, `catalogue.rs`, `presence.rs`, `settings/clock.rs`, `multi.rs`), common. Plans: 010, 011, 012, 036. Milestones: M1, M6 (NATS).
 
 - [x] **PLT-129** Servers talk over one broker API (publish, request, subscribe, queue-group serve) with the same delivery rules on every backend (S1 to S11: fan-out, one queue member per group, publish order, no-responders, timeouts, per-subscription drops, the payload cap).
   - unit-tested: transport `s1_publish_without_subscribers_succeeds`, `s3_each_queue_group_gives_one_copy_to_one_member`, `s4_one_brokers_messages_arrive_in_publish_order`, `s6_request_without_a_subscription_fails_with_no_responders`, `s8_full_subscription_drops_for_that_subscription_only`, `s9_payload_over_the_limit_fails_at_the_sender`, `fanout_delivers_one_copy_to_every_subscriber`, `queue_group_rotates_through_its_members_in_order`, `request_with_no_subscriber_gets_no_responders_back`
@@ -18837,7 +18837,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: every request has its handler on main (the crystal link, arena level start, buoyant combat, electrohercules and Aster ones in the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`) / only `EnterTrialAvatarActivityDungeonReq` reaches the server from the 7.2 client
   - [ ] **In-game:** with a character trial event scheduled, enter a trial from its page; the gate trace shows `EnterTrialAvatarActivityDungeonReq` (20741) decoded, never undecodable, and answered on 29493.
 - [x] **PRO-160** The Effigy Challenge requests `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`: the server answers them on the base schema; the 7.2 client has no command for them.
-  - partial: every request has its handler (feature-activity `effigy.rs`, `effigy_v2.rs`, FEA-367 and FEA-246) / none reaches the server from the 7.2 client
+  - partial: every request has its handler (feature-activity `activities/effigy.rs`, `activities/effigy_v2.rs`, FEA-367 and FEA-246) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` as commands, 009 12-01)
 - [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
@@ -18860,7 +18860,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
     - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq` as a command, 009 12-04)
     - blocked: prerequisite (the 7.2 client lacks `FungusRenameReq` as a command, 009 12-01)
 - [x] **PRO-177** The Lantern Rite fireworks reform `LanternRiteDoFireworksReformReq`: the server answers it on the base schema; the 7.2 client has no command for it.
-  - partial: `lantern_rite.rs` answers it (FEA-285 part 5) / it never reaches the server from the 7.2 client
+  - partial: `activities/lantern_rite.rs` answers it (FEA-285 part 5) / it never reaches the server from the 7.2 client
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq` as a command, 009 12-01)
 - [x] **PRO-178** The roguelike and rogue diary requests `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`: the server answers them on the base schema; the 7.2 client has no command for the first four (only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass) and none for `RogueSwitchAvatarReq` either: 1365, once mapped to it, is `UgcSetUpAvatarTeamReq` (009 12-04).
@@ -18871,7 +18871,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
     - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
       12-01)
 - [x] **PRO-179** The Fleur Fair requests `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
-  - partial: every request has its handler (the settle in feature-activity `fleur_fair.rs`, the start and replay in the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`; FEA-279) / none reaches the server from the 7.2 client
+  - partial: every request has its handler (the settle in feature-activity `activities/fleur_fair.rs`, the start and replay in the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`; FEA-279) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks the three requests as commands, 009 11-27 census and 12-01)
 - [x] **PRO-180** The coin collect skill choice `CoinCollectChooseSkillReq`: the server answers it on the base schema (the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`); the 7.2 client has no command for it.
@@ -19228,7 +19228,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
     - waiting: client recovery (a runtime read of the 7.2 client: which row ids each reward tab sends, what marks a row claimable, and which of 7148's and 9870's lists fill which taken list)
 - [ ] **FUT-12** Stygian Onslaught: its stages, difficulties, scoring and rewards.
   - plan: 083
-  - crates: feature-activity (`ley_line.rs`), game seam (`ley_line.rs`)
+  - crates: feature-activity (`activities/ley_line.rs`), game seam (`activity/ley_line.rs`)
   - waiting: client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs and the exit button (the boss's dungeon is an assumption and an agent pick, 083 open question 9): it waits on 21710's context (live trace 11-28), and with one its dialog sends 158 or, solo (one entry in 21710's `player_list` 15), 6042, which carries the confirm's popular set; their meaning and replies wait on the live trace in 083 open question 14)
   - partial: the current season from the client schedule, activity 5269's detail at `ActivityInfo` 90 carrying the artifact claim switch (4, true while 5269 is opening and the season's outbreak, its first `DIJKAKEPGPK` (10) days, holds; resent when it ends) and the current season's kept clears (12, one record per difficulty with its time; 2, the hardest of them), resent after a new record, at the daily refresh and at the season handover (a wall timer at each begin and the second after each listed end, re-checked on a clock shift, cancelled on leaving, also resending 8055), the unlock value (the resident info's 14: the hardest difficulty cleared in a past season, this season's clears counting from the next; the resident info goes on every detail, 0 and no domain included, since the 7.2 client locks every difficulty without one) and a confirm below a difficulty's `BIHODGKAKBP` threshold, or at a difficulty without its row, refused with 14273, the popular list (8055) in the login burst (never from the login hook), on a calendar landing after the login, on the record's opening and at the daily refresh from the optional `Server/LeyLinePopularAvatar.json` (empty without the season's row) and a confirm refused as stale (14293) only when it carries a non-empty list that differs from that one as a set, the team confirm (20391) checks (empty slots dropped, at most four avatars a team, at most one team per boss of the level (14258), from Menacing no character in two teams (14257), 14271 from inside the fight, 14283 from a co-op world) and entry into the lowest boss's server-only dungeon of the optional `Server/LeyLineFight.json`, else the difficulty's dungeon (20003 to 20005 on difficulties 1 to 3, else 20000), answered by 28510, the optional `Server/LeyLineReliquaryDrop.json` loaded, on a won fight the confirming player's best clear per season and difficulty (timed from the fight's first challenge start, a 0-second clear not kept, kept after the activity closed, per player in the `feature-activity/ley-line-clears` save part so the next season's schedule keeps them, q365; 083, 11-30-2026) and the settle notify (26544) with its time and new record flag, and on a loss or a leave 26544 with `is_succ` false, a friend's profile (`SocialDetail` 37 to 39) carrying the latest season's hardest clear and its time, the artifact domain pick (7624) saved, answered on 2624 (14289 for an unknown id or 0) and carried in the detail's resident info, the open domain list (5027) sent unasked in the login burst (after 8055), on a calendar landing after the login (after a resent detail), on the record's opening (after its `ActivityInfoNotify`) and after each `GetActivityInfoRsp` carrying activity 5269 (outside the burst always after a detail, as the 7.2 client's auto-pick needs) with every `LeyLineReliquary` id, and the artifact claim (22026) priced as the domain's statue (original resin or its stand-in), paid from the picked domain's `Server/LeyLineReliquaryDrop.json` row of its cost type, or without one from the domain statue's own drop as its statue claim rolls it (q337 assumed), and answered on 9785 with the rolled items, refused outside the outbreak (14291), below the `LeyLineChallengeConst` level (45, 14286), without a won fight since the last loss, or once the player left the fight's scene or confirmed another fight (14272), a second time for one clear (14288) and after a clear below Hard (`CKGLJGJAOPM`, 14290), an unpicked domain now 14289, the difficulty watchers (a clear moves its difficulty's and every easier one's, Dire's timed one within 180 s) and the resin watcher (each claim's original resin worth, 20 or 60) / the detail's other record fields (10, the records' 6, 7 and 14), `SocialDetail` 40 (the medal flag), whether official's unlock value takes in this season's clears at once or only from a later season (server data), fielding the confirmed teams, the boss's own dungeon on difficulties 4 to 6, the extra artifact per 120 resin spent (server data), co-op, friend records, 5027's request, the claim's field 4 and its trial character refusal (14287), the visited-domain rule for the open list (no entered-domain record kept), the popular list in the detail's resident info (13, unmapped), and the fight rows' monsters, challenges (each with its team `round`) and galleries (loaded, not spawned)
   - unit-tested: feature-activity `the_season_whose_window_holds_now_is_current`, `no_season_is_current_before_the_first_or_after_the_last`, `a_season_opens_on_its_begin_second_and_hands_over_on_the_next`, `a_level_is_found_by_its_difficulty_among_the_season_levels`, `owned_unrepeated_teams_pass_and_no_team_keeps_the_current_one`, `a_repeated_unowned_empty_or_oversized_team_is_refused`, `more_teams_than_battlefields_are_refused`, `an_exclusive_difficulty_refuses_a_character_in_two_teams`, `a_confirm_from_menacing_up_refuses_a_character_in_two_teams_or_a_fourth_team`, `a_clear_moves_the_watchers_of_its_difficulty_and_easier_ones_within_their_time`, `claimed_resin_adds_up_on_the_resin_watcher`, `the_outbreak_holds_for_the_season_first_days`, `a_claim_takes_a_won_fight_from_hard_up_once`, `an_ended_claim_is_refused_as_outside_the_challenge`, `a_claim_is_refused_below_its_level_or_after_the_outbreak`, `the_outbreak_end_resends_the_detail_with_the_artifact_claim_shut`, `the_first_and_any_faster_clear_are_new_records_and_a_slower_one_is_not`, `another_difficulty_or_season_keeps_its_own_record`, `a_confirm_enters_the_season_dungeon_at_the_level_revise_level`, `a_confirm_enters_the_dungeon_its_difficulty_row_names`, `empty_slots_are_dropped_before_the_team_checks`, `a_confirm_is_refused_while_the_activity_is_open_but_no_season_holds_now`, `a_confirm_with_no_dungeon_configured_is_refused_last`, `the_first_refusal_in_plan_order_wins`, `a_confirm_is_refused_when_closed_stale_or_at_a_missing_difficulty`, `a_won_fight_settles_with_its_time_and_keeps_the_best_through_a_relog`, `past_clears_survive_the_next_season_s_schedule_and_a_relog`, `clears_kept_on_an_older_detail_move_over_on_spawn_and_count_with_the_next_clear`, `an_older_detail_s_clears_survive_a_handover_before_any_new_clear`, `a_lost_fight_settles_unsuccessful_and_keeps_nothing`, `a_zero_second_clear_is_sent_but_not_kept`, `a_fight_won_after_the_activity_closed_still_settles_and_keeps_its_clear`, `the_login_burst_sends_the_popular_list_empty_without_a_row`, `a_sent_popular_list_is_stale_unless_it_holds_the_same_characters`, `a_confirm_carrying_the_season_popular_list_or_none_passes_and_another_is_stale`, `the_login_burst_sends_the_current_season_popular_list`, `the_daily_refresh_sends_the_current_season_popular_list_again`, `an_activity_opening_mid_session_sends_the_season_popular_list`, `a_confirm_enters_the_lowest_boss_with_a_recorded_dungeon_over_the_tables`, `the_detail_opens_the_artifact_claim_with_or_without_records`, `the_detail_shuts_the_artifact_claim_once_the_activity_closed`, `the_profile_shows_the_latest_season_hardest_clear_with_its_time`, `no_clear_shows_no_profile_record`, `the_profile_reads_the_kept_clears_after_the_activity_closed`, `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`, `a_domain_outside_the_table_is_refused_and_the_pick_kept`, `a_pick_is_refused_while_the_activity_is_closed`, `the_login_burst_lists_every_reliquary_as_open`, `the_login_hook_sends_no_page_list_and_the_burst_sends_both`, `a_relog_burst_sends_both_page_lists`, `a_ley_line_opening_at_login_sends_its_lists_from_the_burst_alone`, `the_burst_sends_no_page_list_without_an_open_ley_line`, `a_calendar_landing_after_the_login_sends_both_page_lists_once`, `an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none`, `a_claim_pays_from_the_picked_domain_row_of_its_cost_type`, `a_claim_without_a_pick_or_the_open_activity_is_refused`, `a_claim_without_a_row_of_its_cost_type_names_only_the_domain`, `each_claim_item_lands_with_its_weight_in_the_claims_odds`, `the_season_records_list_each_difficulty_and_the_hardest_of_that_season`, `a_season_without_a_clear_has_no_record`, `a_new_record_is_resent_in_the_detail_and_kept_through_a_relog`, `a_zero_second_clear_resends_no_detail`, `the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records`, `the_next_season_edge_is_a_begin_or_the_second_after_a_listed_end`, `the_unlock_value_is_the_hardest_difficulty_cleared_before_the_current_season`, `a_confirm_stays_locked_until_a_past_season_clear_reaches_its_threshold`, `the_detail_always_carries_a_resident_info_with_the_past_seasons_unlock_value`, `a_confirm_at_a_difficulty_without_its_row_is_refused_as_the_client_locks_it`, `the_season_handover_resends_the_popular_list_and_the_detail_without_its_records`, `the_season_handover_counts_the_ended_season_clears_in_the_unlock_value`, `a_clock_shifted_past_the_handover_resends_the_detail_at_once_and_only_once`, `a_clock_rewound_across_the_handover_resends_last_season_records_and_rearms`, `leaving_cancels_the_season_timer`, `the_info_reply_is_followed_by_every_reliquary_so_the_client_can_auto_pick`, `an_info_reply_without_the_open_ley_line_sends_no_reliquary_list`, `an_activity_opening_mid_session_lists_every_reliquary_after_its_detail`, `a_calendar_landing_after_the_login_lists_every_reliquary_after_the_detail`; player-watcher `the_stygian_onslaught_kinds_are_recovered_leaves`; feature-social `a_detail_carries_the_published_stygian_onslaught_record`, `a_detail_without_a_record_leaves_the_stygian_onslaught_part_zero`; game `the_clear_time_runs_from_the_attempt_first_challenge_start`, `a_won_fight_settles_its_creator_with_a_kept_clear`, `a_lost_or_left_fight_settles_unsuccessful_and_keeps_nothing`, `a_fight_whose_scene_goes_with_its_last_player_settles_unsuccessful`, `a_guest_in_the_fight_is_not_settled`, `a_confirm_from_inside_the_fight_or_a_co_op_world_is_refused_with_the_mode_codes`, `a_claim_after_leaving_the_fight_is_refused_as_outside_the_challenge`, `a_reliquary_claim_pays_the_statue_resin_and_grants_its_drop_rows_over_the_statue_drop`, `a_reliquary_claim_without_drop_rows_grants_the_domain_statue_roll`, `a_reliquary_claim_without_a_pick_or_enough_resin_pays_nothing`, `a_claim_cost_is_the_statue_resin_or_its_stand_in_and_refuses_the_rest`, `a_second_claim_of_one_clear_is_refused_and_charges_nothing`; resources `a_season_row_reads_its_obfuscated_window_and_dungeons`, `a_level_row_reads_its_obfuscated_difficulty`, `a_dungeon_row_reads_its_dungeon`, `a_difficulty_row_reads_its_obfuscated_dungeon_or_none`, `a_reliquary_row_reads_its_id_and_domain`, `the_const_row_reads_its_activity_and_claim_level`, `a_fight_row_reads_its_dungeon_rounds_monsters_challenges_and_galleries`, `a_fight_row_without_a_dungeon_reads_none`, `a_fight_row_with_an_unknown_field_is_refused`, `a_popular_row_reads_its_season_and_avatars`, `a_drop_row_is_keyed_by_domain_and_cost_type`, `a_drop_row_with_an_unknown_field_is_refused`, `the_fixture_ley_line_overlays_load`, `the_ley_line_overlays_are_optional`, `a_ley_line_overlay_with_a_repeated_key_or_an_unknown_field_fails_the_load`

@@ -5,12 +5,12 @@ use tracing::{debug, error};
 use crate::catalog::{CardCatalog, SkillRun};
 use crate::damage::Damage;
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
-use crate::modifier::{Spend, Used};
-use crate::output::{Msg, Reason};
+use crate::script::modifier::{Spend, Used};
+use crate::script::trigger::{Event, ScriptCtx};
 use crate::script::{Effect, TriggerPoint};
 use crate::setup::ReserveCard;
 use crate::state::{Duel, EndReason, Life, Zone};
-use crate::trigger::{Event, ScriptCtx};
+use crate::view::output::{Msg, Reason};
 
 /// More actions than this in one resolve is a trigger loop in content.
 ///

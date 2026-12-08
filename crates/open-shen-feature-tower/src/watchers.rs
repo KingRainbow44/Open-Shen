@@ -10,7 +10,7 @@ use open_shen_resources::WatcherTriggerType;
 use open_shen_types::GadgetId;
 
 use crate::record::TowerRecords;
-use crate::schedule;
+use crate::record::schedule;
 use crate::settle::TowerSettle;
 
 /// `DONE_TOWER_STARS` counts the entrance stars earned before the watcher was added.

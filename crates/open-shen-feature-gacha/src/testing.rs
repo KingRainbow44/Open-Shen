@@ -28,9 +28,9 @@ use open_shen_types::{
 
 use crate::banner::{RawBannerEntry, apply_banner_windows};
 use crate::handlers::OPEN_STATE_GACHA;
-use crate::history::{AppendGachaRecords, IssueAuthkey};
 use crate::state::GachaState;
 use crate::types::Rarity;
+use crate::wish::history::{AppendGachaRecords, IssueAuthkey};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.

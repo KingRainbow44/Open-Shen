@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use metrics::{counter, gauge, histogram};
 
-use crate::subject::Subject;
+use crate::address::subject::Subject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BackendKind {

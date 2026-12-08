@@ -1,8 +1,8 @@
 use super::Cx;
 use crate::api::Step;
 use crate::input::WatcherEvent;
+use crate::input::stats::{Activity, Record};
 use crate::state::{WatcherConfig, Watchers};
-use crate::stats::{Activity, Record};
 
 pub(super) fn fly(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Fly)
@@ -159,7 +159,7 @@ mod tests {
     use crate::state::{WatcherId, WatcherKind, Watchers};
     use open_shen_resources::AbilityState;
 
-    use crate::stats::{Activity, Record, Records, ability_state_passed};
+    use crate::input::stats::{Activity, Record, Records, ability_state_passed};
     use crate::testing::{Harness, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Achievement, 81022);

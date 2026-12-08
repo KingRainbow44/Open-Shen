@@ -3,7 +3,7 @@
 use open_shen_types::UnixMillis;
 
 use super::{AdminError, clock_op};
-use crate::identity::Region;
+use crate::address::identity::Region;
 
 /// The latest a clock may read: the client keeps times in `u32` seconds.
 const LATEST_MS: i64 = 4_294_967_295_000;

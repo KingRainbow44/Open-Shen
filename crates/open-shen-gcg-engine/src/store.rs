@@ -1,8 +1,8 @@
 use crate::dice::DieFace;
 use crate::error::StoreError;
-use crate::gm::GmChange;
 use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::ops::Operation;
+use crate::ops::gm::GmChange;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
     DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
@@ -280,13 +280,13 @@ mod tests {
     use crate::dice::Element;
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
-    use crate::output::Pack;
     use crate::setup::{
         DeckList, DuelMode, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
     };
     use crate::state::Duel;
     use crate::testing::{T0, timed};
     use crate::view::DuelView;
+    use crate::view::output::Pack;
 
     fn guid(value: u32) -> CardGuid {
         CardGuid::new(value).unwrap()

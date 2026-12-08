@@ -5,7 +5,6 @@ mod metrics;
 mod proto_ops;
 mod routing;
 mod session;
-mod table;
 mod throttle;
 mod udp;
 
@@ -32,7 +31,7 @@ use tracing::{error, info, warn};
 pub use config::{
     GateConfig, KcpSection, LimitsConfig, load_config, max_inbound_bytes, max_message_bytes,
 };
-pub use table::{SessionHandle, SessionTable};
+pub use session::table::{SessionHandle, SessionTable};
 
 use crate::metrics::Peaks;
 use crate::routing::router::Router;

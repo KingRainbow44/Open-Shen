@@ -5,11 +5,11 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
 
-use open_shen_player_quest::accept_text::{
+use open_shen_player_quest::analysis::shape::accept_text::{
     Calibration, InferredRow, MainKind, Method, Rule, TextFacts, calibrate, infer, main_kind,
     render_row,
 };
-use open_shen_player_quest::shape::{render_text, shape};
+use open_shen_player_quest::analysis::shape::{render_text, shape};
 use open_shen_resources::formula::accept_cycle::cycles;
 use open_shen_resources::{Area, PackDir, QuestTables, ResourcePack, ResourcesConfig};
 use open_shen_types::MainQuestId;

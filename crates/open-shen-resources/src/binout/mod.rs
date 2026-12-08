@@ -1,21 +1,12 @@
 use open_shen_types::SceneId;
 
 pub(crate) mod ability;
-pub(crate) mod ability_group;
 pub(crate) mod coop;
 pub(crate) mod entity;
-pub(crate) mod gadget;
-pub(crate) mod global_combat;
-pub(crate) mod level_entity;
-pub(crate) mod level_layout;
 pub(crate) mod quest;
-pub(crate) mod scene_npc_born;
-pub(crate) mod scene_point;
-pub(crate) mod scene_point_array;
-pub(crate) mod scene_route;
+pub(crate) mod scene;
 pub(crate) mod talent;
 pub(crate) mod widget;
-pub(crate) mod world_area;
 
 /// The scene of `scene<N><suffix>`.
 ///

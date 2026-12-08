@@ -14,6 +14,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use crate::address::subject::{QueueGroup, ReplyTo, Subject, SubjectError};
 use crate::config::{HubAddress, HubConfig};
 use crate::hub::auth::{HELLO_LABEL, HubSecret, hub_proof, verify};
 use crate::hub::frame::{
@@ -24,7 +25,6 @@ use crate::metrics::{self, BackendKind};
 use crate::router::{
     ConnId, Delivery, INBOX_PREFIX, Router, RouterError, is_inbox, is_inbox_target,
 };
-use crate::subject::{QueueGroup, ReplyTo, Subject, SubjectError};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// EMFILE fails every accept at once.
@@ -1036,13 +1036,13 @@ mod tests {
 
     #[tokio::test]
     async fn two_regions_share_one_hub() {
+        use crate::address::identity::{Identity, Region, Scope, ServerId, ServiceKind};
+        use crate::address::subject::Delivery;
+        use crate::address::typed::Rpc;
         use crate::broker::Broker;
         use crate::config::BrokerConfig;
-        use crate::envelope::Context;
-        use crate::identity::{Identity, Region, Scope, ServerId, ServiceKind};
         use crate::proto::Envelope;
-        use crate::subject::Delivery;
-        use crate::typed::Rpc;
+        use crate::wire::envelope::Context;
 
         const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
         let path = temp_path("regions.sock");

@@ -21,11 +21,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/eye.rs`: Eye points (official `setEyePoint`, `clearEyePoint`, `notifyEyePointState`):
   `EyePointSpec`, `EyeRegion`, `EyeStream`, `PlayerEyePoint`, `set_eye_point`,
   `clear_eye_point`, `eye_point`; the view and load anchor follow the point, a view reset drops it.
-- `src/aoi/group_vision.rs`: `GroupVisionType` on group members, the player's
-  `GroupVisionTypes` (own set, region sets, final set), `VisionTypeMutex` (a held region source
-  type hides its targets from the region sets), the set, add, del and reset calls,
-  `set_region_group_vision` (official `setRegionGroupVisionActive`: off keeps region sets out of
-  the final set; a goto keeps the switch, a new scene drops it) and `holds_group_vision_type`.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
@@ -37,10 +32,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   (room 0 ignored).
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see` (a member's
   group vision type first).
-- `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
+- `src/aoi/vision/group.rs`: `GroupVisionType` on group members, the player's
+  `GroupVisionTypes` (own set, region sets, final set), `VisionTypeMutex` (a held region source
+  type hides its targets from the region sets), the set, add, del and reset calls,
+  `set_region_group_vision` (official `setRegionGroupVisionActive`: off keeps region sets out of
+  the final set; a goto keeps the switch, a new scene drops it) and `holds_group_vision_type`.
+- `src/aoi/vision/mod.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
-- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the scene
-  and level 1 polygon check behind `area_polygon_check`, with a 10 m margin), `login_area` (a
+- `src/area/mod.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the
+  scene and level 1 polygon check behind `area_polygon_check`, with a 10 m margin), `login_area` (a
   login entry's area from the spot's level 1 polygon, else the held one), the `SceneUnlockFacts`
   cached fact and its resend on change, `InstanceForces` with `unlock_instance_force`,
   `lock_instance_force` and
@@ -49,7 +49,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
   group change resends it) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
-- `src/area_play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
+- `src/area/play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
   `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,
   `onChangeClimateType`) and `notify_area_play` (`AreaPlayInfoNotify`, official
   `notifyAreaPlayData`); a spawn with `climate_meter` off drops a saved `Climate`; the regional
@@ -65,11 +65,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   first appear so the appear carries it), `AuthorityPrefs`, `AuthorityLocked` and
   `unlock_authority` (which also drops a forced hold), the `RefreshEntityAuthNotify` handler
   (official `onRefreshEntityAuthNotify`: up to 20 closest-preferring entities re-picked in order).
-- `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
-  `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
-  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus
-  `min(PlayerRtt, 999)` ms).
-- `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
+- `src/climate/codes.rs`: `JsonClimateType`, official's climate type codes and `is_trans`.
+- `src/climate/mod.rs`: `climate_area_type` and `modify_climate_area` (official
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
@@ -87,28 +84,19 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
   `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
   `resetCurClimateMeter`) move the meter for 045's climate actions.
-- `src/climate_rates.rs`: `JsonClimateType`, official's climate type codes and `is_trans`.
 - `src/config.rs`: `WorldSceneConfig` (with `check_unexpected_pos`) and `SpeedCheckConfig`, the
   `[game.world]` switches (`keep_last_valid_across_console_tp` the only looser-than-official one).
-- `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
-  its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
-  `player_entered` from the init finish (replays for the last one waited on), and the end
-  (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
-- `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order
-  (the scene's play team entities to every scene player, as official `notifyAllPlayTeamEntity`);
-  a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
-- `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
-  reasons, the home scene jump, the gallery, the gallery back and the force quit), `resolve` to a scene and position (a
-  dummy point through `SceneDummyPoints`; a dungeon's born point is its `SceneBornPoints` entry,
-  as official `DungeonScene::getBornPoint`; a `Resume` whose saved scene is of the other world
-  kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
-  other world kind is skipped, so a relogin inside the own home stays there, as official
-  `reloginInHomeWorld`), `enter_type` (the own big world from the own home is `ENTER_JUMP`, from
-  elsewhere `ENTER_BACK`, as official `jumpToScene`), `TransferReason::from_code`,
-  `CrossWorldDest`.
-- `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
+- `src/enter/handshake/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's
+  order (the scene's play team entities to every scene player, as official
+  `notifyAllPlayTeamEntity`); a full entry asks the `entry_avatar_rows` hooks for each field avatar
+  after the game time.
+- `src/enter/handshake/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
   `enterSceneDone`), undoing a stale client move read since init finish.
+- `src/enter/handshake/mod.rs`: Handshake module list.
+- `src/enter/handshake/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from
+  `InfoHooks::dungeon_id` on the destination scene for every enter into it, else the destination's.
+- `src/enter/handshake/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
 - `src/enter/membership.rs`: `ScenePresence`, `ConsoleTeleport` (the token of the game console's
   teleport), `place_entering` (`place_player` on the destination; with
   `keep_last_valid_across_console_tp` a console teleport keeps its scene's last valid position),
@@ -120,15 +108,27 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
   reservation.
 - `src/enter/mod.rs`: Enter module list and re-exports.
-- `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
-  the destination scene for every enter into it, else the destination's.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
   `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `NearestReborn` (scene play
   reborn points, the nearest taken after the last valid position), `nearest_point` and
   `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
   `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
-- `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
-- `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
+- `src/enter/transfer/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans
+  climate
+  reasons, the home scene jump, the gallery, the gallery back and the force quit), `resolve` to a scene and position (a
+  dummy point through `SceneDummyPoints`; a dungeon's born point is its `SceneBornPoints` entry,
+  as official `DungeonScene::getBornPoint`; a `Resume` whose saved scene is of the other world
+  kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
+  other world kind is skipped, so a relogin inside the own home stays there, as official
+  `reloginInHomeWorld`), `enter_type` (the own big world from the own home is `ENTER_JUMP`, from
+  elsewhere `ENTER_BACK`, as official `jumpToScene`), `TransferReason::from_code`,
+  `CrossWorldDest`.
+- `src/enter/transfer/guard.rs`: Official `SceneTransferGuardComp`: `TransferGuard` on a big world
+  scene entity, `GuardParam`, `start_guard`, `attach_guard`, `stop_guard`, its 1 s timer
+  (`TransferGuardKick` for every other guest, the timeout stop), entered and left players,
+  `guard_refuses_jump` and `guard_refuses_entry` (the current and destination scene's, read by
+  `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
+- `src/enter/transfer/mod.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
   `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
   transfer emits `PointJumpStarted`; never same-scene out of a retired scene),
   `can_transfer_replacing` and
@@ -137,6 +137,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   keeps it), `begin_login_enter`,
   `begin_arrival` (its `ArrivalFrom`: the own home, a guest's relogin or elsewhere),
   `jump_in_place`, the transfer guards, `set_return_location`.
+- `src/enter/unexpected_pos.rs`: Official `checkUnexpectedPos` behind `check_unexpected_pos`: the 15
+  s timer, `in_open_area` (the scene's open area file, none holds everything) and `safe_spot` (the
+  scene row's `safePoint`), a `Gm` jump there.
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
   runs `InfoHooks::avatar_entered` once it gains `InScene`, before any appear, and
@@ -151,12 +154,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
   `PointJumpStarted` and others).
-- `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
-  `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's
-  weather templates every `CONST_VALUE_WEATHER_INTERVAL` game hours, `refresh_weather_areas`
-  (owner's weather lock, the hour notify, `WeatherChanged`), `refresh_weather_on_time`,
-  `on_scene_weather_forcast` (official `onSceneWeatherForcastReq`) and `force_forecast` (GM
-  `WEATHER`'s count).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
@@ -180,13 +177,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
 - `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
   kind markers.
-- `src/level_config.rs`: `LevelConfigs` on a scene (official `level_config_name_vec_`: the scene
-  row's level entity config, then each one added), `add_level_config`, `reset_level_configs` and
-  the names `SceneDataNotify` lists.
 - `src/lib.rs`: Module list, `PLUGIN`, `BIG_WORLD_MAIN_SCENE` and `default_main_scene`.
-- `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
-  broadcast and its world and scene builders.
-- `src/movement.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the
+- `src/movement/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s
+  location broadcast and its world and scene builders.
+- `src/movement/mod.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the
   `NOTIFY` and `FIGHT` moves are withheld, never dropped), sync transform and forced position
   handlers, the
   `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
@@ -206,21 +200,26 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   enforcement on, an in-place transfer to the last drag's server position), the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
   `isPosValid` and `isValidRot`).
+- `src/movement/route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
+  `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
+  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus
+  `min(PlayerRtt, 999)` ms).
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.
-- `src/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
-  `ScenePlayerInfoNotify`, `HostPlayerNotify`, and the 1 s `WorldPlayerRTTNotify` timer.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
   `default_main_scene` (official `getDefaultWorldMainSceneId`: the default world's
   `WorldExcelConfigData` main scene, else `BIG_WORLD_MAIN_SCENE`, scene 3), which a big world's
   `WorldState::main_scene` and the game seam read.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
-- `src/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (an entered room of
-  the player's own world from anywhere, never the main scene; a guest's waits in
-  `PendingRoomLocks`) and the 1 s timer landing those, then sending a locked room's owner to the
-  main scene's last valid place, else its born point (`ForceQuitScene`).
-- `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
+- `src/scene/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene
+  with its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
+  `player_entered` from the init finish (replays for the last one waited on), and the end
+  (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
+- `src/scene/level_config.rs`: `LevelConfigs` on a scene (official `level_config_name_vec_`: the
+  scene row's level entity config, then each one added), `add_level_config`, `reset_level_configs`
+  and the names `SceneDataNotify` lists.
+- `src/scene/mod.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `SceneBornPoints`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops
@@ -228,10 +227,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   fresh instance; it goes with its last player; a `WithWorld` kind is refused), `is_retired` and
   `reinstate_scene` (the index entry and the tag ops back),
   `players_in_scene`.
-- `src/spring.rs`: Official `PlayerWorldScene`'s spring: `SpringPool` on `OwnedScene`,
-  `SpringRules` (the spring consts), `spring_heal` (official `Avatar::useSpring`'s amounts,
-  `SpringUse` manual or auto), `change_pool`, `recover`, `spring_pool` and `edit_spring_pool`.
-- `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
+- `src/scene/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
   `set_scene_tag` and `change_level_tag` (only the target's series subgroup gives way, a tag in
@@ -266,22 +262,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   in sight, official `Entity::isOnScene`), `PlayerEnterSceneInfoNotify`, and the
   per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
-- `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
-  `force_set_game_time`, `set_game_time_by_gm` (official GM `CHANGE_GAME_TIME`, refused to a guest)
-  and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
-  the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
-  owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
-  weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official
-  `setIsGameTimeLockedByClient`): a per-player `ClientTimeLocked`; the owner's also stops the clock.
-- `src/transfer_guard.rs`: Official `SceneTransferGuardComp`: `TransferGuard` on a big world scene
-  entity, `GuardParam`, `start_guard`, `attach_guard`, `stop_guard`, its 1 s timer
-  (`TransferGuardKick` for every other guest, the timeout stop), entered and left players,
-  `guard_refuses_jump` and `guard_refuses_entry` (the current and destination scene's, read by
-  `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
-- `src/unexpected_pos.rs`: Official `checkUnexpectedPos` behind `check_unexpected_pos`: the 15 s
-  timer, `in_open_area` (the scene's open area file, none holds everything) and `safe_spot` (the
-  scene row's `safePoint`), a `Gm` jump there.
-- `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
+- `src/weather/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
+  `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's
+  weather templates every `CONST_VALUE_WEATHER_INTERVAL` game hours, `refresh_weather_areas`
+  (owner's weather lock, the hour notify, `WeatherChanged`), `refresh_weather_on_time`,
+  `on_scene_weather_forcast` (official `onSceneWeatherForcastReq`) and `force_forecast` (GM
+  `WEATHER`'s count).
+- `src/weather/mod.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
   (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
   in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and
   `removeWeatherArea`, on the owned world for a world or room scene, else `SceneWeather` on the
@@ -295,7 +282,23 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its `trans_duration` kept in later notifies, dropped when the area closes),
   `weather_area_by_position`, and the `SceneAreaWeatherNotify` builder (official
   `WeatherArea::toClient`).
-- `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene` (with its room lock and
+- `src/world/mod.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene` (with its room lock and
   spring pool),
   `WorldRoot`,
   `set_mode`, the `WorldDataNotify` prop keys, `notify_mp_mode` and `notify_world_players`.
+- `src/world/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
+  `ScenePlayerInfoNotify`, `HostPlayerNotify`, and the 1 s `WorldPlayerRTTNotify` timer.
+- `src/world/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (an entered room of
+  the player's own world from anywhere, never the main scene; a guest's waits in
+  `PendingRoomLocks`) and the 1 s timer landing those, then sending a locked room's owner to the
+  main scene's last valid place, else its born point (`ForceQuitScene`).
+- `src/world/spring.rs`: Official `PlayerWorldScene`'s spring: `SpringPool` on `OwnedScene`,
+  `SpringRules` (the spring consts), `spring_heal` (official `Avatar::useSpring`'s amounts,
+  `SpringUse` manual or auto), `change_pool`, `recover`, `spring_pool` and `edit_spring_pool`.
+- `src/world/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
+  `force_set_game_time`, `set_game_time_by_gm` (official GM `CHANGE_GAME_TIME`, refused to a guest)
+  and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
+  the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
+  owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
+  weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official
+  `setIsGameTimeLockedByClient`): a per-player `ClientTimeLocked`; the owner's also stops the clock.

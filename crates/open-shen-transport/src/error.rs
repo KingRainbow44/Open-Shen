@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use open_shen_protobuf::DecodeError;
 
-use crate::envelope::EnvelopeError;
+use crate::address::subject::{Subject, SubjectError};
+use crate::broker::incoming::FailStatus;
 use crate::hub::HubError;
-use crate::incoming::FailStatus;
-use crate::subject::{Subject, SubjectError};
+use crate::wire::envelope::EnvelopeError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BrokerError {

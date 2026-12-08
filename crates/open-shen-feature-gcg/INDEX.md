@@ -13,17 +13,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `proto/save.proto`: Save messages `GcgDeckSystemCompBin`, `GcgProgressCompBin`,
   `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin`,
   `GcgPveCompBin` and their parts; pinned by `proto/schema.lock`.
-- `src/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
-  `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
-  while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
-  (refused in co-op), `cancel` (both refused during an arena duel and, `GCG_IN_MATCH`, while
-  queued for match 201), `count` (the active arena
-  duel's settle on its run, ended at `ArenaLimits`), `run_deck` (what an arena match seats),
-  `history`, `deck_detail`, and the schedule
-  info, set deck, start, cancel, history, history deck and honor (always empty) handlers;
-  `GCGArenaScheduleBriefInfoNotify` at login, re-sent by a wall timer at each schedule edge and
-  after an arena settle when the schedule changed. A part holding only its schedule is not saved.
-- `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
+- `src/challenge/guide.rs`: The card game guide (official `getGuideLevel`, `onGuideLevelSettle`):
+  `group_of_quest` (a quest's `GCG_GUIDE_PROGRESS` group), `current_level` and `on_settle` over
+  `GcgChallenges::guide_progress`.
+- `src/challenge/mod.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
   returns its reward, never a forbidden one; proficiency as official, a level kind only on its
   first win and never with a fixed deck), `proficiency` alone, `progress` (multi's per-challenge
@@ -32,7 +25,23 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `isRepeatableLevel`'s pick: `GCG_REPEATABLE_CHALLENGE_REWARD` for a level a `GcgWeekLevel` row
   names, else `GCG_CHALLENGE_REWARD`),
   `is_unlocked` over a level's `condList` (`GCG_LEVEL`, `FINISH_LEVEL_CHALLENGE`).
-- `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
+- `src/challenge/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
+  `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
+  `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
+  an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
+  `GCGBossChallengeUpdateNotify` and `GCGWorldChallengeUnlockNotify` mid-session.
+- `src/deck/gm.rs`: The console's `gcg deck` (no official twin): `build` (the named cards, then
+  equipment and support fillers, owned ones first, to the deck size; a talent needs its
+  character), `write` (the highest unlocked slot made current, the missing copies given) and
+  `set_deck` (refused before 3304; the gifts, the save's watchers, `GCGDSDataNotify`,
+  `GCGDSDeckUpdateNotify` and `GCGDSCurDeckChangeNotify`).
+- `src/deck/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
+  `GcgTables::card_limits` as official `addCard`, refused at the limit; a card without a row
+  takes 1 as a character card and 2 as an action card), faces (as face
+  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
+  `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify` and `GCGDSFieldUnlockNotify`; gained
+  cards and faces report to the watchers.
+- `src/deck/mod.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
   deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
   3304; a saved deck reports to the valid deck watchers; one millisecond save cooldown per
@@ -55,7 +64,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   duel's `pve_activity_settle`, and ends only
   the matching duel, then reports
   the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
-  the bag refuses; a week start needs its guest (`week::start_params`);
+  the bag refuses; a week start needs its guest (`tavern::week::start_params`);
   the start, init finish, the 7.2 duel prepare (answered at once while a duel is active, and
   forwarded as the duel init, since the 7.2 client sends init finish only after `START`), ask,
   back and settle option
@@ -72,44 +81,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (`on_back_reply` sets state). `start_pve`, the 7.2 PvE activity start the game seam calls with the opening activity's
   schedule (`pve::plan_start`, then created like a level start, recording no level to restart);
   unanswered, as no version maps `GCGPVEStartGameRsp`, a refusal only logged.
-- `src/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
-  schedules, filled by the game seam) and `match_game`, the game a match plays: 0 unless a festival
-  row names its id, else the first open schedule's built mode's game naming it or
-  `GCG_FESTIVAL_MODE_NOT_OPEN`; `invite_game`, the game an invite naming an open mode plays (no
-  pick mode); Automatic Artistry's
-  game is the `PVE_ABC` one, as its row names no mode.
-- `src/gm_deck.rs`: The console's `gcg deck` (no official twin): `build` (the named cards, then
-  equipment and support fillers, owned ones first, to the deck size; a talent needs its
-  character), `write` (the highest unlocked slot made current, the missing copies given) and
-  `set_deck` (refused before 3304; the gifts, the save's watchers, `GCGDSDataNotify`,
-  `GCGDSDeckUpdateNotify` and `GCGDSCurDeckChangeNotify`).
-- `src/guide.rs`: The card game guide (official `getGuideLevel`, `onGuideLevelSettle`):
-  `group_of_quest` (a quest's `GCG_GUIDE_PROGRESS` group), `current_level` and `on_settle` over
-  `GcgChallenges::guide_progress`.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile` and the give up it waits on), `CreateInviteDuel` (both seats and the give ups it waits on),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
   verify code, executed by the game against multi), `ForwardPickCall` (a two-player draft seat's
   call), `LeaveDungeon`, and the tavern's `RefreshTavernCats`, `BroadcastTavernNpcs` and
   `BroadcastTavernInfo`, executed by the seam.
-- `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
-  `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
-  open state, self, the festival mode's game, host enter checks, guest in the host's own world,
-  guest open state, guest
-  enter checks reworded by `transTargetRetcode`, with the host's and the guest's invite bans),
-  then `GCGInviteBattleNotify` to the guest with the confirm end
-  `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
-  (official `inviteApply`: open state, ban with its end, the invite checked within its expiry plus
-  2 s and cleared; an accept runs `startInviteDuel`'s enter checks, drops both players' active
-  duels, host first, as `startMultiGame` and pushes `CreateInviteDuel` with their give ups), then
-  `GCGApplyInviteBattleNotify` to the host. Enter checks are `duel::multi_enter_deck`: a duel
-  being created or a non-player scene refuses, an active duel does not.
-- `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
-  `GcgTables::card_limits` as official `addCard`, refused at the limit; a card without a row
-  takes 1 as a character card and 2 as an action card), faces (as face
-  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
-  `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify` and `GCGDSFieldUnlockNotify`; gained
-  cards and faces report to the watchers.
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
   (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, a
   finished level lock quest letting the held level go up, the weekly guests' open state (3308)
@@ -118,14 +95,6 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   character unlocks: basic,
   level challenge, deck system (the default back and field, id 0, listed after the owned ones,
   as official), tavern and weekly guests, then the arena's brief; no duel brief, as official.
-- `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
-  the match ban, the match row, its punishment, the festival check, then no duel and the valid
-  current deck as the seat multi keeps, with the match's game; the arena's match 201,
-  `is_arena_match`, refused in co-op, seats the running run's deck), `QueuedMatch` (the game's
-  hook naming the match a player is queued for), `refusal_end` (the ban or
-  punishment end the start answer carries),
-  `on_match_refused` and `refuse_match` (each refusal punishes by
-  `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
@@ -171,15 +140,45 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (`duel::on_start_infinite`, `duel::on_start_puzzle`, unanswered) or `GCGStartChallengeReq`'s
   level types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
   enemy cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
-- `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
-  seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
-  then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
-  (`GCGTavernNpcInfoNotify`, the invited character as `character_npc`), `const_start_params`
-  (official `startConstLevel`), and
-  `on_enter_tavern` (a lone entry reseats once 12 s passed, unless after a duel, during an invite
-  or a duel; the player gets the notify), called by the seam. No game-time gate
-  (`079#gcg-tavern-refresh-interval`), no `character_npc`.
-- `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join
+- `src/pvp/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
+  `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
+  while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
+  (refused in co-op), `cancel` (both refused during an arena duel and, `GCG_IN_MATCH`, while
+  queued for match 201), `count` (the active arena
+  duel's settle on its run, ended at `ArenaLimits`), `run_deck` (what an arena match seats),
+  `history`, `deck_detail`, and the schedule
+  info, set deck, start, cancel, history, history deck and honor (always empty) handlers;
+  `GCGArenaScheduleBriefInfoNotify` at login, re-sent by a wall timer at each schedule edge and
+  after an arena settle when the schedule changed. A part holding only its schedule is not saved.
+- `src/pvp/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
+  schedules, filled by the game seam) and `match_game`, the game a match plays: 0 unless a festival
+  row names its id, else the first open schedule's built mode's game naming it or
+  `GCG_FESTIVAL_MODE_NOT_OPEN`; `invite_game`, the game an invite naming an open mode plays (no
+  pick mode); Automatic Artistry's
+  game is the `PVE_ABC` one, as its row names no mode.
+- `src/pvp/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
+  `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
+  open state, self, the festival mode's game, host enter checks, guest in the host's own world,
+  guest open state, guest
+  enter checks reworded by `transTargetRetcode`, with the host's and the guest's invite bans),
+  then `GCGInviteBattleNotify` to the guest with the confirm end
+  `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
+  (official `inviteApply`: open state, ban with its end, the invite checked within its expiry plus
+  2 s and cleared; an accept runs `startInviteDuel`'s enter checks, drops both players' active
+  duels, host first, as `startMultiGame` and pushes `CreateInviteDuel` with their give ups), then
+  `GCGApplyInviteBattleNotify` to the host. Enter checks are `duel::multi_enter_deck`: a duel
+  being created or a non-player scene refuses, an active duel does not.
+- `src/pvp/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
+  the match ban, the match row, its punishment, the festival check, then no duel and the valid
+  current deck as the seat multi keeps, with the match's game; the arena's match 201,
+  `is_arena_match`, refused in co-op, seats the running run's deck), `QueuedMatch` (the game's
+  hook naming the match a player is queued for), `refusal_end` (the ban or
+  punishment end the start answer carries),
+  `on_match_refused` and `refuse_match` (each refusal punishes by
+  `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
+- `src/pvp/mod.rs`: PvP module list: the arena, Heated Battle Mode, guest invites and random
+  matching.
+- `src/tavern/mod.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join
   once their pre quest is finished, a finished pre quest brings its characters, an invite is
   refused during a cond quest whose start dismisses the character, the owner leaving the
   tavern dismisses it (`on_owner_leave_tavern`), levels unlock at login, on a level-up and after a
@@ -192,17 +191,30 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   leaves for another duel (`dismiss`), and with its duel flags (`is_owner_in_duel` from the
   owner's entry into the duel dungeon until they leave it, `is_last_duel_win` from the last
   tavern settle, kept by a new invite, cleared by `dismiss`).
+- `src/tavern/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`,
+  the seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
+  then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
+  (`GCGTavernNpcInfoNotify`, the invited character as `character_npc`), `const_start_params`
+  (official `startConstLevel`), and
+  `on_enter_tavern` (a lone entry reseats once 12 s passed, unless after a duel, during an invite
+  or a duel; the player gets the notify), called by the seam. No game-time gate
+  (`079#gcg-tavern-refresh-interval`), no `character_npc`.
+- `src/tavern/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly
+  roll, the day each guest unlocks and at which level, the append on a level up, the refresh on a
+  new week (dropping the finished guests' level challenges, then `GCGLevelChallengeDeleteNotify`
+  with their levels, `delete_notify`), `GCGWeekChallengeInfoNotify` with each
+  guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
+  settle (official `onSettle`: this week's guest finishes once every challenge of its level is
+  done, a past week's settle grants once and drops the level's challenges), and the console's
+  pinned week (`pin`, `pin_guests`, `PinError`, no official twin). Each change seats
+  the new unlocked guests (`tavern::scene::seat_new_guests`); the notifying ones also broadcast the
+  tavern NPCs.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `ForwardPickCall`, `RefreshTavernCats`
   and the two tavern broadcasts captured, the tavern unlock item 107020, a tavern of three
   regulars on two seatings with their invite points, two arena schedules with 7.2's value row, and
   one PvE challenge playing game 1 with a challenge and a skill affix and the round limit
   challenge; `advance_to` moves the wall clock and fires the timers due.
-- `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
-  `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
-  `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
-  an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
-  `GCGBossChallengeUpdateNotify` and `GCGWorldChallengeUnlockNotify` mid-session.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
@@ -213,16 +225,6 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`), and a PvE win's
   kept best against its challenge's score watchers (`GCG_PVE_MODE_SCROE_REACH`). Coin watchers
   are not raised, as official.
-- `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
-  the day each guest unlocks and at which level, the append on a level up, the refresh on a new
-  week (dropping the finished guests' level challenges, then `GCGLevelChallengeDeleteNotify` with
-  their levels, `delete_notify`), `GCGWeekChallengeInfoNotify` with each
-  guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
-  settle (official `onSettle`: this week's guest finishes once every challenge of its level is
-  done, a past week's settle grants once and drops the level's challenges), and the console's
-  pinned week (`pin`, `pin_guests`, `PinError`, no official twin). Each change seats
-  the new unlocked guests (`scene::seat_new_guests`); the notifying ones also broadcast the
-  tavern NPCs.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and

@@ -43,7 +43,7 @@ use open_shen_world_scene::enter::{
     begin_transfer_replacing, resolve,
 };
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
-use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::warn;
 
@@ -708,7 +708,7 @@ mod tests {
     use open_shen_types::{PointId, SceneType};
     use open_shen_world_ability::Abilities;
     use open_shen_world_combat::StaminaRecovery;
-    use open_shen_world_combat::stamina::StaminaMotion;
+    use open_shen_world_combat::vitals::stamina::StaminaMotion;
     use open_shen_world_combat::{
         DieInfo, DieRecords, FightProps, refresh, set_hp_ratio, set_life_state,
     };

@@ -1,19 +1,13 @@
 //! Matchmaking, player side: the match state and its packets, bans, drafts and play records.
 
 pub mod draft;
-pub mod events;
 pub mod facts;
-pub mod invite;
-pub mod join;
 pub mod match_state;
-pub mod mp_play;
-pub mod mp_play_battle;
 mod persist;
 pub mod play;
 pub mod proto;
 pub mod punish;
 pub mod request;
-pub mod scene_play;
 #[cfg(test)]
 mod testing;
 
@@ -43,18 +37,18 @@ fn build(r: &mut Registrar) {
     r.on_request(draft::on_owner_start);
     r.on_request(draft::on_guest_reply_invite);
     r.on_request(draft::on_guest_reply_twice_confirm);
-    r.on_request(mp_play::on_owner_check);
-    r.on_request(mp_play::on_owner_start_invite);
-    r.on_request(mp_play::on_guest_reply);
-    r.on_request(scene_play::on_owner_check);
-    r.on_request(scene_play::on_owner_start_invite);
-    r.on_request(scene_play::on_guest_reply);
+    r.on_request(play::mp::on_owner_check);
+    r.on_request(play::mp::on_owner_start_invite);
+    r.on_request(play::mp::on_guest_reply);
+    r.on_request(play::scene::on_owner_check);
+    r.on_request(play::scene::on_owner_start_invite);
+    r.on_request(play::scene::on_guest_reply);
     r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 
 fn on_leaving(world: &mut World, player: Entity) {
     request::on_leaving(world, player);
-    invite::finish(world, player);
+    draft::invite::finish(world, player);
 }
 
 #[cfg(test)]

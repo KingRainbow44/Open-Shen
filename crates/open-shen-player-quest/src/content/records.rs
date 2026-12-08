@@ -3,7 +3,7 @@
 use open_shen_resources::QuestContent;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
-use crate::exec_state::{ExecState, SceneryState};
+use crate::exec::state::{ExecState, SceneryState};
 
 type Holds = fn(&ExecState, &QuestContent) -> Option<bool>;
 
@@ -89,7 +89,7 @@ pub(super) fn quest_check_equal_now(cx: &ContentCx, content: &QuestContent) -> O
     };
 
     let check_id = u32::try_from(check_id).ok()?;
-    let record = crate::check::recorded(cx.world, cx.player, check_id);
+    let record = crate::pages::check::recorded(cx.world, cx.player, check_id);
     let have = record.map_or(0, |record| i64::from(record.is_success));
 
     Some(u32::from(have == wanted))
@@ -173,7 +173,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        exec_state::{AbyssWar, Scenery},
+        exec::state::{AbyssWar, Scenery},
         state::ParentQuest,
         state::{CheckRecord, QuestBook},
         testing::{CHECK, CHECK_MAIN, Harness, MAIN, QUEST, content},

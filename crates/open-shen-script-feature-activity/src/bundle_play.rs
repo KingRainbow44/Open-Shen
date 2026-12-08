@@ -1,9 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
-use open_shen_feature_activity::lantern_rite::{self, opening_lantern_rite};
-use open_shen_feature_activity::luminance::{self, opening_luminance};
-use open_shen_feature_activity::vintage::{self, PresentRefusal, opening_vintage};
-use open_shen_feature_exploration::group_link::bundle_of_group;
+use open_shen_feature_activity::activities::lantern_rite::{self, opening_lantern_rite};
+use open_shen_feature_activity::activities::luminance::{self, opening_luminance};
+use open_shen_feature_activity::activities::vintage::{self, PresentRefusal, opening_vintage};
+use open_shen_feature_exploration::open_world::group_link::bundle_of_group;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::GroupId;

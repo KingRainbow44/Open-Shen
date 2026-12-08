@@ -15,6 +15,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/achievement/claim.rs`: `TakeAchievementRewardReq` and `TakeAchievementGoalRewardReq`,
   granted per id with a refused bag check ending the loop, `goal_complete`, item lists merged as
   official `getMergedItemParamVec`.
+- `src/achievement/mod.rs`: Achievement module list.
 - `src/achievement/state.rs`: `Achievements` (entries and taken goals), `AchievementId`, `GoalId`,
   `Status`, `Entry`.
 - `src/achievement/watch.rs`: `StageWatchers` (a stage chain on one trigger shares its root's
@@ -30,6 +31,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
   tutorial entry's push tip and back, and its push tip group (`with_push_tip_groups`); a kill
   goes through the monster row's `describeId`, an artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
+- `src/codex/mod.rs`: Codex module list.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill,
   fish catch and capture counts, weapon max promote, the spawn backfill (finished quests, held materials), official
   data fix 208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes

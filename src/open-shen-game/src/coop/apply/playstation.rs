@@ -1,0 +1,76 @@
+//! The PlayStation co-op pair. No PSN path is built: everyone is answered as non-PSN.
+
+use open_shen_ecs::prelude::{HandlerCtx, Registrar, World};
+use open_shen_proto::game::{
+    PSPlayerApplyEnterMpReq, PSPlayerApplyEnterMpRsp, PlayerSetOnlyMPWithPSPlayerReq,
+    PlayerSetOnlyMPWithPSPlayerRsp,
+};
+use open_shen_types::Retcode;
+
+pub(in crate::coop) fn register(r: &mut Registrar) {
+    r.on_request(on_apply);
+    r.on_request(on_set_only);
+}
+
+fn on_apply(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: PSPlayerApplyEnterMpReq,
+) -> PSPlayerApplyEnterMpRsp {
+    apply_answer(req)
+}
+
+fn on_set_only(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: PlayerSetOnlyMPWithPSPlayerReq,
+) -> PlayerSetOnlyMPWithPSPlayerRsp {
+    set_only_answer(req)
+}
+
+/// Echoes the PSN id back, then refuses: this server has no PSN path.
+fn apply_answer(req: PSPlayerApplyEnterMpReq) -> PSPlayerApplyEnterMpRsp {
+    PSPlayerApplyEnterMpRsp {
+        target_psn_id: req.target_psn_id,
+        retcode: Retcode::MP_NOT_PS_PLAYER.0,
+        ..Default::default()
+    }
+}
+
+/// Echoes the flag back, then refuses: this server has no PSN path.
+fn set_only_answer(req: PlayerSetOnlyMPWithPSPlayerReq) -> PlayerSetOnlyMPWithPSPlayerRsp {
+    PlayerSetOnlyMPWithPSPlayerRsp {
+        is_only: req.is_only,
+        retcode: Retcode::MP_NOT_PS_PLAYER.0,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_playstation_apply_is_refused_with_its_id_echoed() {
+        let req = PSPlayerApplyEnterMpReq {
+            target_psn_id: "psn-7".into(),
+            ..Default::default()
+        };
+
+        let rsp = apply_answer(req);
+
+        assert_eq!(rsp.target_psn_id, "psn-7");
+        assert_eq!(rsp.retcode, 1218);
+        assert_eq!(rsp.param, 0);
+    }
+
+    #[test]
+    fn the_playstation_only_switch_is_refused_with_its_flag_echoed() {
+        let req = PlayerSetOnlyMPWithPSPlayerReq { is_only: true, ..Default::default() };
+
+        let rsp = set_only_answer(req);
+
+        assert!(rsp.is_only);
+        assert_eq!(rsp.retcode, 1218);
+    }
+}

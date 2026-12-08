@@ -7,9 +7,8 @@ use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_ancho
 use crate::area::{CurrentArea, login_area};
 use crate::authority::{self, AuthorityRule, refresh_authority};
 use crate::config::WorldSceneConfig;
-use crate::cutscene;
 use crate::enter::EnterToken;
-use crate::enter::dest::{Destination, OwnWorld, scene_kind};
+use crate::enter::transfer::dest::{Destination, OwnWorld, scene_kind};
 use crate::enter::transfer::{Entering, LeavingWorld, Origin, SameScene, own_world};
 use crate::entity::{
     PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -19,10 +18,10 @@ use crate::events::LeftScene;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
 use crate::info::InfoHooks;
 use crate::kind::{SceneKind, SceneLifetime};
-use crate::location::{PlayerLocation, SavedPresence};
+use crate::movement::location::{PlayerLocation, SavedPresence};
 use crate::movement::place_player;
 use crate::peer::release_peer;
-use crate::players::{scene_player_info, world_player_info};
+use crate::scene::cutscene;
 use crate::scene::{
     SceneRoot, despawn_scene, get_or_spawn_scene, is_retired, players_in_scene, scene_entity,
 };
@@ -32,6 +31,7 @@ use crate::team::{
     field_players, on_field, resize_fields, send_team_change, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
+use crate::world::players::{scene_player_info, world_player_info};
 use crate::world::{SceneLocation, owned_world_mut};
 
 /// Marks the transfer holding this token as a console teleport.
@@ -639,7 +639,7 @@ mod tests {
     fn a_failed_join_leaves_nothing_behind_and_a_retry_joins_once() {
         use open_shen_proto::game::{EnterSceneReadyReq, SceneInitFinishReq};
 
-        use crate::enter::handlers::{on_enter_scene_ready, on_scene_init_finish};
+        use crate::enter::handshake::handlers::{on_enter_scene_ready, on_scene_init_finish};
 
         let mut harness = testing::harness();
         harness.set_layout(SceneId(3), testing::layout());

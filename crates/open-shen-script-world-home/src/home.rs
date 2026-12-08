@@ -1,7 +1,7 @@
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::Uid;
-use open_shen_world_home::records;
+use open_shen_world_home::groups::records;
 use open_shen_world_play::gallery::{self, GalleryId};
 use open_shen_world_scene::scene::players_in_scene;
 

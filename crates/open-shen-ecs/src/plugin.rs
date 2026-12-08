@@ -8,7 +8,6 @@ use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
 use tracing::{debug, debug_span};
 
-use crate::clock::WallClock;
 use crate::ids::{GuidIndex, PlayerIndex};
 use crate::outbox::Outbox;
 use crate::persist::{
@@ -18,7 +17,8 @@ use crate::persist::{
 use crate::prelude::*;
 use crate::rng::WorldRng;
 use crate::signal::{Event, Intent, Routes, SignalQueue};
-use crate::timer::Timers;
+use crate::time::clock::WallClock;
+use crate::time::timer::Timers;
 use crate::world::{GameData, RegistryRef, WorldInit, WorldOwner, WorldParts};
 
 /// Bumped on every breaking change to the plugin contract.

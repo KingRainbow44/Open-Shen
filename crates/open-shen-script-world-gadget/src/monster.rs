@@ -10,12 +10,12 @@ use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
-use open_shen_world_group::pool_tide::{
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
+use open_shen_world_group::tide::pool::{
     PointFilter, PoolFill, PoolTideSpec, clear_pool_tide, finish_pool_tide, pause_pool_tide,
     resume_pool_tide, start_pool_tide,
 };
-use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{
     GroupError, finish_tide, kill_tide, member, pause_tide, resume_tide, start_tide,
 };
@@ -1064,7 +1064,7 @@ mod tests {
         use std::sync::Arc;
 
         use open_shen_lua::{MonsterPoolScript, MonsterScript};
-        use open_shen_world_group::pool_tide::MonsterPools;
+        use open_shen_world_group::tide::pool::MonsterPools;
 
         let params = "{ total_count = 4, min_count = 1, max_count = 1, tag = 2 }";
         let body = format!(

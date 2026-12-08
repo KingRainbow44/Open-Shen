@@ -1,8 +1,8 @@
 use serde::Deserialize;
 
 use crate::error::PackError;
-use crate::excel::group_link::GroupLinksBundleRow;
-use crate::server::reliquary_weight::slots;
+use crate::excel::exploration::group_link::GroupLinksBundleRow;
+use crate::server::item::reliquary_weight::slots;
 
 /// `{"bundleId": 50910102, "isDefaultActivate": false}`.
 #[derive(Debug, Deserialize)]

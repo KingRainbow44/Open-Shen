@@ -9,31 +9,29 @@ reader read, and a `Vm` only loads bytecode from memory.
 
 ---
 
-- `cache.rs`: `ScriptCache` (`preload` on one compiler state per thread, BOM strip, `require`
+- `cache/inline.rs`: `require "<name>"` inlining of `Common/<name>.lua` at preload, and `LineMap`,
+  which points error lines back at the module they came from.
+- `cache/mod.rs`: `ScriptCache` (`preload` on one compiler state per thread, BOM strip, `require`
   inlining, cached compile failures, extracted `GroupScript` sharing, `evict_idle`, failures
   logged once per path and memory failures throttled apart) and `CompiledScript`.
+- `config/extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path,
+  number or name keyed maps.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig` with its `SubFlowType`, garbage gadgets, flow
   `suite_disk`, `GroupMonsterPool` entries of `monster_pools`, `pos_follow` from the monsters',
   gadgets' and regions' `follow_entity`); suite and duplicate id cleanup;
   `MonsterPoolScript` from a scene's `monster.pool.lua`; a gadget's `CrucibleConfig`, read only
   with a `progress_stage`, and its `offering_config` offering id.
+- `config/mod.rs`: Declares the script config readers `extract`, `group` and `scene`.
 - `config/scene.rs`: `SceneScript` (with `born_point_list` as `born_points`), `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
   `BlockScript`, `BlockGroupEntry`, `Replaceable`, `VisionTypeMutex` (a
   `scene<N>_vision_type_mutex.lua` `mutex_table`, duplicates and cycles refused), and the
   `groups_replacement.lua` reader.
-- `context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, `HOST_KEY`, and
-  `host` for `ScriptLib` bindings.
 - `error.rs`: `LuaError` and the `mlua::Error` classification (budget, memory, syntax).
-- `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path, number
-  or name keyed maps.
-- `inline.rs`: `require "<name>"` inlining of `Common/<name>.lua` at preload, and `LineMap`, which
-  points error lines back at the module they came from.
 - `lib.rs`: Re-exports, `mlua` included.
-- `sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
-  `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
-  `_G`, and read-only library, constant and installed tables.
-- `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
+- `vm/context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, `HOST_KEY`, and
+  `host` for `ScriptLib` bindings.
+- `vm/mod.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
   `fork`, chunk environments, `load_dummy_points` and `load_vision_type_mutex` (no file is
   none), `reload_chunk`,
   `load_monster_pools`, `load_group_chunk` (with the group's script, extracted again once the
@@ -41,3 +39,6 @@ reader read, and a `Vm` only loads bytecode from memory.
   outside the scene folders, as pattern groups run), `group_script_in_call` and `Vm::group_script` (the same script read from a
   fresh env nobody keeps) and `run_chunk_in_call` for a binding's `&Lua`, `seal_globals`,
   `condition`, `action` and positional `call_with_args` calls (`CallArg`: integer or boolean).
+- `vm/sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
+  `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
+  `_G`, and read-only library, constant and installed tables.

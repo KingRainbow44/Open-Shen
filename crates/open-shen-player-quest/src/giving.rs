@@ -524,7 +524,7 @@ mod tests {
     use crate::api::state;
     use crate::cond::CONDS;
     use crate::gate::Gate;
-    use crate::handler::Handlers;
+    use crate::gate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{

@@ -3,19 +3,21 @@
 use std::f32::consts::TAU;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::regional_play::{light_stone_slot_changed, set_var, var_value};
-use open_shen_feature_widget::config::WidgetConfig;
-use open_shen_feature_widget::light_stone::{
-    SkyCrystalFound, check_charge, group_effect, level, settle_search, slotted_group_effect,
+use open_shen_feature_exploration::open_world::regional_play::{
+    light_stone_slot_changed, set_var, var_value,
 };
+use open_shen_feature_widget::config::WidgetConfig;
 use open_shen_feature_widget::state::{DetectorHint, WidgetState};
 use open_shen_feature_widget::use_plan::{WidgetUsePlan, apply_use};
+use open_shen_feature_widget::widgets::light_stone::{
+    SkyCrystalFound, check_charge, group_effect, level, settle_search, slotted_group_effect,
+};
 use open_shen_feature_widget::{ApplyWidgetEffect, LightStoneSlotChanged};
 use open_shen_proto::game::SkyCrystalDetectorQuickUseResult;
 use open_shen_resources::RegionalPlayVarType::LightStoneEnergy;
 use open_shen_types::{Retcode, Vec3};
-use open_shen_world_group::oneoff_gather::OneoffGatherPoint;
 use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::scripts::oneoff_gather::OneoffGatherPoint;
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
 
@@ -173,11 +175,11 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use open_shen_feature_exploration::regional_play::{LightStoneLimit, enter_scene};
+    use open_shen_feature_exploration::open_world::regional_play::{LightStoneLimit, enter_scene};
     use open_shen_feature_widget::cooldown::Cooldowns;
-    use open_shen_feature_widget::light_stone::slotted_energy_limit;
     use open_shen_feature_widget::slot::WidgetSlots;
     use open_shen_feature_widget::use_plan::{UseContext, check_quick_use};
+    use open_shen_feature_widget::widgets::light_stone::slotted_energy_limit;
     use open_shen_player_core::item::{self, ActionReason};
     use open_shen_player_core::scene_progress::GadgetChains;
     use open_shen_proto::game::{ActionReasonType, QuickUseWidgetReq};

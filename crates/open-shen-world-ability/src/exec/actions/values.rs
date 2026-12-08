@@ -497,7 +497,7 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, TESTED, action, on_added};
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::{GUEST, OWNER, modifier};
     use crate::values::{GlobalValues, ServerDynamicValues, ServerGlobalValues};

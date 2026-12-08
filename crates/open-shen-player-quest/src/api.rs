@@ -353,7 +353,7 @@ mod tests {
     use open_shen_player_core::basic::props::{PlayerProp, prop};
 
     use super::*;
-    use crate::handler::Handlers;
+    use crate::gate::handler::Handlers;
     use crate::state::ParentQuest;
     use crate::testing::{
         GLIDER_FIRST, GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, HIGH_MAIN, Harness, LOOP_BACK,

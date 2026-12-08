@@ -26,7 +26,7 @@ use tracing::debug;
 
 use super::bad;
 use crate::bind::bind;
-use crate::cx::ScriptCx;
+use crate::bind::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {

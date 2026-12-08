@@ -11,15 +11,15 @@ use tracing::warn;
 use crate::challenge::FinishReason;
 use crate::consts::{EventType, FlowSuitePolicy};
 use crate::error::GroupError;
+use crate::event::trigger::{TriggerTable, add_default_trigger};
 use crate::event::{GroupEvent, GroupTarget, handle_now, raise};
+use crate::group::variable::{Variables, reset_variables};
 use crate::group::{Group, GroupMembers, Handling, MemberKind};
 use crate::load::{GroupLoadHooks, notify_suite};
-use crate::pool_tide::PoolMonsterTides;
 use crate::records::GroupRecords;
 use crate::spawn::{MemberBuilders, RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::tide::MonsterTides;
-use crate::trigger::{TriggerTable, add_default_trigger};
-use crate::variable::{Variables, reset_variables};
+use crate::tide::pool::PoolMonsterTides;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SuiteState {
@@ -1014,9 +1014,9 @@ pub(crate) mod tests {
     use open_shen_types::{GroupId, UnixMillis, Vec3};
 
     use super::*;
+    use crate::group::variable::variable;
+    use crate::scripts::vm::run_lua_call;
     use crate::testing::{Harness, Setup, TestGadget};
-    use crate::variable::variable;
-    use crate::vm::run_lua_call;
 
     pub(crate) fn suite(weight: u32) -> SuiteScript {
         SuiteScript {
@@ -1175,8 +1175,8 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
     #[test]
     fn set_suite_resets_variables_except_no_refresh_ones() {
         let (mut harness, group) = loaded();
-        crate::variable::set_variable(&mut harness.world, group, "x", 9).unwrap();
-        crate::variable::set_variable(&mut harness.world, group, "kept", 9).unwrap();
+        crate::group::variable::set_variable(&mut harness.world, group, "x", 9).unwrap();
+        crate::group::variable::set_variable(&mut harness.world, group, "kept", 9).unwrap();
         set_suite(&mut harness.world, group, 3, ChestRecords::Keep).unwrap();
         assert_eq!(variable(&harness.world, group, "x"), Some(1));
         assert_eq!(variable(&harness.world, group, "kept"), Some(9));
@@ -1284,7 +1284,7 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         run_lua_call(&mut harness.world, |_, world| {
             set_suite(world, group, 3, ChestRecords::Clear).unwrap();
             add_extra_suite(world, group, 1).unwrap();
-            crate::variable::set_variable(world, group, "x", 9).unwrap();
+            crate::group::variable::set_variable(world, group, "x", 9).unwrap();
         })
         .unwrap();
         harness.settle();

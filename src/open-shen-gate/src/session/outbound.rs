@@ -13,8 +13,8 @@ use tracing::{debug, warn};
 use crate::metrics::{self as gate_metrics, Direction, DropReason, RAW_INVOKE_DROPPED};
 use crate::session::chunk::plain_frames;
 use crate::session::cipher::{Cipher, OutboundKey};
+use crate::session::table::SessionHandle;
 use crate::session::{DriverCmd, Flush, SessionCore, SessionError};
-use crate::table::SessionHandle;
 use crate::throttle::Throttle;
 
 /// What routing's handlers write through: sync, queued on the session, sent once they return.

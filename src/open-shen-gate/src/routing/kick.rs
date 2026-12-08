@@ -18,8 +18,8 @@ use tracing::{debug, warn};
 use crate::routing::{Phase, Routing, RoutingDeps};
 use crate::session::cipher::OutboundKey;
 use crate::session::outbound::Outbound;
+use crate::session::table::{SessionHandle, SessionTable};
 use crate::session::{DriverCmd, Flush, SessionInput};
-use crate::table::{SessionHandle, SessionTable};
 
 /// How long a game's kick replies get to reach the client before KCP drops it.
 pub(crate) const KICK_GRACE: Duration = Duration::from_secs(5);
@@ -242,7 +242,7 @@ mod tests {
         GAME, Harness, OTHER_GAME, Sent, broker, deps, game_listener, sdk_broker,
     };
     use crate::routing::{Grant, TunnelInput};
-    use crate::table::SessionLease;
+    use crate::session::table::SessionLease;
 
     fn session(
         table: &Arc<SessionTable>,

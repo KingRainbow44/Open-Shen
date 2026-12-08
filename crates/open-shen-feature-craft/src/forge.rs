@@ -20,7 +20,7 @@ use open_shen_resources::{ForgeRow, ForgeUpdateRow, ResourcePack, Table};
 use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, UnixMillis};
 use tracing::warn;
 
-use crate::compound::now_secs;
+use crate::cook::compound::now_secs;
 use crate::life::LifeEffect;
 use crate::roll;
 use crate::watchers::{self, ForgeReport};

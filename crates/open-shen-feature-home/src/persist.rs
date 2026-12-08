@@ -11,19 +11,19 @@ use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 use crate::blueprint::{
     BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, FriendCopyOption, Placement, SlotOrigin,
 };
-use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, HomeMakeCopy, MakeSlot};
 use crate::proto::{
     AccrualBin, BlueprintSlotBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin,
     HomeMakeCopyBin, HomeSnapshotBin, LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin,
     RewardEventBin, SceneSuitesBin, SuiteBin, WoodExchangeBin,
 };
-use crate::resource::{Accrual, RealmResources};
+use crate::shop::wood::{WoodExchanges, WoodRecord};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
 use crate::snapshot::HomeSnapshot;
-use crate::trust::TrustRewards;
+use crate::snapshot::companion::{Companions, RewardEvent};
+use crate::snapshot::resource::{Accrual, RealmResources};
+use crate::snapshot::trust::TrustRewards;
 use crate::unlock::{HomeModuleId, HomeUnlock};
-use crate::wood::{WoodExchanges, WoodRecord};
 
 pub const HOME: PersistEntry = PersistEntry {
     tag: "feature-home/home",

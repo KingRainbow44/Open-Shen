@@ -54,7 +54,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues
   `WallClockShifted`, ahead of the rewind's `WallClockRewound`; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
-  home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
+  home, then a home world saves its home (`home::save::on_stop`); a dead one reports them to node.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
   crate's `pack-minimal`), `copy_dir` (to patch a copy of it), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
   `Dbgate` (offline op lists answered from its queue unless held until `release_lists`, rows held

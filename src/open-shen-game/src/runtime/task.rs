@@ -509,7 +509,7 @@ impl WorldTask {
         #[cfg(all(feature = "world-home", feature = "feature-home"))]
         if self.key.kind == WorldKind::Home {
             self.guarded("stop", |task| {
-                crate::coop::home_save::on_stop(&mut task.cx())
+                crate::coop::home::save::on_stop(&mut task.cx())
             });
         }
 

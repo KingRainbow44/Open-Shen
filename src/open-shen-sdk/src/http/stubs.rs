@@ -20,7 +20,7 @@ const GET: MethodFilter = MethodFilter::GET;
 const POST: MethodFilter = MethodFilter::POST;
 const ANY: MethodFilter = MethodFilter::GET.or(MethodFilter::POST);
 
-/// A canned body, `name` is its file under `static/` and an override's file name.
+/// A canned body, `name` is its file under `static/stubs/` and an override's file name.
 pub(crate) struct Stub {
     pub name: &'static str,
     pub body: &'static str,
@@ -33,7 +33,7 @@ macro_rules! stub {
     ($name:literal, $methods:expr, $prefixed:expr, [$($path:literal),+ $(,)?]) => {
         Stub {
             name: $name,
-            body: include_str!(concat!("../../static/", $name, ".json")),
+            body: include_str!(concat!("../../static/stubs/", $name, ".json")),
             methods: $methods,
             paths: &[$($path),+],
             prefixed: $prefixed,

@@ -130,11 +130,11 @@ struct Starting {
 pub fn main() -> ExitCode {
     #[cfg(feature = "game")]
     {
-        use open_shen_game::{quest_report, watcher_report};
+        use open_shen_game::report::{quest, watcher};
         let mut args = std::env::args_os().skip(1);
         match args.next() {
-            Some(first) if first == quest_report::SUBCOMMAND => return quest_report::run(args),
-            Some(first) if first == watcher_report::SUBCOMMAND => return watcher_report::run(args),
+            Some(first) if first == quest::SUBCOMMAND => return quest::run(args),
+            Some(first) if first == watcher::SUBCOMMAND => return watcher::run(args),
             _ => {}
         }
     }

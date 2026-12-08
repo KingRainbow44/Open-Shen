@@ -3608,7 +3608,7 @@ fn every_migration_file_has_a_row_in_the_migration_ledger() {
     let highest: u32 = ledger.last().unwrap()[..4].parse().unwrap();
     let pinned = format!("const SCHEMA_VERSION: i64 = {highest};");
     assert!(
-        include_str!("../src/mongo.rs").contains(&pinned),
+        include_str!("../src/backend/mongo.rs").contains(&pinned),
         "map migration {highest} onto mongodb, then raise its `SCHEMA_VERSION`"
     );
 }

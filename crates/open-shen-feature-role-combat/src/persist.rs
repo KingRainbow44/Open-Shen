@@ -4,9 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::AvatarId;
 
-use crate::cast::CastSource;
 use crate::proto::cast_bin::Source;
 use crate::proto::{CastBin, RoleCombatCompBin, RunBin};
+use crate::run::cast::CastSource;
 use crate::run::{Fight, RoleCombat, Run, RunState};
 use crate::{DifficultyId, ScheduleId, TrialAvatarId};
 

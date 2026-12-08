@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::exhibition::{
+use open_shen_feature_activity::progress::exhibition::{
     self, ExhibitionField, ExhibitionRefusal, PendingExhibition, SeriesKind,
 };
 use open_shen_feature_activity::{ExhibitionId, ExhibitionSeriesId};
@@ -444,7 +444,7 @@ fn bad_play(message: String) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_feature_activity::exhibition::ExhibitionValue;
+    use open_shen_feature_activity::progress::exhibition::ExhibitionValue;
     use open_shen_proto::game::EnterType;
     use open_shen_types::UnixMillis;
     use open_shen_world_group::api::find_group;
