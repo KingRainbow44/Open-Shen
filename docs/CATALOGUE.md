@@ -5931,10 +5931,18 @@ Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation
   - [ ] **In-game:** start a seelie and leave before it reaches its second point, until its group
     unloads; on return it waits at its script position, stopped, as official.
 - [x] **WLD-279** Ability platforms (`CreateMovingPlatform`, Albedo's Solar Isotoma) report their
-  offset with no route (Albedo's platform is checked in-game under WLD-264).
+  offset with no route and appear inactive; their authority's `UpdateAbilityCreatedMovingPlatformNotify`
+  activates them (`PlatformStartRouteNotify`) or sends them back to their route start, stopped
+  (`PlatformStopRouteNotify`), as official `PlatformComp::active` and `deactive`.
   - unit-tested: world-gadget `an_ability_platform_has_no_route_to_start`,
     `a_route_id_on_another_gadget_type_attaches_no_platform`,
-    `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`
+    `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
+    `an_ability_platform_appears_inactive_and_activating_starts_it_once`,
+    `deactivating_an_ability_platform_stops_it_at_its_route_start_until_activated_again`,
+    `only_the_authority_activates_an_ability_platform`,
+    `a_route_platform_ignores_the_ability_activate`
+  - [ ] **In-game:** as Albedo, hold the elemental skill to raise Solar Isotoma's platform and
+    stand on it; it rises, and the gate trace shows one `PlatformStartRouteNotify` for its entity.
 
 ### 4.8 Worktops
 Crates: world-gadget (`interact/worktop.rs`). Plans: 048. Milestones: M2.
