@@ -2,6 +2,7 @@
 
 #[cfg(feature = "feature-social")]
 pub(crate) mod chat;
+pub(crate) mod gm_talk;
 pub(crate) mod serve;
 pub mod stdin;
 

@@ -143,6 +143,9 @@ frontends.
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
   messages, at most 10), `contact_profile`, `ChatFrontend`.
+- `frontend/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
+  console line as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in
+  `GmTalkRsp`.
 - `frontend/mod.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
   local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
   `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
@@ -153,8 +156,6 @@ frontends.
   refresh; `announce_notify`.
 - `frontend/stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
-- `gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain console line
-  as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in `GmTalkRsp`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past

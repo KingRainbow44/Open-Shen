@@ -26,9 +26,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
 
-use super::frontend::render;
-use super::handle::LineCall;
-use super::registry::CommandRegistry;
+use super::render;
+use crate::console::handle::LineCall;
+use crate::console::registry::CommandRegistry;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, defer};
