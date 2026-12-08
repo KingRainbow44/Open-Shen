@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn reference_spellings_keep_error_positions() {
+    fn rewritten_files_keep_check_error_positions() {
         let field = "  uint32 a = 1 [mask = \"value ^ 1\", (open_shen.mask) = \"value ^ 1\", \
                      (open_shen.alts) = 5];";
         let text = format!("{VERSION_HEADER}// CmdId: 7\nmessage A {{\n{field}\n}}\n");
