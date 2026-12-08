@@ -19,7 +19,7 @@ const REASON: ActionReasonType = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
 /// Checks run in order.
 ///
 /// Primogems go in, debt first and no hint.
-fn exchange_mcoin(
+pub fn exchange_mcoin(
     world: &mut World,
     player: Entity,
     mcoin_cost: u32,

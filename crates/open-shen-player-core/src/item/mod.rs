@@ -28,7 +28,7 @@ pub use equipment::{
     on_set_is_auto_unlock_specific_equip, set_lock, set_locks,
 };
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
-pub use exchange::on_mcoin_exchange_hcoin;
+pub use exchange::{exchange_mcoin, on_mcoin_exchange_hcoin};
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
