@@ -134,6 +134,7 @@ impl Default for WorldSection {
 pub struct DungeonSection {
     pub single_only_in_co_op: bool,
     pub forbid_restart: bool,
+    pub refuse_unfinished_entry: bool,
 }
 
 /// Player-quest's switch, and on makes the quest rules stricter.
@@ -1027,6 +1028,7 @@ mod tests {
         assert_eq!(game.tunnel.listen, "mem");
         assert!(!game.world.area_polygon_check && !game.world.world_spawns);
         assert!(!game.world.speed_check.enforce && !game.world.speed_check.kick);
+        assert!(!game.dungeon.refuse_unfinished_entry);
         assert_eq!(game.world.drop.max_split_count, 30);
         assert!(!game.combat.check_hit_sender && !game.combat.recompute_damage);
         assert_eq!(game.combat.max_hit_damage, None);

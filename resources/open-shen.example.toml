@@ -160,6 +160,8 @@ rename_queue_key = ""
 # 7.2 data forbids in co-op (event dungeons such as the Imaginarium Theater, and plot ones).
 single_only_in_co_op = false
 forbid_restart = false
+# Stricter than official 3.4, which replaces an unfinished scene entry: only an unanswered one is.
+refuse_unfinished_entry = false
 
 [game.quest]
 # A quest accept cond the server has no handler for reads false, stricter than official.

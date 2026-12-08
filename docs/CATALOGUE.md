@@ -2010,7 +2010,10 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - unit-tested: world-scene `jump_in_place_reenters_the_current_scene_at_the_current_position`,
     `jump_in_place_uses_host_from_single_to_mp`, `jump_in_place_mid_entry_is_skipped`,
     `a_replacing_transfer_takes_over_an_unanswered_jump_in_place`,
-    `an_answered_entry_still_holds_off_a_replacing_transfer`,
+    `a_ready_entry_is_replaced_as_official_and_held_off_only_under_the_strict_rule`,
+    `a_ready_entry_into_another_scene_refuses_a_replacing_transfer_as_cur_scene_null`,
+    `an_initialized_entry_is_replaced_as_official`,
+    `only_an_unanswered_entry_is_replaced_under_the_strict_rule`,
     `a_refused_replacing_transfer_keeps_the_unanswered_entry`
   - see also: MP-15
   - [x] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
@@ -8973,8 +8976,8 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 
 
 ### 8.7 Entering, quitting and restarting a dungeon
 Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
-- [x] **DUN-23** Entering a dungeon creates its instance in the host's world (one per dungeon scene per world), puts the dungeon type on the scene, transfers the requester first (its refusal fails the entry) and lands on the entry point or the given arrival; an unanswered earlier entry is replaced, not refused.
-  - unit-tested: world-dungeon `an_entry_with_an_arrival_lands_there`, `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`, `an_answered_jump_in_place_still_holds_off_a_dungeon_entry`, `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify`, `an_entry_point_with_tran_pos_sets_the_return_location`, `enter_puts_the_dungeon_type_on_the_scene`, `a_refused_leader_takes_nobody_in`, `an_unknown_dungeon_is_refused_without_a_scene`, `a_player_in_a_dungeon_cannot_enter_another`, `a_settled_instance_takes_no_new_entry`
+- [x] **DUN-23** Entering a dungeon creates its instance in the host's world (one per dungeon scene per world), puts the dungeon type on the scene, transfers the requester first (its refusal fails the entry) and lands on the entry point or the given arrival; an unfinished earlier entry is replaced, not refused, as official (`[game.dungeon] refuse_unfinished_entry`, off by default, replaces only an unanswered one).
+  - unit-tested: world-dungeon `an_entry_with_an_arrival_lands_there`, `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`, `an_unfinished_jump_in_place_is_replaced_by_a_dungeon_entry_as_official`, `the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump`, `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify`, `an_entry_point_with_tran_pos_sets_the_return_location`, `enter_puts_the_dungeon_type_on_the_scene`, `a_refused_leader_takes_nobody_in`, `an_unknown_dungeon_is_refused_without_a_scene`, `a_player_in_a_dungeon_cannot_enter_another`, `a_settled_instance_takes_no_new_entry`
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the loading screen clears inside the domain, the objective shows, and the party is the field party.
 - [x] **DUN-112** A dungeon without an arrival lands at its scene script's first `born_point_list` point, else at its born pos (official `DungeonScene::getBornPoint`); 472 dungeon scenes list some, 52 of them over 20 m from the born pos. The co-op turn through the list is not built.
   - unit-tested: lua `the_born_point_list_reads_in_order_and_an_absent_one_is_empty`; world-scene `a_dungeon_is_born_at_its_first_script_born_point_and_a_room_at_its_born_pos`; game `born_points_keep_the_first_of_each_scene_that_lists_some`
@@ -9171,10 +9174,11 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
 
 ### 8.12 Co-op domains: candidate teams
 Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
-- [x] **DUN-45** The co-op domain lobby (official `DungeonCandidateTeam`): only the host in co-op creates it, invites and replies fill it, members ready up, and entering takes every member, leader first. In co-op means the world's multiplayer flag (official `isInMpMode`), not its player count: a held guest or a host left alone in a multiplayer world still creates a team.
+- [x] **DUN-45** The co-op domain lobby (official `DungeonCandidateTeam`): only the host in co-op creates it, invites and replies fill it, members ready up, and entering takes every member, leader first. In co-op means the world's multiplayer flag (official `isInMpMode`), not its player count: a held guest or a host left alone in a multiplayer world still creates a team. An entry replaces a member's unfinished entry, as official; `[game.dungeon] refuse_unfinished_entry` (off by default) replaces only an unanswered one.
   - unit-tested: world-dungeon `only_the_host_in_mp_can_create_a_team`, `an_invite_to_a_full_team_is_refused`, `entering_takes_every_member_leader_first`, `a_successful_invite_emits_candidate_team_started`, `a_refused_invite_emits_no_candidate_team_started`, `a_host_left_alone_in_a_multiplayer_world_still_creates_a_team`, `a_host_whose_world_is_not_multiplayer_yet_creates_no_team`, `a_host_whose_only_guest_is_held_still_creates_a_team`
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team invite; the guest's invite prompt shows, accepting puts the guest on the team panel with their avatars, both press ready and the host's challenge button takes both players in.
-  - [x] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts co-op matching, B matches and confirms (A's jump in place goes out while A's panel is open), A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start without closing the panel first; both load into the domain on the first press, with no `Retcode(170)` in the game log, and B fields the swapped avatar.
+  - [ ] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts co-op matching, B matches and confirms (A's jump in place goes out while A's panel is open), A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start without closing the panel first; both load into the domain on the first press, with no `Retcode(170)` in the game log, and B fields the swapped avatar.
+    - unticked 12-07-2026: the entry's replacing transfer now takes over any unfinished entry by default; rerun.
   - [ ] **In-game:** with two 7.2 clients, B in A's world, drop B's client with `relog @<B's uid>` on stdin so B is held, then A opens a co-op domain's panel at its entrance and forms a team; the team panel opens.
   - [ ] **In-game:** with two 7.2 clients, B joins A's world and then returns to its own world, leaving A alone in its multiplayer world; A opens a co-op domain's panel at its entrance and forms a team; the team panel opens.
 - [x] **DUN-97** Lobby slots follow the player count: two each for two players, the leader two of three, and a chess dungeon takes two players.

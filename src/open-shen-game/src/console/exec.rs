@@ -38,7 +38,8 @@ use open_shen_world_gadget::{
     create_player_vehicle, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{
-    Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_replacing, resolve,
+    Replace, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_replacing,
+    resolve,
 };
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
@@ -195,7 +196,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         )));
     }
 
-    begin_transfer_replacing(world, player, dest, TransferReason::Gm)
+    begin_transfer_replacing(world, player, dest, TransferReason::Gm, Replace::Unanswered)
         .map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);

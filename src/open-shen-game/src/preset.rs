@@ -195,6 +195,7 @@ impl WorldPreset {
             dungeon: DungeonConfig {
                 single_only_in_co_op: game.dungeon.single_only_in_co_op,
                 forbid_restart: game.dungeon.forbid_restart,
+                refuse_unfinished_entry: game.dungeon.refuse_unfinished_entry,
             },
             quest: QuestConfig {
                 strict_unsupported_cond: game.quest.strict_unsupported_cond,

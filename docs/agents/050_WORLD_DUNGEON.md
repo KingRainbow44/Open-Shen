@@ -1719,7 +1719,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
     first. Agent: `multi_player` on `DungeonScene` (a plan of more than one player) stands for
     official `isMpDungeonMode` until the candidate team sets the allowed count.
   - Stricter than official, off by default in `[game.dungeon]` (`DungeonConfig`):
-    `single_only_in_co_op` and `forbid_restart`.
+    `single_only_in_co_op`, `forbid_restart` and `refuse_unfinished_entry`.
   - The seam executes player-core's `EnterDungeon` intent through `enter` (nothing pushes it yet).
   - Left as is: a logout settles from 039's despawning hook after 046's hook has dropped the
     groups, so its `EVENT_DUNGEON_SETTLE` reaches no group (a client quit's does); 046 queues the
@@ -2710,3 +2710,13 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `composeDungeonSettleNotify` fills it (key `SettleShow::code`, one value per show, a chest count
   followed by 0), so the 307 daily domains send their time cost; the deviation note above is
   reworded to match. DUN-39's check is reworded and unticked.
+- [12-07-2026] (19:58:07) On `feat/game-answered-gameplay-decisions-2`: q188 answered (human,
+  11-28-2026: official warning, strict refusal as an off-by-default switch). A dungeon entry now
+  replaces any unfinished entry (041's `Replace::Unfinished`, official's warning logged);
+  `[game.dungeon] refuse_unfinished_entry` (`DungeonConfig`, default false) keeps the old rule,
+  replacing only an unanswered entry and refusing the rest `IN_TRANSFER`.
+  `an_answered_jump_in_place_still_holds_off_a_dungeon_entry` became
+  `an_unfinished_jump_in_place_is_replaced_by_a_dungeon_entry_as_official` and
+  `the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump`;
+  `a_refused_jump_keeps_the_player_on_the_old_instance` turns the switch on, as only it refuses a
+  `Ready` entry now. DUN-45's two-client check is unticked for a rerun.

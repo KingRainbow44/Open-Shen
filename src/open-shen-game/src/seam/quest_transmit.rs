@@ -7,8 +7,8 @@ use open_shen_player_quest::{QuestScripts, parent_state};
 use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
 use open_shen_types::{MainQuestId, PointId, QuestId, SceneId};
 use open_shen_world_scene::enter::{
-    Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_replacing,
-    resolve,
+    Destination, Replace, Resolved, ScenePresence, TransferDest, TransferReason,
+    begin_transfer_replacing, resolve,
 };
 use open_shen_world_scene::kind::SceneKind;
 use tracing::debug;
@@ -74,7 +74,8 @@ fn transmit(
     entered_scene(&at, current).map_err(Refusal::Fail)?;
 
     // Replaces a running transfer: the 7.2 client can leave a same-scene jump unanswered.
-    begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit)
+    let replace = Replace::Unanswered;
+    begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit, replace)
         .map_err(Refusal::Transfer)?;
 
     Ok(())

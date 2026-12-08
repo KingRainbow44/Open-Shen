@@ -31,8 +31,8 @@ settle and its countdown.
 - `src/combat_end.rs`: Official `PlayerAvatarComp`'s unfinished combat end list: `CombatEnd`,
   `trigger` (`ServerCombatEndNotify`), the resend at `TransferFinished` and
   `ClientRemoveCombatEndModifierNotify`.
-- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
-  off by default).
+- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, three switches stricter than official
+  and off by default).
 - `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
   `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;

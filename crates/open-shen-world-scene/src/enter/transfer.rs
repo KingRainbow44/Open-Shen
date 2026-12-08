@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::EnterType;
 use open_shen_types::{Retcode, SceneId, Vec3};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::enter::ScenePresence;
 use crate::enter::dest::{
@@ -115,43 +115,60 @@ pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// `can_transfer`, except an entry whose notify the client has not answered yet does not count.
-pub fn can_transfer_replacing(world: &World, player: Entity) -> Result<(), Retcode> {
-    let unanswered = world
-        .get::<Entering>(player)
-        .is_some_and(|entering| entering.state == EnterState::Notified);
+/// Which unfinished entry a replacing transfer takes over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Replace {
+    /// Official: any unfinished entry, which `beginEnterScene` only warns about.
+    Unfinished,
+    /// Stricter: only an entry whose notify the client has not answered yet.
+    Unanswered,
+}
+
+/// `can_transfer`, except an entry `replace` takes over does not count.
+pub fn can_transfer_replacing(
+    world: &World,
+    player: Entity,
+    replace: Replace,
+) -> Result<(), Retcode> {
+    let replaced = world.get::<Entering>(player).is_some_and(|entering| {
+        replace == Replace::Unfinished || entering.state == EnterState::Notified
+    });
     let leaving = world.get::<LeavingWorld>(player).is_some();
-    if unanswered && !leaving && world.get::<ScenePresence>(player).is_some() {
+    if replaced && !leaving && world.get::<ScenePresence>(player).is_some() {
         return Ok(());
     }
 
     can_transfer(world, player)
 }
 
-/// An unfinished entry only warns.
-///
-/// An unanswered one is replaced.
+/// A refusal keeps the entry `replace` would have taken over.
 pub fn begin_transfer_replacing(
     world: &mut World,
     player: Entity,
     dest: TransferDest,
     reason: TransferReason,
+    replace: Replace,
 ) -> Result<TransferStart, Retcode> {
-    can_transfer_replacing(world, player)?;
-    let Some(unanswered) = world.entity_mut(player).take::<Entering>() else {
+    can_transfer_replacing(world, player, replace)?;
+    let Some(unfinished) = world.entity_mut(player).take::<Entering>() else {
         return begin_transfer(world, player, dest, reason);
     };
 
     let started = begin_transfer(world, player, dest, reason);
     match started {
         Ok(_) => {
-            debug!("{player} replaces an entry its client never answered");
-            if let Some(scene) = scene_entity(world, unanswered.dest.scene_id) {
+            match unfinished.state {
+                EnterState::Notified => {
+                    debug!("{player} replaces an entry its client never answered")
+                }
+                state => warn!("{player} replaces an unfinished entry at {state:?}"),
+            }
+            if let Some(scene) = scene_entity(world, unfinished.dest.scene_id) {
                 despawn_if_unused(world, scene);
             }
         }
         Err(_) => {
-            world.entity_mut(player).insert(unanswered);
+            world.entity_mut(player).insert(unfinished);
         }
     }
 
@@ -498,7 +515,9 @@ mod tests {
         harness.clear_sent();
 
         let reason = TransferReason::TransPoint;
-        let started = begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason);
+        let replace = Replace::Unanswered;
+        let started =
+            begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason, replace);
 
         let Ok(TransferStart::Started(token)) = started else {
             panic!("transfer not started: {started:?}");
@@ -512,24 +531,72 @@ mod tests {
         assert_eq!(sent[0].1.enter_scene_token, token.0);
     }
 
-    #[test]
-    fn an_answered_entry_still_holds_off_a_replacing_transfer() {
+    /// A teleport over an entry the client has readied in the scene it already stands in.
+    fn replace_a_ready_entry(replace: Replace) -> (Result<TransferStart, Retcode>, bool) {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let reason = TransferReason::TransPoint;
-        let started = begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        let first = begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
         harness.world.get_mut::<Entering>(owner).unwrap().state = EnterState::Ready;
 
-        assert_eq!(
-            can_transfer_replacing(&harness.world, owner),
-            Err(Retcode::IN_TRANSFER)
-        );
-        assert_eq!(
-            begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason),
-            Err(Retcode::IN_TRANSFER)
-        );
-        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
-        assert_eq!(TransferStart::Started(entering.token), started);
+        let world = &mut harness.world;
+        let started = begin_transfer_replacing(world, owner, waypoint(), reason, replace);
+        let kept = world.get::<Entering>(owner).map(|entering| entering.token);
+
+        (started, kept.map(TransferStart::Started) == Some(first))
+    }
+
+    #[test]
+    fn a_ready_entry_is_replaced_as_official_and_held_off_only_under_the_strict_rule() {
+        let (replaced, kept) = replace_a_ready_entry(Replace::Unfinished);
+        assert!(matches!(replaced, Ok(TransferStart::Started(_))));
+        assert!(!kept);
+
+        let (refused, kept) = replace_a_ready_entry(Replace::Unanswered);
+        assert_eq!(refused, Err(Retcode::IN_TRANSFER));
+        assert!(kept);
+    }
+
+    #[test]
+    fn a_ready_entry_into_another_scene_refuses_a_replacing_transfer_as_cur_scene_null() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        harness.world.get_mut::<Entering>(owner).unwrap().state = EnterState::Ready;
+        harness.world.entity_mut(owner).remove::<ScenePresence>();
+
+        for replace in [Replace::Unfinished, Replace::Unanswered] {
+            assert_eq!(
+                can_transfer_replacing(&harness.world, owner, replace),
+                Err(Retcode::CUR_SCENE_IS_NULL)
+            );
+        }
+    }
+
+    /// A teleport over an entry the client has initialised in the scene but not posted.
+    fn replace_an_initialized_entry(replace: Replace) -> Result<TransferStart, Retcode> {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        harness.world.get_mut::<Entering>(owner).unwrap().state = EnterState::Initialized;
+
+        begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason, replace)
+    }
+
+    #[test]
+    fn an_initialized_entry_is_replaced_as_official() {
+        let replaced = replace_an_initialized_entry(Replace::Unfinished);
+
+        assert!(matches!(replaced, Ok(TransferStart::Started(_))));
+    }
+
+    #[test]
+    fn only_an_unanswered_entry_is_replaced_under_the_strict_rule() {
+        let refused = replace_an_initialized_entry(Replace::Unanswered);
+
+        assert_eq!(refused, Err(Retcode::IN_TRANSFER));
     }
 
     #[test]
@@ -544,7 +611,9 @@ mod tests {
             .push(|_, _, scene_id| scene_id != SceneId(3));
 
         let reason = TransferReason::TransPoint;
-        let refused = begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason);
+        let replace = Replace::Unanswered;
+        let refused =
+            begin_transfer_replacing(&mut harness.world, owner, waypoint(), reason, replace);
 
         assert_eq!(refused, Err(Retcode::FAIL));
         let entering = harness.world.get::<Entering>(owner).copied().unwrap();
