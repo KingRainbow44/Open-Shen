@@ -235,18 +235,18 @@ fn is_bare_mask(option: &UninterpretedOption) -> bool {
     matches!(option.name.as_slice(), [part] if !part.is_extension && part.name_part == "mask")
 }
 
-/// Is `option` the bundled `(open_shen.<name>)`, written with or without the leading dot?
+/// Is `option` `(open_shen.<name>)`, or the `(<name>)` that resolves to it under `open_shen`?
 fn is_option(option: &UninterpretedOption, name: &str) -> bool {
     let [part] = option.name.as_slice() else {
         return false;
     };
 
-    part.is_extension
-        && part
-            .name_part
-            .trim_start_matches('.')
-            .strip_prefix("open_shen.")
-            == Some(name)
+    let qualified = part
+        .name_part
+        .trim_start_matches('.')
+        .strip_prefix("open_shen.");
+
+    part.is_extension && (part.name_part == name || qualified == Some(name))
 }
 
 fn option_name(name: &str) -> Vec<NamePart> {
@@ -444,6 +444,25 @@ mod tests {
             body: "// CmdId: 101\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
             line: 7,
         }]);
+    }
+
+    #[test]
+    fn relative_option_names_take_part_in_the_spelling_check() {
+        let (_, kinds, _) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq {\n  option (cmd_id) = 101;\n  \
+             int32 c = 8 [mask = \"value ^ 5\", (mask) = \"value ^ 5\"];\n}",
+        );
+        assert_eq!(kinds, []);
+
+        let (_, kinds, _) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq {\n  option (cmd_id) = 102;\n  \
+             int32 c = 8 [mask = \"value ^ 5\", (mask) = \"value ^ 6\"];\n}",
+        );
+        assert_eq!(kinds, [OptionSpelling, OptionSpelling]);
     }
 
     #[test]
