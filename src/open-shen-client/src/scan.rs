@@ -30,27 +30,27 @@ pub struct ScanReport {
 
 const AMBIGUOUS_RVAS_SHOWN: usize = 4;
 
-/// The first candidate matching once wins: never the first of several, nor a site past the end.
+/// The first candidate matching once, site bytes in place, wins. Never the first of several.
 pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
     let mut ambiguous = None;
 
-    for (candidate, entry) in signature.candidates.iter().enumerate() {
+    for (index, candidate) in signature.candidates.iter().enumerate() {
         let pattern =
-            Pattern::parse(entry.prologue).expect("signatures are checked by a unit test");
+            Pattern::parse(candidate.prologue).expect("signatures are checked by a unit test");
         let starts: Vec<usize> = pattern
             .find_all(view.bytes)
             .into_iter()
-            .filter(|&start| hook_point_holds(view.bytes, start, entry.hook))
+            .filter(|&start| hook_point_holds(view.bytes, start, candidate.hook))
             .collect();
-        let rva = |start: usize| view.rva + start as u32 + entry.hook.offset();
+        let rva = |start: usize| view.rva + start as u32 + candidate.hook.offset();
         match starts.as_slice() {
             [] => {}
             [start] => {
-                return Resolution::Found { rva: rva(*start), candidate };
+                return Resolution::Found { rva: rva(*start), candidate: index };
             }
             _ => {
                 ambiguous.get_or_insert_with(|| Resolution::Ambiguous {
-                    candidate,
+                    candidate: index,
                     rvas: starts
                         .iter()
                         .take(AMBIGUOUS_RVAS_SHOWN)
