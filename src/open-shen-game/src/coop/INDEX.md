@@ -30,7 +30,8 @@ and the world chat channel.
   or `TransferFinished`, once the guest's entry is done and the recipient's has posted),
   `left_unentered`.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
-  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` handler (`FAIL` for a
+  `GetPlayerMpModeAvailabilityReq` handlers (a blocked applicant or answering host gets 1226 with
+  its block end), the `JoinPlayerSceneReq` handler (`FAIL` for a
   self target, else official's other-server branch: `JOIN_OTHER_WAIT`, then the guest's
   transfer), `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
@@ -39,8 +40,8 @@ and the world chat channel.
   guest the result, refused with `REASON_PLAYER_CANNOT_ENTER_MP` when the guest is mid-transfer,
   its co-op is unavailable or it is already in co-op); a home kind goes to `home_apply.rs`.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
-  login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
-  only when it flips; `QuestBlockUnlocked`, `unlock_quest_block` and `normal_quest_block`, the
+  login burst send at `RANK_MP`, the refresh on a changed scene presence, quest book or `MpBlock`
+  and when a block runs out, sent only when it flips; `QuestBlockUnlocked`, `unlock_quest_block` and `normal_quest_block`, the
   GM `QUEST BLOCK UNLOCK|NORMAL` that `judge.rs`'s co-op check reads.
 - `chat.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
   `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`); `WORLD_CHANNEL`, `now` and
@@ -92,16 +93,18 @@ and the world chat channel.
   `HomeOwnerLeft` saves a dirty home at once), `on_stop` (the world task's stop always saves, with
   `AfterAck::ReleaseHome`), `redirty`.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `guest_can_still_join` (the matched recheck,
+  `agree_slots`, `host_takes_guests`; `host_judges` refuses `HOST_IS_BLOCKED` after the
+  blacklist), `guest_can_still_join` (the matched recheck,
   without the blacklist), `in_mp_mode` (official `isInMpMode`), `can_kick` (a guest a reward point holds is
   `MP_GUEST_HAS_REWARD_REMAINED`), `quit_mp_valid_time`, `can_back` (a multiplayer host's
   `BackMyWorldReq` or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it),
   `quit_mp` and `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and
-  its `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub
-  quest refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
+  its `MpRefusal` (official `checkMpModeAvailability` as far as built: an operator `MpBlock` refuses
+  with its end, a started `isMpBlock` sub quest with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
   id), `blocking_quests` (those started sub quests, which the home entry refuses on too),
   `in_match` (official `isInMatch`, the host's `REASON_HOST_IN_MATCH` here and in the home apply);
-  `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
+  `MpBlock`, its saved part `MP_BLOCK` (`game/mp-block`) and `mp_block_end` (the operator co-op
+  block); `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a home,
   `home.rs`'s quit; a refusal carries `quit_mp_valid_time`) and `SceneKickPlayerReq` handlers,
   `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at once
@@ -111,7 +114,8 @@ and the world chat channel.
   before its world enter the facts refresh and the monster rescale, its TIMEOUT left to the slot
   timer; then every field grown back from its selected team and kept as the co-op share; the world
   stays multiplayer until the host asks or leaves it for good), `kick_by_play` (world-scene's
-  transfer guard kick: `checkKickPlayer`, then `KICK_BY_PLAY`).
+  transfer guard kick: `checkKickPlayer`, then `KICK_BY_PLAY`), `mp_block` (the `mpblock` command,
+  official `onServerBlockPlayerMpNotify`).
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (the guest's checks, else
   `REASON_SELF_MP_UNAVAILABLE`, then its host asked over `mp.match_join`); `serve_match_join`,
@@ -123,7 +127,8 @@ and the world chat channel.
   player; base commands only, the 7.2 client sends neither.
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode, with `quit_mp_valid_time`), and
   `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, answered from multi's co-op directory
-  (`mp.status.get`, `mp.status.list`): the target's retcode in official order and the
+  (`mp.status.get`, `mp.status.list`), or 1226 with the end for a blocked requester: the target's
+  retcode in official order and the
   `OnlinePlayerInfo` card built from a listing.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
   `home.drop`, `home.enter` and `home.owner_facts` subjects of this game.

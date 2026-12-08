@@ -16675,15 +16675,29 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
   - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251) and mp block (1226).
-  - partial: every other `checkMpSceneEnterable` condition is built, 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) and 1251 (WLD-426's transfer guard on the play scene, after 1240; nothing here starts a guard yet, 033 Progress 12-03) / the other two have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
+  - partial: every other `checkMpSceneEnterable` condition is built, 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) and 1251 (WLD-426's transfer guard on the play scene, after 1240; nothing here starts a guard yet, 033 Progress 12-03) and 1226 from the operator's `mpblock` command (human decision, q193; 033 Progress 12-07), saved with the player, so it follows a guest sent home and outlives a relogin / 1233 has no fact here (033 Progress 11-26): its only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here
   - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`,
-    `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`
+    `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`,
+    `an_operator_blocked_owner_is_not_enterable`, `an_operator_block_refuses_co_op_with_its_end_until_it_passes`,
+    `an_operator_block_survives_a_save_and_restore`,
+    `a_blocked_host_refuses_an_apply_as_host_is_blocked_after_the_blacklist`,
+    `a_blocked_applicant_is_answered_with_its_block_end`,
+    `a_blocked_host_answering_an_apply_is_refused_and_the_apply_stays_pending`,
+    `a_blocked_player_is_answered_its_block_end_without_a_search`,
+    `an_operator_block_flips_mp_mode_off_until_it_runs_out_or_is_lifted`,
+    `a_blocked_guest_goes_home_still_blocked_and_cannot_apply_again`
   - blocked: server data (079 "Gallery transfer points and timeout": island party galleries started by a draft or a general match; a limited event that never reruns)
   - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
   - [ ] **In-game:** B and a guest start a coin collect draft and agree; while the transfer guard
     runs, A refreshes the co-op list and B is not listed; once the play ends B is listed again.
     - blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
       its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04)
+  - [ ] **In-game:** with two 7.2 clients, B in A's world, run `mpblock 300` on A; B is sent back
+    to its own world, A gets `MpBlockNotify` with the end time, and B's apply to A's world is
+    refused while A's own apply to B answers 1226 until the five minutes pass.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world, run `mpblock 300` on B; B is sent back
+    to its own world, its co-op button greys out, and B's apply to A answers 1226 with the block's
+    end time until the five minutes pass, after which the button comes back without a relog.
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.

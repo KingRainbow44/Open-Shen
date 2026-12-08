@@ -30,8 +30,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `energy`, `hp`, `kill`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,

@@ -1,6 +1,9 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
-use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner};
+use open_shen_ecs::prelude::{
+    Component, Entity, PersistEntry, PersistScope, PlayerIndex, PlayerUid, SchemaVersion,
+    WallClock, World, WorldKind, WorldOwner, changed_on_root,
+};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
@@ -8,6 +11,7 @@ use open_shen_player_core::basic::{is_open, prop};
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
 use open_shen_proto::game::{MpSettingType, OnlinePlayerInfo};
+use open_shen_protobuf::Message;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -19,6 +23,7 @@ use super::admit::AllowedGuests;
 use super::apply::{Applying, times};
 use super::availability::QuestBlockUnlocked;
 use crate::multi::mp::{blacklist, scenes_enterable};
+use crate::proto::MpBlockBin;
 
 /// The open state that gates multiplayer.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
@@ -83,7 +88,47 @@ fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcod
         return Err(Retcode::FAIL);
     }
 
+    if mp_block_end(world, guest).is_some() {
+        return Err(Retcode::MP_IS_BLOCK);
+    }
+
     Ok(())
+}
+
+/// Official `mp_block_end_time_` in unix seconds, set by the `mpblock` command; 0 is none.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct MpBlock(pub u32);
+
+/// Saved, so the block follows the player into another world and past a relogin.
+pub(crate) const MP_BLOCK: PersistEntry = PersistEntry {
+    tag: "game/mp-block",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<MpBlock>,
+    save: |cx, out| {
+        let block = cx.root().get::<MpBlock>().copied().unwrap_or_default();
+        MpBlockBin { end_time: block.0, ..MpBlockBin::default() }.encode(out);
+
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let end = MpBlockBin::decode(bytes)?.end_time;
+        if end != 0 {
+            let root = cx.root();
+            cx.world().entity_mut(root).insert(MpBlock(end));
+        }
+
+        Ok(())
+    },
+};
+
+/// Official `getMpBlockEndTime`, while it is still ahead.
+pub(crate) fn mp_block_end(world: &World, player: Entity) -> Option<u32> {
+    let end = world.get::<MpBlock>(player)?.0;
+    let now = world.resource::<WallClock>().now().as_secs();
+
+    (u64::from(end) > now).then_some(end)
 }
 
 fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<(), Retcode> {
@@ -136,8 +181,12 @@ pub(crate) struct MpRefusal {
     pub params: Vec<u32>,
 }
 
-/// Refuses co-op while a quest blocks it, or the player's dungeon does.
+/// Refuses co-op while an operator block, a quest or the player's dungeon does.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
+    if let Some(end) = mp_block_end(world, player) {
+        return Err(MpRefusal { retcode: Retcode::MP_IS_BLOCK, params: vec![end] });
+    }
+
     let unlocked = world.get::<QuestBlockUnlocked>(player).is_some();
     let blocking = if unlocked {
         Vec::new()
@@ -215,6 +264,10 @@ pub(crate) fn host_judges(
 
     if blocked(world, applicant, &card.blacklist_uid_list) {
         return Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
+    }
+
+    if mp_block_end(world, player).is_some() {
+        return Judgement::Refuse(Reason::HOST_IS_BLOCKED);
     }
 
     if !in_own_main_world(world, player) {
@@ -420,6 +473,53 @@ mod tests {
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
         guest_can_apply(world, player, host)
+    }
+
+    #[test]
+    fn an_operator_block_refuses_co_op_with_its_end_until_it_passes() {
+        let (_registry, mut world, host) = host_world();
+        world.entity_mut(host).insert(MpBlock(NOW_S + 60));
+        let blocked = MpRefusal {
+            retcode: Retcode::MP_IS_BLOCK,
+            params: vec![NOW_S + 60],
+        };
+
+        assert_eq!(mp_mode_available(&world, host), Err(blocked));
+        assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_IS_BLOCK));
+
+        world.entity_mut(host).insert(MpBlock(NOW_S));
+        assert_eq!(mp_mode_available(&world, host), Ok(()));
+    }
+
+    #[test]
+    fn an_operator_block_survives_a_save_and_restore() {
+        let (registry, mut world, host) = host_world();
+        world.entity_mut(host).insert(MpBlock(NOW_S + 60));
+
+        let envelope = registry.extract_player(&mut world, HOST).unwrap();
+        let mut world = testing::world(&registry, HOST);
+        let role = open_shen_ecs::prelude::WorldRole::Owner;
+        let host = registry
+            .restore_player(&mut world, HOST, &envelope, role)
+            .unwrap();
+
+        assert_eq!(mp_block_end(&world, host), Some(NOW_S + 60));
+    }
+
+    #[test]
+    fn a_blocked_host_refuses_an_apply_as_host_is_blocked_after_the_blacklist() {
+        let (_, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        world.entity_mut(host).insert(MpBlock(NOW_S + 60));
+
+        let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+        assert_eq!(judged, Judgement::Refuse(Reason::HOST_IS_BLOCKED));
+        let judged = host_judges(&world, HOST, GUEST, &card(&[HOST.0]), NOW);
+        assert_eq!(judged, BLACKLISTED);
+
+        world.entity_mut(host).insert(MpBlock(NOW_S));
+        let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+        assert_eq!(judged, Judgement::Accept);
     }
 
     #[test]

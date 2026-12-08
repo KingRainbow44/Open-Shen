@@ -260,7 +260,7 @@ Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on
 1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: multiplayer open state
    is open (`RET_MP_OPEN_STATE_FAIL`); host is not self (`RET_FAIL`); the guest does not block the
    host (`RET_MP_PLAYER_IN_BLACKLIST`, official's place: after the self check and the 1226 mp
-   block, which has no fact here, before `checkMpModeAvailability`); co-op is available
+   block, which answers its end in `param`, before `checkMpModeAvailability`); co-op is available
    (`checkMpModeAvailability`); the guest is in its own big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
    `RET_MP_PLAYER_IN_DUNGEON`); the own world is not in multiplayer mode, so it has no other
    player and its flag is off (official `isInMpMode` reads the flag, which outlives the last
@@ -1102,7 +1102,8 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   and the mechanicus play never refuses); then
   `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
   world), a player that does not own
-  the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
+  the world (-1, every guest), an operator mp block's end still ahead (1226, `MP_IS_BLOCK`,
+  official's place right after the owner check), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
   (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), a player held for
   reconnect with no session (1210, `MP_PLAYER_DISCONNECTED`: the seam's runtime `Disconnected` marker,
   set by `mp::on_detach` where `save` detaches the session for the hold and cleared by the rebind's
@@ -1126,11 +1127,12 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   scene.
 - Off, no fact on this server for them: the gallery transfer awaiter (1233, official
   `isForbidPlayerEnterBySceneTransferAwaiter`, which only the island party galleries set), the
-  transfer guard (1251) and the mp block (1226). Each waits on a feature this server lacks
-  (Progress 11-26): island party galleries, a play that starts a transfer guard and an operator
-  co-op block. 1212 (the owner missing from its own world) cannot fail here.
+  transfer guard (1251). Each waits on a feature this server lacks (Progress 11-26): island party
+  galleries and a play that starts a transfer guard. 1212 (the owner missing from its own world) cannot fail here.
 
-The handlers, `search.rs`, both `on_notify`, answered once multi replies:
+The handlers, `search.rs`, both `on_notify`, answered once multi replies; a requester under an
+operator mp block is answered `MP_IS_BLOCK` (1226) with the end time in `param` at once, before
+any other check, as official:
 
 - `GetOnlinePlayerInfoReq`, the target in official order: a `psn_id` answers `PSN_ID_NOT_FOUND`
   (7036; the directory holds no PSN ids, and official answers the same for a blank one); an
@@ -1149,7 +1151,7 @@ The handlers, `search.rs`, both `on_notify`, answered once multi replies:
   unreachable now: the game lists no guest, so a guest's uid answers `PLAYER_NOT_ONLINE`.
 - Multi unreachable or failing answers `FAIL` (official's initial retcode), logged on a
   power-of-two throttle.
-- Not built: `MP_IS_BLOCK` (1226, no mp block exists), `FEATURE_CLOSED` (142, no feature switch),
+- Not built: `FEATURE_CLOSED` (142, no feature switch),
   and official's `FAIL` for a requester missing from the directory (a requester alone in a
   dungeon is unlisted here and still gets the list).
 
@@ -1563,8 +1565,8 @@ the feature each proves:
   `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
-  transfer awaiter 1233 (island party galleries only) and mp block 1226; direct battle 1227 is
-  built (Progress 11-30). Each blocker is in Progress 11-26; none is a small change. Blocked until
+  transfer awaiter 1233 (island party galleries only); direct battle 1227 is built (Progress
+  11-30), mp block 1226 too (Progress 12-07). Each blocker is in Progress 11-26; none is a small change. Blocked until
   the feature that sets each fact exists; rechecked 11-26, none does.
 - [x] world-scene `transfer_guard.rs` and `multi/mp.rs`: official `SceneTransferGuardComp` as
   designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
@@ -2732,3 +2734,34 @@ the feature each proves:
   `a_guests_second_relogin_before_the_first_loads_still_arrives_as_a_relogin`,
   `a_guests_relogin_before_its_first_entry_arrives_at_the_host_as_a_relogin`, seen failing first.
   In-game check under HOM-16, not run.
+- [12-07-2026] (20:04:39) On `feat/game-answered-gameplay-decisions-2`, the operator co-op block
+  (MP-7's 1226), human answer "Build it" (q193, "Admin command + notify", answered 11-28-2026).
+  Official 3.4 keeps `mp_block_end_time_` on `PlayerMpComp`, set by the operator's
+  `ServerBlockPlayerMpNotify` or login `FeatureBlockInfo` type 2. Built:
+  - `MpBlock(end_secs)` on the player, saved as `game/mp-block` (`MpBlockBin`) so it follows the
+    player through every world move and outlives a relogin, set by the `mpblock <seconds>` custom
+    command (034; `command.mpblock`, online targets, 0 lifts it). `mp_block_end` is the end while
+    it is ahead.
+  - `checkMpModeAvailability` refuses first with `MP_IS_BLOCK` and the end as its param; the apply
+    checks (`targets_another`, after the self check and before the blacklist) and the listing's
+    `checkMyWorldEnterable` (right after the owner check) answer 1226.
+  - `PlayerApplyEnterMpRsp` carries the end in `param` with 1226; a blocked host's
+    `PlayerApplyEnterMpResultRsp` is 1226 with the end before anything else is judged, the apply
+    left pending; `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq` answer 1226 with the end
+    before any other check; the host's side of an incoming apply refuses `HOST_IS_BLOCKED` (9)
+    after the blacklist, as official `onPlayerApplyEnterMpNotify`.
+  - The command, as official `onServerBlockPlayerMpNotify`: a running match is removed
+    `INTERRUPTED`; in the big world a host kicks every guest (`KICK_BY_HOST_BLOCK`) and a guest
+    goes home (`BE_BLOCKED`, agent pick for official `E_BACK_MY_WORLD_BY_HOST_BE_BLOCK`); then
+    `MpBlockNotify { end_time }`, only when one of those happened, as official.
+  - `IS_MP_MODE_AVAILABLE` refreshes when a block is set or lifted and, by a wall timer at the
+    end, when it runs out (official polls every 10 s in `onMpUpdateTimer`).
+  Tests `an_operator_block_refuses_co_op_with_its_end_until_it_passes`,
+  `an_operator_block_survives_a_save_and_restore`,
+  `a_blocked_host_refuses_an_apply_as_host_is_blocked_after_the_blacklist`,
+  `an_operator_blocked_owner_is_not_enterable`, `a_blocked_applicant_is_answered_with_its_block_end`,
+  `a_blocked_host_answering_an_apply_is_refused_and_the_apply_stays_pending`,
+  `a_blocked_player_is_answered_its_block_end_without_a_search`,
+  `an_operator_block_flips_mp_mode_off_until_it_runs_out_or_is_lifted` and
+  `a_blocked_guest_goes_home_still_blocked_and_cannot_apply_again`. Not built: official
+  `PlayerStartMatchRsp`'s 1226 with the end (feature-match). In-game checks under MP-7, not run.

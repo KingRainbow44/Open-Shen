@@ -242,6 +242,7 @@ pub enum CommandError {
 | `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
+| `mpblock` | | `mpblock <seconds>` | `command.mpblock` | Online | custom | 033 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
 | `kill` | | `kill self\|<entity_id>\|config <config_id>\|gadget <gadget_id>` | `command.kill` | Online | custom | 043, 049 |

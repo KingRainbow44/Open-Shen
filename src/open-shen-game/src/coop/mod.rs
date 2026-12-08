@@ -34,7 +34,7 @@ use tracing::debug;
 pub(crate) use admit::{Admission, admit, arrived, arrived_home, has_pre_entered, rejoin};
 pub(crate) use home::{announced_homes, on_conflicting_homes, on_home_save_event, reachable};
 pub use leave::Dissolving;
-pub(crate) use leave::{dissolve, kick_by_play, left};
+pub(crate) use leave::{MP_BLOCK_USAGE, dissolve, kick_by_play, left, mp_block};
 pub use matchjoin::{pre_approve, set_world_mp_mode};
 pub use service::{CoopService, start};
 
@@ -160,6 +160,7 @@ fn build(r: &mut Registrar) {
     admit::register(r);
     apply::register(r);
     availability::register(r);
+    r.persist(judge::MP_BLOCK);
     leave::register(r);
     home::register(r);
     matchjoin::register(r);
