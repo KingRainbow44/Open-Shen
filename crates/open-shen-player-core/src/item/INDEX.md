@@ -9,14 +9,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 ---
 
-- `awaken.rs`: Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and
-  `weaponAwaken` on the 7.2 shape (copies in `item_guid_list`, the `awakenMaterial` count):
-  `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
-  starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
-  the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
-- `cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
-  cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
-  login burst's notify that drops the ended ones.
 - `destroy.rs`: `DestroyMaterialReq` (no on-scene check), official `destroyItemAndReturnMaterial`:
   `check_destroy` (official `validDestroyMaterial`: zero counts, guids held short, rows without
   `DESTROY_RETURN_MATERIAL` or with unequal return lists, then the material and gear checks),
@@ -24,15 +16,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   else cut to its stack room, an unknown id left out, no exceed notify) and
   `on_destroy_material`, whose response lists the returns with a count; `on_drop_item`, the
   `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
-- `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
-  drop row's rolls today, ever and per activity type since one of its schedules began) against
-  the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
-  pass), and `ActivityBeginTimes`, each activity type's calendar begins; `LimitTypeCounts` and
-  `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
-  under a limit type against its `OutputControlLimit` row's counts; `RewardCounts` and
-  `check_and_record_reward` (official `checkAndRecordBeforeReward`), the same checks for a
-  reward against its `RewardControlRow`; `check_and_record_mail_reward`, that check on an
-  item-less template's row reward, false too for a reward with no row.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -57,7 +40,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_or_send_mail` (official `grantRewardsOrSendMail`, the caller's mail id on it),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
-  the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
+  the output caps' check and `grant` their filter (`limits/output.rs`); it asks feature-activity's
   `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110, and checks
   and adds roguelike coins A, B and C (132 to 134) through the roguelike kind's
   `RoguelikeCoinGrant` (no roguelike open: `ACTIVITY_CLOSE`, `room_for` 0, a grant lost). `grant`
@@ -90,18 +73,33 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   dungeon glue act on the `ItemUsed`. An item of the four 7.2-only unlock ops (music game book
   theme, profile frame, alchemy simulation item, ice creature gadget) is only added to the
   player's `UsedUnlocks`.
-- `guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId` past
-  the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per guarantee
-  depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose main
-  depot a guarantee row names and whose set's `guaranteeDepotId` is 1 or 2), `settle_main_prop`
-  (every row's miss counted, a count outside its range restarted, the most overdue main prop of
-  the artifact's depot forced and its count redrawn; a roll no row names changes nothing) and
-  `main_prop`, which `relic::roll_new` runs.
-- `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
+- `limits/drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts`
+  (each drop row's rolls today, ever and per activity type since one of its schedules began) against
+  the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
+  pass), and `ActivityBeginTimes`, each activity type's calendar begins; `LimitTypeCounts` and
+  `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
+  under a limit type against its `OutputControlLimit` row's counts; `RewardCounts` and
+  `check_and_record_reward` (official `checkAndRecordBeforeReward`), the same checks for a
+  reward against its `RewardControlRow`; `check_and_record_mail_reward`, that check on an
+  item-less template's row reward, false too for a reward with no row.
+- `limits/mod.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
   `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
+- `limits/obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`:
+  `ObtainTotals` (all ever obtained of each `globalItemLimit` material or weapon) and the cut both
+  output filters start with, counted on a grant, not on a drop.
+- `limits/output.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
+  per limit type counts since the last refresh, capped keys only, none for a type capping
+  nothing), `check_output_limit` (official
+  `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
+  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line after the
+  total obtain cut: such a line cut, the rest counted), `roll_drop` (official
+  `DropUtils::dropItems`, every drop roll: 017's roll, `RollError::Refused` past its row's
+  counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
+  obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
+  daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin, trace effect, extra prop, book unlock
@@ -126,19 +124,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CheckAddItemExceedLimitNotify` with the full stacks and stores, and `auto_pick_drop_info`
   (official `triggerItemAddEvent`'s `GadgetAutoPickDropInfoNotify`: equipment and stacks by guid,
   the rest summed per id).
-- `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
-  (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
-  filters start with, counted on a grant, not on a drop.
-- `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
-  per limit type counts since the last refresh, capped keys only, none for a type capping
-  nothing), `check_output_limit` (official
-  `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
-  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line after the
-  total obtain cut: such a line cut, the rest counted), `roll_drop` (official
-  `DropUtils::dropItems`, every drop roll: 017's roll, `RollError::Refused` past its row's
-  counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
-  obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
-  daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
   materials, `ActivityCoins`, slab tokens (item 122, through feature-activity's
   `SlabTokenSpend`), roguelike coins A, B and C (132 to 134, through its `RoguelikeCoinSpend`)
@@ -150,11 +135,24 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
   item limit counts, the drop row, limit type and reward counts, the obtain totals and the
   `UsedUnlocks`; trial gear is not saved.
-- `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
+- `relic/guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId`
+  past the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per
+  guarantee depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose
+  main depot a guarantee row names and whose set's `guaranteeDepotId` is 1 or 2), `settle_main_prop`
+  (every row's miss counted, a count outside its range restarted, the most overdue main prop of
+  the artifact's depot forced and its count redrawn; a roll no row names changes nothing) and
+  `main_prop`, which `relic::roll_new` runs.
+- `relic/mod.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new` (the main roll through the guarantee), and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
-- `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
+- `relic/strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
+  `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
+  artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact
+  `EQUIP_IS_LOCKED`, a worn one `FAIL` as official), then the recipe's drop rolled per target
+  (all artifacts, fewer than taken), the artifacts paid and the rolled ones granted; the response
+  lists their guids. A recipe without a drop id answers `FAIL`.
+- `relic/upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
   `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`
   (food artifacts and `ITEM_USE_ADD_RELIQUARY_EXP` materials, the target, a repeat or a
   stranger's food `FAIL`, Mora at the rank's cost ratio, the wasted food refusal),
@@ -169,13 +167,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   activity coins 7.2 avatar picks are priced in that no kind keeps (115, 127, 128, 137, 139,
   151, 152 and 190), which `count` reads; `count` reads roguelike coins A, B and C (132 to 134)
   through `RoguelikeCoinGrant`.
-- `strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
-  `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
-  artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact
-  `EQUIP_IS_LOCKED`, a worn one `FAIL` as official), then the recipe's drop rolled per target
-  (all artifacts, fewer than taken), the artifacts paid and the rolled ones granted; the response
-  lists their guids. A recipe without a drop id answers `FAIL`.
-- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
+- `use_item/cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
+  cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
+  login burst's notify that drops the ended ones.
+- `use_item/mod.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets`
+  (the
   seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, the seam's `allowed` verdict, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
@@ -189,9 +185,14 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   each op's limit, as a battle pass claim checks them), `UseOpClaims` and `claim_use_op`. An item
   with any other
   op or target answers `ITEM_NOT_USABLE` and is kept.
-- `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
-  ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
-  missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
+- `weapon/awaken.rs`: Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and
+  `weaponAwaken` on the 7.2 shape (copies in `item_guid_list`, the `awakenMaterial` count):
+  `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
+  starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
+  the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
+- `weapon/mod.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk,
+  returned ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade`
+  (a missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
   `FAIL`; a full bag for the returned ores is no refusal and shows no notify), `upgrade` (grants
   the returned ores that fit their stacks), `check_promote` (its Mora cut by
   `reduced_promote_mora`, official `modifyWeaponPromoteCostScoinCostByTalent`: the best

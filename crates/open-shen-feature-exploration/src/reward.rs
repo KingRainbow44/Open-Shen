@@ -7,8 +7,8 @@ use open_shen_resources::formula::reward;
 use open_shen_types::{ItemCount, Retcode, RewardId};
 use tracing::warn;
 
-use crate::tribal::{self, TribeId};
-use crate::{CityId, reputation};
+use crate::natlan::tribal::{self, TribeId};
+use crate::{CityId, city::reputation};
 
 /// A checked reward: bag lines, city and tribe exp lines, and every line for the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]

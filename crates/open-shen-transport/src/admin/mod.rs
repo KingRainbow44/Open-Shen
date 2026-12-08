@@ -19,7 +19,7 @@ pub use crate::proto::{
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, op_name, text_mail};
 
-use crate::identity::{Region, ServerId};
+use crate::address::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
 
 /// Who asked, with `Display` as the audit form.

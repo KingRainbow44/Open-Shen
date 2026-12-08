@@ -26,11 +26,11 @@ use crate::accounts::{Accounts, run_sweep};
 use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
+use crate::http::gacha::details::DetailsPage;
 use crate::http::gacha::{self, HistoryPage, page_override};
-use crate::http::gacha_details::{self, DetailsPage};
 use crate::http::price_tier::pack_tiers;
 use crate::http::register::Register;
-use crate::http::turnstile::{SITEVERIFY_URL, Turnstile};
+use crate::http::register::turnstile::{SITEVERIFY_URL, Turnstile};
 use crate::http::{SdkState, StateError};
 use crate::settings::Settings;
 
@@ -120,7 +120,7 @@ fn gacha_pages(
         page.as_deref(),
     );
 
-    let page = page_override(static_dir, gacha_details::PAGE_FILE).map_err(StateError::from)?;
+    let page = page_override(static_dir, gacha::details::PAGE_FILE).map_err(StateError::from)?;
     let details = DetailsPage::new(pack, page.as_deref());
 
     Ok((history, details))

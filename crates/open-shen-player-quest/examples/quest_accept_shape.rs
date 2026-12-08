@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use open_shen_player_quest::shape::{ShapeFinding, shape};
+use open_shen_player_quest::analysis::shape::{ShapeFinding, shape};
 use open_shen_resources::{
     Area, Lang, MainQuestType, NameKind, PackDir, ResourcePack, ResourcesConfig,
 };

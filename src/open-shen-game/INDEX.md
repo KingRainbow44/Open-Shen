@@ -76,8 +76,8 @@ The game server: world tasks, login and save, offline operations.
   `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
   executors, durable
   append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`, mailed equipment shown at the levels its
-  grant gives), with feature-match registered the match
+  (`mail/mod.rs`), the mailbox executors (`mail/mailbox.rs`, mailed equipment shown at the levels
+  its grant gives), with feature-match registered the match
   intent executors on the region partition (with `feature-gcg` a card game start runs 074's
   `check_can_match` and carries its seat, a refused or timed out card game match is punished and
   a formed team's duel handed to `on_match_formed`; without it a card game start fails),
@@ -134,21 +134,23 @@ The game server: world tasks, login and save, offline operations.
   (the startup `Vm` with the group and gadget constant tables, scene 3's monster pools and the
   quest share configs).
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
-- `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
-  subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
-  quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
 - `src/quest_scripts.rs`: The startup read of every `Quest/Share/Q<main>ShareConfig.lua` into
   player-quest's `QuestScripts`, points resolved against the scenes' dummy points; a broken file
   is skipped, unplaced points counted in one warning.
+- `src/report/mod.rs`: Report module list: the offline `quest-report` and `watcher-report`
+  subcommands.
+- `src/report/quest.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
+  subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
+  quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
+- `src/report/watcher.rs`: The offline `watcher-report --pack <dir> [--json]` subcommand: loads
+  only the watcher area and prints each global watcher trigger type with its row count and
+  whether this build moves it, as text or JSON; fails on bad arguments or a pack load error.
 - `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
   `src/runtime/INDEX.md`.
 - `src/save/`: Leaving, saving, the saver, the save-wait cache, the envelope and offline ops,
   indexed in `src/save/INDEX.md`.
 - `src/seam/`: The `game-seam` plugin: event routes, intent executors and the audit callout,
   indexed in `src/seam/INDEX.md`.
-- `src/watcher_report.rs`: The offline `watcher-report --pack <dir> [--json]` subcommand: loads
-  only the watcher area and prints each global watcher trigger type with its row count and
-  whether this build moves it, as text or JSON; fails on bad arguments or a pack load error.
 - `tests/groups.rs`: Groups on the real scene, group, gadget and script plugins with a
   hand-written pack: a camp's chest unlocking after its monsters die, a group keeping its
   state through a block save, the block codec and a fresh world, a room group keeping its

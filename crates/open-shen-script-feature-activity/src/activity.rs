@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::push_tips::{self, PushTipsRefusal};
-use open_shen_feature_activity::summer_time;
+use open_shen_feature_activity::activities::summer_time;
+use open_shen_feature_activity::info::push_tips::{self, PushTipsRefusal};
 use open_shen_feature_activity::{ActivityCalendar, ActivityScheduleId, schedule_day_index};
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};

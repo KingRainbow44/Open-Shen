@@ -20,38 +20,38 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
-use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::weather::{self, ClimateType};
+use open_shen_world_scene::world::time::game_minutes;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error, warn};
 
 use crate::api::replaced_groups;
 use crate::consts::EventType;
-use crate::dynamic::{DynamicGroups, PatternPlace, PatternScripts};
 use crate::error::GroupError;
+use crate::event::trigger::TriggerTable;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise, raise_now};
+use crate::group::dynamic::{DynamicGroups, PatternPlace, PatternScripts};
+use crate::group::home::{HomeGroups, is_home_scene, overridden, reload_home};
+use crate::group::variable::{TempValues, Variables, reset_variables};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
     MemberKind, PatternGroupIndex,
 };
-use crate::home::{HomeGroups, is_home_scene, overridden, reload_home};
 use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters, member_key,
     respawn_saved_monsters,
 };
-use crate::pool_tide::PoolMonsterTides;
 use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
+use crate::scripts::timer::cancel_group_timers;
+use crate::scripts::vm::{RunningLua, ScriptVm, lua_running, with_vm};
 use crate::scripts::{GroupLoadMesh, SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
 use crate::suite::{
     ChestRecords, SuiteState, create, refresh_suite_index, restore_extra, suite_script,
 };
 use crate::tide::MonsterTides;
-use crate::timer::cancel_group_timers;
-use crate::trigger::TriggerTable;
-use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{RunningLua, ScriptVm, lua_running, with_vm};
+use crate::tide::pool::PoolMonsterTides;
 
 /// The codes of `load_strategy`, as block scripts write it.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -1709,15 +1709,15 @@ mod tests {
     use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
-    use crate::dynamic::{
+    use crate::group::MemberKind;
+    use crate::group::dynamic::{
         Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
         unregister_dynamic_group,
     };
-    use crate::group::MemberKind;
+    use crate::group::variable::{set_variable, variable};
+    use crate::scripts::vm::{ScriptInputs, run_lua_call};
     use crate::suite::{RefreshRequest, SuiteRef, add_extra_suite, refresh, set_suite};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
-    use crate::variable::{set_variable, variable};
-    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = r#"
 gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -2291,7 +2291,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.settle();
 
         let player = harness.player(OWNER);
-        crate::dynamic::drop_registrations(&mut harness.world, player);
+        crate::group::dynamic::drop_registrations(&mut harness.world, player);
         reload_scene(&mut harness.world, scene);
         harness.settle();
 
@@ -2346,7 +2346,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.tick();
 
         let player = harness.player(OWNER);
-        crate::dynamic::drop_registrations(&mut harness.world, player);
+        crate::group::dynamic::drop_registrations(&mut harness.world, player);
         harness.move_anchor(OWNER, Vec3::new(160.0, 0.0, 190.0));
 
         assert_eq!(loaded(&harness, scene), [10]);

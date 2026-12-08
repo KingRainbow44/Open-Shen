@@ -8,7 +8,7 @@ use open_shen_types::{DropId, DungeonId, ItemId, SceneId};
 use tracing::warn;
 
 use crate::error::DungeonError;
-use crate::pass::{PassCond, PassRule};
+use crate::instance::pass::{PassCond, PassRule};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DungeonDef {
@@ -346,7 +346,7 @@ mod tests {
     use open_shen_types::QuestId;
 
     use super::*;
-    use crate::pass::PassLogic;
+    use crate::instance::pass::PassLogic;
 
     fn data(row: DungeonRow) -> GameData {
         let pass = DungeonPassRow {

@@ -25,8 +25,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
   loaded on first use, served merged over the pack entries, write-through saves and the
   `R.game.activity.changed` notice.
-- `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
-  save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
   256 KiB layout cap.
 - `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup`,
@@ -43,6 +41,14 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `OperationTimers`),
   `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
   `[resources]` as `resources`.
+- `src/delivery/mod.rs`: Delivery module list: pushes to a player's game and offline ops.
+- `src/delivery/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts
+  retried, the answer judged queued, refused or unsettled; `OfflineService` and `start`:
+  `offline_op.add` (a drawn request id for 0, one dbgate try, retcodes for a full queue or a missing
+  player, the detached `OfflineOpNotify` push).
+- `src/delivery/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the
+  game the player is online on; saving and pending players count as offline, a refused locate as a
+  drop.
 - `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
   against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
   0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows
@@ -182,21 +188,14 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   older than the last one seen for its uid; an unversioned one from an older game is applied) and
   `start`, the
   `mp.status.*` actor on partition 0.
-- `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
-  answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
-  drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
-  detached `OfflineOpNotify` push).
-- `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
-- `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
-  player is online on; saving and pending players count as offline, a refused locate as a drop.
-- `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
+- `src/service/mod.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
   `serve_rpc` (a partition subject served under the in-flight cap), `serve_topic` (a
   queue-group topic that waits for a permit) and `serve_topic_in_order` (one message at a time,
   in delivery order).
-- `src/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
-  load on miss, `lock_pair` in key order, the idle sweep.
+- `src/service/partition.rs`: The served partition list and the count check against node's server
+  list.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
   `ChatMessage` to and from `ChatMessageBin`, `Half` to and from `PeerEditKind`.
 - `src/social/brief.rs`: `MAX_BRIEF_UIDS`, `StoredBrief` (the brief and its show avatar blobs),
@@ -220,6 +219,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
   and its offline players (`Offline`: uid and the login epoch it ended) sent to the directory and
   the pools.
+- `src/store/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load
+  all, save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
+- `src/store/mod.rs`: Storage module list: the dbgate blob client and the per-key cache over it.
+- `src/store/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
+  load on miss, `lock_pair` in key order, the idle sweep.
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
   crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served

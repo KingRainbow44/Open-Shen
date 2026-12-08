@@ -1,7 +1,7 @@
-use crate::decode::Reader;
 use crate::error::DecodeError;
-use crate::json;
+use crate::reflect::json;
 use crate::reflect::{DescriptorSet, DynamicMessage};
+use crate::wire::decode::Reader;
 
 /// A message with one canonical numbering: internal, shared client and base client messages.
 pub trait Message: Default {
@@ -50,7 +50,7 @@ mod tests {
     use super::*;
     use crate::encode::{put_varint, varint_len};
     use crate::reflect::{FieldDescriptor, FieldKind, FieldRule, MessageDescriptor, Value};
-    use crate::unknown::UnknownFields;
+    use crate::wire::unknown::UnknownFields;
 
     static PING_FIELDS: [FieldDescriptor; 1] = [FieldDescriptor {
         name: Cow::Borrowed("seq"),

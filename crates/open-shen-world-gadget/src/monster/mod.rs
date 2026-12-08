@@ -40,13 +40,13 @@ use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use tracing::warn;
 
 use crate::client::sight_visibility;
-use crate::death::Dying;
 use crate::error::SpawnError;
+use crate::gadget::death::Dying;
 use crate::gadget::{
     BORN, MISS, REFRESH, insert_authority_prefs, insert_config_tags, vision_level,
 };
-use crate::guest_ban::GuestBanDrop;
-use crate::item_limit::{in_dungeon, monster_limit};
+use crate::loot::guest_ban::GuestBanDrop;
+use crate::loot::item_limit::{in_dungeon, monster_limit};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
 use crate::weapon::init_weapon;

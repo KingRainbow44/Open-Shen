@@ -1,24 +1,21 @@
 //! Scene entry: the enter-scene handshake, transfers, membership and the init burst.
 
-mod burst;
-mod dest;
-pub(crate) mod handlers;
+pub(crate) mod handshake;
 pub(crate) mod membership;
-mod notify;
 mod points;
-mod state;
-pub(crate) mod transfer;
+pub mod transfer;
+pub mod unexpected_pos;
 
-pub use dest::{
-    CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
-    resolve,
-};
+pub use handshake::state::{Advanced, EnterError, EnterState, EnterStep, EnterToken, advance};
 pub use membership::{ConsoleTeleport, ScenePresence, leave_world};
 pub use points::{
     NearestReborn, POINT_REACH, ReviveOverride, ReviveSlot, TeamDeath, announce_point_unlock,
     check_point_reach, is_no_hurt_die, nearest_point, revive_destination,
 };
-pub use state::{Advanced, EnterError, EnterState, EnterStep, EnterToken, advance};
+pub use transfer::dest::{
+    CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
+    resolve,
+};
 pub use transfer::{
     Arrival, ArrivalFrom, Entering, LeavingWorld, LoginEnter, LoginEnterKind, Origin, Replace,
     SameScene, TransferStart, begin_arrival, begin_login_enter, begin_transfer,

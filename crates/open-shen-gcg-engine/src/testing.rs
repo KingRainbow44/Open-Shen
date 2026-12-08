@@ -506,12 +506,12 @@ mod duels {
     use crate::dice::{CostKind, Dice, DieFace};
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
     use crate::ops::Operation;
-    use crate::output::{Msg, Pack};
     use crate::resolve::Action;
+    use crate::script::trigger::ScriptCtx;
     use crate::script::{Effect, Place};
     use crate::setup::{DuelMode, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
     use crate::state::{Duel, Life, Zone};
-    use crate::trigger::ScriptCtx;
+    use crate::view::output::{Msg, Pack};
 
     pub(crate) const T0: DuelTime = DuelTime(0);
 

@@ -14,14 +14,6 @@ and the save parts.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
-- `src/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
-  `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
-  source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
-  controller), the listed groups (`SpecificGroup`) or the group world-ability tied the ability to
-  (`AbilityGroupSourceGroup`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
-  `CurChallengeGroup`, `CurScenePlay`; `CurPlayGroups`, the gallery and battle hooks
-  script-world-play installs, and the challenges the world owner watches), which the core's
-  `AbilityLuaCall` executor shares.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
   `getActiveGroup`), `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
   outside a Lua call; a copy still unloading is finished, its pending will-unload first, and
@@ -35,7 +27,28 @@ and the save parts.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
   `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
-- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
+- `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
+  `PatternIdsExhausted` and `PatternGroupExists`.
+- `src/event/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
+  `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
+  source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
+  controller), the listed groups (`SpecificGroup`) or the group world-ability tied the ability to
+  (`AbilityGroupSourceGroup`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
+  `CurChallengeGroup`, `CurScenePlay`; `CurPlayGroups`, the gallery and battle hooks
+  script-world-play installs, and the challenges the world owner watches), which the core's
+  `AbilityLuaCall` executor shares.
+- `src/event/mod.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch (outside the
+  settle cap, 501 events per group per round in `LoopCounts`; `GroupEventHooks` run with the
+  group's id after each event a group handles), `raise_now`
+  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`,
+  `PlayerActionMarked` (raised by the core script's `MarkPlayerAction`).
+- `src/event/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5
+  s per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
+  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
+  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
+- `src/event/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
+  `add_default_trigger`.
+- `src/group/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
   duplicate keeps the first revise level and reloads nothing), `unregister_dynamic_group` and its
   `Unload` mode (the last owner leaving clears the group's save, as does unregistering a
   `dynamic_load` group no one holds, the login reset's case; `WhenOutOfRange` keeps a loaded group
@@ -54,26 +67,27 @@ and the save parts.
   pattern; `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
   range. A home world registers no group of a big world scene and its login cleanup keeps their
   saves: those belong to the owner's big world task (official `getPersonalScene`).
-- `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
-  `PatternIdsExhausted` and `PatternGroupExists`.
-- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch (outside the
-  settle cap, 501 events per group per round in `LoopCounts`; `GroupEventHooks` run with the
-  group's id after each event a group handles), `raise_now`
-  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`,
-  `PlayerActionMarked` (raised by the core script's `MarkPlayerAction`).
-- `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
+- `src/group/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
+  `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
+  `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official
+  `overrideGroupParam`: listed members posed, the rest moved by the centre, then each
+  `pos_follow` member put on its leader's override position). A home scene's
+  reload reads its set, never the load mesh.
+- `src/group/mod.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`, `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`), and
   `on_member_leaving`, 039's `InfoHooks::leaving` (a still-listed member leaving its scene is
   unlisted and recorded dead, as official `Group::delEntity`).
-- `src/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
-  `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
-  `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official
-  `overrideGroupParam`: listed members posed, the rest moved by the centre, then each
-  `pos_follow` member put on its leader's override position). A home scene's
-  reload reads its set, never the load mesh.
+- `src/group/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group
+  is its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
+  an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
+  `del_sub_entities` (official `delSubEntityIdByOriginOwnerConfigId`: despawns that member's
+  live sub-entities, nothing in a group without the flag).
+- `src/group/variable.rs`: `Variables` (with `to_map`), `variable`, `set_variable` (raising
+  `GroupVariableSet` on every set), `change_variable`, `create_variable`, `is_logic_state`, the
+  unsaved `TempValues`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its build adds
   world-ability's plugin first, and its init installs `LuaCallHooks::group_member` and the
   `ServerLuaTriggerEvent` executor into world-ability's `Executors`).
@@ -107,32 +121,11 @@ and the save parts.
   `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
   load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the
   `Vm`; validity and the block save read their entry as a scripted group's.
-- `src/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`: each
-  scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
-  `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
-  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
-  and `dead_gadgets` (the same with the gadgets dead but not one-off).
-- `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
-  its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
-  an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
-  `del_sub_entities` (official `delSubEntityIdByOriginOwnerConfigId`: despawns that member's
-  live sub-entities, nothing in a group without the flag).
-- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
-  per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
-  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
-  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
   `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
   flow group save, and the saved live monsters (pool tide monsters left out, as official
   `toBin`) respawned outside the main suite at load, extra suites' monsters included.
-- `src/pool_tide.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
-  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `FromMonsterPool` (no save
-  keeps such a monster), `pool_candidates` (pool monsters bound to free group points by tag),
-  `PoolFill` (official `FILL_ON_DEATH` and `FILL_ON_TIMER`), `PoolFillTimer` (the 1 s check
-  while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
-  `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
-  towards its next fill), pool tide deaths.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version and the gather save
   type times), `replaceable`
@@ -147,11 +140,20 @@ and the save parts.
   regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
-- `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+- `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
   `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
   `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
+- `src/scripts/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`:
+  each scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
+  `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
+  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
+  and `dead_gadgets` (the same with the gadgets dead but not one-off).
+- `src/scripts/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
+- `src/scripts/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
+  `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
+  running the same way).
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
@@ -165,16 +167,14 @@ and the save parts.
   `set_flow_suite`, `refresh_world_quest_flow_suite`, the add, remove and kill extra flow suite
   calls).
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
-- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
+- `src/tide/mod.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
   `start_tide` (an index is refused until it finished with no member alive; a total of 0 never
   ends), `finish_tide` (official `finishMonsterTide`), `kill_tide` (official `delMonsterTide`,
   members leave without a death), tide deaths.
-- `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
-- `src/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
-  `add_default_trigger`.
-- `src/variable.rs`: `Variables` (with `to_map`), `variable`, `set_variable` (raising
-  `GroupVariableSet` on every set), `change_variable`, `create_variable`, `is_logic_state`, the
-  unsaved `TempValues`.
-- `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
-  `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
-  running the same way).
+- `src/tide/pool.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
+  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `FromMonsterPool` (no save
+  keeps such a monster), `pool_candidates` (pool monsters bound to free group points by tag),
+  `PoolFill` (official `FILL_ON_DEATH` and `FILL_ON_TIMER`), `PoolFillTimer` (the 1 s check
+  while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
+  `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
+  towards its next fill), pool tide deaths.

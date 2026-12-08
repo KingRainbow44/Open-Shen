@@ -20,10 +20,10 @@ use crate::excel::home::HomeTables;
 use crate::excel::shop::ShopTables;
 use crate::formula::drop;
 use crate::index::PathHashIndex;
-use crate::names::NameIndex;
+use crate::index::names::NameIndex;
 use crate::pack::PackDir;
 use crate::quest::QuestTables;
-use crate::server::fish_drop::check_fish_drop_items;
+use crate::server::drop::fish::check_fish_drop_items;
 
 #[derive(Debug)]
 pub struct ResourcePack {
@@ -745,7 +745,7 @@ mod tests {
 
     use super::*;
     use crate::excel::avatar::{AvatarRow, AvatarSkillDepotRow};
-    use crate::excel::weapon::WeaponRow;
+    use crate::excel::item::weapon::WeaponRow;
     use crate::table::Table;
 
     fn avatar(id: u32, skill_depot: u32, weapon: u32) -> AvatarRow {

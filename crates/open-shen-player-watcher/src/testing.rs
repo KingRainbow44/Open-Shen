@@ -34,7 +34,7 @@ use open_shen_types::{
 };
 
 use crate::event::WatcherProgressed;
-use crate::push_tips::{PushTips, PushTipsState};
+use crate::global::push_tips::{PushTips, PushTipsState};
 use crate::state::{WatcherConfig, WatcherId, WatcherProgress, Watchers};
 
 pub(crate) const UID: Uid = Uid(10001);

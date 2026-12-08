@@ -1,14 +1,10 @@
 //! The dispatch server: region list, gate choice and the cur region answer.
 
 pub mod config;
-pub mod cur_region;
-mod gate_list;
 pub mod gates;
 mod http;
-pub mod maintenance;
 mod presence;
-pub mod region_list;
-pub mod seal;
+pub mod region;
 pub mod version;
 
 use std::collections::HashMap;
@@ -29,9 +25,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 pub use config::{DispatchConfig, RegionConfig, load_config};
-use cur_region::Now;
 use gates::GateTable;
-use maintenance::Maintenance;
+use region::cur::Now;
+use region::maintenance::Maintenance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DispatchError {
@@ -156,7 +152,7 @@ pub async fn start(
     let stopping = shutdown.child_token();
     let mut tasks = JoinSet::new();
     for region in shared.state.regions.keys() {
-        tasks.spawn(gate_list::poll(
+        tasks.spawn(gates::list::poll(
             broker.clone(),
             region.clone(),
             shared.clone(),
@@ -170,7 +166,7 @@ pub async fn start(
         ));
     }
 
-    tasks.spawn(maintenance::follow(
+    tasks.spawn(region::maintenance::follow(
         broker,
         changes,
         shared.clone(),

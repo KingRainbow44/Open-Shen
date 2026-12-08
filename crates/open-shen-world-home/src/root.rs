@@ -10,15 +10,15 @@ use open_shen_types::Uid;
 use tracing::{debug, warn};
 
 use crate::{
-    comfort::module_comfort,
-    crops::HomeCrops,
-    edit::{EditMode, EditState},
+    arrangement::comfort::module_comfort,
+    arrangement::edit::{EditMode, EditState},
+    arrangement::frames::{HomeCustomFurniture, HomePictureFrames},
     events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort},
     fish::HomeFish,
-    frames::{HomeCustomFurniture, HomePictureFrames},
+    groups::records::HomeGroupRecords,
     module::{HomeModules, current_module},
     plant::HomeFields,
-    records::HomeGroupRecords,
+    plant::crops::HomeCrops,
     scenes::respawn_live,
     shop::HomeLimitedShop,
     summon::HomeSummons,
@@ -268,7 +268,7 @@ pub fn restore_home(
     let root = home_root(world).expect("init_world spawns the root of a home world");
     restore_into(world, registry, root, PersistScope::Home, envelope)?;
     follow_houses(world, root);
-    crate::frames::init_custom(world);
+    crate::arrangement::frames::init_custom(world);
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!(
             "home of {} restored without live scenes: {error}",

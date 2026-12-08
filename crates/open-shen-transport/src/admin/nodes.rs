@@ -209,12 +209,12 @@ fn single(node: &PermissionNode) -> PermissionSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::address::identity::ServerId;
     use crate::admin::{
         AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
         OnlineCountOp, QuestAction, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
         TeleportOp, UnlockMapOp,
     };
-    use crate::identity::ServerId;
     use crate::proto::{
         AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
         ProtoRemapReq, ResetAvatarRename,

@@ -7,7 +7,7 @@ use crate::config::WorldSceneConfig;
 use crate::enter::{ScenePresence, TransferDest};
 use crate::entity::Transform;
 use crate::events::TransPointUnlocked;
-use crate::location::PlayerLocation;
+use crate::movement::location::PlayerLocation;
 use crate::scene::SceneLayouts;
 use crate::team::current_avatar;
 

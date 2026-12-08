@@ -10,8 +10,8 @@ use crate::challenge::kind::CondKind;
 use crate::challenge::{Challenge, ChallengeIndex, apply, slots, with_cond};
 use crate::consts::EventType;
 use crate::event::GroupEvent;
+use crate::event::trigger::TriggerTable;
 use crate::group::{Group, GroupIndex};
-use crate::trigger::TriggerTable;
 
 /// A die or state change, named by the member's monster or gadget id and its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

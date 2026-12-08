@@ -105,7 +105,7 @@ pub enum SubfieldError {
 #[error("no readable CONST_VALUE_ENV_ANIMAL_REFRESH slots 1 and 2 in ConstValueExcelConfigData")]
 pub struct NoEnvAnimalRefresh;
 
-/// Why `blossom_chest::create` made no chest, -1 to Lua.
+/// Why `chest::blossom::create` made no chest, -1 to Lua.
 #[derive(Debug, thiserror::Error)]
 pub enum BlossomChestError {
     #[error("config {0} already has a live gadget")]

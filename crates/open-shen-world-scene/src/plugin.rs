@@ -12,40 +12,40 @@ use open_shen_types::SceneId;
 use tracing::warn;
 
 use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
+use crate::area::play::drop_saved_climate;
 use crate::area::{on_enter_world_area, resend_unlock_facts};
-use crate::area_play::drop_saved_climate;
 use crate::authority::{
     STALE_CHECK_PERIOD, on_refresh_entity_auth, refresh_authority, refresh_stale_holders,
 };
 use crate::climate::start_climate_timer;
 use crate::config::WorldSceneConfig;
-use crate::cutscene::on_cut_scene_finish;
-use crate::enter::handlers::{
+use crate::enter::handshake::handlers::{
     on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
 };
 use crate::enter::leave_world;
+use crate::enter::transfer::guard;
+use crate::enter::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
 use crate::events::WorldFullKick;
-use crate::forecast::on_scene_weather_forcast;
 use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, ResonanceResend, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
-use crate::location::{LOCATION_PERIOD, broadcast_locations};
+use crate::movement::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{
     MoveSpeedLimits, on_entity_force_sync, on_entity_move, on_force_drag_back_transfer,
     on_force_set_pos, on_sync_transform,
 };
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
-use crate::players::{RTT_PERIOD, broadcast_rtt};
-use crate::room_lock::{ROOM_LOCK_PERIOD, on_room_lock_timer};
+use crate::scene::cutscene::on_cut_scene_finish;
 use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
-use crate::time::{
+use crate::weather::forecast::on_scene_weather_forcast;
+use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
+use crate::world::players::{RTT_PERIOD, broadcast_rtt};
+use crate::world::room_lock::{ROOM_LOCK_PERIOD, on_room_lock_timer};
+use crate::world::time::{
     self, TIME_SYNC_PERIOD, on_change_game_time, on_client_set_game_time, sync_game_time,
 };
-use crate::transfer_guard;
-use crate::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
-use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
 pub const PLUGIN: Plugin = Plugin { name: "world-scene", api: 1, build };
@@ -110,7 +110,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);
 
-    transfer_guard::register(r);
+    guard::register(r);
 }
 
 fn init(world: &mut World, init: &WorldInit) {

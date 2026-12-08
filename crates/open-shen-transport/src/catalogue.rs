@@ -1,7 +1,8 @@
 //! Every subject constant, one module per serving service.
 
 pub mod dbgate {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::Rpc;
     use crate::proto::{
         AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
         BanUidReq, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, DeleteMultiBlobReq,
@@ -14,7 +15,6 @@ pub mod dbgate {
         SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
         TrimOfflineOpsRsp, UidReq, UidStandingRsp,
     };
-    use crate::typed::Rpc;
 
     pub const PLAYER_UID: Rpc<GetPlayerUidReq, GetPlayerUidRsp> =
         Rpc::new(ServiceKind::Dbgate, "player.uid");
@@ -71,7 +71,8 @@ pub mod dbgate {
 }
 
 pub mod game {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::{InstanceRpc, InstanceTopic, Topic};
     use crate::proto::{
         ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GcgPushNotify,
         GlobalMailNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq, HomeOwnerFactsRsp,
@@ -79,7 +80,6 @@ pub mod game {
         MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
         RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
-    use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
     /// `R.game.activity.changed`, fan-out: every game refetches the calendar once.
     pub const ACTIVITY_CHANGED: Topic<ActivityChangedNotify> =
@@ -137,12 +137,12 @@ pub mod game {
 }
 
 pub mod gate {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::InstanceRpc;
     use crate::proto::{
         ProtoClearRemapsReq, ProtoClearRemapsRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp,
         ProtoRemapReq, ProtoRemapRsp,
     };
-    use crate::typed::InstanceRpc;
 
     pub const PROTO_REMAP: InstanceRpc<ProtoRemapReq, ProtoRemapRsp> =
         InstanceRpc::new(ServiceKind::Gate, "proto.remap");
@@ -153,7 +153,8 @@ pub mod gate {
 }
 
 pub mod multi {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::{PartitionRpc, PartitionTopic, Topic};
     use crate::proto::{
         AddBlacklistReq, AddBlacklistRsp, AddMatchUnitReq, AddMatchUnitRsp, AddOfflineOpReq,
         AddOfflineOpRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, ConfirmMatchReq,
@@ -176,7 +177,6 @@ pub mod multi {
         UpdateBlueprintRsp, UpdateMailsReq, UpdateMailsRsp, UpdateMpStatusNotify,
         UpdatePlayerBriefNotify,
     };
-    use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
     const MULTI: ServiceKind = ServiceKind::Multi;
 
@@ -317,7 +317,8 @@ pub mod multi {
 }
 
 pub mod node {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::{Rpc, Topic};
     use crate::proto::{
         ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, HoldLoginsReq,
         HoldLoginsRsp, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
@@ -328,7 +329,6 @@ pub mod node {
         ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify,
         UnregisterServerNotify,
     };
-    use crate::typed::{Rpc, Topic};
 
     const NODE: ServiceKind = ServiceKind::Node;
 
@@ -373,7 +373,8 @@ pub mod node {
 }
 
 pub mod sdk {
-    use crate::identity::ServiceKind;
+    use crate::address::identity::ServiceKind;
+    use crate::address::typed::{Rpc, Topic};
     use crate::proto::{
         AccountChangedNotify, AccountIdReq, AccountRsp, AppendAuditReq, AppendAuditRsp,
         BanAccountReq, CreateAccountReq, CreateAccountRsp, GetAccountReq, GetAccountRsp,
@@ -382,7 +383,6 @@ pub mod sdk {
         ReplacePermissionsRsp, SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify,
         VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
     };
-    use crate::typed::{Rpc, Topic};
 
     const SDK: ServiceKind = ServiceKind::Sdk;
 
@@ -415,7 +415,7 @@ pub mod sdk {
 pub mod server {
     use open_shen_common::proto::{PingReq, PingRsp};
 
-    use crate::typed::KindRpc;
+    use crate::address::typed::KindRpc;
 
     /// `R.<kind>.{id}.server.ping`, answered by every regional server.
     pub const PING: KindRpc<PingReq, PingRsp> = KindRpc::new("server.ping");
@@ -426,8 +426,8 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::identity::{Region, Scope, ServerId, ServiceKind};
-    use crate::subject::Subject;
+    use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
+    use crate::address::subject::Subject;
 
     fn catalogue_subjects() -> Vec<Subject> {
         let dev = Scope::Region(Region::new("dev").unwrap());

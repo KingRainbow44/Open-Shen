@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
-use open_shen_world_dungeon::entry::{
+use open_shen_world_dungeon::enter::entry::{
     Progress, daily_entrances, dungeon_exists, dungeons_at, quest_dungeons, recommend,
 };
 

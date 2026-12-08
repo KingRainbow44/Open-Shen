@@ -14,9 +14,10 @@ use open_shen_types::{GadgetId, ItemCount, ItemId, PermissionSet, Retcode, Scene
 use crate::config::{AbilityScope, CdGroupId, ConsumeMode, WidgetConfig};
 use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
+use crate::report;
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
-use crate::{anchor, attach_group, light_stone, report};
+use crate::widgets::{anchor, attach_group, light_stone};
 
 /// What a successful use asks the world for.
 ///

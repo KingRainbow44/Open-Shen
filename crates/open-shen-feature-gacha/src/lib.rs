@@ -1,17 +1,14 @@
 //! Wishes: banners run by operator calendar entries, pity and rolls, the wish request and history.
 
 pub mod banner;
-mod card;
 mod handlers;
-pub mod history;
 pub mod proto;
-pub mod roll;
 mod save;
 pub mod state;
 #[cfg(test)]
 mod testing;
 pub mod types;
-mod wish;
+pub mod wish;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -20,8 +17,8 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 pub use banner::{
     BannerWindows, RawBannerEntry, ReloadError, apply_banner_windows, check_reload, reload_banners,
 };
-pub use history::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
 pub use save::GACHA;
+pub use wish::history::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
 
 use crate::banner::BannerSet;
 use crate::state::GachaState;
@@ -48,7 +45,7 @@ fn build(r: &mut Registrar) {
     r.on_request(wish::on_do_gacha);
     r.on_request(handlers::on_gacha_wish);
     r.on_notify(handlers::on_gacha_open_wish);
-    r.on_notify(history::on_get_authkey);
+    r.on_notify(wish::history::on_get_authkey);
     r.login_notify(RANK_GACHA, handlers::notify_simple_info);
 }
 

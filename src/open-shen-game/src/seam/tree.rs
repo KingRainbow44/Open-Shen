@@ -7,7 +7,7 @@ use open_shen_player_core::scene_progress::{
 use open_shen_proto::game::{ActionReasonType, GadgetBornType, HitTreeNotify};
 use open_shen_resources::TREE_TYPES;
 use open_shen_types::{EntityId, ItemLimitType, Vec3};
-use open_shen_world_gadget::trifle::DropOrigin;
+use open_shen_world_gadget::loot::trifle::DropOrigin;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::{debug, warn};

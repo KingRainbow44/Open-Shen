@@ -9,17 +9,17 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
+use crate::address::identity::{Incarnation, Region, Scope};
+use crate::address::subject::Delivery;
 use crate::broker::Broker;
+use crate::broker::incoming::{Incoming, Subscription};
 use crate::catalogue::node;
-use crate::envelope::Context;
 use crate::error::BrokerError;
-use crate::identity::{Incarnation, Region, Scope};
-use crate::incoming::{Incoming, Subscription};
 use crate::proto::{
     CommandInfo, Endpoint, HeartbeatResult, NodeStartedNotify, RegisterServerReq,
     ServerHeartbeatReq, ServerHeartbeatRsp, ServerStatus, UnregisterServerNotify,
 };
-use crate::subject::Delivery;
+use crate::wire::envelope::Context;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Load {
@@ -353,11 +353,11 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
-    use crate::identity::{Identity, ServerId, ServiceKind};
-    use crate::in_process::InProcessBus;
-    use crate::incoming::Service;
+    use crate::address::identity::{Identity, ServerId, ServiceKind};
+    use crate::address::subject::QueueGroup;
+    use crate::broker::in_process::InProcessBus;
+    use crate::broker::incoming::Service;
     use crate::proto::RegisterServerRsp;
-    use crate::subject::QueueGroup;
     use crate::{BrokerConfig, Sender};
 
     const INTERVAL: Duration = Duration::from_secs(5);

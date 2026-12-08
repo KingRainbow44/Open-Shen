@@ -7,9 +7,9 @@ use super::nodes::{CardPlanParams, ChangeParams, ChangeSort, RebootParams, Skill
 use super::{Tick, take_one};
 use crate::catalog::{CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Element};
-use crate::effect::SUPPORTS_MAX;
 use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
+use crate::script::effect::SUPPORTS_MAX;
 use crate::script::{CardMark, CardTag};
 use crate::state::{CardState, Life, Zone};
 

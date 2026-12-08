@@ -19,8 +19,8 @@ use open_shen_types::{ItemId, ItemLimitType, MainQuestId, Retcode, RewardId, Uid
 use tracing::{debug, info};
 
 use crate::LEVEL_OPEN_STATE;
+use crate::challenge::unlock;
 use crate::model::GcgProgress;
-use crate::unlock;
 
 /// Invokation exp, a virtual item player-core reports but never stores.
 pub const GCG_EXP: ItemId = ItemId(146);
@@ -353,7 +353,7 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid, before: u32, after: 
 
     unlock::on_level_up(world, player, uid);
     crate::tavern::on_level_up(world, player, uid);
-    crate::week::on_level_up(world, player, uid);
+    crate::tavern::week::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
     emit(world, GcgLeveledUp { uid, before, after });
 }

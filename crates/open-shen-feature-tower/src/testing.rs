@@ -385,7 +385,7 @@ impl Harness {
             ..TowerTeamSelectReq::default()
         };
 
-        crate::team::select_teams(&mut self.world, self.player, &req).unwrap();
+        crate::progress::team::select_teams(&mut self.world, self.player, &req).unwrap();
         self.settle();
         self.sent();
     }

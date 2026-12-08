@@ -10,9 +10,9 @@ use open_shen_lua::{
     DummyPointScript, LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits,
 };
 use open_shen_player_core::avatar::CooldownRestore;
-use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
+use open_shen_player_core::basic::profile::audit::AuditRules;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::{QuestConfig, QuestExecFailures, QuestScripts};
@@ -23,14 +23,14 @@ use open_shen_world_combat::{CombatConfig, CombatLimits};
 use open_shen_world_dungeon::DungeonConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
-use open_shen_world_gadget::projector::ProjectorRules;
+use open_shen_world_gadget::interact::projector::ProjectorRules;
+use open_shen_world_gadget::loot::trifle::DropConfig;
 use open_shen_world_gadget::snezhnaya_train::SnezhnayaTrainRules;
-use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
-use open_shen_world_group::dynamic::{PatternScripts, load_pattern_scripts};
+use open_shen_world_group::group::dynamic::{PatternScripts, load_pattern_scripts};
 use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
-use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
+use open_shen_world_group::tide::pool::{MonsterPools, load_monster_pools};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{
@@ -89,11 +89,11 @@ pub struct WorldPreset {
     coop: CoopTimes,
     auto_born: AutoBorn,
     #[cfg(feature = "world-play")]
-    mp_play_heads: crate::seam::mp_play::MpPlayHeadGroups,
+    mp_play_heads: crate::seam::play::mp::MpPlayHeadGroups,
     #[cfg(feature = "feature-gacha")]
     gacha: open_shen_feature_gacha::GachaRules,
     #[cfg(feature = "feature-gcg")]
-    gcg_match: open_shen_feature_gcg::matching::MatchRules,
+    gcg_match: open_shen_feature_gcg::pvp::matching::MatchRules,
     #[cfg(feature = "feature-activity")]
     activity_kinds: open_shen_feature_activity::ActivityKinds,
     #[cfg(feature = "feature-activity")]
@@ -103,12 +103,14 @@ pub struct WorldPreset {
     #[cfg(feature = "feature-craft")]
     craft: open_shen_feature_craft::cook::CookRules,
     #[cfg(feature = "feature-social")]
-    contact: open_shen_feature_social::contact::ContactProfile,
+    contact: open_shen_feature_social::chat::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
-    chat: crate::console::chat::ChatFrontend,
+    chat: crate::console::frontend::chat::ChatFrontend,
     /// `None` keeps the pack's overlay.
     #[cfg(feature = "feature-exploration")]
-    death_zones: Option<open_shen_feature_exploration::death_zone::DeathZoneConfigs>,
+    death_zones: Option<
+        open_shen_feature_exploration::open_world::regional_play::death_zone::DeathZoneConfigs,
+    >,
 }
 
 /// The shared script cache, every scene's groups and dummy points, built once at pack load.
@@ -118,7 +120,7 @@ pub struct GroupScripts {
     pub scenes: SceneScripts,
     pub pools: MonsterPools,
     #[cfg(feature = "feature-activity")]
-    pub pool_monsters: open_shen_feature_activity::rogue_diary_run::PoolMonsters,
+    pub pool_monsters: open_shen_feature_activity::activities::rogue_diary::run::PoolMonsters,
     pub patterns: PatternScripts,
     pub dummy_points: SceneDummyPoints,
     pub born_points: SceneBornPoints,
@@ -209,13 +211,13 @@ impl WorldPreset {
             coop: CoopTimes::from(&game.coop),
             auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
             #[cfg(feature = "world-play")]
-            mp_play_heads: crate::seam::mp_play::MpPlayHeadGroups(game.groups.mp_play_head_groups),
+            mp_play_heads: crate::seam::play::mp::MpPlayHeadGroups(game.groups.mp_play_head_groups),
             #[cfg(feature = "feature-gacha")]
             gacha: open_shen_feature_gacha::GachaRules {
                 general_restrict: game.gacha.general_restrict,
             },
             #[cfg(feature = "feature-gcg")]
-            gcg_match: open_shen_feature_gcg::matching::MatchRules {
+            gcg_match: open_shen_feature_gcg::pvp::matching::MatchRules {
                 punish: game
                     .gcg
                     .match_punish_secs
@@ -240,9 +242,9 @@ impl WorldPreset {
                 escoffier_weekly_cap: game.craft.escoffier_weekly_cook_cap,
             },
             #[cfg(feature = "feature-social")]
-            contact: crate::console::chat::contact_profile(&game.console),
+            contact: crate::console::frontend::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
-            chat: crate::console::chat::ChatFrontend { enabled: game.console.chat },
+            chat: crate::console::frontend::chat::ChatFrontend { enabled: game.console.chat },
             #[cfg(feature = "feature-exploration")]
             death_zones: None,
         }
@@ -367,8 +369,11 @@ impl WorldPreset {
 fn death_zone_configs(
     data: &open_shen_resources::ResourcePack,
     scenes: &SceneScripts,
-) -> Option<open_shen_feature_exploration::death_zone::DeathZoneConfigs> {
-    use open_shen_feature_exploration::death_zone::{DeathZoneConfigs, match_zones};
+) -> Option<open_shen_feature_exploration::open_world::regional_play::death_zone::DeathZoneConfigs>
+{
+    use open_shen_feature_exploration::open_world::regional_play::death_zone::{
+        DeathZoneConfigs, match_zones,
+    };
 
     if !data.exploration().death_zones.is_empty() {
         return None;
@@ -495,8 +500,8 @@ pub fn group_scripts(
 #[cfg(feature = "feature-activity")]
 fn pool_monsters(
     pools: &MonsterPools,
-) -> open_shen_feature_activity::rogue_diary_run::PoolMonsters {
-    use open_shen_feature_activity::rogue_diary_run::{PoolMonster, PoolMonsters};
+) -> open_shen_feature_activity::activities::rogue_diary::run::PoolMonsters {
+    use open_shen_feature_activity::activities::rogue_diary::run::{PoolMonster, PoolMonsters};
 
     let by_id = pools.0.iter().map(|(&pool_id, pool)| {
         let mut monsters = pool.monsters.clone();

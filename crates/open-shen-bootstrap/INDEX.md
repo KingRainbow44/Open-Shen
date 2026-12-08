@@ -11,25 +11,25 @@ generic `main` every server binary calls.
 ---
 
 - `src/args.rs`: `parse_args` for `--config <path>`, `--health`, `--help`, `--version`.
-- `src/client_ip.rs`: Feature `http`: `HttpConfig` (`listen` and the trusted proxy keys sdk and
-  dispatch share), `ProxyRange`, `HttpConfig::client_ip`: `CF-Connecting-IP` when switched on,
-  the counted `X-Forwarded-For` hop (a port allowed), then the peer; headers only from a trusted
-  proxy.
-- `src/common.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
+- `src/config/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`,
+  `remove`), `ConfigSource`, `ConfigError`.
+- `src/config/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
+- `src/config/mod.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
-- `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`, `remove`),
-  `ConfigSource`, `ConfigError`.
 - `src/entry.rs`: `main`, the generic server entry point, its `Exit` codes, `classify`, which
   fails a server that stops before shutdown, and `log_config`.
-- `src/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
 - `src/health.rs`: `ping`, one `server.ping` to a server's own subject, and the `--health` probe
   (exit 0 on an answer within 2 s, else 1).
-- `src/http.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
+- `src/http/client_ip.rs`: Feature `http`: `HttpConfig` (`listen` and the trusted proxy keys sdk
+  and dispatch share), `ProxyRange`, `HttpConfig::client_ip`: `CF-Connecting-IP` when switched
+  on, the counted `X-Forwarded-For` hop (a port allowed), then the peer; headers only from a
+  trusted proxy.
+- `src/http/limiter.rs`: Feature `http`: `AddressLimiter`, a sliding window of attempts per
+  client address in amortised O(1), at most 65,536 attempts remembered (the oldest forgotten
+  first), and `per_host` (IPv6 per /64).
+- `src/http/mod.rs`: Feature `http`: `HttpService` and `serve_http`, the listener sdk and dispatch
   share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.
-- `src/limiter.rs`: Feature `http`: `AddressLimiter`, a sliding window of attempts per client
-  address in amortised O(1), at most 65,536 attempts remembered (the oldest forgotten first), and
-  `per_host` (IPv6 per /64).
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`, behind an
   `async_nats=warn` cap either can override, left off when they are already quieter; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout through a lossy non-blocking

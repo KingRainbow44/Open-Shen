@@ -11,7 +11,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
-use super::{apply, home, matchjoin};
+use super::apply::matchjoin;
+use super::{apply, home};
 use crate::runtime::RuntimeEnv;
 
 pub struct CoopService {

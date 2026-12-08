@@ -35,11 +35,11 @@ use tokio::task::JoinSet;
 
 use super::service::Shared;
 use super::{Command, Tasks, start_partition};
-use crate::blobs::BlobKind;
 use crate::config::{GcgConfig, MultiConfig};
 use crate::mail::fake::broker;
 use crate::proto::RoomBin;
 use crate::status::Offline;
+use crate::store::blobs::BlobKind;
 
 const GAME: u32 = 1101;
 const ENEMY: u32 = 7;

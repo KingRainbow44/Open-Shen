@@ -5,9 +5,9 @@ use open_shen_proto::game::{GCGOperationReq, GCGTCTavernInfoNotify, GCGTavernNpc
 use open_shen_types::Uid;
 
 use crate::duel::{DuelPlan, DuelProfile};
-use crate::matching::MatchSeat;
 use crate::model::GameId;
 use crate::pick::PickCall;
+use crate::pvp::matching::MatchSeat;
 
 /// Calls `gcg.duel.create`.
 ///

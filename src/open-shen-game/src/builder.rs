@@ -126,11 +126,11 @@ impl GameBuilder {
             .offline_op(OfflineOpKind::ChargeBack, offline::charge_back)
             .offline_op(
                 OfflineOpKind::AvatarRenameAuditResult,
-                crate::seam::rename_audit::on_rename_audit_result,
+                crate::seam::audit::rename::on_rename_audit_result,
             )
             .offline_op(
                 OfflineOpKind::ResetAvatarRename,
-                crate::seam::rename_audit::on_reset_avatar_rename,
+                crate::seam::audit::rename::on_reset_avatar_rename,
             );
 
         #[cfg(all(feature = "world-home", feature = "feature-home"))]

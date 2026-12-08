@@ -16,7 +16,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `open_block`, `HOME_FORMAT` and `encode_home`, `decode_home`, `seal_home`, `open_home`,
   `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now` (after
-  `before_save`: world-dungeon's `persistent::snapshot_live`), `save_blocks`,
+  `before_save`: world-dungeon's `instance::persistent::snapshot_live`), `save_blocks`,
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
   and leave (a leave flushes what its `Leaving` hooks sent the leaver before its session goes,
   then settles what they queued ahead of the block saves), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team and stopping the current avatar's stamina timer first, held or not, the reconnect hold (quest entities the player created removed first, the co-op directory told the session is gone), the aborted leave (peer back and scene re-entry, held
@@ -34,7 +34,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `deliver_offline_ops` for pushes, `after_ack` and `trim` (asked by every save until dbgate
   confirms it), the `GrantItems` (a `GM` limit type grants under it, skipping the caps and the
   total) and `ChargeBack` handlers, the `open_shen_game_offline_op*` counters. With
-  feature-activity, `ExpeditionAssist` and `VintageDividend` go to `seam/activity.rs`'s handlers.
+  feature-activity, `ExpeditionAssist` and `VintageDividend` go to `seam/activity/mod.rs`'s
+  handlers.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveBody`, `AfterAck`, `SaveEvent`, `AckOutcome` (only
   `Written` trims, `ReleaseHome` releases), `AggregateKey` (the player, each block row on its
   own, and an owner's home), `SaveEvent::key`, the saver task sealing and sending `player.save`,

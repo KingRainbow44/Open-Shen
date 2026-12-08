@@ -11,7 +11,6 @@ pub(crate) mod calendar;
 #[cfg(feature = "feature-gcg")]
 pub(crate) mod gcg;
 pub(crate) mod mail;
-pub(crate) mod mailbox;
 pub(crate) mod matching;
 pub(crate) mod mp;
 pub(crate) mod push;

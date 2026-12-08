@@ -9,9 +9,9 @@ use open_shen_types::{ItemId, UnixMillis};
 use tracing::warn;
 
 use crate::proto::{GachaCompBin, GachaRecordBin};
-use crate::roll::{PityState, Wish};
 use crate::state::{DailyCount, GachaRecord, GachaState};
 use crate::types::{GachaItemType, GachaType, PityKey, Rarity};
+use crate::wish::roll::{PityState, Wish};
 
 pub const GACHA: PersistEntry = PersistEntry {
     tag: "feature-gacha/gacha",

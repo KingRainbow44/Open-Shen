@@ -17,36 +17,6 @@ and fireworks.
   `MiracleRingCompBin` and `MiracleRingDropBin`,
   `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
   `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
-- `src/active.rs`: Official `checkIsWidgetActive`: `WidgetPlace`, the `WidgetPlaceRead` the seam
-  installs, `is_active` (a resident widget always, an activity one by its active row: own scene
-  or the guest flag, then a started gallery, region, scene or city); the 1 s check of a slotted
-  activity widget (`arm` on slot changes and spawn, `record`, `WidgetActiveChangeNotify` on a
-  flip) and `shown_active`, the slot data's `is_active`.
-- `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
-  unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
-  `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
-  timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
-  its firing notifying and emitting `AnchorPointsExpired`; `on_clock_rewound` moves every end
-  and the placing cooldown back by a live rewind, re-arms and resends.
-- `src/attach_group.rs`: Attach ability group widgets (official
-  `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
-  second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
-  silently, the quick use pays nothing (a capture net is paid on the catch), `take_off`
-  (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
-  entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
-  official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
-  and arms a capture widget's skill.
-- `src/avatar_net.rs`: Linnea's own net: `NetParam` (the 7.2 const: her avatar, the week's
-  limit, the free quest animals), `AvatarNets` (the week's catches, saved) with `check` (view,
-  monster, avatar, then the count, as `NetRefusal`) and `spend`, reset at Monday's reset;
-  `NetRefusal::notify`, the spent week's `AvatarLinneaSkillCaptureNotify` (retcode 14780).
-- `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
-  widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
-  (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
-  `can_capture` (official `checkMonsterCanCapture`), `loot` (official `checkAndGetDropResult`:
-  each tag with a `CaptureTagsRow` gives its drop and its trifle item, as a `CaptureDrop` and a
-  `CaptureTrifle` with the row's limit type); `can_capture_with` and `loot_with` take a tag list
-  in place of the widget's.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
@@ -57,23 +27,10 @@ and fireworks.
   group's clock restarts at now: a rewind, or a wall stamp left on a game time group),
   `on_clock_rewound` (a live rewind moves the wall groups and the bonfire use back and resends
   the groups), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
-- `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
-  past the cooldown) settles a one-off gather point detector's quick use from the seam's
-  `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,
-  nearby radius, find; only a find pays and starts the group as success, clearing the other hints
-  of its `hintGroup`. `GatherAnswer` carries the retcode and the Rsp's detector data.
-- `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
-  `FireworksLaunchDataNotify`, sent in the login burst at their own rank; `ReformFireworksReq`
-  and `LaunchFireworksReq` checked against the fireworks excel rows (official
-  `onReformFireworks`, `onLaunchFireworks`).
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
   `AllWidgetDataNotify`.
-- `src/hit_tree.rs`: The quick hit tree (official `widgetQuickHitTree` before the drops):
-  `check_armed` (the hit tree row in quick use, its reach and tree limit, the quick use's flag),
-  `disarm`, `pick_trees` (known tree types within reach, by type, farthest first),
-  `HitTreeReach`.
 - `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `is_water_sprite` (by class,
   for 069's region search ability check), `kind_of_type` (the 25 recovered
   7.2 `$type`s in `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names;
@@ -84,18 +41,6 @@ and fireworks.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged`, `LightStoneSlotChanged` and `AnchorPointsExpired` events, the
   `ApplyWidgetEffect` intent.
-- `src/light_stone.rs`: The light stone (official `WidgetLightStone`): `level` (its gadget
-  chain's), `cd_group` and `energy_limit` by level, `slotted_energy_limit` (the cap while on the
-  action panel, the seam's `LightStoneLimit`), `slotted_level` (the seam's `LightStoneLevel`),
-  `group_effect` and `slotted_group_effect` (`Light_Stone_Play_TeamBuff_Widget` while slotted
-  with its play on), `check_charge` (open level, own world, truncated
-  energy against the cost, level in range), `settle_search` over the seam's `SkyCrystalFound`
-  (the hint kept, dropped or stored, the Rsp's `SkyCrystalDetectorQuickUseResult`).
-- `src/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing` (saved
-  reward time and delivered tags, the unsaved placed ring and last use), `RingRules`, `check_use`,
-  `check_place`, `check_retract`, `check_deliver`, `check_food_equip`, `value_delivery`,
-  `roll_drop`, `split_reward`, `MiracleRingDataNotify` and the material's cooldown notify, its login
-  and open state 1407 notifies.
 - `src/persist.rs`: The `feature-widget/widget`, `feature-widget/fireworks` and
   `feature-widget/miracle-ring` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -107,7 +52,12 @@ and fireworks.
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
   `collector_data` for a collector's quick use Rsp, `notify_detectors` (official
   `notifyAllOneoffGatherPointDetectorData`).
-- `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`, ending in
+- `src/slot/active.rs`: Official `checkIsWidgetActive`: `WidgetPlace`, the `WidgetPlaceRead` the
+  seam installs, `is_active` (a resident widget always, an activity one by its active row: own scene
+  or the guest flag, then a started gallery, region, scene or city); the 1 s check of a slotted
+  activity widget (`arm` on slot changes and spawn, `record`, `WidgetActiveChangeNotify` on a flip)
+  and `shown_active`, the slot data's `is_active`.
+- `src/slot/mod.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`, ending in
   `is_active`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot, a feather's, attach
@@ -115,14 +65,11 @@ and fireworks.
   off with its widget; the light stone entering or leaving quick use emits
   `LightStoneSlotChanged`), `on_spawned` (official `onLogin`: each slot's group again in each
   world, a slotted light stone's included),
-  `slot_list` (each slot's `is_active` from `active::shown_active`).
+  `slot_list` (each slot's `is_active` from `slot::active::shown_active`).
 - `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
   `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
-- `src/toy_crystal.rs`: The crystal toy (official `WidgetToyCrystal`): `check_energy`, its
-  quick use's `strictSubVarValue` check (no meter, a cost not above 0 or a short meter is
-  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH`), giving the meter's energy left.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
   gadget creator only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
   only starts its group, a quick hit tree also arms its tree request), `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
@@ -133,9 +80,64 @@ and fireworks.
   7.2 client's detection (`UseParam::ClientDetection`: the group starts with what it found), a
   scan camera's quick use is `FAIL`, a camera's needs its camera param, a collector's spends a point
   (`WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left).
-- `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team
-  entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's level
-  change and through `refresh` after a scene entry, which also sends its shield.
+- `src/widgets/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full
+  of unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
+  `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
+  timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
+  its firing notifying and emitting `AnchorPointsExpired`; `on_clock_rewound` moves every end
+  and the placing cooldown back by a live rewind, re-arms and resends.
+- `src/widgets/attach_group.rs`: Attach ability group widgets (official
+  `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
+  second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
+  silently, the quick use pays nothing (a capture net is paid on the catch), `take_off`
+  (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
+  entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
+  official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
+  and arms a capture widget's skill.
+- `src/widgets/capture/avatar_net.rs`: Linnea's own net: `NetParam` (the 7.2 const: her avatar, the
+  week's limit, the free quest animals), `AvatarNets` (the week's catches, saved) with `check`
+  (view, monster, avatar, then the count, as `NetRefusal`) and `spend`, reset at Monday's reset;
+  `NetRefusal::notify`, the spent week's `AvatarLinneaSkillCaptureNotify` (retcode 14780).
+- `src/widgets/capture/mod.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a
+  capture widget's non-zero `captureTagArray` tags the monster's capture row also lists;
+  `check_capture` (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
+  `can_capture` (official `checkMonsterCanCapture`), `loot` (official `checkAndGetDropResult`:
+  each tag with a `CaptureTagsRow` gives its drop and its trifle item, as a `CaptureDrop` and a
+  `CaptureTrifle` with the row's limit type); `can_capture_with` and `loot_with` take a tag list
+  in place of the widget's.
+- `src/widgets/detect.rs`: `apply_gather_search` (official
+  `WidgetOneoffGatherPointDetector::onQuickUse` past the cooldown) settles a one-off gather point
+  detector's quick use from the seam's `GatherFound`: own world, held hint
+  (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected, nearby radius, find; only a find pays
+  and starts the group as success, clearing the other hints of its `hintGroup`. `GatherAnswer`
+  carries the retcode and the Rsp's detector data.
+- `src/widgets/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
+  `FireworksLaunchDataNotify`, sent in the login burst at their own rank; `ReformFireworksReq`
+  and `LaunchFireworksReq` checked against the fireworks excel rows (official
+  `onReformFireworks`, `onLaunchFireworks`).
+- `src/widgets/hit_tree.rs`: The quick hit tree (official `widgetQuickHitTree` before the drops):
+  `check_armed` (the hit tree row in quick use, its reach and tree limit, the quick use's flag),
+  `disarm`, `pick_trees` (known tree types within reach, by type, farthest first),
+  `HitTreeReach`.
+- `src/widgets/light_stone.rs`: The light stone (official `WidgetLightStone`): `level` (its gadget
+  chain's), `cd_group` and `energy_limit` by level, `slotted_energy_limit` (the cap while on the
+  action panel, the seam's `LightStoneLimit`), `slotted_level` (the seam's `LightStoneLevel`),
+  `group_effect` and `slotted_group_effect` (`Light_Stone_Play_TeamBuff_Widget` while slotted
+  with its play on), `check_charge` (open level, own world, truncated
+  energy against the cost, level in range), `settle_search` over the seam's `SkyCrystalFound`
+  (the hint kept, dropped or stored, the Rsp's `SkyCrystalDetectorQuickUseResult`).
+- `src/widgets/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing`
+  (saved reward time and delivered tags, the unsaved placed ring and last use), `RingRules`,
+  `check_use`, `check_place`, `check_retract`, `check_deliver`, `check_food_equip`,
+  `value_delivery`, `roll_drop`, `split_reward`, `MiracleRingDataNotify` and the material's cooldown
+  notify, its login and open state 1407 notifies.
+- `src/widgets/mod.rs`: Per-kind widget module list.
+- `src/widgets/toy_crystal.rs`: The crystal toy (official `WidgetToyCrystal`): `check_energy`, its
+  quick use's `strictSubVarValue` check (no meter, a cost not above 0 or a short meter is
+  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH`), giving the meter's energy left.
+- `src/widgets/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the
+  team entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's
+  level change and through `refresh` after a scene entry, which also sends its shield.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the glasses 220133 in quick use with no kind, the teapot 220026's

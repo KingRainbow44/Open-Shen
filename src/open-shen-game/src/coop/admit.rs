@@ -17,7 +17,7 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::events::{SceneEnterDone, TransferFinished};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
+use open_shen_world_scene::movement::location::{PlayerLocation, SavedPresence};
 use open_shen_world_scene::scene::{SceneRoot, scene_entity};
 use open_shen_world_scene::team::Unentered;
 use open_shen_world_scene::world::{
@@ -296,7 +296,7 @@ async fn admit_home(
     owner: Uid,
     fallback: impl FnOnce(Retcode) -> Admission,
 ) -> Admission {
-    match super::home_entry::admit_home(env, uid, owner).await {
+    match super::home::entry::admit_home(env, uid, owner).await {
         Ok((world, arrival)) => Admission::Join { world, role: WorldRole::Guest, arrival },
         Err(retcode) => fallback(retcode),
     }

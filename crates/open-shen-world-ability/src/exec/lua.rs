@@ -8,7 +8,7 @@ use open_shen_world_scene::entity::ConfigRef;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
-use crate::group::ability_source_group;
+use crate::grant::group::ability_source_group;
 use crate::instance::Abilities;
 use crate::values::scene_and_id;
 

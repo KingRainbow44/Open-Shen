@@ -21,14 +21,14 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use crate::envelope::TraceId;
+use crate::address::identity::Identity;
 use crate::error::BrokerError;
-use crate::identity::Identity;
 use crate::proto::{
     TunnelGoAway, TunnelOpenRefusal, TunnelSessionClose, TunnelSessionOpen, TunnelSessionTransfer,
     tunnel_go_away,
 };
 use crate::tunnel::frame::{Target, WireFrame};
+use crate::wire::envelope::TraceId;
 
 pub use connector::{TunnelConnector, TunnelDialConfig};
 pub use endpoint::TunnelEndpoint;

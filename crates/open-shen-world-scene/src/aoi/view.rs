@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, Uid};
 
-use crate::aoi::group_vision::{DEFAULT_TYPE, GroupVisionTypes};
 use crate::aoi::sight::{Eye, SceneSight};
+use crate::aoi::vision::group::{DEFAULT_TYPE, GroupVisionTypes};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 
 /// A player's view of the scene, held on the player.

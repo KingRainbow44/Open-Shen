@@ -1,19 +1,12 @@
 //! Admin commands: specs, the registry, the shared line path, the executor and the frontends.
 
 pub mod args;
-#[cfg(feature = "feature-social")]
-pub(crate) mod chat;
-pub mod combat;
 pub mod commands;
 pub mod exec;
 pub mod frontend;
 pub(crate) mod handle;
 pub mod registry;
 pub mod remote;
-mod scene;
-pub(crate) mod serve;
-pub mod stdin;
-mod time;
 
 use std::sync::Arc;
 
@@ -21,9 +14,9 @@ use open_shen_ecs::prelude::{Entity, Resource, World};
 use open_shen_transport::admin::AdminOp;
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 
+pub use frontend::stdin::{run_stdin, serve_with_stdin};
 pub use handle::{ConsoleHandle, Executed, LineCall, TargetChange};
 pub use registry::{CommandError, CommandRegistry};
-pub use stdin::{run_stdin, serve_with_stdin};
 
 use args::{ArgError, ArgReader, Names};
 

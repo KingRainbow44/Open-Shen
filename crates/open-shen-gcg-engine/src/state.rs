@@ -2,21 +2,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::{CardCatalog, CharacterDef, DeckLimits, RuleConfig};
 use crate::damage::DamageElement;
+use crate::damage::reaction::{Aura, attach_token};
+use crate::dice::rng::DuelRng;
 use crate::dice::{Dice, DieFace, Element};
-use crate::effect::Created;
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
-use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
-use crate::preview::Attach;
-use crate::reaction::{Aura, attach_token};
-use crate::rng::DuelRng;
+use crate::script::effect::Created;
+use crate::script::trigger::ScriptCtx;
 use crate::script::{CardMark, Place};
 use crate::setup::{
     DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
     SeatSetup,
 };
-use crate::trigger::ScriptCtx;
+use crate::view::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
+use crate::view::preview::Attach;
 
 const FIXED_CHARACTERS_MAX: usize = 4;
 

@@ -28,8 +28,8 @@ use open_shen_world_combat::FightProps;
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 #[cfg(feature = "feature-tower")]
 use open_shen_world_dungeon::{TowerLevelPlan, TowerRun};
-use open_shen_world_gadget::blossom_chest::BlossomChest;
-use open_shen_world_gadget::boss_chest::BossChest;
+use open_shen_world_gadget::chest::blossom::BlossomChest;
+use open_shen_world_gadget::chest::boss::BossChest;
 use open_shen_world_gadget::{
     Gadget, GadgetSpawn, GadgetState, GadgetType, Interactable, gadget_state, spawn_gadget,
 };

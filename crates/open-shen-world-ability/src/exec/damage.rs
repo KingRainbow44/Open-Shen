@@ -26,8 +26,8 @@ use crate::exec::mixins::{
 use crate::exec::predicates::{GadgetEntityType, PredicateCtx, run_predicates, team_of};
 use crate::exec::{ExecCtx, prop};
 use crate::grant::MonsterConfigId;
-use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
+use crate::instance::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::invoke::resolve;
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 

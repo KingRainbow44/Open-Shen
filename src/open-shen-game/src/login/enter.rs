@@ -474,7 +474,7 @@ mod tests {
     use open_shen_transport::tunnel::OutboundBatch;
     use open_shen_types::{AvatarId, FightProp, ItemId, Retcode, Vec3};
     use open_shen_world_combat::{FightProps, HpChange, HpReason, change_hp};
-    use open_shen_world_scene::location::PlayerLocation;
+    use open_shen_world_scene::movement::location::PlayerLocation;
 
     use super::*;
     use crate::config::LoginSaveConfig;

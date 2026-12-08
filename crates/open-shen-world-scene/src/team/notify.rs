@@ -13,11 +13,11 @@ use crate::enter::transfer::Entering;
 use crate::ids::InScene;
 use crate::info::{InfoHooks, build_entity_info};
 use crate::peer::{host_peer, peer_of};
-use crate::players::world_players;
 use crate::scene::{SceneRoot, players_in_scene};
 use crate::team::entities::{mp_level, team_entity};
 use crate::team::{CurrentAvatar, OnField, on_field};
 use crate::world::WorldState;
+use crate::world::players::world_players;
 
 fn guid_of(world: &World, object: Entity) -> u64 {
     world.get::<ObjectGuid>(object).map_or(0, |guid| guid.0.0)

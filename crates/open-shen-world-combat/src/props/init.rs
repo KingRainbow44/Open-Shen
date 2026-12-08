@@ -16,7 +16,7 @@ use super::notify::{PropDiff, send_diff};
 use super::recalc::refresh;
 use super::{FightProps, Layer};
 use crate::error::CombatError;
-use crate::guard::{HpGuards, PileSlot};
+use crate::hp::guard::{HpGuards, PileSlot};
 use crate::life::Life;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]

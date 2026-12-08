@@ -1,10 +1,10 @@
 //! The crystal toy's quick use: the energy it spends from its regional play meter.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::regional_play::{set_var, var_value};
+use open_shen_feature_exploration::open_world::regional_play::{set_var, var_value};
 use open_shen_feature_widget::config::WidgetConfig;
-use open_shen_feature_widget::toy_crystal::check_energy;
 use open_shen_feature_widget::use_plan::{WidgetUsePlan, apply_use};
+use open_shen_feature_widget::widgets::toy_crystal::check_energy;
 use open_shen_types::Retcode;
 use tracing::debug;
 
@@ -39,7 +39,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use open_shen_feature_exploration::regional_play::enter_scene;
+    use open_shen_feature_exploration::open_world::regional_play::enter_scene;
     use open_shen_feature_widget::cooldown::Cooldowns;
     use open_shen_feature_widget::slot::WidgetSlots;
     use open_shen_player_core::item::{self, ActionReason};

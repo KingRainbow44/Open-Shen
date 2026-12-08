@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DungeonInterruptChallengeReq, DungeonInterruptChallengeRsp};
 use open_shen_types::{GroupId, Retcode};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
-use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::movement::location::PlayerLocation;
 use tracing::debug;
 
 use crate::api::find_active_group;

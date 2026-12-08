@@ -492,7 +492,7 @@ mod tests {
     use open_shen_world_scene::enter::TransferReason;
 
     use super::*;
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::instance::{Origin, add_ability};
     use crate::modifier::apply_modifier;
     use crate::testing::{self, Harness, OWNER, SHIELD, SWORD};
@@ -549,7 +549,7 @@ mod tests {
         use open_shen_resources::MixinKind;
 
         use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, set_state};
-        use crate::ids::InstancedModifierId;
+        use crate::instance::ids::InstancedModifierId;
         use crate::modifier::ModifierScope;
 
         let mut harness = Harness::new();

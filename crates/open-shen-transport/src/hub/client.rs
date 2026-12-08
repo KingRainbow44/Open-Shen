@@ -15,7 +15,8 @@ use tokio::time::{Instant, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::client_core::{ClientCore, RawMessage};
+use crate::address::identity::Identity;
+use crate::address::subject::{self, ReplyTo, Subject};
 use crate::config::{BrokerConfig, HubAddress, HubConfig};
 use crate::error::{BackendError, BrokerError};
 use crate::hub::HubError;
@@ -23,10 +24,9 @@ use crate::hub::auth::{HELLO_OK_LABEL, HubSecret, client_proof, verify};
 use crate::hub::frame::{
     Frame, FrameReader, HANDSHAKE_FRAME, PROTOCOL_VERSION, max_frame, write_frame,
 };
-use crate::identity::Identity;
 use crate::metrics::{self, BackendKind};
+use crate::router::client::{ClientCore, RawMessage};
 use crate::router::{Delivery, Sid};
-use crate::subject::{self, ReplyTo, Subject};
 
 /// A publish awaits once this many frames wait for the connection.
 const COMMAND_CAPACITY: usize = 2048;
@@ -587,9 +587,9 @@ mod tests {
     use tokio::task::AbortHandle;
 
     use super::*;
+    use crate::address::identity::ServiceKind;
+    use crate::address::subject::QueueGroup;
     use crate::hub::server::{Hub, serve_connection};
-    use crate::identity::ServiceKind;
-    use crate::subject::QueueGroup;
 
     const LIMIT: usize = 1024 * 1024;
     const SECRET: &[u8] = b"0123456789abcdef0123456789abcdef";

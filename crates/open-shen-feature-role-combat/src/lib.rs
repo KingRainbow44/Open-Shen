@@ -1,7 +1,5 @@
 //! The Imaginarium Theater ("role combat" in the client), player side: seasons, casts, the run.
 
-mod between;
-mod cast;
 mod claim;
 mod fight;
 mod handlers;
@@ -9,23 +7,20 @@ mod persist;
 pub mod proto;
 mod run;
 mod schedule;
-mod settle;
-mod target;
 #[cfg(test)]
 mod testing;
-mod wave;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 
-pub use cast::CastSource;
+pub use fight::settle::{ActOutcome, on_act_settled};
+pub use fight::target::{ReactionKind, count_reaction};
+pub use fight::wave::{ActWaves, NextWave, act_waves};
 pub use fight::{
     act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, has_run, leave_act, season_over,
 };
 pub use handlers::{clear_finished_run, reset_run, surrender};
-pub use settle::{ActOutcome, on_act_settled};
-pub use target::{ReactionKind, count_reaction};
-pub use wave::{ActWaves, NextWave, act_waves};
+pub use run::cast::CastSource;
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
@@ -54,13 +49,13 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_rent_count);
     r.on_request(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
-    r.on_request(between::on_select_reward_avatar);
-    r.on_request(between::on_refresh_reward_avatar);
-    r.on_request(between::on_select_event);
-    r.on_request(between::on_event_detail);
-    r.on_request(between::on_select_card);
-    r.on_request(between::on_redraw_card);
-    r.on_request(between::on_skip_card);
+    r.on_request(run::between::on_select_reward_avatar);
+    r.on_request(run::between::on_refresh_reward_avatar);
+    r.on_request(run::between::on_select_event);
+    r.on_request(run::between::on_event_detail);
+    r.on_request(run::between::on_select_card);
+    r.on_request(run::between::on_redraw_card);
+    r.on_request(run::between::on_skip_card);
     r.on_request(claim::on_take_star_reward);
     r.on_request(claim::on_take_reward);
     r.on_request(claim::on_take_one_off_reward);

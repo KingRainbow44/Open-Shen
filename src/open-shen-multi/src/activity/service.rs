@@ -11,10 +11,10 @@ use tokio::sync::{Mutex, MutexGuard};
 use tracing::{error, warn};
 
 use super::calendar;
-use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 use crate::metrics;
 use crate::proto::CalendarBin;
 use crate::service::Fail;
+use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 
 type Held = Option<Versioned<CalendarBin>>;
 

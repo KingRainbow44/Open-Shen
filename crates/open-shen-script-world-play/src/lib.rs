@@ -1,16 +1,11 @@
 //! The `ScriptLib` bindings whose state lives in world-play.
 
-mod ability;
-mod fleur_fair;
 mod gallery;
-mod hide_and_seek;
-mod kinds;
 mod multistage;
 mod scene_play;
 mod seal;
 #[cfg(test)]
 mod testing;
-mod tower_defense;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
@@ -37,15 +32,15 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
-            ability::install(lua, &lib)?;
-            fleur_fair::install(lua, &lib)?;
+            gallery::ability::install(lua, &lib)?;
+            multistage::fleur_fair::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
-            hide_and_seek::install(lua, &lib)?;
-            kinds::install(lua, &lib)?;
+            multistage::hide_and_seek::install(lua, &lib)?;
+            gallery::kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;
             scene_play::install(lua, &lib)?;
             seal::install(lua, &lib)?;
-            tower_defense::install(lua, &lib)
+            multistage::tower_defense::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

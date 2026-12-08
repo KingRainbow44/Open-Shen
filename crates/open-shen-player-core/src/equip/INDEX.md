@@ -1,7 +1,7 @@
 # Index of `equip/`
 
 Wearing and taking off weapons and artifacts on the avatar entity: the relation part of the
-equipment, the props come from `avatar/props.rs`.
+equipment, the props come from `avatar/props/mod.rs`.
 
 ## Notes
 

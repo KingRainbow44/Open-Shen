@@ -9,7 +9,7 @@ use open_shen_types::{
     Vec3,
 };
 
-use crate::basic::audit::AuditKind;
+use crate::basic::profile::audit::AuditKind;
 
 #[derive(Clone, Debug)]
 pub struct TransferPlayer {

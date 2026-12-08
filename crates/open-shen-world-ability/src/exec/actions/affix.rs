@@ -117,7 +117,7 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
-    use crate::ids::InstancedAbilityId;
+    use crate::instance::ids::InstancedAbilityId;
     use crate::testing::OWNER;
 
     const AFFIX: u32 = 115401;

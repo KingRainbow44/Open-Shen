@@ -57,7 +57,7 @@ pub(super) fn check_general_match(
     use open_shen_types::Retcode;
     use open_shen_world_scene::kind::SceneKind;
 
-    open_shen_feature_activity::char_amusement::check_match(world, player, params)?;
+    open_shen_feature_activity::activities::char_amusement::check_match(world, player, params)?;
 
     let presence = world.get::<ScenePresence>(player);
     let presence = presence.ok_or(Retcode::NOT_IN_WORLD_SCENE)?;
@@ -112,7 +112,12 @@ fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded)
     };
 
     let (stage_id, cost_time_s) = (event.stage_id, event.cost_time_s);
-    open_shen_feature_activity::char_amusement::finish_stage(world, player, stage_id, cost_time_s);
+    open_shen_feature_activity::activities::char_amusement::finish_stage(
+        world,
+        player,
+        stage_id,
+        cost_time_s,
+    );
 }
 
 /// Lends to each listed uid standing in the scene.

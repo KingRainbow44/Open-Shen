@@ -1,21 +1,16 @@
 //! The owner's Serenitea Pot, player side: realms, formulas, trust rewards, currency, crafting.
 
 pub mod blueprint;
-pub mod companion;
 pub mod enter;
 pub mod make;
 mod persist;
 pub mod proto;
-pub mod resource;
-mod return_share;
 pub mod shop;
 pub mod snapshot;
 #[cfg(test)]
 mod testing;
-pub mod trust;
 pub mod unlock;
 pub mod watchers;
-pub mod wood;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
@@ -24,8 +19,8 @@ use open_shen_proto::Command;
 use open_shen_types::UnixMillis;
 
 pub use enter::{EnterHome, EnterTarget};
+pub use snapshot::trust::{AddHomeExp, HomeExpReason};
 pub use snapshot::{ArrangementFacts, HomeSnapshot};
-pub use trust::{AddHomeExp, HomeExpReason};
 pub use unlock::{FriendEnterHomeOptionChanged, HomeCreated, HomeUnlocksChanged};
 
 /// The pot's currency jar, rewards and friends' homes.
@@ -52,24 +47,24 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::Leaving, blueprint::on_leaving);
     r.on_event::<PlayerEvent>(on_player_event);
-    r.on_event::<WallClockRewound>(resource::on_clock_rewound);
+    r.on_event::<WallClockRewound>(snapshot::resource::on_clock_rewound);
     r.on_event::<WallClockRewound>(make::on_clock_rewound);
     r.on_request(unlock::on_choose_module);
     r.on_request(unlock::on_module_seen);
     r.on_request(unlock::on_set_friend_option);
-    r.on_request(resource::on_take_coin);
-    r.on_request(resource::on_take_fetter);
-    r.on_request(trust::on_level_reward);
+    r.on_request(snapshot::resource::on_take_coin);
+    r.on_request(snapshot::resource::on_take_fetter);
+    r.on_request(snapshot::trust::on_level_reward);
     r.on_request(make::on_make);
     r.on_request(make::on_start);
     r.on_request(make::on_take);
     r.on_request(make::on_take_all);
     r.on_request(make::on_cancel);
     r.on_request(make::on_slot_unlock);
-    r.on_request(companion::on_talk);
-    r.on_request(companion::on_reward_get);
-    r.on_request(wood::on_info);
-    r.on_request(wood::on_exchange);
+    r.on_request(snapshot::companion::on_talk);
+    r.on_request(snapshot::companion::on_reward_get);
+    r.on_request(shop::wood::on_info);
+    r.on_request(shop::wood::on_exchange);
     r.on_request(blueprint::on_slot_info);
     r.on_request(blueprint::on_set_friend_option);
     r.on_notify(unlock::on_get_comp_info);
@@ -85,8 +80,8 @@ fn build(r: &mut Registrar) {
 
 /// The currency timer and the craft finish check.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
-    resource::start_open(world, player);
-    resource::refresh(world, player);
+    snapshot::resource::start_open(world, player);
+    snapshot::resource::refresh(world, player);
     make::check_finish(world, player);
 }
 
@@ -95,22 +90,22 @@ fn notify_all(world: &mut World, player: Entity) {
     snapshot::notify_arrange_counts(world, player);
     unlock::notify_all_formulas(world, player);
     unlock::notify_all_suites(world, player);
-    resource::notify(world, player);
-    companion::notify_all(world, player);
+    snapshot::resource::notify(world, player);
+    snapshot::companion::notify_all(world, player);
     unlock::notify_all_bgms(world, player);
 }
 
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         PlayerEventKind::OpenStateChanged { id, value } if value != 0 => {
-            resource::on_open_state(world, event.player, id);
+            snapshot::resource::on_open_state(world, event.player, id);
         }
         PlayerEventKind::ItemUsed { item, .. } => unlock::on_item_used(world, event.player, item),
         PlayerEventKind::DailyRefresh { .. } => make::on_daily_refresh(world, event.player),
         PlayerEventKind::ItemsObtained { ref items, .. } => {
             let coin = items
                 .iter()
-                .filter(|line| line.item_id == resource::REALM_CURRENCY);
+                .filter(|line| line.item_id == snapshot::resource::REALM_CURRENCY);
             let count = coin.map(|line| line.count).sum();
 
             if count > 0 {

@@ -16,9 +16,9 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 use tracing::{debug, error};
 
-use crate::cur_region::{Ask, CurRegionQuery, build_cur_region, decide};
-use crate::region_list::{base_url, build_region_list};
-use crate::seal::{Sealed, seal_response};
+use crate::region::cur::{Ask, CurRegionQuery, build_cur_region, decide};
+use crate::region::list::{base_url, build_region_list};
+use crate::region::seal::{Sealed, seal_response};
 use crate::{DispatchError, Shared};
 
 #[derive(Debug, Default, Deserialize)]

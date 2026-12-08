@@ -14,10 +14,10 @@ use open_shen_proto::game::{
 use open_shen_types::{DungeonId, Retcode, Uid, UnixMillis};
 use tracing::debug;
 
+use crate::MAX_WORLD_PLAYERS;
 use crate::facts::MatchFacts;
-use crate::match_state::{self, MatchReply, MatchState, MatchTarget, RemoveReason, secs};
+use crate::match_state::{self, MatchReply, MatchState, MatchTarget, RemoveReason, join, secs};
 use crate::punish::{self, MatchPunish};
-use crate::{MAX_WORLD_PLAYERS, join};
 
 /// The open state the availability check reads.
 const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);

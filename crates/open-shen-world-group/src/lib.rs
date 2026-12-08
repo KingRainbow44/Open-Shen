@@ -3,16 +3,11 @@
 pub mod api;
 pub mod challenge;
 pub mod consts;
-pub mod dynamic;
 pub mod error;
 pub mod event;
 pub mod group;
-pub mod home;
 pub mod load;
-pub mod oneoff_gather;
-pub mod origin;
 pub mod persist;
-pub mod pool_tide;
 pub mod proto;
 pub mod records;
 pub mod region;
@@ -20,13 +15,7 @@ pub mod scripts;
 pub mod spawn;
 pub mod suite;
 pub mod tide;
-pub mod timer;
-pub mod trigger;
-pub mod variable;
-pub mod vm;
 
-mod ability;
-mod packet;
 #[cfg(test)]
 mod testing;
 
@@ -39,37 +28,37 @@ use open_shen_world_scene::weather::WeatherCells;
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
-pub use ability::{CurPlayGroups, cur_play_groups};
 pub use api::{
     find_active_group, find_group, find_or_load_group, is_group_dead, is_group_registered, member,
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
-pub use dynamic::{
+pub use error::GroupError;
+pub use event::ability::{CurPlayGroups, cur_play_groups};
+pub use event::trigger::add_default_trigger;
+pub use group::dynamic::{
     PatternPlace, PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves,
     create_pattern_group, find_pattern_group, load_pattern_scripts, register_daily_task_groups,
     register_dynamic_group, remove_pattern_group, unregister_daily_task_groups,
     unregister_dynamic_group,
 };
-pub use error::GroupError;
-pub use home::{GroupOverride, HomeGroups, reload_home_groups};
+pub use group::home::{GroupOverride, HomeGroups, reload_home_groups};
+pub use group::variable::{
+    change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
+    set_variable, temp_value, variable,
+};
 pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snapshot_groups};
 pub use records::group_cleared;
+pub use scripts::timer::{
+    cancel_timer, continue_time_axis, create_timer, end_all_time_axes, end_time_axis,
+    init_time_axis, pause_time_axis,
+};
+pub use scripts::vm::{CurrentCall, ScriptInputs, VmInstallers, run_lua_call};
 pub use suite::{
     add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,
     kill_extra_flow_suite, kill_extra_suite, refresh, refresh_world_quest_flow_suite,
     remove_extra_flow_suite, remove_extra_suite, set_flow_suite, set_suite,
 };
 pub use tide::{finish_tide, kill_tide, pause_tide, resume_tide, start_tide};
-pub use timer::{
-    cancel_timer, continue_time_axis, create_timer, end_all_time_axes, end_time_axis,
-    init_time_axis, pause_time_axis,
-};
-pub use trigger::add_default_trigger;
-pub use variable::{
-    change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
-    set_variable, temp_value, variable,
-};
-pub use vm::{CurrentCall, ScriptInputs, VmInstallers, run_lua_call};
 
 pub const PLUGIN: Plugin = Plugin { name: "world-group", api: 1, build };
 
@@ -101,10 +90,10 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
-    r.on_player(PlayerPhase::Leaving, dynamic::drop_registrations);
+    r.on_player(PlayerPhase::Leaving, group::dynamic::drop_registrations);
     r.on_request(challenge::interrupt::on_interrupt);
-    r.on_request(packet::on_execute_group_trigger);
-    r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
+    r.on_request(event::packet::on_execute_group_trigger);
+    r.on_notify::<ClientScriptEventNotify>(event::packet::on_client_script_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);
     r.persist(persist::GROUP_STATE);
     r.persist(persist::SCENE_GROUPS);
@@ -121,16 +110,16 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<load::GroupLoadConfig>();
     world.init_resource::<load::GroupLoadHooks>();
     world.init_resource::<scripts::SceneScripts>();
-    world.init_resource::<pool_tide::MonsterPools>();
+    world.init_resource::<tide::pool::MonsterPools>();
     world.init_resource::<persist::BlockStore>();
-    world.init_resource::<dynamic::DynamicGroups>();
-    world.init_resource::<timer::ScriptTimers>();
-    world.init_resource::<vm::VmInstallers>();
-    world.init_resource::<vm::ErrorThrottle>();
+    world.init_resource::<group::dynamic::DynamicGroups>();
+    world.init_resource::<scripts::timer::ScriptTimers>();
+    world.init_resource::<scripts::vm::VmInstallers>();
+    world.init_resource::<scripts::vm::ErrorThrottle>();
     world.insert_resource(WeatherCells(Some(load::weather_cell)));
     world.init_resource::<LuaCallHooks>();
     world.resource_mut::<LuaCallHooks>().group_member = Some(group::lua_member);
-    ability::install(world);
+    event::ability::install(world);
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
     }

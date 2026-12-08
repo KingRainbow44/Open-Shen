@@ -12,7 +12,7 @@ use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::world::notify_world_players;
 
-use crate::edit::{EditMode, EditState};
+use crate::arrangement::edit::{EditMode, EditState};
 use crate::error::HomeError;
 use crate::events::{HomeOwnerLeft, HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft};
 use crate::root::{HomeOwnerCard, home_root};
@@ -148,7 +148,7 @@ pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError> {
 
 /// Edit mode ends, the card refreshes, nobody is sent home.
 pub fn on_owner_leave(world: &mut World, nickname: Option<String>) {
-    crate::edit::end_edit_mode(world);
+    crate::arrangement::edit::end_edit_mode(world);
     let card = home_root(world).and_then(|root| world.get_mut::<HomeOwnerCard>(root));
     if let (Some(mut card), Some(nickname)) = (card, nickname) {
         card.nickname = nickname;

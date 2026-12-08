@@ -9,8 +9,8 @@ use open_shen_types::Retcode;
 use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
-use crate::blobs::{BlobKind, BlobStore, StoreError};
 use crate::service::Fail;
+use crate::store::blobs::{BlobKind, BlobStore, StoreError};
 
 /// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`. One taken key in 2^32 is rare.
 const MAX_DRAWS: usize = 8;

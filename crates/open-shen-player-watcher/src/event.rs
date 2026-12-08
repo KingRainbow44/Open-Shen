@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::Event;
 use open_shen_types::Uid;
 
-use crate::push_tips::PushTipsState;
+use crate::global::push_tips::PushTipsState;
 use crate::state::{WatcherId, WatcherStatus};
 
 /// On every change of a live watcher, which owners match on `watcher_id.kind`.

@@ -643,7 +643,7 @@ pub(crate) fn rollback_shared(world: &mut World, player: Entity, quest: QuestId)
         });
 
         ops::push_all(world, player, again);
-        crate::cond_meet::check(world, player, &sharers);
+        crate::cond::meet::check(world, player, &sharers);
     });
 }
 
@@ -805,7 +805,7 @@ mod tests {
         cond::CONDS,
         content::CONTENTS,
         exec::EXECS,
-        handler::Handlers,
+        gate::handler::Handlers,
         scripts::{NpcScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
             CONVERGE_LEFT, CONVERGE_RIGHT, CONVERGE_ROOT, CONVERGE_TAIL, HELD_NPC, HELD_PLACE,

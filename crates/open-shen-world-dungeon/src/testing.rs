@@ -42,8 +42,8 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 use crate::{
     CandidateTeamChanged, DungeonLeft, DungeonScene, DungeonSettled, DungeonStarted,
     DungeonStatueClaimed, EnterPlan, TowerEnterFailed, TowerTeamSetUp,
-    candidate::CandidateTeamStarted,
-    candidate::{CandidateMember, CandidateTeam, MemberState},
+    enter::candidate::CandidateTeamStarted,
+    enter::candidate::{CandidateMember, CandidateTeam, MemberState},
 };
 
 pub(crate) const OWNER: Uid = Uid(1);

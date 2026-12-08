@@ -4,158 +4,57 @@
 mod achievement;
 #[cfg(feature = "feature-activity")]
 pub(crate) mod activity;
-#[cfg(feature = "feature-activity")]
-mod activity_drop;
-#[cfg(feature = "feature-activity")]
-mod activity_dungeon;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod arena_challenge;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod aster;
 pub mod audit;
 mod avatar;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-pub(crate) mod bounce_conjuring;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod buoyant_combat;
 #[cfg(feature = "world-play")]
 mod char_amusement;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod chess;
-mod climate;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod crystal_link;
-mod draft;
 mod dungeon;
-mod dungeon_entry;
-#[cfg(feature = "feature-activity")]
-mod echo_shell;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod effigy_v2;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod electrohercules;
-mod equip;
 #[cfg(feature = "feature-exploration")]
-mod exploration;
+pub(crate) mod exploration;
 pub(crate) mod facts;
-#[cfg(feature = "feature-exploration")]
-pub(crate) mod fishing;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod fleur_fair;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod fungus_fighter;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-pub(crate) mod fungus_training;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
-#[cfg(all(feature = "feature-activity", feature = "feature-widget"))]
-mod gacha_activity;
-mod game_time_lock;
-#[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
-mod gcg_festival;
-#[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
-mod gcg_pve;
-#[cfg(feature = "feature-activity")]
-mod graven_innocence;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-pub(crate) mod hide_and_seek;
+mod gcg;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home;
-#[cfg(all(feature = "world-home", feature = "feature-home"))]
-pub(crate) mod home_world;
-#[cfg(feature = "feature-exploration")]
-mod hunting;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod instable_spray;
 mod intents;
 mod interact;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod irodori_chess;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod irodori_master;
-mod item;
-#[cfg(feature = "feature-activity")]
-mod ley_line;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod luminance;
-mod matched_play;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod mechanicus;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod mist_trial;
 mod monster_drop;
-#[cfg(feature = "world-play")]
-pub(crate) mod mp_play;
-#[cfg(feature = "world-play")]
-pub(crate) mod mp_play_battle;
-#[cfg(feature = "feature-exploration")]
-mod pari;
-mod pathfinding;
 mod phlogiston;
+pub(crate) mod play;
 mod quest;
-mod quest_entity;
-mod quest_exec;
-mod quest_transmit;
-mod quest_vehicle;
-mod rand_task;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod ranked_match;
-pub(crate) mod rename_audit;
 #[cfg(feature = "feature-reunion")]
 mod reunion;
 mod reunion_brief;
-mod revive;
-#[cfg(feature = "feature-activity")]
-mod rogue_diary;
-#[cfg(feature = "feature-activity")]
-mod roguelike;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
-#[cfg(feature = "feature-role-combat")]
-mod role_combat_stage;
 mod routes;
 mod scene;
-#[cfg(feature = "world-play")]
-pub(crate) mod scene_play;
 #[cfg(feature = "feature-shop")]
 mod shop;
 mod spring;
-#[cfg(feature = "feature-gcg")]
-mod tavern;
-mod team;
-#[cfg(feature = "feature-tower")]
-mod tower;
 mod tree;
-#[cfg(feature = "feature-activity")]
-mod trial_avatar;
 // Dead code unless the home glue is built; it is the only caller.
 #[cfg_attr(
     not(any(test, all(feature = "world-home", feature = "feature-home"))),
     expect(dead_code)
 )]
 mod txn;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-pub(crate) mod vintage;
 mod watcher;
-mod weather_lock;
 #[cfg(feature = "feature-widget")]
 mod widget;
-#[cfg(all(feature = "world-play", feature = "feature-activity"))]
-pub(crate) mod winter_camp;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
+pub(crate) use avatar::team::set_up_current_team;
 #[cfg(feature = "feature-activity")]
 pub(crate) use dungeon::enter_activity_dungeon;
 pub(crate) use dungeon::enter_by_gm;
 pub(crate) use facts::refresh as refresh_facts;
-pub(crate) use quest_entity::destroy_created;
-pub(crate) use rand_task::create_by_gm as create_rand_task_by_gm;
-pub(crate) use team::set_up_current_team;
+pub(crate) use quest::entity::destroy_created;
+pub(crate) use quest::rand_task::create_by_gm as create_rand_task_by_gm;
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::{capture_by_console, settle_avatar_catch};
 
@@ -167,34 +66,34 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     facts::register(r);
     routes::register(r);
-    game_time_lock::register(r);
+    scene::game_time_lock::register(r);
     intents::register(r);
     crate::multi::mail::register(r);
     avatar::register(r);
-    equip::register(r);
+    avatar::equip::register(r);
     scene::register(r);
-    pathfinding::register(r);
-    team::register(r);
-    revive::register(r);
+    scene::pathfinding::register(r);
+    avatar::team::register(r);
+    avatar::revive::register(r);
     spring::register(r);
-    item::register(r);
+    avatar::item::register(r);
     reunion_brief::register(r);
-    weather_lock::register(r);
+    scene::weather_lock::register(r);
     phlogiston::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
-        climate::register(r);
+        scene::climate::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
-            climate::register_quest(r);
+            scene::climate::register_quest(r);
         }
     }
     if r.has(open_shen_feature_match::PLUGIN.name) {
         crate::multi::matching::register(r);
-        draft::register(r);
-        matched_play::register(r);
+        play::draft::register(r);
+        play::matched::register(r);
     }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
-        dungeon_entry::register(r);
+        dungeon::entry::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             dungeon::register_quest(r);
         }
@@ -208,18 +107,18 @@ fn build(r: &mut Registrar) {
     }
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
-        quest_exec::register(r);
+        quest::exec::register(r);
         if r.has(open_shen_world_group::PLUGIN.name) {
-            quest_exec::register_groups(r);
-            quest_transmit::register(r);
-            rand_task::register(r);
+            quest::exec::register_groups(r);
+            quest::transmit::register(r);
+            quest::rand_task::register(r);
             if r.has(open_shen_world_gadget::PLUGIN.name) {
-                quest_entity::register(r);
+                quest::entity::register(r);
             }
         }
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             quest::register_gadget(r);
-            quest_vehicle::register(r);
+            quest::vehicle::register(r);
         }
     }
     if r.has(open_shen_player_watcher::PLUGIN.name) {
@@ -249,64 +148,64 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
-        echo_shell::register(r);
-        graven_innocence::register(r);
-        trial_avatar::register_reward(r);
+        activity::echo_shell::register(r);
+        activity::graven_innocence::register(r);
+        activity::trial_avatar::register_reward(r);
         if r.has(open_shen_world_gadget::PLUGIN.name) {
-            activity_drop::register(r);
+            activity::drop::register(r);
         }
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
-            activity_dungeon::register(r);
-            ley_line::register(r);
-            rogue_diary::register(r);
-            roguelike::register(r);
-            trial_avatar::register(r);
+            activity::dungeon::register(r);
+            activity::ley_line::register(r);
+            activity::rogue_diary::register(r);
+            activity::roguelike::register(r);
+            activity::trial_avatar::register(r);
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             activity::register_quest(r);
             if r.has(open_shen_world_dungeon::PLUGIN.name) {
-                roguelike::register_quest(r);
+                activity::roguelike::register_quest(r);
             }
         }
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
-        arena_challenge::register(r);
-        aster::register(r);
-        bounce_conjuring::register(r);
-        buoyant_combat::register(r);
+        activity::arena_challenge::register(r);
+        activity::aster::register(r);
+        activity::bounce_conjuring::register(r);
+        activity::buoyant_combat::register(r);
         char_amusement::register_activity(r);
-        chess::register(r);
-        coin_collect::register(r);
-        crystal_link::register(r);
-        effigy_v2::register(r);
-        electrohercules::register(r);
-        fleur_fair::register(r);
-        fungus_fighter::register(r);
-        fungus_training::register(r);
-        hide_and_seek::register(r);
-        instable_spray::register(r);
-        irodori_chess::register(r);
-        irodori_master::register(r);
-        luminance::register(r);
-        matched_play::register_activity(r);
-        mechanicus::register(r);
-        mist_trial::register(r);
-        ranked_match::register(r);
-        vintage::register(r);
+        activity::chess::register(r);
+        activity::coin_collect::register(r);
+        activity::crystal_link::register(r);
+        activity::effigy_v2::register(r);
+        activity::electrohercules::register(r);
+        activity::fleur_fair::register(r);
+        activity::fungus_fighter::register(r);
+        activity::fungus_training::register(r);
+        activity::hide_and_seek::register(r);
+        activity::instable_spray::register(r);
+        activity::irodori_chess::register(r);
+        activity::irodori_master::register(r);
+        activity::luminance::register(r);
+        play::matched::register_activity(r);
+        activity::mechanicus::register(r);
+        activity::mist_trial::register(r);
+        activity::ranked_match::register(r);
+        activity::vintage::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
         if r.has(open_shen_feature_match::PLUGIN.name) && r.has(open_shen_world_group::PLUGIN.name)
         {
-            scene_play::register(r);
-            mp_play::register(r);
-            mp_play_battle::register(r);
+            play::scene::register(r);
+            play::mp::register(r);
+            play::mp_battle::register(r);
             #[cfg(feature = "feature-activity")]
             if r.has(open_shen_feature_activity::PLUGIN.name) {
-                mp_play::register_activity(r);
-                scene_play::register_activity(r);
+                play::mp::register_activity(r);
+                play::scene::register_activity(r);
             }
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {
@@ -322,9 +221,9 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
-        fishing::register(r);
-        hunting::register(r);
-        pari::register(r);
+        exploration::fishing::register(r);
+        exploration::hunting::register(r);
+        exploration::pari::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
@@ -341,7 +240,7 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_feature_widget::PLUGIN.name)
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
-        gacha_activity::register(r);
+        activity::gacha_activity::register(r);
     }
     #[cfg(feature = "feature-gcg")]
     if r.has(open_shen_feature_gcg::PLUGIN.name) {
@@ -354,13 +253,13 @@ fn build(r: &mut Registrar) {
         }
         if r.has(open_shen_world_group::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name)
         {
-            tavern::register(r);
+            gcg::tavern::register(r);
         }
     }
     #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
     if r.has(open_shen_feature_activity::PLUGIN.name) && r.has(open_shen_feature_gcg::PLUGIN.name) {
-        gcg_festival::register(r);
-        gcg_pve::register(r);
+        gcg::festival::register(r);
+        gcg::pve::register(r);
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
@@ -385,7 +284,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-tower")]
     if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {
-        tower::register(r);
+        dungeon::tower::register(r);
     }
     #[cfg(feature = "feature-widget")]
     if r.has(open_shen_feature_widget::PLUGIN.name) && r.has(open_shen_world_gadget::PLUGIN.name) {
@@ -396,9 +295,9 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
-        r.on_intent(crate::console::chat::on_contact_message);
+        r.on_intent(crate::console::frontend::chat::on_contact_message);
         let login = open_shen_ecs::prelude::PlayerPhase::Login;
-        r.on_player(login, crate::console::chat::on_login);
+        r.on_player(login, crate::console::frontend::chat::on_login);
         crate::multi::social::register(r);
     }
 }

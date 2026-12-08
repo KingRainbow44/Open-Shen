@@ -23,7 +23,10 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, ItemLimitType, MonsterId, Retcode, SceneId};
 use tracing::debug;
 
-use crate::{conds, open_state, reward, send_to};
+use crate::{
+    conds::{self, open_state},
+    reward, send_to,
+};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Investigations {

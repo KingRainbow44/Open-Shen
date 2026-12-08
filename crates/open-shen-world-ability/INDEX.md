@@ -11,28 +11,24 @@ authorities read.
 
 ---
 
-- `src/area.rs`: `sync_area_groups`, the 7.2 world area team and avatar ability groups of the
-  player's level 1 `CurrentArea`, held while it stands there (only the groups one side names move,
-  only the names the hold added leave), and `drop_on_scene_change`, the joining hook that drops
-  them before a new scene's entities build.
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
-  (`hp.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
+  (`hp/mod.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
   start cost spends the gauge unless the site's energy ratio is 0) and `ReviveElemEnergy`
-  (`skill.rs`), `ReviveStamina` (an avatar's player or a vehicle) and `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`skill/mod.rs`), `ReviveStamina` (an avatar's player or a vehicle) and `DeductStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
   `GetFightProperty`, `SetGlobalValueV2`, `CopyGlobalValue`, in `values.rs`), `EquipAffixStart` with the seam's
   `AffixCooldowns` (player-core saves them) and `equip_affix_list`, `AvatarInfo`'s cooling affixes (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
-  (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
-  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
+  (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`hp/debt.rs`), `ReviveAvatar` and
+  `ReviveDeadAvatar` on the `HealHP` amount (`hp/revive.rs`; `ReviveDeadAvatar` reaches every
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
   player location), `AddServerBuff` and `RemoveServerBuff` on an avatar target through
   world-combat's `add_avatar_buff`, `del_avatar_buff` and, for a held team buff,
   `del_team_buff_id`, and on a monster or gadget through `add_creature_buff` and
-  `del_creature_buff` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
+  `del_creature_buff` (`buff/mod.rs`), `AddClimateMeter`, `ResetClimateMeter` and
   `ChangeEnviroWeather` over world-scene's climate meter and weather areas (`climate.rs`),
   `ChangeTag` into the target's `EntityTags`, with an `EntityTagChangeNotify` to its whole scene
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
@@ -45,11 +41,11 @@ authorities read.
   for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), 7.2's
   `ChangePhlogiston` emitting `PhlogistonChanged` by its `value` for the mixin tick's player,
   `VehiclePhlogistonChanged` for its holder on target `Vehicle` (`phlogiston.rs`), skill
-  cooldowns (`cooldown.rs`): the cooldown `AvatarSkillStart` queues into the avatar's
+  cooldowns (`skill/cooldown.rs`): the cooldown `AvatarSkillStart` queues into the avatar's
   `SkillCooldowns`, changed by the granted talents' `ModifySkillCD`, `ModifyAvatarSkillCD`, and
   `AvatarShareCDSkillStart` and `ClearShareCD` over
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
-  in `mixins/mod.rs`, and `AttachAbilityStateResistance` (`resistance.rs`: official
+  in `mixins/mod.rs`, and `AttachAbilityStateResistance` (`buff/resistance.rs`: official
   `ConfigBuffDebuffResistance` on the target until its modifier or ability detaches, and
   `state_duration_ratio`, official `getAbilityStateDurationRatio`).
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
@@ -90,7 +86,7 @@ authorities read.
   `fillRecoverInfo`), 7.2's `AreaLevelOverrideMixin` listing its level and world level for its holder's
   scene, whose last held entries are `held_area_level` (`area_level.rs`), `AvatarCombatMixin` writing
   world-combat's `InCombat` (`combat.rs`),
-  `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
+  `ModifySkillCDByModifierCountMixin` (executor in `actions/skill/cooldown.rs`),
   `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), Snezhnaya's `ChangeSnezhnayaFrigidVarMixin` ticks,
@@ -123,7 +119,22 @@ authorities read.
   (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a
   hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
   `FeatureTags` and `GadgetEntityType`.
-- `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
+- `src/grant/area.rs`: `sync_area_groups`, the 7.2 world area team and avatar ability groups of the
+  player's level 1 `CurrentArea`, held while it stands there (only the groups one side names move,
+  only the names the hold added leave), and `drop_on_scene_change`, the joining hook that drops
+  them before a new scene's entities build.
+- `src/grant/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
+  a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and
+  avatar filters as sets, with the abilities' source groups), `GroupTarget`,
+  `with_group_source` (official `markAbilityGroupSource` over a step's attaches) and
+  `ability_source_group`, `attach_ability_groups` and `detach_ability_groups`,
+  which change a list of names, `attach_avatar_ability_groups` and
+  `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
+  alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars
+  or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify`
+  for a changed, initialised entity in a scene; a name the pack lacks warns once per world;
+  `teams_of`, a player's team entities (the game seam's phlogiston mirror reads it too).
+- `src/grant/mod.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, the `avatarAbilities` of each level entity config
   its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
   groups;
@@ -144,63 +155,64 @@ authorities read.
   type 7.2 obfuscates), `init_play_team_abilities` (a play team entity's gadget config
   abilities alone, official `PlayTeamEntity::initAbility`), the embryo diff
   `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.
-- `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
-  a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and
-  avatar filters as sets, with the abilities' source groups), `GroupTarget`,
-  `with_group_source` (official `markAbilityGroupSource` over a step's attaches) and
-  `ability_source_group`, `attach_ability_groups` and `detach_ability_groups`,
-  which change a list of names, `attach_avatar_ability_groups` and
-  `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
-  alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars
-  or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify`
-  for a changed, initialised entity in a scene; a name the pack lacks warns once per world;
-  `teams_of`, a player's team entities (the game seam's phlogiston mirror reads it too).
-- `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
-- `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
+- `src/grant/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
+  `InfoHooks::spawned`, then the `abilities` of every level config the scene holds, dungeons too,
+  and on a team entity the `teamAbilities` of every level config its scene holds, then its
+  owner's team ability groups, then its held zone abilities (`server_entity_wanted`);
+  `level_configs_changed` rebuilds the scene entity's list on `InfoHooks::level_configs_changed`.
+- `src/grant/zone.rs`: `sync_zone_abilities`, the `Server/TeamAbilityZone.json` names whose zone
+  holds the player's position, kept as `HeldZones` before the area sync; `refresh_zone_abilities`,
+  which gives them to its team entities after it (`zone_wanted` skips a name the list already
+  holds); and `drop_on_scene_change`, the joining hook that drops them before a new scene's team
+  entity builds.
+- `src/instance/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
+- `src/instance/mod.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
+  never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
+  `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
+- `src/invoke/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify`
+  and
   `ClientAbilityChangeNotify` handlers with official's caps (200 for a `securityLevel` BOSS monster); each dispatches, finishes init and
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
   (every other scene player for a change notify), dropped for the sender's own entities while
   its entry is still `Notified`; `clear_abilities`, official's `clearAbilityComp` on
   `InfoHooks::avatar_left`, which leaves no embryos; `rebuild_abilities` on `avatar_entered`,
   the clear, then feature tags and talent params, then the embryos of the avatar's new scene.
-- `src/instance.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
-  never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
-  `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
-- `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
-  notify of more than 49 entries is dropped whole, every entry is forwarded by its
-  `forward_type` to official's `notify_players` (nobody for a non-authority sender without
-  `is_ignore_auth`, nor for the scene entity), then dispatched when `is_ignore_auth` or
-  `can_handle`: to `exec` with a `local_id`, else to `meta`.
-- `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
-  `CombatSet::Recalc` and world-scene's `ResonanceResend`) and the `InfoHooks` it registers.
-- `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
+- `src/invoke/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight
+  prop
   properties, `duration` (shortened by the holder's state resistances) and `elementDurability` evaluated on the parent instance, the last two
   with the holder's global values after the override map, ahead of the specials, under a level
   element or global value ability, as official `addModifierOnIndex`; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
-  every applied one passes `reaction_source.rs`), lose
+  every applied one passes `modifier/reaction_source.rs`), lose
   HP, special float argument, override params, global values, add and remove ability (the
   client's echo of a held embryo only replaces its client override map, an add of another
   ability at an embryo id is refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
   special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
   world-combat's `add_special_energy`).
-- `src/modifier.rs`: `AppliedModifier` (with `added_by`, the player whose invoke added it),
+- `src/invoke/mod.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
+  notify of more than 49 entries is dropped whole, every entry is forwarded by its
+  `forward_type` to official's `notify_players` (nobody for a non-authority sender without
+  `is_ignore_auth`, nor for the scene entity), then dispatched when `is_ignore_auth` or
+  `can_handle`: to `exec` with a `local_id`, else to `meta`.
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
+  `CombatSet::Recalc` and world-scene's `ResonanceResend`) and the `InfoHooks` it registers.
+- `src/modifier/mod.rs`: `AppliedModifier` (with `added_by`, the player whose invoke added it),
   `Modifiers` keyed by scope and id, `AbilityConfig` (the modifier id bound, official 2000 by
   default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
   `apply_modifier` and `remove_modifier` (with their mixin hooks), `tick_modifiers`, which under
   `expire_modifiers` removes a modifier one second past its `duration`.
-- `src/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited entries in
-  their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, the
-  max HP refill of a non-avatar, `Actor_FallingDamageRatio` into world-combat's
+- `src/modifier/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited
+  entries in their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props,
+  the max HP refill of a non-avatar, `Actor_FallingDamageRatio` into world-combat's
   `FallingDamageRatio` and the mute and rock ratio props into its `DamageProps`.
-- `src/reaction_source.rs`: Official `recordElementReactionModifierSource`, for a scene caster's
-  modifier: `ElementAbility_Electric`'s shock modifiers keep their applier as the target's
+- `src/modifier/reaction_source.rs`: Official `recordElementReactionModifierSource`, for a scene
+  caster's modifier: `ElementAbility_Electric`'s shock modifiers keep their applier as the target's
   world-combat `ShockSource`, `ElementAbility_Freeze`'s freeze modifiers report a `Freeze`
   `WatchedReaction` for the applier's player, and `ConductShock` or `ConductShock_Alter` takes
   the applier's first source of `ElementShock` as the target's `ShockSource`.
-- `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
+- `src/modifier/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
   (`Top`), which sets `HpGuards::hp_threshold_ratio` and so the limbo line; `TalentParams`
@@ -218,11 +230,6 @@ authorities read.
   also fills an avatar appear's `SceneWeaponInfo.ability_info` from its weapon entity), and
   `on_transfer_finished` (to an arriving player, peers' team entity abilities as their owners'
   init adds, then their override maps by name, then their live modifiers as their owners' adds).
-- `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
-  `InfoHooks::spawned`, then the `abilities` of every level config the scene holds, dungeons too,
-  and on a team entity the `teamAbilities` of every level config its scene holds, then its
-  owner's team ability groups, then its held zone abilities (`server_entity_wanted`);
-  `level_configs_changed` rebuilds the scene entity's list on `InfoHooks::level_configs_changed`.
 - `src/testing.rs`: Test harness with a small ability pack; `watch_guarded_adds` records what
   `Test_Guarded`'s added hooks see in `SeenOnAdd`.
 - `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
@@ -237,10 +244,5 @@ authorities read.
   keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
-- `src/zone.rs`: `sync_zone_abilities`, the `Server/TeamAbilityZone.json` names whose zone holds
-  the player's position, kept as `HeldZones` before the area sync; `refresh_zone_abilities`, which
-  gives them to its team entities after it (`zone_wanted` skips a name the list already holds);
-  and `drop_on_scene_change`, the joining hook that drops them before a new scene's team entity
-  builds.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).

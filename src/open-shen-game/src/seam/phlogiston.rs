@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{prop, set_prop};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_world_ability::group::teams_of;
+use open_shen_world_ability::grant::group::teams_of;
 use open_shen_world_ability::values::{seed_server_global_values, set_server_global_value};
 use open_shen_world_ability::{PhlogistonChange, PhlogistonChanged};
 use open_shen_world_scene::info::{InfoHooks, ServerEntity};

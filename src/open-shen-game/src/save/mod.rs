@@ -109,7 +109,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-    crate::seam::hide_and_seek::punish_leaver(cx.world, uid, reason);
+    crate::seam::activity::hide_and_seek::punish_leaver(cx.world, uid, reason);
 
     let mut laps = Laps::start();
     if cx.key() == own_big_world(uid) && cx.players() > 1 {
@@ -432,7 +432,7 @@ pub(crate) fn before_save(cx: &mut WorldCx<'_>, player: Entity) {
         .plugins()
         .contains(&open_shen_world_dungeon::PLUGIN.name)
     {
-        open_shen_world_dungeon::persistent::snapshot_live(cx.world, player);
+        open_shen_world_dungeon::instance::persistent::snapshot_live(cx.world, player);
     }
 }
 
@@ -584,12 +584,12 @@ fn force_exit(cx: &mut WorldCx<'_>, uid: Uid) {
 fn on_disconnect(cx: &mut WorldCx<'_>, uid: Uid) {
     let dungeon = open_shen_world_dungeon::PLUGIN.name;
     if cx.registry.plugins().contains(&dungeon) {
-        open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
+        open_shen_world_dungeon::enter::candidate::on_disconnect(cx.world, uid);
     }
 
     let combat = open_shen_world_combat::PLUGIN.name;
     if cx.registry.plugins().contains(&combat) {
-        open_shen_world_combat::stamina::on_disconnect(cx.world, uid);
+        open_shen_world_combat::vitals::stamina::on_disconnect(cx.world, uid);
     }
 
     #[cfg(feature = "world-play")]
@@ -621,7 +621,7 @@ mod tests {
     use open_shen_transport::{FailStatus, Request};
     use open_shen_types::{AccountId, DungeonId, Retcode, UnixMillis};
     use open_shen_world_dungeon::CandidateTeam;
-    use open_shen_world_dungeon::candidate::{CandidateMember, MemberState};
+    use open_shen_world_dungeon::enter::candidate::{CandidateMember, MemberState};
     use tokio::time::Instant;
 
     use super::*;

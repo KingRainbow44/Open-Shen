@@ -6,14 +6,17 @@ use open_shen_proto::game::{HomeGroupPlayerInfo, ProfilePicture};
 use open_shen_protobuf::Message;
 use open_shen_resources::{HomeTables, ResourcePack};
 use open_shen_types::{AvatarId, GroupId, ItemId, SceneId, UnixMillis, Vec3};
-use open_shen_world_gadget::custom_tree::TreeNode;
+use open_shen_world_gadget::custom_gadget::tree::TreeNode;
 
+use crate::arrangement::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::arrangement::{
     BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
     PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
 };
 use crate::fish::{HomeFish, Pond};
-use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
+use crate::groups::records::{
+    BalloonRecord, GroupRecord, HomeGroupRecords, RacingRecord, SeekRound, SeekScore, StakePlay,
+};
 use crate::module::{HomeModules, ModuleState};
 use crate::plant::{Field, HomeFields, SubField, sown_gathers};
 use crate::proto::home_group_record_bin::Detail;
@@ -27,9 +30,6 @@ use crate::proto::{
     HomePondBin, HomePoseBin, HomeRacingRecordBin, HomeRacingRunBin, HomeSceneArrangementBin,
     HomeSceneCompBin, HomeScenePointFishBin, HomeSeekRecordBin, HomeSeekRoundBin, HomeSeekScoreBin,
     HomeShopPoolRecordBin, HomeStakePlayBin, HomeStakeRecordBin, HomeSuiteBin,
-};
-use crate::records::{
-    BalloonRecord, GroupRecord, HomeGroupRecords, RacingRecord, SeekRound, SeekScore, StakePlay,
 };
 use crate::root::{HomeClock, HomeLevel, HomeOwnerCard};
 use crate::shop::{DjinnSpot, HomeLimitedShop};

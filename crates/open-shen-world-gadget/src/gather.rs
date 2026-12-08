@@ -20,7 +20,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
-use crate::consts::GadgetType;
+use crate::gadget::consts::GadgetType;
 use crate::gadget::{Gadget, leave_dead, report_death};
 use crate::interact::is_guest;
 

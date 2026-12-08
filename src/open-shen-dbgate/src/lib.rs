@@ -1,10 +1,7 @@
 //! Dbgate: the region's only door to player, block and home rows.
 
 mod config;
-mod convert;
-mod lanes;
 pub mod ops;
-mod paging;
 mod purge;
 mod service;
 

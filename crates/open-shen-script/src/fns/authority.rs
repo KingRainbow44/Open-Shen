@@ -12,7 +12,7 @@ use tracing::debug;
 
 use super::player::scene_player;
 use crate::bind::bind;
-use crate::cx::ScriptCx;
+use crate::bind::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {

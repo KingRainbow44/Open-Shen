@@ -15,10 +15,6 @@ pub use bevy_ecs::{
     world::{EntityRef, EntityWorldMut, World},
 };
 
-pub use crate::clock::{
-    ClockState, PausableClock, WallClock, WallClockRewound, WallClockShifted, advance_clocks,
-    rewind_wall_clock,
-};
 pub use crate::convert::{from_vector, to_vector};
 pub use crate::ids::{
     GuidIndex, IdError, ObjectGuid, PlayerIndex, PlayerUid, owner_of, spawn_object, spawn_player,
@@ -46,7 +42,11 @@ pub use crate::signal::{
     Event, GuardTrip, Intent, Routes, SettleLimits, SettleReport, SignalQueue, emit, request,
     settle,
 };
-pub use crate::timer::{
+pub use crate::time::clock::{
+    ClockState, PausableClock, WallClock, WallClockRewound, WallClockShifted, advance_clocks,
+    rewind_wall_clock,
+};
+pub use crate::time::timer::{
     Clock, Fired, Repeat, TimerError, TimerFn, TimerId, TimerSpec, Timers, cancel, fire_due,
     next_deadline, schedule,
 };

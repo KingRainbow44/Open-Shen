@@ -4,22 +4,13 @@ mod admit;
 mod apply;
 pub(crate) mod availability;
 mod chat;
-mod home;
-#[cfg(all(feature = "world-home", feature = "feature-home"))]
-mod home_apply;
-#[cfg(all(feature = "world-home", feature = "feature-home"))]
-pub(crate) mod home_entry;
-#[cfg(all(feature = "world-home", feature = "feature-home"))]
-pub(crate) mod home_save;
+pub(crate) mod home;
 pub(crate) mod judge;
 mod leave;
-mod matchjoin;
-mod playstation;
 mod search;
 mod service;
 #[cfg(test)]
 pub(crate) mod testing;
-mod world_chat;
 
 use std::time::Duration;
 
@@ -32,10 +23,10 @@ use open_shen_world_scene::enter::{ArrivalFrom, TransferReason};
 use tracing::debug;
 
 pub(crate) use admit::{Admission, admit, arrived, arrived_home, has_pre_entered, rejoin};
+pub use apply::matchjoin::{pre_approve, set_world_mp_mode};
 pub(crate) use home::{announced_homes, on_conflicting_homes, on_home_save_event, reachable};
 pub use leave::Dissolving;
 pub(crate) use leave::{MP_BLOCK_USAGE, dissolve, kick_by_play, left, mp_block};
-pub use matchjoin::{pre_approve, set_world_mp_mode};
 pub use service::{CoopService, start};
 
 use crate::config::CoopSection;
@@ -163,10 +154,10 @@ fn build(r: &mut Registrar) {
     r.persist(judge::MP_BLOCK);
     leave::register(r);
     home::register(r);
-    matchjoin::register(r);
-    playstation::register(r);
+    apply::matchjoin::register(r);
+    apply::playstation::register(r);
     search::register(r);
-    world_chat::register(r);
+    chat::world::register(r);
     crate::multi::mp::register(r);
 }
 

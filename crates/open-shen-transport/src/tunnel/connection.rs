@@ -13,7 +13,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::identity::Identity;
+use crate::address::identity::Identity;
 use crate::tunnel::frame::{self, Frame};
 use crate::tunnel::{
     CloseReason, LostReason, Outbound, ProtocolError, Role, SessionId, Tunnel, TunnelError,
@@ -444,7 +444,7 @@ pub(crate) mod testing {
     use tokio::io::DuplexStream;
 
     use super::*;
-    use crate::identity::{Region, Scope, ServerId, ServiceKind};
+    use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
 
     pub(crate) fn identity(kind: ServiceKind, id: u32) -> Identity {
         let scope = Scope::Region(Region::new("dev").unwrap());

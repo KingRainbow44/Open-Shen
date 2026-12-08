@@ -8,6 +8,7 @@ pub(crate) mod frame;
 pub(crate) mod inbound;
 pub(crate) mod limits;
 pub(crate) mod outbound;
+pub(crate) mod table;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,7 +32,7 @@ use crate::session::cmd_frequency::CmdWindows;
 use crate::session::inbound::{ClientHead, InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
 use crate::session::outbound::Outbound;
-use crate::table::SessionLease;
+use crate::session::table::SessionLease;
 use crate::throttle::Throttle;
 
 pub(crate) enum SessionInput {
@@ -330,8 +331,8 @@ mod tests {
     use super::*;
     use crate::routing::testing::idle_routing;
     use crate::session::frame::write_frame;
+    use crate::session::table::SessionTable;
     use crate::session::testing::{core, core_on, region_pad, shared};
-    use crate::table::SessionTable;
 
     fn token_request_frame() -> Vec<u8> {
         let mut body = Vec::new();
@@ -527,7 +528,7 @@ pub(crate) mod testing {
     use open_shen_kcp::Conv;
 
     use super::*;
-    use crate::table::SessionTable;
+    use crate::session::table::SessionTable;
 
     pub const KEYS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
     pub const REGION: &str = "dev";

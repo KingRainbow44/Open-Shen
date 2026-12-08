@@ -20,7 +20,26 @@ monster weapons and the monster death pipeline.
   105, and a custom gadget's `CustomTreePartBin`, 109; field 2 the group's `BossDeathPartBin`s),
   `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
   `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
-- `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
+- `src/ability/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
+  phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
+  than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
+  own owner-only trifles at the payload's position and room, born `IN_AIR` under `ABILITY`. Its real-pack
+  tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
+  and `DropBall_Base_1` applied to a monster to two Anemo particles.
+- `src/ability/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
+  `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
+  map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
+  `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
+  scene and turns `Viewer`, and a created one (hidden, with its props at full HP, held wherever
+  the monster is, `AuthorityRule::Follow`) joins with `TriggerCreateGadgetToEquipPartNotify` to
+  the viewers.
+- `src/ability/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
+  after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
+  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE`, at once
+  or, when it is dead, through `KillSelfLeave` queued behind the death pipeline, which leaves a
+  `Dying` target to that pipeline's own leave so its `OnDie` hooks run first.
+- `src/ability/mod.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too; both
@@ -35,15 +54,21 @@ monster weapons and the monster death pipeline.
   runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
   the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
   (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
-- `src/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a group
-  with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the level
-  read through `CityLevelRead`, which the game installs.
-- `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
+- `src/ability/system_value.rs`: The `SetSystemValueToOverrideMap` and
+  `SetCrystalShieldHpToOverrideMap` ability actions registered in `lib.rs`: a level's
+  `ElementCoeffExcelConfigData` value into the running ability's server override map. The level is
+  7.2's configured one (none while its key is unset), the dungeon revise level, the area level as
+  the 7.2 client's getter gives it (the held `AreaLevelOverrideMixin` level, else the level layout's
+  area at the sending player's avatar, adjusted by the held world level, else the owner's), or, in a
+  pack without layouts, an
+  open-world monster's own level (other open-world targets get none). `SetOvergrowDamgeToGlobalValue`
+  writes a Bloom family core's reaction damage into its server dynamic values.
+- `src/chest/blossom.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
   script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,
   816 and 817 in official order, after which the seam opens resin) and `plan` (`check`, then
   original resin times the row's `resin` once per claim (`claim_times`, up to two) with one roll
-  each, none on a free chest, a stand-in (`reward::stand_in_cost`: one Condensed, Fragile or
+  each, none on a free chest, a stand-in (`loot::reward::stand_in_cost`: one Condensed, Fragile or
   Transient Resin, or the day's resin purchase in Primogems) for three (7.2's recipe, official
   3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege claim checked
   with the chest row's refresh type before the cost (else `FAIL`) for two rolls of one claim; an op
@@ -54,7 +79,7 @@ monster weapons and the monster death pipeline.
   the life timer of a chest back from its save; `on_clock_rewound` moves a live rewind's
   `dead_time` back, restarts the timer and resends. The seam pays and grants. `create` records the
   chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
-- `src/boss_chest.rs`: `BossChest` (official `BossChestComp`, in dungeons too): a boss's
+- `src/chest/boss.rs`: `BossChest` (official `BossChestComp`, in dungeons too): a boss's
   death (`on_boss_died`, from the monster pipeline) activates its live chest with
   `BossChestActivateNotify`, else waits on the group (`BossDeaths`, saved with the gadget parts,
   dropped by a load's `cleanBin` in `forget_deaths`) for a chest made within 300 scene seconds
@@ -66,9 +91,9 @@ monster weapons and the monster death pipeline.
   `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
   a live rewind and restarts it), and the appear's `boss_chest` content. The
   seam checks the week's takes, pays and grants.
-- `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
-  `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
-  do blossom chests `blossom_chest` did not make; official's three group 133104622 chests stay
+- `src/chest/mod.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
+  `ChestOpened`, the chest check (boss chests refuse, as they claim through `chest::boss`, and so
+  do blossom chests `chest::blossom` did not make; official's three group 133104622 chests stay
   locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward (the
   script's nonzero `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the
   script level, else `FAIL`) and open in official `ChestComp` order (die event, `ChestOpened`,
@@ -81,6 +106,11 @@ monster weapons and the monster death pipeline.
   quest-made chest's. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
   `docs/data/` at the repository root.
+- `src/chest/reward_point.rs`: `RewardPoints` (official `PlayerWorld`'s reward points: by group and
+  config id, the create second and the qualified and remaining uids, never saved), `create`,
+  `interact`, `destroy`, and `latest_reserved_time` (official
+  `getRewardPointLatestReservedTimeForPlayer` over `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`),
+  read by the game's co-op kick check and `quit_mp_valid_time`.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
   under the client's own entity id with `Gadget::owner` (whose origin owner it inherits) and
@@ -99,50 +129,38 @@ monster weapons and the monster death pipeline.
   holder of an owner that is not an avatar unless `is_peer_id_from_player` is set (`holder_of`).
   `EvtDestroyServerGadgetNotify` (`on_destroy_server`) kills any gadget in the sender's scene
   whose config sets `canRemoveByClient` and takes it away with `VISION_DIE`.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
-  `Entity::isMovable`), the `GadgetState`,
-  `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
-  tables and `SANDBOX_TABLES`.
-- `src/custom_gadget.rs`: Official `CustomGadgetComp`: `CustomGadgetTree` on every `CustomGadget`
-  gadget (its saved tree, else `default_tree`, each slot's `initPartsId` breadth first), shown as
-  the appear's `custom_gadget_tree_info`; `update_tree` (`GadgetCustomTreeInfoNotify` to viewers).
-- `src/custom_tree.rs`: `check_tree`, `converts`, `TreeNode` (with its client shape), `TreeParts`:
-  a custom gadget's part tree against its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the
-  parts limit (official `convertCustomTreeInfo`, `checkCustomTreeInfo`).
-- `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
-  script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
-  script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order, one routine for world-combat's `CreatureDied`
-  and a script kill's `die_by_script` (marked `ScriptDeath` for the pass to skip): the event,
-  then `GadgetDying` queued behind it (`GadgetDieHooks`, 053's controller `OnDie`, while the
-  gadget is still there, a gather point's refresh time, `VISION_DIE`, the dead record), then
-  `ANY_GADGET_DIE` naming the killer. `Dying` marks a dead gadget or monster until its queued
-  leave runs; a group removal leaves such a member to that leave.
-- `src/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument, shown
-  as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group, a
-  played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
-- `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
-  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
-  phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
-  than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
-  own owner-only trifles at the payload's position and room, born `IN_AIR` under `ABILITY`. Its real-pack
-  tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
-  and `DropBall_Base_1` applied to a monster to two Anemo particles.
-- `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
+- `src/custom_gadget/mod.rs`: Official `CustomGadgetComp`: `CustomGadgetTree` on every
+  `CustomGadget` gadget (its saved tree, else `default_tree`, each slot's `initPartsId` breadth
+  first), shown as the appear's `custom_gadget_tree_info`; `update_tree`
+  (`GadgetCustomTreeInfoNotify` to viewers).
+- `src/custom_gadget/tree.rs`: `check_tree`, `converts`, `TreeNode` (with its client shape),
+  `TreeParts`: a custom gadget's part tree against its gadget slots,
+  `CusmtomGadgetSlotExcelConfigData` and the parts limit (official `convertCustomTreeInfo`,
+  `checkCustomTreeInfo`).
+- `src/env_animal/gadget.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, `FirewormEscape`, the catch (dead, then
   `VISION_PICKUP`) and the one-second pass (far-away death, alive time and escape radius
   `VISION_GATHER_ESCAPE`; the alive-time leave hands a scene spawn's zone slot back through
-  `scene_env_animal.rs`; fireworm 70590008 blinks 5 m away in a big world, official
+  `env_animal/mod.rs`; fireworm 70590008 blinks 5 m away in a big world, official
   `firewormSpecialEscape`, until its blink count runs out).
-- `src/env_zones.rs`: `EnvAnimalZones`, the scene env animal zone counts by scene on the world
-  owner (official `SceneEnvAnimalCompBin`), save part `world-gadget/env-animals`
+- `src/env_animal/mod.rs`: Official `SceneEnvAnimalComp` on every big world scene: `SpawnRules`
+  from the const table, `SceneEnvAnimals` (tracked animals, runtime only) and the
+  pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
+  group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
+  of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
+  and climate. Spawned monsters die once every avatar has been far away too long; a spawned
+  gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
+  (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
+  `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
+  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0).
+  `on_weather_change` (official `onWeatherChange`, run by world-scene's `WeatherChanged` and the
+  game's `weather` command) sends off
+  each tracked gadget the climate at its spot excludes; `fireworm_blink` (official
+  `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
+  `env_animal/zones.rs`.
+- `src/env_animal/zones.rs`: `EnvAnimalZones`, the scene env animal zone counts by scene on the
+  world owner (official `SceneEnvAnimalCompBin`), save part `world-gadget/env-animals`
   (`ENV_ANIMAL_ZONES`), and `reset_env_animal_zones`, official `fromBin`'s login day check.
-- `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
-  `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
-  map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
-  `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
-  scene and turns `Viewer`, and a created one (hidden, with its props at full HP, held wherever
-  the monster is, `AuthorityRule::Follow`) joins with `TriggerCreateGadgetToEquipPartNotify` to
-  the viewers.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`, `PlayError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
@@ -155,7 +173,19 @@ monster weapons and the monster death pipeline.
   filter. `upkeep.rs`: the one-second timer (anglers and their timeouts, the flee radius
   dispersal, the 5 s fish refresh, the daily count). `stock.rs`: the pure refresh plan over the
   stocks (official `refreshFish` and `selectFish`).
-- `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
+- `src/gadget/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as
+  official `Entity::isMovable`), the `GadgetState`,
+  `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
+  tables and `SANDBOX_TABLES`.
+- `src/gadget/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
+  script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
+  script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order, one routine for world-combat's `CreatureDied`
+  and a script kill's `die_by_script` (marked `ScriptDeath` for the pass to skip): the event,
+  then `GadgetDying` queued behind it (`GadgetDieHooks`, 053's controller `OnDie`, while the
+  gadget is still there, a gather point's refresh time, `VISION_DIE`, the dead record), then
+  `ANY_GADGET_DIE` naming the killer. `Dying` marks a dead gadget or monster until its queued
+  leave runs; a group removal leaves such a member to that leave.
+- `src/gadget/mod.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
   `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,
   `spawn_gadget` (an owned one inherits the owner's
@@ -166,7 +196,7 @@ monster weapons and the monster death pipeline.
   (`insert_config_tags`, shared with monsters);
   `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
-  gadget's HP to zero and runs `death.rs`'s `die_by_script` there),
+  gadget's HP to zero and runs `gadget/death.rs`'s `die_by_script` there),
   `report_death` (`record_death`, then the event), `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
@@ -175,6 +205,13 @@ monster weapons and the monster death pipeline.
   `Offering`, an `OfferingGadget`'s script `offering_config` id, official `OfferingComp`)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
+- `src/gadget/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
+  `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
+  `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
+  change), `revert_to_script` (in place only for a gear, a common chest or a gadget with no
+  official comp, as official `revertInitState`; else refused and rebuilt), `GadgetStateChanged`
+  (with the gadget entity), the `GadgetStateNotify` send and the `ChangeGadgetState` ability
+  action registered in `lib.rs`.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area and point type),
   `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
@@ -188,33 +225,80 @@ monster weapons and the monster death pipeline.
   `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
   `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change), and the one-second
   timer from spawn emitting `GearTicked` (unix seconds) for 053's controller `OnTimer`.
-- `src/guest_ban.rs`: Official `guest_ban_drop_`: `GuestBanDrop` (a group monster's or gadget's
-  nonzero script bits, with the official bit constants) and `drop_players`, the death, activity,
-  HP and subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
+- `src/interact/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument,
+  shown as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group,
+  a played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
   statue and blossom chest paths), `GadgetInteracted` (with the script's interact row) and
   `EnvAnimalCaught` (a finished env animal catch, the gadget or monster id); a
-  monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal.rs`, and a
+  monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal/gadget.rs`, and
+  a
   trifle plans its pickup (`PickItem`) with no distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
-  `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
-  A gadget only its interact row drives (`Consume`) answers `CONSUME`, as official; a row's
-  `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` puts the gadget's chain in `InteractPlan.chain_buff`.
-  `InteractReward::item_limit` gives the seam the reward's official output limit code.
-- `src/item_limit.rs`: The item limit type a drop counts under: `SpawnedBy`, `gadget_limit`
+  `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to
+  `interact/view.rs`. A gadget only its interact row drives (`Consume`) answers `CONSUME`, as
+  official; a row's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` puts the gadget's chain in
+  `InteractPlan.chain_buff`. `InteractReward::item_limit` gives the seam the reward's official
+  output limit code.
+- `src/interact/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's
+  screen to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
+- `src/interact/ui.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
+  `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
+- `src/interact/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
+  `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
+  (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.
+- `src/interact/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq`
+  handler, `select_by_gm` (the same checks and events with no response, for the GM `worktop`) and
+  `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
+  saved only when the gadget is `persistent` and the config `is_persistent`.
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
+  `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/loot/guest_ban.rs`: Official `guest_ban_drop_`: `GuestBanDrop` (a group monster's or gadget's
+  nonzero script bits, with the official bit constants) and `drop_players`, the death, activity,
+  HP and subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).
+- `src/loot/item_limit.rs`: The item limit type a drop counts under: `SpawnedBy`, `gadget_limit`
   (official `getGadgetItemLimitType`), `monster_limit` (official `getMonsterItemLimitType`) and
   their scene one-off and daily fallbacks, `death_drop` (a poly drop monster's tag and limit type
   when it dies).
-- `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
-  after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE`, at once
-  or, when it is dead, through `KillSelfLeave` queued behind the death pipeline, which leaves a
-  `Dying` target to that pipeline's own leave so its `OnDie` hooks run first.
-- `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
-  `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/loot/mod.rs`: Loot module list.
+- `src/loot/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
+  claim: one by default, two only with original resin, else 830), shared with 050's statue.
+  `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
+  claims, three rolls where the cost is 20 original resin, else 681). `PRIVILEGE_ROLLS`,
+  `PrivilegeClaim` and `reunion_privilege_valid` over `ReunionPrivilegeRead`, official
+  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid);
+  a claim with an empty type name is never valid.
+  `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
+  `RewardDrop` drop form, a drop per player over it, qualified and remaining uids, resin, dead
+  time, destroy cd, the
+  creator's item limit type), inserted on
+  a spawned gadget; appear notifies carry it as `general_reward`. The take (official
+  `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
+  resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
+  `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
+  outside co-op, else a `destroy_cd_s` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  Every destroy first emits `GeneralRewardDestroyed` (official `GeneralRewardDestroyEvent`, the
+  gadget's group, for the scene owner's activities).
+  `CONDENSED_ROLLS`, the rolls of a condensed resin claim, shared by the blossom chest and 050's
+  statue.
+- `src/loot/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
+  017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
+  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`,
+  the row's item limit type;
+  owners every player in its scene, none drops nothing) for the seam to roll; and the
+  `DropSubfield` ability action on a gadget or monster target. The guest ban through
+  `loot/guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player
+  daily count. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
+- `src/loot/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
+  `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
+  room, official `Scene::dropItem`; the drop's `item_limit`, which its trifles keep),
+  `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
+  item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
+  and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
   an empty set raises `MONSTER_BATTLE` to the group; `on_ai_sync_alerts`, official
@@ -230,12 +314,12 @@ monster weapons and the monster death pipeline.
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, script climate area, drop owners:
   engaged players and the killer, else the world owner, and each drop's owners after
-  `guest_ban.rs`), `BossKilledByHate` (the monster's group and config, engaged
+  `loot/guest_ban.rs`), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
   summoner's slot freed (`summon.rs`), and
   `on_creature_died`, world-combat's `CreatureDied` subscriber, which queues `MonsterDying` as a
   script kill does. A boss chest's boss reports its
-  death to `boss_chest` before `MonsterDied`; `MonsterDieHooks` (053's controller `OnDie`) run
+  death to `chest::boss` before `MonsterDied`; `MonsterDieHooks` (053's controller `OnDie`) run
   right after `MonsterDied`'s subscribers, the monster still in the scene, with the killing hit's element; its
   `kill_self_type` is
   `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
@@ -299,10 +383,6 @@ monster weapons and the monster death pipeline.
   players and the killer in the scene.
 - `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
-- `src/operate.rs`: 7.2's `OperateEntityMixin` hooks: the player whose invoke added its modifier
-  (`AppliedModifier::added_by`) becomes the entity's `Operator`, one entity per player, told a
-  vehicle's own phlogiston; that modifier's remove, the player's leaving and a despawn end it;
-  `operating` (045 "Operated entities", ACC-306).
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform, blossom chest, boss chest, custom gadget tree): persistent gadgets, chests and blossom chests
   per group, saved from live
@@ -315,12 +395,8 @@ monster weapons and the monster death pipeline.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
   monsters are not saved.
-- `src/phlogiston_ball.rs`: 7.2's `HumanDragonCollabPickPhlogistonBallMixin` invoke (argument
-  136, registered in `lib.rs`): the sender's own trifle of the mixin's ball gadget is taken and the
-  saurian it drives, else operates, refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param
-  (045, ACC-306).
-- `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s, emitting
-  `PlatformStarted` for a stopped platform), `stop`, `set_route`,
+- `src/platform/mod.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s,
+  emitting `PlatformStarted` for a stopped platform), `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
   platform (`CreateMovingPlatform`) has no route (official reads its config's `move.route`, not
   modelled) and reports its `PlatformOffset`, inactive. A `Config` platform's
@@ -341,6 +417,19 @@ monster weapons and the monster death pipeline.
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
   route index, turned to that point on a `ROT_ROUND` route, else in its script rotation. Every update writes the simulated rotation to the gadget,
   so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
+- `src/platform/rotation.rs`: Official `Quaternion` math for routes: euler round trips,
+  `delta_degrees`, `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene
+  routes `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and
+  `turned`; `child_pose` (official `createHomeGatherBundle`) for 052's home trees.
+- `src/platform/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built
+  on a failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
+  `rotType` reach and leave rotations and its wait and move turns;
+  `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
+  pure simulation: `simulate`
+  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`, turning a
+  `ROT_ANGLE` or `ROT_ROUND` route as official `simulateTowardsThisPointByTime`, its target-point
+  and whole-span wait quirks kept), `temp_delay_ms` and
+  `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/play.rs`: `GadgetPlay` (official `GadgetPlayComp` with `GadgetCruciblePlay`, 051
   "Gadget plays"): `attach` from a script `crucible_config` (`from_config`, official
   `initCrucible`), `play_info` on the appear, `start` (refused without the scene owner's open
@@ -355,67 +444,9 @@ monster weapons and the monster death pipeline.
   exits it (`MpPlayBattleHooks::join` and `exit`, a leaver's uid values dropped), and
   `on_quit_mp_mode` loses a started play once the world is single; `MpPlayRewardPoint` is the mp
   play reward gadget's appear content.
-- `src/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's screen
-  to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
-  claim: one by default, two only with original resin, else 830), shared with 050's statue.
-  `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
-  claims, three rolls where the cost is 20 original resin, else 681). `PRIVILEGE_ROLLS`,
-  `PrivilegeClaim` and `reunion_privilege_valid` over `ReunionPrivilegeRead`, official
-  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid);
-  a claim with an empty type name is never valid.
-  `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, a drop per player over it, qualified and remaining uids, resin, dead
-  time, destroy cd, the
-  creator's item limit type), inserted on
-  a spawned gadget; appear notifies carry it as `general_reward`. The take (official
-  `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
-  resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
-  `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
-  outside co-op, else a `destroy_cd_s` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
-  Every destroy first emits `GeneralRewardDestroyed` (official `GeneralRewardDestroyEvent`, the
-  gadget's group, for the scene owner's activities).
-  `CONDENSED_ROLLS`, the rolls of a condensed resin claim, shared by the blossom chest and 050's
-  statue.
-- `src/reward_point.rs`: `RewardPoints` (official `PlayerWorld`'s reward points: by group and
-  config id, the create second and the qualified and remaining uids, never saved), `create`,
-  `interact`, `destroy`, and `latest_reserved_time` (official
-  `getRewardPointLatestReservedTimeForPlayer` over `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`),
-  read by the game's co-op kick check and `quit_mp_valid_time`.
-- `src/riders.rs`: `carry_riders`, the `ENTITY_MOVE` route after world-scene's that moves each
-  rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
-  `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
 - `src/roguelike.rs`: `RoguelikeOperator` (official `RoguelikeOperatorComp`): a roguelike room
   operator's room, which `scene_gadget_info` sends as `roguelike_gadget_info`; 062's seam sets it.
-- `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
-  `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
-  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;
-  `child_pose` (official `createHomeGatherBundle`) for 052's home trees.
-- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
-  failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
-  `rotType` reach and leave rotations and its wait and move turns;
-  `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
-  pure simulation: `simulate`
-  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`, turning a
-  `ROT_ANGLE` or `ROT_ROUND` route as official `simulateTowardsThisPointByTime`, its target-point
-  and whole-span wait quirks kept), `temp_delay_ms` and
-  `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
-- `src/scene_env_animal.rs`: Official `SceneEnvAnimalComp` on every big world scene: `SpawnRules`
-  from the const table, `SceneEnvAnimals` (tracked animals, runtime only) and the
-  pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
-  group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
-  of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
-  and climate. Spawned monsters die once every avatar has been far away too long; a spawned
-  gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
-  (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
-  `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
-  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0).
-  `on_weather_change` (official `onWeatherChange`, run by world-scene's `WeatherChanged` and the
-  game's `weather` command) sends off
-  each tracked gadget the climate at its spot excludes; `fireworm_blink` (official
-  `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
-  `env_zones.rs`.
 - `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
   `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
   attached at spawn (`CurveMoveGadget`) only under `SnezhnayaTrainRules`
@@ -424,42 +455,23 @@ monster weapons and the monster death pipeline.
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
   curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
-- `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
-  `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
-  `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
-  change), `revert_to_script` (in place only for a gear, a common chest or a gadget with no
-  official comp, as official `revertInitState`; else refused and rebuilt), `GadgetStateChanged`
-  (with the gadget entity), the `GadgetStateNotify` send and the `ChangeGadgetState` ability
-  action registered in `lib.rs`.
-- `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
-  017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
-  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`,
-  the row's item limit type;
-  owners every player in its scene, none drops nothing) for the seam to roll; and the
-  `DropSubfield` ability action on a gadget or monster target. The guest ban through
-  `guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player
-  daily count. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
-- `src/system_value.rs`: The `SetSystemValueToOverrideMap` and `SetCrystalShieldHpToOverrideMap`
-  ability actions registered in `lib.rs`: a level's `ElementCoeffExcelConfigData` value into the
-  running ability's server override map. The level is 7.2's configured one (none while its key
-  is unset), the dungeon revise level, the area level as the 7.2 client's getter gives it (the
-  held `AreaLevelOverrideMixin` level, else the level layout's area at the sending player's
-  avatar, adjusted by the held world level, else the owner's), or, in a pack without layouts, an
-  open-world monster's own level (other open-world targets get none). `SetOvergrowDamgeToGlobalValue`
-  writes a Bloom family core's reaction damage into its server dynamic values.
+- `src/spawn/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a
+  group with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the
+  level read through `CityLevelRead`, which the game installs.
+- `src/spawn/mod.rs`: Spawn module list.
+- `src/spawn/overlay.rs`: `overlay_groups`, 049's `WorldSpawns` overlay: each 017
+  `WorldSpawnRow` of a block with no scripted group becomes 046's `OverlayGroup`, one suite
+  holding its monsters and gadgets (a spawn naming both is a monster), with the overlay's own
+  load mesh and the row's optional `refreshId` as its `refresh_id`. The game builds and inserts
+  it with `[game.world] world_spawns` on.
+- `src/spawn/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated
+  from the box over the gadget size, official's selection sampling then a shuffle, each cell's
+  centre with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
-- `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
-  `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
-  room, official `Scene::dropItem`; the drop's `item_limit`, which its trifles keep),
-  `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
-  item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
-  and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
-- `src/ui_interact.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
-  `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
-- `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
-  owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those whose
+- `src/vehicle/mod.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle`
+  gadget: owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those
+  whose
   config abilities hold a `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
@@ -487,15 +499,20 @@ monster weapons and the monster death pipeline.
   `ScenePlayerLocationNotify` `vehicle_loc_list`, `on_phlogiston_changed` (a spend or a ball
   pick's refill, capped at `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`). No distance or cooldown
   check: the `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
-- `src/vehicle_save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
+- `src/vehicle/operate.rs`: 7.2's `OperateEntityMixin` hooks: the player whose invoke added its
+  modifier (`AppliedModifier::added_by`) becomes the entity's `Operator`, one entity per player,
+  told a vehicle's own phlogiston; that modifier's remove, the player's leaving and a despawn end
+  it; `operating` (045 "Operated entities", ACC-306).
+- `src/vehicle/phlogiston_ball.rs`: 7.2's `HumanDragonCollabPickPhlogistonBallMixin` invoke
+  (argument 136, registered in `lib.rs`): the sender's own trifle of the mixin's ball gadget is
+  taken and the saurian it drives, else operates, refilled by the ball item's
+  `ITEM_USE_ADD_PHLOGISTON` param (045, ACC-306).
+- `src/vehicle/riders.rs`: `carry_riders`, the `ENTITY_MOVE` route after world-scene's that moves
+  each rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
+  `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
+- `src/vehicle/save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
   the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
   `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
-- `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
-  `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
-  (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.
-- `src/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated from
-  the box over the gadget size, official's selection sampling then a shuffle, each cell's centre
-  with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews
@@ -503,14 +520,5 @@ monster weapons and the monster death pipeline.
   `WeaponGadget::init` for every weapon (field, monster, equip part): props at level 1 and full
   HP, then the gadget config's abilities. `AvatarEquipChangeNotify` is the game seam's; the
   weapon's scene info is player-core's.
-- `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler,
-  `select_by_gm` (the same checks and events with no response, for the GM `worktop`) and
-  `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
-  saved only when the gadget is `persistent` and the config `is_persistent`.
-- `src/world_spawns.rs`: `overlay_groups`, 049's `WorldSpawns` overlay: each 017
-  `WorldSpawnRow` of a block with no scripted group becomes 046's `OverlayGroup`, one suite
-  holding its monsters and gadgets (a spawn naming both is a monster), with the overlay's own
-  load mesh and the row's optional `refreshId` as its `refresh_id`. The game builds and inserts
-  it with `[game.world] world_spawns` on.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.

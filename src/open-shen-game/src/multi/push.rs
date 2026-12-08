@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
-use super::mailbox::cached_mail;
+use super::mail::mailbox::cached_mail;
 use super::matching::forward_results;
 use crate::runtime::{RuntimeEnv, WorldHandle};
 
@@ -171,7 +171,7 @@ fn on_social_push(env: &RuntimeEnv, notify: SocialPushNotify) {
 /// Without a cache the player's spawn fetch is still to come, and will read the change itself.
 #[cfg(feature = "feature-social")]
 fn deliver_social(world: &mut World, uid: Uid, push: open_shen_feature_social::call::SocialPush) {
-    use open_shen_feature_social::cache::SocialCache;
+    use open_shen_feature_social::friends::cache::SocialCache;
 
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("social push for {uid}, who left, skipped");
@@ -397,7 +397,7 @@ mod tests {
     #[cfg(feature = "feature-social")]
     #[tokio::test(start_paused = true)]
     async fn a_social_push_reaches_the_social_cache_of_a_player_here() {
-        use open_shen_feature_social::cache::{SocialCache, is_friend};
+        use open_shen_feature_social::friends::cache::{SocialCache, is_friend};
         use open_shen_transport::proto::FriendAdded;
 
         let (harness, multi, _pushes) = logged_in().await;

@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_player_quest::rand_task::RandTaskHooks;
+use open_shen_player_quest::random::task::RandTaskHooks;
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
@@ -142,7 +142,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{Entity, GameData, World};
     use open_shen_lua::ScriptEvent;
-    use open_shen_player_quest::rand_task::RandTaskHooks;
+    use open_shen_player_quest::random::task::RandTaskHooks;
     use open_shen_player_quest::state::QuestState;
     use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
     use open_shen_types::{DungeonId, EntityCategory, GroupId};

@@ -5,12 +5,12 @@ use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, Dice};
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
-use crate::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 use crate::resolve::{Action, SkillUse};
+use crate::script::trigger::Event;
 use crate::script::{CardMark, TriggerPoint};
 use crate::setup::{FirstHand, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
-use crate::trigger::Event;
+use crate::view::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 
 /// Dice in the opening roll.
 const ROLL_DICE: u8 = 8;

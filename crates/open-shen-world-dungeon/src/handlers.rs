@@ -13,9 +13,8 @@ use tracing::debug;
 
 use crate::{
     DungeonError,
-    enter::{Departure, QuitReason, quit_request},
+    enter::{Departure, QuitReason, quit_request, restart_invite},
     instance::{DungeonScene, dungeon_of},
-    restart,
     revive::{DieOption, die_option, revives_used},
 };
 
@@ -51,7 +50,7 @@ pub(crate) fn on_restart(
     ctx: &HandlerCtx,
     _: DungeonRestartReq,
 ) -> DungeonRestartRsp {
-    let retcode = retcode(restart::request(world, ctx.player));
+    let retcode = retcode(restart_invite::request(world, ctx.player));
     DungeonRestartRsp { retcode: retcode.0, ..DungeonRestartRsp::default() }
 }
 
@@ -60,7 +59,7 @@ pub(crate) fn on_restart_invite_reply(
     ctx: &HandlerCtx,
     req: DungeonRestartInviteReplyReq,
 ) -> DungeonRestartInviteReplyRsp {
-    let retcode = retcode(restart::reply(world, ctx.player, req.is_accept));
+    let retcode = retcode(restart_invite::reply(world, ctx.player, req.is_accept));
     DungeonRestartInviteReplyRsp {
         retcode: retcode.0,
         ..DungeonRestartInviteReplyRsp::default()

@@ -200,9 +200,9 @@ mod tests {
         api::state,
         exec::EXECS,
         gate::Gate,
-        handler::Handlers,
+        gate::handler::Handlers,
         ops::{AcceptSource, QuestOp},
-        rewind::PendingRewindMove,
+        scripts::rewind::PendingRewindMove,
         scripts::{AvatarScript, QuestScript, ScriptPoint},
         state::{QUEST_VAR_COUNT, QuestBook, QuestState},
         testing::{

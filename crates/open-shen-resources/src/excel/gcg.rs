@@ -11,15 +11,15 @@ use crate::excel::item::{ConstValueRow, ConstValues};
 use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
-use crate::server::gcg_ai::{
+use crate::server::gcg::ai::{
     CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow,
     RULE_AI_OVERLAY, SKILL_AI_OVERLAY,
 };
-use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
-use crate::server::gcg_card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
-use crate::server::gcg_match_name::{GcgMatchNameRow, MATCH_NAME_OVERLAY};
-use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
-use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
+use crate::server::gcg::card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
+use crate::server::gcg::card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
+use crate::server::gcg::match_name::{GcgMatchNameRow, MATCH_NAME_OVERLAY};
+use crate::server::gcg::pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
+use crate::server::gcg::pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";

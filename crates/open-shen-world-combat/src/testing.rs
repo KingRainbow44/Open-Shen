@@ -14,14 +14,14 @@ use open_shen_world_scene::peer::Peer;
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 use crate::config::CombatConfig;
-use crate::guard::HpGuards;
+use crate::hit::recompute::DamageHooks;
 use crate::hit::{CombatLimits, PendingHits};
-use crate::kill::{DieInvincibleWindow, DieRecords};
+use crate::hp::guard::HpGuards;
 use crate::life::Life;
+use crate::life::kill::{DieInvincibleWindow, DieRecords};
+use crate::life::team::ReviveRules;
 use crate::props::FightProps;
-use crate::recompute::DamageHooks;
-use crate::revive::ReviveRules;
-use crate::satiation::SatiationParams;
+use crate::vitals::satiation::SatiationParams;
 
 pub(crate) const OWNER: Uid = Uid(10001);
 pub(crate) const GUEST: Uid = Uid(10002);

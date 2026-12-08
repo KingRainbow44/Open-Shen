@@ -9,8 +9,8 @@ use open_shen_types::{Guid, Uid};
 use tracing::warn;
 
 use super::{
-    AvatarCore, AvatarDepots, AvatarExtraProps, AvatarFashion, AvatarFetter, avatar_info,
-    extra_prop, info, is_formal, props,
+    AvatarCore, AvatarDepots, AvatarExtraProps, AvatarFashion, AvatarFetter, avatar_info, info,
+    is_formal, props,
 };
 use crate::basic::guid::next_guid;
 use crate::equip::EquipSlot;
@@ -208,7 +208,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
     props::rebuild_equip(world, avatar);
     props::rebuild_talent(world, avatar);
     props::rebuild_depot(world, avatar);
-    extra_prop::rebuild_extra(world, avatar);
+    props::extra::rebuild_extra(world, avatar);
     info::write_scene_info(world, avatar);
 }
 
@@ -286,7 +286,7 @@ mod tests {
 
     use super::*;
     use crate::avatar::expedition::check_start;
-    use crate::avatar::extra_prop::add_extra_prop;
+    use crate::avatar::props::extra::add_extra_prop;
     use crate::avatar::{
         AddNotify, AvatarExtraProps, ObtainOutcome, add_exp, by_guid_with_trials, by_id,
         change_element, check_change_element_to, check_promote, check_upgrade, obtain,

@@ -3,10 +3,10 @@
 use open_shen_ecs::prelude::{Registrar, World};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_types::CloseReason;
-use open_shen_world_combat::stamina::set_limit;
+use open_shen_world_combat::vitals::stamina::set_limit;
 use open_shen_world_gadget::rescale_monsters;
 use open_shen_world_scene::events::{SpeedKick, TransferGuardKick, WorldFullKick};
-use open_shen_world_scene::time::set_paused;
+use open_shen_world_scene::world::time::set_paused;
 
 use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, kick_by_play};
 use crate::runtime::defer;

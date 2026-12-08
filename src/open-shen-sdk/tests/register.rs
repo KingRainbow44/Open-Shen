@@ -9,7 +9,7 @@ use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::Store;
 use open_shen_sdk::accounts::Accounts;
 use open_shen_sdk::http::register::Register;
-use open_shen_sdk::http::turnstile::Turnstile;
+use open_shen_sdk::http::register::turnstile::Turnstile;
 use open_shen_sdk::load_config;
 use reqwest::StatusCode;
 use tokio::net::TcpListener;

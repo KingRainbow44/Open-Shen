@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::hit_tree::{check_armed, disarm, pick_trees};
+use open_shen_feature_widget::widgets::hit_tree::{check_armed, disarm, pick_trees};
 use open_shen_player_core::item::{
     ActionReason, check_drop_loose, flush_item_notifies, grant, roll_drop,
 };

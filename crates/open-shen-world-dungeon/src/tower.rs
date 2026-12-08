@@ -28,8 +28,8 @@ use open_shen_world_scene::enter::{Entering, ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{SceneTeamChanged, TransferFinished};
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::movement::SpeedSamples;
+use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::scene::{SceneLayouts, reinstate_scene, retire_scene, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
@@ -38,8 +38,8 @@ use crate::combat_end::{self, CombatEnd};
 use crate::def::DungeonDef;
 use crate::enter::{EnterPlan, ReturnPoint, enter};
 use crate::error::DungeonError;
+use crate::instance::level_config::add_level_config_set;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms};
-use crate::level_config::add_level_config_set;
 use crate::settle::{DungeonOutcome, DungeonSettled, settle};
 
 const TICK: Duration = Duration::from_secs(1);
@@ -1029,7 +1029,7 @@ mod tests {
     use open_shen_world_scene::enter::{TransferReason, leave_world};
     use open_shen_world_scene::ids::SceneTagId;
     use open_shen_world_scene::scene::SceneStamp;
-    use open_shen_world_scene::tags::{SceneTagOp, TagOp};
+    use open_shen_world_scene::scene::tags::{SceneTagOp, TagOp};
     use open_shen_world_scene::team::on_field;
     use open_shen_world_scene::world::{owned_world, owned_world_mut};
 

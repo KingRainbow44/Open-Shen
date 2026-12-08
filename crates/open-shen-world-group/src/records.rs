@@ -8,8 +8,8 @@ use open_shen_world_scene::scene::is_retired;
 
 use crate::event::GroupMonstersCleared;
 use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
-use crate::pool_tide::on_pool_member_died;
 use crate::suite::{ChestRecords, SuiteState, suite_script};
+use crate::tide::pool::on_pool_member_died;
 use crate::tide::{MonsterTides, TideState, on_tide_member_died};
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]

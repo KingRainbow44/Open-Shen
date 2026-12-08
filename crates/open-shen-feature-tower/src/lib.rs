@@ -1,16 +1,11 @@
 //! The Spiral Abyss, player side: schedules, floor records, stars, rewards and team setup.
 
 mod handlers;
-pub mod mirror;
 mod persist;
 pub mod progress;
 pub mod proto;
 pub mod record;
-pub mod reward;
-pub mod schedule;
 pub mod settle;
-pub mod skip;
-pub mod team;
 #[cfg(test)]
 mod testing;
 mod watchers;
@@ -64,10 +59,10 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(handlers::on_all_data);
     r.on_request(handlers::on_record_handbook);
-    r.on_request(team::on_team_select);
+    r.on_request(progress::team::on_team_select);
     r.on_request(progress::on_buff_select);
     r.on_request(progress::on_surrender);
-    r.on_request(reward::on_floor_star_reward);
+    r.on_request(settle::reward::on_floor_star_reward);
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
 

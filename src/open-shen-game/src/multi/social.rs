@@ -14,11 +14,11 @@ use open_shen_ecs::prelude::{
     With, World,
 };
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::assist::{
+use open_shen_feature_activity::activities::ley_line::ley_line_profile;
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::avatar::assist::{
     FetchFriendBriefs, FriendBrief, ShownAvatar, on_friend_briefs,
 };
-#[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::ley_line::ley_line_profile;
 #[cfg(feature = "feature-home")]
 use open_shen_feature_home::FriendEnterHomeOptionChanged;
 #[cfg(feature = "feature-home")]
@@ -28,7 +28,7 @@ use open_shen_feature_social::call::{
     SocialReply, SocialRequest,
 };
 use open_shen_feature_social::profile;
-use open_shen_feature_social::showcase::{self, ShowcaseChanged};
+use open_shen_feature_social::profile::showcase::{self, ShowcaseChanged};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::ShowAvatarInfo;

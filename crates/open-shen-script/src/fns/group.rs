@@ -4,12 +4,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
 use open_shen_types::{ConfigId, GroupId};
 use open_shen_world_group::consts::FlowSuitePolicy;
+use open_shen_world_group::event::trigger::TriggerTable;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::load::set_group_replaceable;
 use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::scripts::timer::AxisRepeat;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, SuiteState};
-use open_shen_world_group::timer::AxisRepeat;
-use open_shen_world_group::trigger::TriggerTable;
 use open_shen_world_group::{
     add_default_trigger, add_extra_flow_suite, add_extra_suite, cancel_timer, change_temp_value,
     change_variable, continue_time_axis, create_timer, create_variable, end_all_time_axes,
@@ -21,8 +21,8 @@ use open_shen_world_group::{
 use tracing::debug;
 
 use super::{bad, status};
+use crate::bind::cx::ScriptCx;
 use crate::bind::{OrZero, bind};
-use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {

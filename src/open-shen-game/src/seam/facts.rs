@@ -202,7 +202,7 @@ fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
 
 #[cfg(feature = "world-play")]
 fn scene_play_battles(world: &World) -> Vec<(Uid, u32)> {
-    super::scene_play::enabled_battles(world)
+    super::play::scene::enabled_battles(world)
 }
 
 #[cfg(not(feature = "world-play"))]

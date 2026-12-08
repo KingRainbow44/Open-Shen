@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::active::WidgetPlace;
+use open_shen_feature_widget::slot::active::WidgetPlace;
 use open_shen_types::{ConfigId, GroupId, SceneId};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::region::RegionMembers;

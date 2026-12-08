@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, UnixMillis};
 
-use crate::mirror::{AvatarState, OverworldAvatars};
+use crate::progress::mirror::{AvatarState, OverworldAvatars};
 use crate::progress::{RunState, TowerProgress};
 use crate::proto::{
     AvatarStateBin, FightPairBin, FightStatisticBin, FightSummaryBin, FloorRecordBin,

@@ -9,7 +9,7 @@ use open_shen_resources::{
 };
 use open_shen_types::DungeonId;
 
-use crate::gcg_pve;
+use crate::activities::gcg_pve;
 use crate::ids::{ActivityCondId, ActivityId};
 
 #[derive(Resource, Debug, Default)]

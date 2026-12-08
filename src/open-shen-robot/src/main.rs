@@ -1,13 +1,9 @@
 //! Replays a recorded client session against a server and compares the replies.
 
-mod client;
 mod codec;
 mod compare;
-mod json;
-mod log;
 mod recording;
 mod replay;
-mod rewrite;
 
 use std::fs;
 use std::io::{self, BufRead};
@@ -90,7 +86,7 @@ enum CliError {
     #[error("{0} is not set")]
     NoPassword(&'static str),
     #[error("{0}")]
-    Client(#[from] client::ClientError),
+    Client(#[from] replay::client::ClientError),
     #[error("{0}")]
     Replay(#[from] replay::ReplayError),
     #[error("{0}")]
@@ -174,7 +170,10 @@ fn record(
     Ok(())
 }
 
-fn session_packets(log_path: &Path, session: u32) -> Result<Vec<log::LoggedPacket>, CliError> {
+fn session_packets(
+    log_path: &Path,
+    session: u32,
+) -> Result<Vec<recording::log::LoggedPacket>, CliError> {
     let file = fs::File::open(log_path).map_err(|source| file_error(log_path, source))?;
     let mut reader = io::BufReader::new(file);
     let mut packets = Vec::new();
@@ -185,7 +184,7 @@ fn session_packets(log_path: &Path, session: u32) -> Result<Vec<log::LoggedPacke
         .map_err(|source| file_error(log_path, source))?
         > 0
     {
-        let packet = log::parse_line(&String::from_utf8_lossy(&line));
+        let packet = recording::log::parse_line(&String::from_utf8_lossy(&line));
         if let Some(packet) = packet.filter(|packet| packet.session == session) {
             packets.push(packet);
         }
@@ -242,8 +241,8 @@ fn run_replay(
 
     let (replies, outcome) = runtime.block_on(async {
         let http = reqwest::Client::new();
-        let login = client::sdk_login(&http, sdk, account, &password).await?;
-        let region = client::query_region(&http, sdk, region).await?;
+        let login = replay::client::sdk_login(&http, sdk, account, &password).await?;
+        let region = replay::client::query_region(&http, sdk, region).await?;
         let replay = replay::Replay { sent: &sent, golden: &golden, recorded_at, settle };
         Ok::<_, CliError>(replay::run(replay, &login, region).await)
     })?;

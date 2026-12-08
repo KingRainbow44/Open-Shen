@@ -27,7 +27,7 @@ use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
 use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
-use crate::table::SessionHandle;
+use crate::session::table::SessionHandle;
 use crate::throttle::Throttle;
 
 /// Packets held between `PlayerLoginReq` and the open batch.
@@ -441,8 +441,8 @@ mod tests {
         GAME, Harness, KCP_TOKEN, UID, after_token, answer, broker, deps, game_listener, login,
         next_event,
     };
+    use crate::session::table::SessionTable;
     use crate::session::{DriverCmd, SessionInput};
-    use crate::table::SessionTable;
 
     const EPOCH: u64 = 77;
 

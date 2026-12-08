@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::excel::shop::BattlePassScheduleRow;
-use crate::server::reliquary_weight::slots;
+use crate::server::item::reliquary_weight::slots;
 
 /// `{"scheduleId": 2101, "plan": 1, "options": [{"optionValue": 1, ...}]}`, one option per tier.
 #[derive(Debug, Deserialize)]

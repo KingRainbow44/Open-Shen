@@ -33,7 +33,7 @@ use crate::routing::refuse::Refusal;
 use crate::routing::token::{FoundUid, Verified};
 use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
-use crate::table::SessionHandle;
+use crate::session::table::SessionHandle;
 use crate::throttle::Throttle;
 
 pub(crate) struct RoutingDeps {
@@ -449,9 +449,9 @@ pub(crate) mod testing {
     use super::*;
     use crate::config::LimitsConfig;
     use crate::session::cipher::Cipher;
+    use crate::session::table::SessionTable;
     use crate::session::testing::{REGION, keys, region_pad, shared};
     use crate::session::{DriverCmd, SessionCore, SessionInput, SessionTask};
-    use crate::table::SessionTable;
 
     pub const UID: u32 = 10_001;
     pub const GATE: ServerId = ServerId::new(2).unwrap();

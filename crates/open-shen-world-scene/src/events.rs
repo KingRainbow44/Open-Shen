@@ -2,11 +2,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{EnterType, PlayerWorldSceneInfoListNotify};
 use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
-use crate::cutscene::CutSceneOutcome;
 use crate::enter::{CrossWorldDest, TransferReason};
 use crate::ids::{AreaId, LevelTagId, SceneTagId};
 use crate::kind::SceneKind;
-use crate::tags::TagOp;
+use crate::scene::cutscene::CutSceneOutcome;
+use crate::scene::tags::TagOp;
 
 /// `area_id` as the client sent it: a level 2 id for `area_type` 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

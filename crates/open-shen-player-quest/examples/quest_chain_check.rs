@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use open_shen_player_quest::chain::{
+use open_shen_player_quest::analysis::chain::{
     ChainCheck, ChainReport, Era, ExecFinding, Missing, Outcome, broken_execs, render_json,
 };
 use open_shen_resources::{Area, Lang, NameKind, PackDir, ResourcePack, ResourcesConfig};

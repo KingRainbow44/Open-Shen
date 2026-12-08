@@ -314,7 +314,7 @@ mod tests {
     use crate::binout::quest::SubQuestRow;
     use crate::excel::quest::{LogicType, QuestCond, QuestContent, QuestExec};
     use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName};
-    use crate::server::quest_accept::{AcceptData, OverlaySource};
+    use crate::server::quest::accept::{AcceptData, OverlaySource};
     use crate::table::Table;
 
     const MAIN: MainQuestId = MainQuestId(11019);

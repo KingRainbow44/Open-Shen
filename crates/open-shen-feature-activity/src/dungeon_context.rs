@@ -10,17 +10,17 @@ use open_shen_resources::{
 };
 use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 
+use crate::activities::channeller_slab::loop_dungeon::{LoopRun, loop_score};
+use crate::activities::crystal_link::CrystalLinkRun;
+use crate::activities::effigy::EffigyRun;
+use crate::activities::fungus_fighter::FungusFighterDungeon;
+use crate::activities::instable_spray::InstableSprayRun;
+use crate::activities::ley_line::LeyLineFight;
+use crate::activities::mist_trial::MistTrialLend;
+use crate::activities::roguelike::run::RoguelikeRun;
 use crate::calendar::schedule_day_index;
-use crate::crystal_link::CrystalLinkRun;
-use crate::effigy::EffigyRun;
-use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
-use crate::instable_spray::InstableSprayRun;
-use crate::ley_line::LeyLineFight;
-use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
-use crate::roguelike_run::RoguelikeRun;
-use crate::slab_loop::{LoopRun, loop_score};
 
 /// The activity dungeon context, on the dungeon's scene.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -115,7 +115,7 @@ pub fn challenge_settle_detail(
                 difficulty: *difficulty,
                 conditions,
             };
-            let result = crate::effigy::settle_challenge(world, player, run, end)?;
+            let result = crate::activities::effigy::settle_challenge(world, player, run, end)?;
 
             Some(FinishDetail::EffigyChallengeDungeonResultInfo(result))
         }
@@ -125,7 +125,9 @@ pub fn challenge_settle_detail(
                 difficulty: *difficulty,
                 conditions,
             };
-            let result = crate::slab_loop::settle_challenge(world, player, run, end)?;
+            let result = crate::activities::channeller_slab::loop_dungeon::settle_challenge(
+                world, player, run, end,
+            )?;
 
             Some(FinishDetail::ChannelerSlabLoopDungeonResultInfo(result))
         }
@@ -149,7 +151,7 @@ pub fn dungeon_settle_detail(
                 difficulty: *difficulty,
                 conditions,
             };
-            let result = crate::effigy::settle_dungeon(world, player, run, end)?;
+            let result = crate::activities::effigy::settle_dungeon(world, player, run, end)?;
 
             Some(SettleDetail::EffigyChallengeDungeonResultInfo(result))
         }
@@ -159,7 +161,9 @@ pub fn dungeon_settle_detail(
                 difficulty: *difficulty,
                 conditions,
             };
-            let result = crate::slab_loop::settle_dungeon(world, player, run, end)?;
+            let result = crate::activities::channeller_slab::loop_dungeon::settle_dungeon(
+                world, player, run, end,
+            )?;
 
             Some(SettleDetail::ChannelerSlabLoopDungeonResultInfo(result))
         }
@@ -176,15 +180,17 @@ pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
                 difficulty: *difficulty,
                 conditions,
             };
-            crate::slab_loop::remember_entry(world, player, run);
+            crate::activities::channeller_slab::loop_dungeon::remember_entry(world, player, run);
         }
         ActivityDungeon::CrystalLink(run) => {
-            crate::crystal_link::remember_entry(world, player, run)
+            crate::activities::crystal_link::remember_entry(world, player, run)
         }
         ActivityDungeon::InstableSpray(run) => {
-            crate::instable_spray::remember_entry(world, player, run)
+            crate::activities::instable_spray::remember_entry(world, player, run)
         }
-        ActivityDungeon::Roguelike(run) => crate::roguelike_run::remember_entry(world, player, run),
+        ActivityDungeon::Roguelike(run) => {
+            crate::activities::roguelike::run::remember_entry(world, player, run)
+        }
         _ => {}
     }
 }
@@ -237,11 +243,15 @@ pub fn check_enter_activity_dungeon(
     let (activity, schedule) =
         opening_of_type(world, player, activity_type).ok_or(Retcode::FAIL)?;
     if activity_type == NewActivityType::Chess {
-        return crate::chess::check_enter_dungeon(world, player, activity, schedule, dungeon_id);
+        return crate::activities::chess::check_enter_dungeon(
+            world, player, activity, schedule, dungeon_id,
+        );
     }
 
     if activity_type == NewActivityType::FleurFair {
-        return crate::fleur_fair::check_enter_dungeon(world, player, activity, dungeon_id);
+        return crate::activities::fleur_fair::check_enter_dungeon(
+            world, player, activity, dungeon_id,
+        );
     }
 
     if activity_type != NewActivityType::EffigyChallengeV2 {

@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_reunion::{PrivilegeKind, ReunionReads, privilege_valid};
-use open_shen_world_gadget::reward::{PrivilegeClaim, ReunionPrivilegeRead};
+use open_shen_world_gadget::loot::reward::{PrivilegeClaim, ReunionPrivilegeRead};
 
 use crate::login::{LoginInfo, LoginKind};
 

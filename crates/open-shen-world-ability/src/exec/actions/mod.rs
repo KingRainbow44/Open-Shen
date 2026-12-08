@@ -5,15 +5,11 @@ mod buff;
 mod capture;
 mod climate;
 mod cook;
-mod cooldown;
-mod debt;
 mod hp;
 mod item;
 mod log;
 mod phlogiston;
 mod regional_play;
-mod resistance;
-mod revive;
 mod skill;
 pub(crate) mod stamina;
 mod tag;
@@ -21,17 +17,17 @@ mod train;
 mod values;
 
 pub use affix::{equip_affix_list, notify_affix_cooldowns};
+#[cfg(test)]
+pub(crate) use buff::resistance::attach_resistance;
+pub(crate) use buff::resistance::{ResistanceContext, detach_resistances, state_duration_ratio};
 pub use capture::AvatarCaptureRequested;
 pub use cook::AbilityCookRequested;
-pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
-pub use debt::HpDebtHooks;
+pub use hp::debt::HpDebtHooks;
 pub(crate) use hp::land_heal;
 pub use item::UseItemFromAbility;
 pub use regional_play::RegionalPlayVarHooks;
-#[cfg(test)]
-pub(crate) use resistance::attach_resistance;
-pub(crate) use resistance::{ResistanceContext, detach_resistances, state_duration_ratio};
 pub use skill::AvatarSkillStarted;
+pub(crate) use skill::cooldown::modify_skill_cd_by_modifier_count;
 pub(crate) use stamina::change_avatar_stamina;
 pub use tag::EntityTags;
 pub(crate) use tag::entity_info;
@@ -46,7 +42,7 @@ use crate::exec::{ActionFn, Executors};
 pub(super) fn register(executors: &mut Executors) {
     let own: [(ActionKind, ActionFn); 42] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
-        (ActionKind::AddHpDebts, debt::add_hp_debts),
+        (ActionKind::AddHpDebts, hp::debt::add_hp_debts),
         (
             ActionKind::AddRegionalPlayVarValue,
             regional_play::add_regional_play_var,
@@ -54,12 +50,12 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (
             ActionKind::AttachAbilityStateResistance,
-            resistance::attach_ability_state_resistance,
+            buff::resistance::attach_ability_state_resistance,
         ),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (
             ActionKind::AvatarShareCdSkillStart,
-            cooldown::avatar_share_cd_skill_start,
+            skill::cooldown::avatar_share_cd_skill_start,
         ),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
         (
@@ -76,7 +72,7 @@ pub(super) fn register(executors: &mut Executors) {
         ),
         (ActionKind::ChangePhlogiston, phlogiston::change_phlogiston),
         (ActionKind::ChangeTag, tag::change_tag),
-        (ActionKind::ClearShareCd, cooldown::clear_share_cd),
+        (ActionKind::ClearShareCd, skill::cooldown::clear_share_cd),
         (ActionKind::CopyGlobalValue, values::copy_global_value),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
@@ -90,9 +86,9 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::LoseHp, hp::lose_hp),
         (
             ActionKind::ModifyAvatarSkillCd,
-            cooldown::modify_avatar_skill_cd,
+            skill::cooldown::modify_avatar_skill_cd,
         ),
-        (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
+        (ActionKind::ReduceHpDebts, hp::debt::reduce_hp_debts),
         (ActionKind::RemoveServerBuff, buff::remove_server_buff),
         (
             ActionKind::RequestEscoffierFood,
@@ -106,8 +102,8 @@ pub(super) fn register(executors: &mut Executors) {
             ActionKind::ResetClimateMeter,
             climate::reset_climate_meter_of_target,
         ),
-        (ActionKind::ReviveAvatar, revive::revive_avatar),
-        (ActionKind::ReviveDeadAvatar, revive::revive_dead_avatar),
+        (ActionKind::ReviveAvatar, hp::revive::revive_avatar),
+        (ActionKind::ReviveDeadAvatar, hp::revive::revive_dead_avatar),
         (ActionKind::ReviveElemEnergy, skill::revive_elem_energy),
         (ActionKind::ReviveStamina, stamina::revive_stamina),
         (ActionKind::ServerMonsterLog, log::log),

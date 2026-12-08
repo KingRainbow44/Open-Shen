@@ -10,14 +10,14 @@ use tracing::debug;
 
 use crate::api::spawn_by_config;
 use crate::error::GroupError;
+use crate::event::trigger::TriggerTable;
+use crate::group::variable::Variables;
 use crate::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use crate::load::{UnloadReason, UnregisterCleared, keeps_seeds, unload_group};
-use crate::pool_tide::FromMonsterPool;
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
 use crate::suite::{SuiteState, suite_script};
-use crate::trigger::TriggerTable;
-use crate::variable::Variables;
+use crate::tide::pool::FromMonsterPool;
 
 pub const GROUP_STATE: PersistEntry = PersistEntry {
     tag: "world-group/group",
@@ -469,11 +469,11 @@ mod tests {
 
     use super::*;
     use crate::api::{is_group_dead, set_group_dead};
+    use crate::group::variable::{set_variable, variable};
     use crate::load::{UnloadReason, unload_group};
     use crate::proto::SCHEMA_LOCK;
     use crate::spawn::RemoveMode;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
-    use crate::variable::{set_variable, variable};
 
     const GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 }, { config_id = 2, name = "y", value = 4 } }

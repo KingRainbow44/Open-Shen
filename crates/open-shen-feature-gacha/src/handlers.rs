@@ -14,10 +14,10 @@ use tracing::debug;
 
 use crate::GachaRules;
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
-use crate::card::client_item;
-use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
+use crate::wish::card::client_item;
+use crate::wish::roll::{GuaranteeRule, Wish};
 
 /// The only two `gacha_times` the client sends.
 pub(crate) const SINGLE_PULL: u32 = 1;

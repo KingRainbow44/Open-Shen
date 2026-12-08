@@ -16,7 +16,7 @@ use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{
     CreatureDied, HpOutcome, HpReason, Life, creature_level, init_gadget_props, kill,
 };
-use open_shen_world_group::origin::inherit_origin_owner;
+use open_shen_world_group::group::origin::inherit_origin_owner;
 use open_shen_world_scene::aoi::{SpawnRoom, Visibility, VisionLevel};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::enter::ScenePresence;
@@ -31,9 +31,9 @@ use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::scene::SceneLayouts;
 use tracing::{debug, warn};
 
-use crate::consts::GadgetType;
+use crate::ability::kill_self::leave;
+use crate::gadget::consts::GadgetType;
 use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision_level};
-use crate::kill_self::leave;
 use crate::monster::level::dungeon_revise_level;
 
 /// The gadget's owner is `Gadget::owner`, as for server gadgets.
@@ -746,7 +746,7 @@ mod tests {
     #[test]
     fn a_force_clean_members_client_gadget_is_its_sub_entity() {
         use open_shen_world_group::group::Group;
-        use open_shen_world_group::origin::{OriginOwner, del_sub_entities};
+        use open_shen_world_group::group::origin::{OriginOwner, del_sub_entities};
 
         let mut field = field();
         let group = field.harness.group(field.scene, 7).unwrap();

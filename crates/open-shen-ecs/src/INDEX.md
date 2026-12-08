@@ -9,10 +9,6 @@ are for the tick and react schedules only.
 
 ---
 
-- `clock.rs`: `WallClock`, `PausableClock` (pause never counts), `ClockState`, `advance_clocks`,
-  `rewind_wall_clock` (the clock, wall timers and clock anchors moved back together, then the
-  `WallClockRewound` event queued with how far, `back_secs` rounding it down), `WallClockShifted`
-  (the runtime's event for an admin offset moved either way).
 - `convert.rs`: `to_vector` and `from_vector`, `Vec3` to and from the protocol `Vector`.
 - `ids.rs`: `PlayerUid` and `ObjectGuid` immutable components, `PlayerIndex` and `GuidIndex` kept
   by hooks, `spawn_player`, `spawn_object`, `owner_of`, `IdError`.
@@ -36,6 +32,11 @@ are for the tick and react schedules only.
 - `signal.rs`: `Event` (`COUNTS_TOWARD_CAP`, `subject`), `Intent`, `SignalQueue`, `emit`, `request`,
   `Routes`, `settle` with its 4096 signal and round guards, `SettleLimits`, `SettleReport`,
   `GuardTrip`.
-- `timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,
+- `time/clock.rs`: `WallClock`, `PausableClock` (pause never counts), `ClockState`,
+  `advance_clocks`, `rewind_wall_clock` (the clock, wall timers and clock anchors moved back
+  together, then the `WallClockRewound` event queued with how far, `back_secs` rounding it down),
+  `WallClockShifted` (the runtime's event for an admin offset moved either way).
+- `time/mod.rs`: Clock and timer module list.
+- `time/timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,
   `next_deadline`, `fire_due`, `TimerError`.
 - `world.rs`: `WorldKind`, `WorldOwner`, `GameData`, `RegistryRef`, `WorldInit`, `WorldParts`.

@@ -8,12 +8,11 @@ pub mod login;
 pub(crate) mod multi;
 pub mod preset;
 pub mod proto;
-pub mod quest_report;
 mod quest_scripts;
+pub mod report;
 pub mod runtime;
 pub mod save;
 pub mod seam;
-pub mod watcher_report;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,8 +31,8 @@ use open_shen_transport::tunnel::{
 use open_shen_transport::{Broker, BrokerError, Delivery, follow_clock};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::NoEnvAnimalRefresh;
-use open_shen_world_gadget::env_animal::EnvAnimalRules;
-use open_shen_world_gadget::world_spawns::overlay_groups;
+use open_shen_world_gadget::env_animal::gadget::EnvAnimalRules;
+use open_shen_world_gadget::spawn::overlay::overlay_groups;
 use open_shen_world_scene::aoi::VisionTable;
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinHandle, JoinSet};
@@ -378,7 +377,7 @@ async fn start_console(
         .lang()
         .expect("console language validated at config load");
     let console = Arc::new(Console::new(env.clone(), lang, config.reply_timeout()));
-    let serving = console::serve::start(console.clone(), stop).await?;
+    let serving = console::frontend::serve::start(console.clone(), stop).await?;
     handle.attach(&console);
 
     Ok((console, serving))
@@ -440,7 +439,7 @@ async fn evict_idle_groups(
 
 /// Logs how many main quests can start and how many the gate recovered.
 fn log_quest_gate(data: &ResourcePack, plugins: &[&str]) {
-    let quests = open_shen_player_quest::report::report(data, plugins);
+    let quests = open_shen_player_quest::gate::report::report(data, plugins);
     info!(
         mains = quests.mains,
         startable = quests.startable,

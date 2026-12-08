@@ -13,10 +13,10 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, ClientSeq, ItemId, Uid, UnixMillis};
 
-use crate::cache::{CacheState, SocialCache};
 use crate::call::{BriefEntry, SocialCall};
-use crate::contact::ContactMessage;
-use crate::contact::tests::UID;
+use crate::chat::contact::ContactMessage;
+use crate::chat::contact::tests::UID;
+use crate::friends::cache::{CacheState, SocialCache};
 
 #[derive(Resource, Default)]
 struct Captured {

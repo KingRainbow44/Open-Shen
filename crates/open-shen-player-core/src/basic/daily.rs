@@ -3,7 +3,7 @@ use open_shen_proto::game::ServerTimeNotify;
 use open_shen_types::{TimeZone, UnixMillis};
 use tracing::{error, warn};
 
-use super::audit;
+use super::profile::audit;
 use super::resin::{self, ResinRecord};
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -234,8 +234,8 @@ mod tests {
     use open_shen_types::ItemCount;
 
     use super::*;
-    use crate::basic::audit::{AuditKind, AuditRules, ContentAudits};
     use crate::basic::profile::Profile;
+    use crate::basic::profile::audit::{AuditKind, AuditRules, ContentAudits};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{Harness, NOW};
     use crate::item::Currency;

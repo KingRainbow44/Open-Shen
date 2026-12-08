@@ -6,7 +6,7 @@ use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
-use crate::exec_state::{AbyssWar, AbyssWarMap, exec_state, set_abyss_war_state};
+use crate::exec::state::{AbyssWar, AbyssWarMap, exec_state, set_abyss_war_state};
 use crate::trigger::update;
 
 /// `["114,126,127", "1"]`: each listed level takes the state.
@@ -66,14 +66,14 @@ pub(super) fn add_abyss_war_account_data(
     let value = held.abyss_war.account.entry(key).or_default();
     *value = value.saturating_add(added);
 
-    crate::abyss_war::notify_changed(cx.world, cx.player);
+    crate::pages::abyss_war::notify_changed(cx.world, cx.player);
 
     Ok(())
 }
 
 pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     exec_state(cx.world, cx.player).abyss_war = AbyssWar::default();
-    crate::abyss_war::notify_changed(cx.world, cx.player);
+    crate::pages::abyss_war::notify_changed(cx.world, cx.player);
     update(cx.world, cx.player, ContentEvent::ExecState);
 
     Ok(())
@@ -86,7 +86,7 @@ pub(super) fn finish_abyss_war_account_performance(
     cx: &mut ExecCx,
     _: &QuestExec,
 ) -> Result<(), ExecError> {
-    crate::abyss_war::notify_changed(cx.world, cx.player);
+    crate::pages::abyss_war::notify_changed(cx.world, cx.player);
     Ok(())
 }
 
@@ -106,7 +106,7 @@ mod tests {
 
     use super::*;
     use crate::api;
-    use crate::exec_state::{ABYSS_WAR_STARTED, ExecState};
+    use crate::exec::state::{ABYSS_WAR_STARTED, ExecState};
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::miracle_ring::{
+use open_shen_feature_widget::widgets::miracle_ring::{
     self as ring, LEASH_CHECK, LEASH_M, MiracleRing, OPEN_STATE, PlacedRing, RingRules, UseSite,
 };
 use open_shen_player_core::basic::is_open;
@@ -23,9 +23,9 @@ use open_shen_types::{
 };
 use open_shen_world_combat::InCombat;
 use open_shen_world_gadget::GadgetDieHooks;
+use open_shen_world_gadget::gadget::state::set_state;
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
-use open_shen_world_gadget::state::set_state;
-use open_shen_world_gadget::trifle::{
+use open_shen_world_gadget::loot::trifle::{
     DropConfig, DropOrigin, drop_origin, spawn_world_drops, split_drops,
 };
 use open_shen_world_scene::aoi::{SceneSight, ViewHooks};

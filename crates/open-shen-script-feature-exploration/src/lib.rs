@@ -1,12 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in feature-exploration, on the scene owner.
 
-mod blossom;
-mod fishing;
-mod group_link;
-mod hunting;
+mod open_world;
 mod owner;
-mod region_search;
-mod regional_play;
 #[cfg(test)]
 mod testing;
 
@@ -31,13 +26,13 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
-            blossom::install(lua, &lib)?;
-            fishing::install(lua, &lib)?;
-            group_link::install(lua, &lib)?;
-            hunting::install(lua, &lib)?;
+            open_world::blossom::install(lua, &lib)?;
+            open_world::fishing::install(lua, &lib)?;
+            open_world::group_link::install(lua, &lib)?;
+            open_world::hunting::install(lua, &lib)?;
             owner::install(lua, &lib)?;
-            region_search::install(lua, &lib)?;
-            regional_play::install(lua, &lib)
+            open_world::region_search::install(lua, &lib)?;
+            open_world::regional_play::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

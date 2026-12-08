@@ -31,6 +31,7 @@ use open_shen_resources::{
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
 use tracing::debug;
 
+use crate::challenge::unlock;
 use crate::challenge::{self, Settle, SettleResult};
 use crate::deck::{self, DeckLimits, DuelDeck};
 use crate::intent::{
@@ -43,8 +44,9 @@ use crate::model::{
     PveChoice, StartRequest, TavernScene, WeekState,
 };
 use crate::pve::{self, GcgPveHooks, PveStage, PveView};
-use crate::week::{self, WeekFinish};
-use crate::{arena, guide, pick, scene, tavern, unlock, watchers};
+use crate::tavern::scene;
+use crate::tavern::week::{self, WeekFinish};
+use crate::{challenge::guide, pick, pvp::arena, tavern, watchers};
 
 /// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry.
 ///

@@ -26,7 +26,7 @@ use open_shen_types::{
 use crate::PLUGIN;
 use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
 use crate::authority::AuthorityRule;
-use crate::enter::handlers::{
+use crate::enter::handshake::handlers::{
     on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
 };
 use crate::enter::membership::reserve_weapon_ids;

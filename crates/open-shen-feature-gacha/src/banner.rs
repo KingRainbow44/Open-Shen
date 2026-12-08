@@ -11,14 +11,14 @@ use open_shen_resources::{
 use open_shen_types::{ItemId, QuestId, UnixMillis};
 use tracing::{debug, error, warn};
 
-use crate::card::avatar_card;
 use crate::handlers::notify_simple_info;
 use crate::proto::BannerOverridesBin;
-use crate::roll::{
+use crate::types::{GachaItemType, GachaType, Rarity};
+use crate::wish::card::avatar_card;
+use crate::wish::roll::{
     GachaConsts, GuaranteeRule, PROB_TOTAL, ParentRow, RollTables, UpConfig, WishConfig,
     parent_rows,
 };
-use crate::types::{GachaItemType, GachaType, Rarity};
 
 /// 3.4 `NEW_ACTIVITY_COND_QUEST_FINISH`, the code activity entries use too.
 const COND_QUEST_FINISH: u32 = 4;

@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
-use open_shen_feature_match::events::{MatchEvent, on_match_event};
 #[cfg(feature = "feature-gcg")]
 use open_shen_feature_match::match_state::MatchState;
+use open_shen_feature_match::match_state::events::{MatchEvent, on_match_event};
 use open_shen_feature_match::match_state::{
     MatchTarget, RemoveReason, on_member_joined, on_member_left, on_team_started,
 };
@@ -113,7 +113,7 @@ fn fill_blacklists(world: &World, players: &mut [MatchPlayer]) {
 /// Fills the hide and seek count of every player held here.
 #[cfg(feature = "feature-activity")]
 fn fill_hider_counts(world: &World, players: &mut [MatchPlayer]) {
-    use open_shen_feature_activity::hide_and_seek::hider_count;
+    use open_shen_feature_activity::activities::hide_and_seek::hider_count;
 
     let index = world.resource::<PlayerIndex>();
     for player in players {

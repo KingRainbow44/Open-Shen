@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::Entity;
 use open_shen_types::AbilityHash;
 
-use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::instance::ids::{InstancedAbilityId, InstancedModifierId};
 
 /// `Display` is the `reason` of `AbilityInvocationFailNotify`.
 #[derive(Debug, thiserror::Error)]

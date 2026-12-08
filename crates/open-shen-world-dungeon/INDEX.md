@@ -13,7 +13,17 @@ settle and its countdown.
 - `build.rs`: Compiles `proto/` into the crate's save messages.
 - `proto/save.proto`: `PersistentDungeonsCompBin`, the `world-dungeon/persistent` save part.
 - `proto/schema.lock`: The save schema lock; regenerate with `OPEN_SHEN_BLESS_LOCK=1 cargo test`.
-- `src/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
+- `src/combat_end.rs`: Official `PlayerAvatarComp`'s unfinished combat end list: `CombatEnd`,
+  `trigger` (`ServerCombatEndNotify`), the resend at `TransferFinished` and
+  `ClientRemoveCombatEndModifierNotify`.
+- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, three switches stricter than official
+  and off by default).
+- `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
+  `DungeonKind` (`Other` for unnamed types; `runs_candidate_activity_check`), `SubKind`, `PlayType`, `Involve`,
+  `ForbidMp` (7.2's scrambled forbid MP column),
+  `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
+  official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
+- `src/enter/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
   `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
   handlers, the leave hooks on `LeftScene`
   of a world scene, leaving the world from any scene (`PlayerPhase::Leaving`), `on_disconnect`
@@ -28,21 +38,22 @@ settle and its countdown.
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
   another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`; `CandidateChecks`, the
   gallery and activity hooks the create and invite ask (a refused Hachi invitee listed invalid).
-- `src/combat_end.rs`: Official `PlayerAvatarComp`'s unfinished combat end list: `CombatEnd`,
-  `trigger` (`ServerCombatEndNotify`), the resend at `TransferFinished` and
-  `ClientRemoveCombatEndModifierNotify`.
-- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, three switches stricter than official
-  and off by default).
-- `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
-  `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
-  maze kill count and level config ids), on a counted foggy maze kill and on a relax;
-  `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
-- `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
-  `DungeonKind` (`Other` for unnamed types; `runs_candidate_activity_check`), `SubKind`, `PlayType`, `Involve`,
-  `ForbidMp` (7.2's scrambled forbid MP column),
-  `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
-  official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
-- `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
+- `src/enter/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
+  dungeons by start time, the first recommended, then the point part, whose `dungeonIds` skip them)
+  for the game seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap`
+  over the sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`,
+  then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, then the
+  open pools of its `dungeonRosterList` from a caller's `roster`, those with a row),
+  `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live
+  quest's dungeon or one `dungeons_at` lists, roster leg included) and `recommend` (official
+  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the unlocked `isShowInAdvHandbook`
+  entrances by config id, each with its `recommend` of the day, `explorable` and the day's
+  `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
+  `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
+  `condComb`); `unexplorable` (official `updateDungeonEntryExploreStateOnLogin`: a scene's explore
+  types, `isExploreDungeonEntry`, not yet explorable) and `newly_explorable` with `ToBeExplored`
+  (official `onTriggerDungeonEntryEvent`: the held ones now explorable).
+- `src/enter/mod.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, an unfinished entry replaced rather than refused (`replace_rule`, also
   the console `tp`'s and quest transmit's: only an unanswered one under `refuse_unfinished_entry`), plot dungeons
   alone, `isCanMulEnter`, `CandidateChecks`' activity check for every planned player of an activity kind (official `checkEnterSpecialDungeon`), with `single_only_in_co_op` a 7.2 forbid MP dungeon alone (activity `MP_IN_MP_MODE`, plot 1118, not official), no entry into a settled run),
@@ -66,28 +77,25 @@ settle and its countdown.
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
   into the dungeon the player is in, which checks only the base rules and refuses a special
   replay dungeon).
-- `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest dungeons by
-  start time, the first recommended, then the point part, whose `dungeonIds` skip them) for the
-  game seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over
-  the sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`,
-  then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, then the
-  open pools of its `dungeonRosterList` from a caller's `roster`, those with a row),
-  `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live
-  quest's dungeon or one `dungeons_at` lists, roster leg included) and `recommend` (official
-  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the unlocked `isShowInAdvHandbook`
-  entrances by config id, each with its `recommend` of the day, `explorable` and the day's
-  `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
-  `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
-  `condComb`); `unexplorable` (official `updateDungeonEntryExploreStateOnLogin`: a scene's explore
-  types, `isExploreDungeonEntry`, not yet explorable) and `newly_explorable` with `ToBeExplored`
-  (official `onTriggerDungeonEntryEvent`: the held ones now explorable).
+- `src/enter/restart_invite.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
+  `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
+  (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
+  the invite on a no and restarts once all agreed; a player leaving ends it (not official).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
-- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`restart.rs`),
+- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`enter/restart_invite.rs`),
   `DungeonRestartInviteReplyReq`, `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
   transfer, the field team down through world-combat's `all_avatar_die`.
-- `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
+- `src/instance/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
+  `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
+  maze kill count and level config ids), on a counted foggy maze kill and on a relax;
+  `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
+- `src/instance/level_config.rs`: A dungeon's level entity configs: the creation's weighted
+  `levelConfigMap` roll, official `tryAddLevelConfigBeforeNotify` (`add_level_config_set`, the id
+  kept only when its rows were added), `add_level_configs` for the effigy and slab picks, and
+  `DroppedLevelConfigs`, a refused entry's configs that the same dungeon's next `create` keeps.
+- `src/instance/mod.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
   `team`, `reset_ban`, `TowerTime`, `level_config_ids` and `ChallengeLeftTimes`, each timed
   challenge's seconds left at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
@@ -98,17 +106,11 @@ settle and its countdown.
   the scene's `apply_input`),
   039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
   `InfoHooks::dungeon_id` (official `getDungeonId`).
-- `src/level_config.rs`: A dungeon's level entity configs: the creation's weighted
-  `levelConfigMap` roll, official `tryAddLevelConfigBeforeNotify` (`add_level_config_set`, the id
-  kept only when its rows were added), `add_level_configs` for the effigy and slab picks, and
-  `DroppedLevelConfigs`, a refused entry's configs that the same dungeon's next `create` keeps.
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
-  despawning hooks.
-- `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker` (with
+- `src/instance/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker` (with
   `relax`, official `relax_secs_`), official `DungeonCondition` and `checkDungeonResult`; a
   multistage end matches group and play index, and a failed one leaves its condition unmet
   unless the row forces success.
-- `src/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
+- `src/instance/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
   owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
   snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
@@ -118,16 +120,10 @@ settle and its countdown.
   (tags, weather areas, location), marks a live instance of it not to be stored
   (`DungeonScene::mark_reset`, fresh on a restart) and quits the owner inside it
   (`QuitReason::Reset`).
-- `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
-  `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
-  `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
-  either are held back after a reset until an arrival; each list's newest activation second.
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
+  despawning hooks.
 - `src/proto.rs`: The generated save messages.
-- `src/restart.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
-  `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
-  (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
-  the invite on a no and restarts once all agreed; a player leaving ends it (not official).
-- `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used, the const
+- `src/revive/mod.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used, the const
   wait and world-group's `strengthen_advice` map, `EVENT_DUNGEON_ALL_AVATAR_DIE`; a settled run
   quits with `QuitReason::AllDied` instead), the revive point's group refresh (official
   `getAndProcDungeonRevivePoint`), `revive_by_slip` (official `reviveBySlip` for a team
@@ -137,10 +133,14 @@ settle and its countdown.
   refused after the settle on an `isBanDieOptionReviveAfterSettle` row,
   replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
-- `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
+- `src/revive/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
+  `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
+  `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
+  either are held back after a reset until an arrival; each list's newest activation second.
+- `src/settle/mod.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
-- `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
+- `src/settle/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll (twice the
   cost for two on a 7.2 double claim) or a stand-in for three, the 7.2 client's promise, where it
   replaces exactly 20 original resin: one Condensed, Fragile or Transient Resin, or the day's

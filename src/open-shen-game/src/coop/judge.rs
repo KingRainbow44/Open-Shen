@@ -15,7 +15,7 @@ use open_shen_protobuf::Message;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
-use open_shen_world_gadget::reward_point::latest_reserved_time;
+use open_shen_world_gadget::chest::reward_point::latest_reserved_time;
 use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, is_entering};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -450,7 +450,7 @@ mod tests {
     use open_shen_ecs::prelude::Registry;
     use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_types::{ConfigId, GroupId, QuestId};
-    use open_shen_world_gadget::reward_point::RewardPoints;
+    use open_shen_world_gadget::chest::reward_point::RewardPoints;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 

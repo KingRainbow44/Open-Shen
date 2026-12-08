@@ -5,20 +5,20 @@ use std::f32::consts::TAU;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::config::WidgetConfig;
-use open_shen_feature_widget::detect::{GatherAnswer, GatherFound, apply_gather_search};
 use open_shen_feature_widget::report::on_gather_collected;
 use open_shen_feature_widget::state::DetectorHint;
 use open_shen_feature_widget::use_plan::WidgetUsePlan;
+use open_shen_feature_widget::widgets::detect::{GatherAnswer, GatherFound, apply_gather_search};
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, EntityId, GroupId, Retcode, SceneId, Uid, Vec3};
-use open_shen_world_gadget::death::GadgetDied;
+use open_shen_world_gadget::gadget::death::GadgetDied;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::monster::Monster;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::oneoff_gather::{OneoffGatherPoint, dead_oneoff_gadgets};
 use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_group::scripts::oneoff_gather::{OneoffGatherPoint, dead_oneoff_gadgets};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::world::WorldState;
@@ -312,7 +312,7 @@ fn search_treasure(
     from: Vec3,
     plan: WidgetUsePlan,
 ) -> Result<(), Retcode> {
-    use open_shen_feature_activity::treasure_map::{self, Probe};
+    use open_shen_feature_activity::activities::treasure_map::{self, Probe};
     use open_shen_feature_widget::cooldown::{self, UseOutcome};
     use open_shen_proto::game::TreasureMapDetectorDataNotify;
 

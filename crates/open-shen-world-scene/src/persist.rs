@@ -5,19 +5,19 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{SceneId, Vec3};
 
-use crate::area_play::AreaPlay;
-use crate::forecast::AreaForecast;
+use crate::area::play::AreaPlay;
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
-use crate::location::{PlayerLocation, SavedPresence};
+use crate::movement::location::{PlayerLocation, SavedPresence};
 use crate::proto::{
     ClimateAreaBin, LocationBin, OwnSceneTagOpsBin, OwnedSceneBin, OwnedWorldCompBin,
     ScenePresenceCompBin, SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
 };
-use crate::room_lock::PendingRoomLocks;
-use crate::spring::SpringPool;
-use crate::tags::{OwnWorldTags, SceneTagOp, TagOp, is_transient_dungeon, own_world_tags};
-use crate::time::TimeLock;
+use crate::scene::tags::{OwnWorldTags, SceneTagOp, TagOp, is_transient_dungeon, own_world_tags};
+use crate::weather::forecast::AreaForecast;
 use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
+use crate::world::room_lock::PendingRoomLocks;
+use crate::world::spring::SpringPool;
+use crate::world::time::TimeLock;
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
 
 pub const PRESENCE: PersistEntry = PersistEntry {

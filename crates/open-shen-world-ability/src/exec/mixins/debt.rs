@@ -14,7 +14,7 @@ use crate::exec::mixins::{
 };
 use crate::exec::predicates::{PredicateCtx, run_predicates};
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
-use crate::ids::InstancedAbilityId;
+use crate::instance::ids::InstancedAbilityId;
 use crate::modifier::Modifiers;
 
 /// `LimitHpDebtsByTagMixin`: the cap lives as long as its modifier.

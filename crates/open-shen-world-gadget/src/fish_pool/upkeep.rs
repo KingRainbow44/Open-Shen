@@ -12,7 +12,7 @@ use open_shen_world_scene::aoi::GroupVisionType;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::current_avatar;
-use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use open_shen_world_scene::world::time::{MINUTES_PER_DAY, game_minutes};
 use tracing::warn;
 
 use super::angler::{Filter, exit_pool, fail, filter};

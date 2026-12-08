@@ -12,10 +12,10 @@ use tracing::warn;
 use super::init::CreatureLevel;
 use super::recalc::refresh;
 use super::{FightProps, PropTable};
-use crate::guard::{HpGuards, PileSlot};
 use crate::hit::CombatLimits;
+use crate::hit::recompute::creature_level;
+use crate::hp::guard::{HpGuards, PileSlot};
 use crate::life::Life;
-use crate::recompute::creature_level;
 
 /// A gadget gets `Life` only from this much HP.
 const MIN_ALIVE_HP: f32 = 0.01;
@@ -211,9 +211,9 @@ mod tests {
     use open_shen_types::{GadgetId, LifeState};
 
     use super::*;
+    use crate::hit::recompute::{AttackConfig, DamageConsts, DamageHooks, Inputs, formula};
     use crate::props::Layer;
     use crate::props::testing::{sources, with_base};
-    use crate::recompute::{AttackConfig, DamageConsts, DamageHooks, Inputs, formula};
     use crate::testing::Scene;
 
     const LEAVES: GadgetId = GadgetId(70220001);

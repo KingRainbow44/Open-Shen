@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use open_shen_types::{Retcode, Uid};
 
 use crate::excel::gcg::{GcgPickStageRow, GcgTables};
-use crate::server::gcg_pick_draft::{
+use crate::server::gcg::pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
 };
 

@@ -1,10 +1,7 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod anim;
-mod depot;
 pub mod expedition;
-mod extra_prop;
-mod fashion;
 pub mod fetter;
 mod focus;
 pub mod force;
@@ -16,10 +13,8 @@ mod persist;
 pub mod props;
 mod recommend;
 pub mod rename;
-pub mod rename_audit;
 pub(crate) mod skill;
 mod skin;
-mod strengthen;
 pub mod trial;
 
 use std::collections::BTreeMap;
@@ -31,17 +26,8 @@ use tracing::warn;
 
 use crate::event::PlayerEvent;
 
-pub use depot::{
-    DepotPlan, change_element, check_change_element, check_change_element_to, element,
-};
-pub(crate) use extra_prop::add_extra_prop;
-pub use extra_prop::{AvatarExtraProps, extra_props};
-pub use fashion::{
-    CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
-    check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,
-};
-pub(crate) use fashion::{owned_costumes, owned_flycloaks, worn_costume, worn_flycloak};
 pub use fetter::AvatarFetter;
+pub use force::strengthen::strengthen_point_data;
 pub use info::{
     WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, life_state, notify_all,
     notify_skill_info, skill_info_notify,
@@ -59,16 +45,25 @@ pub use obtain::{
     duplicate_items, obtain,
 };
 pub use persist::{AVATARS, CooldownRestore};
+pub(crate) use props::extra::add_extra_prop;
+pub use props::extra::{AvatarExtraProps, extra_props};
+pub use skill::depot::{
+    DepotPlan, change_element, check_change_element, check_change_element_to, element,
+};
 pub use skill::{
     ConstellationError, DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan,
     check_skill_upgrade, check_unlock_talent, constellation_talents, extra_levels,
     unlock_constellations, unlock_talent, upgrade_skill,
 };
+pub use skin::fashion::{
+    CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
+    check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,
+};
+pub(crate) use skin::fashion::{owned_costumes, owned_flycloaks, worn_costume, worn_flycloak};
 pub use skin::{
     AvatarFashion, PhotographPoseId, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId,
     check_trace, check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
 };
-pub use strengthen::strengthen_point_data;
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
 
 /// The game's `RANK_AVATAR`, which a test pins to the game's burst table.
@@ -174,11 +169,14 @@ pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
-    registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
-    registrar.on_player(PlayerPhase::Login, fashion::take_off_exclusive_flycloaks);
+    registrar.on_player(PlayerPhase::Login, skin::fashion::unlock_default_costumes);
+    registrar.on_player(
+        PlayerPhase::Login,
+        skin::fashion::take_off_exclusive_flycloaks,
+    );
     registrar.on_player(PlayerPhase::Login, props::refresh_weapon_affixes);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
-    registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
+    registrar.on_player(PlayerPhase::Login, rename::audit::on_login);
     registrar.on_event::<PlayerEvent>(fetter::on_player_event);
     registrar.on_event::<WallClockRewound>(expedition::on_clock_rewound);
     registrar.login_notify(BURST_RANK, notify_all);
@@ -192,8 +190,8 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(expedition::on_get_reward);
     registrar.on_request(expedition::on_start);
     registrar.on_request(anim::on_change_anim_hash);
-    registrar.on_request(fashion::on_avatar_change_costume);
-    registrar.on_request(fashion::on_avatar_wear_flycloak);
+    registrar.on_request(skin::fashion::on_avatar_change_costume);
+    registrar.on_request(skin::fashion::on_avatar_wear_flycloak);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(focus::on_focus_avatar);
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
@@ -240,7 +238,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         props::rebuild_equip(world, avatar);
         props::rebuild_talent(world, avatar);
         props::rebuild_depot(world, avatar);
-        extra_prop::rebuild_extra(world, avatar);
+        props::extra::rebuild_extra(world, avatar);
         info::write_scene_info(world, avatar);
     }
 

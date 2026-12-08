@@ -31,11 +31,11 @@ use tokio::task::JoinSet;
 use tracing::{error, info};
 
 use crate::MultiError;
-use crate::blobs::{BlobKind, BlobStore};
 use crate::config::MultiConfig;
 use crate::proto::RoomBin;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
+use crate::store::blobs::{BlobKind, BlobStore};
 use room::DuelId;
 use service::{DuelIds, IdPool, Shard, Shared};
 

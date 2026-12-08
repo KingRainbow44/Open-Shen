@@ -9,7 +9,7 @@ use open_shen_player_core::item::{
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ConfigId, DropId, GroupId, ItemCount, ItemLimitType, Uid};
-use open_shen_world_gadget::trifle::{
+use open_shen_world_gadget::loot::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
 use open_shen_world_gadget::{DieDrop, GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};

@@ -10,7 +10,7 @@ use open_shen_ecs::prelude::{
     PlayerCard, PlayerIndex, PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With,
     World, WorldKind, WorldOwner, schedule,
 };
-use open_shen_feature_match::invite::ActiveInvite;
+use open_shen_feature_match::draft::invite::ActiveInvite;
 use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
@@ -27,10 +27,10 @@ use open_shen_world_play::gallery::{SceneGalleries, any_running};
 use open_shen_world_play::multistage::{MultistageKind, MultistagePlay, SceneMultistagePlays};
 #[cfg(feature = "world-play")]
 use open_shen_world_play::scene_play;
+use open_shen_world_scene::enter::transfer::guard::guard_unlists;
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::scene::scene_entity;
-use open_shen_world_scene::transfer_guard::guard_unlists;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tokio::sync::oneshot;
 use tracing::warn;
@@ -125,7 +125,7 @@ fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
 pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     #[cfg(feature = "feature-social")]
     {
-        let blocked = open_shen_feature_social::cache::blacklist(world, player);
+        let blocked = open_shen_feature_social::friends::cache::blacklist(world, player);
         let mut uids: Vec<u32> = blocked.into_iter().map(|uid| uid.0).collect();
         uids.sort_unstable();
         uids
@@ -534,7 +534,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
-    use open_shen_feature_match::invite::{InviteFlow, Stage};
+    use open_shen_feature_match::draft::invite::{InviteFlow, Stage};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
     use open_shen_resources::{SceneRow, SceneTables, Table};
@@ -851,7 +851,7 @@ mod tests {
 
     #[test]
     fn an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts() {
-        use open_shen_world_scene::transfer_guard::{GuardParam, start_guard, stop_guard};
+        use open_shen_world_scene::enter::transfer::guard::{GuardParam, start_guard, stop_guard};
 
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);

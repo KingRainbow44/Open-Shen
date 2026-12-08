@@ -16,8 +16,8 @@ use tracing::{debug, error, warn};
 
 use crate::SESSION_DRAIN;
 use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
+use crate::session::table::{SessionHandle, SessionLease, SessionTable};
 use crate::session::{DriverCmd, Flush, SessionInput};
-use crate::table::{SessionHandle, SessionLease, SessionTable};
 use crate::throttle::Throttle;
 
 /// A full inbox means the session task is stuck.

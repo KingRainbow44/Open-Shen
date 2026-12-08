@@ -3,7 +3,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::excel::item_counts;
 use crate::excel::quest::{LogicType, QuestContent, QuestExec, drop_padding};
-use crate::server::quest_accept::AcceptData;
+use crate::server::quest::accept::AcceptData;
 use crate::table::Row;
 
 /// `BinOutput/Quest/<main id>.json`.

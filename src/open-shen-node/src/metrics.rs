@@ -2,7 +2,7 @@ use metrics::{counter, gauge};
 use open_shen_transport::proto::{CommitOutcome, KickOutcome, LoginOutcome};
 use open_shen_transport::{ServerState, ServiceKind};
 
-use crate::online::PlayerState;
+use crate::store::online::PlayerState;
 use crate::store::{DownReason, Mode, NodeStore};
 
 pub(crate) fn login(outcome: LoginOutcome) {

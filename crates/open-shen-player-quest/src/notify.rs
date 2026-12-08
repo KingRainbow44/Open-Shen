@@ -7,7 +7,7 @@ use open_shen_types::{MainQuestId, QuestId, Uid};
 
 use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
-use crate::{inference, occupancy, random};
+use crate::{occupancy, pages::inference, random};
 
 /// `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
@@ -67,7 +67,7 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
         video_key,
         video_key_text: video_key_text(video_key),
         aes_key_text,
-        check_record_list: crate::check::records_proto(parent),
+        check_record_list: crate::pages::check::records_proto(parent),
         ..Default::default()
     }
 }
@@ -210,12 +210,12 @@ pub fn notify_all(world: &mut World, player: Entity) {
 
     send(world, to.clone(), parents);
     send(world, to, quests);
-    crate::cond_meet::notify_all(world, player);
+    crate::cond::meet::notify_all(world, player);
     crate::vars::send_all_global_vars(world, player);
     crate::chapter::notify_unsent(world, player);
-    crate::tribal::notify_all(world, player);
-    crate::abyss_war::notify_all(world, player);
-    crate::rename::notify_misc_names(world, player);
+    crate::chapter::tribal::notify_all(world, player);
+    crate::pages::abyss_war::notify_all(world, player);
+    crate::pages::rename::notify_misc_names(world, player);
 }
 
 fn book(world: &World, player: Entity) -> Option<&QuestBook> {

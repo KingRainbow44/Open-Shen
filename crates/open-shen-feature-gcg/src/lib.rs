@@ -1,30 +1,21 @@
 //! The card game, player side: cards, decks, level and exp, challenges, the duel link to multi.
 
-mod arena;
 pub mod challenge;
 pub mod deck;
 pub mod duel;
-pub mod festival;
-pub mod gm_deck;
-mod guide;
 pub mod intent;
-pub mod invite;
-pub mod items;
 pub mod login;
-pub mod matching;
 pub mod model;
 mod persist;
 pub mod pick;
 pub mod progress;
 pub mod proto;
 pub mod pve;
-pub mod scene;
+pub mod pvp;
 pub mod tavern;
 #[cfg(test)]
 mod testing;
-mod unlock;
 mod watchers;
-pub mod week;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
@@ -59,10 +50,10 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
-    r.on_event::<ParentQuestStateChanged>(unlock::on_parent_quest);
+    r.on_event::<ParentQuestStateChanged>(challenge::unlock::on_parent_quest);
     r.on_event::<QuestStateChanged>(tavern::on_quest_state);
-    r.on_event::<QuestStateChanged>(scene::on_quest_state);
-    r.on_player(PlayerPhase::Spawned, arena::on_spawned);
+    r.on_event::<QuestStateChanged>(tavern::scene::on_quest_state);
+    r.on_player(PlayerPhase::Spawned, pvp::arena::on_spawned);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
     r.on_request(deck::on_change_deck_name);
@@ -74,15 +65,15 @@ fn build(r: &mut Registrar) {
     r.on_request(deck::on_change_card_face);
     r.on_request(progress::on_take_level_reward);
     r.on_request(tavern::on_invite);
-    r.on_request(invite::on_invite_guest);
-    r.on_request(invite::on_apply_invite);
-    r.on_request(arena::on_schedule_info);
-    r.on_request(arena::on_set_deck);
-    r.on_request(arena::on_start);
-    r.on_request(arena::on_cancel);
-    r.on_request(arena::on_history);
-    r.on_request(arena::on_history_deck);
-    r.on_request(arena::on_honor);
+    r.on_request(pvp::invite::on_invite_guest);
+    r.on_request(pvp::invite::on_apply_invite);
+    r.on_request(pvp::arena::on_schedule_info);
+    r.on_request(pvp::arena::on_set_deck);
+    r.on_request(pvp::arena::on_start);
+    r.on_request(pvp::arena::on_cancel);
+    r.on_request(pvp::arena::on_history);
+    r.on_request(pvp::arena::on_history_deck);
+    r.on_request(pvp::arena::on_honor);
     r.on_notify(pick::on_select);
     r.on_notify(pick::on_confirm);
     r.on_notify(pick::on_detail);
@@ -100,7 +91,7 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, init: &WorldInit) {
-    items::claim(world, init);
+    deck::items::claim(world, init);
     register_cond(world, CondKind::GcgLevel, progress::level_cond);
     progress::install_locks(world);
     watchers::install_refreshes(world);
@@ -118,7 +109,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 progress::gain_exp(world, event.player, event.uid, exp);
             }
         }
-        PlayerEventKind::ItemUsed { .. } => items::on_player_event(world, event),
+        PlayerEventKind::ItemUsed { .. } => deck::items::on_player_event(world, event),
         PlayerEventKind::OpenStateChanged { id, value }
             if *id == DECK_SYSTEM_OPEN_STATE && *value != 0 =>
         {
@@ -134,15 +125,15 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             on_level_state_opened(world, event.player, event.uid);
         }
         PlayerEventKind::OpenStateChanged { id, value }
-            if *id == week::WEEK_OPEN_STATE && *value != 0 =>
+            if *id == tavern::week::WEEK_OPEN_STATE && *value != 0 =>
         {
-            week::on_opened(world, event.player, event.uid);
+            tavern::week::on_opened(world, event.player, event.uid);
         }
         PlayerEventKind::DailyRefresh { .. } => {
-            week::on_daily_refresh(world, event.player, event.uid);
+            tavern::week::on_daily_refresh(world, event.player, event.uid);
         }
         PlayerEventKind::OpenStateChanged { id, value } if *value != 0 => {
-            unlock::on_open_state(world, event.player, event.uid, *id);
+            challenge::unlock::on_open_state(world, event.player, event.uid, *id);
         }
         _ => {}
     }

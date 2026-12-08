@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
+use open_shen_feature_gcg::deck::items::face_type;
 use open_shen_feature_gcg::deck::try_unlock_slots;
 use open_shen_feature_gcg::duel::{DUEL_DUNGEON, StartError, quest_level};
-use open_shen_feature_gcg::items::face_type;
 use open_shen_feature_gcg::model::{GameId, GcgDeckSystem, GcgTavern};
 use open_shen_feature_gcg::tavern::{sit_point, stand_point};
 use open_shen_resources::{Area, GcgTables, ResourcePack, ResourcesConfig};

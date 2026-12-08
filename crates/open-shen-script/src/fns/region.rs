@@ -10,8 +10,8 @@ use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::team::CurrentAvatar;
 
 use super::bad;
+use crate::bind::cx::ScriptCx;
 use crate::bind::{OrZero, bind};
-use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {

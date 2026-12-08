@@ -4,11 +4,11 @@ use open_shen_proto::game::{
 };
 use open_shen_types::UnixMillis;
 
-use super::audit::{self, AuditKind};
 use super::daily::DailyRules;
 use super::level::LevelRewardsTaken;
 use super::open_state::OpenStates;
 use super::profile::Profile;
+use super::profile::audit::{self, AuditKind};
 use super::props::{all_props, prop_value};
 use super::time::LoginTimes;
 

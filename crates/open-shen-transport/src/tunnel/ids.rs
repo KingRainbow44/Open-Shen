@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use crate::identity::ServerId;
+use crate::address::identity::ServerId;
 
 pub use open_shen_types::{ClientSeq, CloseReason};
 

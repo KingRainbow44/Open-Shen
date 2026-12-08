@@ -1,23 +1,13 @@
 //! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
 
-mod area;
 pub mod error;
 pub mod exec;
 pub mod grant;
-pub mod group;
-pub mod ids;
-mod init;
 pub mod instance;
 pub mod invoke;
-mod meta;
 pub mod modifier;
-mod props;
-mod reaction_source;
-pub mod state;
 pub mod sync;
-pub mod team;
 pub mod values;
-mod zone;
 
 #[cfg(test)]
 mod testing;
@@ -44,32 +34,32 @@ pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
 };
 pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, MixinHooks, UnimplementedStats};
-pub use grant::{
-    MonsterEmbryos, init_gadget_abilities, init_monster_abilities, init_play_team_abilities,
-    sync_field_grants,
-};
-pub use group::{
+pub use grant::group::{
     AbilityGroups, GroupTarget, SkillLock, ability_source_group, attach_ability_groups,
     attach_avatar_ability_groups, detach_ability_groups, detach_avatar_ability_groups,
     set_allow_use_skill, with_group_source,
 };
-pub use ids::{InstancedAbilityId, InstancedModifierId};
+pub use grant::team::init_server_entity_abilities;
+pub use grant::{
+    MonsterEmbryos, init_gadget_abilities, init_monster_abilities, init_play_team_abilities,
+    sync_field_grants,
+};
+pub use instance::ids::{InstancedAbilityId, InstancedModifierId};
 pub use instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState, Origin, add_ability, find_by_hash,
     remove_ability,
+};
+pub use modifier::props::ModifierProperty;
+pub use modifier::state::{
+    AbilityStateChanged, AbilityStatePassed, AbilityStates, StateChange, StateTimerHooks,
+    first_source,
 };
 pub use modifier::{
     AbilityConfig, AbilitySwitches, AppliedModifier, ModifierScope, Modifiers, apply_modifier,
     remove_modifier,
 };
 pub use open_shen_resources::{AbilityKey, key_hash};
-pub use props::ModifierProperty;
-pub use state::{
-    AbilityStateChanged, AbilityStatePassed, AbilityStates, StateChange, StateTimerHooks,
-    first_source,
-};
 pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
-pub use team::init_server_entity_abilities;
 pub use values::{
     GlobalValueUpdate, GlobalValues, OverrideMap, ServerDynamicValues, ServerGlobalValues,
     TeamServerGlobalValueChanged, add_server_global_value, dynamic_value,
@@ -95,20 +85,20 @@ fn build(r: &mut Registrar) {
                 .before(ResonanceResend),
         );
         schedule.add_systems(
-            area::sync_area_groups
+            grant::area::sync_area_groups
                 .in_set(Phase::World)
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
         schedule.add_systems(
-            zone::sync_zone_abilities
+            grant::zone::sync_zone_abilities
                 .in_set(Phase::World)
-                .before(area::sync_area_groups),
+                .before(grant::area::sync_area_groups),
         );
         schedule.add_systems(
-            zone::refresh_zone_abilities
+            grant::zone::refresh_zone_abilities
                 .in_set(Phase::World)
-                .after(area::sync_area_groups)
+                .after(grant::area::sync_area_groups)
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
@@ -116,16 +106,16 @@ fn build(r: &mut Registrar) {
 
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
-    r.on_notify::<ClientAbilityInitFinishNotify>(init::on_init_finish);
-    r.on_notify::<ClientAbilitiesInitFinishCombineNotify>(init::on_init_finish_combine);
-    r.on_notify::<ClientAbilityChangeNotify>(init::on_ability_change);
+    r.on_notify::<ClientAbilityInitFinishNotify>(invoke::init::on_init_finish);
+    r.on_notify::<ClientAbilitiesInitFinishCombineNotify>(invoke::init::on_init_finish_combine);
+    r.on_notify::<ClientAbilityChangeNotify>(invoke::init::on_ability_change);
     r.on_event(sync::on_transfer_finished);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<AbilityConfig>();
     world.init_resource::<AbilitySwitches>();
-    world.init_resource::<state::StateTimerHooks>();
+    world.init_resource::<modifier::state::StateTimerHooks>();
     world.init_resource::<grant::MissingConfigs>();
     world.init_resource::<values::KeyNames>();
     exec::init(world);
@@ -137,13 +127,15 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.mp_level_enter.push(sync::mp_level_enter);
     // Before the abilities, so the frigid ability's arrival finds the values already held.
     hooks.spawned.push(exec::mixins::seed_team_meter);
-    hooks.spawned.push(team::init_server_entity_abilities);
+    hooks
+        .spawned
+        .push(grant::team::init_server_entity_abilities);
     hooks
         .level_configs_changed
-        .push(team::level_configs_changed);
-    hooks.avatar_entered.push(init::rebuild_abilities);
-    hooks.avatar_left.push(init::clear_abilities);
-    hooks.joining.push(area::drop_on_scene_change);
-    hooks.joining.push(zone::drop_on_scene_change);
+        .push(grant::team::level_configs_changed);
+    hooks.avatar_entered.push(invoke::init::rebuild_abilities);
+    hooks.avatar_left.push(invoke::init::clear_abilities);
+    hooks.joining.push(grant::area::drop_on_scene_change);
+    hooks.joining.push(grant::zone::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }

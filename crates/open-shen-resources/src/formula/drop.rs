@@ -336,8 +336,8 @@ mod tests {
 
     use super::*;
     use crate::area::{DropTables, ItemTables, WeaponTables};
+    use crate::excel::item::weapon::WeaponRow;
     use crate::excel::item::{FurnitureRow, ItemUse, ReliquaryRow};
-    use crate::excel::weapon::WeaponRow;
 
     const MORA: u32 = 202;
     const ORE: u32 = 104011;

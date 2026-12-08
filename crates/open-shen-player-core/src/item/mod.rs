@@ -1,24 +1,16 @@
 //! Items: stacks, weapons, granting and paying, the store notifies and the items save part.
 
-mod awaken;
-mod cooldown;
 mod destroy;
-mod drop_count;
 mod equipment;
 mod exchange;
 mod expire;
 mod grant;
-mod guarantee;
 mod limits;
 mod notify;
-mod obtain_total;
-mod output_limit;
 mod pay;
 mod persist;
 mod relic;
-mod relic_upgrade;
 mod stacks;
-mod strongbox;
 mod use_item;
 mod weapon;
 
@@ -30,14 +22,7 @@ use open_shen_resources::{ItemUse, ItemUseOp, ResourcePack};
 use open_shen_types::{DropId, ItemId, ItemLimitType, ItemType};
 use tracing::warn;
 
-pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
-pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
-pub use drop_count::{
-    ActivityBeginTimes, ActivityCounts, ActivityDropCounts, DropCounts, LimitTypeCounts,
-    OutputCounts, RewardCounts, check_and_record_mail_reward, check_and_record_output_count,
-    check_and_record_reward,
-};
 pub use equipment::{
     EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon,
     on_set_is_auto_unlock_specific_equip, set_lock, set_locks,
@@ -52,28 +37,37 @@ pub use grant::{
     grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit, loose_exceeded,
     room_for,
 };
-pub use guarantee::{GuaranteeCount, MainPropGuarantees};
-pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
-pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
-pub use obtain_total::ObtainTotals;
-pub use output_limit::{
+pub use limits::drop_count::{
+    ActivityBeginTimes, ActivityCounts, ActivityDropCounts, DropCounts, LimitTypeCounts,
+    OutputCounts, RewardCounts, check_and_record_mail_reward, check_and_record_output_count,
+    check_and_record_reward,
+};
+pub use limits::obtain_total::ObtainTotals;
+pub use limits::output::{
     ItemLimitRecord, ItemLimitRecords, RollError, count_output, limit_drop, roll_drop,
 };
+pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
+pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
 pub use pay::{
     AsterCurrencySpend, Cost, CostToken, RoguelikeCoinSpend, SlabTokenSpend, check_cost,
     check_equipment_cost, pay,
 };
 pub use persist::ITEMS;
-pub use relic_upgrade::{
+pub use relic::guarantee::{GuaranteeCount, MainPropGuarantees};
+pub use relic::upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
 };
 pub use stacks::{
     ActivityCoins, ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack,
     UsedUnlocks, charge_back, count, real_balance, set_debt,
 };
+pub use use_item::cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use use_item::{
     ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
     selected_items,
+};
+pub use weapon::awaken::{
+    AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine,
 };
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
@@ -399,7 +393,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(destroy::on_drop_item);
     registrar.on_request(on_mcoin_exchange_hcoin);
     registrar.on_request(on_set_is_auto_unlock_specific_equip);
-    registrar.on_request(strongbox::on_reliquary_decompose);
+    registrar.on_request(relic::strongbox::on_reliquary_decompose);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_player(PlayerPhase::Spawned, expire::check_all);
     registrar.login_notify(BURST_RANK, notify_all);

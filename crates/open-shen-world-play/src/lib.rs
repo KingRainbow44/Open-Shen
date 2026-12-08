@@ -23,9 +23,9 @@ pub use events::{
     HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered, MechanicusDungeonSettled,
     ScenePlayBattleSettled, ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
 };
-pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
-pub use gallery::coin_collect::CoinCollectResult;
-pub use gallery::electrohercules::ElectroherculesSettle;
+pub use gallery::kinds::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
+pub use gallery::kinds::coin_collect::CoinCollectResult;
+pub use gallery::kinds::electrohercules::ElectroherculesSettle;
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };
@@ -48,7 +48,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
     // Before the base, whose owner stop despawns the gallery the skill groups are read from.
-    r.on_event(gallery::coin_collect::on_left_scene);
+    r.on_event(gallery::kinds::coin_collect::on_left_scene);
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
@@ -82,29 +82,29 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
-    world.init_resource::<gallery::coin_collect::CoinCollectChoice>();
+    world.init_resource::<gallery::kinds::coin_collect::CoinCollectChoice>();
     world.init_resource::<scene_play::BattleWatchers>();
     world.init_resource::<scene_play::BattleRewards>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
-    register_gallery_kind(world, gallery::balloon::DEF);
-    register_gallery_kind(world, gallery::bounce_conjuring::DEF);
-    register_gallery_kind(world, gallery::buoyant_combat::DEF);
-    for kind in gallery::char_amusement::KINDS {
-        register_gallery_kind(world, gallery::char_amusement::def(kind));
+    register_gallery_kind(world, gallery::kinds::balloon::DEF);
+    register_gallery_kind(world, gallery::kinds::bounce_conjuring::DEF);
+    register_gallery_kind(world, gallery::kinds::buoyant_combat::DEF);
+    for kind in gallery::kinds::char_amusement::KINDS {
+        register_gallery_kind(world, gallery::kinds::char_amusement::def(kind));
     }
 
-    register_gallery_kind(world, gallery::coin_collect::DEF);
-    register_gallery_kind(world, gallery::counts::BROKEN_FLOOR_DEF);
-    register_gallery_kind(world, gallery::counts::BULLET_DEF);
-    register_gallery_kind(world, gallery::electrohercules::DEF);
-    register_gallery_kind(world, gallery::fall::DEF);
-    register_gallery_kind(world, gallery::flower::DEF);
-    register_gallery_kind(world, gallery::handball::DEF);
-    register_gallery_kind(world, gallery::hide_and_seek::DEF);
-    register_gallery_kind(world, gallery::irodori_master::DEF);
-    register_gallery_kind(world, gallery::luminance::DEF);
-    register_gallery_kind(world, gallery::vintage_hunting::DEF);
+    register_gallery_kind(world, gallery::kinds::coin_collect::DEF);
+    register_gallery_kind(world, gallery::kinds::counts::BROKEN_FLOOR_DEF);
+    register_gallery_kind(world, gallery::kinds::counts::BULLET_DEF);
+    register_gallery_kind(world, gallery::kinds::electrohercules::DEF);
+    register_gallery_kind(world, gallery::kinds::fall::DEF);
+    register_gallery_kind(world, gallery::kinds::flower::DEF);
+    register_gallery_kind(world, gallery::kinds::handball::DEF);
+    register_gallery_kind(world, gallery::kinds::hide_and_seek::DEF);
+    register_gallery_kind(world, gallery::kinds::irodori_master::DEF);
+    register_gallery_kind(world, gallery::kinds::luminance::DEF);
+    register_gallery_kind(world, gallery::kinds::vintage_hunting::DEF);
 
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks

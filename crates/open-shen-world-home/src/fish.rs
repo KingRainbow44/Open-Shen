@@ -20,7 +20,7 @@ use crate::arrangement::{Furniture, Pose};
 use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::home_root;
 use crate::scenes::live_scene;
-use crate::spawn::{HomeSpawned, SpawnSource};
+use crate::scenes::spawn::{HomeSpawned, SpawnSource};
 use crate::visitors::{HomeRole, role};
 
 /// The special furniture type 3.4 lets into a fishpond scene point.

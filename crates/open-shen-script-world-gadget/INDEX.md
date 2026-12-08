@@ -9,12 +9,12 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ---
 
-- `src/context.rs`: The functions on a controller call's context gadget: `GetContextGadgetConfigId`,
-  `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`, `ResetGadgetState`,
-  `GetGadgetStateBeginTime`, `GetGadgetArguments`, the four gear values and `DropSubfield`
-  (world-gadget's `drop_subfield` on the context gadget, else the context monster, -1 without a
-  `subfield_name`).
-- `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
+- `src/controller/context.rs`: The functions on a controller call's context gadget:
+  `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`,
+  `ResetGadgetState`, `GetGadgetStateBeginTime`, `GetGadgetArguments`, the four gear values and
+  `DropSubfield` (world-gadget's `drop_subfield` on the context gadget, else the context monster, -1
+  without a `subfield_name`).
+- `src/controller/mod.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
   action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
   048's `GearTicked`, `OnDie(context, 0, 0)` from 048's `GadgetDieHooks` with no group,
@@ -28,7 +28,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   known to send `ExecuteGadgetLuaReq` in 7.2.
 - `src/env_animal.rs`: `SwitchSceneEnvAnimal` (-1 off the big world or past type 2; 2 enables
   world-gadget's scene env animal pass, 1 disables it, 0 disables it and clears the animals).
-- `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
+- `src/gadget/mod.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
   `CreateGadgetByConfigIdByPos`, `CreateGadgetWave` (kills the suite's live gadgets, then creates
@@ -41,6 +41,16 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   before the appear through world-group's `spawn_member_with_values`; every table key required,
   at most 100 values), `NotifyQuestWorktopSelection` (the context player and a worktop gadget,
   then player-quest's `WORKTOP_SELECT` trigger).
+- `src/gadget/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
+  `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
+  `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
+  sets its route (world-gadget's `set_monster_route`).
+- `src/gadget/play.rs`: The nine gadget play calls (`StartGadgetPlay` to `GadgetPlayUidOp`) over
+  world-gadget's `play` (config id 0 the context gadget), official's -1 for a gadget without
+  `GadgetPlay` (0 for `GetGadgetPlayUidValue`), and `on_stage_changed`, the controller's
+  `OnPlayStageChange` on `GadgetPlayStageChanged`. No 7.2 group carries a crucible config.
+- `src/gadget/vehicle.rs`: `CreateVehicle(context, uid, vehicle_id, pos, rot)`, world-gadget's
+  `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal.
 - `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
   `FLT_EPSILON`; a kill runs world-gadget's `die_by_script`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
   `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of
@@ -62,19 +72,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `ResumeAutoPoolMonsterTide`, `EndPoolMonsterTide` and `ClearPoolMonsterTide`, and
   `CreateMonsterFaceAvatar` (each monster placed in front of the entity, -4 and none spawned
   when a spot falls outside the owner's area's ambush zones).
-- `src/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
-  `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
-  `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
-  sets its route (world-gadget's `set_monster_route`).
-- `src/play.rs`: The nine gadget play calls (`StartGadgetPlay` to `GadgetPlayUidOp`) over
-  world-gadget's `play` (config id 0 the context gadget), official's -1 for a gadget without
-  `GadgetPlay` (0 for `GetGadgetPlayUidValue`), and `on_stage_changed`, the controller's
-  `OnPlayStageChange` on `GadgetPlayStageChanged`. No 7.2 group carries a crucible config.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows,
   `MOLE`'s monster controller, the `Record` probe, the
   clock advance.
-- `src/vehicle.rs`: `CreateVehicle(context, uid, vehicle_id, pos, rot)`, world-gadget's
-  `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal.
 - `tests/pack.rs`: Every elemental monument's `Server/GadgetController.json` row names its
   element controller, and that script has `OnBeHurt` (needs `OPEN_SHEN_TEST_PACK`).

@@ -20,10 +20,10 @@ use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{BornPos, Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
-use crate::death::{Dying, ScriptDeath};
 use crate::gadget::DIE;
-use crate::guest_ban::{GuestBanDrop, drop_players};
-use crate::item_limit::death_drop;
+use crate::gadget::death::{Dying, ScriptDeath};
+use crate::loot::guest_ban::{GuestBanDrop, drop_players};
+use crate::loot::item_limit::death_drop;
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::hp_drop::raise_hp_change;
 use crate::monster::summon::on_summon_died;
@@ -288,7 +288,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     let from = world.get::<FromGroup>(monster).copied();
     let died = died_record(world, monster, &state, in_scene, from, death);
 
-    crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
+    crate::chest::boss::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
     match when {
         Leave::Now => run_die_hooks(world, monster, hit_element),
@@ -447,10 +447,10 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
-    use crate::death::{GadgetDieHooks, GadgetDied};
+    use crate::gadget::death::{GadgetDieHooks, GadgetDied};
+    use crate::loot::subfield::drop_subfield;
     use crate::monster::Summoned;
     use crate::monster::alert::MonsterAlert;
-    use crate::subfield::drop_subfield;
     use crate::testing::{
         GUEST, HILI, HILI_KILL_DROP, Harness, MONSTER_WEAPON, OWNER, Sequence, WEAPON_HILI, pack,
     };

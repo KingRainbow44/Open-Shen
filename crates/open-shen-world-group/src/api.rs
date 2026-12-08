@@ -9,14 +9,14 @@ use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
 
 use crate::consts::EventType;
-use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
+use crate::group::dynamic::DynamicGroups;
+use crate::group::home::is_home_scene;
 use crate::group::{
     FromGroup, Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
     PatternGroupIndex,
 };
-use crate::home::is_home_scene;
 use crate::load::{
     FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
     load_group_now, load_strategy_allows, on_finish_unload, replaced_in_scene, scene_groups,
@@ -25,9 +25,9 @@ use crate::load::{
 use crate::persist::DeadGroups;
 use crate::records::{GroupRecords, record_deleted};
 use crate::scripts::SceneGroups;
+use crate::scripts::vm::{CurrentCall, lua_running};
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member_with};
 use crate::suite::{SuiteState, suite_script};
-use crate::vm::{CurrentCall, lua_running};
 
 /// A block group wins over a pattern group holding the same id.
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
@@ -460,9 +460,9 @@ mod tests {
     use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
-    use crate::dynamic::register_dynamic_group;
+    use crate::group::dynamic::register_dynamic_group;
+    use crate::scripts::vm::{ScriptInputs, run_lua_call};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
-    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
