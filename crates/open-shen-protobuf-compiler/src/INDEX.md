@@ -46,4 +46,5 @@ The compiler's modules: the schema front end, one emitter per generated part, an
   `LoadReport`, `LoadError`; the base view of a descriptor set, unpaired base messages kept as
   compiled, shared ones numbered as base, version-only messages appended after base's.
 - `spelling.rs`: The reference pipeline syntax, `// CmdId: N` and bare `[mask = "..."]`,
-  rewritten to `(open_shen.cmd_id)` and `(open_shen.mask)` before protox resolves options.
+  rewritten to `(open_shen.cmd_id)` and `(open_shen.mask)` before protox resolves options; a
+  `CmdId:` line anywhere but directly above a message is an error.

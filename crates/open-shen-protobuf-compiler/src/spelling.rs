@@ -47,6 +47,7 @@ pub(crate) fn normalize(file: File, diags: &mut Diagnostics) -> File {
     }
 
     rewrite.messages(&mut descriptor.message_type, &[FILE_MESSAGE_TYPE], "");
+    rewrite.stray_cmd_ids(&locations);
     let Rewrite { changed, removed, .. } = rewrite;
     if !changed {
         return file;
@@ -107,9 +108,16 @@ impl Rewrite<'_> {
             .get(path)
             .and_then(|location| location.leading_comments.as_deref())
             .unwrap_or_default();
-        let Some(value) = cmd_id_lines(comment).next() else {
+        let mut values = cmd_id_lines(comment);
+        let Some(value) = values.next() else {
             return;
         };
+
+        if values.next().is_some() {
+            let text = format!("more than one `{CMD_ID_COMMENT}` line above the message");
+            self.error(path, dotted, text);
+            return;
+        }
 
         let Ok(cmd_id) = value.parse::<u64>() else {
             let text = format!("`{CMD_ID_COMMENT} {value}` is not a decimal cmd id");
@@ -168,6 +176,29 @@ impl Rewrite<'_> {
         self.removed.push(option);
     }
 
+    /// Reports each `CmdId:` line outside a message's leading comment, which nothing reads.
+    fn stray_cmd_ids(&mut self, locations: &[Location]) {
+        let file = self.file;
+        for location in locations {
+            let path = &location.path[..];
+            let leading = location.leading_comments.as_deref();
+            let trailing = location.trailing_comments.as_deref();
+            let detached = location
+                .leading_detached_comments
+                .iter()
+                .map(String::as_str);
+            let mut stray = leading
+                .filter(|_| !is_message(path))
+                .into_iter()
+                .chain(trailing)
+                .chain(detached);
+            if stray.any(|comment| cmd_id_lines(comment).next().is_some()) {
+                let text = format!("`{CMD_ID_COMMENT}` is only read directly above a message");
+                self.error(path, file, text);
+            }
+        }
+    }
+
     /// Reports at `location`, with the line `path` starts on.
     fn error(&mut self, path: &[i32], location: &str, text: String) {
         let line = self
@@ -188,6 +219,16 @@ fn cmd_id_lines(comment: &str) -> impl Iterator<Item = &str> {
         key.eq_ignore_ascii_case(CMD_ID_COMMENT)
             .then(|| value.trim())
     })
+}
+
+fn is_message(path: &[i32]) -> bool {
+    let [FILE_MESSAGE_TYPE, _, nested @ ..] = path else {
+        return false;
+    };
+
+    nested
+        .chunks(2)
+        .all(|pair| matches!(pair, [MESSAGE_NESTED_TYPE, _]))
 }
 
 fn is_bare_mask(option: &UninterpretedOption) -> bool {
@@ -309,22 +350,25 @@ mod tests {
         assert!(messages[1].starts_with("cmd.proto:8:"), "{messages:?}");
     }
 
+    /// A version body whose first diagnostic should be `OptionSpelling` on `line`.
+    struct Misplaced {
+        body: &'static str,
+        line: u32,
+    }
+
+    fn assert_spelling_error(cases: &[Misplaced]) {
+        for case in cases {
+            let (_, kinds, messages) = version(PING, SHARED, case.body);
+            assert_eq!(kinds.first(), Some(&OptionSpelling), "{}", case.body);
+            let line = format!("cmd.proto:{}:", case.line);
+            assert!(messages[0].starts_with(&line), "{messages:?}");
+        }
+    }
+
     #[test]
     fn cmd_id_comment_that_is_not_a_number_is_an_error() {
         let (_, kinds, _) = version(PING, SHARED, "// CmdId: 0x65\nmessage PingReq {}");
         assert_eq!(kinds, [OptionSpelling, FieldMissing, CommandMissing]);
-    }
-
-    #[test]
-    fn detached_cmd_id_comment_is_not_read() {
-        let (_, kinds, _) = version(PING, SHARED, "// CmdId: 101\n\nmessage PingReq {}");
-        assert_eq!(kinds, [FieldMissing, CommandMissing]);
-        let (_, kinds, _) = version(
-            PING,
-            SHARED,
-            "// Pings the server.\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
-        );
-        assert_eq!(kinds, []);
     }
 
     #[test]
@@ -337,6 +381,65 @@ mod tests {
             let ping = schema.by_name["open_shen.proto.PingReq"];
             assert_eq!(numbering.cmd_ids.get(&ping), Some(&101));
         }
+    }
+
+    #[test]
+    fn cmd_id_line_below_other_comment_lines_is_read() {
+        let (_, kinds, _) = version(
+            PING,
+            SHARED,
+            "// Pings the server.\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
+        );
+        assert_eq!(kinds, []);
+    }
+
+    #[test]
+    fn cmd_id_comment_that_is_not_read_is_an_error_naming_the_line() {
+        assert_spelling_error(&[
+            Misplaced {
+                body: "// CmdId: 101\n\nmessage PingReq { int32 c = 3; }",
+                line: 4,
+            },
+            Misplaced {
+                body: "\n// CmdId: 101\n\nmessage PingReq { int32 c = 3; }",
+                line: 8,
+            },
+            Misplaced {
+                body: "\n// CmdId: 101\n  \nmessage PingReq { int32 c = 3; }",
+                line: 8,
+            },
+            Misplaced {
+                body: "message PingReq { // CmdId: 101\n  int32 c = 3;\n}",
+                line: 5,
+            },
+            Misplaced {
+                body: "message PingReq {\n  int32 c = 3; // CmdId: 101\n}",
+                line: 6,
+            },
+        ]);
+    }
+
+    #[test]
+    fn cmd_id_comment_on_anything_but_a_message_is_an_error() {
+        assert_spelling_error(&[
+            Misplaced {
+                body: "message PingReq { int32 c = 3; }\n\
+                       // CmdId: 101\nenum Kind { KIND_NONE = 0; }",
+                line: 7,
+            },
+            Misplaced {
+                body: "message PingReq {\n  // CmdId: 101\n  int32 c = 3;\n}",
+                line: 7,
+            },
+        ]);
+    }
+
+    #[test]
+    fn two_cmd_id_lines_in_one_comment_are_an_error() {
+        assert_spelling_error(&[Misplaced {
+            body: "// CmdId: 101\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
+            line: 7,
+        }]);
     }
 
     #[test]
