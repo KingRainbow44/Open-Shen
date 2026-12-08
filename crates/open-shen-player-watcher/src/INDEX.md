@@ -129,9 +129,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   client types the 7.2 client reports by code are `Recovered` client entries;
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` is a `Recovered` server entry and
   `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
-  installs its refresh) `Recovered` leaves, each on an assumed reading, as are the three
+  installs its refresh) `Recovered` leaves, each on a reading the human confirmed; the three
   `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
-  (feature-activity's `play_level`); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
+  (feature-activity's `play_level`) are on an assumed reading; the two
+  `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
   `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` are `Recovered` server entries and
   `BEYOND_FINISH_PLAY_CNT_REACH` a `Recovered` leaf nothing reports yet, likewise assumed;
   `CONSUME_RESIN` is a `Recovered` server entry and `REUNION_FINISH_WATCHER` a `Recovered` leaf

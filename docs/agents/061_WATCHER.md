@@ -890,7 +890,8 @@ built on that reading and marked as an assumption pending the maintainer. Built 
 `FINISH_CHAPTER` (done once chapter p0 ends, refreshed from chapters already ended),
 `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (p0 the lowest artifact rank, each level gained adds 1)
 and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
-pass schedule runs). Built so (11-30, build-first sprint, built on the assumed answer):
+pass schedule runs). The maintainer confirmed these three readings (human, 11-28-2026). Built so
+(11-30, build-first sprint, built on the assumed answer):
 the three `*_AREA_EXPLORE_PERCENT` kinds and the six activity play level kinds (Progress 11-30
 15:50); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds, `ANY_AVATAR_UPGRADE_LEVEL`,
 `ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` (Progress 12-01). Each recovered
@@ -1140,8 +1141,9 @@ achievements) under the feature each proves:
     `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*` and the rest): the 7.2 client holds their codes,
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
-    assumed readings (Progress 11-26), the `*_AREA_EXPLORE_PERCENT` and activity play level kinds
-    too (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds (Progress 12-01). The rest
+    readings the human confirmed (11-28-2026); the `*_AREA_EXPLORE_PERCENT` and activity play
+    level kinds on assumed readings (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds
+    (Progress 12-01). The rest
     wait on 079 "Post-3.4 quest, talk and watcher server types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
