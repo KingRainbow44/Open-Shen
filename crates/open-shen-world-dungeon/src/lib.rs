@@ -34,7 +34,8 @@ pub use data::relax_time;
 pub use def::DungeonDef;
 pub use enter::{
     EnterPlan, EntryLead, QuitReason, RestartReason, ReturnPoint, check_enter, check_enter_led,
-    enter, enter_from, enter_led, in_lone_run, leave_to, quit, restart, set_exit_point,
+    enter, enter_from, enter_led, in_lone_run, leave_to, quit, replace_rule, restart,
+    set_exit_point,
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};

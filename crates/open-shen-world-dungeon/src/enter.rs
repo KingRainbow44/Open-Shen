@@ -168,8 +168,10 @@ pub fn check_enter_led(
     Ok(())
 }
 
-fn replace_rule(world: &World) -> Replace {
-    match world.resource::<DungeonConfig>().refuse_unfinished_entry {
+/// Which unfinished entry a replacing transfer takes over, by `refuse_unfinished_entry`.
+pub fn replace_rule(world: &World) -> Replace {
+    let config = world.get_resource::<DungeonConfig>();
+    match config.is_some_and(|config| config.refuse_unfinished_entry) {
         true => Replace::Unanswered,
         false => Replace::Unfinished,
     }

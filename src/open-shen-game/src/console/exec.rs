@@ -33,12 +33,13 @@ use open_shen_world_combat::{
     GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_avatar_stamina,
     change_stamina, heal, revive, set_temporary_stamina,
 };
+use open_shen_world_dungeon::replace_rule;
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, VehicleError, VehicleSpawn,
     create_player_vehicle, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{
-    ConsoleTeleport, Replace, Resolved, ScenePresence, TransferDest, TransferReason, TransferStart,
+    ConsoleTeleport, Resolved, ScenePresence, TransferDest, TransferReason, TransferStart,
     begin_transfer_replacing, resolve,
 };
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
@@ -197,7 +198,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     }
 
     let started =
-        begin_transfer_replacing(world, player, dest, TransferReason::Gm, Replace::Unanswered)
+        begin_transfer_replacing(world, player, dest, TransferReason::Gm, replace_rule(world))
             .map_err(ExecError::Rejected)?;
     if let TransferStart::Started(token) = started {
         world.entity_mut(player).insert(ConsoleTeleport(token));
@@ -711,9 +712,10 @@ mod tests {
     use open_shen_world_combat::{
         DieInfo, DieRecords, FightProps, refresh, set_hp_ratio, set_life_state,
     };
+    use open_shen_world_dungeon::DungeonConfig;
     use open_shen_world_gadget::Vehicle;
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
-    use open_shen_world_scene::enter::{Entering, LeavingWorld};
+    use open_shen_world_scene::enter::{EnterState, Entering, LeavingWorld};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
@@ -1846,6 +1848,60 @@ mod tests {
         let entering = world.get::<Entering>(player).unwrap();
         assert_eq!(entering.dest.pos.x, 20.0);
         assert_ne!(Some(entering.token), first);
+    }
+
+    /// A teleport to x 20 over one to x 10 the client has readied.
+    fn teleport_over_a_ready_entry(refuse_unfinished_entry: bool) -> Result<f32, ExecError> {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let world_scene = SceneRow {
+            id: SceneId(3),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
+            ..SceneTables::default()
+        });
+
+        world.insert_resource(GameData(Arc::new(pack)));
+        let config = DungeonConfig {
+            refuse_unfinished_entry,
+            ..DungeonConfig::default()
+        };
+        world.insert_resource(config);
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let teleport = |x| {
+            op(admin_op::Op::Teleport(TeleportOp {
+                scene_id: 3,
+                x,
+                ..TeleportOp::default()
+            }))
+        };
+
+        exec(&mut world, player, &teleport(10.0)).unwrap();
+        world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+        let again = exec(&mut world, player, &teleport(20.0));
+
+        again.map(|_| world.get::<Entering>(player).unwrap().dest.pos.x)
+    }
+
+    #[test]
+    fn a_teleport_replaces_a_ready_entry_as_official() {
+        assert_eq!(teleport_over_a_ready_entry(false).unwrap(), 20.0);
+    }
+
+    #[test]
+    fn the_strict_switch_refuses_a_teleport_over_a_ready_entry() {
+        let refused = teleport_over_a_ready_entry(true);
+
+        assert!(
+            matches!(refused, Err(ExecError::Rejected(Retcode::IN_TRANSFER))),
+            "{refused:?}"
+        );
     }
 
     #[test]

@@ -354,7 +354,8 @@ official's "with last one not finish"; `Replace::Unanswered`, the stricter rule,
 `Notified` (the client never answered the notify) and answers the rest `IN_TRANSFER`. A player
 with no current scene (a `Ready` entry into another scene has left the old one) is
 `CUR_SCENE_IS_NULL` under both, as official; `LeavingWorld` is still `IN_TRANSFER`. 050's dungeon
-entry picks the rule by its switch; a console `tp` and a quest transmit keep `Unanswered`.
+entry, a console `tp` and a quest transmit all pick the rule by `[game.dungeon]
+refuse_unfinished_entry` (050's `replace_rule`, human 12-07-2026).
 
 `begin_login_enter` and `begin_arrival` skip step 1 (the player is in no scene yet) and use
 `Origin::Login` or `Origin::Arrival`; `begin_login_enter` resolves `Resume`. A player who has
@@ -1603,3 +1604,8 @@ feature each proves:
   only for the console's `tp`, which marks its transfer token with `ConsoleTeleport`; 039's safe
   point return, also a `Gm` transfer, sets the last valid position as official. Test
   `the_safe_point_return_sets_the_last_valid_position_with_the_keep_switch_on`.
+- [12-07-2026] (21:10:00) On `feat/game-answered-gameplay-decisions-2`: the console `tp` and quest
+  transmit follow q188 too (human, 12-07-2026): both take world-dungeon's `replace_rule`, so they
+  replace an unfinished entry by default and only an unanswered one under `[game.dungeon]
+  refuse_unfinished_entry`. Tests `a_teleport_replaces_a_ready_entry_as_official` (seen failing
+  first) and `the_strict_switch_refuses_a_teleport_over_a_ready_entry`.
