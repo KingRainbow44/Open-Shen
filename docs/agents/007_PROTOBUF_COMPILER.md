@@ -104,13 +104,17 @@ extend google.protobuf.EnumValueOptions {
 | Option | Where | Meaning |
 |---|---|---|
 | `(open_shen.command) = N` | base message | A client command; `N` is its stable command id and `MessageKind` value |
-| `(open_shen.cmd_id) = N` | version message | Its cmd id in that version (replaces `// CmdId: N`) |
+| `(open_shen.cmd_id) = N` | version message | Its cmd id in that version |
 | `(open_shen.standalone) = true` | base message | Encoded per version outside a packet (dispatch bodies) |
 | `(open_shen.mask) = "..."` | version field | Value mask, real to wire |
 | `(open_shen.alts) = "name"` | base field | Another version field name that pairs with it |
 | `(open_shen.payload_by) = "field"` | base `bytes` field | Holds a message chosen by that enum sibling |
 | `(open_shen.entity_id) = true` | base `uint32` field or `map<uint32, _>` | An entity id (the key, on a map): neutral in structs, shifted per version |
 | `(open_shen.payload) = "Msg"` | base enum value | Message carried for this selector value |
+
+A version file may instead write `// CmdId: N` (key in any case) directly above a message and a
+bare `[mask = "..."]`. Both are read as the options; a misplaced, repeated, malformed or
+disagreeing one is an `OptionSpelling` error.
 
 ### Roles
 
@@ -922,7 +926,7 @@ pub enum DiagnosticKind {
     Parse, Manifest, ImportOutsideVersion, ImportOutsideCrate, NameCollision, SharedRedefined,
     FieldShapeMismatch, ReferencedMessageMissing, DuplicateWireNumber, CmdIdOnNonCommand,
     DuplicateCmdId, DuplicateCommandId, CommandIdRange, MaskGrammar, MaskOnUnsupported,
-    MaskOutsideVersion, EntityIdOnUnsupported, PayloadInvalid, OptionOutsideRole,
+    MaskOutsideVersion, EntityIdOnUnsupported, PayloadInvalid, OptionOutsideRole, OptionSpelling,
     FieldMissing, CommandMissing, VersionOnlyCommand, PayloadTypeMissing,
 }
 ```
