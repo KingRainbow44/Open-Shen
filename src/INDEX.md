@@ -17,8 +17,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
   permission sets, TLS with a generated certificate, calls handed to the admin router.
 - `open-shen-cli/`: The operator CLI over the admin gRPC API: accounts, player lookups and
   ops, server lists and command lines, text or JSON output.
-- `open-shen-client/`: The patch DLL `openshen.dll` the 7.2 client loads in place of its
-  `Astrolabe.dll`: server key swap, signature check, SDK key, HTTP redirect.
+- `open-shen-client/`: The client patch submodule: the DLL `openshen.dll` the 7.2 client loads
+  in place of its `Astrolabe.dll`: server key swap, signature check, SDK key, HTTP redirect.
 - `open-shen-dbgate/`: The dbgate server: the region's only door to player, block and home rows,
   offline ops, region bans, player deletes and wish history.
 - `open-shen-dispatch/`: The dispatch server: region list, gate choice from each region's node

@@ -1,9 +1,0 @@
-# Copy beside the game executable as config.toml. Every key is optional; these are the defaults.
-address = "localhost"
-port = 8080
-https = false
-# "shown" opens a console window beside the game.
-console = "hidden"
-# true: a failed key fetch shows a message box and exits instead of using the embedded keys.
-require_fetched_keys = false
-redirected_domains = ["hoyoverse.com", "mihoyo.com", "yuanshen.com", "hoyolab.com"]

@@ -16,10 +16,10 @@ rustup toolchain install
 
 Do not rely on rustup to install the toolchain the first time cargo runs.
 
-### The protocol submodule
+### The submodules
 
-The protocol definitions are in a git submodule at `crates/open-shen-proto`, and nothing builds
-without it. Clone with submodules:
+The protocol definitions and the client patch are in git submodules at `crates/open-shen-proto`
+and `src/open-shen-client`, and nothing builds without them. Clone with submodules:
 
 ```sh
 git clone --recurse-submodules <repository url>
@@ -31,8 +31,8 @@ In an existing clone, fetch it with:
 git submodule update --init
 ```
 
-To check a clone, run `git submodule status crates/open-shen-proto`. A line that starts with `-`
-means the submodule is not checked out. Until it is, every cargo command fails with this error:
+To check a clone, run `git submodule status`. A line that starts with `-` means that submodule
+is not checked out. Until it is, every cargo command fails with an error like this one:
 
 ```
 failed to load manifest for workspace member `crates/open-shen-proto`
