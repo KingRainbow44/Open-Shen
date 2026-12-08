@@ -19330,7 +19330,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
   - unit-tested: proto scripts/v72 (bun) "lists it apart, comparing numbers, not their spelling"
 
 ## 16. Roadmap, after the roadmap and shelved designs
-Crates: all (milestone exits), client (shelved guard). Plans: 002, 078, 077, 081. Milestones: M0-M8, Final, After the roadmap.
+Crates: all (milestone exits), client (site guard). Plans: 002, 077, 081. Milestones: M0-M8, Final, After the roadmap.
 
 ### 16.1 Roadmap milestones
 Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed when every task it lists is ticked, the Rust gate passes and its in-game checks are ticked. Milestones: M0-M8, Final.
@@ -19513,7 +19513,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
     - waiting: client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06))
 
 ### 16.3 Revived shelved designs
-Crates: client. Plans: 077, 078. Milestones: none.
+Crates: client. Plans: 077. Milestones: none.
 
 - [x] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
   - unit-tested: client `a_prologue_match_without_the_site_bytes_is_missing`, `the_site_bytes_pick_the_one_prologue_match_that_holds_them`, `each_candidate_is_resolved_at_its_own_offset`, `a_match_whose_site_falls_past_its_section_is_not_found`, `matches_at_is_false_past_the_haystack_end`, `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`, `every_server_key_site_covers_the_jump_detour_writes`
