@@ -242,6 +242,7 @@ pub enum CommandError {
 | `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
+| `mpblock` | | `mpblock <seconds>` | `command.mpblock` | Online | custom | 033 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
 | `kill` | | `kill self\|<entity_id>\|config <config_id>\|gadget <gadget_id>` | `command.kill` | Online | custom | 043, 049 |
@@ -422,7 +423,8 @@ world-gadget's `kill_monster`, the pipeline straight away. It answers `killed <n
 state (the Anemo Hypostasis before its core phase) stops at its limbo floor and is not counted.
 A trailing `force` is official `KILL MONSTER ALL FORCE`: the kill goes under `SUB_KILL_SELF`,
 which limbo never stops, and the killer stays the current avatar. Official takes `FORCE` only on
-`KILL MONSTER`; taking it with `all` and a group id too is an agent pick.
+`KILL MONSTER`; taking it with `all` and a group id too is an agent pick. A bare `killall`
+keeps official's floor (human, 11-28-2026).
 Agent picks: the view scope for a bare `killall` (the human asked for nearby monsters), and from
 official `KILL MONSTER ALL` in every scope: `MONSTER_PARTNER` monsters are spared, a monster
 outside any group (a `spawn`) dies too, and the killer is the target's current avatar, so the
@@ -506,10 +508,11 @@ GM time command: `TimeUtils::setTimeOffsetFromFile` reads one offset in seconds 
 `../time_offset.txt` when the process starts, refuses a second set, and `getNow`/`getNowMs` add it
 to every game-rule clock read, the Lua `os.time` excepted. Ours is the same offset, held by the
 region instead of a file and changeable while running, as the request asks (agent). Moving it back
-takes running worlds back with it (030); times a player's save stamped at the later clock can
-wait out the difference, and a connected 7.2 client keeps forward-dated state (the resin dialog
-throttle) until restarted, so the reply says both (human, 11-24-2026). Two `time shift` at once
-can lose one (035).
+takes running worlds back with it (030); a daily or weekly stamp saved at the later clock holds
+until the clock passes it, so no day or week refreshes twice (054's hold rule), and quest time
+variables wait out the difference too; a connected 7.2 client keeps forward-dated state (the
+resin dialog throttle) until restarted, so the reply says both (human, 11-24-2026; reworded at
+the human's answer, 11-28-2026). Two `time shift` at once can lose one (035).
 
 `suite <group_id> <suite_id>` is official GM `GROUP_SUITE ADD_EXTRA` (`procGroupSuite`): the group
 must be loaded in the target's scene (`find_group`, official `Scene::findGroup`), else `group <id>

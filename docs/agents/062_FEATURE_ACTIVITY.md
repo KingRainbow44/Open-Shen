@@ -9417,7 +9417,8 @@ most need an operator calendar entry, set through admin:
   those steps itself can carry activity 5006 on 7.2; which steps, on what event, and whether it
   is on by default is undecided and not built.
 - [11-25-2026] (04:55:13) Delivery plot stand-in, a 7.2-client compatibility stand-in looser than
-  official (orchestrator decision, banked as q129 for the human), on
+  official (orchestrator decision, banked as q129; answered by the human 11-28-2026: keep it, on
+  by default), on
   `fix/activity-delivery-hash-brown`:
   - Switch: `[game.activity] delivery_plot_stand_in`, on by default, as feature-activity's
     `ActivityRules`; nothing else makes 5006 playable on 7.2.

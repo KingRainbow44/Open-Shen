@@ -1880,7 +1880,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [x] A pack path for the pattern group scripts (079#random-tasks-and-encounter-quests) and their
   chunk loader in 019, filling `PatternScripts` in the game. Built: `load_pattern_scripts` in
   `dynamic.rs` reads `Scripts/RandTask/pattern_<id>.lua` through 019's `load_group_at`, and
-  `src/open-shen-game/src/preset.rs` fills `PatternScripts`; the scripts stay server data.
+  `src/open-shen-game/src/preset.rs` fills `PatternScripts`; the scripts stay server data. The
+  path is the human's (11-28-2026).
 - [x] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
 - [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget, panic and nested-use
   tests, then `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`,

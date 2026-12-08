@@ -10,7 +10,8 @@ The game server: world tasks, login and save, offline operations.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.game` with `InternalBuild`.
 - `proto/save.proto`: Save envelopes `PlayerData`, `PartData`, `GroupData`, `BlockData`,
-  `HomeData`, and the game's own part `OfflineOpCursorBin`; pinned by `proto/schema.lock`.
+  `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
+  `proto/schema.lock`.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,

@@ -31,7 +31,7 @@ use tracing::{debug, warn};
 use super::admit::AllowedGuests;
 use super::judge::{
     Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests, in_mp_mode,
-    mp_mode_available,
+    mp_block_end, mp_mode_available,
 };
 use super::{CoopTimes, Target};
 use crate::multi::mp::blacklist;
@@ -78,7 +78,8 @@ fn on_apply(
     };
 
     if let Err(retcode) = guest_can_apply(world, ctx.player, host) {
-        return rsp(retcode);
+        let end = mp_block_end(world, ctx.player).filter(|_| retcode == Retcode::MP_IS_BLOCK);
+        return PlayerApplyEnterMpRsp { param: end.unwrap_or_default(), ..rsp(retcode) };
     }
 
     let since = world.resource::<WallClock>().now();
@@ -182,6 +183,10 @@ fn on_apply_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterMpResultRsp::default()
     };
+
+    if let Some(end) = mp_block_end(world, ctx.player) {
+        return PlayerApplyEnterMpResultRsp { param: end, ..rsp(Retcode::MP_IS_BLOCK) };
+    }
 
     // Answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
     if mp_mode_available(world, ctx.player).is_err() {
@@ -600,6 +605,7 @@ mod tests {
     use open_shen_world_scene::world::{WorldMode, set_mode};
 
     use super::*;
+    use crate::coop::judge::MpBlock;
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, THERE};
     use crate::runtime::testing::Sent;
 
@@ -717,6 +723,60 @@ mod tests {
         };
 
         Retcode(on_apply_result(world, &ctx, req).retcode)
+    }
+
+    const BLOCK_END: u32 = (NOW.0 / 1000) as u32 + 60;
+
+    #[test]
+    fn a_blocked_applicant_is_answered_with_its_block_end() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, GUEST);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        world.entity_mut(guest).insert(MpBlock(BLOCK_END));
+        let ctx = HandlerCtx {
+            uid: GUEST,
+            player: guest,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let req = PlayerApplyEnterMpReq {
+            target_uid: HOST.0,
+            ..PlayerApplyEnterMpReq::default()
+        };
+
+        let rsp = on_apply(&mut world, &ctx, req);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::MP_IS_BLOCK);
+        assert_eq!(rsp.param, BLOCK_END);
+        assert!(world.get::<Applying>(guest).is_none());
+    }
+
+    #[test]
+    fn a_blocked_host_answering_an_apply_is_refused_and_the_apply_stays_pending() {
+        let (_, mut world, host) = booked();
+        world.entity_mut(host).insert(MpBlock(BLOCK_END));
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+
+        for is_agreed in [true, false] {
+            let req = PlayerApplyEnterMpResultReq {
+                apply_uid: APPLICANT.0,
+                is_agreed,
+                ..PlayerApplyEnterMpResultReq::default()
+            };
+
+            let rsp = on_apply_result(&mut world, &ctx, req);
+
+            assert_eq!(Retcode(rsp.retcode), Retcode::MP_IS_BLOCK);
+            assert_eq!((rsp.param, rsp.apply_uid), (BLOCK_END, APPLICANT.0));
+        }
+
+        assert!(still_pending(&world));
+        assert_eq!(allowed(&world), 0);
     }
 
     fn still_pending(world: &World) -> bool {

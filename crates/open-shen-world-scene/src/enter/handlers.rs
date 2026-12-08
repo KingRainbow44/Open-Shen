@@ -12,15 +12,13 @@ use crate::aoi::{activate_view, reset_view};
 use crate::cutscene;
 use crate::enter::ScenePresence;
 use crate::enter::burst::scene_init_burst;
-use crate::enter::dest::Destination;
-use crate::enter::membership::{join_scene, leave_scene};
+use crate::enter::membership::{join_scene, leave_scene, place_entering};
 use crate::enter::state::{Advanced, EnterError, EnterState, EnterStep, advance};
 use crate::enter::transfer::{Entering, LastEnterToken, SameScene};
 use crate::entity::{Transform, VisionContext, hide_avatar};
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
 use crate::info::{mark_resonances_shown, run_team_changed, run_team_updated};
 use crate::location::{scene_locations, world_locations};
-use crate::movement::place_player;
 use crate::peer::{host_peer, peer_of};
 use crate::team::{current_avatar, sync_player_team};
 use crate::weather::weather_notify;
@@ -168,7 +166,7 @@ pub(crate) fn on_enter_scene_done(
 
     let avatar = current_avatar(world, ctx.player);
     if let Some(avatar) = avatar {
-        place_at_dest(world, ctx.player, avatar, &entering.dest);
+        place_at_dest(world, ctx.player, avatar, &entering);
     }
 
     activate_view(
@@ -198,7 +196,7 @@ pub(crate) fn on_enter_scene_done(
 }
 
 /// A client move read since init finish predates the goto.
-fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Destination) {
+fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, entering: &Entering) {
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
@@ -206,9 +204,10 @@ fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Desti
         return;
     };
 
+    let dest = &entering.dest;
     let transform = Transform { pos: dest.pos, rot: dest.rot };
     world.entity_mut(avatar).insert(transform);
-    place_player(world, player, scene, dest.pos, dest.rot);
+    place_entering(world, player, scene, entering);
 }
 
 pub(crate) fn on_post_enter_scene(
@@ -275,7 +274,11 @@ mod tests {
 
     use super::*;
     use crate::aoi::{PlayerView, Visibility};
-    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_transfer};
+    use crate::config::WorldSceneConfig;
+    use crate::enter::{
+        ConsoleTeleport, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
+        begin_transfer,
+    };
     use crate::entity::Transform;
     use crate::events::LeftScene;
     use crate::ids::InScene;
@@ -405,6 +408,53 @@ mod tests {
             .unwrap();
         let pos = appeared.motion_info.as_ref().unwrap().pos.as_ref().unwrap();
         assert_eq!((pos.x, pos.z), (to.x, to.z));
+    }
+
+    fn last_valid_after_a_console_tp(keep: bool) -> Vec3 {
+        let mut harness = testing::harness();
+        let config = WorldSceneConfig {
+            keep_last_valid_across_console_tp: keep,
+            ..WorldSceneConfig::default()
+        };
+        harness.world.insert_resource(config);
+        let owner = harness.entered_owner();
+        let valid = Vec3::new(20.0, 1.0, 10.0);
+        let mut location = harness.world.get_mut::<PlayerLocation>(owner).unwrap();
+        location.last_valid_pos = valid;
+
+        let to = here(Vec3::new(50.0, -90.0, 50.0));
+        let started = begin_transfer(&mut harness.world, owner, to, TransferReason::Gm).unwrap();
+        let TransferStart::Started(token) = started else {
+            panic!("a same-scene teleport starts here");
+        };
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ConsoleTeleport(token));
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+
+        harness
+            .world
+            .get::<PlayerLocation>(owner)
+            .unwrap()
+            .last_valid_pos
+    }
+
+    #[test]
+    fn a_console_teleport_makes_its_destination_the_last_valid_position_as_official() {
+        assert_eq!(
+            last_valid_after_a_console_tp(false),
+            Vec3::new(50.0, -90.0, 50.0)
+        );
+    }
+
+    #[test]
+    fn the_keep_switch_holds_the_last_valid_position_across_a_console_teleport() {
+        assert_eq!(
+            last_valid_after_a_console_tp(true),
+            Vec3::new(20.0, 1.0, 10.0)
+        );
     }
 
     #[test]

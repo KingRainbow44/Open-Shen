@@ -38,3 +38,8 @@ message HomeData {
 message OfflineOpCursorBin {
   uint64 seq = 1;
 }
+
+// Tag `game/mp-block`, scope Player: the co-op block's end in unix seconds, 0 for none.
+message MpBlockBin {
+  uint32 end_time = 1;
+}

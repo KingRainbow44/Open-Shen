@@ -6,7 +6,9 @@ use tracing::debug;
 use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
 use crate::area::{CurrentArea, login_area};
 use crate::authority::{self, AuthorityRule, refresh_authority};
+use crate::config::WorldSceneConfig;
 use crate::cutscene;
+use crate::enter::EnterToken;
 use crate::enter::dest::{Destination, OwnWorld, scene_kind};
 use crate::enter::transfer::{Entering, LeavingWorld, Origin, SameScene, own_world};
 use crate::entity::{
@@ -31,6 +33,10 @@ use crate::team::{
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
+
+/// Marks the transfer holding this token as a console teleport.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConsoleTeleport(pub EnterToken);
 
 /// The player is a member of this scene: from `SceneInitFinishReq` until it leaves.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +87,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         reset_area(world, player, &entering);
     }
 
-    place_player(world, player, scene, dest.pos, dest.rot);
+    place_entering(world, player, scene, &entering);
     enter_weather(world, player);
     if own_world(world, player) == OwnWorld::Yes {
         save_presence(world, player, &entering, before);
@@ -95,6 +101,32 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     follow_current(world, player);
 
     Ok(scene)
+}
+
+/// `place_player`, unless the keep switch holds a console tp's same-scene last valid spot.
+pub(crate) fn place_entering(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    entering: &Entering,
+) {
+    let config = world.get_resource::<WorldSceneConfig>();
+    let keep = config.is_some_and(|config| config.keep_last_valid_across_console_tp)
+        && world
+            .get::<ConsoleTeleport>(player)
+            .is_some_and(|console| console.0 == entering.token);
+    let before = world.get::<PlayerLocation>(player).copied();
+    let dest = &entering.dest;
+    place_player(world, player, scene, dest.pos, dest.rot);
+
+    let Some(before) = before.filter(|before| keep && before.last_valid_scene == Some(scene))
+    else {
+        return;
+    };
+    if let Some(mut location) = world.get_mut::<PlayerLocation>(player) {
+        location.last_valid_pos = before.last_valid_pos;
+        location.last_valid_rot = before.last_valid_rot;
+    }
 }
 
 /// Cleared on a scene change.

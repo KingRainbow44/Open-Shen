@@ -214,6 +214,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(combat::kill_all),
         },
         CommandSpec {
+            name: "mpblock",
+            aliases: &[],
+            usage: crate::coop::MP_BLOCK_USAGE,
+            summary: "block the player from co-op for some seconds, kicking its guests; 0 lifts it",
+            node: Some("command.mpblock"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(crate::coop::mp_block),
+        },
+        CommandSpec {
             name: "energy",
             aliases: &[],
             usage: "energy",

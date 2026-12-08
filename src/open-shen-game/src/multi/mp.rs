@@ -36,7 +36,9 @@ use tokio::sync::oneshot;
 use tracing::warn;
 
 use super::ServerCalls;
-use crate::coop::judge::{MAX_WORLD_PLAYERS, OPEN_STATE_MULTIPLAYER, mp_mode_available};
+use crate::coop::judge::{
+    MAX_WORLD_PLAYERS, OPEN_STATE_MULTIPLAYER, mp_block_end, mp_mode_available,
+};
 use crate::login::LoginEpoch;
 
 /// Well inside multi's 180 s listing expiry.
@@ -240,7 +242,7 @@ fn single_player(world: &World, scene_id: SceneId) -> bool {
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
-/// Whether the own world is enterable, and the mp block (1226) has no fact here.
+/// Whether the own world is enterable.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world
@@ -248,6 +250,10 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
         .is_some_and(|uid| uid.0 == owner.uid);
     if owner.kind != WorldKind::Big || !owns {
         return Err(Retcode::FAIL);
+    }
+
+    if mp_block_end(world, player).is_some() {
+        return Err(Retcode::MP_IS_BLOCK);
     }
 
     if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
@@ -548,6 +554,19 @@ mod tests {
     fn react_pass(world: &mut World) {
         let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
         publish_changed(world, &mut players);
+    }
+
+    #[test]
+    fn an_operator_blocked_owner_is_not_enterable() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let end = u32::try_from(testing::NOW.as_secs()).unwrap() + 60;
+        world
+            .entity_mut(host)
+            .insert(crate::coop::judge::MpBlock(end));
+
+        assert_eq!(enterable(&world, host), Err(Retcode::MP_IS_BLOCK));
     }
 
     #[test]

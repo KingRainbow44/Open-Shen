@@ -15,6 +15,8 @@ pub struct WorldSceneConfig {
     pub climate_meter: bool,
     /// Send a player found off the open area back to a safe spot in its scene.
     pub check_unexpected_pos: bool,
+    /// Looser than official: a console teleport within the scene keeps the last valid position.
+    pub keep_last_valid_across_console_tp: bool,
     pub speed_check: SpeedCheckConfig,
 }
 

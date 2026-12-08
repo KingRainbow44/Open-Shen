@@ -20,7 +20,7 @@ use open_shen_types::{Retcode, Uid};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::warn;
 
-use super::judge::quit_mp_valid_time;
+use super::judge::{mp_block_end, quit_mp_valid_time};
 use crate::multi::ServerCalls;
 use crate::multi::mp::blacklist;
 
@@ -41,6 +41,15 @@ fn on_world_info(world: &mut World, ctx: &HandlerCtx, _: GetWorldMpInfoReq) -> G
 }
 
 fn on_info(world: &mut World, ctx: &HandlerCtx, req: GetOnlinePlayerInfoReq) {
+    if let Some(end) = mp_block_end(world, ctx.player) {
+        let rsp = GetOnlinePlayerInfoRsp {
+            retcode: Retcode::MP_IS_BLOCK.0,
+            param: end,
+            ..GetOnlinePlayerInfoRsp::default()
+        };
+        return world.resource_mut::<Outbox>().respond(ctx, rsp);
+    }
+
     let target = match wanted(&req) {
         Ok(target) => target,
         Err(retcode) => {
@@ -58,6 +67,15 @@ fn on_info(world: &mut World, ctx: &HandlerCtx, req: GetOnlinePlayerInfoReq) {
 }
 
 fn on_list(world: &mut World, ctx: &HandlerCtx, _: GetOnlinePlayerListReq) {
+    if let Some(end) = mp_block_end(world, ctx.player) {
+        let rsp = GetOnlinePlayerListRsp {
+            retcode: Retcode::MP_IS_BLOCK.0,
+            param: end,
+            ..GetOnlinePlayerListRsp::default()
+        };
+        return world.resource_mut::<Outbox>().respond(ctx, rsp);
+    }
+
     let request = GetMpStatusListReq {
         viewer: ctx.uid.0,
         blacklist: blacklist(world, ctx.player),
@@ -206,6 +224,7 @@ mod tests {
     use open_shen_world_scene::world::set_mode;
 
     use super::*;
+    use crate::coop::judge::MpBlock;
     use crate::coop::testing::{self, GUEST, HOST};
 
     fn by(id: PlayerId) -> GetOnlinePlayerInfoReq {
@@ -354,6 +373,40 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         let uids: Vec<u32> = rsp.player_info_list.iter().map(|card| card.uid).collect();
         assert_eq!(uids, [1, 2]);
+    }
+
+    #[test]
+    fn a_blocked_player_is_answered_its_block_end_without_a_search() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let end = u32::try_from(testing::NOW.as_secs()).unwrap() + 60;
+        world.entity_mut(host).insert(MpBlock(end));
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        testing::sent(&mut world);
+
+        on_info(&mut world, &ctx, by(PlayerId::TargetUid(0)));
+        on_list(&mut world, &ctx, GetOnlinePlayerListReq::default());
+
+        let answered: Vec<(i32, u32)> = testing::sent(&mut world)
+            .into_iter()
+            .filter_map(|(_, packet)| match packet {
+                open_shen_proto::Packet::GetOnlinePlayerInfoRsp(rsp) => {
+                    Some((rsp.retcode, rsp.param))
+                }
+                open_shen_proto::Packet::GetOnlinePlayerListRsp(rsp) => {
+                    Some((rsp.retcode, rsp.param))
+                }
+                _ => None,
+            })
+            .collect();
+        let blocked = (Retcode::MP_IS_BLOCK.0, end);
+        assert_eq!(answered, [blocked, blocked]);
     }
 
     #[test]

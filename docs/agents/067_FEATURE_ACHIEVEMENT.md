@@ -567,7 +567,8 @@ each proves:
    capture entries still unknown), or wait for server-only data? Recommended: wait for the
    server-only data. Built (11-30, build-first sprint, agent reading): 3.4's counts, with a capture
    entry's captures in field 3 in place of its kills and a fish entry's catches in field 10 in place
-   of its captures (Progress 11-30).
+   of its captures (Progress 11-30). Answered (human, 11-28-2026, q135): put fish catches in the
+   captured list now, as built.
 
 ## Progress
 

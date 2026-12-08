@@ -1672,7 +1672,9 @@ its permission node).
   `SET_IS_FLYABLE` finish exec of every step of a main it ended that never finished. A forced accept
   into a later main never finishes 356 and still leaves the flag unset; `prop is_flyable 1` covers
   it. Tests: `a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped` (`api.rs`, a
-  new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`.
+  new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`. Confirmed by the
+  human (11-28-2026): keep official and fix only our own skip commands; the skip fix above is that
+  fix, so nothing more is built.
 - [11-25-2026] (19:33:58) Design on `fix/player-quest-parent-rollback` (seen live on uid
   100000012: 39404, `isMpBlock`, accepted at every login and failed on every scene entry by
   `QUEST_CONTENT_ENTER_MY_WORLD`, so `IS_MP_MODE_AVAILABLE` flipped 0 then 1 each login). Its fail
