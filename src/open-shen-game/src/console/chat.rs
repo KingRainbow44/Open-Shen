@@ -3,7 +3,6 @@
 use open_shen_ecs::prelude::{Component, Entity, PlayerIndex, Resource, World};
 use open_shen_feature_social::contact::{self, ContactMessage, ContactProfile};
 use open_shen_proto::game::LanguageType;
-use open_shen_resources::Lang;
 use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, Uid};
 use tokio::sync::mpsc::{self, error::TrySendError};
@@ -13,7 +12,7 @@ use super::handle::{Console, LineCall};
 use super::{Executed, TargetChange};
 use crate::config::ConsoleConfig;
 use crate::login::LoginEpoch;
-use crate::login::language::ClientLanguage;
+use crate::login::language::{ClientLanguage, text_map};
 use crate::runtime::{RuntimeEnv, defer};
 
 const MESSAGE_CHARS: usize = 500;
@@ -65,29 +64,6 @@ pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile {
         head_avatar_id: AvatarId(config.contact_avatar_id),
         name_card_id: config.contact_name_card_id,
     }
-}
-
-/// `NONE` and values the schema does not name have no text map.
-pub(crate) fn text_map(language: LanguageType) -> Option<Lang> {
-    let lang = match language {
-        LanguageType::EN => Lang::En,
-        LanguageType::SC => Lang::Chs,
-        LanguageType::TC => Lang::Cht,
-        LanguageType::FR => Lang::Fr,
-        LanguageType::DE => Lang::De,
-        LanguageType::ES => Lang::Es,
-        LanguageType::PT => Lang::Pt,
-        LanguageType::RU => Lang::Ru,
-        LanguageType::JP => Lang::Jp,
-        LanguageType::KR => Lang::Kr,
-        LanguageType::TH => Lang::Th,
-        LanguageType::VN => Lang::Vi,
-        LanguageType::ID => Lang::Id,
-        LanguageType::TR => Lang::Tr,
-        LanguageType::IT => Lang::It,
-        _ => return None,
-    };
-    Some(lang)
 }
 
 /// Output lines joined by `\n` into messages of at most `MESSAGE_CHARS` characters.
@@ -288,6 +264,7 @@ mod tests {
     use open_shen_feature_social::contact::ContactChat;
     use open_shen_proto::Packet;
     use open_shen_proto::game::chat_info::Content;
+    use open_shen_resources::Lang;
     use open_shen_types::{PermissionSet, UnixMillis};
 
     use super::*;
@@ -380,33 +357,6 @@ mod tests {
 
         assert_eq!(kept, Some(Uid(100_000_002)));
         assert_eq!(memory.get(), None);
-    }
-
-    #[test]
-    fn every_client_language_reads_its_own_text_map() {
-        let expected = [
-            (LanguageType::EN, Lang::En),
-            (LanguageType::SC, Lang::Chs),
-            (LanguageType::TC, Lang::Cht),
-            (LanguageType::FR, Lang::Fr),
-            (LanguageType::DE, Lang::De),
-            (LanguageType::ES, Lang::Es),
-            (LanguageType::PT, Lang::Pt),
-            (LanguageType::RU, Lang::Ru),
-            (LanguageType::JP, Lang::Jp),
-            (LanguageType::KR, Lang::Kr),
-            (LanguageType::TH, Lang::Th),
-            (LanguageType::VN, Lang::Vi),
-            (LanguageType::ID, Lang::Id),
-            (LanguageType::TR, Lang::Tr),
-            (LanguageType::IT, Lang::It),
-        ];
-        for (language, lang) in expected {
-            assert_eq!(text_map(language), Some(lang), "{language:?}");
-        }
-
-        assert_eq!(text_map(LanguageType::NONE), None);
-        assert_eq!(text_map(LanguageType(99)), None);
     }
 
     #[test]
