@@ -1564,9 +1564,10 @@ the feature each proves:
   world forbidding entry 1233 (both with world-play), draft 1235 (feature-match's
   `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-types/src/retcode.rs`.
-- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
-  transfer awaiter 1233 (island party galleries only); direct battle 1227 is built (Progress
-  11-30), mp block 1226 too (Progress 12-07). Each blocker is in Progress 11-26; none is a small change. Blocked until
+- [ ] `multi/mp.rs`: the listing condition without a fact on this server yet: the gallery
+  transfer awaiter 1233 (island party galleries only). Built: direct battle 1227 (Progress 11-30)
+  and mp block 1226 from the `mpblock` command (Progress 12-07); not built: a login
+  `FeatureBlockInfo` block (nothing sends one) and `PlayerStartMatchRsp`'s 1226. Each blocker is in Progress 11-26; none is a small change. Blocked until
   the feature that sets each fact exists; rechecked 11-26, none does.
 - [x] world-scene `transfer_guard.rs` and `multi/mp.rs`: official `SceneTransferGuardComp` as
   designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
@@ -2737,7 +2738,8 @@ the feature each proves:
 - [12-07-2026] (20:04:39) On `feat/game-answered-gameplay-decisions-2`, the operator co-op block
   (MP-7's 1226), human answer "Build it" (q193, "Admin command + notify", answered 11-28-2026).
   Official 3.4 keeps `mp_block_end_time_` on `PlayerMpComp`, set by the operator's
-  `ServerBlockPlayerMpNotify` or login `FeatureBlockInfo` type 2. Built:
+  `ServerBlockPlayerMpNotify` or login `FeatureBlockInfo` type 2; here only the command sets it,
+  as nothing sends a login `FeatureBlockInfo`. Built:
   - `MpBlock(end_secs)` on the player, saved as `game/mp-block` (`MpBlockBin`) so it follows the
     player through every world move and outlives a relogin, set by the `mpblock <seconds>` custom
     command (034; `command.mpblock`, online targets, 0 lifts it). `mp_block_end` is the end while
@@ -2764,4 +2766,5 @@ the feature each proves:
   `a_blocked_player_is_answered_its_block_end_without_a_search`,
   `an_operator_block_flips_mp_mode_off_until_it_runs_out_or_is_lifted` and
   `a_blocked_guest_goes_home_still_blocked_and_cannot_apply_again`. Not built: official
-  `PlayerStartMatchRsp`'s 1226 with the end (feature-match). In-game checks under MP-7, not run.
+  `PlayerStartMatchRsp`'s 1226 with the end (feature-match) and a login `FeatureBlockInfo` block.
+  In-game checks under MP-7, not run.
