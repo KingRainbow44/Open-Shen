@@ -691,7 +691,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
 | `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
 | `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
-| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | server entry on `AnimalCaptured`, fed by the game seam's capture; built on the assumed layout (072 Open questions) | M8+ |
+| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | server entry on `AnimalCaptured`, fed by the game seam's capture; built on the layout the human ruled (072 Open questions) | M8+ |
 | `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
 | `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
 | `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report_with`; built | M8+ |
@@ -1170,7 +1170,7 @@ achievements) under the feature each proves:
 - [ ] M8 leaf entries with no table entry on main, each waiting on its owner: the custom
   dungeon and music game kinds (073, stubs only). Built: the miracle ring kinds (072's ring,
   FEA-372), `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
-  `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
+  `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's ruled layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
