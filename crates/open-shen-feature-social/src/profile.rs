@@ -496,8 +496,12 @@ mod tests {
     #[test]
     fn the_contacts_detail_comes_from_its_profile() {
         let (mut world, player) = world_with_player();
-        let picture =
-            |id, unlock_type, unlock_param| ProfilePictureRow { id, unlock_type, unlock_param };
+        let picture = |id, unlock_type, unlock_param| ProfilePictureRow {
+            id,
+            unlock_type,
+            unlock_param,
+            ..ProfilePictureRow::default()
+        };
         let rows = vec![
             picture(11, ProfilePictureUnlockType::ByCostume, 200_501),
             picture(2, ProfilePictureUnlockType::ByAvatar, 10_000_007),

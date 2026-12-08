@@ -5,11 +5,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use open_shen_ecs::prelude::{
-    ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
+    Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
 };
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::{self, profile::Profile};
 use open_shen_player_core::item::{self, Reliquary, Weapon};
+use open_shen_player_core::team::Teams;
 use open_shen_player_quest::quest_global_var;
 use open_shen_player_quest::random::{is_random_quest, sub_row};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
@@ -19,8 +20,8 @@ use open_shen_resources::{
     QuestContent, QuestShowType, ResourcePack, SubQuestRow, TypeName,
 };
 use open_shen_transport::admin::{AdminOutcome, Caller};
+use open_shen_types::{AvatarId, QuestId, WeaponType};
 use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
-use open_shen_types::{QuestId, WeaponType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
@@ -128,6 +129,7 @@ struct Hello {
     uid: u32,
     nickname: String,
     level: u32,
+    profile_icon: String,
     permissions: String,
     commands: Vec<CommandEntry>,
 }
@@ -150,6 +152,7 @@ struct RunLines {
 #[derive(Debug, Serialize)]
 struct AvatarList {
     avatars: Vec<AvatarEntry>,
+    team: Vec<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -503,10 +506,15 @@ async fn run_op(
     let lang = names_lang(env.data.names(), language);
     match op {
         Op::Hello => {
-            let (nickname, level) = on_player(online, uid, |world, player| {
+            let (nickname, level, profile_icon) = on_player(online, uid, |world, player| {
                 let profile = world.get::<Profile>(player);
                 let nickname = profile.map(|profile| profile.nickname.clone());
-                (nickname.unwrap_or_default(), basic::level(world, player))
+                let level = basic::level(world, player);
+                (
+                    nickname.unwrap_or_default(),
+                    level,
+                    profile_icon(world, player),
+                )
             })
             .await?;
 
@@ -514,6 +522,7 @@ async fn run_op(
                 uid: uid.0,
                 nickname,
                 level,
+                profile_icon,
                 permissions: online.permissions.to_db_string(),
                 commands: commands(&env.commands, &online.permissions),
             }))
@@ -524,10 +533,11 @@ async fn run_op(
             Ok(Data::Run(RunLines { lines, success }))
         }
         Op::Avatars => {
-            let avatars = on_player(online, uid, move |world, player| {
-                avatars(world, player, lang)
+            let list = on_player(online, uid, move |world, player| AvatarList {
+                avatars: avatars(world, player, lang),
+                team: team(world, player),
             });
-            Ok(Data::Avatars(AvatarList { avatars: avatars.await? }))
+            Ok(Data::Avatars(list.await?))
         }
         Op::Items(query) => {
             let data = env.data.clone();
@@ -639,6 +649,26 @@ fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntr
         .collect()
 }
 
+/// The profile menu's picture sprite, else the head avatar's icon, else the team lead's.
+fn profile_icon(world: &World, player: Entity) -> String {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let head = world
+        .get::<Profile>(player)
+        .map(|profile| profile.head_image);
+    let picture = head.and_then(|head| tables.profile_pictures.get(head.picture.0));
+    if let Some(row) = picture.filter(|row| !row.icon_path.is_empty()) {
+        return row.icon_path.clone();
+    }
+
+    let avatar = head.and_then(|head| tables.avatars.get(head.avatar_id));
+    let avatar = avatar.or_else(|| {
+        let lead = team(world, player).first().copied();
+        lead.and_then(|lead| tables.avatars.get(AvatarId(lead)))
+    });
+    avatar.map(|row| row.icon_name.clone()).unwrap_or_default()
+}
+
 /// Every avatar row, which is what `avatar add` accepts, with the player's own.
 fn avatars(world: &World, player: Entity, lang: Lang) -> Vec<AvatarEntry> {
     let data = world.resource::<GameData>().0.clone();
@@ -667,6 +697,23 @@ fn avatars(world: &World, player: Entity, lang: Lang) -> Vec<AvatarEntry> {
     }
 
     avatars
+}
+
+/// The current preset's avatar ids in slot order, as `team set` takes them back.
+fn team(world: &World, player: Entity) -> Vec<u32> {
+    let teams = world.get::<Teams>(player);
+    let Some(preset) = teams.and_then(|teams| teams.presets.get(&teams.current)) else {
+        return Vec::new();
+    };
+
+    preset
+        .avatars
+        .iter()
+        .copied()
+        .filter_map(|guid| avatar::by_guid(world, player, guid))
+        .filter_map(|avatar| world.get::<Avatar>(avatar))
+        .map(|avatar| avatar.avatar_id.0)
+        .collect()
 }
 
 fn row_element(tables: &AvatarTables, row: &AvatarRow) -> ElementType {
@@ -967,8 +1014,9 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::spawn_player;
+    use open_shen_player_core::basic::profile::ProfilePictureId;
     use open_shen_proto::Packet;
-    use open_shen_resources::{ItemTables, MaterialRow, NameRow, Table};
+    use open_shen_resources::{ItemTables, MaterialRow, NameRow, ProfilePictureRow, Table};
     use open_shen_types::ClientSeq;
     use serde_json::json;
 
@@ -1060,8 +1108,17 @@ mod tests {
             level: None,
             constellation: None,
         };
-        let avatars = Data::Avatars(AvatarList { avatars: vec![avatar] });
+        let avatars = Data::Avatars(AvatarList { avatars: vec![avatar], team: vec![10_000_002] });
         let avatars = json_rsp(&Reply::new(json!(9), Ok(avatars)));
+        let hello = Data::Hello(Hello {
+            uid: 100_000_001,
+            nickname: "Traveler".to_owned(),
+            level: 60,
+            profile_icon: "UI_AvatarIcon_PlayerGirl_Circle".to_owned(),
+            permissions: "*".to_owned(),
+            commands: Vec::new(),
+        });
+        let hello = json_rsp(&Reply::new(json!(10), Ok(hello)));
 
         assert_eq!(
             (ran.msg.as_str(), ran.retcode, ran.retmsg.as_str()),
@@ -1080,8 +1137,51 @@ mod tests {
         );
         assert_eq!(
             avatars.msg,
-            r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false,"playable":true,"icon":"UI_AvatarIcon_Ayaka"}]}}"#
+            r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false,"playable":true,"icon":"UI_AvatarIcon_Ayaka"}],"team":[10000002]}}"#
         );
+        assert_eq!(
+            hello.msg,
+            r#"{"v":1,"id":10,"ok":true,"data":{"uid":100000001,"nickname":"Traveler","level":60,"profile_icon":"UI_AvatarIcon_PlayerGirl_Circle","permissions":"*","commands":[]}}"#
+        );
+    }
+
+    #[test]
+    fn the_profile_icon_is_the_picture_s_sprite_then_the_head_avatar_s_icon() {
+        let mut pack = test_pack();
+        let picture = ProfilePictureRow {
+            id: 2,
+            icon_path: "UI_AvatarIcon_PlayerGirl_Circle".to_owned(),
+            ..ProfilePictureRow::default()
+        };
+        let ayaka = AvatarRow {
+            id: AvatarId(10_000_002),
+            icon_name: "UI_AvatarIcon_Ayaka".to_owned(),
+            ..AvatarRow::default()
+        };
+        pack.set_avatar(AvatarTables {
+            avatars: Table::from_rows("avatars", vec![ayaka]).unwrap(),
+            profile_pictures: Table::from_rows("pictures", vec![picture]).unwrap(),
+            ..AvatarTables::default()
+        });
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = spawn_player(&mut world, UID).unwrap();
+        let mut profile = Profile::default();
+        profile.head_image.picture = ProfilePictureId(2);
+        world.entity_mut(player).insert(profile);
+
+        assert_eq!(
+            profile_icon(&world, player),
+            "UI_AvatarIcon_PlayerGirl_Circle"
+        );
+        world.get_mut::<Profile>(player).unwrap().head_image.picture = ProfilePictureId(9);
+        assert_eq!(profile_icon(&world, player), "");
+        world
+            .get_mut::<Profile>(player)
+            .unwrap()
+            .head_image
+            .avatar_id = AvatarId(10_000_002);
+        assert_eq!(profile_icon(&world, player), "UI_AvatarIcon_Ayaka");
     }
 
     /// Materials 101, 102 and 202, the first two named.

@@ -92,6 +92,7 @@ pub struct ProfilePictureRow {
     #[serde(alias = "FBFBNKHLFAO")]
     pub unlock_type: ProfilePictureUnlockType,
     pub unlock_param: u32,
+    pub icon_path: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]

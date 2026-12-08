@@ -921,6 +921,7 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
         id: id.0,
         unlock_type,
         unlock_param,
+        ..ProfilePictureRow::default()
     };
     let by_avatar =
         |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
