@@ -539,7 +539,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (3 tests): MP-27, MP-28, MP-32
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
 - [ ] **MP 13.7** Region services in multi (6 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
-- [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
+- [ ] **PLT 14.1** The client patch (14 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-7, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
 - [ ] **PLT 14.3** Accounts and the account login (4 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38
 - [ ] **PLT 14.4** SDK web endpoints (6 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
@@ -595,7 +595,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 - [ ] human decision (080 B15's seventh row, assumed: R9 adds its begin exec to 7417902's `Recorded` row): QST-299 (test)
 - [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption), and server data (079 "Quest accept data"): QST-276 (test)
-- [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (the 7.2 client has no `RogueCellUpdateNotify`, 009 12-02): FEA-283 (test)
 - [ ] prerequisite (no 7.2 code reads the roguelike detail or runs the shikigami page: the detail's and its stages' unnamed fields cannot be named from the client, and nothing sends `UpgradeRoguelikeShikigamiReq`, 062 12-03): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, `AsterMiscInfoNotify` or `BartenderStartLevelReq`, 009 12-02): FEA-285 (test)

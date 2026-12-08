@@ -1,7 +1,7 @@
 //! Resolving every site's signature inside its section.
 
 use crate::pattern::Pattern;
-use crate::sites::{Need, SIGNATURES, Section, Signature};
+use crate::sites::{Hook, Need, SIGNATURES, Section, Signature};
 
 /// The bytes of one section and the RVA its first byte maps to.
 #[derive(Clone, Copy, Debug)]
@@ -30,26 +30,27 @@ pub struct ScanReport {
 
 const AMBIGUOUS_RVAS_SHOWN: usize = 4;
 
-/// The first candidate matching once wins: never the first of several, nor a site past the end.
+/// The first candidate matching once, site bytes in place, wins. Never the first of several.
 pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
     let mut ambiguous = None;
 
-    for (candidate, text) in signature.candidates.iter().enumerate() {
-        let pattern = Pattern::parse(text).expect("signatures are checked by a unit test");
+    for (index, candidate) in signature.candidates.iter().enumerate() {
+        let pattern =
+            Pattern::parse(candidate.prologue).expect("signatures are checked by a unit test");
         let starts: Vec<usize> = pattern
             .find_all(view.bytes)
             .into_iter()
-            .filter(|start| start + (signature.offset as usize) < view.bytes.len())
+            .filter(|&start| hook_point_holds(view.bytes, start, candidate.hook))
             .collect();
-        let rva = |start: usize| view.rva + start as u32 + signature.offset;
+        let rva = |start: usize| view.rva + start as u32 + candidate.hook.offset();
         match starts.as_slice() {
             [] => {}
             [start] => {
-                return Resolution::Found { rva: rva(*start), candidate };
+                return Resolution::Found { rva: rva(*start), candidate: index };
             }
             _ => {
                 ambiguous.get_or_insert_with(|| Resolution::Ambiguous {
-                    candidate,
+                    candidate: index,
                     rvas: starts
                         .iter()
                         .take(AMBIGUOUS_RVAS_SHOWN)
@@ -61,6 +62,16 @@ pub fn resolve(view: &SectionView<'_>, signature: &Signature) -> Resolution {
     }
 
     ambiguous.unwrap_or(Resolution::Missing)
+}
+
+/// A mid-function site must still hold its recorded bytes inside the section.
+fn hook_point_holds(bytes: &[u8], start: usize, hook: Hook) -> bool {
+    match hook {
+        Hook::Entry => true,
+        Hook::ServerKey(site) => Pattern::parse(site.bytes)
+            .expect("signatures are checked by a unit test")
+            .matches_at(bytes, start + site.offset as usize),
+    }
 }
 
 impl ScanReport {
@@ -90,35 +101,41 @@ impl ScanReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sites::Site;
+    use crate::sites::{Candidate, Gpr, ServerKeySite, Site};
+
+    const fn mid(offset: u32, bytes: &'static str) -> Candidate {
+        Candidate {
+            prologue: "cc cc",
+            hook: Hook::ServerKey(ServerKeySite { offset, bytes, buffer: Gpr::Rdi, len: Gpr::Rbx }),
+        }
+    }
 
     static ENTRY: Signature = Signature {
         site: Site::SignCheck,
         section: Section::Text,
         need: Need::Required,
-        offset: 0,
-        candidates: &["48 89 5c 24 ?? 57"],
+        candidates: &[Candidate::entry("48 89 5c 24 ?? 57")],
     };
     static MID: Signature = Signature {
         site: Site::ServerKeyLoad,
         section: Section::Text,
         need: Need::Required,
-        offset: 3,
-        candidates: &["cc cc"],
+        candidates: &[mid(2, "90")],
     };
     static FALLBACK: Signature = Signature {
         site: Site::MakeInitialUrl,
         section: Section::Il2cpp,
         need: Need::Required,
-        offset: 0,
-        candidates: &["de ad be ef", "90 90 c3"],
+        candidates: &[
+            Candidate::entry("de ad be ef"),
+            Candidate::entry("90 90 c3"),
+        ],
     };
     static OPTIONAL: Signature = Signature {
         site: Site::BrowserLoadUrl,
         section: Section::Il2cpp,
         need: Need::Optional,
-        offset: 0,
-        candidates: &["de ad"],
+        candidates: &[Candidate::entry("de ad")],
     };
 
     const BYTES: [u8; 16] = [
@@ -136,7 +153,7 @@ mod tests {
         let one_cc_pair = SectionView { bytes: &BYTES[..12], rva: 0x2000 };
         assert_eq!(
             resolve(&one_cc_pair, &MID),
-            Resolution::Found { rva: 0x200b, candidate: 0 }
+            Resolution::Found { rva: 0x200a, candidate: 0 }
         );
     }
 
@@ -151,9 +168,12 @@ mod tests {
         let resolution = resolve(&VIEW, &MID);
         assert_eq!(
             resolution,
-            Resolution::Ambiguous { candidate: 0, rvas: vec![0x100b, 0x100e] }
+            Resolution::Ambiguous { candidate: 0, rvas: vec![0x100a, 0x100d] }
         );
-        let later = Signature { candidates: &["de ad be ef", "cc cc"], ..MID };
+        let later = Signature {
+            candidates: const { &[Candidate::entry("de ad be ef"), mid(2, "90")] },
+            ..MID
+        };
         assert!(matches!(
             resolve(&VIEW, &later),
             Resolution::Ambiguous { candidate: 1, .. }
@@ -167,6 +187,33 @@ mod tests {
             Resolution::Found { rva: 0x100d, candidate: 1 }
         );
         assert_eq!(resolve(&VIEW, &OPTIONAL), Resolution::Missing);
+    }
+
+    #[test]
+    fn a_prologue_match_without_the_site_bytes_is_missing() {
+        let moved = Signature { candidates: const { &[mid(2, "c3")] }, ..MID };
+        assert_eq!(resolve(&VIEW, &moved), Resolution::Missing);
+    }
+
+    #[test]
+    fn the_site_bytes_pick_the_one_prologue_match_that_holds_them() {
+        let one_holds_c3 = Signature { candidates: const { &[mid(4, "c3")] }, ..MID };
+        assert_eq!(
+            resolve(&VIEW, &one_holds_c3),
+            Resolution::Found { rva: 0x100f, candidate: 0 }
+        );
+    }
+
+    #[test]
+    fn each_candidate_is_resolved_at_its_own_offset() {
+        let stale_then_fresh = Signature {
+            candidates: const { &[mid(2, "c3"), mid(4, "c3")] },
+            ..MID
+        };
+        assert_eq!(
+            resolve(&VIEW, &stale_then_fresh),
+            Resolution::Found { rva: 0x100f, candidate: 1 }
+        );
     }
 
     #[test]

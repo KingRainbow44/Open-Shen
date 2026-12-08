@@ -2,16 +2,17 @@
 
 use std::arch::naked_asm;
 use std::ffi::c_void;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use detour::{RawDetour, static_detour};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::KEYS;
 use super::hooks::InstallError;
 use super::il2cpp::{new_managed_string, warn_string_failure};
 use crate::keys::SERVER_KEY_BLOB_LEN;
-use crate::sites::{SERVER_KEY_BUFFER, SERVER_KEY_LEN, SIGN_CHECK_OK};
+use crate::sites::{SIGN_CHECK_OK, ServerKeySite};
 
 /// The client's `30 82` SEQUENCE header, then the blob: the built-in server key's length.
 const SERVER_KEY_DER_LEN: u64 = SERVER_KEY_BLOB_LEN as u64 + 2;
@@ -40,6 +41,8 @@ pub(super) struct Registers {
 
 /// The site's trampoline, set before the commit. Atomic, as the stub jumps through it bare.
 static SERVER_KEY_TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
+/// The resolved candidate's site, set before the commit, naming the registers to read.
+static SERVER_KEY_SITE: OnceLock<ServerKeySite> = OnceLock::new();
 
 /// Saves GPRs, flags and xmm0-5, calls `on_server_key` on an aligned stack, then resumes.
 #[unsafe(naked)]
@@ -110,14 +113,19 @@ unsafe extern "C" fn server_key_stub() {
 
 /// Runs on the game thread loading the key, after the client checked its own key's signature.
 extern "C" fn on_server_key(registers: &mut Registers) {
-    if registers.gpr[SERVER_KEY_LEN.index()] != SERVER_KEY_DER_LEN {
+    let Some(site) = SERVER_KEY_SITE.get() else {
+        warn!("ServerKeyLoad: no site recorded, server key left alone");
+        return;
+    };
+
+    if registers.gpr[site.len.index()] != SERVER_KEY_DER_LEN {
         return;
     }
     let Some(keys) = KEYS.get() else {
         return;
     };
 
-    let body = registers.gpr[SERVER_KEY_BUFFER.index()] as *mut u8;
+    let body = registers.gpr[site.buffer.index()] as *mut u8;
     // SAFETY: the client allocated `SERVER_KEY_DER_LEN` bytes there, header first.
     unsafe {
         std::ptr::copy_nonoverlapping(
@@ -132,12 +140,18 @@ extern "C" fn on_server_key(registers: &mut Registers) {
 /// Leaked: the hooks live as long as the process, and dropping a `RawDetour` disables it.
 ///
 /// # Safety
-/// `site` must be the `ServerKeyLoad` site `scan` resolved.
-pub(super) unsafe fn server_key_detour(site: usize) -> Result<&'static RawDetour, InstallError> {
+/// `address` must be the `ServerKeyLoad` site `scan` resolved for the candidate holding `site`.
+pub(super) unsafe fn server_key_detour(
+    address: usize,
+    site: ServerKeySite,
+) -> Result<&'static RawDetour, InstallError> {
     // SAFETY: the stub restores every register it touches and resumes in the trampoline.
-    let detour = unsafe { RawDetour::new(site as *const (), server_key_stub as *const ()) }
-        .map_err(InstallError::hook(site))?;
+    let detour = unsafe { RawDetour::new(address as *const (), server_key_stub as *const ()) }
+        .map_err(InstallError::hook(address))?;
     SERVER_KEY_TRAMPOLINE.store(detour.trampoline() as usize, Ordering::Release);
+    SERVER_KEY_SITE
+        .set(site)
+        .expect("install runs once, so the site is set once");
 
     Ok(Box::leak(Box::new(detour)))
 }

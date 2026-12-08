@@ -53,6 +53,13 @@ impl Pattern {
         starts
     }
 
+    /// False when the pattern would run past the haystack's end.
+    pub fn matches_at(&self, haystack: &[u8], at: usize) -> bool {
+        haystack
+            .get(at..at + self.bytes.len())
+            .is_some_and(|window| self.matches(window))
+    }
+
     fn matches(&self, window: &[u8]) -> bool {
         let mut expected = self.bytes.iter().zip(&self.mask);
         window
@@ -114,5 +121,15 @@ mod tests {
         let pattern = Pattern::parse("01 02 03").unwrap();
         assert!(pattern.find_all(&[0x01, 0x02]).is_empty());
         assert!(pattern.find_all(&[]).is_empty());
+    }
+
+    #[test]
+    fn matches_at_is_false_past_the_haystack_end() {
+        let pattern = Pattern::parse("90 ? c3").unwrap();
+        let haystack = [0xcc, 0x90, 0x00, 0xc3, 0x90];
+        assert!(pattern.matches_at(&haystack, 1));
+        assert!(!pattern.matches_at(&haystack, 0));
+        assert!(!pattern.matches_at(&haystack, 4));
+        assert!(!pattern.matches_at(&haystack, 9));
     }
 }

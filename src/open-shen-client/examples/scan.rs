@@ -7,10 +7,7 @@ use std::{env, fs};
 use iced_x86::{Decoder, DecoderOptions};
 use openshen::pe::{PeError, PeHeaders};
 use openshen::scan::{Resolution, ScanReport, SectionView};
-use openshen::sites::{Section, Site};
-
-/// detour writes a `jmp rel32` at the site and relocates every instruction it overlaps.
-const PATCH_LEN: usize = 5;
+use openshen::sites::{DETOUR_JMP_LEN, Section, Site};
 
 fn main() -> Result<ExitCode, Box<dyn Error>> {
     let path = env::args_os()
@@ -72,7 +69,7 @@ fn relocated_lengths(text: &SectionView<'_>, rva: u32) -> Vec<usize> {
     let start = (rva - text.rva) as usize;
     let mut decoder = Decoder::new(64, &text.bytes[start..], DecoderOptions::NONE);
     let mut lengths = Vec::new();
-    while lengths.iter().sum::<usize>() < PATCH_LEN && decoder.can_decode() {
+    while lengths.iter().sum::<usize>() < DETOUR_JMP_LEN && decoder.can_decode() {
         lengths.push(decoder.decode().len());
     }
 

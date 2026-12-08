@@ -16988,7 +16988,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
 - [ ] **PLT-238** On native Windows the client loads the patch and finds the original `AstrolabeOrig.dll` beside the executable, as under Wine.
   - [ ] **In-game:** on native Windows, deploy the patch as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and start the client; the patch log shows `patched: 9 hooks` and the client reaches its login screen.
 - [x] **PLT-2** Every patch site is located by byte signature in the client executable and must match exactly once; the offline `scan` example reports each site (`ServerKeyLoad`, `SignCheck`, `PtrToStringAnsi`, `SdkRsaEncrypt`, `MakeInitialUrl`, `BrowserLoadUrl`) and fails on a missing required one.
-  - unit-tested: client `pattern_parses_hex_bytes_and_both_wildcard_spellings`, `find_all_reports_every_overlapping_match`, `sections_are_read_from_a_minimal_amd64_image`, `a_single_match_resolves_to_section_rva_plus_start_plus_offset`, `two_matches_are_reported_as_ambiguous_never_as_the_first`, `a_missing_required_site_fails_the_report`, `every_signature_parses`, `server_key_load_is_never_hooked_at_the_function_entry`, `required_sites_come_before_the_sites_that_use_them`
+  - unit-tested: client `pattern_parses_hex_bytes_and_both_wildcard_spellings`, `find_all_reports_every_overlapping_match`, `sections_are_read_from_a_minimal_amd64_image`, `a_single_match_resolves_to_section_rva_plus_start_plus_offset`, `two_matches_are_reported_as_ambiguous_never_as_the_first`, `a_missing_required_site_fails_the_report`, `every_signature_parses`, `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`, `required_sites_come_before_the_sites_that_use_them`
 - [x] **PLT-3** A failed patch never lets the client reach an official server: every other thread is suspended, a message box names the failed site, and closing it ends the process; a watchdog ends the process if the box does not show within 5 s.
   - unit-tested: client `a_result_in_time_is_returned`, `a_job_still_running_at_the_deadline_is_reported_as_passed`, `a_panicking_job_is_reported_as_a_panic_not_as_the_deadline`
   - [ ] **In-game:** with `require_fetched_keys = true` and no server running, leave the message box open for 10 s; it stays on screen until closed, so the watchdog saw it and stood down.
@@ -17008,7 +17008,8 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - [ ] **In-game:** with `require_fetched_keys = true` and no server running, the message box names the failed key fetch, the game window does not advance behind it, and closing it ends the process; the log names no installed hook.
 - [x] **PLT-7** The client trusts this deployment: the server key is swapped into the client's RSA routine, the region signature check reports valid, and the SDK's password encryption uses our SDK key, so the region list, the token exchange and the password login all pass.
   - unit-tested: client `xml_parts_are_read_in_either_order`, `a_check_sign_key_with_an_exponent_other_than_65537_is_refused`
-  - [x] **In-game:** log in with an account and its password; sdk decrypts the password with the committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
+  - see also: FUT-14
+  - [ ] **In-game:** log in with an account and its password; `open-shen-patch.log` shows `ServerKeyLoad: 0x575aa2 (candidate 0)` and `ServerKeyLoad: server key swapped`, sdk decrypts the password with the committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
 - [x] **PLT-8** HTTP requests the game makes (`MakeInitialUrl`, `BrowserLoadUrl` for in-game web pages) are rewritten onto the configured origin keeping path and query; `query_cur_region` URLs and URLs already on the origin are left alone.
   - unit-tested: client `http_urls_keep_path_and_query_on_the_origin`, `query_cur_region_urls_are_left_alone`, `urls_already_on_the_origin_are_left_alone`, `a_url_without_a_path_keeps_its_query_on_the_origin`, `subdomains_of_a_redirected_domain_are_redirected`, `a_lookalike_domain_is_not_redirected`
   - [x] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's log shows `/starlight/patchConfig`, the SDK and `/query_region_list` requests arriving, the patch log names the fetched keys, and the login screen offers the Open Shen region.
@@ -19329,7 +19330,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
   - unit-tested: proto scripts/v72 (bun) "lists it apart, comparing numbers, not their spelling"
 
 ## 16. Roadmap, after the roadmap and shelved designs
-Crates: all (milestone exits), client (shelved guard). Plans: 002, 078, 077, 081. Milestones: M0-M8, Final, After the roadmap.
+Crates: all (milestone exits), client (site guard). Plans: 002, 077, 081. Milestones: M0-M8, Final, After the roadmap.
 
 ### 16.1 Roadmap milestones
 Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed when every task it lists is ticked, the Rust gate passes and its in-game checks are ticked. Milestones: M0-M8, Final.
@@ -19511,9 +19512,10 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** with a reunion activated, close the client and log in again while the server still holds the player (a relogin); `ReunionActivateNotify` (26637) arrives with `is_activate` and the brief, and the sign-in count does not move. A fresh login on a later day sends no `ReunionActivateNotify`.
     - waiting: client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06))
 
-### 16.3 Shelved designs
-Crates: client. Plans: 078. Milestones: none (shelved).
+### 16.3 Revived shelved designs
+Crates: client. Plans: 077. Milestones: none.
 
-- [ ] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
-  - shelved (human, 2026-11-17): "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
-  - plan: 077, 078
+- [x] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
+  - unit-tested: client `a_prologue_match_without_the_site_bytes_is_missing`, `the_site_bytes_pick_the_one_prologue_match_that_holds_them`, `each_candidate_is_resolved_at_its_own_offset`, `a_match_whose_site_falls_past_its_section_is_not_found`, `matches_at_is_false_past_the_haystack_end`, `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`, `every_server_key_site_covers_the_jump_detour_writes`
+  - plan: 077
+  - see also: PLT-7
