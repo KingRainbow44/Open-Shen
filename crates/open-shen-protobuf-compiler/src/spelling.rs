@@ -154,26 +154,41 @@ impl Rewrite<'_> {
         };
 
         let list = &mut options.uninterpreted_option;
-        let Some(bare) = list.iter().position(is_bare_mask) else {
+        let bare: Vec<usize> = (0..list.len())
+            .filter(|&index| is_bare_mask(&list[index]))
+            .collect();
+        let Some(&first) = bare.first() else {
             return;
         };
 
         self.changed = true;
 
-        let Some(explicit) = list.iter().find(|option| is_option(option, "mask")) else {
-            list[bare].name = option_name("mask");
-            return;
-        };
-
-        if explicit.string_value != list[bare].string_value {
-            let text = "`mask` disagrees with `(open_shen.mask)`".to_owned();
+        if bare.len() > 1 {
+            let text = "`mask` is given more than once".to_owned();
             self.error(path, location, text);
         }
 
-        // We drop the bare one on a mismatch too, so protox doesn't also reject it.
-        list.remove(bare);
-        let option = [path, &[FIELD_OPTIONS, UNINTERPRETED_OPTION, bare as i32]].concat();
-        self.removed.push(option);
+        let dropped = match list.iter().find(|option| is_option(option, "mask")) {
+            Some(explicit) => {
+                if explicit.string_value != list[first].string_value {
+                    let text = "`mask` disagrees with `(open_shen.mask)`".to_owned();
+                    self.error(path, location, text);
+                }
+
+                &bare[..]
+            }
+            None => {
+                list[first].name = option_name("mask");
+                &bare[1..]
+            }
+        };
+
+        // We drop them on a mismatch too, so protox doesn't also reject them.
+        for &index in dropped.iter().rev() {
+            list.remove(index);
+            let option = [path, &[FIELD_OPTIONS, UNINTERPRETED_OPTION, index as i32]].concat();
+            self.removed.push(option);
+        }
     }
 
     /// Reports each `CmdId:` line outside a message's leading comment, which nothing reads.
@@ -463,6 +478,18 @@ mod tests {
              int32 c = 8 [mask = \"value ^ 5\", (mask) = \"value ^ 6\"];\n}",
         );
         assert_eq!(kinds, [OptionSpelling, OptionSpelling]);
+    }
+
+    #[test]
+    fn bare_mask_given_twice_is_an_error() {
+        let (_, kinds, messages) = version(
+            PING,
+            SHARED,
+            "// CmdId: 101\nmessage PingReq {\n  \
+             int32 c = 8 [mask = \"value ^ 5\", mask = \"value ^ 6\"];\n}",
+        );
+        assert_eq!(kinds, [OptionSpelling]);
+        assert!(messages[0].starts_with("cmd.proto:7:"), "{messages:?}");
     }
 
     #[test]
