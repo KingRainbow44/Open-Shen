@@ -755,12 +755,24 @@ mod tests {
     fn a_blocked_host_answering_an_apply_is_refused_and_the_apply_stays_pending() {
         let (_, mut world, host) = booked();
         world.entity_mut(host).insert(MpBlock(BLOCK_END));
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
 
         for is_agreed in [true, false] {
-            assert_eq!(
-                answered_by(&mut world, HOST, is_agreed),
-                Retcode::MP_IS_BLOCK
-            );
+            let req = PlayerApplyEnterMpResultReq {
+                apply_uid: APPLICANT.0,
+                is_agreed,
+                ..PlayerApplyEnterMpResultReq::default()
+            };
+
+            let rsp = on_apply_result(&mut world, &ctx, req);
+
+            assert_eq!(Retcode(rsp.retcode), Retcode::MP_IS_BLOCK);
+            assert_eq!((rsp.param, rsp.apply_uid), (BLOCK_END, APPLICANT.0));
         }
 
         assert!(still_pending(&world));
