@@ -149,7 +149,9 @@ pub(super) unsafe fn server_key_detour(
     let detour = unsafe { RawDetour::new(address as *const (), server_key_stub as *const ()) }
         .map_err(InstallError::hook(address))?;
     SERVER_KEY_TRAMPOLINE.store(detour.trampoline() as usize, Ordering::Release);
-    SERVER_KEY_SITE.get_or_init(|| site);
+    SERVER_KEY_SITE
+        .set(site)
+        .expect("install runs once, so the site is set once");
 
     Ok(Box::leak(Box::new(detour)))
 }
