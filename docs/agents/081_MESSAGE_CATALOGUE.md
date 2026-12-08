@@ -25,13 +25,13 @@ Columns:
 
 - **Message**: the base name (`crates/open-shen-proto/base/proto`).
 - **Dir**: `C->S` the component handles a client request or notify; `S->C` it builds and sends it (a Where reading "via" means another crate's helper builds it on this component's call); `both` it reads a client notify and re-sends it whole to other players.
-- **7.2 cmd**: the id in `crates/open-shen-proto/v72/proto` (`option (open_shen.cmd_id)`), or `none`.
+- **7.2 cmd**: the id in `crates/open-shen-proto/v72/proto` (its `// CmdId: N` line), or `none`.
 - **Fields used**: base field names the code reads (C->S) or writes (S->C). `*` marks a field the v72 message does not map: the 7.2 client never sends or sees it. On a `missing` row every used field is starred, since no 7.2 id carries it. A parenthesis names nested fields as `Type: field, field*`.
 - **7.2 state**: `mapped` (id and every used field mapped), `partial` (id mapped, a used field or a listed nested field not), `missing` (no 7.2 id). A message in several components counts in the distinct totals under its worst state.
 - **Recovery / blocker**: for `mapped` and `partial`, how the id and each group of used fields were recovered; for the unmapped part and for `missing`, what blocks it, with any 077 or 079 entry and plan numbers.
 - **Where**: file and function, relative to the component folder named under its heading.
 
-Recovery methods. They are derived from `crates/open-shen-proto/scripts/v72/overrides.json` (each entry's `source` and `how`) and from the generator's own pairing; a message or field without an override entry was paired by the generator from the dump (or, for a field, from AstaPS).
+Recovery methods. They were derived from the removed v72 generator's `overrides.json` (each entry's `source` and `how`) and from its own pairing; a message or field without an override entry was paired by the generator from the dump.
 
 - `cmd id getter`: the 7.2 client class's cmd id getter (or the client's dispatch case for it) returns the id.
 - `writer tags`: the 7.2 client's writer or reader for the class puts the field under that tag, or unmasks it with the field's mask.
@@ -44,11 +44,11 @@ Recovery methods. They are derived from `crates/open-shen-proto/scripts/v72/over
 
 Recovering the next message mechanically:
 
-1. Look the base name up in the dump (`dump name`): a 7.2 type paired by name gives the id and named fields; the generator does this on its own.
+1. Look the base name up in the dump (`dump name`): a 7.2 type paired by name gives the id and named fields; the comparer does this on its own.
 2. For a missing id, find the 7.2 client class whose shape fits and read its cmd id getter; confirm through its sender, compared with an older client's sender of the named message.
 3. For an unmapped field, read the class's writer (requests) or reader (replies and notifies) for the tag, then settle same-typed fields by shape or handler use.
 4. Where static reading is ambiguous, log the packet from a 7.2 client and decode it.
-5. Record the result in `overrides.json` with its `source` and `how`, regenerate `v72/proto`, and update the row here.
+5. Record the result as a pin in `v72/raw/nameTranslation.txt` (a mask in `v72/mask.json`, a type the dump lacks in `v72/extra.proto`), regenerate `v72/proto` with `scripts/local-ci.ts v72`, and update the row here.
 
 ## Summary
 
@@ -733,8 +733,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `ChannellerSlabLoopDungeonSelectConditionRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `ChannellerSlabLoopDungeonTakeFirstPassRewardRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ChannellerSlabSaveAssistInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; the dump's one assist save pair is paired with the `ChannelerSlab` spelling (overrides.json), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ChannellerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; the dump's one assist save pair is paired with the `ChannelerSlab` spelling (overrides.json), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ChannellerSlabSaveAssistInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `ChannellerSlabSaveAssistInfoRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name; the dump's one assist save pair is pinned to the `ChannelerSlab` spelling (`v72/raw/nameTranslation.txt`), so this spelling has no 7.2 type | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `CoinCollectChooseSkillReq` | C->S | none | none | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id, and no command holds `choose_skill_no` (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `CoinCollectChooseSkillRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `CrystalLinkEnterDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |

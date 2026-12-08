@@ -44,6 +44,7 @@ pub enum DiagnosticKind {
     EntityIdOnUnsupported,
     PayloadInvalid,
     OptionOutsideRole,
+    OptionSpelling,
     FieldMissing,
     CommandMissing,
     VersionOnlyCommand,

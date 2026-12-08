@@ -31,5 +31,5 @@ as the real protocol is: a base crate, one crate per version and this facade.
   compiled, and first packet candidates following the loaded table.
 - `v98/`: `open-shen-protobuf-fixtures-v98`: shuffled numbers, masks, a marker-named message,
   `client_codes.toml`, no `OnlyInV99Req`, no `EntityMoveInfo`, and a `PayloadNode` without its
-  payload field.
+  payload field; cmd ids and masks in both the option and the reference pipeline spellings.
 - `v99/`: `open-shen-protobuf-fixtures-v99`: shuffled numbers and a version-only field.

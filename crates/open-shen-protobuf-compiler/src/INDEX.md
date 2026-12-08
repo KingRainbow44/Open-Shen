@@ -33,7 +33,8 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `lib.rs`: Public API (`ProtocolBuild`, `Part`, `InternalBuild`, `Report`, `emit_cargo`) and the
   per-part pipelines; base's `SHARED_FILES`.
 - `load.rs`: Reads proto directories, the in-memory resolver serving `open_shen/options.proto`
-  and `open_shen/common.proto`, version and internal import rules.
+  and `open_shen/common.proto`, every file passed through `spelling::normalize`, version and
+  internal import rules.
 - `lock.rs`: Schema lock rendering, `compare` against the evolution rules, blessing, `check`,
   `unreserve` behind `OPEN_SHEN_UNRESERVE_LOCK`.
 - `manifest.rs`: `protocol.toml` and `client_codes.toml` types and validation, entity id limits.
@@ -44,3 +45,6 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `runtime.rs`: Feature `runtime`: `load_version_schema`, `CompiledVersion`, `LoadOutcome`,
   `LoadReport`, `LoadError`; the base view of a descriptor set, unpaired base messages kept as
   compiled, shared ones numbered as base, version-only messages appended after base's.
+- `spelling.rs`: The reference pipeline syntax, `// CmdId: N` and bare `[mask = "..."]`,
+  rewritten to `(open_shen.cmd_id)` and `(open_shen.mask)` before protox resolves options; a
+  `CmdId:` line anywhere but directly above a message is an error.

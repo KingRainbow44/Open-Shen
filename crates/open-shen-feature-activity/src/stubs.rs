@@ -5,6 +5,9 @@ use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
+    ActivityClientPlayBeginReq, ActivityClientPlayBeginRsp, ActivityClientPlayEnterDungeonReq,
+    ActivityClientPlayEnterDungeonRsp, ActivityClientPlayFinishReq, ActivityClientPlayFinishRsp,
+    ActivityClientPlayGetFriendRecordListReq, ActivityClientPlayGetFriendRecordListRsp,
     AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, ChannelerSlabEnterLoopDungeonReq,
     ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq,
     ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq,
@@ -13,12 +16,19 @@ use open_shen_proto::game::{
     CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
     FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
-    FleurFairReplayMiniGameRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    FleurFairReplayMiniGameRsp, GetActivityPreviewAvatarInfoReq, GetActivityPreviewAvatarInfoRsp,
+    GetRecommendedMusicGameBookReq, GetRecommendedMusicGameBookRsp, JourneyFinishPlayGearReq,
+    JourneyFinishPlayGearRsp, MonsterChessV2ArtifactSelectReq, MonsterChessV2ArtifactSelectRsp,
+    MonsterChessV2FlagSelectReq, MonsterChessV2FlagSelectRsp, MonsterChessV2FlagUpgradeReq,
+    MonsterChessV2FlagUpgradeRsp, MusicGameBookSettleReq, MusicGameBookSettleRsp,
+    MusicGameBookStartReq, MusicGameBookStartRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
     SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, StartArenaChallengeLevelReq,
-    StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp,
-    SumoSwitchTeamReq, SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SpiceActivityProcessFoodReq,
+    SpiceActivityProcessFoodRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
+    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
+    SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UseTreasureKeyReq,
+    UseTreasureKeyRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -45,6 +55,10 @@ macro_rules! activity_stubs {
 
 // Every command pair of the base schema's `cmd_activity.proto` the base handlers leave over.
 activity_stubs! {
+    ActivityClientPlayBeginReq => ActivityClientPlayBeginRsp,
+    ActivityClientPlayEnterDungeonReq => ActivityClientPlayEnterDungeonRsp,
+    ActivityClientPlayFinishReq => ActivityClientPlayFinishRsp,
+    ActivityClientPlayGetFriendRecordListReq => ActivityClientPlayGetFriendRecordListRsp,
     AkaFesRhythmFinishPlayReq => AkaFesRhythmFinishPlayRsp,
     ChannelerSlabEnterLoopDungeonReq => ChannelerSlabEnterLoopDungeonRsp,
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
@@ -60,6 +74,14 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
+    GetActivityPreviewAvatarInfoReq => GetActivityPreviewAvatarInfoRsp,
+    GetRecommendedMusicGameBookReq => GetRecommendedMusicGameBookRsp,
+    JourneyFinishPlayGearReq => JourneyFinishPlayGearRsp,
+    MonsterChessV2ArtifactSelectReq => MonsterChessV2ArtifactSelectRsp,
+    MonsterChessV2FlagSelectReq => MonsterChessV2FlagSelectRsp,
+    MonsterChessV2FlagUpgradeReq => MonsterChessV2FlagUpgradeRsp,
+    MusicGameBookSettleReq => MusicGameBookSettleRsp,
+    MusicGameBookStartReq => MusicGameBookStartRsp,
     // The game seam answers it only with world-dungeon; this covers the builds without.
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
@@ -67,6 +89,7 @@ activity_stubs! {
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     SelectAsterMidDifficultyReq => SelectAsterMidDifficultyRsp,
+    SpiceActivityProcessFoodReq => SpiceActivityProcessFoodRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
     // The game seam answers it only with world-play; this covers the builds without.
@@ -74,6 +97,7 @@ activity_stubs! {
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
     // The game seam answers it only with world-dungeon; this covers the builds without.
     TriggerRoguelikeRuneReq => TriggerRoguelikeRuneRsp,
+    UseTreasureKeyReq => UseTreasureKeyRsp,
 }
 
 /// One `debug!` per request name per process.
