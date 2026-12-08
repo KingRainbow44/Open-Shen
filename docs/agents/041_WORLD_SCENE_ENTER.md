@@ -454,7 +454,11 @@ pub fn leave_world(world: &mut World, player: Entity);
    step 3, so a refused join leaves no team entity, field avatar or reserved weapon id behind and
    the client can retry `SceneInitFinishReq`.
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
-   speed samples, for every entry and transfer), `CurrentArea` cleared on a scene change only
+   speed samples, for every entry and transfer; `place_entering`, also the done step's placement:
+   with `[game.world] keep_last_valid_across_console_tp` on, off by default and looser than
+   official, a `TransferReason::Gm` transfer whose last valid position belongs to the destination
+   scene keeps that position and rotation, so an abyss drop after a console teleport returns to
+   where the player last stood), `CurrentArea` cleared on a scene change only
    (official never clears it, and the 7.2 client keeps its area over a same-scene jump, reporting
    only a change), and on a login entry set again by 039's `login_area` from the destination
    (the 7.2 client mostly reports no area after a relog to a held player); own world:
@@ -1586,3 +1590,11 @@ feature each proves:
   `an_initialized_entry_is_replaced_as_official` and
   `only_an_unanswered_entry_is_replaced_under_the_strict_rule`. DUN-45's two-client check is
   unticked for a rerun.
+- [12-07-2026] (20:08:00) On `feat/game-answered-gameplay-decisions-2`: the human chose
+  "Add an off-by-default 'keep last valid pos across console tp'" (q137, CMB-40, answered
+  11-28-2026). 039's `WorldSceneConfig.keep_last_valid_across_console_tp` (`[game.world]`,
+  default false): `place_entering`, the join's and the done step's placement, keeps a same-scene
+  last valid position across a `Gm` transfer. Tests
+  `a_console_teleport_makes_its_destination_the_last_valid_position_as_official` and
+  `the_keep_switch_holds_the_last_valid_position_across_a_console_teleport`. In-game check under
+  CMB-40, not run.

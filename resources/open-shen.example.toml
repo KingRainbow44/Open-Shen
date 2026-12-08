@@ -98,6 +98,8 @@ instructions_per_call = 5000000
 [game.world]
 area_polygon_check = false
 climate_meter = true
+# Looser than official 3.4: a console `tp` within the scene keeps the last valid position.
+keep_last_valid_across_console_tp = false
 # Off: placed Snezhnaya station trains stand at their Lua position with no train state.
 station_train_state = false
 strict_point_scene = false

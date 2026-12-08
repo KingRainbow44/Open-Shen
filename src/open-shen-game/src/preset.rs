@@ -574,6 +574,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
         strict_force_sync: section.strict_force_sync,
         climate_meter: section.climate_meter,
         check_unexpected_pos: section.check_unexpected_pos,
+        keep_last_valid_across_console_tp: section.keep_last_valid_across_console_tp,
         speed_check: SpeedCheckConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,

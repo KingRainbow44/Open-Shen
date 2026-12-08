@@ -464,7 +464,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.1** Fight properties and the attributes page (2 tests): CMB-1, CMB-3, CMB-7
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
-- [ ] **CMB 7.5** Kills, deaths and life state (1 test): CMB-36, CMB-40, CMB-176
+- [ ] **CMB 7.5** Kills, deaths and life state (2 tests): CMB-36, CMB-40, CMB-176
 - [ ] **CMB 7.7** Fall damage (1 test): CMB-46, CMB-47
 - [ ] **CMB 7.9** Stamina (3 tests): CMB-57, CMB-59, CMB-60
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72

@@ -89,7 +89,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `resetCurClimateMeter`) move the meter for 045's climate actions.
 - `src/climate_rates.rs`: `JsonClimateType`, official's climate type codes and `is_trans`.
 - `src/config.rs`: `WorldSceneConfig` (with `check_unexpected_pos`) and `SpeedCheckConfig`, the
-  `[game.world]` switches.
+  `[game.world]` switches (`keep_last_valid_across_console_tp` the only looser-than-official one).
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
   `player_entered` from the init finish (replays for the last one waited on), and the end
@@ -109,7 +109,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
   `enterSceneDone`), undoing a stale client move read since init finish.
-- `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
+- `src/enter/membership.rs`: `ScenePresence`, `place_entering` (`place_player` on the
+  destination; with `keep_last_valid_across_console_tp` a console teleport keeps its scene's last
+  valid position), `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
   `leave_scene` (drops `GroupVisionTypes`, official's new view per scene, runs the

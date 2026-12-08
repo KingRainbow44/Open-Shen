@@ -97,6 +97,7 @@ pub struct WorldSection {
     pub area_polygon_check: bool,
     pub check_unexpected_pos: bool,
     pub climate_meter: bool,
+    pub keep_last_valid_across_console_tp: bool,
     pub station_train_state: bool,
     pub strict_point_scene: bool,
     pub strict_force_sync: bool,
@@ -115,6 +116,7 @@ impl Default for WorldSection {
             area_polygon_check: false,
             check_unexpected_pos: false,
             climate_meter: true,
+            keep_last_valid_across_console_tp: false,
             station_train_state: false,
             strict_point_scene: false,
             strict_force_sync: false,
@@ -1027,6 +1029,7 @@ mod tests {
         assert_eq!(game.runtime.tick_hz, 10);
         assert_eq!(game.tunnel.listen, "mem");
         assert!(!game.world.area_polygon_check && !game.world.world_spawns);
+        assert!(!game.world.keep_last_valid_across_console_tp);
         assert!(!game.world.speed_check.enforce && !game.world.speed_check.kick);
         assert!(!game.dungeon.refuse_unfinished_entry);
         assert_eq!(game.world.drop.max_split_count, 30);
