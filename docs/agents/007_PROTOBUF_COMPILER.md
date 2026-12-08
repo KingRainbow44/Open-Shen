@@ -71,9 +71,10 @@ protox is stricter than Starlight's protobuf-net: it rejects enum value names re
 package and proto3 fields whose names collide once underscores and case are dropped. The probe found
 five such cases in Starlight-Protocol; the port script fixes them (008_PROTO_REPO).
 
-No pre-pass: Open-Shen-Protocol uses real custom options declared in a bundled `options.proto`
-instead of Starlight's bare `[mask = "..."]` (agent). protox resolves bare options against nothing
-and fails, and a text pre-pass would duplicate the parser.
+No text pre-pass: the version files the sort pipeline writes spell a mask as a bare
+`[mask = "..."]` and a cmd id as a `// CmdId: N` comment. protox parses each file, the bare option
+staying uninterpreted, and `spelling::normalize` rewrites both into the bundled custom options
+before protox links the pool (see Options).
 
 ### Bundled options
 
