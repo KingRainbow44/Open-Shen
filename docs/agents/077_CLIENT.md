@@ -913,3 +913,10 @@ README-level description only.
   `SERVER_KEY_LEN` are gone; `on_server_key` reads the resolved candidate's registers. `scan` on
   the 7.2 client still reports every site `ok` at candidate 0, `ServerKeyLoad` relocating `[4, 3]`
   bytes. Linux gate and the Windows clippy gate clean; the in-game check is recorded, not run.
+- [11-30-2026] (10:52:25) FUT-14 review fixes: `every_server_key_site_covers_the_jump_detour_writes`
+  decodes each site's bytes and requires the instructions the 5-byte jmp overlaps to end exactly
+  at the pattern's end, refusing wildcards; `resolve`'s loop binding is `(index, candidate)` and
+  its doc names the site bytes; `on_server_key` warns before leaving the key alone with no site.
+  PLT-7's in-game check is unticked (its code changed) and now carries FUT-14's log lines; the
+  16.3 header names the revived design. Held unmerged on `feat/map-data-key-guard` for the human's
+  ack, since 078 recorded "No guard" (11-17).
