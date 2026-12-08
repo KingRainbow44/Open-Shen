@@ -280,7 +280,6 @@ fn drop_option_location(locations: &mut Vec<Location>, removed: &[i32]) {
         let Some(sibling) = location.path.strip_prefix(list) else {
             continue;
         };
-
         if sibling.first().is_some_and(|&sibling| sibling > index) {
             location.path[list.len()] -= 1;
         }
