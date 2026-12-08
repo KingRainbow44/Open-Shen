@@ -13,6 +13,7 @@ use protox::prost_reflect::prost_types::{
 use crate::diag::{DiagnosticKind, Diagnostics};
 use crate::load::OPTIONS_IMPORT;
 
+/// Matched in any case, dumps also write `CmdID:`.
 const CMD_ID_COMMENT: &str = "CmdId:";
 
 // Descriptor field numbers, as `SourceCodeInfo` paths spell them.
@@ -101,17 +102,17 @@ impl Rewrite<'_> {
     }
 
     fn cmd_id(&mut self, message: &mut DescriptorProto, path: &[i32], dotted: &str) {
-        let Some(comment) = self
+        let comment = self
             .locations
             .get(path)
             .and_then(|location| location.leading_comments.as_deref())
-            .and_then(cmd_id_comment)
-        else {
+            .unwrap_or_default();
+        let Some(value) = cmd_id_lines(comment).next() else {
             return;
         };
 
-        let Ok(cmd_id) = comment.parse::<u64>() else {
-            let text = format!("`{CMD_ID_COMMENT} {comment}` is not a decimal cmd id");
+        let Ok(cmd_id) = value.parse::<u64>() else {
+            let text = format!("`{CMD_ID_COMMENT} {value}` is not a decimal cmd id");
             self.error(path, dotted, text);
             return;
         };
@@ -180,12 +181,13 @@ impl Rewrite<'_> {
     }
 }
 
-/// `N` from a `CmdId: N` line of a leading comment.
-fn cmd_id_comment(comment: &str) -> Option<&str> {
-    comment
-        .lines()
-        .find_map(|line| line.trim().strip_prefix(CMD_ID_COMMENT))
-        .map(str::trim)
+/// `N` from each `CmdId: N` line of `comment`.
+fn cmd_id_lines(comment: &str) -> impl Iterator<Item = &str> {
+    comment.lines().filter_map(|line| {
+        let (key, value) = line.trim().split_at_checked(CMD_ID_COMMENT.len())?;
+        key.eq_ignore_ascii_case(CMD_ID_COMMENT)
+            .then(|| value.trim())
+    })
 }
 
 fn is_bare_mask(option: &UninterpretedOption) -> bool {
@@ -323,6 +325,18 @@ mod tests {
             "// Pings the server.\n// CmdId: 101\nmessage PingReq { int32 c = 3; }",
         );
         assert_eq!(kinds, []);
+    }
+
+    #[test]
+    fn cmd_id_comment_in_any_case_is_read() {
+        for key in ["CmdID", "cmdid"] {
+            let body = format!("// {key}: 101\nmessage PingReq {{ int32 c = 3; }}");
+            let (result, kinds, _) = version(PING, SHARED, &body);
+            assert_eq!(kinds, []);
+            let (schema, numbering) = result.unwrap();
+            let ping = schema.by_name["open_shen.proto.PingReq"];
+            assert_eq!(numbering.cmd_ids.get(&ping), Some(&101));
+        }
     }
 
     #[test]
