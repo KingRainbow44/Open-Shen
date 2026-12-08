@@ -648,7 +648,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `TimeIntervalHurtEvent` | 1 | `CUR_AVATAR_HURT` 1 | 043 `CreatureDamaged` window (route) | M5 |
 | `UnlockScenePointEvent` | 1 | `UNLOCK_SCENE_POINT` 1 | 054 `PointUnlocked` | M5 |
 | `AvatarExpeditionStartEvent` | 0 | `START_AVATAR_EXPEDITION` 0 | 054 `ExpeditionStarted` | M5 |
-| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained`; built on an assumed slot order | M5 |
+| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained`; built on the slot order the human ruled (open question 1) | M5 |
 | `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route); built | M5+ |
 | `MainCoopSavePointAndEvent` | 37 | `MAIN_COOP_SAVE_POINT_AND` 37 | 060 `MainCoopSavePoint` (route) | M5+ |
 | `DailyTaskVarUpdateEvent` | 7 | `DAILY_TASK_VAR_EQUAL` 7 | 060 `DailyTaskVarChanged` (route) | M5+ |
@@ -1247,8 +1247,8 @@ achievements) under the feature each proves:
   `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED`
   (Progress, 11-26 05:37), `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (11-26 06:30),
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (11-27 21:10), and `OBTAIN_AVATAR` and
-  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` on the assumed slot orders of open questions 1 and 2
-  (11-26 00:16 and 19:33), which the human still confirms.
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` on the slot orders of open questions 1 and 2
+  (11-26 00:16 and 19:33), which the human ruled (11-28-2026).
 
 ## Open questions
 
