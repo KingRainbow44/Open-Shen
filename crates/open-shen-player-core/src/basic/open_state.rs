@@ -74,6 +74,44 @@ pub fn set_many(
     emit_changed(world, player, changed);
 }
 
+/// GM `OPENSTATE reset`: what a fresh login opens, then one `OpenStateUpdateNotify` with closed ones as 0.
+pub fn reset(world: &mut World, player: Entity) -> usize {
+    let Some(mut states) = world.get_mut::<OpenStates>(player) else {
+        return 0;
+    };
+
+    let before = std::mem::take(&mut states.0);
+    let after: BTreeMap<_, _> = openable(world, player, None)
+        .into_iter()
+        .map(|id| (id, 1))
+        .collect();
+
+    let closed = before
+        .iter()
+        .filter(|&(id, value)| *value != 0 && !after.contains_key(id))
+        .map(|(id, _)| (*id, 0));
+    let opened = after
+        .iter()
+        .filter(|&(id, value)| before.get(id) != Some(value))
+        .map(|(id, value)| (*id, *value));
+    let changed: BTreeMap<_, _> = closed.chain(opened).collect();
+
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let synced = after.iter().chain(&changed);
+        let open_state_map = synced.map(|(id, value)| (id.0, *value)).collect();
+        let notify = OpenStateUpdateNotify { open_state_map, ..Default::default() };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    let open = after.len();
+    if let Some(mut states) = world.get_mut::<OpenStates>(player) {
+        states.0 = after;
+    }
+
+    emit_changed(world, player, changed);
+    open
+}
+
 /// Stores the states whose last given value differs from the stored one and returns them.
 fn store(
     world: &mut World,
@@ -417,6 +455,39 @@ mod tests {
             logged + 2,
             "a repeat changes nothing"
         );
+    }
+
+    #[test]
+    fn reset_returns_to_what_a_fresh_login_opens_and_names_each_closed_state() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        let player = harness.player;
+        let fresh = harness.world.get::<OpenStates>(player).unwrap().clone();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let all = data
+            .avatar()
+            .open_states
+            .iter()
+            .map(|row| (OpenStateId(row.id), 1));
+        set_many(&mut harness.world, player, all);
+        harness.settle();
+        harness.sent();
+        let logged = harness.events().len();
+
+        let open = reset(&mut harness.world, player);
+        harness.settle();
+
+        assert_eq!(harness.world.get::<OpenStates>(player), Some(&fresh));
+        assert_eq!(open, fresh.0.len());
+        assert!(!is_open(&harness, 1));
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::OpenStateUpdateNotify]);
+        let update = OpenStateUpdateNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(update.open_state_map.get(&1), Some(&0));
+        assert_eq!(update.open_state_map.get(&3), Some(&1));
+        let closed = PlayerEventKind::OpenStateChanged { id: OpenStateId(1), value: 0 };
+        assert!(harness.events()[logged..].contains(&closed));
     }
 
     #[test]
