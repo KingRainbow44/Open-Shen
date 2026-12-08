@@ -129,9 +129,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   client types the 7.2 client reports by code are `Recovered` client entries;
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` is a `Recovered` server entry and
   `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
-  installs its refresh) `Recovered` leaves, each on an assumed reading, as are the three
+  installs its refresh) `Recovered` leaves, each on a reading the human confirmed; the three
   `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
-  (feature-activity's `play_level`); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
+  (feature-activity's `play_level`) are on an assumed reading; the two
+  `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
   `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` are `Recovered` server entries and
   `BEYOND_FINISH_PLAY_CNT_REACH` a `Recovered` leaf nothing reports yet, likewise assumed;
   `CONSUME_RESIN` is a `Recovered` server entry and `REUNION_FINISH_WATCHER` a `Recovered` leaf
@@ -187,7 +188,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   as nothing raises them yet.
 - `table/avatar.rs`: `avatar_filter_param` (official `getAvatarFilterParam` on the formal avatar,
   shared with the global predicates), `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
-  p1 the value; the slot order is an assumption), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
+  p1 the value; the slot order is the human's), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
@@ -206,7 +207,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
   it to player-core's lifetime takes), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
   field avatars of one element at the win), `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (a p2 dungeon
-  won with an own field avatar of p1 at level p0, an assumed order) and
+  won with an own field avatar of p1 at level p0, the order the human ruled) and
   `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones

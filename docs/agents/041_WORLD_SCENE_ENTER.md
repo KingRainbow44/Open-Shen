@@ -294,11 +294,14 @@ pub enum TransferStart { Started(EnterToken), OtherWorld }
 pub fn can_transfer(world: &World, player: Entity) -> Result<(), Retcode>;
 pub fn begin_transfer(world: &mut World, player: Entity, dest: TransferDest,
     reason: TransferReason) -> Result<TransferStart, Retcode>;
-/// `can_transfer`, except an entry whose notify the client has not answered yet does not count.
-pub fn can_transfer_replacing(world: &World, player: Entity) -> Result<(), Retcode>;
-/// Official `beginEnterScene` only warns about an unfinished entry; an unanswered one is replaced.
+/// Which unfinished entry a replacing transfer takes over.
+pub enum Replace { Unfinished, Unanswered }
+/// `can_transfer`, except an entry `replace` takes over does not count.
+pub fn can_transfer_replacing(world: &World, player: Entity, replace: Replace)
+    -> Result<(), Retcode>;
+/// Official `beginEnterScene` only warns about an unfinished entry and replaces it.
 pub fn begin_transfer_replacing(world: &mut World, player: Entity, dest: TransferDest,
-    reason: TransferReason) -> Result<TransferStart, Retcode>;
+    reason: TransferReason, replace: Replace) -> Result<TransferStart, Retcode>;
 
 pub struct LoginEnter { pub kind: LoginEnterKind }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum LoginEnterKind { Fresh, Relogin }
@@ -343,11 +346,16 @@ pub fn set_return_location(world: &mut World, player: Entity, scene_id: SceneId,
 5. Push `PlayerEnterSceneNotify` to the player.
 
 `begin_transfer_replacing` is for callers whose official path reaches `beginEnterScene` without
-an `isInTransfer` check (050's dungeon entry, official `enterDungeon`). An `Entering` still in
-`Notified` (the client never answered the notify) is taken off, `begin_transfer` runs, and on
-success the old destination scene goes under the `WhileOccupied` rule below; a refusal puts the
-old entry back. Any later state, or `LeavingWorld`, is still `IN_TRANSFER`: past `Ready` the
-player has already left its old scene, which a replacement would have to undo.
+an `isInTransfer` check (050's dungeon entry, official `enterDungeon`). The entry `replace` takes
+over is taken off, `begin_transfer` runs, and on success the old destination scene goes under the
+`WhileOccupied` rule below; a refusal puts the old entry back. `Replace::Unfinished` (official,
+human answer 11-28-2026, q188) takes any state and logs a warning for one past `Notified`, as
+official's "with last one not finish"; `Replace::Unanswered`, the stricter rule, takes only
+`Notified` (the client never answered the notify) and answers the rest `IN_TRANSFER`. A player
+with no current scene (a `Ready` entry into another scene has left the old one) is
+`CUR_SCENE_IS_NULL` under both, as official; `LeavingWorld` is still `IN_TRANSFER`. 050's dungeon
+entry, a console `tp` and a quest transmit all pick the rule by `[game.dungeon]
+refuse_unfinished_entry` (050's `replace_rule`, human 12-07-2026).
 
 `begin_login_enter` and `begin_arrival` skip step 1 (the player is in no scene yet) and use
 `Origin::Login` or `Origin::Arrival`; `begin_login_enter` resolves `Resume`. A player who has
@@ -447,7 +455,12 @@ pub fn leave_world(world: &mut World, player: Entity);
    step 3, so a refused join leaves no team entity, field avatar or reserved weapon id behind and
    the client can retry `SceneInitFinishReq`.
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
-   speed samples, for every entry and transfer), `CurrentArea` cleared on a scene change only
+   speed samples, for every entry and transfer; `place_entering`, also the done step's placement:
+   with `[game.world] keep_last_valid_across_console_tp` on, off by default and looser than
+   official, a console teleport (the transfer whose token the game's `tp` marked with
+   `ConsoleTeleport`; other `TransferReason::Gm` jumps such as 039's safe point return are not one)
+   whose last valid position belongs to the destination scene keeps that position and rotation, so an abyss drop after a console teleport returns to
+   where the player last stood), `CurrentArea` cleared on a scene change only
    (official never clears it, and the 7.2 client keeps its area over a same-scene jump, reporting
    only a change), and on a login entry set again by 039's `login_area` from the destination
    (the 7.2 client mostly reports no area after a relog to a held player); own world:
@@ -1569,3 +1582,30 @@ feature each proves:
   the Return to Single-Player reconnects that posted, so no server change was made and MP-29
   carries an unticked check to rerun. D19's `JoinPlayerSceneRsp` 509 is official
   `onJoinPlayerSceneReq`'s other-thread answer (`JOIN_OTHER_WAIT`), which every join here takes.
+- [12-07-2026] (19:58:07) On `feat/game-answered-gameplay-decisions-2`: q188 answered (human,
+  11-28-2026: official warning, strict refusal as an off-by-default switch). `Replace` picks what
+  `can_transfer_replacing` and `begin_transfer_replacing` take over: `Unfinished`, official, any
+  entry with a warning past `Notified`; `Unanswered`, the old rule. 050's dungeon entry reads
+  `[game.dungeon] refuse_unfinished_entry`; the console `tp` and quest transmit stay on
+  `Unanswered`. Tests `a_ready_entry_is_replaced_as_official_and_held_off_only_under_the_strict_rule`,
+  `a_ready_entry_into_another_scene_refuses_a_replacing_transfer_as_cur_scene_null`,
+  `an_initialized_entry_is_replaced_as_official` and
+  `only_an_unanswered_entry_is_replaced_under_the_strict_rule`. DUN-45's two-client check is
+  unticked for a rerun.
+- [12-07-2026] (20:08:00) On `feat/game-answered-gameplay-decisions-2`: the human chose
+  "Add an off-by-default 'keep last valid pos across console tp'" (q137, CMB-40, answered
+  11-28-2026). 039's `WorldSceneConfig.keep_last_valid_across_console_tp` (`[game.world]`,
+  default false): `place_entering`, the join's and the done step's placement, keeps a same-scene
+  last valid position across a `Gm` transfer. Tests
+  `a_console_teleport_makes_its_destination_the_last_valid_position_as_official` and
+  `the_keep_switch_holds_the_last_valid_position_across_a_console_teleport`. In-game check under
+  CMB-40, not run.
+- [12-07-2026] (20:45:00) On `feat/game-answered-gameplay-decisions-2`: the keep switch now holds
+  only for the console's `tp`, which marks its transfer token with `ConsoleTeleport`; 039's safe
+  point return, also a `Gm` transfer, sets the last valid position as official. Test
+  `the_safe_point_return_sets_the_last_valid_position_with_the_keep_switch_on`.
+- [12-07-2026] (21:10:00) On `feat/game-answered-gameplay-decisions-2`: the console `tp` and quest
+  transmit follow q188 too (human, 12-07-2026): both take world-dungeon's `replace_rule`, so they
+  replace an unfinished entry by default and only an unanswered one under `[game.dungeon]
+  refuse_unfinished_entry`. Tests `a_teleport_replaces_a_ready_entry_as_official` (seen failing
+  first) and `the_strict_switch_refuses_a_teleport_over_a_ready_entry`.

@@ -101,6 +101,8 @@ mod tests {
     use open_shen_types::PointId;
 
     use super::*;
+    use crate::location::PlayerLocation;
+    use crate::testing;
 
     const SCENE: SceneId = SceneId(3);
 
@@ -176,5 +178,34 @@ mod tests {
         assert!(in_open_area(&fenced, SCENE, Vec3::new(5.0, 0.0, 5.0)));
         assert!(!in_open_area(&fenced, SCENE, Vec3::new(50.0, 0.0, 5.0)));
         assert!(in_open_area(&open, SCENE, Vec3::new(50.0, 0.0, 5.0)));
+    }
+
+    #[test]
+    fn the_safe_point_return_sets_the_last_valid_position_with_the_keep_switch_on() {
+        let mut harness = testing::harness();
+        let config = WorldSceneConfig {
+            check_unexpected_pos: true,
+            keep_last_valid_across_console_tp: true,
+            ..WorldSceneConfig::default()
+        };
+        harness.world.insert_resource(config);
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let off_area = Vec3::new(500.0, 0.0, 500.0);
+        harness.world.get_mut::<Transform>(avatar).unwrap().pos = off_area;
+        harness
+            .world
+            .get_mut::<PlayerLocation>(owner)
+            .unwrap()
+            .last_valid_pos = off_area;
+
+        check_unexpected_pos(&mut harness.world, owner);
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+
+        let tables = harness.world.resource::<GameData>().0.scene();
+        let (safe, _) = safe_spot(tables, SCENE).unwrap();
+        let location = harness.world.get::<PlayerLocation>(owner).unwrap();
+        assert_eq!(location.last_valid_pos, safe);
     }
 }

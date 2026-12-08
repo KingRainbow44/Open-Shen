@@ -31,8 +31,8 @@ settle and its countdown.
 - `src/combat_end.rs`: Official `PlayerAvatarComp`'s unfinished combat end list: `CombatEnd`,
   `trigger` (`ServerCombatEndNotify`), the resend at `TransferFinished` and
   `ClientRemoveCombatEndModifierNotify`.
-- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
-  off by default).
+- `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, three switches stricter than official
+  and off by default).
 - `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
   `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;
@@ -43,7 +43,8 @@ settle and its countdown.
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
-  creator's own world, an entry still unanswered replaced rather than refused, plot dungeons
+  creator's own world, an unfinished entry replaced rather than refused (`replace_rule`, also
+  the console `tp`'s and quest transmit's: only an unanswered one under `refuse_unfinished_entry`), plot dungeons
   alone, `isCanMulEnter`, `CandidateChecks`' activity check for every planned player of an activity kind (official `checkEnterSpecialDungeon`), with `single_only_in_co_op` a 7.2 forbid MP dungeon alone (activity `MP_IN_MP_MODE`, plot 1118, not official), no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped; `multi_player`

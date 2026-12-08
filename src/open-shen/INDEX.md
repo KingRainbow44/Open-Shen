@@ -26,6 +26,7 @@ the all-in-one `open-shen` binary.
 - `src/lib.rs`: Re-exports: `bootstrap`, `crypto`, `data`, `ecs`, `proto`, `protobuf`,
   `resources`, `transport`, `types`, `game`, `feature`, `world` and `servers`; tests pinning the
   features and the changelog.
-- `tests/deploy_files.rs`: Values the Dockerfile ignore list, compose files, `Caddyfile`, image
-  and release workflows must share with the code: ports, health checks, grace period, dispatch
-  paths, and the release archive names `USER_RUNNING.md` gives.
+- `tests/deploy_files.rs`: Values the Dockerfile ignore list, compose files (with their inlined
+  configs, Caddyfile and NATS config), image and release workflows must share with the code:
+  ports, health checks, grace period, dispatch paths, and the release archive names
+  `QUICK_START.md` gives.

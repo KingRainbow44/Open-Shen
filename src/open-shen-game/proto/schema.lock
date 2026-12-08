@@ -8,6 +8,8 @@ message GroupData
 message HomeData
   field 1 format uint32 implicit
   field 2 parts PartData repeated
+message MpBlockBin
+  field 1 end_time uint32 implicit
 message OfflineOpCursorBin
   field 1 seq uint64 implicit
 message PartData

@@ -13,10 +13,10 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityTables, AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ClimateConfig,
     ConstValueRow, ConstValues, ItemTables, LevelEntity, LevelTagGroup, LevelTagGroupsRow,
-    LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint, ScenePointArrays,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
-    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WeatherTemplateRow,
-    WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    LevelTagRow, PlatformPoint, PointArray, ResourcePack, SceneOpenArea, ScenePoint,
+    ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond,
+    SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    WeatherTemplateRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -231,6 +231,11 @@ fn pack() -> ResourcePack {
         } else {
             String::new()
         },
+        safe_point: if id == SceneId(3) {
+            WAYPOINT
+        } else {
+            PointId::default()
+        },
         ..SceneRow::default()
     })
     .into_iter()
@@ -431,6 +436,10 @@ fn pack() -> ResourcePack {
         ..WeatherAreaShape::default()
     };
 
+    let open_area = SceneOpenArea(AreaPolygon {
+        road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),
+    });
+
     let rainy_areas = WeatherAreaShapes { areas: [(RAINY.0 + 100, rainy_shape)].into() };
     let mut point_arrays = ScenePointArrays::default();
     point_arrays
@@ -449,6 +458,7 @@ fn pack() -> ResourcePack {
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
         weather_templates,
         weather_areas: [(SceneId(3), rainy_areas)].into(),
+        open_areas: [(SceneId(3), open_area)].into(),
         climate_areas: [
             (
                 SceneId(3),

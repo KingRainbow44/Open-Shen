@@ -366,7 +366,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (166 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
+- [ ] **Batch 1** Co-op / second client (170 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
 - [ ] **Batch 2** Fresh account (11 tests): ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
 - [ ] **Batch 3** Needs a pack edit (50 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22, FEA-349
 - [ ] **Batch 4** Needs time shift / reset (32 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266, FEA-77, FEA-57
@@ -464,7 +464,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.1** Fight properties and the attributes page (2 tests): CMB-1, CMB-3, CMB-7
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
-- [ ] **CMB 7.5** Kills, deaths and life state (1 test): CMB-36, CMB-40, CMB-176
+- [ ] **CMB 7.5** Kills, deaths and life state (2 tests): CMB-36, CMB-40, CMB-176
 - [ ] **CMB 7.7** Fall damage (1 test): CMB-46, CMB-47
 - [ ] **CMB 7.9** Stamina (3 tests): CMB-57, CMB-59, CMB-60
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
@@ -539,7 +539,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (3 tests): MP-27, MP-28, MP-32
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
 - [ ] **MP 13.7** Region services in multi (6 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
-- [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
+- [ ] **PLT 14.1** The client patch (14 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-7, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
 - [ ] **PLT 14.3** Accounts and the account login (4 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38
 - [ ] **PLT 14.4** SDK web endpoints (6 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
@@ -558,7 +558,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.19** Operator tools: admin API and CLI (2 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
-- [ ] **PLT 14.22** Containers, deployment and CI (14 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
+- [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
@@ -595,7 +595,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 - [ ] human decision (080 B15's seventh row, assumed: R9 adds its begin exec to 7417902's `Recorded` row): QST-299 (test)
 - [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption), and server data (079 "Quest accept data"): QST-276 (test)
-- [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (the 7.2 client has no `RogueCellUpdateNotify`, 009 12-02): FEA-283 (test)
 - [ ] prerequisite (no 7.2 code reads the roguelike detail or runs the shikigami page: the detail's and its stages' unnamed fields cannot be named from the client, and nothing sends `UpgradeRoguelikeShikigamiReq`, 062 12-03): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, `AsterMiscInfoNotify` or `BartenderStartLevelReq`, 009 12-02): FEA-285 (test)

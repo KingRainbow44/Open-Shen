@@ -10,64 +10,28 @@ use open_shen_gate::GateConfig;
 use open_shen_transport::{BackendConfig, BrokerConfig};
 use toml::{Table, Value};
 
-const DEV_COMPOSE: &str = include_str!("../../../resources/dev-compose.yml");
-const DEPLOY_COMPOSE: &str = include_str!("../../../resources/deploy-compose.yml");
-const REGION_COMPOSE: &str = include_str!("../../../resources/region-compose.yml");
-const SOLO_COMPOSE: &str = include_str!("../../docker-compose.yml");
-const COMPOSE_CONFIG: &str = include_str!("../../../resources/open-shen.compose.toml");
+const DEV_COMPOSE: &str = include_str!("../../docker-compose.yml");
+const INFRA_COMPOSE: &str = include_str!("../../../resources/compose/infra-deploy.yml");
+const REGION_COMPOSE: &str = include_str!("../../../resources/compose/region-deploy.yml");
+const SOLO_COMPOSE: &str = include_str!("../../../resources/compose/all-deploy.yml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
-const CADDYFILE: &str = include_str!("../../../resources/Caddyfile");
 const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
 const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerignore");
-const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
 const RELEASE_WORKFLOW: &str = include_str!("../../../.github/workflows/release.yml");
-const USER_RUNNING: &str = include_str!("../../../docs/wiki/USER_RUNNING.md");
+const QUICK_START: &str = include_str!("../../../docs/wiki/QUICK_START.md");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
-const DEV_KEYS: &str = include_str!("../../../resources/dev-keys-override.yml");
-const DEPLOY_KEYS: &str = include_str!("../../../resources/deploy-keys-override.yml");
-const REGION_KEYS: &str = include_str!("../../../resources/region-keys-override.yml");
+const CLI_ARGS: &str = include_str!("../../open-shen-cli/src/args.rs");
 
-/// Each compose file with the config its servers mount.
-const COMPOSE_FILES: [(&str, &str, &str); 4] = [
-    ("resources/dev-compose.yml", DEV_COMPOSE, COMPOSE_CONFIG),
-    (
-        "resources/deploy-compose.yml",
-        DEPLOY_COMPOSE,
-        COMPOSE_CONFIG,
-    ),
-    (
-        "resources/region-compose.yml",
-        REGION_COMPOSE,
-        COMPOSE_CONFIG,
-    ),
-    ("src/docker-compose.yml", SOLO_COMPOSE, EXAMPLE_CONFIG),
-];
 const REGION_FILES: [(&str, &str); 2] = [
-    ("resources/dev-compose.yml", DEV_COMPOSE),
-    ("resources/region-compose.yml", REGION_COMPOSE),
+    ("src/docker-compose.yml", DEV_COMPOSE),
+    ("resources/compose/region-deploy.yml", REGION_COMPOSE),
 ];
 const GLOBAL_FILES: [(&str, &str); 2] = [
-    ("resources/dev-compose.yml", DEV_COMPOSE),
-    ("resources/deploy-compose.yml", DEPLOY_COMPOSE),
+    ("src/docker-compose.yml", DEV_COMPOSE),
+    ("resources/compose/infra-deploy.yml", INFRA_COMPOSE),
 ];
-/// Each keys override with the compose file it is added to.
-const KEYS_OVERRIDES: [(&str, &str, &str); 3] = [
-    ("resources/dev-keys-override.yml", DEV_KEYS, DEV_COMPOSE),
-    (
-        "resources/deploy-keys-override.yml",
-        DEPLOY_KEYS,
-        DEPLOY_COMPOSE,
-    ),
-    (
-        "resources/region-keys-override.yml",
-        REGION_KEYS,
-        REGION_COMPOSE,
-    ),
-];
-/// The binaries that load the key set from `[crypto] keys_dir`.
-const KEY_READERS: [&str; 3] = ["open-shen-sdk", "open-shen-dispatch", "open-shen-gate"];
-/// The release workflow's archives, named in `USER_RUNNING.md`'s quick start.
+/// The release workflow's archives, named in `QUICK_START.md`.
 const RELEASE_ARCHIVES: [&str; 3] = [
     "open-shen-linux-x86_64.tar.gz",
     "open-shen-windows-x86_64.zip",
@@ -81,6 +45,61 @@ const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-gate",
     "open-shen-multi",
 ];
+
+/// Each compose file with the config its servers mount.
+fn compose_files() -> [(&'static str, &'static str, String); 4] {
+    [
+        (
+            "src/docker-compose.yml",
+            DEV_COMPOSE,
+            inline_config(DEV_COMPOSE, "open-shen"),
+        ),
+        (
+            "resources/compose/infra-deploy.yml",
+            INFRA_COMPOSE,
+            inline_config(INFRA_COMPOSE, "open-shen"),
+        ),
+        (
+            "resources/compose/region-deploy.yml",
+            REGION_COMPOSE,
+            inline_config(REGION_COMPOSE, "open-shen"),
+        ),
+        (
+            "resources/compose/all-deploy.yml",
+            SOLO_COMPOSE,
+            EXAMPLE_CONFIG.to_owned(),
+        ),
+    ]
+}
+
+/// The text of a top-level `configs:` entry written as `content: |`, read without a YAML parser.
+fn inline_config(compose: &str, name: &str) -> String {
+    let header = format!("    {name}:");
+    let mut lines = compose
+        .lines()
+        .skip_while(|line| *line != "configs:")
+        .skip_while(|line| *line != header)
+        .skip(1)
+        .skip_while(|line| line.trim_start().starts_with('#'));
+    let content = lines.next().unwrap_or_else(|| panic!("no `{name}` config"));
+    assert_eq!(content.trim(), "content: |", "`{name}` is not inline");
+
+    let mut text = String::new();
+    for line in lines {
+        if line.is_empty() {
+            text.push('\n');
+            continue;
+        }
+
+        let Some(body) = line.strip_prefix("            ") else {
+            break;
+        };
+        text.push_str(body);
+        text.push('\n');
+    }
+
+    text
+}
 
 fn listen_port(config: &str, section: &[&str]) -> u16 {
     let mut value = &Value::Table(config.parse::<Table>().unwrap());
@@ -259,8 +278,13 @@ fn assert_actions_pinned(workflow_lines: &[&str]) {
 #[test]
 fn compose_files_publish_the_default_gate_port() {
     let port = GateConfig::default().listen.port();
-    for config in [COMPOSE_CONFIG, EXAMPLE_CONFIG] {
-        assert_eq!(listen_port(config, &["gate"]), port);
+    let configs = [
+        inline_config(DEV_COMPOSE, "open-shen"),
+        inline_config(REGION_COMPOSE, "open-shen"),
+        EXAMPLE_CONFIG.to_owned(),
+    ];
+    for config in configs {
+        assert_eq!(listen_port(&config, &["gate"]), port);
     }
 
     let published = [
@@ -269,7 +293,7 @@ fn compose_files_publish_the_default_gate_port() {
     ];
     let with_a_gate = REGION_FILES
         .into_iter()
-        .chain([("src/docker-compose.yml", SOLO_COMPOSE)]);
+        .chain([("resources/compose/all-deploy.yml", SOLO_COMPOSE)]);
     for (name, compose) in with_a_gate {
         let publishes = published.iter().any(|form| compose.contains(form));
         assert!(publishes, "{name} does not publish {port}/udp");
@@ -338,56 +362,30 @@ fn admin_and_cli_share_the_admin_tls_volume() {
 }
 
 #[test]
-fn each_keys_override_mounts_the_keys_in_every_key_reader_of_its_stack() {
-    for (name, overrides, compose) in KEYS_OVERRIDES {
-        let runs_a_reader = |block: &String| {
-            let command = |binary| format!("command: [\"{binary}\"]");
-            KEY_READERS
-                .iter()
-                .any(|binary| block.lines().any(|line| line.trim() == command(binary)))
-        };
-
-        let readers: Vec<&str> = named_services(compose)
-            .into_iter()
-            .filter(|(_, block)| runs_a_reader(block))
-            .map(|(service, _)| service)
-            .collect();
-        let mounted: Vec<&str> = named_services(overrides)
-            .into_iter()
-            .map(|(service, _)| service)
-            .collect();
-
-        assert_eq!(mounted, readers, "{name}");
-        assert!(
-            overrides.contains(":/keys:ro\n"),
-            "{name}: no read-only /keys mount"
-        );
-        let keys_dir = setting(overrides, "OPEN_SHEN__CRYPTO__KEYS_DIR");
-        assert_eq!(keys_dir, Some("/keys"), "{name}");
-    }
-}
-
-#[test]
 fn the_caddyfile_routes_every_dispatch_path() {
-    let matcher = CADDYFILE
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("@dispatch path "))
-        .expect("the Caddyfile names dispatch's paths");
-    let matched: Vec<&str> = matcher.split_whitespace().collect();
     let paths = dispatch_paths();
     assert!(!paths.is_empty());
-    for path in paths {
-        assert!(
-            matched.contains(&path.as_str()),
-            "{path} is not sent to dispatch"
-        );
-    }
+    for (name, compose) in GLOBAL_FILES {
+        let caddyfile = inline_config(compose, "caddy");
+        let matcher = caddyfile
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("@dispatch path "))
+            .unwrap_or_else(|| panic!("{name}: the Caddyfile names no dispatch paths"));
+        let matched: Vec<&str> = matcher.split_whitespace().collect();
+        for path in &paths {
+            let sent = matched.contains(&path.as_str());
+            assert!(sent, "{name}: {path} is not sent to dispatch");
+        }
 
-    let dispatch = listen_port(COMPOSE_CONFIG, &["dispatch", "http"]);
-    let sdk = listen_port(COMPOSE_CONFIG, &["sdk", "http"]);
-    let upstreams: Vec<&str> = CADDYFILE.lines().map(str::trim).collect();
-    assert!(upstreams.contains(&format!("reverse_proxy @dispatch dispatch:{dispatch}").as_str()));
-    assert!(upstreams.contains(&format!("reverse_proxy sdk:{sdk}").as_str()));
+        let config = inline_config(compose, "open-shen");
+        let dispatch = listen_port(&config, &["dispatch", "http"]);
+        let sdk = listen_port(&config, &["sdk", "http"]);
+        let upstreams: Vec<&str> = caddyfile.lines().map(str::trim).collect();
+        let to_dispatch = format!("reverse_proxy @dispatch dispatch:{dispatch}");
+        assert!(upstreams.contains(&to_dispatch.as_str()), "{name}");
+        let to_sdk = format!("reverse_proxy sdk:{sdk}");
+        assert!(upstreams.contains(&to_sdk.as_str()), "{name}");
+    }
 }
 
 #[test]
@@ -405,8 +403,9 @@ fn every_regional_server_health_check_runs_its_own_binary() {
 #[test]
 fn sdk_and_dispatch_health_checks_probe_healthz() {
     for (name, compose) in GLOBAL_FILES {
+        let config = inline_config(compose, "open-shen");
         for (binary, section) in [("open-shen-sdk", "sdk"), ("open-shen-dispatch", "dispatch")] {
-            let port = listen_port(COMPOSE_CONFIG, &[section, "http"]);
+            let port = listen_port(&config, &[section, "http"]);
             let url = format!("http://127.0.0.1:{port}/healthz");
             let probe = format!("test: [\"CMD\", \"curl\", \"-fsS\", \"{url}\"]");
             let service = service_running(compose, binary);
@@ -419,40 +418,61 @@ fn sdk_and_dispatch_health_checks_probe_healthz() {
 #[test]
 fn the_caddyfile_strips_cf_connecting_ip() {
     let strip = "request_header -CF-Connecting-IP";
-    assert!(CADDYFILE.lines().any(|line| line.trim() == strip));
+    for (name, compose) in GLOBAL_FILES {
+        let caddyfile = inline_config(compose, "caddy");
+        assert!(caddyfile.lines().any(|line| line.trim() == strip), "{name}");
+    }
 }
 
 #[test]
 fn the_caddyfile_lets_the_device_id_header_through() {
     let allow = "expected_underscore_headers x-rpc-device_id";
-    assert!(CADDYFILE.lines().any(|line| line.trim() == allow));
+    for (name, compose) in GLOBAL_FILES {
+        let caddyfile = inline_config(compose, "caddy");
+        assert!(caddyfile.lines().any(|line| line.trim() == allow), "{name}");
+    }
 }
 
 #[test]
 fn every_sdk_answers_get_gate_address_with_the_gate_it_publishes() {
     let port = GateConfig::default().listen.port();
-    let local_gate = format!("${{PUBLIC_IP:-127.0.0.1}}:{port}");
     let with_a_gate = [
-        ("resources/dev-compose.yml", DEV_COMPOSE, "open-shen-sdk"),
-        ("src/docker-compose.yml", SOLO_COMPOSE, "open-shen"),
+        (
+            DEV_COMPOSE,
+            "open-shen-sdk",
+            format!("${{PUBLIC_IP:-127.0.0.1}}:{port}"),
+        ),
+        (SOLO_COMPOSE, "open-shen", format!("${{PUBLIC_IP}}:{port}")),
     ];
-    for (name, compose, binary) in with_a_gate {
+    for (compose, binary, gate) in with_a_gate {
         let sdk = service_running(compose, binary);
         let address = setting(&sdk, "OPEN_SHEN__SDK__GATE_ADDRESS");
-        assert_eq!(address, Some(local_gate.as_str()), "{name}");
+        assert_eq!(address, Some(gate.as_str()), "{binary}");
     }
 
-    let global_sdk = service_running(DEPLOY_COMPOSE, "open-shen-sdk");
+    let global_sdk = service_running(INFRA_COMPOSE, "open-shen-sdk");
     let address = setting(&global_sdk, "OPEN_SHEN__SDK__GATE_ADDRESS");
     assert!(address.is_some_and(|value| value.starts_with("${GATE_ADDRESS:?")));
 }
 
 #[test]
+fn the_all_in_one_cli_finds_the_admin_token_in_the_variable_the_server_reads() {
+    let variable = "OPEN_SHEN_ADMIN_TOKEN";
+    let solo = service_running(SOLO_COMPOSE, "open-shen");
+    let tokens = setting(&solo, "OPEN_SHEN__ADMIN__TOKENS").expect("no admin tokens");
+    assert!(tokens.contains(&format!("token_env = \"{variable}\"")));
+    assert!(setting(&solo, variable).is_some(), "{variable} is not set");
+
+    let read_by_cli = format!("env = \"{variable}\"");
+    assert!(CLI_ARGS.contains(&read_by_cli), "the CLI misses {variable}");
+}
+
+#[test]
 fn stop_grace_period_exceeds_the_shutdown_bounds() {
-    for (name, compose, config) in COMPOSE_FILES {
+    for (name, compose, config) in compose_files() {
         let graces = grace_periods(compose);
         assert!(!graces.is_empty(), "{name} sets no stop_grace_period");
-        for bound in shutdown_bounds(config) {
+        for bound in shutdown_bounds(&config) {
             for grace in &graces {
                 assert!(*grace > bound, "{name}: {grace:?} is not above {bound:?}");
             }
@@ -462,7 +482,8 @@ fn stop_grace_period_exceeds_the_shutdown_bounds() {
 
 #[test]
 fn nats_max_payload_matches_the_broker_payload_limit() {
-    let max_payload = NATS_CONF
+    let nats_conf = inline_config(INFRA_COMPOSE, "nats");
+    let max_payload = nats_conf
         .lines()
         .find_map(|line| line.trim().strip_prefix("max_payload:"))
         .expect("nats.conf sets max_payload");
@@ -518,7 +539,7 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
         let entry = format!("archive: {archive}");
         assert!(lines.contains(&entry.as_str()), "{entry}");
         assert!(
-            USER_RUNNING.contains(&format!("`{archive}`")),
+            QUICK_START.contains(&format!("`{archive}`")),
             "quick start names {archive}"
         );
     }

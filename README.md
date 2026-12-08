@@ -43,7 +43,8 @@ It combines six years of knowledge and the last four years of work into a single
 <!-- GETTING STARTED -->
 ## Getting Started
 
-For **users looking to run Open Shen**, see [running the server](docs/wiki/USER_RUNNING.md).
+For **users looking to run Open Shen**, see [the quick start](docs/wiki/QUICK_START.md). Server
+administrators want [the administrator quick start](docs/wiki/ADMIN_QUICK_START.md).
 
 For *developers looking to run Open Shen*, see [setting up a development environment](docs/wiki/DEV_SETUP.md).
 
@@ -51,14 +52,14 @@ Below are high-level instructions for quick starts.
 
 ### Prerequisites
 
-* For users, Install [Docker](https://docs.docker.com/desktop)
-* For server administrators, Install [Docker Engine](https://docs.docker.com/engine/install)
+* For users, the release archive, the resource pack and the 7.2 client (no Docker needed)
+* For server administrators, Install [Docker Engine](https://docs.docker.com/engine/install) with Compose 2.23.1 or newer
 * For developers, download/install/setup the following:
   * A database of your choice, like [MariaDB](https://mariadb.org/download) or [MongoDB](https://www.mongodb.com/try/download/community)
   * A [Redis](https://redis.io/downloads)-compatible cache, like Redis or [Valkey](https://valkey.io/topics/installation)
   * [Rust](https://rustup.rs) & the `nightly` channel
   * A JavaScript runner, like [Node.js](https://nodejs.org/en/download) or [Bun](https://bun.sh)
-  * **NOTE:** Developers might find the `dev-compose.yml` to be more useful
+  * **NOTE:** Developers might find the development stack in `src/docker-compose.yml` to be more useful
 
 ### Installation
 
@@ -76,7 +77,7 @@ Below are high-level instructions for quick starts.
 <!-- USAGE EXAMPLES -->
 ## Usage
 
-See [running the server](docs/wiki/USER_RUNNING.md).
+See [the wiki](docs/wiki/README.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

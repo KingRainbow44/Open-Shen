@@ -11,4 +11,7 @@ RC_GOAL.md
 HANDOFF.md
 AGENTS.local.md
 
-/resources/*.env
+/resources/compose/*.env
+/resources/compose/*.local.yml
+/data/
+/pack/

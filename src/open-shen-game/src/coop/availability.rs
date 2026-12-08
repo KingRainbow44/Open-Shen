@@ -1,21 +1,24 @@
 //! The co-op availability, kept as player prop `IS_MP_MODE_AVAILABLE`.
 
+use std::time::Duration;
+
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
-    Changed, Component, Entity, IntoScheduleConfigs, Or, Phase, Registrar, World,
+    Changed, Component, Entity, Fired, IntoScheduleConfigs, Or, Phase, Registrar, WallClock, World,
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{set_prop, set_prop_and_notify};
 use open_shen_player_quest::state::QuestBook;
 use open_shen_world_scene::enter::ScenePresence;
 
-use super::judge::mp_mode_available;
+use super::apply::after;
+use super::judge::{MpBlock, mp_mode_available};
 use crate::login::burst::RANK_MP;
 
 pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_MP, notify_all);
     r.react(|schedule| {
-        schedule.add_systems(refresh_changed.in_set(Phase::Player));
+        schedule.add_systems((refresh_changed, time_blocks).in_set(Phase::Player));
     });
 }
 
@@ -57,7 +60,7 @@ fn refresh(world: &mut World, player: Entity) {
 }
 
 /// The book, not quest events: removing or rolling back a sub quest raises none.
-type RefreshFilter = Or<(Changed<ScenePresence>, Changed<QuestBook>)>;
+type RefreshFilter = Or<(Changed<ScenePresence>, Changed<QuestBook>, Changed<MpBlock>)>;
 
 fn refresh_changed(world: &mut World, changed: &mut QueryState<Entity, RefreshFilter>) {
     let changed: Vec<Entity> = changed.iter(world).collect();
@@ -66,11 +69,37 @@ fn refresh_changed(world: &mut World, changed: &mut QueryState<Entity, RefreshFi
     }
 }
 
+/// Official `onMpUpdateTimer` polls every 10 s; a timer at the block's end flips it on time.
+fn time_blocks(world: &mut World, changed: &mut QueryState<(Entity, &MpBlock), Changed<MpBlock>>) {
+    let now = world.resource::<WallClock>().now();
+    let ends: Vec<(Entity, u64)> = changed
+        .iter(world)
+        .map(|(player, block)| (player, u64::from(block.0) * 1000))
+        .filter(|(_, end_ms)| *end_ms > now.0)
+        .collect();
+
+    for (player, end_ms) in ends {
+        after(
+            world,
+            player,
+            Duration::from_millis(end_ms - now.0),
+            0,
+            block_ended,
+        );
+    }
+}
+
+fn block_ended(world: &mut World, fired: Fired) {
+    refresh(world, fired.owner);
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{GameData, Outbox, Registry, Schedule, SettleLimits, settle};
+    use open_shen_ecs::prelude::{
+        GameData, Outbox, Registry, Schedule, SettleLimits, fire_due, settle,
+    };
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::{Gate, force_accept, force_fail};
     use open_shen_proto::MessageKind;
@@ -79,14 +108,14 @@ mod tests {
         MainQuestRow, QuestBanGroup, QuestContent, QuestContentType, QuestTables, ResourcePack,
         SubQuestRow, Table, TypeName,
     };
-    use open_shen_types::{MainQuestId, QuestId, Retcode};
+    use open_shen_types::{MainQuestId, QuestId, Retcode, UnixMillis};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::coop::CoopTimes;
     use crate::coop::judge::{blocking_quests, guest_can_apply, host_takes_guests};
-    use crate::coop::testing::{self, GUEST, HOST, into_dungeon};
+    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon};
     use crate::runtime::testing::{LEVEL, fixture_pack};
 
     const BLOCKING: QuestId = QuestId(90101);
@@ -323,6 +352,32 @@ mod tests {
         force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
         let refused = Err(Retcode::MP_MODE_NOT_AVAILABLE);
         assert_eq!(host_takes_guests(&host.world, host.player), refused);
+    }
+
+    #[test]
+    fn an_operator_block_flips_mp_mode_off_until_it_runs_out_or_is_lifted() {
+        let mut host = Host::logged_in();
+        host.settle();
+        host.sent();
+        let end = u32::try_from(NOW.as_secs()).unwrap() + 60;
+
+        host.world.entity_mut(host.player).insert(MpBlock(end));
+        host.settle();
+        assert_eq!(host.sent(), [0]);
+
+        let later = WallClock::new(UnixMillis(NOW.0 + 60_000));
+        host.world.insert_resource(later);
+        fire_due(&mut host.world, &mut |_| {});
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+
+        host.world.entity_mut(host.player).insert(MpBlock(end + 60));
+        host.settle();
+        assert_eq!(host.sent(), [0]);
+
+        host.world.entity_mut(host.player).insert(MpBlock(0));
+        host.settle();
+        assert_eq!(host.sent(), [1]);
     }
 
     #[test]

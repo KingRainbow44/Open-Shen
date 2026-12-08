@@ -4127,3 +4127,6 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   `the_added_hooks_see_the_seeded_server_overrides`,
   `an_ability_on_an_owned_gadget_takes_its_top_owners_talent_change`. Still read only under
   `[game.ability] use_server_override_map`.
+- [12-07-2026] (19:50:51) On `feat/game-answered-gameplay-decisions-2`: the human kept the
+  cooling affix resend after a full entry (answered 11-28-2026: keep it, cooldowns survive scene
+  entry), though not official. No code change.

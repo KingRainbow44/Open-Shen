@@ -9,4 +9,6 @@ pub struct DungeonConfig {
     pub single_only_in_co_op: bool,
     /// Honours the row's `forbiddenRestart`, which the 3.4 server never reads.
     pub forbid_restart: bool,
+    /// Replaces only an unanswered entry, where official replaces any unfinished one.
+    pub refuse_unfinished_entry: bool,
 }

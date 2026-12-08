@@ -75,31 +75,11 @@ jobs:
             REGION_DB_PASSWORD: ci
             PUBLIC_IP: 127.0.0.1
             GATE_ADDRESS: 127.0.0.1:22102
-            TURNSTILE_SECRET_FILE: /nonexistent/turnstile
-            TURNSTILE_SITE_KEY: ci
             ADMIN_TOKEN: ci
-            OPEN_SHEN_KEYS: /nonexistent/keys
-            OPEN_SHEN_HUB_DIR: /nonexistent/hub
-            OPEN_SHEN_GID: "1000"
         steps:
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
             - run: docker compose -f src/docker-compose.yml config -q
-            - run: docker compose -f resources/dev-compose.yml config -q
-            - run: docker compose -f resources/deploy-compose.yml config -q
-            - run: docker compose -f resources/region-compose.yml config -q
-            - run: >-
-                  docker compose -f resources/deploy-compose.yml
-                  -f resources/registration-override.yml config -q
-            - run: >-
-                  docker compose -f resources/dev-compose.yml
-                  -f resources/dev-keys-override.yml config -q
-            - run: >-
-                  docker compose -f resources/dev-compose.yml
-                  -f resources/dev-hub-override.yml config -q
-            - run: >-
-                  docker compose -f resources/deploy-compose.yml
-                  -f resources/deploy-keys-override.yml config -q
-            - run: >-
-                  docker compose -f resources/region-compose.yml
-                  -f resources/region-keys-override.yml config -q
+            - run: docker compose -f resources/compose/all-deploy.yml config -q
+            - run: docker compose -f resources/compose/infra-deploy.yml config -q
+            - run: docker compose -f resources/compose/region-deploy.yml config -q

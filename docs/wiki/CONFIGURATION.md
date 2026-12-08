@@ -1,26 +1,28 @@
 # Configuration
 
-Every Open Shen server, and the all-in-one `open-shen` binary, reads one TOML document: a config
-file, with environment variables laid over it. `resources/open-shen.example.toml` is a complete
-example to start from.
+Every Open Shen server reads one TOML document: a configuration file with environment variables
+applied on top. `resources/open-shen.example.toml` lists every section with a short comment on
+each setting. This page covers where the file is read from, environment overrides, and the
+settings that need more explanation than a comment.
 
 ## Where the file comes from
 
-The server looks in three places and takes the first that applies:
+The server checks three sources and uses the first that applies:
 
 1. `--config <path>` on the command line.
 2. The `OPEN_SHEN_CONFIG` environment variable.
-3. `open-shen.toml` in the working directory.
+3. `open-shen.toml` in the folder the server is started from.
 
-A file named by `--config` or `OPEN_SHEN_CONFIG` must exist; if it does not, the server stops
-with a read error. Only the default `./open-shen.toml` may be missing. The document then starts
-empty and every value comes from the environment, which suits a container configured entirely
-through its environment.
+A file named by `--config` or `OPEN_SHEN_CONFIG` must exist. If it does not, the server stops
+with a read error.
 
-The startup log says which case it hit: `config from <path>`, or `no config file, environment
-only`.
+Only the default `./open-shen.toml` may be missing. The document then starts empty and every
+value comes from the environment.
 
-## Environment overrides
+The startup log states which case applied: `config from <path>`, or
+`no config file, environment only`.
+
+## Overriding settings with environment variables
 
 A variable named `OPEN_SHEN__<SECTION>__<KEY>` sets one key of the document, on top of the file:
 
@@ -30,51 +32,62 @@ A variable named `OPEN_SHEN__<SECTION>__<KEY>` sets one key of the document, on 
 | `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` | `tick_hz = 20` in `[game.runtime]` |
 | `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` | `listen = "0.0.0.0:9465"` in `[metrics]` |
 
-The rules:
+### How the name is read
 
-- The prefix is exactly `OPEN_SHEN__`, upper case, two underscores. `open_shen__server__id` is
-  ignored, and `OPEN_SHEN_CONFIG` (one underscore) is the file path, never an override.
-- The rest of the name splits on double underscores, and each part is lowercased. Single
-  underscores stay inside a key: `TICK_HZ` is `tick_hz`.
-- Tables that do not exist yet are created. A variable whose path runs through a key that holds
-  a plain value, not a table, is an error.
-- Variables apply in name order, so a longer path wins over a table a shorter one set:
-  `OPEN_SHEN__METRICS='{ enabled = true, listen = "0.0.0.0:9464" }'` together with
-  `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` listens on port 9465.
-- Two variables that differ only in case name the same key, and the server refuses to start. So
-  does a `.` inside a part (`OPEN_SHEN__DB.PORT__X`).
-- Values may be secrets, so they are never logged. The startup log lists only the keys the
-  environment set (`set from the environment: server.id, metrics.listen`), and a section that
-  fails to load because of an environment value is reported by its name alone.
+- The prefix is exactly `OPEN_SHEN__`: upper case, followed by two underscores.
+  `open_shen__server__id` is ignored. `OPEN_SHEN_CONFIG` has one underscore; it is the file path
+  and is never an override.
+- The rest of the name is split on double underscores, and each part is converted to lower case.
+  Single underscores remain inside a key, so `TICK_HZ` is `tick_hz`.
+- Tables that do not exist yet are created. A variable whose path passes through a key that holds
+  a plain value instead of a table is an error.
+
+### When two variables touch the same key
+
+- Variables are applied in name order, so a longer path takes precedence over a table set by a
+  shorter one. With `OPEN_SHEN__METRICS='{ enabled = true, listen = "0.0.0.0:9464" }'` and
+  `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` both set, the server listens on port 9465.
+- Two variables that differ only in case name the same key, and the server refuses to start. It
+  also refuses a `.` inside a part, as in `OPEN_SHEN__DB.PORT__X`.
+
+### Secrets stay out of the log
+
+Values may be secrets, so the server never logs them. The startup log lists only the keys the
+environment set, for example `set from the environment: server.id, metrics.listen`. A section that
+fails to load because of an environment value is reported by its name only.
+
+For this reason, store passwords and tokens in environment variables rather than in the file.
 
 ### Quoting values
 
-Each value is read as a TOML value, exactly as it would be written after `key = ` in the file:
+Each value is parsed as a TOML value, exactly as it would be written after `key = ` in the file:
 
-- `20` is an integer, `1.5` a float, `true` and `false` booleans, `2026-11-18` a date.
+- `20` is an integer, `1.5` a float, `true` and `false` booleans, and `2026-11-18` a date.
 - `["a", "b"]` is an array and `{ a = 1 }` an inline table.
-- `"text"`, with its quotes, is a string.
+- `"text"` with its quotes is a string.
 
-Text that is not a valid TOML value is taken as a string as it stands, so
+Text that is not a valid TOML value is used as a string unchanged. Therefore
 `OPEN_SHEN__SERVER__REGION=dev` and `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` need no quotes.
 
-A string that looks like a number, a boolean or a date must carry its own quotes, because a value
-is never converted to the type the key expects. `OPEN_SHEN__SERVER__REGION=123` is the integer
-`123`, and `[server]` then fails to load; the region named `123` is written with the quotes inside
-the value:
+> [!WARNING]
+> A string that looks like a number, a boolean or a date must carry its own quotes, because the
+> server never converts a value to the type the key expects. `OPEN_SHEN__SERVER__REGION=123` is
+> the integer `123`, and `[server]` then fails to load.
+
+To name a region `123`, write the quotes inside the value:
 
 ```sh
 OPEN_SHEN__SERVER__REGION='"123"'
 ```
 
-The outer single quotes are for the shell, which strips them and leaves `"123"`. In a Compose
-`environment:` block the same value is `OPEN_SHEN__SERVER__REGION: '"123"'`.
+The outer single quotes are for the shell, which removes them and leaves `"123"`. In a Compose
+`environment:` block, the same value is `OPEN_SHEN__SERVER__REGION: '"123"'`.
 
 ## Idle group scripts (`[game.groups]`)
 
-The game server keeps what it reads out of each group script it has run (the group's monsters,
-gadgets, triggers and suites), and drops it once no world has used the group for a while, as the
-official server does.
+The game server keeps the data it reads from each group script it has run: the group's monsters,
+gadgets, triggers and suites. Once no world has used a group for a set period, the server
+discards that data.
 
 ```toml
 [game.groups]
@@ -82,72 +95,83 @@ script_idle_ms = 300000          # the default: unused for 5 minutes
 script_evict_every_ms = 120000   # the default: looked for every 2 minutes
 ```
 
-- A dropped group is read again from its script, which stays compiled in memory, the next time
-  a world loads it.
+- A discarded group is read again from its script the next time a world loads it.
 - `script_evict_every_ms = 0` is refused at startup.
 
 ## Daily reset time zone (`[game.daily]`)
 
-The 4 am daily reset (shop and tower refreshes, a friend's "Today", days offline) runs on the
-host's clock, as the official server does.
+The 4 am daily reset runs on the host's clock. It covers shop and tower refreshes, a friend's
+"Today", and days offline.
 
 ```toml
 [game.daily]
 timezone = "America/New_York"   # optional: any IANA name, used instead of the host's zone
 ```
 
-- With no `timezone`, the game server reads the host's zone once at startup: `TZ` if set, else
-  `/etc/localtime`. If neither names a zone, it uses UTC.
-- A container sees UTC unless it is given one. Pass `TZ` (for example `TZ: America/New_York` in
-  the Compose `environment:` block), mount the host's `/etc/localtime`, or set `timezone`.
-- Every game server of a region should end up on the same zone, so all its players roll over
-  together. When a region's game servers run on more than one host, set `timezone` rather than
-  trusting each host's zone.
-- Older installs reset at 04:00 UTC whatever the host. Upgrading on a host whose zone is not UTC
-  moves the reset to the host's 04:00, and players can get a second reset that day. Set
-  `timezone = "UTC"` to keep the old time.
-- An unknown name is refused at startup.
+Without `timezone`, the game server reads the host's zone once at startup: `TZ` if it is set,
+otherwise `/etc/localtime`. If neither names a zone, it uses UTC.
+
+Consider the following cases:
+
+- **Containers.** A container uses UTC unless it is given a zone. Pass `TZ` (for example
+  `TZ: America/New_York` in the Compose `environment:` block), mount the host's `/etc/localtime`,
+  or set `timezone`.
+- **Multiple hosts.** Every game server of a region should use the same zone, so that all its
+  players roll over together. When a region's game servers run on more than one host, set
+  `timezone` instead of relying on each host's zone.
+- **Upgrading an older install.** Older installs reset at 04:00 UTC regardless of the host.
+  Upgrading on a host whose zone is not UTC moves the reset to the host's 04:00, and players can
+  receive a second reset that day. Set `timezone = "UTC"` to keep the old time.
+- **Matching official America regions.** These regions run UTC-5 all year. `Etc/GMT+5` is that
+  zone.
+- **Typos.** An unknown name is refused at startup.
 
 ## Free top-ups (`[game.shop]`)
 
-There is no payment provider. A purchase that would cost real money is completed by the game
-server itself, for free, and delivered as a paid order would be.
+There is no payment provider. The game server completes any purchase that would cost real money
+free of charge and delivers it as it would a paid order.
 
 ```toml
 [game.shop]
 free_recharge = true   # the default
 ```
 
-- Genesis Crystal packs give their crystals, with the first-purchase bonus the first time a pack
-  is bought and the normal bonus after that.
-- The Blessing of the Welkin Moon gives its crystals at once and its primogems every day. Once a
-  player has more than 180 days left, another purchase is refused, as in the official game.
-- The battle pass products unlock the Gnostic Hymn, the Gnostic Chorus with its extra levels and
-  reward, or the upgrade from one to the other, for the season that is running.
-- With `free_recharge = false`, every purchase is refused and nothing is granted. Products can
-  still be granted with the `recharge` console command or the admin API.
+Each product behaves as follows:
+
+- **Genesis Crystal packs** grant their crystals, with the first-purchase bonus the first time a
+  pack is bought and the normal bonus after that.
+- **The Blessing of the Welkin Moon** grants its crystals at once and its primogems every day.
+  Once a player has more than 180 days remaining, a further purchase is refused.
+- **The battle pass products** unlock the Gnostic Hymn, the Gnostic Chorus with its extra levels
+  and reward, or the upgrade from one to the other, for the current season.
+
+With `free_recharge = false`, every purchase is refused and nothing is granted. Products can still
+be granted with the `recharge` command or the admin API. Type `recharge` on the game server's
+console, or send it to the Server contact in chat from an account holding `command.recharge`.
 
 ## Quest conditions the server cannot read (`[game.quest]`)
 
-Some quest steps wait on a condition the server has no reading for yet (a newer condition type,
-or one tied to a system that is not built). The official server lets such a condition pass, and
-so does Open Shen by default.
+Some quest steps wait on a condition the server cannot evaluate yet: a newer condition type, or
+one tied to a system that is not implemented. By default, Open Shen lets such a condition pass.
 
 ```toml
 [game.quest]
 strict_unsupported_cond = false   # the default
 ```
 
-- With the default, a step whose accept conditions include one the server cannot read is
-  accepted once its other conditions hold. The server logs the condition's type once per process
-  at debug level.
-- With `strict_unsupported_cond = true`, such a condition never holds, so the step is never
-  accepted on its own. Stricter than the official server; a step can still be started with
-  `quest accept <id> --force`.
+- **The default.** A step whose accept conditions include one the server cannot read is accepted
+  once its other conditions hold. The server logs the condition's type once per process, at debug
+  level.
+- **`strict_unsupported_cond = true`.** Such a condition never holds, so the step is never accepted
+  on its own. The step can still be started with `quest accept <id> --force`, typed on the game
+  server's console or sent to the Server contact in chat from an account holding `command.quest`.
+
+In both modes:
+
 - Only accept conditions are affected. A step's finish and fail objectives of a type the server
-  cannot read never move, as on the official server.
+  cannot read never progress.
 - A main quest that uses a type the server cannot read is still held back by the startability
-  gate and listed by `quest-report`.
+  gate, and listed by `open-shen-cli server quest-report`.
 
 ## Skipping the born screen (`[game.debug]`)
 
@@ -158,13 +182,16 @@ For testing with fresh accounts, the game server can skip the character choice s
 auto_born = false   # the default
 ```
 
-- With `auto_born = true`, a player who logs in without an avatar is born on the spot as Aether,
-  the boy traveler, with the nickname `Traveler`, and goes straight into the world. The name can
-  be changed in game afterwards.
-- The born nickname audit (`[game.audit] url`) is not asked for this name.
+With `auto_born = true`, a player who logs in without an avatar is born immediately as Aether with
+the nickname `Traveler` and enters the world directly. The player can change the name in game
+afterwards.
+
 - If the resource pack refuses the born, the server logs a warning and shows the normal character
   choice screen.
-- Keep it off on a server players use: nobody gets to pick their traveler.
+
+> [!WARNING]
+> Keep this setting off on a server that players use, because it prevents players from choosing
+> their traveler.
 
 ## Metrics (`[metrics]`)
 
@@ -176,19 +203,19 @@ enabled = true            # the default
 listen = "0.0.0.0:9464"   # the default
 ```
 
-- With no `[metrics]` section, both defaults apply, so metrics are on at `0.0.0.0:9464`.
+- With no `[metrics]` section, both defaults apply, so metrics are enabled at `0.0.0.0:9464`.
 - `enabled = false` opens no metrics port at all.
 - If the port cannot be bound, the server stops at startup.
-- Every metric carries the labels `process` (the server kind, or `all-in-one`), `server_id` and,
-  for regional servers with `[server] region` set, `region`.
+- Every metric carries the labels `process` (the server kind, or `all-in-one`) and `server_id`.
+  Regional servers with `[server] region` set also add `region`.
 - The all-in-one serves a single `/metrics` for every server it runs.
 
-Two servers on one host cannot share the port. When several of them start from the same file,
-give each process its own address through the environment:
+Two servers on one host cannot share the port. When more than one process starts from the same
+file, give each process its own address through the environment.
 
 ```sh
 OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465 open-shen-gate --config open-shen.toml
 OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9466 open-shen-game --config open-shen.toml
 ```
 
-Under Compose each container has its own network, so the default port never collides there.
+Under Compose, each container has its own network, so the default port does not collide.

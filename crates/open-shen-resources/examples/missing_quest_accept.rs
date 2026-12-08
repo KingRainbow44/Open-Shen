@@ -1,4 +1,4 @@
-//! Writes `docs/wiki/missing-resources/quest-accept.md`, the sub quests the accept overlay lacks.
+//! Writes `docs/data/quest-accept.md`, the sub quests the accept overlay lacks.
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -11,7 +11,7 @@ use open_shen_types::{MainQuestId, QuestId};
 const USAGE: &str = "usage: missing_quest_accept <pack directory or zip> <output directory>";
 
 const REGENERATE: &str = "cargo run --release -p open-shen-resources \
-                          --example missing_quest_accept -- <pack> docs/wiki/missing-resources";
+                          --example missing_quest_accept -- <pack> docs/data";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args_os().skip(1);

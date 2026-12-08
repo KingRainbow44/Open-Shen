@@ -1025,7 +1025,7 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
   placeholder for a lost cond: it never holds (no quest 0; official's row check refuses a state
   cond naming a quest the excel lacks), so by default (see Open questions) the sub quest gets no
   row and stays `NoAcceptData`, listed with the sub quests no older source has in
-  `docs/wiki/missing-resources/quest-accept.md`. An empty excel accept list (35104, the prologue's
+  `docs/data/quest-accept.md`. An empty excel accept list (35104, the prologue's
   first step) is a real row with no conds, unless the `BinOutput/Quest/` list is the placeholder;
   an excel row with no `acceptCond` key, and no `BinOutput/Quest/` list either, seeds nothing.
 - Every row is `source: FanSeed`.
@@ -1244,7 +1244,7 @@ its permission node).
   before its excel. 4,926 sub quests whose only accept cond names quest 0 and 1,035 the seed lacks
   get no row, so 4,395 of 4,507 main quests are `NoAcceptData`; the prologue mains (351 to 363)
   are fully seeded. 27 rows carry finish or fail combs, each over the same conds as 7.2. The list
-  is `docs/wiki/missing-resources/quest-accept.md`, written by resources'
+  is `docs/data/quest-accept.md`, written by resources'
   `missing_quest_accept` example. The M5 to M8+ support counts above predate the quest 0 rule.
 - [11-19-2026] (03:05:41) Seed review fixes: `acceptCond` now comes from the seed's excel and from
   its `BinOutput/Quest/` only where the excel lost it or for mains 351 and 363 (17 rows; 37003,
@@ -1672,7 +1672,9 @@ its permission node).
   `SET_IS_FLYABLE` finish exec of every step of a main it ended that never finished. A forced accept
   into a later main never finishes 356 and still leaves the flag unset; `prop is_flyable 1` covers
   it. Tests: `a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped` (`api.rs`, a
-  new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`.
+  new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`. Confirmed by the
+  human (11-28-2026): keep official and fix only our own skip commands; the skip fix above is that
+  fix, so nothing more is built.
 - [11-25-2026] (19:33:58) Design on `fix/player-quest-parent-rollback` (seen live on uid
   100000012: 39404, `isMpBlock`, accepted at every login and failed on every scene entry by
   `QUEST_CONTENT_ENTER_MY_WORLD`, so `IS_MP_MODE_AVAILABLE` flipped 0 then 1 each login). Its fail

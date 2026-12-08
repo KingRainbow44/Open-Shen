@@ -1,0 +1,131 @@
+name: open-shen
+
+networks:
+    # Every region project joins it by this name.
+    open-shen:
+        name: open-shen
+        ipam: { config: [{ subnet: "${OPEN_SHEN_SUBNET:-172.30.0.0/16}" }] }
+
+configs:
+    open-shen:
+        content: |
+            [sdk.http]
+            listen = "0.0.0.0:8080"
+
+            [dispatch.http]
+            listen = "0.0.0.0:8081"
+    nats:
+        # `$$` leaves the token for NATS to read from its env; max_payload is the broker's 10 MiB.
+        content: |
+            port: 4222
+            http_port: 8222
+            max_payload: 10MB
+            authorization {
+                token: $$NATS_TOKEN
+            }
+    caddy:
+        content: |
+            {
+                servers {
+                    # Caddy 2.11 drops request headers holding an underscore unless they are listed here.
+                    expected_underscore_headers x-rpc-device_id
+                }
+            }
+
+            {$$SITE_ADDRESS} {
+                request_header -CF-Connecting-IP
+                @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
+                reverse_proxy @dispatch dispatch:8081
+                reverse_proxy sdk:8080
+            }
+
+x-server: &server
+    image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
+    restart: unless-stopped
+    stop_grace_period: 100s
+    networks: [open-shen]
+    configs: [{ source: open-shen, target: /etc/open-shen/open-shen.toml }]
+    environment: &env
+        OPEN_SHEN__BROKER__KIND: nats
+        OPEN_SHEN__BROKER__NATS__URLS: '["nats://nats:4222"]'
+        OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+        OPEN_SHEN__SERVER__ID: "1"
+        RUST_LOG: ${RUST_LOG:-info}
+
+x-health: &health
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+services:
+    nats:
+        image: nats:2.15-alpine
+        restart: unless-stopped
+        command: ["-c", "/etc/nats/nats.conf"]
+        environment: { NATS_TOKEN: "${NATS_TOKEN:?set NATS_TOKEN}" }
+        configs: [{ source: nats, target: /etc/nats/nats.conf }]
+        networks: [open-shen]
+        healthcheck:
+            <<: *health
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+
+    accounts-db:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: accounts
+            POSTGRES_USER: open_shen
+            POSTGRES_PASSWORD: ${ACCOUNTS_DB_PASSWORD:?set ACCOUNTS_DB_PASSWORD}
+        # Postgres 18 keeps its data in a versioned folder below this mount, not at it.
+        volumes: ["accounts-pg:/var/lib/postgresql"]
+        networks: [open-shen]
+        healthcheck:
+            <<: *health
+            test: ["CMD", "pg_isready", "-U", "open_shen", "-d", "accounts"]
+
+    sdk:
+        <<: *server
+        command: ["open-shen-sdk"]
+        environment:
+            <<: *env
+            OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
+            OPEN_SHEN__SDK__DATABASE__URL: postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
+            OPEN_SHEN__SDK__GATE_ADDRESS: ${GATE_ADDRESS:?set GATE_ADDRESS to one region gate as PUBLIC_IP:GATE_1_PORT}
+            # Only containers on this network reach sdk, Caddy among them.
+            OPEN_SHEN__SDK__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
+        depends_on:
+            nats: { condition: service_healthy }
+            accounts-db: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+
+    dispatch:
+        <<: *server
+        command: ["open-shen-dispatch"]
+        environment:
+            <<: *env
+            OPEN_SHEN__DISPATCH__REGIONS: ${DISPATCH_REGIONS:?set DISPATCH_REGIONS to a TOML table of regions}
+            OPEN_SHEN__DISPATCH__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
+        depends_on:
+            nats: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/healthz"]
+
+    proxy:
+        image: caddy:2.11-alpine
+        restart: unless-stopped
+        ports: ["80:80", "443:443"]
+        environment: { SITE_ADDRESS: "${PUBLIC_DOMAIN:-:80}" }
+        configs: [{ source: caddy, target: /etc/caddy/Caddyfile }]
+        volumes: ["caddy-data:/data"]
+        networks: [open-shen]
+        depends_on:
+            sdk: { condition: service_healthy }
+            dispatch: { condition: service_healthy }
+
+volumes:
+    accounts-pg: {}
+    caddy-data: {}

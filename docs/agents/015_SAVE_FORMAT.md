@@ -523,7 +523,7 @@ Recorded by the game binary through the `metrics` facade and exported on `/metri
 
 `PLAYER_FORMAT`, `BLOCK_FORMAT` and `HOME_FORMAT` start at 1; every `PersistEntry.schema` starts at
 `SchemaVersion(1)`.
-Saved parts of the game binary itself: `game/offline-op-cursor`.
+Saved parts of the game binary itself: `game/offline-op-cursor`, and 033's `game/mp-block`.
 
 ## Events and intents
 

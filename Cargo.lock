@@ -3605,7 +3605,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "open-shen-replay"
+name = "open-shen-resources"
+version = "0.1.0"
+dependencies = [
+ "open-shen-types",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "open-shen-robot"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
@@ -3623,19 +3636,6 @@ dependencies = [
  "time",
  "tokio",
  "toml",
-]
-
-[[package]]
-name = "open-shen-resources"
-version = "0.1.0"
-dependencies = [
- "open-shen-types",
- "serde",
- "serde_json",
- "thiserror",
- "toml",
- "tracing",
- "zip",
 ]
 
 [[package]]

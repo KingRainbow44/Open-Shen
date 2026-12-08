@@ -1,0 +1,161 @@
+name: open-shen-${REGION:?set REGION}
+
+networks:
+    open-shen: { external: true, name: open-shen }
+    region: {}
+
+configs:
+    open-shen:
+        content: |
+            [resources]
+            path = "/pack"
+
+            [gate]
+            listen = "0.0.0.0:22102"
+
+            [multi]
+            services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
+
+            [node]
+
+x-server: &server
+    image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
+    restart: unless-stopped
+    stop_grace_period: 100s
+    networks: [open-shen, region]
+    configs: [{ source: open-shen, target: /etc/open-shen/open-shen.toml }]
+    environment: &env
+        OPEN_SHEN__BROKER__KIND: nats
+        OPEN_SHEN__BROKER__NATS__URLS: '["${NATS_URL:-nats://nats:4222}"]'
+        OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+        OPEN_SHEN__SERVER__REGION: ${REGION:?set REGION}
+        OPEN_SHEN__SERVER__ID: "1"
+        OPEN_SHEN__DBGATE__DATABASE__URL: postgres://open_shen:${REGION_DB_PASSWORD:?set REGION_DB_PASSWORD}@db/region
+        RUST_LOG: ${RUST_LOG:-info}
+
+x-health: &health
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+x-after-node: &after-node
+    node: { condition: service_healthy }
+
+services:
+    # Off the shared network, where every region's `db` would answer to the same name.
+    db:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: region
+            POSTGRES_USER: open_shen
+            POSTGRES_PASSWORD: ${REGION_DB_PASSWORD:?set REGION_DB_PASSWORD}
+        # Postgres 18 keeps its data in a versioned folder below this mount, not at it.
+        volumes: ["region-pg:/var/lib/postgresql"]
+        networks: [region]
+        healthcheck:
+            <<: *health
+            test: ["CMD", "pg_isready", "-U", "open_shen", "-d", "region"]
+
+    node:
+        <<: *server
+        command: ["open-shen-node"]
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-node", "--health"]
+
+    dbgate:
+        <<: *server
+        command: ["open-shen-dbgate"]
+        depends_on:
+            <<: *after-node
+            db: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-dbgate", "--health"]
+
+    game-1:
+        <<: *server
+        command: ["open-shen-game"]
+        volumes:
+            - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
+        environment:
+            <<: *env
+            OPEN_SHEN__GAME__TUNNEL__LISTEN: tcp:0.0.0.0:22301
+            # Region-prefixed, since a bare `game-1` is ambiguous on the shared network.
+            OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301
+        networks:
+            open-shen: {}
+            region: { aliases: ["${REGION}-game-1"] }
+        depends_on:
+            <<: *after-node
+            dbgate: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-game", "--health"]
+            # The game answers its ping only once the pack is loaded.
+            start_period: 60s
+
+    gate-1:
+        <<: *server
+        command: ["open-shen-gate"]
+        ports: ["${GATE_1_PORT:-22102}:22102/udp"]
+        environment:
+            <<: *env
+            OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP:?set PUBLIC_IP to the IP clients reach this host on}
+            OPEN_SHEN__GATE__ADVERTISE_PORT: ${GATE_1_PORT:-22102}
+        depends_on:
+            <<: *after-node
+            game-1: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-gate", "--health"]
+
+    multi:
+        <<: *server
+        command: ["open-shen-multi"]
+        # Multi reads its mail and social caps from the pack's const table.
+        volumes:
+            - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
+        depends_on:
+            <<: *after-node
+            dbgate: { condition: service_healthy }
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-multi", "--health"]
+
+    admin:
+        <<: *server
+        command: ["open-shen-admin"]
+        ports: ["127.0.0.1:${ADMIN_PORT:-22400}:22400"]
+        volumes:
+            - admin-tls:/admin-tls
+        environment:
+            <<: *env
+            OPEN_SHEN__ADMIN__LISTEN: "0.0.0.0:22400"
+            OPEN_SHEN__ADMIN__TLS__DIR: /admin-tls
+            OPEN_SHEN__ADMIN__TOKENS: '[{ name = "ops", token_env = "ADMIN_TOKEN", permissions = "*" }]'
+            ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN to 32 bytes or more, e.g. openssl rand -base64 24}
+        depends_on: *after-node
+        healthcheck:
+            <<: *health
+            test: ["CMD", "open-shen-admin", "--health"]
+
+    # On this project's network only, so `admin` is always this region's admin server.
+    cli:
+        image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
+        entrypoint: ["open-shen-cli"]
+        profiles: ["tools"]
+        networks: [region]
+        volumes: ["admin-tls:/admin-tls:ro"]
+        environment:
+            OPEN_SHEN_ADMIN_ENDPOINT: https://admin:22400
+            OPEN_SHEN_ADMIN_CA: /admin-tls/cert.pem
+            OPEN_SHEN_ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN to 32 bytes or more, e.g. openssl rand -base64 24}
+        # Healthy, not just started: admin writes cert.pem before it serves.
+        depends_on: { admin: { condition: service_healthy } }
+
+volumes:
+    region-pg: {}
+    admin-tls: {}

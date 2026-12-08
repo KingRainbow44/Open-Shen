@@ -8,15 +8,17 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
 
 ---
 
-- `docker-compose.yml`: The all-in-one `open-shen` binary in one container built from the
-  checkout, the example config mounted, SQLite in the `data` volume, ports 8080 and 22102/udp,
-  `PUBLIC_IP` the gate's advertised IP and sdk's `gate_address` host.
+- `docker-compose.yml`: The development stack, built from the checkout: node hosting the hub on a
+  Unix socket in the `hub` volume, sdk, dispatch, dbgate, game, gate, multi, admin on
+  `127.0.0.1:22400` (token from `ADMIN_TOKEN`, a local default), the `tools`-profile `cli` and
+  Caddy on 8080; config and Caddyfile inlined under `configs:`, SQLite in the `data` volume,
+  `OPEN_SHEN_PACK` required, `PUBLIC_IP` the gate's advertised IP and sdk's `gate_address` host.
 - `open-shen-admin/`: The admin server: the region's operator gRPC API, bearer tokens with
   permission sets, TLS with a generated certificate, calls handed to the admin router.
 - `open-shen-cli/`: The operator CLI over the admin gRPC API: accounts, player lookups and
   ops, server lists and command lines, text or JSON output.
-- `open-shen-client/`: The patch DLL `openshen.dll` the 7.2 client loads in place of its
-  `Astrolabe.dll`: server key swap, signature check, SDK key, HTTP redirect.
+- `open-shen-client/`: The client patch submodule: the DLL `openshen.dll` the 7.2 client loads
+  in place of its `Astrolabe.dll`: server key swap, signature check, SDK key, HTTP redirect.
 - `open-shen-dbgate/`: The dbgate server: the region's only door to player, block and home rows,
   offline ops, region bans, player deletes and wish history.
 - `open-shen-dispatch/`: The dispatch server: region list, gate choice from each region's node
@@ -28,7 +30,7 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
   records, the slot cache and pushes to a player's game.
 - `open-shen-node/`: The region's node server: the server registry and command table, the online
   and home maps, login arbitration, kick routing.
-- `open-shen-replay/`: The packet replay tool: a recorded client session replayed through sdk,
+- `open-shen-robot/`: The packet replay tool: a recorded client session replayed through sdk,
   dispatch and gate, the replies compared with the recorded ones per check.
 - `open-shen-sdk/`: The sdk server: accounts, password logins, session, combo and authkey tokens,
   runtime settings and the registration page.

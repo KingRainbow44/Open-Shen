@@ -1,15 +1,16 @@
 //! Leaving a co-op world: back to one's own world, the host's kick, and the dissolve.
 
 use open_shen_ecs::prelude::{
-    Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
-    emit, send,
+    Entity, HandlerCtx, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock, World,
+    WorldKind, WorldOwner, emit, send,
 };
+use open_shen_feature_match::match_state::{MatchState, on_team_started};
 use open_shen_player_core::team::{selected_avatars, share_grown_field};
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
     BackMyWorldReq, BackMyWorldRsp, ChangeWorldToSingleModeReq, ChangeWorldToSingleModeRsp,
-    ClientReconnectNotify, ClientReconnectReason, PlayerQuitFromMpNotify, SceneKickPlayerNotify,
-    SceneKickPlayerReq, SceneKickPlayerRsp,
+    ClientReconnectNotify, ClientReconnectReason, MpBlockNotify, PlayerQuitFromMpNotify,
+    SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_gadget::rescale_monsters;
@@ -20,7 +21,7 @@ use tracing::debug;
 
 use super::admit::left_unentered;
 use super::chat::{Hint, hint};
-use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp, quit_mp_valid_time};
+use super::judge::{Back, MpBlock, QuitMp, can_back, can_kick, quit_mp, quit_mp_valid_time};
 use super::{PlayerLeftWorld, Return, Target, send_now};
 use crate::runtime::{WorldCx, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -137,6 +138,61 @@ pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     }
 
     kick(world, owner, target, QuitReason::KICK_BY_PLAY);
+}
+
+pub(crate) const MP_BLOCK_USAGE: &str = "mpblock <seconds>";
+
+/// Official `onServerBlockPlayerMpNotify` as the `mpblock <seconds>` command; 0 lifts the block.
+pub(crate) fn mp_block(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {MP_BLOCK_USAGE}");
+    let [seconds] = args else {
+        return Err(usage());
+    };
+    let seconds = seconds.parse::<u32>().map_err(|_| usage())?;
+
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    if seconds == 0 {
+        world.entity_mut(player).insert(MpBlock(0));
+        return Ok(vec![format!("lifted the co-op block of {uid}")]);
+    }
+
+    let now = u32::try_from(world.resource::<WallClock>().now().as_secs()).unwrap_or(u32::MAX);
+    let end = now.saturating_add(seconds);
+    world.entity_mut(player).insert(MpBlock(end));
+
+    let matching = world
+        .get::<MatchState>(player)
+        .is_some_and(|state| !state.is_idle());
+    on_team_started(world, uid);
+
+    let owner = *world.resource::<WorldOwner>();
+    let guests: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(guest, _)| guest)
+        .filter(|guest| *guest != owner.uid)
+        .collect();
+    let in_big_world = owner.kind == WorldKind::Big;
+    let interrupted = matching || (in_big_world && !guests.is_empty());
+    if in_big_world && uid == owner.uid {
+        for guest in guests {
+            kick(world, uid, guest, QuitReason::KICK_BY_HOST_BLOCK);
+        }
+    } else if in_big_world {
+        defer(world, move |cx| go_home(cx, uid, QuitReason::BE_BLOCKED));
+    }
+
+    // Official notifies only a block that interrupted something.
+    if interrupted {
+        let notify = MpBlockNotify { end_time: end, ..MpBlockNotify::default() };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    Ok(vec![format!("blocked {uid} from co-op until {end}")])
 }
 
 /// The host asked for single mode with guests here.
@@ -299,7 +355,9 @@ mod tests {
     use open_shen_proto::game::PlayerPreEnterMpNotify;
     use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
     use open_shen_proto::game::player_pre_enter_mp_notify::State;
-    use open_shen_proto::game::{EnterSceneReadyReq, PlayerLogoutReq, SceneInitFinishReq};
+    use open_shen_proto::game::{
+        EnterSceneReadyReq, PlayerApplyEnterMpReq, PlayerLogoutReq, SceneInitFinishReq,
+    };
     use open_shen_types::{EntityCategory, EntityId, UnixMillis};
 
     use std::sync::Arc;
@@ -636,6 +694,33 @@ mod tests {
         assert_eq!(quit_reason(&packets), Some(QuitReason::BACK_TO_MY_WORLD));
         let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_blocked_guest_goes_home_still_blocked_and_cannot_apply_again() {
+        let mut coop = Coop::joined().await;
+        let end = coop
+            .on(HOST, |world| {
+                let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+                mp_block(world, guest, &["60".to_owned()]).unwrap();
+                world.get::<MpBlock>(guest).unwrap().0
+            })
+            .await;
+
+        let (target, blob, version) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.arrive(10, GUEST, target, (blob, version)).await;
+        let apply = PlayerApplyEnterMpReq {
+            target_uid: HOST.0,
+            ..PlayerApplyEnterMpReq::default()
+        };
+        let last = MessageKind::PlayerApplyEnterMpRsp;
+        let Packet::PlayerApplyEnterMpRsp(rsp) = coop.request(10, apply.into(), last).await else {
+            unreachable!("request stops at the response");
+        };
+
+        assert_eq!((rsp.retcode, rsp.param), (Retcode::MP_IS_BLOCK.0, end));
         coop.shutdown().await;
     }
 

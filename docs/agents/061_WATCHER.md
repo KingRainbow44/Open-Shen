@@ -648,7 +648,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `TimeIntervalHurtEvent` | 1 | `CUR_AVATAR_HURT` 1 | 043 `CreatureDamaged` window (route) | M5 |
 | `UnlockScenePointEvent` | 1 | `UNLOCK_SCENE_POINT` 1 | 054 `PointUnlocked` | M5 |
 | `AvatarExpeditionStartEvent` | 0 | `START_AVATAR_EXPEDITION` 0 | 054 `ExpeditionStarted` | M5 |
-| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained`; built on an assumed slot order | M5 |
+| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained`; built on the slot order the human ruled (open question 1) | M5 |
 | `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route); built | M5+ |
 | `MainCoopSavePointAndEvent` | 37 | `MAIN_COOP_SAVE_POINT_AND` 37 | 060 `MainCoopSavePoint` (route) | M5+ |
 | `DailyTaskVarUpdateEvent` | 7 | `DAILY_TASK_VAR_EQUAL` 7 | 060 `DailyTaskVarChanged` (route) | M5+ |
@@ -691,7 +691,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
 | `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
 | `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
-| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | server entry on `AnimalCaptured`, fed by the game seam's capture; built on the assumed layout (072 Open questions) | M8+ |
+| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | server entry on `AnimalCaptured`, fed by the game seam's capture; built on the layout the human ruled (072 Open questions) | M8+ |
 | `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
 | `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
 | `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report_with`; built | M8+ |
@@ -890,7 +890,8 @@ built on that reading and marked as an assumption pending the maintainer. Built 
 `FINISH_CHAPTER` (done once chapter p0 ends, refreshed from chapters already ended),
 `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (p0 the lowest artifact rank, each level gained adds 1)
 and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
-pass schedule runs). Built so (11-30, build-first sprint, built on the assumed answer):
+pass schedule runs). The maintainer confirmed these three readings (human, 11-28-2026). Built so
+(11-30, build-first sprint, built on the assumed answer):
 the three `*_AREA_EXPLORE_PERCENT` kinds and the six activity play level kinds (Progress 11-30
 15:50); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds, `ANY_AVATAR_UPGRADE_LEVEL`,
 `ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` (Progress 12-01). Each recovered
@@ -1140,8 +1141,9 @@ achievements) under the feature each proves:
     `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*` and the rest): the 7.2 client holds their codes,
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
-    assumed readings (Progress 11-26), the `*_AREA_EXPLORE_PERCENT` and activity play level kinds
-    too (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds (Progress 12-01). The rest
+    readings the human confirmed (11-28-2026); the `*_AREA_EXPLORE_PERCENT` and activity play
+    level kinds on assumed readings (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds
+    (Progress 12-01). The rest
     wait on 079 "Post-3.4 quest, talk and watcher server types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
@@ -1168,7 +1170,7 @@ achievements) under the feature each proves:
 - [ ] M8 leaf entries with no table entry on main, each waiting on its owner: the custom
   dungeon and music game kinds (073, stubs only). Built: the miracle ring kinds (072's ring,
   FEA-372), `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
-  `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
+  `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's ruled layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
@@ -1245,8 +1247,8 @@ achievements) under the feature each proves:
   `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED`
   (Progress, 11-26 05:37), `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (11-26 06:30),
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (11-27 21:10), and `OBTAIN_AVATAR` and
-  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` on the assumed slot orders of open questions 1 and 2
-  (11-26 00:16 and 19:33), which the human still confirms.
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` on the slot orders of open questions 1 and 2
+  (11-26 00:16 and 19:33), which the human ruled (11-28-2026).
 
 ## Open questions
 
@@ -2235,7 +2237,10 @@ achievements) under the feature each proves:
   `a_login_while_the_daily_reset_holds_a_later_day_counts_nothing`, seen failing first;
   `a_relog_after_a_shift_and_a_reset_counts_no_second_day` pins the shift, login, reset, relogin
   case. Sign-in rewards are an empty stub (`SignInInfoRsp`), so no other path counts logins. The
-  QST-162 checks shift while logged out now; in-game, not run.
+  QST-162 checks shift while logged out now; in-game, not run. One edge stays: after a shift
+  while logged out, a login, then `time reset`, a login on the real day equal to the shifted day
+  counts the battle pass `LOGIN` mission once more; accepted with no per-watcher add day saved
+  (human, 11-28-2026).
 - [11-26-2026] (05:40:00) Design, QST-235's last two kinds (`feat/world-scene-open-leftovers`), each
   official 3.4 (`player/watcher/watcher.cpp`, the fire sites named).
   - `SIT_DOWN_IN_POINT` (1 achievement, 81005: p0 `3`, p1 `SitPointOnStatue_ForAchievement`):

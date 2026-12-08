@@ -525,10 +525,11 @@ time out with 036's 5 s request timeout; the glue answers `SVR_ERROR`.
 
 ### Requests answered empty
 
-`GetChatEmojiCollectionReq` (empty), `SetChatEmojiCollectionReq` (`SUCC`, not stored),
 `GetRecentMpPlayerListReq` (empty), `PlayerReportReq` (`SUCC`, logged at `info!` with both uids
 and the reason, agent). `GetBeyondPlayerInfoReq` answers the players' online states (above), still
-with no Miliastra Wonderland data (human answer 2026-11-21: a dull response).
+with no Miliastra Wonderland data (human answer 2026-11-21: a dull response). The chat emoji
+favourites are stored as official (Progress 11-25-2026 20:12:55; human, 11-28-2026: store them,
+as official).
 
 ## Persistence
 

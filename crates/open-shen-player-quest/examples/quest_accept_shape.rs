@@ -1,4 +1,4 @@
-//! Writes `docs/wiki/missing-resources/quest-accept-shape.md`, the accept rows' shape findings.
+//! Writes `docs/data/quest-accept-shape.md`, the accept rows' shape findings.
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -13,7 +13,7 @@ use open_shen_resources::{
 const USAGE: &str = "usage: quest_accept_shape <pack directory or zip> <output directory>";
 
 const REGENERATE: &str = "cargo run --release -p open-shen-player-quest \
-                          --example quest_accept_shape -- <pack> docs/wiki/missing-resources";
+                          --example quest_accept_shape -- <pack> docs/data";
 
 /// The batch order: story mains first.
 const TYPES: [(MainQuestType, &str); 8] = [

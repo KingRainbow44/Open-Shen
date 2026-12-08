@@ -8,7 +8,7 @@ use open_shen_world_combat::all_avatars_dead;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_group::event::raise;
 use open_shen_world_scene::enter::{
-    Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
+    Entering, Replace, ScenePresence, TransferDest, TransferReason, begin_transfer,
     begin_transfer_replacing, can_transfer, can_transfer_replacing, set_return_location,
 };
 use open_shen_world_scene::kind::SceneKind;
@@ -159,13 +159,22 @@ pub fn check_enter_led(
         if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
-        // Replacing: a 7.2 panel can hold a jump unanswered, so in-transfer is no refusal.
-        if let Err(retcode) = can_transfer_replacing(world, *player) {
+        // Official replaces any unfinished jump, the strict switch only an unanswered one.
+        if let Err(retcode) = can_transfer_replacing(world, *player, replace_rule(world)) {
             return refuse(retcode);
         }
     }
 
     Ok(())
+}
+
+/// Which unfinished entry a replacing transfer takes over, by `refuse_unfinished_entry`.
+pub fn replace_rule(world: &World) -> Replace {
+    let config = world.get_resource::<DungeonConfig>();
+    match config.is_some_and(|config| config.refuse_unfinished_entry) {
+        true => Replace::Unanswered,
+        false => Replace::Unfinished,
+    }
 }
 
 /// 3.4 had no `forbidMpType`, so this is stricter and waits on the co-op switch.
@@ -343,7 +352,8 @@ fn enter_one(
         at: plan.arrival,
     };
 
-    begin_transfer_replacing(world, player, dest, TransferReason::DungeonEnter)?;
+    let replace = replace_rule(world);
+    begin_transfer_replacing(world, player, dest, TransferReason::DungeonEnter, replace)?;
 
     world.entity_mut(player).insert(back);
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
@@ -913,18 +923,38 @@ mod tests {
         assert_eq!(harness.instance().players, [OWNER]);
     }
 
-    #[test]
-    fn an_answered_jump_in_place_still_holds_off_a_dungeon_entry() {
+    /// A dungeon entry while a jump in place sits at `state`.
+    fn enter_past_a_jump(state: EnterState, refuse_unfinished_entry: bool) -> Retcode {
         let mut harness = Harness::new();
+        let config = DungeonConfig {
+            refuse_unfinished_entry,
+            ..DungeonConfig::default()
+        };
+        harness.world.insert_resource(config);
         let player = harness.player(OWNER);
         jump_in_place(&mut harness.world, player).unwrap();
-        harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+        harness.world.get_mut::<Entering>(player).unwrap().state = state;
         let plan = plan(&harness, FIGHT);
 
-        let refused = enter(&mut harness.world, plan);
+        code_of(enter(&mut harness.world, plan))
+    }
 
-        assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
-        assert!(harness.dungeon_scene().is_none());
+    #[test]
+    fn an_unfinished_jump_in_place_is_replaced_by_a_dungeon_entry_as_official() {
+        assert_eq!(enter_past_a_jump(EnterState::Done, false), Retcode::SUCC);
+        assert_eq!(enter_past_a_jump(EnterState::Ready, false), Retcode::SUCC);
+    }
+
+    #[test]
+    fn the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump() {
+        assert_eq!(
+            enter_past_a_jump(EnterState::Done, true),
+            Retcode::IN_TRANSFER
+        );
+        assert_eq!(
+            enter_past_a_jump(EnterState::Ready, true),
+            Retcode::IN_TRANSFER
+        );
     }
 
     #[test]
@@ -1207,9 +1237,14 @@ mod tests {
         assert_eq!((back.scene_id, back.pos), (BIG_WORLD, stood));
     }
 
-    #[test]
-    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+    /// A passed jump dungeon whose player stands in a GM teleport the client has readied.
+    fn ready_teleport_in_a_jump(refuse_unfinished_entry: bool) -> (Harness, Entity) {
         let mut harness = Harness::new();
+        let config = DungeonConfig {
+            refuse_unfinished_entry,
+            ..DungeonConfig::default()
+        };
+        harness.world.insert_resource(config);
         harness.enter(OWNER, JUMP);
         pass(&mut harness);
         let player = harness.player(OWNER);
@@ -1221,6 +1256,28 @@ mod tests {
 
         begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
         harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+
+        (harness, player)
+    }
+
+    #[test]
+    fn a_jump_replaces_a_ready_teleport_and_moves_the_player_to_one_instance() {
+        let (mut harness, player) = ready_teleport_in_a_jump(false);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, SECOND_SCENE);
+        let mut runs = harness.world.query::<&DungeonScene>();
+        let holding = runs
+            .iter(&harness.world)
+            .filter(|run| run.players.contains(&OWNER))
+            .count();
+        assert_eq!(holding, 1);
+    }
+
+    #[test]
+    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+        let (mut harness, player) = ready_teleport_in_a_jump(true);
 
         let refused = quit(&mut harness.world, player, QuitReason::Client);
 

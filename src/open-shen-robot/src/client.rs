@@ -1,0 +1,340 @@
+//! The 7.2 client's side of sdk, dispatch and gate, as much of it as a replay needs.
+
+use std::io;
+use std::net::SocketAddr;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use open_shen_crypto::{Ec2b, XorPad};
+use open_shen_kcp::{CONNECT_DATA, Control, HANDSHAKE_LEN, Handshake, KcpConfig, KcpError};
+use open_shen_proto::game::{PacketHead, QueryCurrRegionHttpRsp};
+use open_shen_proto::{CmdId, DESCRIPTORS, Message};
+use open_shen_protobuf::Reader;
+use open_shen_protobuf::reflect::{DynamicMessage, merge_dynamic};
+use open_shen_types::CloseReason;
+use serde_json::{Value as Json, json};
+use tokio::net::UdpSocket;
+use tokio::time::{Duration, Instant, timeout, timeout_at};
+
+use crate::codec::{Chunks, CodecError, Frame, parse_frame, write_frame};
+
+pub(crate) const CLIENT_VERSION: &str = "OSRELWin7.2.0";
+const DEVICE_ID: &str = "open-shen-robot";
+const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
+const KCP_TICK: Duration = Duration::from_millis(10);
+const RECV_BUFFER: usize = 2048;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ClientError {
+    #[error("http: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("{step} refused: {answer}")]
+    Refused { step: &'static str, answer: String },
+    #[error("cur region: {0}")]
+    Region(String),
+    #[error("socket: {0}")]
+    Io(#[from] io::Error),
+    #[error("gate sent no establish")]
+    NoEstablish,
+    #[error("kcp: {0:?}")]
+    Kcp(KcpError),
+    #[error("{0}")]
+    Codec(#[from] CodecError),
+}
+
+/// The sdk account id as text and the combo token the gate checks.
+pub(crate) struct Login {
+    pub account_id: String,
+    pub combo_token: String,
+}
+
+/// Password login, then the combo login, as the 7.2 client's sdk does them.
+pub(crate) async fn sdk_login(
+    http: &reqwest::Client,
+    base: &str,
+    account: &str,
+    password: &str,
+) -> Result<Login, ClientError> {
+    let shield = json!({ "account": account, "password": password, "is_crypto": false });
+    let data = post(
+        http,
+        &format!("{base}/hk4e_global/mdk/shield/api/login"),
+        &shield,
+    )
+    .await?;
+
+    let field = |name: &str| {
+        data["account"][name]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (account_id, token) = (field("uid"), field("token"));
+
+    let inner = json!({ "uid": account_id, "token": token, "guest": false }).to_string();
+    let combo = json!({ "app_id": 4, "channel_id": 1, "data": inner, "device": DEVICE_ID });
+    let url = format!("{base}/hk4e_global/combo/granter/login/v2/login");
+    let data = post(http, &url, &combo).await?;
+    let combo_token = data["combo_token"].as_str().unwrap_or_default().to_owned();
+
+    Ok(Login { account_id, combo_token })
+}
+
+async fn post(http: &reqwest::Client, url: &str, body: &Json) -> Result<Json, ClientError> {
+    let answer: Json = http
+        .post(url)
+        .header("x-rpc-device_id", DEVICE_ID)
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await?
+        .json()
+        .await?;
+    if answer["retcode"].as_i64() != Some(0) {
+        return Err(ClientError::Refused { step: "sdk", answer: answer.to_string() });
+    }
+
+    Ok(answer["data"].clone())
+}
+
+/// What the cur region answer gives a client: where the gate is, its pad and its ticket.
+pub(crate) struct Region {
+    pub gate: SocketAddr,
+    pub pad: XorPad,
+    pub ticket: String,
+}
+
+/// Asked without a `key_id`, so dispatch answers in plain base64.
+pub(crate) async fn query_region(
+    http: &reqwest::Client,
+    base: &str,
+    region: &str,
+) -> Result<Region, ClientError> {
+    let url = format!("{base}/query_cur_region/{region}?version={CLIENT_VERSION}");
+    let answer: Json = http.get(url).send().await?.json().await?;
+    let content = answer["content"].as_str().unwrap_or_default();
+    let bytes = STANDARD
+        .decode(content)
+        .map_err(|error| ClientError::Region(format!("content: {error}")))?;
+
+    let rsp = decode_cur_region(&bytes)?;
+    if rsp.retcode != 0 {
+        return Err(ClientError::Region(format!(
+            "retcode {}: {}",
+            rsp.retcode, rsp.msg
+        )));
+    }
+
+    let info = rsp.region_info.unwrap_or_default();
+    let gate = format!("{}:{}", info.gateserver_ip, info.gateserver_port)
+        .parse()
+        .map_err(|error| ClientError::Region(format!("gate address: {error}")))?;
+    let ec2b = Ec2b::parse(&rsp.client_secret_key)
+        .map_err(|error| ClientError::Region(format!("client_secret_key: {error}")))?;
+
+    Ok(Region {
+        gate,
+        pad: ec2b.derive_pad(),
+        ticket: rsp.connect_gate_ticket,
+    })
+}
+
+/// Dispatch writes it in the 7.2 numbering.
+///
+/// The base and version sets list messages alike.
+fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError> {
+    let (_, index) = QueryCurrRegionHttpRsp::descriptor();
+    debug_assert_eq!(
+        DESCRIPTORS.messages[index as usize].name,
+        "QueryCurrRegionHttpRsp"
+    );
+    let set = &open_shen_proto_v72::DESCRIPTORS;
+    let mut dynamic = DynamicMessage::default();
+
+    merge_dynamic(
+        &open_shen_proto_v72::numbering(set),
+        index,
+        &mut dynamic,
+        &mut Reader::new(bytes),
+    )
+    .map_err(|error| ClientError::Region(format!("decode: {error}")))?;
+
+    Ok(QueryCurrRegionHttpRsp::from_dynamic(dynamic))
+}
+
+/// One KCP session to the gate.
+///
+/// Frames go out under the region pad until the switch.
+pub(crate) struct GateSession {
+    socket: UdpSocket,
+    gate: SocketAddr,
+    kcp: Control,
+    outbox: Vec<Vec<u8>>,
+    conv: u32,
+    token: u32,
+    started: Instant,
+    region: XorPad,
+    session: Option<XorPad>,
+    chunks: Chunks,
+    next_seq: u32,
+}
+
+impl GateSession {
+    pub async fn connect(gate: SocketAddr, region: XorPad) -> Result<Self, ClientError> {
+        let socket = UdpSocket::bind("127.0.0.1:0").await?;
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
+        socket.send_to(&connect.encode(), gate).await?;
+
+        let mut buffer = [0; RECV_BUFFER];
+        let (len, _) = timeout(HANDSHAKE_WAIT, socket.recv_from(&mut buffer))
+            .await
+            .map_err(|_| ClientError::NoEstablish)??;
+        let frame: &[u8; HANDSHAKE_LEN] = buffer[..len]
+            .try_into()
+            .map_err(|_| ClientError::NoEstablish)?;
+        let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
+            return Err(ClientError::NoEstablish);
+        };
+
+        // The server's own control: other KCP libraries ack with a 28-byte header the gate rejects.
+        let kcp = Control::new(conv.get(), token.get(), &KcpConfig::default());
+
+        Ok(Self {
+            socket,
+            gate,
+            kcp,
+            outbox: Vec::new(),
+            conv: conv.get(),
+            token: token.get(),
+            started: Instant::now(),
+            region,
+            session: None,
+            chunks: Chunks::default(),
+            next_seq: 1,
+        })
+    }
+
+    pub fn switch_to_session(&mut self, pad: XorPad) {
+        self.session = Some(pad);
+    }
+
+    pub async fn send(&mut self, cmd_id: CmdId, body: &[u8]) -> Result<(), ClientError> {
+        let head = PacketHead {
+            client_sequence_id: self.next_seq,
+            sent_ms: unix_millis(),
+            ..PacketHead::default()
+        };
+        self.next_seq += 1;
+
+        let mut frame = write_frame(cmd_id, &head, body);
+        self.session
+            .as_ref()
+            .unwrap_or(&self.region)
+            .apply(&mut frame);
+
+        self.kcp.send(&frame).map_err(ClientError::Kcp)?;
+        let outbox = &mut self.outbox;
+        self.kcp
+            .flush(&mut |datagram| outbox.push(datagram.to_vec()));
+
+        self.push().await
+    }
+
+    /// Reads and acks until `until`, returning every whole frame the gate sent meanwhile.
+    pub async fn poll(&mut self, until: Instant) -> Result<Vec<Frame>, ClientError> {
+        let mut frames = Vec::new();
+        let mut buffer = [0; RECV_BUFFER];
+
+        loop {
+            let tick = (Instant::now() + KCP_TICK).min(until);
+            if let Ok(received) = timeout_at(tick, self.socket.recv_from(&mut buffer)).await {
+                self.input(&buffer[..received?.0]);
+                // A login burst is hundreds of datagrams; take them all before the next update.
+                loop {
+                    match self.socket.try_recv_from(&mut buffer) {
+                        Ok((len, _)) => self.input(&buffer[..len]),
+                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+            }
+
+            let now_ms = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
+            let outbox = &mut self.outbox;
+            self.kcp
+                .update(now_ms, &mut |datagram| outbox.push(datagram.to_vec()));
+
+            self.push().await?;
+            self.drain(&mut frames)?;
+
+            if Instant::now() >= until {
+                return Ok(frames);
+            }
+        }
+    }
+
+    fn input(&mut self, datagram: &[u8]) {
+        if datagram.len() == HANDSHAKE_LEN {
+            return;
+        }
+
+        if let Err(error) = self.kcp.input(datagram) {
+            eprintln!("kcp dropped a datagram: {error:?}");
+        }
+    }
+
+    fn drain(&mut self, frames: &mut Vec<Frame>) -> Result<(), ClientError> {
+        while let Some(message) = self.kcp.recv() {
+            let frame = self.open(message)?;
+            if let Some(whole) = self.chunks.take(frame)? {
+                frames.push(whole);
+            }
+        }
+
+        Ok(())
+    }
+
+    /// The token response is the last frame under the region pad, so try the current one first.
+    fn open(&self, message: Vec<u8>) -> Result<Frame, ClientError> {
+        let pads = [self.session.as_ref(), Some(&self.region)];
+        let mut last = CodecError::Frame("no pad");
+
+        for pad in pads.into_iter().flatten() {
+            let mut attempt = message.clone();
+            pad.apply(&mut attempt);
+            match parse_frame(&attempt) {
+                Ok(frame) => return Ok(frame),
+                Err(error) => last = error,
+            }
+        }
+
+        Err(last.into())
+    }
+
+    async fn push(&mut self) -> Result<(), ClientError> {
+        for datagram in std::mem::take(&mut self.outbox) {
+            self.socket.send_to(&datagram, self.gate).await?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn disconnect(&self) -> Result<(), ClientError> {
+        let frame = Handshake::Disconnect {
+            conv: self.conv,
+            token: self.token,
+            code: CloseReason::ClientClose.code(),
+        };
+        self.socket.send_to(&frame.encode(), self.gate).await?;
+
+        Ok(())
+    }
+}
+
+fn unix_millis() -> u64 {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}

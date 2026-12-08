@@ -938,7 +938,7 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
 - Answered (human, in 048: "a pack overlay Server/ChestDropFix.json keyed (scene, group,
   config_id) -> chest_drop_id or drop_tag, read by the loader over the script's fields"):
   `Scripts/` is copied from the 7.1-era scripts with no script overlay, so a fix to a group script
-  (the 3,674 bare chests in `docs/wiki/missing-resources/chest-drops.md` need a `drop_tag` or
+  (the 3,674 bare chests in `docs/data/chest-drops.md` need a `drop_tag` or
   `chest_drop_id`) is lost on the next build. Should the build gain a script overlay, or should
   such fixes live in a `Server/` table keyed by scene, group and config id? The `Server/` table:
   `ChestDropFix`.

@@ -378,7 +378,9 @@ no group for `RetractGadget`, nor for a client detector (official
 `SetClientDetectorCoolDownResult`), unless the 7.2 client sent its own detection: a quick use
 carrying `client_detector_info` reads as `UseParam::ClientDetection`, whose config list being
 non-empty is the `DetectNearby` effect's `found`; `apply_use` starts the group with that outcome
-and the seam answers `client_detector_result` (client recovery, 11-26 entry). A one-off gather point detector never reaches `apply_use`: the
+and the seam answers `client_detector_result` (client recovery, 11-26 entry; kept by the human,
+11-28-2026, FEA-197's miss check shows whether a miss sends the list). A one-off gather point
+detector never reaches `apply_use`: the
 seam searches, then `detect::apply_gather_search` settles the use as official
 `WidgetOneoffGatherPointDetector::onQuickUse` (below). A scan camera's quick use answers `FAIL`
 (official `WidgetScanCamera` has no `onQuickUse` of its own). An attach ability group or capture widget's quick use toggles its
@@ -453,7 +455,7 @@ drop and its trifle their item limit type, and a tag without one yields nothing,
 count observer is not built (067's open question 4). 061's `CAPTURE_ANIMAL` watchers then step
 on player-watcher's `AnimalCaptured`, carrying the material, the monster, the monster row's
 `describeId` (none without a row) and `match_tags` (the widget's tags the monster also has),
-read on the assumed layout under Open questions.
+read on the layout the human ruled under Open questions.
 
 Linnea's own net (7.2, FEA-385): her aimed shot at an animal runs the post-3.4 ability action
 `CaptureAnimalByAvatar` (045), whose unnamed `IICNFAPHEGO` list holds the capture tags (1001 to
@@ -1324,8 +1326,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   - [x] The treasure spot answer: the detection answers inside the quick use
     (`TreasureMapDetectorDataNotify` to the world, FEA-205), so no `on_treasure_spots` or
     `WidgetTreasureSpots` event exists.
-  - [x] 061's `CAPTURE_ANIMAL` watcher, built on the assumed param layout (Open questions):
-    the capture feeds `AnimalCaptured`; tests first. Human decision on the in-game check (FEA-195).
+  - [x] 061's `CAPTURE_ANIMAL` watcher, built on the param layout the human ruled (Open
+    questions): the capture feeds `AnimalCaptured`; tests first (FEA-195).
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
   view event (`WidgetSlotsChanged`).
 - [x] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
@@ -1357,8 +1359,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     to 28050109, birds 28030401 to 28030411, each with a capture row). Param 2 is empty on every
     row, so official's fourth set, `describe_id_set`, has no 7.2 source.
   - Built on the assumed answer (2026-11-30): the layout above, 0-based p0 the material, p2 the
-    capture tags, p3 the monsters, and p1, the one slot left, read as the describe ids. The human
-    decision stays on FEA-195's in-game checks.
+    capture tags, p3 the monsters, and p1, the one slot left, read as the describe ids.
   - Answered (human, 11-28-2026): build with this layout, as built.
 - Client recovery, partly answered (11-26 entry): the 7.2 client files the hint circle's map mark
   under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
@@ -1371,7 +1372,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   one that is not slotted, or keep ignoring it? Ignored until answered.
 - Official 3.4's `WidgetClientCollector::onClientReport` decompiles to -1 (`FAIL`) after a
   successful collect as well as without `is_client_collect`; Open Shen answers `SUCC` to a
-  collect. Follow official and answer `FAIL` to every collector report?
+  collect. Follow official and answer `FAIL` to every collector report? Answered (human,
+  11-28-2026): keep `SUCC` until a 7.2 in-game check shows the client wants `FAIL`, as built.
 - Client recovery (12-04, B-36): the Sorush widget (220076 and 220079, `ConfigWidgetSorush`,
   gadgets 45002001 and 45002002, tags `ActionPanel` and `FlyAttach`) is the 7.2 client's way to a
   Sorush ride, through `QuickUseWidgetReq`'s `sorush_info` (pos 9, rot 12, slot 5), with

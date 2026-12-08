@@ -932,8 +932,8 @@ later clock rule of 048, 049, 057, 061, 064, 070, 074, 075 and the audit month a
 warns, refreshes nothing and keeps the saved boundary, and the boundary timer still fires at each
 boundary (the audit auto pass runs there) and refreshes at the first one past the saved boundary.
 So a `time reset` after a `time shift` never refreshes the shifted day twice; a stamp far ahead,
-from a big shift, is waited out (orchestrator assumption, banked as q151 for the human: never grant
-twice). Every saved per-day or per-week stamp follows the same rule: `boundaries_crossed` (0 for
+from a big shift, is waited out (orchestrator assumption q151, answered by the human 11-28-2026:
+the hold rule everywhere, never grant twice). Every saved per-day or per-week stamp follows the same rule: `boundaries_crossed` (0 for
 a stamp on a later day) where the code counts boundaries, an earlier-than compare where it only
 asks. 068's forge points, 069's requests, hunting, Natlan bounties, routines and blossom
 sections, 071's match punishments, 060's commissions, encounter points and random tasks, 052's
@@ -2099,3 +2099,6 @@ each proves:
 - [12-05-2026] (055 knock-on, open question 1): `RoleCombatCoin` (10053) is a `Currency` prop,
   the pose shop coin 206 of 055's material map; the Theater's run coin no longer writes it (082
   open question 5). A save still holding 10053 has it dropped at load, as every `Currency` prop.
+- [12-07-2026] (19:52:20) On `feat/game-answered-gameplay-decisions-2`: the hold rule (q151) is
+  the human's ruling (11-28-2026), everywhere. Rechecked: no `on_later_day` or `boundaries_since`
+  is left, so every daily and weekly stamp already holds and no code changed.
