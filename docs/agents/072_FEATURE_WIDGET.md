@@ -378,7 +378,9 @@ no group for `RetractGadget`, nor for a client detector (official
 `SetClientDetectorCoolDownResult`), unless the 7.2 client sent its own detection: a quick use
 carrying `client_detector_info` reads as `UseParam::ClientDetection`, whose config list being
 non-empty is the `DetectNearby` effect's `found`; `apply_use` starts the group with that outcome
-and the seam answers `client_detector_result` (client recovery, 11-26 entry). A one-off gather point detector never reaches `apply_use`: the
+and the seam answers `client_detector_result` (client recovery, 11-26 entry; kept by the human,
+11-28-2026, FEA-197's miss check shows whether a miss sends the list). A one-off gather point
+detector never reaches `apply_use`: the
 seam searches, then `detect::apply_gather_search` settles the use as official
 `WidgetOneoffGatherPointDetector::onQuickUse` (below). A scan camera's quick use answers `FAIL`
 (official `WidgetScanCamera` has no `onQuickUse` of its own). An attach ability group or capture widget's quick use toggles its
