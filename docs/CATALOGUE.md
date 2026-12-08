@@ -1522,10 +1522,10 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-220** `mail <title> <text> [item:count...] [--item-limit-type <type>]` sends a mail to the target; its claim counts under the item limit type, none when left out (FEA-72).
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`, `mail_takes_an_item_limit_type_wherever_it_stands`, `a_valued_flag_is_read_wherever_it_stands_and_needs_its_value`
   - [x] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
-- [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate, `openstate reset` returns to what a fresh login opens.
-  - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`, `reset_returns_to_what_a_fresh_login_opens_and_names_each_closed_state`
+- [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate, `openstate reset` returns to what a fresh login opens, keeping the client-opened (`allowClientOpen`) states, which the client opens once in its tutorials and never again.
+  - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`, `reset_reopens_what_a_fresh_login_opens_keeps_client_opened_ones_and_names_each_closed_one`
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run `openstate all`; the session stays open, gate logs no `over the rate limit` line and its inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons show at once and stay after a relog.
-  - [ ] **In-game:** on an account still in the opening quests, run `openstate all`, then `openstate reset` and `relog`; the map's reminder list no longer offers Daily Commission Rewards or card game challengers, and the handbook's Domains tab no longer shows Trounce Domain.
+  - [ ] **In-game:** on an account still in the opening quests, run `openstate all`, then `openstate reset` and `relog`; the map's reminder list no longer offers Daily Commission Rewards or card game challengers, and the handbook's Domains tab no longer shows Trounce Domain; the Paimon menu keeps all its buttons.
 
 ### 1.41 World and combat commands
 Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 035, 046. Milestones: M2, M3, M5.

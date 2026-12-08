@@ -41,7 +41,7 @@ frontends.
   `daily::claim_by_gm`, Katheryne's score talk; `daily refresh` is custom,
   player-core's `daily::force_refresh`, past a saved reset on a later day; `openstate` runs as a
   custom command, `all` as one
-  `OpenStateUpdateNotify` of every stored state, `reset` back to what a fresh login opens; `relog` (alias `reconnect`) is custom too and
+  `OpenStateUpdateNotify` of every stored state, `reset` back to what a fresh login opens, client-opened states kept; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `chatban <seconds> | off` is custom, setting
   player-core's `ChatBlock` to now plus the seconds or clearing it; `questblock unlock|normal` is custom, official GM
   `QUEST BLOCK UNLOCK|NORMAL` through coop's `unlock_quest_block` and `normal_quest_block`;
