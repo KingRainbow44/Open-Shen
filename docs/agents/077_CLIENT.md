@@ -920,3 +920,6 @@ README-level description only.
   PLT-7's in-game check is unticked (its code changed) and now carries FUT-14's log lines; the
   16.3 header names the revived design. Held unmerged on `feat/map-data-key-guard` for the human's
   ack, since 078 recorded "No guard" (11-17).
+- [12-07-2026] (20:43:23) The human revived FUT-14 ("Merge the guard"), reversing the 11-17 "No
+  guard", so it no longer waits for an ack. Built on `feat/client-server-key-site-guard`, cut from
+  current main in place of `feat/map-data-key-guard`.
