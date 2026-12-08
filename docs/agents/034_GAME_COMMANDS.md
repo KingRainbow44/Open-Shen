@@ -507,10 +507,11 @@ GM time command: `TimeUtils::setTimeOffsetFromFile` reads one offset in seconds 
 `../time_offset.txt` when the process starts, refuses a second set, and `getNow`/`getNowMs` add it
 to every game-rule clock read, the Lua `os.time` excepted. Ours is the same offset, held by the
 region instead of a file and changeable while running, as the request asks (agent). Moving it back
-takes running worlds back with it (030); times a player's save stamped at the later clock can
-wait out the difference, and a connected 7.2 client keeps forward-dated state (the resin dialog
-throttle) until restarted, so the reply says both (human, 11-24-2026). Two `time shift` at once
-can lose one (035).
+takes running worlds back with it (030); a daily or weekly stamp saved at the later clock holds
+until the clock passes it, so no day or week refreshes twice (054's hold rule), and quest time
+variables wait out the difference too; a connected 7.2 client keeps forward-dated state (the
+resin dialog throttle) until restarted, so the reply says both (human, 11-24-2026; reworded at
+the human's answer, 11-28-2026). Two `time shift` at once can lose one (035).
 
 `suite <group_id> <suite_id>` is official GM `GROUP_SUITE ADD_EXTRA` (`procGroupSuite`): the group
 must be loaded in the target's scene (`find_group`, official `Scene::findGroup`), else `group <id>
