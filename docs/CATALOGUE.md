@@ -9817,7 +9817,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `set_map_layer_unlock_state_unlocks_a_list_and_relocks_one`, `set_map_layer_unlock_state_refuses_an_unplaced_layer_and_a_bad_flag`; player-core `map_layers_unlock_and_relock_with_one_event_per_moving_set`, `a_set_that_moves_nothing_writes_no_layers_and_tells_no_one`, `a_layer_in_no_scene_refuses_the_list_and_writes_nothing`; game `a_map_layer_change_rewrites_the_unlock_facts_through_the_route`; proto-v72 `v72_player_world_scene_info_carries_the_map_layer_info_at_9`
   - see also: ACC-293
   - [x] **In-game:** `quest accept 7719213 --force @<uid>` then `quest finish 7719213 @<uid>` (`SET_MAP_LAYER_UNLOCK_STATE` layer 3701 to 1); the gate trace shows `PlayerWorldSceneInfoListNotify` (29592) whose scene 3 info carries 3701 in `unlock_map_layer_list` and its group 37 in `unlock_map_layer_group_list`; on the map, layer 3701's floor shows as unlocked and group 37's layer toggle is shown, and after a relog the login list still carries both.
-- [x] **QST-218** `SET_IS_FLYABLE` lets the player glide.
+- [x] **QST-218** `SET_IS_FLYABLE` lets the player glide; as official only that exec sets the flag, and a GM `quest finish` that ends a main past its `SET_IS_FLYABLE` step runs it (the human kept this, 11-28-2026).
   - [x] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
 - [x] **QST-219** `SET_IS_WEATHER_LOCKED` locks or unlocks the weather.
   - [ ] **In-game:** in Act I's 360, finish step 36005 (`SET_IS_WEATHER_LOCKED` 0); the weather changes again on its own afterwards.
