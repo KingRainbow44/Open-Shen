@@ -21,8 +21,8 @@ use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge}
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    CheckSegmentCRCReq, PingReq, PlayerForceExitReq, PlayerLogoutReq, PlayerSetLanguageReq,
-    SetPlayerBornDataReq,
+    CheckSegmentCRCReq, GmTalkReq, PingReq, PlayerForceExitReq, PlayerLogoutReq,
+    PlayerSetLanguageReq, SetPlayerBornDataReq,
 };
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
@@ -48,7 +48,7 @@ use crate::save::{LeaveReason, leave_world};
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
 
-/// The game binary's own handlers: ping, segment CRC, language, logout and the born screen.
+/// The game binary's own handlers: ping, segment CRC, language, logout, the born screen, GM talk.
 pub fn plugin() -> Plugin {
     Plugin {
         name: "game-login",
@@ -66,6 +66,7 @@ fn register(registrar: &mut Registrar) {
     registrar.on_request::<PlayerForceExitReq, _>(crate::save::on_force_exit);
     // Whatever the plugin order: without player-core it answers FAIL, as no born screen was sent.
     registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
+    registrar.on_notify::<GmTalkReq>(crate::console::gm_talk::on_gm_talk);
 }
 
 /// Node's epoch for one login of a uid.

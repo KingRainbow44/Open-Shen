@@ -55,13 +55,20 @@ address = "192.168.1.20"
 For a public server, use the values its administrator provides. These are often a domain with
 `port = 443` and `https = true`.
 
-The file holds three more keys:
+The file holds four more keys:
 
 - `console`: `"shown"` opens a console window beside the game with the patch's log. The default
   is `"hidden"`.
 - `require_fetched_keys`: see the next section.
 - `redirected_domains`: the domains the patch redirects to your server. Leave it unchanged unless
   you know it needs to change.
+- `chainload`: DLLs the patch loads once its own hooks are in, such as client mods. Paths are
+  relative to the game folder, or absolute; they load in order and each one is logged to
+  `open-shen-patch.log`. The default is an empty list.
+
+  ```toml
+  chainload = ["mods/gm_overlay.dll"]
+  ```
 
 Two launch options take precedence over the file: `--ps-addr <host>` sets the address and
 `--ps-port <port>` sets the port. Use them to switch between servers without editing

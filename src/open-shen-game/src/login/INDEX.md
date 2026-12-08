@@ -34,7 +34,8 @@ node bookkeeping, kicks, ping and the client language.
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
 - `hotfix.rs`: `with_versions`, `PlayerLoginRsp`'s version and resource fields from the session's
   `[[dispatch.hotfix]]` entry, on a successful login only.
-- `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
+- `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler,
+  `text_map` (a `LanguageType` to its pack `Lang`).
 - `load.rs`: `load`, `LoadedBlock`: the save-wait entry and its blocks (over dbgate's block pages
   only when it holds just the unacknowledged ones, the player from dbgate when it holds none),
   else dbgate's `player.load` and every block page, opened with `open_player` and `open_block`; a
@@ -45,7 +46,7 @@ node bookkeeping, kicks, ping and the client language.
   `on_session_open` (picks the session's hotfix entry by the
   ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
   (closes `TransferFailed` past `transfer_timeout_ms`) and `take_transfer`, `on_frame`, `on_session_closed`, the reconnect hold timer (none
-  armed once stopping), the game's own `plugin`.
+  armed once stopping), the game's own `plugin` (GM talk's `GmTalkReq` included).
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
   subscriptions, player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
   player is offline), re-announce on a node restart (every home claim held here as an

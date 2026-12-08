@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::{Component, HandlerCtx, World};
 use open_shen_proto::game::{LanguageType, PlayerSetLanguageReq, PlayerSetLanguageRsp};
+use open_shen_resources::Lang;
 use open_shen_types::{Retcode, UnixMillis};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,29 @@ pub struct PlayerCreatedAt(pub UnixMillis);
 pub(crate) fn language(value: u32) -> Option<LanguageType> {
     let language = LanguageType(i32::try_from(value).ok()?);
     (language != LanguageType::NONE && language.name().is_some()).then_some(language)
+}
+
+/// `NONE` and values the schema does not name have no text map.
+pub(crate) fn text_map(language: LanguageType) -> Option<Lang> {
+    let lang = match language {
+        LanguageType::EN => Lang::En,
+        LanguageType::SC => Lang::Chs,
+        LanguageType::TC => Lang::Cht,
+        LanguageType::FR => Lang::Fr,
+        LanguageType::DE => Lang::De,
+        LanguageType::ES => Lang::Es,
+        LanguageType::PT => Lang::Pt,
+        LanguageType::RU => Lang::Ru,
+        LanguageType::JP => Lang::Jp,
+        LanguageType::KR => Lang::Kr,
+        LanguageType::TH => Lang::Th,
+        LanguageType::VN => Lang::Vi,
+        LanguageType::ID => Lang::Id,
+        LanguageType::TR => Lang::Tr,
+        LanguageType::IT => Lang::It,
+        _ => return None,
+    };
+    Some(lang)
 }
 
 pub(crate) fn on_set_language(
@@ -83,5 +107,32 @@ mod tests {
         );
         let language = world.get::<ClientLanguage>(ctx.player).unwrap();
         assert_eq!(language.0, LanguageType::FR);
+    }
+
+    #[test]
+    fn every_client_language_reads_its_own_text_map() {
+        let expected = [
+            (LanguageType::EN, Lang::En),
+            (LanguageType::SC, Lang::Chs),
+            (LanguageType::TC, Lang::Cht),
+            (LanguageType::FR, Lang::Fr),
+            (LanguageType::DE, Lang::De),
+            (LanguageType::ES, Lang::Es),
+            (LanguageType::PT, Lang::Pt),
+            (LanguageType::RU, Lang::Ru),
+            (LanguageType::JP, Lang::Jp),
+            (LanguageType::KR, Lang::Kr),
+            (LanguageType::TH, Lang::Th),
+            (LanguageType::VN, Lang::Vi),
+            (LanguageType::ID, Lang::Id),
+            (LanguageType::TR, Lang::Tr),
+            (LanguageType::IT, Lang::It),
+        ];
+        for (language, lang) in expected {
+            assert_eq!(text_map(language), Some(lang), "{language:?}");
+        }
+
+        assert_eq!(text_map(LanguageType::NONE), None);
+        assert_eq!(text_map(LanguageType(99)), None);
     }
 }

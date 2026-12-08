@@ -17,6 +17,8 @@ pub struct WeaponRow {
     pub weapon_base_exp: u32,
     pub weapon_promote_id: u32,
     pub weapon_prop: Vec<WeaponProp>,
+    /// The client's sprite name.
+    pub icon: String,
     /// 0 slots kept, as the dump has them.
     pub skill_affix: Vec<u32>,
     /// Mora per refinement step, indexed by the current refinement.

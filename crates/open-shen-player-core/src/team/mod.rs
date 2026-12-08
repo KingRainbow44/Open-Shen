@@ -84,7 +84,7 @@ impl Default for TeamRules {
     fn default() -> Self {
         let limits = TeamLimits::default();
         Self {
-            team_size: 4,
+            team_size: 5,
             default_teams: limits.default_teams,
             max_teams: limits.max_teams,
             change_avatar_cd: Duration::from_secs(1),

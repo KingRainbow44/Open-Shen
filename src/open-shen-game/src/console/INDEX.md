@@ -1,7 +1,8 @@
 # Index of `console/`
 
 Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the shared line path, the executor, the admin subjects, the stdin and chat frontends.
+names, the shared line path, the executor, the admin subjects, the stdin, chat and GM talk
+frontends.
 
 ## Notes
 
@@ -40,7 +41,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `daily::claim_by_gm`, Katheryne's score talk; `daily refresh` is custom,
   player-core's `daily::force_refresh`, past a saved reset on a later day; `openstate` runs as a
   custom command, `all` as one
-  `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
+  `OpenStateUpdateNotify` of every stored state, `reset` back to what a fresh login opens; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `chatban <seconds> | off` is custom, setting
   player-core's `ChatBlock` to now plus the seconds or clearing it; `questblock unlock|normal` is custom, official GM
   `QUEST BLOCK UNLOCK|NORMAL` through coop's `unlock_quest_block` and `normal_quest_block`;
@@ -152,6 +153,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   refresh; `announce_notify`.
 - `frontend/stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
+- `gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain console line
+  as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in `GmTalkRsp`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past

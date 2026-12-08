@@ -1799,6 +1799,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         id: MAIN_PICTURE,
         unlock_type: ProfilePictureUnlockType::ByParentQuest,
         unlock_param: MAIN.0,
+        ..ProfilePictureRow::default()
     };
 
     let (mut avatars, depot, trials) = trial_tables();

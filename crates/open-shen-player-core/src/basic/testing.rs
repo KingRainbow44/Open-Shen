@@ -509,12 +509,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         id: CHAIR,
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
+        ..FurnitureRow::default()
     };
 
     let virtual_chair = FurnitureRow {
         id: VIRTUAL_CHAIR,
         stack_limit: 0,
         special_furniture_type: SpecialFurnitureType::Virtual,
+        ..FurnitureRow::default()
     };
 
     pack.set_item(ItemTables {
@@ -919,6 +921,7 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
         id: id.0,
         unlock_type,
         unlock_param,
+        ..ProfilePictureRow::default()
     };
     let by_avatar =
         |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);

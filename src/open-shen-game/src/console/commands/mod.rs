@@ -426,8 +426,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "openstate",
             aliases: &[],
-            usage: "openstate <id> [value] | openstate all",
-            summary: "set an open state, or open every one",
+            usage: "openstate <id> [value] | openstate all | openstate reset",
+            summary: "set an open state, open every one, or reset to what a fresh login opens",
             node: Some("command.openstate"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(open_state),
@@ -731,7 +731,7 @@ pub fn stock() -> Vec<CommandSpec> {
 
 /// `all` opens what the early quests would, so the rest of the game is reachable without them.
 fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || "usage: openstate <id> [value] | openstate all".to_owned();
+    let usage = || "usage: openstate <id> [value] | openstate all | openstate reset".to_owned();
     if let [all] = args
         && all == "all"
     {
@@ -741,6 +741,13 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         open_state::set_many(world, player, states);
 
         return Ok(vec![format!("opened {} open states", rows.len())]);
+    }
+
+    if let [reset] = args
+        && reset == "reset"
+    {
+        let open = open_state::reset(world, player);
+        return Ok(vec![format!("reset open states, {open} open")]);
     }
 
     let (id, value) = match args {

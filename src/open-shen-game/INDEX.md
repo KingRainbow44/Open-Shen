@@ -34,8 +34,8 @@ The game server: world tasks, login and save, offline operations.
   timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
   `free_recharge`, on by default).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
-  the executor, the admin subjects, the stdin and chat consoles, indexed in
-  `src/console/INDEX.md`.
+  the executor, the admin subjects, the stdin and chat consoles and the GM talk packets, indexed
+  in `src/console/INDEX.md`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the

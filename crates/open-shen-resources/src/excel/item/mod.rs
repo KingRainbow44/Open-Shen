@@ -15,6 +15,8 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct MaterialRow {
     pub id: ItemId,
+    /// The client's sprite name, such as `UI_ItemIcon_202`.
+    pub icon: String,
     pub item_type: ItemType,
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
@@ -629,6 +631,8 @@ pub struct CoolDown {
 #[serde(rename_all = "camelCase", default)]
 pub struct ReliquaryRow {
     pub id: ItemId,
+    /// The client's sprite name.
+    pub icon: String,
     pub main_prop_depot_id: u32,
     pub append_prop_depot_id: u32,
     /// The sub stats it is created with. Absent means none.
@@ -691,6 +695,8 @@ pub struct EquipAffixRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct FurnitureRow {
     pub id: ItemId,
+    /// The client's sprite name.
+    pub icon: String,
     pub stack_limit: u32,
     pub special_furniture_type: SpecialFurnitureType,
 }
