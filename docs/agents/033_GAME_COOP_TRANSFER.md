@@ -721,6 +721,10 @@ pub fn dissolve(cx: &mut WorldCx, reason: LeaveReason);
 | `Transfer(home)` | `KICK_BY_HOST_ENTER_HOME` | same |
 | `Disconnect` | none | the host is saved and held for 120 s (031); guests stay, and `GraceExpired` dissolves the world if the host has not come back |
 
+Official 3.4 sends a logging-out host's guests `BACK_TO_MY_WORLD` (3) and no
+`SceneKickPlayerNotify`; this server sends `KICK_BY_HOST_LOGOUT` (4), whose 7.2 text names the
+host's logout, as the human kept (11-28-2026; MP-31).
+
 Guests leave first, so their saves and transfers start while the host's world still exists. A
 stopping world leaves its owner first, so the dissolve runs before any guest's own leave. On
 `Shutdown` the gate's `Fresh` login for each guest goes to another live game, since node never
