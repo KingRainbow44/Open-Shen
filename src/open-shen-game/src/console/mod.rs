@@ -7,6 +7,7 @@ pub mod combat;
 pub mod commands;
 pub mod exec;
 pub mod frontend;
+pub(crate) mod gm_talk;
 pub(crate) mod handle;
 pub mod registry;
 pub mod remote;

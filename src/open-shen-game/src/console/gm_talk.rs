@@ -1,0 +1,1171 @@
+//! `GmTalkReq` from the GM mod: a console line, or one JSON request, answered with `GmTalkRsp`.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use open_shen_ecs::prelude::{
+    ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
+};
+use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::basic::{self, profile::Profile};
+use open_shen_player_core::item::{self, Reliquary, Weapon};
+use open_shen_player_quest::quest_global_var;
+use open_shen_player_quest::random::{is_random_quest, sub_row};
+use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
+use open_shen_proto::game::{GmTalkReq, GmTalkRsp, LanguageType};
+use open_shen_resources::{
+    AvatarRow, AvatarTables, Lang, MainQuestType, NameIndex, NameKind, QualityType, QuestContent,
+    ResourcePack, SubQuestRow, TypeName,
+};
+use open_shen_transport::admin::{AdminOutcome, Caller};
+use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
+use open_shen_types::{QuestId, WeaponType};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tracing::debug;
+
+use super::frontend::render;
+use super::handle::LineCall;
+use super::registry::CommandRegistry;
+use crate::login::language::{ClientLanguage, text_map};
+use crate::login::{LoginEpoch, OnlineEntry};
+use crate::runtime::{RuntimeEnv, defer};
+
+const PROTOCOL_VERSION: u32 = 1;
+const RETCODE_OK: i32 = 0;
+const RETCODE_FAILED: i32 = 1;
+const DEFAULT_ITEMS: usize = 50;
+const MAX_ITEMS: usize = 200;
+const QUEST_NODE: &str = "command.quest";
+/// Well under the tunnel's 8 MiB frame cap, past which the flush kicks the player.
+const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
+const TRUNCATED: &str = "\n... (truncated)";
+/// Per player, since each `items` request runs a blocking pack scan.
+const IN_FLIGHT_LIMIT: usize = 4;
+const BUSY: &str = "busy: wait for the last answer";
+
+#[derive(Debug, PartialEq)]
+struct Request {
+    id: Value,
+    lang: Option<LanguageType>,
+    op: Op,
+}
+
+#[derive(Debug, Deserialize)]
+struct Envelope {
+    v: Option<u32>,
+    lang: Option<i32>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+enum Op {
+    Hello,
+    Run { line: String },
+    Avatars,
+    Items(ItemQuery),
+    Quests,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(default)]
+struct ItemQuery {
+    query: String,
+    kind: ItemKind,
+    offset: usize,
+    limit: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ItemKind {
+    #[default]
+    All,
+    Material,
+    Weapon,
+    Artifact,
+    Furniture,
+}
+
+#[derive(Debug, Serialize)]
+struct Reply {
+    v: u32,
+    id: Value,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<Data>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Failure>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Failure {
+    code: Code,
+    message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Code {
+    BadRequest,
+    Permission,
+    Internal,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum Data {
+    Hello(Hello),
+    Run(RunLines),
+    Avatars(AvatarList),
+    Items(ItemPage),
+    Quests(QuestList),
+}
+
+#[derive(Debug, Serialize)]
+struct Hello {
+    uid: u32,
+    nickname: String,
+    level: u32,
+    permissions: String,
+    commands: Vec<CommandEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct CommandEntry {
+    name: &'static str,
+    aliases: &'static [&'static str],
+    usage: &'static str,
+    summary: &'static str,
+    allowed: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct RunLines {
+    lines: Vec<String>,
+    success: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct AvatarList {
+    avatars: Vec<AvatarEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct AvatarEntry {
+    id: u32,
+    name: String,
+    quality: u32,
+    element: &'static str,
+    weapon: &'static str,
+    owned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    level: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    constellation: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct ItemPage {
+    total: usize,
+    items: Vec<ItemEntry>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct ItemEntry {
+    id: u32,
+    name: String,
+    quality: u32,
+    kind: ItemKind,
+    owned: u32,
+}
+
+#[derive(Debug, Default, Serialize)]
+struct QuestList {
+    parents: Vec<ParentEntry>,
+    global_vars: Vec<GlobalVar>,
+}
+
+#[derive(Debug, Serialize)]
+struct ParentEntry {
+    id: u32,
+    title: String,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    state: &'static str,
+    vars: Vec<i32>,
+    subs: Vec<SubEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct SubEntry {
+    id: u32,
+    title: String,
+    state: &'static str,
+    order: u32,
+    finish: Vec<CondEntry>,
+    fail: Vec<CondEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct CondEntry {
+    #[serde(rename = "type")]
+    kind: String,
+    params: Vec<i64>,
+    progress: u32,
+    count: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct GlobalVar {
+    id: u32,
+    value: i32,
+}
+
+/// What `quests` reads off the world, so the list builds without holding it.
+struct QuestSnapshot {
+    book: QuestBook,
+    random_rows: BTreeMap<QuestId, SubQuestRow>,
+    global_vars: Vec<GlobalVar>,
+}
+
+/// The player's requests still being answered.
+#[derive(Component, Clone, Default)]
+struct InFlight(Arc<AtomicUsize>);
+
+/// One of the player's in-flight slots, given back on drop.
+struct Slot(Arc<AtomicUsize>);
+
+impl Default for ItemQuery {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            kind: ItemKind::All,
+            offset: 0,
+            limit: DEFAULT_ITEMS,
+        }
+    }
+}
+
+impl Failure {
+    fn new(code: Code, message: impl Into<String>) -> Self {
+        Self { code, message: message.into() }
+    }
+}
+
+impl InFlight {
+    /// A slot, or `None` with `IN_FLIGHT_LIMIT` already held.
+    fn reserve(&self) -> Option<Slot> {
+        let held = self.0.fetch_add(1, Ordering::Relaxed);
+        let slot = Slot(self.0.clone());
+
+        (held < IN_FLIGHT_LIMIT).then_some(slot)
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl Reply {
+    fn new(id: Value, result: Result<Data, Failure>) -> Self {
+        let (data, error) = match result {
+            Ok(data) => (Some(data), None),
+            Err(failure) => (None, Some(failure)),
+        };
+
+        Self {
+            v: PROTOCOL_VERSION,
+            id,
+            ok: error.is_none(),
+            data,
+            error,
+        }
+    }
+}
+
+/// Answers on the async threads, since a line or a pack scan must not hold the world.
+pub(crate) fn on_gm_talk(world: &mut World, ctx: &HandlerCtx, req: GmTalkReq) {
+    let Ok(mut player) = world.get_entity_mut(ctx.player) else {
+        return;
+    };
+
+    let in_flight = player.entry::<InFlight>().or_default().get().clone();
+    let Some(slot) = in_flight.reserve() else {
+        world
+            .resource_mut::<Outbox>()
+            .respond(ctx, busy_rsp(&req.msg));
+        return;
+    };
+
+    let language = world
+        .get::<ClientLanguage>(ctx.player)
+        .map(|language| language.0);
+    let ctx = *ctx;
+
+    defer(world, move |cx| {
+        let env = cx.env().clone();
+        let Some(online) = env.login.locator.get(ctx.uid) else {
+            return;
+        };
+
+        let answer = answer(env.clone(), ctx, online.epoch, req.msg, language, slot);
+        env.audits.spawn(answer);
+    });
+}
+
+fn busy_rsp(msg: &str) -> GmTalkRsp {
+    if !msg.starts_with('{') {
+        return GmTalkRsp {
+            msg: BUSY.to_owned(),
+            retcode: RETCODE_FAILED,
+            ..GmTalkRsp::default()
+        };
+    }
+
+    let value = serde_json::from_str::<Value>(msg).ok();
+    let id = value.and_then(|value| value.get("id").cloned());
+    let busy = Failure::new(Code::Internal, BUSY);
+
+    json_rsp(&Reply::new(id.unwrap_or_default(), Err(busy)))
+}
+
+async fn answer(
+    env: RuntimeEnv,
+    ctx: HandlerCtx,
+    epoch: LoginEpoch,
+    msg: String,
+    language: Option<LanguageType>,
+    _slot: Slot,
+) {
+    let online = env.login.locator.get(ctx.uid);
+    let Some(online) = online.filter(|online| online.epoch == epoch) else {
+        return;
+    };
+
+    let rsp = match msg.starts_with('{') {
+        true => json_rsp(&reply(&env, &online, ctx.uid, &msg, language).await),
+        false => text_rsp(&env, &online, ctx.uid, &msg, language).await,
+    };
+
+    respond(&env, ctx, epoch, rsp).await;
+}
+
+/// On the player's world now, which may not be the one the request came from.
+async fn respond(env: &RuntimeEnv, ctx: HandlerCtx, epoch: LoginEpoch, rsp: GmTalkRsp) {
+    let online = env.login.locator.get(ctx.uid);
+    let Some(online) = online.filter(|online| online.epoch == epoch) else {
+        debug!("GM talk answer for {}, whose login ended, dropped", ctx.uid);
+        return;
+    };
+
+    let sent = online
+        .world
+        .run(move |cx| {
+            cx.world.resource::<PlayerIndex>().get(ctx.uid)?;
+            cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
+            Some(())
+        })
+        .await;
+
+    if !matches!(sent, Ok(Some(()))) {
+        debug!(
+            "GM talk answer for {}, who left the world, dropped",
+            ctx.uid
+        );
+    }
+}
+
+async fn text_rsp(
+    env: &RuntimeEnv,
+    online: &OnlineEntry,
+    uid: Uid,
+    line: &str,
+    language: Option<LanguageType>,
+) -> GmTalkRsp {
+    let lang = console_lang(env, language);
+    let (lines, ran) = run_line(env, uid, &online.permissions, line, lang).await;
+
+    GmTalkRsp {
+        msg: capped(lines.join("\n")),
+        retcode: if ran { RETCODE_OK } else { RETCODE_FAILED },
+        ..GmTalkRsp::default()
+    }
+}
+
+fn capped(mut text: String) -> String {
+    if text.len() <= MAX_REPLY_BYTES {
+        return text;
+    }
+
+    let mut end = MAX_REPLY_BYTES - TRUNCATED.len();
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    text.truncate(end);
+    text.push_str(TRUNCATED);
+
+    text
+}
+
+fn json_rsp(reply: &Reply) -> GmTalkRsp {
+    let mut msg = serde_json::to_string(reply).expect("replies have string keys only");
+    let mut ok = reply.ok;
+    if msg.len() > MAX_REPLY_BYTES {
+        let message = format!("the reply is {} bytes, over {MAX_REPLY_BYTES}", msg.len());
+        let failed = Reply::new(reply.id.clone(), Err(Failure::new(Code::Internal, message)));
+        msg = serde_json::to_string(&failed).expect("replies have string keys only");
+        ok = false;
+    }
+
+    GmTalkRsp {
+        msg,
+        retcode: if ok { RETCODE_OK } else { RETCODE_FAILED },
+        ..GmTalkRsp::default()
+    }
+}
+
+async fn reply(
+    env: &RuntimeEnv,
+    online: &OnlineEntry,
+    uid: Uid,
+    msg: &str,
+    client: Option<LanguageType>,
+) -> Reply {
+    let request = match parse_request(msg) {
+        Ok(request) => request,
+        Err((id, failure)) => return Reply::new(id, Err(failure)),
+    };
+
+    let language = request.lang.or(client);
+    let result = match check(&request.op, &online.permissions) {
+        Ok(()) => run_op(env, online, uid, language, request.op).await,
+        Err(failure) => Err(failure),
+    };
+
+    Reply::new(request.id, result)
+}
+
+/// The request, or the id to echo with a `bad_request`.
+fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
+    let value: Value = serde_json::from_str(msg).map_err(|error| (Value::Null, bad(error)))?;
+    let id = value.get("id").cloned().unwrap_or_default();
+
+    let envelope = Envelope::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?;
+    if let Some(v) = envelope.v.filter(|v| *v != PROTOCOL_VERSION) {
+        let failure = Failure::new(Code::BadRequest, format!("unsupported v {v}"));
+        return Err((id, failure));
+    }
+
+    let mut op = Op::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?;
+    if let Op::Items(query) = &mut op {
+        query.limit = query.limit.min(MAX_ITEMS);
+    }
+
+    Ok(Request { id, lang: envelope.lang.map(LanguageType), op })
+}
+
+fn bad(error: serde_json::Error) -> Failure {
+    Failure::new(Code::BadRequest, error.to_string())
+}
+
+/// Ops that run a console line check its own node there instead.
+fn check(op: &Op, held: &PermissionSet) -> Result<(), Failure> {
+    if *op != Op::Quests {
+        return Ok(());
+    }
+
+    let node = PermissionNode::parse(QUEST_NODE).expect("the quest node is a valid node");
+    match held.allows(&node) {
+        true => Ok(()),
+        false => Err(Failure::new(
+            Code::Permission,
+            format!("no permission: {QUEST_NODE}"),
+        )),
+    }
+}
+
+async fn run_op(
+    env: &RuntimeEnv,
+    online: &OnlineEntry,
+    uid: Uid,
+    language: Option<LanguageType>,
+    op: Op,
+) -> Result<Data, Failure> {
+    let lang = names_lang(env.data.names(), language);
+    match op {
+        Op::Hello => {
+            let (nickname, level) = on_player(online, uid, |world, player| {
+                let profile = world.get::<Profile>(player);
+                let nickname = profile.map(|profile| profile.nickname.clone());
+                (nickname.unwrap_or_default(), basic::level(world, player))
+            })
+            .await?;
+
+            Ok(Data::Hello(Hello {
+                uid: uid.0,
+                nickname,
+                level,
+                permissions: online.permissions.to_db_string(),
+                commands: commands(&env.commands, &online.permissions),
+            }))
+        }
+        Op::Run { line } => {
+            let lang = console_lang(env, language);
+            let (lines, success) = run_line(env, uid, &online.permissions, &line, lang).await;
+            Ok(Data::Run(RunLines { lines, success }))
+        }
+        Op::Avatars => {
+            let avatars = on_player(online, uid, move |world, player| {
+                avatars(world, player, lang)
+            });
+            Ok(Data::Avatars(AvatarList { avatars: avatars.await? }))
+        }
+        Op::Items(query) => {
+            let data = env.data.clone();
+            let page = tokio::task::spawn_blocking(move || search_items(&data, lang, &query));
+            let mut page = page
+                .await
+                .map_err(|error| Failure::new(Code::Internal, format!("the search: {error}")))?;
+            let page = on_player(online, uid, move |world, player| {
+                fill_owned(world, player, &mut page.items);
+                page
+            });
+            Ok(Data::Items(page.await?))
+        }
+        Op::Quests => {
+            let snapshot = on_player(online, uid, |world, player| quest_snapshot(world, player));
+            let snapshot = snapshot.await?;
+            let data = env.data.clone();
+            let list = tokio::task::spawn_blocking(move || match snapshot {
+                Some(snapshot) => quests(&data, lang, snapshot),
+                None => QuestList::default(),
+            });
+            let list = list.await.map_err(|error| {
+                Failure::new(Code::Internal, format!("the quest list: {error}"))
+            })?;
+            Ok(Data::Quests(list))
+        }
+    }
+}
+
+/// Runs `read` on the player in their world.
+async fn on_player<T: Send + 'static>(
+    online: &OnlineEntry,
+    uid: Uid,
+    read: impl FnOnce(&mut World, Entity) -> T + Send + 'static,
+) -> Result<T, Failure> {
+    let ran = online
+        .world
+        .run(move |cx| {
+            let player = cx.world.resource::<PlayerIndex>().get(uid)?;
+            Some(read(cx.world, player))
+        })
+        .await;
+
+    match ran {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => Err(Failure::new(Code::Internal, "the player left the world")),
+        Err(error) => Err(Failure::new(Code::Internal, error.to_string())),
+    }
+}
+
+/// The rendered lines, and whether the line ran rather than being refused.
+async fn run_line(
+    env: &RuntimeEnv,
+    uid: Uid,
+    held: &PermissionSet,
+    line: &str,
+    lang: Option<Lang>,
+) -> (Vec<String>, bool) {
+    let Some(console) = env.console.get() else {
+        return (vec!["error: the game is not serving".to_owned()], false);
+    };
+
+    let call = LineCall {
+        caller: Caller::Player(uid),
+        permissions: held,
+        remembered: None,
+        lang,
+        line,
+    };
+    let (outcome, _) = console.outcome(call).await;
+    let ran = outcome.is_ok();
+
+    (render(outcome.map(|lines| AdminOutcome { lines })), ran)
+}
+
+/// `None` reads names in `[game.console] language`, as chat does.
+fn console_lang(env: &RuntimeEnv, language: Option<LanguageType>) -> Option<Lang> {
+    let names = env.data.names();
+    language.and_then(text_map).filter(|lang| names.has(*lang))
+}
+
+fn names_lang(names: &NameIndex, language: Option<LanguageType>) -> Lang {
+    let lang = language.and_then(text_map).filter(|lang| names.has(*lang));
+    lang.unwrap_or(Lang::En)
+}
+
+/// The id's name in `lang`, else in English, else empty.
+fn localized(names: &NameIndex, kind: NameKind, lang: Lang, id: u32) -> &str {
+    let name = names.name(kind, lang, id);
+    name.or_else(|| names.name(kind, Lang::En, id))
+        .unwrap_or_default()
+}
+
+/// Every command, `allowed` where `help` would list it.
+fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntry> {
+    let holds = |node: &str| PermissionNode::parse(node).is_ok_and(|node| held.allows(&node));
+    let allowed: HashSet<&str> = registry.visible_to(holds).map(|spec| spec.name).collect();
+
+    registry
+        .specs()
+        .iter()
+        .map(|spec| CommandEntry {
+            name: spec.name,
+            aliases: spec.aliases,
+            usage: spec.usage,
+            summary: spec.summary,
+            allowed: allowed.contains(spec.name),
+        })
+        .collect()
+}
+
+/// Every avatar row, which is what `avatar add` accepts, with the player's own.
+fn avatars(world: &World, player: Entity, lang: Lang) -> Vec<AvatarEntry> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let mut avatars = Vec::with_capacity(tables.avatars.len());
+    for row in tables.avatars.iter() {
+        let owned = avatar::by_id(world, player, row.id);
+        let core = owned.and_then(|owned| world.get::<AvatarCore>(owned));
+        let element = match owned {
+            Some(owned) => avatar::element(world, owned),
+            None => row_element(tables, row),
+        };
+
+        avatars.push(AvatarEntry {
+            id: row.id.0,
+            name: localized(data.names(), NameKind::Avatar, lang, row.id.0).to_owned(),
+            quality: quality(row.quality_type),
+            element: element_name(element),
+            weapon: weapon_name(row.weapon_type),
+            owned: owned.is_some(),
+            level: core.map(|core| core.level),
+            constellation: owned.map(|owned| avatar::talent_count(world, owned)),
+        });
+    }
+
+    avatars
+}
+
+fn row_element(tables: &AvatarTables, row: &AvatarRow) -> ElementType {
+    let depot = tables.skill_depots.get(row.skill_depot_id);
+    let skill = depot.and_then(|depot| tables.skills.get(depot.energy_skill));
+
+    skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
+}
+
+/// `QUALITY_ORANGE_SP`'s 105 is a five-star too.
+fn quality(quality: QualityType) -> u32 {
+    match quality {
+        QualityType::OrangeSp => QualityType::Orange.code(),
+        quality => quality.code(),
+    }
+}
+
+fn element_name(element: ElementType) -> &'static str {
+    match element {
+        ElementType::Fire => "Pyro",
+        ElementType::Water => "Hydro",
+        ElementType::Wind => "Anemo",
+        ElementType::Electric => "Electro",
+        ElementType::Grass => "Dendro",
+        ElementType::Ice => "Cryo",
+        ElementType::Rock => "Geo",
+        _ => "None",
+    }
+}
+
+fn weapon_name(weapon: WeaponType) -> &'static str {
+    match weapon {
+        WeaponType::SwordOneHand => "Sword",
+        WeaponType::Claymore => "Claymore",
+        WeaponType::Pole => "Polearm",
+        WeaponType::Bow => "Bow",
+        WeaponType::Catalyst => "Catalyst",
+        _ => "None",
+    }
+}
+
+/// One page of the item tables, `owned` left at 0 for `fill_owned`.
+fn search_items(data: &ResourcePack, lang: Lang, query: &ItemQuery) -> ItemPage {
+    let wants = |kind: ItemKind| query.kind == ItemKind::All || query.kind == kind;
+    let item = data.item();
+    let mut rows: Vec<(ItemKind, ItemId, u32)> = Vec::new();
+    if wants(ItemKind::Material) {
+        let materials = item.materials.iter();
+        rows.extend(materials.map(|row| (ItemKind::Material, row.id, row.rank_level)));
+    }
+    if wants(ItemKind::Weapon) {
+        let weapons = data.weapon().weapons.iter();
+        rows.extend(weapons.map(|row| (ItemKind::Weapon, row.id, row.rank_level)));
+    }
+    if wants(ItemKind::Artifact) {
+        let artifacts = item.reliquaries.iter();
+        rows.extend(artifacts.map(|row| (ItemKind::Artifact, row.id, row.rank_level)));
+    }
+    if wants(ItemKind::Furniture) {
+        rows.extend(
+            item.furniture
+                .iter()
+                .map(|row| (ItemKind::Furniture, row.id, 0)),
+        );
+    }
+
+    let needle = query.query.trim().to_lowercase();
+    let mut page = ItemPage { total: 0, items: Vec::new() };
+    for (kind, id, quality) in rows {
+        let name = localized(data.names(), NameKind::Item, lang, id.0);
+        let found = needle.is_empty()
+            || id.0.to_string() == needle
+            || name.to_lowercase().contains(&needle);
+        if !found {
+            continue;
+        }
+
+        if page.total >= query.offset && page.items.len() < query.limit {
+            let name = name.to_owned();
+            page.items
+                .push(ItemEntry { id: id.0, name, quality, kind, owned: 0 });
+        }
+
+        page.total += 1;
+    }
+
+    page
+}
+
+/// Stacks for materials and furniture, the bag's own pieces for weapons and artifacts.
+fn fill_owned(world: &mut World, player: Entity, items: &mut [ItemEntry]) {
+    let mut pieces: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut weapons = world.query::<(&Weapon, &ChildOf)>();
+    for (weapon, parent) in weapons.iter(world) {
+        if parent.parent() == player {
+            *pieces.entry(weapon.item_id.0).or_default() += 1;
+        }
+    }
+
+    let mut artifacts = world.query::<(&Reliquary, &ChildOf)>();
+    for (artifact, parent) in artifacts.iter(world) {
+        if parent.parent() == player {
+            *pieces.entry(artifact.item_id.0).or_default() += 1;
+        }
+    }
+
+    for entry in items {
+        entry.owned = match entry.kind {
+            ItemKind::Weapon | ItemKind::Artifact => pieces.get(&entry.id).copied().unwrap_or(0),
+            _ => item::count(world, player, ItemId(entry.id)),
+        };
+    }
+}
+
+fn quest_snapshot(world: &World, player: Entity) -> Option<QuestSnapshot> {
+    let data = world.resource::<GameData>().0.clone();
+    let book = world.get::<QuestBook>(player)?.clone();
+
+    let mut random_rows = BTreeMap::new();
+    for quest in book.quests().filter(|quest| is_random_quest(quest.id)) {
+        if let Some(row) = sub_row(world, player, data.quest(), quest.id) {
+            random_rows.insert(quest.id, row.into_owned());
+        }
+    }
+
+    let global_vars = data.quest().global_vars.iter();
+    let global_vars = global_vars.map(|row| GlobalVar {
+        id: row.id,
+        value: quest_global_var(world, player, row.id),
+    });
+
+    Some(QuestSnapshot {
+        book,
+        random_rows,
+        global_vars: global_vars.collect(),
+    })
+}
+
+/// Every parent the book holds with its live or recorded steps, then the global vars.
+fn quests(data: &ResourcePack, lang: Lang, snapshot: QuestSnapshot) -> QuestList {
+    let QuestSnapshot { book, random_rows, global_vars } = snapshot;
+
+    let mut live: BTreeMap<MainQuestId, Vec<&SubQuest>> = BTreeMap::new();
+    for quest in book.quests() {
+        live.entry(quest.main).or_default().push(quest);
+    }
+
+    let mains: BTreeSet<MainQuestId> = book
+        .parents()
+        .map(|parent| parent.id)
+        .chain(live.keys().copied())
+        .collect();
+    let mut parents = Vec::with_capacity(mains.len());
+    for main in mains {
+        let parent = book.parent(main);
+        let mut subs: Vec<SubEntry> = live
+            .get(&main)
+            .into_iter()
+            .flatten()
+            .map(|quest| live_sub(data, &random_rows, lang, quest))
+            .collect();
+        for (&id, &state) in parent.iter().flat_map(|parent| &parent.children) {
+            if !subs.iter().any(|sub| sub.id == id.0) {
+                subs.push(recorded_sub(data, lang, id, state));
+            }
+        }
+
+        subs.sort_by_key(|sub| (sub.order, sub.id));
+        parents.push(ParentEntry {
+            id: main.0,
+            title: localized(data.names(), NameKind::Quest, lang, main.0).to_owned(),
+            kind: main_type(data, main),
+            state: parent.map_or("running", |parent| parent_state(parent.state)),
+            vars: parent.map_or_else(Vec::new, |parent| parent.quest_vars.to_vec()),
+            subs,
+        });
+    }
+
+    QuestList { parents, global_vars }
+}
+
+fn live_sub(
+    data: &ResourcePack,
+    random_rows: &BTreeMap<QuestId, SubQuestRow>,
+    lang: Lang,
+    quest: &SubQuest,
+) -> SubEntry {
+    let row = match is_random_quest(quest.id) {
+        true => random_rows.get(&quest.id),
+        false => data.quest().subs.get(quest.id),
+    };
+    let (order, finish, fail) = match row {
+        Some(row) => (row.order, &row.finish_cond[..], &row.fail_cond[..]),
+        None => (0, &[][..], &[][..]),
+    };
+
+    SubEntry {
+        id: quest.id.0,
+        title: localized(data.names(), NameKind::Quest, lang, quest.id.0).to_owned(),
+        state: quest_state(quest.state),
+        order,
+        finish: conds(finish, &quest.finish_progress),
+        fail: conds(fail, &quest.fail_progress),
+    }
+}
+
+/// A step its finished parent recorded, which keeps no progress.
+fn recorded_sub(data: &ResourcePack, lang: Lang, id: QuestId, state: QuestState) -> SubEntry {
+    SubEntry {
+        id: id.0,
+        title: localized(data.names(), NameKind::Quest, lang, id.0).to_owned(),
+        state: quest_state(state),
+        order: data.quest().subs.get(id).map_or(0, |row| row.order),
+        finish: Vec::new(),
+        fail: Vec::new(),
+    }
+}
+
+fn conds(conds: &[QuestContent], progress: &[u32]) -> Vec<CondEntry> {
+    let entry = |(index, cond): (usize, &QuestContent)| CondEntry {
+        kind: match &cond.kind {
+            TypeName::Known(kind) => kind.excel_name().to_owned(),
+            TypeName::Unknown(name) => name.to_string(),
+        },
+        params: cond.params.clone(),
+        progress: progress.get(index).copied().unwrap_or(0),
+        count: cond.count,
+    };
+
+    conds.iter().enumerate().map(entry).collect()
+}
+
+fn main_type(data: &ResourcePack, main: MainQuestId) -> &'static str {
+    let quests = data.quest();
+    let row = quests
+        .mains
+        .get(main)
+        .or_else(|| quests.random_mains.get(main));
+    let Some(row) = row else {
+        return "";
+    };
+
+    match row.kind {
+        MainQuestType::Archon => "AQ",
+        MainQuestType::Festival => "FQ",
+        MainQuestType::Legend => "LQ",
+        MainQuestType::Event => "EQ",
+        MainQuestType::Daily => "DQ",
+        MainQuestType::Impression => "IQ",
+        MainQuestType::Vice => "VQ",
+        MainQuestType::World => "WQ",
+    }
+}
+
+fn parent_state(state: ParentQuestState) -> &'static str {
+    match state {
+        ParentQuestState::None => "running",
+        ParentQuestState::Finished => "finished",
+        ParentQuestState::Failed | ParentQuestState::Canceled => "failed",
+    }
+}
+
+fn quest_state(state: QuestState) -> &'static str {
+    match state {
+        QuestState::None | QuestState::Unstarted => "unstarted",
+        QuestState::Unfinished => "running",
+        QuestState::Finished => "finished",
+        QuestState::Failed => "failed",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use open_shen_ecs::prelude::spawn_player;
+    use open_shen_proto::Packet;
+    use open_shen_resources::{ItemTables, MaterialRow, NameRow, Table};
+    use open_shen_types::ClientSeq;
+    use serde_json::json;
+
+    use super::*;
+    use crate::console::handle::Console;
+    use crate::runtime::testing::{big, empty_registry, env, test_pack};
+
+    const UID: Uid = Uid(100_000_001);
+
+    fn failure(msg: &str) -> (Value, Code) {
+        let (id, failure) = parse_request(msg).unwrap_err();
+        (id, failure.code)
+    }
+
+    fn held(text: &str) -> PermissionSet {
+        PermissionSet::parse(text).unwrap()
+    }
+
+    #[test]
+    fn an_unknown_op_or_unreadable_json_is_a_bad_request() {
+        let unknown = failure(r#"{"v": 1, "id": 7, "op": "fly"}"#);
+        let broken = failure("{\"op\": ");
+        let no_line = failure(r#"{"v": 1, "id": "a", "op": "run"}"#);
+        let newer = failure(r#"{"v": 2, "id": 8, "op": "hello"}"#);
+
+        assert_eq!(unknown, (json!(7), Code::BadRequest));
+        assert_eq!(broken, (Value::Null, Code::BadRequest));
+        assert_eq!(no_line, (json!("a"), Code::BadRequest));
+        assert_eq!(newer, (json!(8), Code::BadRequest));
+    }
+
+    #[test]
+    fn a_request_reads_its_op_fields_and_caps_the_item_limit() {
+        let run = parse_request(r#"{"v": 1, "id": 1, "op": "run", "line": "give 201 x1000"}"#);
+        let items =
+            r#"{"v": 1, "id": 2, "op": "items", "lang": 2, "kind": "weapon", "limit": 900}"#;
+        let items = parse_request(items);
+        let hello = parse_request(r#"{"id": 3, "op": "hello"}"#);
+
+        let run_op = Op::Run { line: "give 201 x1000".to_owned() };
+        assert_eq!(run.unwrap().op, run_op);
+        let items = items.unwrap();
+        assert_eq!(items.lang, Some(LanguageType::SC));
+        let query = ItemQuery {
+            query: String::new(),
+            kind: ItemKind::Weapon,
+            offset: 0,
+            limit: MAX_ITEMS,
+        };
+        assert_eq!(items.op, Op::Items(query));
+        let hello = hello.unwrap();
+        assert_eq!(
+            (hello.id, hello.lang, hello.op),
+            (json!(3), None, Op::Hello)
+        );
+    }
+
+    #[test]
+    fn quests_need_command_quest_and_the_other_ops_need_nothing() {
+        let quests = check(&Op::Quests, &held("command.give"));
+        let granted = check(&Op::Quests, &held("command.*"));
+        let hello = check(&Op::Hello, &PermissionSet::empty());
+        let items = check(&Op::Items(ItemQuery::default()), &PermissionSet::empty());
+
+        assert_eq!(quests.unwrap_err().code, Code::Permission);
+        assert_eq!(granted, Ok(()));
+        assert_eq!(hello, Ok(()));
+        assert_eq!(items, Ok(()));
+    }
+
+    #[test]
+    fn replies_encode_as_the_protocol_document_spells_them() {
+        let lines = RunLines {
+            lines: vec!["gave 1000 Primogem".to_owned()],
+            success: true,
+        };
+        let ran = json_rsp(&Reply::new(json!(7), Ok(Data::Run(lines))));
+        let refused = Failure::new(Code::Permission, "no permission: command.quest");
+        let refused = json_rsp(&Reply::new(json!(8), Err(refused)));
+        let avatar = AvatarEntry {
+            id: 10_000_002,
+            name: "Kamisato Ayaka".to_owned(),
+            quality: 5,
+            element: "Cryo",
+            weapon: "Sword",
+            owned: false,
+            level: None,
+            constellation: None,
+        };
+        let avatars = Data::Avatars(AvatarList { avatars: vec![avatar] });
+        let avatars = json_rsp(&Reply::new(json!(9), Ok(avatars)));
+
+        assert_eq!(
+            (ran.msg.as_str(), ran.retcode, ran.retmsg.as_str()),
+            (
+                r#"{"v":1,"id":7,"ok":true,"data":{"lines":["gave 1000 Primogem"],"success":true}}"#,
+                0,
+                ""
+            )
+        );
+        assert_eq!(
+            (refused.msg.as_str(), refused.retcode),
+            (
+                r#"{"v":1,"id":8,"ok":false,"error":{"code":"permission","message":"no permission: command.quest"}}"#,
+                1
+            )
+        );
+        assert_eq!(
+            avatars.msg,
+            r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false}]}}"#
+        );
+    }
+
+    /// Materials 101, 102 and 202, the first two named.
+    fn item_pack() -> ResourcePack {
+        let mut pack = test_pack();
+        let material = |id| MaterialRow {
+            id: ItemId(id),
+            rank_level: 1,
+            ..MaterialRow::default()
+        };
+        let materials = vec![material(101), material(102), material(202)];
+        let materials = Table::from_rows("materials", materials).unwrap();
+        pack.set_item(ItemTables { materials, ..ItemTables::default() });
+        let name = |id, name: &str| NameRow { kind: NameKind::Item, id, name: name.to_owned() };
+        let names = vec![name(101, "Fixture Ore"), name(102, "Fixture Ore Chunk")];
+        pack.set_names(NameIndex::from_rows(BTreeMap::from([(Lang::En, names)])));
+
+        pack
+    }
+
+    #[test]
+    fn an_item_search_matches_the_name_or_the_id_and_pages() {
+        let pack = item_pack();
+        let search = |query: &str, kind, offset| {
+            let query = ItemQuery { query: query.to_owned(), kind, offset, limit: 1 };
+            search_items(&pack, Lang::Jp, &query)
+        };
+
+        let ores = search("ORE", ItemKind::Material, 0);
+        let second = search(" ore ", ItemKind::All, 1);
+        let by_id = search("202", ItemKind::All, 0);
+        let weapons = search("", ItemKind::Weapon, 0);
+
+        let ids = |page: &ItemPage| page.items.iter().map(|item| item.id).collect::<Vec<_>>();
+        assert_eq!((ores.total, ids(&ores)), (2, vec![101]));
+        let first = &ores.items[0];
+        assert_eq!(
+            (first.name.as_str(), first.kind),
+            ("Fixture Ore", ItemKind::Material)
+        );
+        assert_eq!((second.total, ids(&second)), (2, vec![102]));
+        assert_eq!((by_id.total, by_id.items[0].name.as_str()), (1, ""));
+        assert_eq!(weapons.total, 0);
+    }
+
+    #[test]
+    fn a_request_past_the_in_flight_limit_is_answered_busy() {
+        let mut world = World::new();
+        world.init_resource::<Outbox>();
+        let player = spawn_player(&mut world, UID).unwrap();
+        let in_flight = InFlight::default();
+        world.entity_mut(player).insert(in_flight.clone());
+        let ctx = HandlerCtx {
+            uid: UID,
+            player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let talk = |msg: &str| GmTalkReq { msg: msg.to_owned(), ..GmTalkReq::default() };
+        let mut held: Vec<Slot> = (0..IN_FLIGHT_LIMIT)
+            .map(|_| in_flight.reserve().unwrap())
+            .collect();
+
+        on_gm_talk(
+            &mut world,
+            &ctx,
+            talk(r#"{"v": 1, "id": 5, "op": "hello"}"#),
+        );
+        let busy = world.resource_mut::<Outbox>().take();
+        held.pop();
+        on_gm_talk(&mut world, &ctx, talk("help"));
+
+        let [busy] = busy.as_slice() else {
+            panic!("one answer expected");
+        };
+        let Packet::GmTalkRsp(busy) = &busy.packet else {
+            panic!("a GM talk answer expected");
+        };
+        assert_eq!(
+            busy.msg,
+            r#"{"v":1,"id":5,"ok":false,"error":{"code":"internal","message":"busy: wait for the last answer"}}"#
+        );
+        assert!(world.resource::<Outbox>().is_empty());
+        assert_eq!(in_flight.0.load(Ordering::Relaxed), IN_FLIGHT_LIMIT);
+    }
+
+    fn online(env: &RuntimeEnv, permissions: &str) -> OnlineEntry {
+        OnlineEntry {
+            world: env.directory.get_or_start(big(UID.0), env),
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: open_shen_types::AccountId(1),
+            permissions: held(permissions),
+            created_at: open_shen_types::UnixMillis(0),
+            account_updated_at: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plain_line_runs_with_the_players_permissions() {
+        let env = env(empty_registry());
+        let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
+        env.console.attach(&console);
+        let online = online(&env, "command.give");
+
+        let help = text_rsp(&env, &online, UID, "help", None).await;
+        let spawn = text_rsp(&env, &online, UID, "spawn gadget 70210101", None).await;
+
+        assert_eq!(help.retcode, RETCODE_OK);
+        assert!(
+            help.msg.lines().any(|line| line.starts_with("give")),
+            "{help:?}"
+        );
+        assert!(!help.msg.contains("spawn"), "{help:?}");
+        assert_eq!(spawn.retcode, RETCODE_FAILED);
+        assert!(spawn.msg.contains("command.spawn"), "{spawn:?}");
+    }
+}

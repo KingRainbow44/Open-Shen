@@ -1,7 +1,8 @@
 # Index of `console/`
 
 Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the shared line path, the executor, the admin subjects, the stdin and chat frontends.
+names, the shared line path, the executor, the admin subjects, the stdin, chat and GM talk
+frontends.
 
 ## Notes
 
@@ -129,6 +130,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
   `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
   caller holds (`testing.widget.ignore_cd` with feature-widget).
+- `gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain console line
+  as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in `GmTalkRsp`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
