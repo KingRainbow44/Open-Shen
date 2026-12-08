@@ -1,4 +1,4 @@
-//! Writes the `docs/wiki/missing-resources/` lists of chests, drop rows and gadget levels.
+//! Writes the `docs/data/` lists of chests, drop rows and gadget levels.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -23,7 +23,7 @@ const USAGE: &str = "usage: missing_chest_drops <pack directory or zip> <output 
 const DROP_SUB_TABLE: &str = "Server/DropSubTable.json";
 
 const REGENERATE: &str = "cargo run --release -p open-shen-world-gadget \
-                          --example missing_chest_drops -- <pack> docs/wiki/missing-resources";
+                          --example missing_chest_drops -- <pack> docs/data";
 
 /// A common chest, as world-gadget spawns it: gadget type `Chest`, neither boss nor blossom,
 /// with its `Server/ChestDropFix` row read over the script's drop fields.

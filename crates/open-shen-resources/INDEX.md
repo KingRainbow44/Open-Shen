@@ -9,7 +9,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 
 ---
 
-- `examples/missing_quest_accept.rs`: Writes `docs/wiki/missing-resources/quest-accept.md` from a
+- `examples/missing_quest_accept.rs`: Writes `docs/data/quest-accept.md` from a
   pack: every main quest with sub quests that have no `Server/QuestAccept.json` row.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/accept-cycles.txt`: The real pack's known accept cycles, the sub quests of

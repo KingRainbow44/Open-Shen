@@ -27,7 +27,7 @@ Left to other plans: the accept lifecycle and the gate (`058_QUEST_CORE`), the c
 exec handlers (`059_QUEST_HANDLERS`), the talk table and its begin conds (`060_QUEST_TALK_TASKS`,
 `017_RESOURCES_TABLES`), the overlay format and the seed command (`018_RESOURCE_PACK`), and the
 sub quests that have no row at all (`079_SERVER_DATA.md#quest-accept-data`,
-`docs/wiki/missing-resources/quest-accept.md`). This plan reshapes rows that exist; filling an
+`docs/data/quest-accept.md`). This plan reshapes rows that exist; filling an
 entrance placeholder is 079's, though the packets below carry both at once.
 
 ## Depends on
@@ -423,7 +423,7 @@ pub fn shape(tables: &QuestTables) -> Vec<ShapeFinding>;
 - `quest-report --shape [--main <id>] [--json]` prints the findings (058's command); the live
   form is not needed, the rows do not change at run time.
 - An `open-shen-resources` style example, `quest_accept_shape`, regenerates
-  `docs/wiki/missing-resources/quest-accept-shape.md`: mains by type, each with its findings and
+  `docs/data/quest-accept-shape.md`: mains by type, each with its findings and
   anchors, the list a contributor picks from.
 - No proposal writer: the anchors are the proposal, and an agent writes the rows by hand per
   batch.
@@ -678,7 +678,7 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String;
 ```
 
 The `quest_chain_check` example walks every main, writes
-`docs/wiki/missing-resources/quest-chain-check.md` (the regenerate command on its first lines; the
+`docs/data/quest-chain-check.md` (the regenerate command on its first lines; the
 counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind,
 the global vars group Lua writes, one per line with their groups and steps) and the full
 per-main, per-step JSON to a path given on its command line.
@@ -1149,7 +1149,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   params with trailing blanks dropped) and `begin_cond_comb`, `SubQuestRow::show_type` and
   `sub_id_set` (017); `shape.rs` with 12 kinds (D6 has none: R6 says nothing here), tests seen
   failing first; `quest-report --shape [--main <id>] [--json]`; the `quest_accept_shape` example
-  and `docs/wiki/missing-resources/quest-accept-shape.md`. `finished_before` follows a step's
+  and `docs/data/quest-accept-shape.md`. `finished_before` follows a step's
   conds within its own main only (a step of another main counts but is not followed), which
   keeps the whole-pack run under a minute. Counts on the 7.2.0 pack built on 11-24 (findings,
   not steps, so a step with two anchors counts twice), plan value in brackets: 8,372 findings in

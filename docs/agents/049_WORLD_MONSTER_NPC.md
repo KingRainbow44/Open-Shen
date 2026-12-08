@@ -197,7 +197,7 @@ event type 8 (`ZONE_AMBUSH_MONSTER`) for the scene and the owner's level-1 area
 (`JsonConfigMgr::findConfigEnvironmentZone`, 039's `CurrentArea.level1`); one miss fails the
 whole call with -4 before anything spawns, else every monster spawns as a script spawn with born
 type 2 (`RANDOM`). It needs 018 to read `Scripts/Scene/<scene>/scene<scene>_environment.json`
-(the zones `docs/wiki/missing-resources/scene-env-animals.md` describes; scene 3's 7.1-era file
+(the zones `docs/data/scene-env-animals.md` describes; scene 3's 7.1-era file
 has 10 `ZONE_AMBUSH_MONSTER` zones). Official's zone test (`findConfigEnvironmentZone`): the
 zones of that level-1 area whose `zoneBitType` has bit 8, the point inside the zone's x/z
 bounding box, inside `bottom..top` when `isUseHeightRange`, then `isInSimplePolygon` on
@@ -556,7 +556,7 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   2026-11-19). Blocked on data: official draws a random point around each avatar and spawns only
   inside a `ZONE_ANIMAL` zone of `Scripts/Scene/<N>/scene<N>_environment.json`, and the pack's
   7.1-era files hold those zones for scenes 3, 4 and 9 only, in scene 3 only for level-1 areas up
-  to 24. `docs/wiki/missing-resources/scene-env-animals.md` lists what is missing and what a fix
+  to 24. `docs/data/scene-env-animals.md` lists what is missing and what a fix
   looks like. Until the spawner is built, butterflies and fireflies reach the world only through
   a script or 034's console `spawn gadget <id>`, which spawns on the avatar and so only serves
   048's catch check (see 048's gadget env animals). Built on the zones the pack has (M8, below).
@@ -1113,7 +1113,7 @@ feature each proves:
   `SetPlatformPointArray` on a monster. Neither is designed here yet.
 - [11-19-2026] (00:33:28) Human answers on the env animals: the scene env animal spawner is M8,
   with the leaves, and its missing data is written up in
-  `docs/wiki/missing-resources/scene-env-animals.md`. Finding: the pack is not empty here, its
+  `docs/data/scene-env-animals.md`. Finding: the pack is not empty here, its
   7.1-era `scene<N>_environment.json` files carry `ZONE_ANIMAL` zones for scenes 3, 4 and 9
   (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
   048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks

@@ -1,4 +1,4 @@
-//! Writes `docs/wiki/missing-resources/quest-chain-check.md` and the per-step JSON of every main.
+//! Writes `docs/data/quest-chain-check.md` and the per-step JSON of every main.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -16,7 +16,7 @@ const USAGE: &str =
     "usage: quest_chain_check <pack directory> <output directory> <json output file>";
 
 const REGENERATE: &str = "cargo run --release -p open-shen-player-quest \
-                          --example quest_chain_check -- <pack> docs/wiki/missing-resources \
+                          --example quest_chain_check -- <pack> docs/data \
                           <json file>";
 
 const AREAS: [Area; 8] = [

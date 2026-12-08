@@ -1474,7 +1474,7 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3,
   `CALL_PLAYER_TRAIN_IN_RANGE` 2, `GCG_GUIDE_PROGRESS` 2, `ACHIEVEMENT_ISACHIEVED` 1,
   `ACHIEVEMENT_STATE_EQUAL` 1, `MISC_RENAME_COMPLETE` 1, `QUEST_VAR_NOT_EQUAL` 1,
-  `SPECIFIC_WIDGET_ATTACHED` 1. No unparsed type name. No wiki page: `docs/wiki/missing-resources/`
+  `SPECIFIC_WIDGET_ATTACHED` 1. No unparsed type name. No wiki page: `docs/data/`
   lists pack rows, and these are handlers.
 - [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: random tasks (QST-128) as official 3.4's scene encounter, in
   the seam's `rand_task.rs`, over 046's pattern groups (WLD-150): the 5 s check, the remote

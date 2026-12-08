@@ -33,7 +33,7 @@ future tool reads this file as its spec.
 - **Not here:** data the 7.2 client holds in its binary or assets, even when the supplied pack
   lacks it. Recover that from the client and record the gap in the owning plan.
 - **Not here:** pack rows that are merely empty or absent but could be filled by hand from known
-  game data; `docs/wiki/missing-resources/` lists those.
+  game data; `docs/data/` lists those.
 
 Not sure which? Write the entry, mark `Recoverable` as `unknown`, and say what would settle it.
 
@@ -593,7 +593,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 ### Scene environment zones
 
 - **Plans:** `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`, the scene environment
-  spawner), listed in `docs/wiki/missing-resources/scene-env-animals.md`.
+  spawner), listed in `docs/data/scene-env-animals.md`.
 - **Missing:** `Scripts/Scene/<N>/scene<N>_environment.json` zones (`zoneBitType`, area shapes,
   animal lists) for every scene but 3, 4 and 9, and the scene 3 level-1 areas added after the
   7.1-era set. Official spawns most crabs, lizards, frogs, butterflies and fireflies from these
@@ -754,7 +754,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `032_GAME_SEAM.md`,
   `048_WORLD_GADGET.md`, `050_WORLD_DUNGEON.md`, `055_PLAYER_ITEM.md`, `056_PLAYER_AVATAR.md`
   (`open-shen-resources` `server/drop.rs`, `Server/DropTable.json`, `Server/DropSubTable.json`),
-  listed in `docs/wiki/missing-resources/empty-drop-rows.md`.
+  listed in `docs/data/empty-drop-rows.md`.
 - **Missing:** official `DropTreeData` and `DropLeafData`. The pack's 13,823 and 1,885 rows are
   fan-made seeds from AstaPS-Resource: 1,409 rows are empty (841 and 568), 625 boss tag rows name
   drop ids neither table has, the player level bounds `minLevel` and `maxLevel` are absent (read
@@ -843,7 +843,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 ### Chest drop fields in group scripts
 
 - **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `048_WORLD_GADGET.md`
-  (`Server/ChestDropFix.json`), listed in `docs/wiki/missing-resources/chest-drops.md` and
+  (`Server/ChestDropFix.json`), listed in `docs/data/chest-drops.md` and
   `chest-empty-drop-rows.md`.
 - **Missing:** 3,674 common chests in the 7.1-era scripts have neither `chest_drop_id` nor
   `drop_tag` and answer `FAIL`; 273 more sit on `chest_drop_id = 1000100`, empty in every source,
@@ -1230,7 +1230,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 ### Quest accept data
 
 - **Plans:** `018_RESOURCE_PACK.md`, `058_QUEST_CORE.md` (`open-shen-player-quest`,
-  `Server/QuestAccept.json`), listed in `docs/wiki/missing-resources/quest-accept.md`.
+  `Server/QuestAccept.json`), listed in `docs/data/quest-accept.md`.
 - **Missing:** each sub quest's `acceptCond`, `acceptCondComb`, `beginExec`, `finishCondComb` and
   `failCondComb`. The pack's 28,288 rows are a seed from older AstaPS-Resource data; 5,961 of
   34,249 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none, so 4,395 main quests
@@ -1597,13 +1597,13 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Recorded` rows, recoverable
   per main as for B3:
   - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
-    `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the
+    `docs/data/quest-accept.md`. 119 of the EQ mains belong to an activity the
     official schedule no longer runs, so their data is out of reach: 40090, 40097 to 40105,
     40107 to 40119, 40123 to 40136, 40139 to 40141, 40144 to 40146, 40150, 40152 to 40154, 40157
     to 40168, 40171 to 40186, 40188 to 40198, 40203, 40205, 40206, 40210 to 40213, 40217 to
     40221, 40225 to 40233, 40236 to 40238, 40240 to 40243 and 40248 to 40252.
   - 86 mains with a derived shape finding, each step, kind and anchor in
-    `docs/wiki/missing-resources/quest-accept-shape.md`: AQ 605, 1014, 1015, 2009, 3022, 4015,
+    `docs/data/quest-accept-shape.md`: AQ 605, 1014, 1015, 2009, 3022, 4015,
     5018, 6001, 8009, 8011, 8022; LQ 487, 11103, 13021, 15019, 15046, 15050, 16004; IQ 21034,
     21036, 25021, 25032; EQ 40089, 40097, 40099, 40192, 40197; WQ 800, 999, 70065, 70075, 70115,
     70516, 70660, 70678, 70818, 71047, 71121, 71654, 72013, 72266, 72736, 73007, 73212, 73220,

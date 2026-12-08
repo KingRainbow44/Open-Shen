@@ -1,0 +1,632 @@
+# Deploying
+
+This page is the reference for the three production stacks in `resources/compose/`: their
+variables and overrides, private keys, registration, HTTPS, adding regions and servers, updates,
+backups and logs.
+
+Every command on this page runs from the root of the release's source archive, as in the
+[quick start](ADMIN_QUICK_START.md).
+
+## The three stacks
+
+| File | Project name | What it runs |
+|---|---|---|
+| `all-deploy.yml` | `open-shen-solo` | The all-in-one in one container, SQLite in a volume |
+| `infra-deploy.yml` | `open-shen` | NATS, accounts Postgres, sdk, dispatch, Caddy |
+| `region-deploy.yml` | `open-shen-<REGION>` | One region (see below) |
+
+Infra also creates the `open-shen` network every region joins. A region runs its own Postgres
+`db`, node, dbgate, `game-1`, `gate-1`, multi, admin and the `cli` tool.
+
+> [!WARNING]
+> `src/docker-compose.yml` is a different file: the development stack, for contributors
+> ([DEV_SETUP.md](DEV_SETUP.md)). Do not run it for players.
+
+All three production files pull the same image, `OPEN_SHEN_IMAGE`. That image:
+
+- holds every server binary, the all-in-one `open-shen` and `open-shen-cli` included;
+- runs as uid 10001 and works in `/data`;
+- reads its config from `/etc/open-shen/open-shen.toml` (the `OPEN_SHEN_CONFIG` variable);
+- has no default command, so each service names the binary it runs;
+- carries the community key set and points `OPEN_SHEN__CRYPTO__KEYS_DIR` at it.
+
+The split stacks keep their server config, NATS config and Caddyfile inline, as Compose
+`configs:` with `content:`. This requires Docker Compose 2.23.1 or newer. The all-in-one mounts
+`resources/open-shen.example.toml` instead.
+
+> [!IMPORTANT]
+> After editing a `configs:` block by hand, run `up -d --force-recreate <service>`. Compose does
+> not detect a change to a config's content, so a plain `up -d` keeps the old one.
+
+## Env files and `COMPOSE_FILE`
+
+Each stack is driven by one env file in `resources/compose/`, which you write yourself. The quick
+start and this page both use `solo.env`, `infra.env` and one `<region>.env` per region (`eu.env`).
+
+Compose reads `COMPOSE_FILE` from inside the env file. Paths in it are relative to the folder
+`docker compose` runs from, and a `:` separates one file from the next. For example, this line in
+`eu.env`:
+
+```dotenv
+COMPOSE_FILE=resources/compose/region-deploy.yml
+```
+
+turns every command on that region into:
+
+```sh
+docker compose --env-file resources/compose/eu.env <command>
+```
+
+### Overrides: `.local.yml` files
+
+Some changes need more than a variable: mounting your private keys, opening registration, adding
+a game server. These changes go in a small Compose file of your own:
+
+1. Save the YAML as `resources/compose/<name>.local.yml`.
+2. Append it to `COMPOSE_FILE` in the stack's env file, after the stack's own file:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/infra-keys.local.yml
+   ```
+
+3. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
+
+An override stays in effect because it is listed in the env file.
+
+> [!WARNING]
+> If you remove an override from `COMPOSE_FILE` and run `up -d`, Compose restores the services to
+> the stack's own file without warning. For keys, this means the community keys return.
+
+Inside an override, a relative path is resolved from `resources/compose/`. Absolute paths avoid
+this issue.
+
+## Variables
+
+"Required" means Compose refuses to start the stack without it.
+
+### All-in-one (`solo.env`)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `COMPOSE_FILE` | required | `resources/compose/all-deploy.yml`, plus your overrides |
+| `OPEN_SHEN_IMAGE` | required | The image, such as `ghcr.io/<owner>/open-shen:0.1.0` |
+| `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
+| `PUBLIC_IP` | required | The IP players reach the host on, also sdk's `PUBLIC_IP:22102` |
+| `ADMIN_TOKEN` | required | The admin token `ops`, holding every permission: 32 bytes or more |
+| `RUST_LOG` | `info` | Log detail |
+
+The file fixes the rest:
+
+- ports 8080/tcp and 22102/udp on the host;
+- `auto_create` off;
+- the admin server on `127.0.0.1:22400` inside the container, so only `docker compose exec` reaches
+  it;
+- the SQLite databases at `/data/accounts.db` and `/data/region-dev.db`, in the `data` volume;
+- every other setting from `resources/open-shen.example.toml`, mounted read-only.
+
+### Infra (`infra.env`)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `COMPOSE_FILE` | required | `resources/compose/infra-deploy.yml`, plus your overrides |
+| `OPEN_SHEN_IMAGE` | required | The image; use the same one as the regions |
+| `NATS_TOKEN` | required | The NATS password, repeated in every region. Hex only |
+| `ACCOUNTS_DB_PASSWORD` | required | The accounts Postgres password. Hex only |
+| `REGIONS` | required | Every region, as a TOML list: `'["eu", "na"]'` |
+| `DISPATCH_REGIONS` | required | Every region's region list entry, as a TOML table (below) |
+| `GATE_ADDRESS` | required | sdk's `gate_address`: one region's `PUBLIC_IP:GATE_1_PORT` |
+| `PUBLIC_DOMAIN` | empty | A domain pointing here gets HTTPS on 443; empty serves HTTP on 80 |
+| `OPEN_SHEN_SUBNET` | `172.30.0.0/16` | The `open-shen` network's subnet |
+| `RUST_LOG` | `info` | Log detail |
+
+Overrides add three more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)) and
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_FILE` ([Opening registration](#opening-registration)).
+
+`DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
+`'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
+7.2 client is told about before it logs in. sdk and dispatch trust proxy
+headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included. Change the subnet only if it
+clashes with a network already on the host.
+
+Dispatch ignores a region it has no `DISPATCH_REGIONS` entry for, so a region missing from it
+never shows up in the client's region list.
+
+### Region (`<region>.env`)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `COMPOSE_FILE` | required | `resources/compose/region-deploy.yml`, plus your overrides |
+| `OPEN_SHEN_IMAGE` | required | The image; the same one as infra |
+| `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
+| `NATS_TOKEN` | required | Infra's `NATS_TOKEN` |
+| `NATS_URL` | `nats://nats:4222` | Infra's NATS; leave it on the same host |
+| `REGION_DB_PASSWORD` | required | The region's own Postgres password. Hex only |
+| `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
+| `PUBLIC_IP` | required | The IP players reach this host on, which `gate-1` advertises |
+| `GATE_1_PORT` | `22102` | The UDP port `gate-1` publishes on the host and advertises |
+| `ADMIN_TOKEN` | required | The admin token `ops`, holding every permission: 32 bytes or more |
+| `ADMIN_PORT` | `22400` | Admin's port on the host's `127.0.0.1`, one per region per host |
+| `RUST_LOG` | `info` | Log detail |
+
+The project name is `open-shen-<REGION>`. For `NATS_URL` across hosts, see
+[A region on another host](#a-region-on-another-host).
+
+Region names are lowercase letters and digits. Start the name with a letter: `REGION` is also
+read as a TOML value, so an all-digit name such as `123` is read as a number rather than a name.
+
+## Changing other settings
+
+Every server reads one TOML file, with environment variables laid over it.
+[CONFIGURATION.md](CONFIGURATION.md) covers both in full. In these stacks, the TOML is either
+inline in the compose file (infra and region) or the shipped example file (all-in-one), so the
+recommended way to change a setting is a variable in an override:
+
+```yaml
+services:
+    game-1:
+        environment:
+            OPEN_SHEN__GAME__SHOP__FREE_RECHARGE: "false"
+```
+
+Common pitfalls:
+
+- `OPEN_SHEN__SECTION__KEY` sets `key` in `[section]`.
+- Values are read as TOML, so a string that looks like a number needs its own quotes:
+  `OPEN_SHEN__SERVER__REGION='"123"'`.
+- Passwords and tokens belong in the environment, never in a TOML file.
+- `[sdk] gate_address` is what sdk answers when the 7.2 client asks for a gate before its login,
+  as `ip:port`. Left unset, sdk answers 404 and the client tries official addresses instead. The
+  all-in-one sets it from `PUBLIC_IP`, infra from `GATE_ADDRESS`.
+
+## Private keys
+
+The image carries the committed community key set, which the stock client patch expects. To use
+your own keys instead, prepare a folder in the same layout as `resources/keys/`: `server.der`,
+`password.der` and `client/<id>.der`. Players do not need a rebuilt patch.
+
+Which services read keys:
+
+- in infra, sdk and dispatch;
+- in a region, every gate (`gate-1`, plus any gate you add);
+- in the all-in-one, the one `open-shen` container.
+
+Give infra and every region the same key folder.
+
+The image sets `OPEN_SHEN__CRYPTO__KEYS_DIR` to its community keys. That variable takes
+precedence over the TOML file, so `crypto.keys_dir` in a TOML file alone is ignored. The
+overrides below mount your folder at `/keys` and point the variable there.
+
+1. Store the folder in a permanent location and make it readable by uid 10001:
+
+   ```sh
+   sudo mkdir -p /srv/open-shen
+   sudo cp -r my-keys /srv/open-shen/keys
+   sudo chown -R 10001 /srv/open-shen/keys
+   ```
+
+2. Save the override for your stack as `resources/compose/<stack>-keys.local.yml`, for example
+   `infra-keys.local.yml`.
+
+   Infra:
+
+   ```yaml
+   x-keys: &keys
+       volumes:
+           - ${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the private key folder}:/keys:ro
+       environment:
+           OPEN_SHEN__CRYPTO__KEYS_DIR: /keys
+
+   services:
+       sdk: *keys
+       dispatch: *keys
+   ```
+
+   A region:
+
+   ```yaml
+   x-keys: &keys
+       volumes:
+           - ${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the private key folder}:/keys:ro
+       environment:
+           OPEN_SHEN__CRYPTO__KEYS_DIR: /keys
+
+   services:
+       # Every gate needs a line. A gate-2 you add needs its own.
+       gate-1: *keys
+   ```
+
+   The all-in-one:
+
+   ```yaml
+   services:
+       open-shen:
+           volumes:
+               - ${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the private key folder}:/keys:ro
+           environment:
+               OPEN_SHEN__CRYPTO__KEYS_DIR: /keys
+   ```
+
+   Infra and a region on the same host each need their own file, because each lists different
+   services. Every region can share one `region-keys.local.yml`.
+
+3. In the stack's env file, add the folder and append the override:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/infra-keys.local.yml
+   OPEN_SHEN_KEYS=/srv/open-shen/keys
+   ```
+
+4. Apply it with `up -d`, infra first, then every region:
+
+   ```sh
+   docker compose --env-file resources/compose/infra.env up -d
+   docker compose --env-file resources/compose/eu.env up -d
+   ```
+
+If a key override is removed from `COMPOSE_FILE`, the next `up -d` silently restores the
+community keys in those services.
+
+## Opening registration
+
+Players can obtain an account in three ways: you create it with the admin CLI, `auto_create`
+creates one the first time someone logs in with an unknown name, or they sign up on the
+registration page at `/account/register`. [ADMINISTRATION.md](ADMINISTRATION.md#accounts)
+compares them. This section opens the page.
+
+The page is closed by default. Opening it requires a Cloudflare Turnstile site key and secret.
+sdk refuses to start with registration open and no secret file.
+
+1. In the Cloudflare dashboard, create a Turnstile widget for your domain and copy its site key
+   and secret. Widgets are configured per hostname, so set up a domain before you use real keys.
+
+   To try the page before you have your own keys, use Cloudflare's test keys, which pass every
+   captcha: site key `1x00000000000000000000AA` and secret
+   `1x0000000000000000000000000000000AA`. Replace them with your own before players arrive.
+
+2. Write the secret to a file that only uid 10001 can read. sdk cannot start if it cannot read the
+   file:
+
+   ```sh
+   printf '%s' '<secret>' | sudo tee /srv/open-shen/turnstile-secret > /dev/null
+   sudo chown 10001 /srv/open-shen/turnstile-secret
+   sudo chmod 600 /srv/open-shen/turnstile-secret
+   ```
+
+3. Save this as `resources/compose/registration.local.yml`:
+
+   ```yaml
+   secrets:
+       turnstile_secret:
+           file: ${TURNSTILE_SECRET_FILE:?set TURNSTILE_SECRET_FILE}
+
+   services:
+       sdk:
+           secrets: [turnstile_secret]
+           environment:
+               OPEN_SHEN__SDK__REGISTRATION: open
+               OPEN_SHEN__SDK__TURNSTILE__SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY}
+               OPEN_SHEN__SDK__TURNSTILE__SECRET_FILE: /run/secrets/turnstile_secret
+   ```
+
+   For the all-in-one, change `sdk:` to `open-shen:`, because its sdk runs inside that
+   container.
+
+4. In `infra.env` (or `solo.env`), append the override and add both values:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/registration.local.yml
+   TURNSTILE_SITE_KEY=<site key>
+   TURNSTILE_SECRET_FILE=/srv/open-shen/turnstile-secret
+   ```
+
+5. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
+
+On the all-in-one, use `solo.env` and `all-deploy.yml` in steps 4 and 5 in place of `infra.env`
+and `infra-deploy.yml`.
+
+On the all-in-one, the page is at `http://<PUBLIC_IP>:8080/account/register`. On the split
+layout, it is at `https://<PUBLIC_DOMAIN>/account/register` with a domain, or
+`http://<host>/account/register` without one.
+
+To close the page again, take the override out of `COMPOSE_FILE` and run `up -d`.
+
+## HTTPS with a domain
+
+Without a domain, the split layout's Caddy serves plain HTTP on port 80. To serve HTTPS:
+
+1. Point the domain's DNS (an `A` record) at the host's public IP, and wait until it resolves.
+2. Keep 80/tcp and 443/tcp open. Caddy uses 80 to redirect to HTTPS and can use it to obtain the
+   certificate.
+3. Set `PUBLIC_DOMAIN=play.example.com` in `infra.env`.
+4. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
+5. Change each player's `config.toml` to `address = "play.example.com"`, `port = 443` and
+   `https = true`.
+
+Caddy stores its certificates in the `caddy-data` volume and renews them automatically.
+
+The all-in-one has no proxy and no HTTPS.
+
+## Adding a region
+
+A region is another region project, with its own env file. The steps below add a region `na`
+beside `eu` on the same host.
+
+1. In `infra.env`, add the region to both lists:
+
+   ```dotenv
+   REGIONS='["eu", "na"]'
+   DISPATCH_REGIONS='{ eu = { title = "Europe", accept_versions = ["7.2"] }, na = { title = "America", accept_versions = ["7.2"] } }'
+   ```
+
+2. Apply it, which restarts sdk and dispatch:
+
+   ```sh
+   docker compose --env-file resources/compose/infra.env up -d
+   ```
+
+3. Copy `eu.env` to `na.env` and change four lines. Two regions on one host cannot share a host
+   port, so the gate and admin ports move up:
+
+   ```dotenv
+   REGION=na
+   REGION_DB_PASSWORD=<new openssl rand -hex 32>
+   GATE_1_PORT=22103
+   ADMIN_PORT=22401
+   ```
+
+   Keep `OPEN_SHEN_IMAGE`, `NATS_TOKEN`, `NATS_URL`, `PUBLIC_IP` and `OPEN_SHEN_PACK` as they are.
+
+4. Open 22103/udp to players.
+
+5. Start it:
+
+   ```sh
+   docker compose --env-file resources/compose/na.env up -d
+   ```
+
+`GATE_ADDRESS` in `infra.env` stays on one region's gate. It is only the address the client asks
+for before it logs in. After that, dispatch hands out each region's own gate.
+
+## Adding a game or gate server
+
+A region starts with one game server and one gate. To add more, add a copy of the `game-1` or
+`gate-1` service. Each copy needs:
+
+- the next server id (`OPEN_SHEN__SERVER__ID`), so `game-2` is `"2"`;
+- for a game, its own tunnel address and network alias (`<region>-game-2`), since gates find it
+  by that name;
+- for a gate, its own UDP port on the host, advertised with `OPEN_SHEN__GATE__ADVERTISE_PORT`.
+
+For the same reason, `deploy.replicas` does not work here: every replica would receive the same
+id, and every gate the same port.
+
+The recommended method is an override that copies the services with `extends`, so the shipped
+file stays untouched for the next update. Save this as `resources/compose/scale.local.yml`:
+
+```yaml
+services:
+    game-2:
+        extends: { file: region-deploy.yml, service: game-1 }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+            OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-2:22301
+        networks:
+            open-shen: {}
+            region: { aliases: !override ["${REGION}-game-2"] }
+
+    gate-2:
+        extends: { file: region-deploy.yml, service: gate-1 }
+        ports: !override ["22103:22102/udp"]
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+            OPEN_SHEN__GATE__ADVERTISE_PORT: 22103
+```
+
+- `!override` replaces a list instead of adding to it, so `game-2` does not also answer to
+  `game-1`'s alias and `gate-2` does not try to publish 22102 a second time. It requires Compose
+  2.24.4 or newer.
+- Pick a gate port no other gate on the host uses. If a second region already took 22103, use the
+  next free one, in both lines.
+- With private keys, add `gate-2: *keys` to your region keys override.
+
+Then append it to the region's `COMPOSE_FILE`, open the new UDP port, and run `up -d`.
+
+If your Compose is older than 2.24.4, copy the `game-1` or `gate-1` block inside
+`region-deploy.yml` instead, with the same changes.
+
+An edit to `region-deploy.yml` must be carried across by hand on every update.
+
+## A region on another host
+
+This setup is advanced, and the shipped files do not cover it. A region can run on a different
+host from infra, but it still needs infra's NATS, and this page has no worked example for
+putting NATS behind TLS.
+
+1. On the new host, unpack the same release's source archive and the pack, and write the region's
+   env file as usual, with that host's `PUBLIC_IP`.
+2. The region file joins the `open-shen` network, which only the infra project creates. On a host
+   without infra, create the network manually:
+
+   ```sh
+   docker network create open-shen
+   ```
+
+3. Make infra's NATS reachable from the new host **over TLS**, and set the region's `NATS_URL` to
+   it. Infra's file does not publish NATS at all, and the shipped files do not set up TLS. The
+   servers' broker config only accepts `urls`, `credentials_file` and `token`. It has no option for
+   your own CA, so NATS needs a certificate the containers already trust, such as one from a
+   public authority.
+4. Open the new host's gate port (`GATE_1_PORT`, UDP) to players.
+
+> [!WARNING]
+> Do not publish NATS without TLS. The servers communicate with each other through it, including
+> the NATS token and player saves. In plain NATS, anyone on the path can read all of it.
+
+## Server-to-server security
+
+- **NATS.** The split stacks connect every server through NATS, with `NATS_TOKEN` as the
+  password. NATS traffic inside one host's Docker network is not encrypted. This is acceptable on
+  one host, and it is the reason a region on another host needs NATS with TLS.
+- **The game tunnel.** The tunnel between a gate and a game server always runs TLS when it crosses
+  TCP, with no certificate files to manage.
+- **The admin server.** Each region's admin server speaks gRPC over TLS and is published on the
+  host's `127.0.0.1` only. [ADMINISTRATION.md](ADMINISTRATION.md#the-admin-cli) covers reaching
+  it.
+
+## Keeping clocks in sync
+
+Keep every host's clock synchronized with NTP or chrony.
+
+> [!WARNING]
+> Open Shen orders events by wall clock, and a clock that runs behind causes failures that appear
+> unrelated:
+>
+> - Node orders logins and server restarts by the wall clock. A node restarted on a clock more
+>   than about 71 minutes behind the one it replaces refuses every login epoch its game servers
+>   re-announce, so they kick everyone.
+> - A server restarted within node's 15 second server TTL is told it has been superseded and
+>   shuts down if its clock is behind its dead process's clock.
+> - sdk hosts count too. With more than one sdk instance, gates and game servers order account
+>   changes (bans, deletes, permission changes) by the stamp each instance writes from its own
+>   clock.
+
+## Updating
+
+Servers of different builds work together, so you can update one region at a time.
+
+1. Read the new release's notes. If its compose files changed, unpack its source archive and copy
+   your `resources/compose/*.env` and `*.local.yml` files into the new `resources/compose/`. Run
+   the rest from the new folder. The project names do not change, so the volumes carry over.
+2. In every env file, change `OPEN_SHEN_IMAGE` to the new tag.
+3. Update each region, then infra. Infra keeps running while the regions update:
+
+   ```sh
+   docker compose --env-file resources/compose/eu.env pull
+   docker compose --env-file resources/compose/eu.env up -d
+   docker compose --env-file resources/compose/infra.env pull
+   docker compose --env-file resources/compose/infra.env up -d
+   ```
+
+The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
+the admin certificate and Caddy's certificates are preserved.
+
+## Stopping and start order
+
+```sh
+docker compose --env-file resources/compose/eu.env stop
+docker compose --env-file resources/compose/infra.env stop
+```
+
+`stop` gives each server 100 seconds to save every player and shut down cleanly before Docker
+kills it. `down` does the same, then removes the containers.
+
+> [!IMPORTANT]
+> Order matters. Stop or `down` every region before infra, and start infra before every region:
+>
+> - A region's game servers save players through NATS. If infra's NATS is already gone, they lose
+>   unsaved progress.
+> - Infra's `down` cannot remove the `open-shen` network while a region is still on it.
+
+> [!WARNING]
+> `down -v` deletes the volumes, and the volumes are your databases: the accounts Postgres in
+> infra, each region's Postgres, and the all-in-one's SQLite files. It also deletes the admin
+> server's certificate and Caddy's certificates. Do not add `-v` unless you intend to wipe the
+> server.
+
+## Backups
+
+Dump the accounts database and every region's database with `pg_dump`. Both are safe to run
+while the server is up:
+
+```sh
+docker compose --env-file resources/compose/infra.env \
+    exec -T accounts-db pg_dump -U open_shen accounts > accounts.sql
+docker compose --env-file resources/compose/eu.env \
+    exec -T db pg_dump -U open_shen region > eu.sql
+```
+
+> [!WARNING]
+> The all-in-one's SQLite files are only safe to copy while the server is stopped.
+
+The files are stored in the `open-shen-solo_data` volume:
+
+```sh
+docker compose --env-file resources/compose/solo.env stop
+docker run --rm -v open-shen-solo_data:/data:ro -v "$PWD":/backup debian:trixie-slim \
+    tar -czf /backup/open-shen-data.tar.gz -C /data .
+docker compose --env-file resources/compose/solo.env start
+```
+
+### Restoring
+
+A dump recreates every table, so load it into an empty database, such as a new install or one
+wiped with `down -v`. Start only the database, load the dump, then start the rest:
+
+```sh
+docker compose --env-file resources/compose/infra.env up -d accounts-db
+docker compose --env-file resources/compose/infra.env \
+    exec -T accounts-db psql -U open_shen accounts < accounts.sql
+docker compose --env-file resources/compose/infra.env up -d
+```
+
+A region is the same with its `db`:
+
+```sh
+docker compose --env-file resources/compose/eu.env up -d db
+docker compose --env-file resources/compose/eu.env \
+    exec -T db psql -U open_shen region < eu.sql
+docker compose --env-file resources/compose/eu.env up -d
+```
+
+For the all-in-one, unpack the archive into the volume while the server is stopped:
+
+```sh
+docker compose --env-file resources/compose/solo.env stop
+docker run --rm -v open-shen-solo_data:/data -v "$PWD":/backup debian:trixie-slim \
+    tar -xzf /backup/open-shen-data.tar.gz -C /data
+docker compose --env-file resources/compose/solo.env start
+```
+
+## Logs and metrics
+
+### Health
+
+Every server container in the split stacks has a health check, and `ps` shows it. The game server
+only reports healthy once it has loaded the pack, which takes some time on a cold start. The
+all-in-one has no health check. Follow its log until it shows `game serving tunnels at`.
+
+### Logs
+
+Follow one service with:
+
+```sh
+docker compose --env-file resources/compose/eu.env logs -f game-1
+```
+
+`RUST_LOG` in the env file sets the detail. Change it, then run `up -d`. For a log collector,
+switch the servers to one JSON object per line with `OPEN_SHEN__LOGGING__FORMAT=json`, in an
+override such as:
+
+```yaml
+x-json: &json
+    environment:
+        OPEN_SHEN__LOGGING__FORMAT: json
+
+services:
+    node: *json
+    dbgate: *json
+    game-1: *json
+    gate-1: *json
+    multi: *json
+    admin: *json
+```
+
+For infra, list `sdk` and `dispatch`. For the all-in-one, list `open-shen`.
+
+### Metrics
+
+Every server serves Prometheus metrics at `/metrics` on port 9464 inside its
+container ([CONFIGURATION.md](CONFIGURATION.md#metrics-metrics)). No compose file publishes it.
+Either attach your Prometheus to the `open-shen` network, or publish the port of the services you
+scrape in an override. On the network, scrape region servers by container name, for example
+`open-shen-eu-game-1-1`. Service names like `game-1` repeat in every region.

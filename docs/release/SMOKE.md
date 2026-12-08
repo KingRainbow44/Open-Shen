@@ -12,10 +12,10 @@ full check and its tags.
 ## Before you start
 
 - **Server.** The release candidate's binaries on the live pack `7.2.0-gacha-next`, every server
-  up, the 7.2 client patched as `docs/wiki/USER_RUNNING.md` says. Nothing in `[game.debug]` set:
+  up, the 7.2 client patched as `docs/wiki/CLIENT.md` says. Nothing in `[game.debug]` set:
   `auto_born` must stay off so the born screen shows.
 - **Accounts.** Two fresh accounts, A and B, each made through the region's admin CLI with
-  command permissions (`docs/wiki/USER_RUNNING.md`, "Accounts"); the password goes on stdin:
+  command permissions (`docs/wiki/ADMINISTRATION.md`, "Accounts"); the password goes on stdin:
 
   ```sh
   printf '%s\n' '<password>' | open-shen-cli account create <name> --permissions 'command.*'
