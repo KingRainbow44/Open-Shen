@@ -735,7 +735,8 @@ each proves:
   last viewer leaving). The names are known (`NONE`, `SCRIPT` = 1, `EXIT_VIEW`, `CLIENT`), the
   order of the last two is not. Built as if `EXIT_VIEW` raises its events (the view-exit fail
   keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or server-only data of
-  a walk-out fail and whether the group's fail trigger runs.
+  a walk-out fail and whether the group's fail trigger runs. Answered (human, 11-28-2026): keep
+  it, only `Stop` skips the event and a client interrupt raises the fail, as built.
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
   2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Answered
