@@ -1177,3 +1177,6 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
   list entries on shared `define.proto` types, which 009 moved to `define_base.proto` and marks by
   hand there, are now checked against the shared files and left unmarked, so the port output is
   unchanged. Bun test `markBaseEntityIds` seen failing first.
+- [12-08-2026] (03:21:12) The protocol repository moved to `Open-Shen/protocol`, so the relative
+  url no longer resolves from the superproject. `.gitmodules` now names
+  `https://github.com/Open-Shen/protocol.git`.
