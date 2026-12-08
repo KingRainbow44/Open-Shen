@@ -2282,7 +2282,9 @@ the feature each proves:
   (`disconnectClientAndLogin`, `Player::login` with `is_relogin`) reuses the `PlayerWorld`;
   `onLogout` destroys it and `WorldBin` holds no mode, so a login after the hold starts single.
   Ours already does both, so no code changed: new unit test
-  `a_lone_hosts_held_relogin_keeps_the_world_multiplayer` and MP-71's checks.
+  `a_lone_hosts_held_relogin_keeps_the_world_multiplayer` and MP-71's checks. Whether a lone host
+  should get single-player quest progress anyway was answered (human, 11-28-2026): no, as
+  official; single-mode quests wait for "Return to Single-Player", as built.
 - [11-25-2026] (17:35:01) Design for `feat/game-home-owner-third-game` (HOM-15, an owner online on
   a third game). Official 3.4 never asks the owner's game: the visitor's game sends
   `ServerGetFriendEnterHomeOptionReq` to multi's social service, which answers the option and
