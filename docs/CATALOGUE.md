@@ -16698,6 +16698,9 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
     refused while A's own apply to B answers 1226 until the five minutes pass.
   - [ ] **In-game:** with two 7.2 clients, B in A's world, run `mpblock 300` on B; B is sent back
     to its own world, its co-op button greys out, and B's apply to A answers 1226 with the block's
+  - [ ] **In-game:** with two 7.2 clients, run `mpblock 300` on B, then `mpblock 0`; B's co-op
+    button comes back without a relog and B's apply to A goes through, though the lift sends no
+    `MpBlockNotify`.
     end time until the five minutes pass, after which the button comes back without a relog.
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
