@@ -1,4 +1,4 @@
-# Index of `open-shen-replay/`
+# Index of `open-shen-robot/`
 
 Replays a recorded real-client session against a server through sdk, dispatch and gate as the
 7.2 client, and compares the replies with the recorded ones, so a packet-only in-game check can
@@ -10,7 +10,7 @@ keep its tick across a change (plan 085).
 
 ---
 
-- `Cargo.toml`: Binary `open-shen-replay`; `open-shen-kcp`'s `Control` as the client side of KCP.
+- `Cargo.toml`: Binary `open-shen-robot`; `open-shen-kcp`'s `Control` as the client side of KCP.
 - `src/client.rs`: The sdk password and combo logins, the plain cur region answer (gate, region
   pad, ticket) decoded in the 7.2 numbering, `GateSession` (KCP handshake, frames sealed with the
   region pad then the session pad, chunked frames joined).

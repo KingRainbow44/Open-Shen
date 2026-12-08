@@ -3205,7 +3205,7 @@ Exceptions:
 | PLT-214 | `offline-op dead list\|show\|replay\|discard` manage parked offline ops. | SMALL | Operations and tooling |
 | PLT-215 | `proto remap\|clear\|load` applies a live protocol fix on every gate of the region. | SMALL | Operations and tooling |
 | PLT-216 | A named region routes every call to that region's servers. | SMALL | Operations and tooling |
-| PLT-314 | `open-shen-replay` replays a recorded real-client session (cut from the gate's packet ... | SMALL | Operations and tooling |
+| PLT-314 | `open-shen-robot` replays a recorded real-client session (cut from the gate's packet ... | SMALL | Operations and tooling |
 | PLT-228 | One container image holds every `open-shen*` binary with the committed keys as its ... | SMALL | Operations and tooling |
 | PLT-229 | The dev stack (`src/docker-compose.yml`): node hosting the hub on a Unix socket, sdk ... | SMALL | Operations and tooling |
 | PLT-230 | Caddy, its Caddyfile inlined in the dev and infra composes, is the HTTP origin ... | SMALL | Operations and tooling |
