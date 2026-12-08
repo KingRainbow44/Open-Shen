@@ -39,6 +39,26 @@ pub struct AvatarRow {
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
     pub avatar_identity_type: AvatarIdentityType,
+    pub use_type: AvatarUseType,
+    /// The client's sprite name, such as `UI_AvatarIcon_Albedo`.
+    pub icon_name: String,
+}
+
+impl AvatarRow {
+    /// Shipped roster only: variants like 10000904 borrow another avatar's feature tag.
+    pub fn is_playable(&self) -> bool {
+        self.use_type == AvatarUseType::Formal && self.feature_tag_group_id == self.id.0
+    }
+}
+
+/// Test, abandoned and blank rows all read as `Other`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum AvatarUseType {
+    #[serde(rename = "AVATAR_FORMAL")]
+    Formal,
+    #[default]
+    #[serde(other)]
+    Other,
 }
 
 /// The data leaves `MASTER`, the enum's 0, out, so the two travelers carry no value.
@@ -1129,6 +1149,26 @@ mod tests {
 
         assert_eq!(traveler.avatar_identity_type, AvatarIdentityType::Master);
         assert_eq!(normal.avatar_identity_type, AvatarIdentityType::Normal);
+    }
+
+    #[test]
+    fn only_a_formal_row_owning_its_feature_tag_is_playable() {
+        let row = |json: &str| {
+            serde_json::from_str::<AvatarRow>(json)
+                .unwrap()
+                .is_playable()
+        };
+
+        assert!(row(
+            r#"{"id": 10000002, "useType": "AVATAR_FORMAL", "featureTagGroupID": 10000002}"#
+        ));
+        assert!(!row(
+            r#"{"id": 10000904, "useType": "AVATAR_FORMAL", "featureTagGroupID": 10000023}"#
+        ));
+        assert!(!row(r#"{"id": 10000001, "featureTagGroupID": 10000001}"#));
+        assert!(!row(
+            r#"{"id": 11000013, "useType": "AVATAR_SYNC_TEST", "featureTagGroupID": 11000013}"#
+        ));
     }
 
     #[test]

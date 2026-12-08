@@ -4001,12 +4001,14 @@ pub(crate) fn item_tables() -> ItemTables {
             id: ItemId(GACHA_FURNITURE + robot),
             stack_limit: 9999,
             special_furniture_type: SpecialFurnitureType::Other,
+            ..FurnitureRow::default()
         });
 
     let snowman_parts = WINTER_SNOWMAN_ITEMS.map(|id| FurnitureRow {
         id,
         stack_limit: 9999,
         special_furniture_type: SpecialFurnitureType::Other,
+        ..FurnitureRow::default()
     });
 
     ItemTables {

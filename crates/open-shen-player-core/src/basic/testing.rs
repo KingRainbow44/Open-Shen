@@ -509,12 +509,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         id: CHAIR,
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
+        ..FurnitureRow::default()
     };
 
     let virtual_chair = FurnitureRow {
         id: VIRTUAL_CHAIR,
         stack_limit: 0,
         special_furniture_type: SpecialFurnitureType::Virtual,
+        ..FurnitureRow::default()
     };
 
     pack.set_item(ItemTables {

@@ -139,7 +139,7 @@ pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
     AvatarFlycloakRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
     AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
-    AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
+    AvatarTraceEffectRow, AvatarUseType, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExtraProp, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,

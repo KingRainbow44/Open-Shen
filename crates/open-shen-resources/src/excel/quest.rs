@@ -1,6 +1,7 @@
 use open_shen_types::{ChapterId, MainQuestId, QuestId, RewardId};
 use serde::{Deserialize, Deserializer};
 
+use crate::binout::quest::QuestShowType;
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName};
 use crate::table::Row;
 
@@ -105,6 +106,8 @@ pub struct MainQuestRow {
     pub id: MainQuestId,
     #[serde(rename = "type")]
     pub kind: MainQuestType,
+    /// Hidden mains are internal plumbing the quest book never lists.
+    pub show_type: QuestShowType,
     pub active_mode: PlayMode,
     pub repeatable: bool,
     #[serde(deserialize_with = "nonzero_chapter")]

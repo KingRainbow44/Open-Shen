@@ -15,8 +15,8 @@ use open_shen_player_quest::random::{is_random_quest, sub_row};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::{GmTalkReq, GmTalkRsp, LanguageType};
 use open_shen_resources::{
-    AvatarRow, AvatarTables, Lang, MainQuestType, NameIndex, NameKind, QualityType, QuestContent,
-    ResourcePack, SubQuestRow, TypeName,
+    AvatarRow, AvatarTables, Lang, MainQuestRow, MainQuestType, NameIndex, NameKind, QualityType,
+    QuestContent, QuestShowType, ResourcePack, SubQuestRow, TypeName,
 };
 use open_shen_transport::admin::{AdminOutcome, Caller};
 use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
@@ -160,6 +160,8 @@ struct AvatarEntry {
     element: &'static str,
     weapon: &'static str,
     owned: bool,
+    playable: bool,
+    icon: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     level: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,6 +181,7 @@ struct ItemEntry {
     quality: u32,
     kind: ItemKind,
     owned: u32,
+    icon: String,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -193,6 +196,7 @@ struct ParentEntry {
     title: String,
     #[serde(rename = "type")]
     kind: &'static str,
+    hidden: bool,
     state: &'static str,
     vars: Vec<i32>,
     subs: Vec<SubEntry>,
@@ -655,6 +659,8 @@ fn avatars(world: &World, player: Entity, lang: Lang) -> Vec<AvatarEntry> {
             element: element_name(element),
             weapon: weapon_name(row.weapon_type),
             owned: owned.is_some(),
+            playable: row.is_playable(),
+            icon: row.icon_name.clone(),
             level: core.map(|core| core.level),
             constellation: owned.map(|owned| avatar::talent_count(world, owned)),
         });
@@ -706,30 +712,46 @@ fn weapon_name(weapon: WeaponType) -> &'static str {
 fn search_items(data: &ResourcePack, lang: Lang, query: &ItemQuery) -> ItemPage {
     let wants = |kind: ItemKind| query.kind == ItemKind::All || query.kind == kind;
     let item = data.item();
-    let mut rows: Vec<(ItemKind, ItemId, u32)> = Vec::new();
+    let mut rows: Vec<(ItemKind, ItemId, u32, &str)> = Vec::new();
     if wants(ItemKind::Material) {
         let materials = item.materials.iter();
-        rows.extend(materials.map(|row| (ItemKind::Material, row.id, row.rank_level)));
+        rows.extend(materials.map(|row| {
+            (
+                ItemKind::Material,
+                row.id,
+                row.rank_level,
+                row.icon.as_str(),
+            )
+        }));
     }
     if wants(ItemKind::Weapon) {
         let weapons = data.weapon().weapons.iter();
-        rows.extend(weapons.map(|row| (ItemKind::Weapon, row.id, row.rank_level)));
+        rows.extend(
+            weapons.map(|row| (ItemKind::Weapon, row.id, row.rank_level, row.icon.as_str())),
+        );
     }
     if wants(ItemKind::Artifact) {
         let artifacts = item.reliquaries.iter();
-        rows.extend(artifacts.map(|row| (ItemKind::Artifact, row.id, row.rank_level)));
+        rows.extend(artifacts.map(|row| {
+            (
+                ItemKind::Artifact,
+                row.id,
+                row.rank_level,
+                row.icon.as_str(),
+            )
+        }));
     }
     if wants(ItemKind::Furniture) {
         rows.extend(
             item.furniture
                 .iter()
-                .map(|row| (ItemKind::Furniture, row.id, 0)),
+                .map(|row| (ItemKind::Furniture, row.id, 0, row.icon.as_str())),
         );
     }
 
     let needle = query.query.trim().to_lowercase();
     let mut page = ItemPage { total: 0, items: Vec::new() };
-    for (kind, id, quality) in rows {
+    for (kind, id, quality, icon) in rows {
         let name = localized(data.names(), NameKind::Item, lang, id.0);
         let found = needle.is_empty()
             || id.0.to_string() == needle
@@ -740,8 +762,14 @@ fn search_items(data: &ResourcePack, lang: Lang, query: &ItemQuery) -> ItemPage 
 
         if page.total >= query.offset && page.items.len() < query.limit {
             let name = name.to_owned();
-            page.items
-                .push(ItemEntry { id: id.0, name, quality, kind, owned: 0 });
+            page.items.push(ItemEntry {
+                id: id.0,
+                name,
+                quality,
+                kind,
+                owned: 0,
+                icon: icon.to_owned(),
+            });
         }
 
         page.total += 1;
@@ -829,10 +857,12 @@ fn quests(data: &ResourcePack, lang: Lang, snapshot: QuestSnapshot) -> QuestList
         }
 
         subs.sort_by_key(|sub| (sub.order, sub.id));
+        let row = main_row(data, main);
         parents.push(ParentEntry {
             id: main.0,
             title: localized(data.names(), NameKind::Quest, lang, main.0).to_owned(),
-            kind: main_type(data, main),
+            kind: row.map_or("", main_type),
+            hidden: row.is_some_and(|row| row.show_type == QuestShowType::Hidden),
             state: parent.map_or("running", |parent| parent_state(parent.state)),
             vars: parent.map_or_else(Vec::new, |parent| parent.quest_vars.to_vec()),
             subs,
@@ -893,16 +923,15 @@ fn conds(conds: &[QuestContent], progress: &[u32]) -> Vec<CondEntry> {
     conds.iter().enumerate().map(entry).collect()
 }
 
-fn main_type(data: &ResourcePack, main: MainQuestId) -> &'static str {
+fn main_row(data: &ResourcePack, main: MainQuestId) -> Option<&MainQuestRow> {
     let quests = data.quest();
-    let row = quests
+    quests
         .mains
         .get(main)
-        .or_else(|| quests.random_mains.get(main));
-    let Some(row) = row else {
-        return "";
-    };
+        .or_else(|| quests.random_mains.get(main))
+}
 
+fn main_type(row: &MainQuestRow) -> &'static str {
     match row.kind {
         MainQuestType::Archon => "AQ",
         MainQuestType::Festival => "FQ",
@@ -1026,6 +1055,8 @@ mod tests {
             element: "Cryo",
             weapon: "Sword",
             owned: false,
+            playable: true,
+            icon: "UI_AvatarIcon_Ayaka".to_owned(),
             level: None,
             constellation: None,
         };
@@ -1049,7 +1080,7 @@ mod tests {
         );
         assert_eq!(
             avatars.msg,
-            r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false}]}}"#
+            r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false,"playable":true,"icon":"UI_AvatarIcon_Ayaka"}]}}"#
         );
     }
 
