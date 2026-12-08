@@ -9,16 +9,21 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
     MathQuaternion, MovingPlatformType, PlatformChangeRouteNotify, PlatformInfo,
-    PlatformStartRouteNotify, PlatformStopRouteNotify, Route, RoutePoint, route_point,
+    PlatformStartRouteNotify, PlatformStopRouteNotify, Route, RoutePoint,
+    UpdateAbilityCreatedMovingPlatformNotify, route_point,
+    update_ability_created_moving_platform_notify::OpType,
 };
 use open_shen_resources::{PlatformPoint, ResourcePack, SceneRouteType};
-use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
+use open_shen_types::{EntityId, GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::{SceneSight, viewers_of};
+use open_shen_world_scene::authority::Authority;
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::peer::peer_of;
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
 
@@ -121,6 +126,8 @@ pub struct Platform {
     pub point_array: Option<PointArrayRoute>,
     pub entered_sight: bool,
     pub reach_timer: Option<TimerId>,
+    /// An ability platform waits for its authority to stand on it.
+    pub active: bool,
 }
 
 /// The `RouteRecordMode` Lua table: which point is saved.
@@ -221,6 +228,7 @@ impl Platform {
             point_array: None,
             entered_sight: false,
             reach_timer: None,
+            active: true,
         })
     }
 
@@ -244,8 +252,81 @@ impl Platform {
             point_array: None,
             entered_sight: false,
             reach_timer: None,
+            active: false,
         }
     }
+}
+
+/// The client moves an ability platform along its own config route; the server only flags it.
+pub(crate) fn on_ability_platform(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: UpdateAbilityCreatedMovingPlatformNotify,
+) {
+    let Some(gadget) = ability_platform(world, ctx, notify.entity_id) else {
+        debug!(
+            "{}: no ability platform {} under its authority",
+            ctx.uid, notify.entity_id
+        );
+        return;
+    };
+
+    match notify.op_type {
+        OpType::ACTIVATE => activate(world, gadget),
+        OpType::DEACTIVATE => deactivate(world, gadget),
+        _ => {}
+    }
+}
+
+fn ability_platform(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(ctx.player)?.scene;
+    let gadget = entity_by_id(world, scene, EntityId::from_raw(entity_id))?;
+    let is_ability = world.get::<Platform>(gadget)?.kind == PlatformKind::Ability;
+    let peer = peer_of(world, ctx.uid)?;
+    let is_authority = world
+        .get::<Authority>(gadget)
+        .is_some_and(|held| held.0 == peer);
+
+    (is_ability && is_authority).then_some(gadget)
+}
+
+fn activate(world: &mut World, gadget: Entity) {
+    let now = scene_time(world, gadget);
+    let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
+        return;
+    };
+
+    if platform.active {
+        return;
+    }
+
+    platform.active = true;
+    platform.run = PlatformRun::Running;
+    platform.start_scene_ms = now;
+    platform.last_update_ms = now;
+    platform.stop_scene_ms = 0;
+    notify(world, gadget, Notify::Start, now);
+}
+
+/// Back to its route start, stopped.
+fn deactivate(world: &mut World, gadget: Entity) {
+    let now = scene_time(world, gadget);
+    let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
+        return;
+    };
+
+    if !platform.active {
+        return;
+    }
+
+    platform.active = false;
+    platform.run = PlatformRun::Stopped;
+    platform.start_index = 0;
+    platform.route_time_ms = 0;
+    platform.start_scene_ms = now;
+    platform.last_update_ms = now;
+    platform.stop_scene_ms = now;
+    notify(world, gadget, Notify::Stop, now);
 }
 
 /// A scene route only past point 0 and off its temp route, simulated to now.
@@ -953,7 +1034,7 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         pos_offset: Some(to_vector(offset.map_or(Vec3::ZERO, |offset| offset.pos))),
         rot_offset: Some(rot_offset),
         moving_platform_type,
-        is_active: platform.kind != PlatformKind::Ability,
+        is_active: platform.active,
         route: platform
             .point_array
             .as_ref()
@@ -1101,7 +1182,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        ALONG_X, ALONG_Z, EMPTY_ROUTE, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
+        ALONG_X, ALONG_Z, EMPTY_ROUTE, GUEST, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
         POINT_ARRAY, ROUND_ROUTE, SEELIE_ROUTE,
     };
 
@@ -1250,6 +1331,104 @@ mod tests {
         ));
         assert_eq!(platform(&harness, gadget).run, PlatformRun::Stopped);
         assert_eq!(part(&harness.world, gadget), None);
+    }
+
+    /// An ability platform `OWNER` holds the authority of and watches.
+    fn watched_ability_platform() -> (Harness, Entity) {
+        let (mut harness, gadget) = watched(&format!("gadget_id = {PLAIN}"));
+        let ability = Platform::ability(AT, Vec3::ZERO);
+        harness.world.entity_mut(gadget).insert(ability);
+        let owner = peer_of(&harness.world, OWNER).unwrap();
+        assert_eq!(
+            harness.world.get::<Authority>(gadget),
+            Some(&Authority(owner))
+        );
+
+        (harness, gadget)
+    }
+
+    fn update_ability_platform(harness: &mut Harness, uid: Uid, gadget: Entity, op_type: OpType) {
+        let ctx = HandlerCtx {
+            uid,
+            player: harness.player(uid),
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+
+        let entity_id = harness.entity_id(gadget).raw();
+        let notify =
+            UpdateAbilityCreatedMovingPlatformNotify { entity_id, op_type, ..Default::default() };
+        on_ability_platform(&mut harness.world, &ctx, notify);
+    }
+
+    #[test]
+    fn an_ability_platform_appears_inactive_and_activating_starts_it_once() {
+        let (mut harness, gadget) = watched_ability_platform();
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert!(!info.is_active && !info.is_started);
+
+        harness.advance(Duration::from_secs(5));
+        let at = now(&harness, gadget);
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::ACTIVATE);
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::ACTIVATE);
+
+        let sent = harness.sent::<PlatformStartRouteNotify>();
+        assert_eq!(
+            sent.len(),
+            1,
+            "the client repeats the activate while standing on it"
+        );
+        let (to, notify) = &sent[0];
+        assert_eq!(*to, Recipient::Players(vec![OWNER]));
+        assert_eq!(notify.scene_time, at);
+        let info = notify.platform.as_ref().unwrap();
+        assert!(info.is_active && info.is_started);
+        assert_eq!((info.start_scene_time, info.stop_scene_time), (at, 0));
+        assert_eq!(info.moving_platform_type, MovingPlatformType::ABILITY);
+    }
+
+    #[test]
+    fn deactivating_an_ability_platform_stops_it_at_its_route_start_until_activated_again() {
+        let (mut harness, gadget) = watched_ability_platform();
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::ACTIVATE);
+        harness.advance(Duration::from_secs(3));
+        let at = now(&harness, gadget);
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::DEACTIVATE);
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::DEACTIVATE);
+
+        let sent = harness.sent::<PlatformStopRouteNotify>();
+        assert_eq!(sent.len(), 1);
+        let info = sent[0].1.platform.as_ref().unwrap();
+        assert!(!info.is_active && !info.is_started);
+        assert_eq!((info.start_index, info.start_route_time), (0, 0));
+        assert_eq!((info.start_scene_time, info.stop_scene_time), (at, at));
+
+        harness.sent::<PlatformStartRouteNotify>();
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::ACTIVATE);
+        assert_eq!(harness.sent::<PlatformStartRouteNotify>().len(), 1);
+    }
+
+    #[test]
+    fn only_the_authority_activates_an_ability_platform() {
+        let (mut harness, gadget) = watched_ability_platform();
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        harness.add_guest();
+        harness.enter(GUEST, scene, AT);
+        harness.sent_kinds();
+
+        update_ability_platform(&mut harness, GUEST, gadget, OpType::ACTIVATE);
+
+        assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
+        assert!(!platform(&harness, gadget).active);
+    }
+
+    #[test]
+    fn a_route_platform_ignores_the_ability_activate() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        update_ability_platform(&mut harness, OWNER, gadget, OpType::ACTIVATE);
+
+        assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
+        assert_eq!(platform(&harness, gadget).run, PlatformRun::Stopped);
     }
 
     #[test]

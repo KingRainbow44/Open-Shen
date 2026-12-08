@@ -108,6 +108,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(client::on_create);
     r.on_notify(client::on_destroy);
     r.on_notify(client::on_destroy_server);
+    r.on_notify(platform::on_ability_platform);
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
     r.on_notify(snezhnaya_train::on_call);
