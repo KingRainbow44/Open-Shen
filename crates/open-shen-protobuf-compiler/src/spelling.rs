@@ -290,6 +290,7 @@ fn drop_option_location(locations: &mut Vec<Location>, removed: &[i32]) {
 #[cfg(test)]
 mod tests {
     use open_shen_protobuf::MaskStep;
+    use protox::file::{FileResolver, GoogleFileResolver};
 
     use super::*;
     use crate::diag::DiagnosticKind::*;
@@ -490,6 +491,64 @@ mod tests {
         );
         assert_eq!(kinds, [OptionSpelling]);
         assert!(messages[0].starts_with("cmd.proto:7:"), "{messages:?}");
+    }
+
+    #[test]
+    fn cmd_id_comments_on_nested_messages_around_a_map_field_are_read() {
+        let text = "syntax = \"proto3\";\npackage open_shen.proto.v72;\n\nmessage Outer {\n  \
+                    // CmdId: 6\n  message First {}\n  map<uint32, uint32> table = 1;\n  \
+                    // CmdId: 7\n  message Second {\n    uint32 a = 1 [mask = \"value ^ 3\"];\n  \
+                    }\n}\n";
+        let mut diags = Diagnostics::new(Scope::Version("v72".to_owned()));
+        let pool = load::compile(&files(&[("cmd.proto", text)]), &[], &mut diags).unwrap();
+        assert!(diags.list.is_empty(), "{:?}", diags.list);
+
+        let options = Options::of(&pool);
+        let cmd_id = |name: &str| {
+            let message = pool.get_message_by_name(name).unwrap();
+            option_u32(&message.options(), &options.cmd_id)
+        };
+        assert_eq!(cmd_id("open_shen.proto.v72.Outer"), None);
+        assert_eq!(cmd_id("open_shen.proto.v72.Outer.First"), Some(6));
+        assert_eq!(cmd_id("open_shen.proto.v72.Outer.TableEntry"), None);
+        assert_eq!(cmd_id("open_shen.proto.v72.Outer.Second"), Some(7));
+
+        let second = pool
+            .get_message_by_name("open_shen.proto.v72.Outer.Second")
+            .unwrap();
+        let field = second.get_field_by_name("a").unwrap();
+        assert_eq!(
+            option_str(&field.options(), &options.mask).as_deref(),
+            Some("value ^ 3")
+        );
+    }
+
+    #[test]
+    fn path_constants_match_descriptor_proto() {
+        let file = GoogleFileResolver::new()
+            .open_file("google/protobuf/descriptor.proto")
+            .unwrap();
+        let descriptor = file.file_descriptor_proto();
+        let number = |message: &str, field: &str| {
+            let message = descriptor.message_type.iter().find(|m| m.name() == message);
+            let fields = &message.unwrap().field;
+            fields.iter().find(|f| f.name() == field).unwrap().number()
+        };
+
+        assert_eq!(
+            number("FileDescriptorProto", "message_type"),
+            FILE_MESSAGE_TYPE
+        );
+        assert_eq!(number("DescriptorProto", "field"), MESSAGE_FIELD);
+        assert_eq!(
+            number("DescriptorProto", "nested_type"),
+            MESSAGE_NESTED_TYPE
+        );
+        assert_eq!(number("FieldDescriptorProto", "options"), FIELD_OPTIONS);
+        assert_eq!(
+            number("FieldOptions", "uninterpreted_option"),
+            UNINTERPRETED_OPTION
+        );
     }
 
     #[test]
