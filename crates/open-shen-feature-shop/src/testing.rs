@@ -110,6 +110,10 @@ pub(crate) const MUSIC_BOOK_COIN: ItemId = ItemId(207);
 pub(crate) const POSE_SHOP: u32 = 2100;
 pub(crate) const POSE_GOODS: u32 = 700_005;
 pub(crate) const POSE_COIN: ItemId = ItemId(206);
+/// A card for 160 Primogems, the price of a 7.2 `Intertwined Fate` in Paimon's Bargains.
+pub(crate) const PRIMOGEM_SHOP: u32 = 2300;
+pub(crate) const PRIMOGEM_GOODS: u32 = 700_006;
+pub(crate) const PRIMOGEM_PRICE: u32 = 160;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -251,6 +255,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(REST_SHOP, 0),
         shop(MUSIC_BOOK_SHOP, 0),
         shop(POSE_SHOP, 0),
+        shop(PRIMOGEM_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -311,6 +316,11 @@ pub(crate) fn shop_tables() -> ShopTables {
         },
         goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
         goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
+        ShopGoodsRow {
+            cost_items: Vec::new(),
+            cost_hcoin: PRIMOGEM_PRICE,
+            ..goods(PRIMOGEM_GOODS, PRIMOGEM_SHOP, CARD_A_ITEM)
+        },
         ShopGoodsRow {
             buy_limit: 1,
             ..goods(SELL_OUT_A, SELL_OUT_SHOP, CARD_A_ITEM)
@@ -648,7 +658,8 @@ fn item_tables() -> ItemTables {
         value: vec![BATCH_LIMIT_IN_TESTS.to_string()],
     };
 
-    let mut product_param = vec![String::new(); 4];
+    // Slot 2 is the Genesis Crystal to Primogem ratio.
+    let mut product_param = vec![String::new(), String::new(), "1".to_owned(), String::new()];
     product_param.push(MCOIN_REFRESH_S.to_string());
     let product = ConstValueRow {
         name: "CONST_VALUE_PRODUCT_PARAM".to_owned(),

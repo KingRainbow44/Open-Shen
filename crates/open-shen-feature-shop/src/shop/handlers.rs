@@ -3,10 +3,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props;
+use open_shen_player_core::item::exchange_mcoin;
 use open_shen_proto::game::{
     BatchBuyGoodsReq, BatchBuyGoodsRsp, BuyGoodsReq, BuyGoodsRsp, GetActivityShopSheetInfoReq,
     GetActivityShopSheetInfoRsp, GetShopReq, GetShopRsp, GetShopmallDataReq, GetShopmallDataRsp,
-    ItemParam, Shop, ShopGoods,
+    ItemParam, McoinExchangeHcoinBuyGoodsReq, McoinExchangeHcoinBuyGoodsRsp, Shop, ShopGoods,
 };
 use open_shen_resources::{RecommendCond, RecommendCondType, ShopGoodsRow};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
@@ -159,6 +160,29 @@ pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq
         buy_count: req.buy_count,
         shop_type: req.shop_type,
         ..BuyGoodsRsp::default()
+    }
+}
+
+/// Tops Primogems up from Genesis Crystals, then buys; a refused buy keeps the exchange.
+pub(crate) fn on_mcoin_exchange_hcoin_buy_goods(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: McoinExchangeHcoinBuyGoodsReq,
+) -> McoinExchangeHcoinBuyGoodsRsp {
+    let goods = req.goods.unwrap_or_default();
+    let goods_list = exchange_mcoin(world, ctx.player, req.mcoin_cost, req.hcoin)
+        .map_err(|retcode| Retcode(retcode.0))
+        .and_then(|()| buying_shop(world, req.shop_type, goods.goods_id))
+        .and_then(|shop_type| buy_one(world, ctx.player, shop_type, &goods, req.buy_count));
+
+    McoinExchangeHcoinBuyGoodsRsp {
+        retcode: goods_list.as_ref().err().map_or(0, |retcode| retcode.0),
+        goods_list: goods_list.unwrap_or_default(),
+        shop_type: req.shop_type,
+        buy_count: req.buy_count,
+        mcoin_cost: req.mcoin_cost,
+        hcoin: req.hcoin,
+        ..McoinExchangeHcoinBuyGoodsRsp::default()
     }
 }
 
@@ -317,7 +341,9 @@ fn secs(at: UnixMillis) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::{Currency, add_mcoin};
     use open_shen_proto::game::BuyGoodsParam;
+    use open_shen_types::ItemId;
 
     use super::*;
     use crate::testing::*;
@@ -710,5 +736,77 @@ mod tests {
 
         assert_eq!(limited.single_limit, 2);
         assert_eq!(plain.single_limit, 0);
+    }
+
+    const GENESIS: ItemId = Currency::Genesis.item_id();
+    const PRIMOGEM: ItemId = Currency::Primogem.item_id();
+
+    fn topped_up_buy(
+        harness: &mut Harness,
+        buy_count: u32,
+        mcoin_cost: u32,
+        hcoin: u32,
+    ) -> McoinExchangeHcoinBuyGoodsRsp {
+        let req = McoinExchangeHcoinBuyGoodsReq {
+            goods: Some(harness.client_goods(PRIMOGEM_GOODS)),
+            shop_type: PRIMOGEM_SHOP,
+            buy_count,
+            mcoin_cost,
+            hcoin,
+            ..McoinExchangeHcoinBuyGoodsReq::default()
+        };
+
+        let ctx = harness.ctx();
+        on_mcoin_exchange_hcoin_buy_goods(&mut harness.world, &ctx, req)
+    }
+
+    fn with_currencies(primogems: u32, genesis: u32) -> Harness {
+        let mut harness = Harness::new();
+        harness.give(PRIMOGEM, primogems);
+        add_mcoin(&mut harness.world, harness.player, genesis);
+        harness.settle();
+        harness.sent();
+
+        harness
+    }
+
+    #[test]
+    fn a_genesis_crystal_top_up_exchanges_then_buys_and_echoes_the_request() {
+        let mut harness = with_currencies(416, 2000);
+        let rsp = topped_up_buy(&mut harness, 9, 1024, 1024);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!((rsp.shop_type, rsp.buy_count), (PRIMOGEM_SHOP, 9));
+        assert_eq!((rsp.mcoin_cost, rsp.hcoin), (1024, 1024));
+        assert_eq!(rsp.goods_list.len(), 1);
+        assert_eq!(rsp.goods_list[0].goods_id, PRIMOGEM_GOODS);
+        assert_eq!(harness.count(CARD_A_ITEM), 9);
+        assert_eq!((harness.count(GENESIS), harness.count(PRIMOGEM)), (976, 0));
+    }
+
+    #[test]
+    fn a_top_up_off_the_exchange_ratio_spends_nothing() {
+        let mut harness = with_currencies(416, 2000);
+        let rsp = topped_up_buy(&mut harness, 9, 1000, 1024);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::FAIL);
+        assert_eq!(harness.count(CARD_A_ITEM), 0);
+        assert_eq!(
+            (harness.count(GENESIS), harness.count(PRIMOGEM)),
+            (2000, 416)
+        );
+    }
+
+    #[test]
+    fn a_top_up_still_short_keeps_the_exchange_and_buys_nothing() {
+        let mut harness = with_currencies(0, 2000);
+        let rsp = topped_up_buy(&mut harness, 9, 1024, 1024);
+
+        assert_ne!(rsp.retcode, 0);
+        assert_eq!(harness.count(CARD_A_ITEM), 0);
+        assert_eq!(
+            (harness.count(GENESIS), harness.count(PRIMOGEM)),
+            (976, 1024)
+        );
     }
 }
