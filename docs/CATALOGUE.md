@@ -5941,7 +5941,7 @@ Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation
     `deactivating_an_ability_platform_stops_it_at_its_route_start_until_activated_again`,
     `only_the_authority_activates_an_ability_platform`,
     `a_route_platform_ignores_the_ability_activate`
-  - [ ] **In-game:** as Albedo, hold the elemental skill to raise Solar Isotoma's platform and
+  - [x] **In-game:** as Albedo, hold the elemental skill to raise Solar Isotoma's platform and
     stand on it; it rises, and the gate trace shows one `PlatformStartRouteNotify` for its entity.
 
 ### 4.8 Worktops
@@ -11437,7 +11437,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     - Fixed for rerun: 206 is a currency on the 7.2 prop `PLAYER_ROLE_COMBAT_COIN` (10053), which the Theater's run coin no longer writes, so the give, the Theater's season rewards (700111 to 700173) and the pose shop's cost take it (ACC-337).
 - [x] **FEA-406** A purchase short of Primogems tops them up from Genesis Crystals in the same request (`McoinExchangeHcoinBuyGoodsReq` 26885, `McoinExchangeHcoinBuyGoodsRsp` 8979, new in 7.x): the exchange runs as ACC-125, then the buy as FEA-36; a refused exchange spends nothing, a refused buy keeps the exchanged Primogems.
   - unit-tested: feature-shop `a_genesis_crystal_top_up_exchanges_then_buys_and_echoes_the_request`, `a_top_up_off_the_exchange_ratio_spends_nothing`, `a_top_up_still_short_keeps_the_exchange_and_buys_nothing`
-  - [ ] **In-game:** with fewer than 1600 Primogems and enough Genesis Crystals, press Wish x10 on a banner with too few Intertwined Fates and confirm the Genesis Crystal top-up; the Fates arrive, the crystals and Primogems drop by the shown amounts, and the ten wishes play.
+  - [x] **In-game:** with fewer than 1600 Primogems and enough Genesis Crystals, press Wish x10 on a banner with too few Intertwined Fates and confirm the Genesis Crystal top-up; the Fates arrive, the crystals and Primogems drop by the shown amounts, and the ten wishes play.
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
