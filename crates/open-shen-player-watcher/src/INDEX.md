@@ -188,7 +188,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   as nothing raises them yet.
 - `table/avatar.rs`: `avatar_filter_param` (official `getAvatarFilterParam` on the formal avatar,
   shared with the global predicates), `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
-  p1 the value; the slot order is an assumption), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
+  p1 the value; the slot order is the human's), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
