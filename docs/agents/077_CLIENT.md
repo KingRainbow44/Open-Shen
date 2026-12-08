@@ -54,10 +54,10 @@ its public keys over HTTP, with the committed `resources/keys/` set embedded as 
 changing server keys needs no rebuild; the patch is connect-only: server key swap, signature check,
 SDK key, HTTP and WinHTTP redirect, official dispatch block, and nothing else.
 
-Known limitation (agent): `ServerKeyLoad` is found by its function's prologue plus a fixed offset,
-so a later client build that keeps that prologue but changes the body resolves `ok` and crashes
-on the hook instead of reaching the message box; the per-candidate site guard that would catch it
-is shelved (human), see `078_SHELVED_ITEMS.md`.
+`ServerKeyLoad` is found by its function's prologue plus the hook point's offset, and each
+candidate also carries the hook point's own bytes, its offset and its registers, so a later client
+build that keeps the prologue but moves the site resolves `Missing` and reaches the message box
+instead of crashing on the hook (the per-candidate site guard, FUT-14).
 
 Starlight-Patch is the primary behavioural reference (human), hk4e-patch-universal the second;
 the WinHTTP redirect is part of the HYPass handling, as the human placed it in Starlight-Patch's
@@ -388,6 +388,13 @@ static SERVER_KEY_TRAMPOLINE: AtomicUsize;
   hold the buffer and its length is read from the 7.2 client by the implementer and named in
   `sites.rs`. `on_server_key` overwrites the 268 bytes after the header only when the length is the
   built-in server key's, which no other key the routine handles has.
+- The site guard (FUT-14): a `ServerKeyLoad` candidate is `Hook::ServerKey`, carrying its own
+  offset, the site's own bytes (`41 8B 04 24 83 C0 9C` in the 7.2 client, the 4-byte and 3-byte
+  instructions detour relocates) and the two registers. `resolve` counts a prologue match only when
+  those bytes match at `start + offset`, so a build that keeps the prologue but moves the site is
+  `Missing`. `hooks` passes the resolved candidate's `ServerKeySite` to `server_key_detour`, which
+  keeps it in a `OnceLock` that `on_server_key` reads its registers from. Every other site is
+  `Hook::Entry`.
 
 Installation (`win/hooks.rs`): resolve every site first; then `initialize` each static detour and
 create the raw one; then enable all of them in one `Transaction` committed with `Threads::All`, so
@@ -407,8 +414,16 @@ pub enum Site { ServerKeyLoad, SignCheck, SdkRsaEncrypt, PtrToStringAnsi, MakeIn
                 BrowserLoadUrl }
 pub struct Signature {
     pub site: Site, pub section: Section, pub need: Need,
-    pub offset: u32,                              // 0 for an entry; the mid-function distance
-    pub candidates: &'static [&'static str],      // oldest first; a new client build appends one
+    pub candidates: &'static [Candidate],         // oldest first; a new client build appends one
+}
+pub struct Candidate { pub prologue: &'static str, pub hook: Hook }
+impl Candidate { pub const fn entry(prologue: &'static str) -> Self; }
+pub enum Hook { Entry, ServerKey(ServerKeySite) }
+impl Hook { pub const fn offset(self) -> u32; }    // 0 for an entry
+pub struct ServerKeySite {
+    pub offset: u32,                              // from the prologue's first byte
+    pub bytes: &'static str,                      // must match at `offset`, covering the 5-byte jmp
+    pub buffer: Gpr, pub len: Gpr,                // the DER buffer and its length at the site
 }
 pub static SIGNATURES: [Signature; 6];
 
@@ -469,8 +484,9 @@ pub enum PeError {
 ```
 
 `resolve`: try candidates in order; the first with exactly one match gives
-`Found { rva: view.rva + start + offset, candidate }`; a match whose `start + offset` falls
-outside the section does not count (agent). A candidate with several matches is
+`Found { rva: view.rva + start + offset, candidate }`, with the candidate's own offset; a match
+whose site bytes do not match at `start + offset`, or fall outside the section, does not count
+(agent). A candidate with several matches is
 skipped; when no candidate is unique, the result is `Ambiguous` with the first four RVAs if any
 candidate matched more than once, else `Missing`. A first match is never taken (agent): a
 signature that matches twice is lengthened until it is unique.
@@ -672,9 +688,12 @@ Unit tests, all on Linux:
   `a_panicking_job_is_reported_as_a_panic_not_as_the_deadline`.
 - `pattern.rs`: `pattern_parses_hex_bytes_and_both_wildcard_spellings`,
   `pattern_rejects_an_empty_or_leading_wildcard_pattern`, `wildcards_match_any_byte`,
-  `find_all_reports_every_overlapping_match`, `a_pattern_longer_than_the_haystack_finds_nothing`.
+  `find_all_reports_every_overlapping_match`, `a_pattern_longer_than_the_haystack_finds_nothing`,
+  `matches_at_is_false_past_the_haystack_end`.
 - `sites.rs`: `every_signature_parses`, `required_sites_come_before_the_sites_that_use_them`
-  (`PtrToStringAnsi` before the string hooks).
+  (`PtrToStringAnsi` before the string hooks),
+  `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`,
+  `every_server_key_site_covers_the_jump_detour_writes`.
 - `pe.rs` (hand-built images): `sections_are_read_from_a_minimal_amd64_image`,
   `the_section_table_is_found_through_size_of_optional_header`,
   `a_truncated_section_table_is_an_error`, `a_non_amd64_image_is_rejected`,
@@ -683,7 +702,10 @@ Unit tests, all on Linux:
   `a_match_whose_site_falls_past_its_section_is_not_found`,
   `two_matches_are_reported_as_ambiguous_never_as_the_first`,
   `a_later_candidate_is_used_when_an_earlier_one_is_missing`,
-  `a_missing_required_site_fails_the_report`, `a_missing_optional_site_does_not_fail_the_report`.
+  `a_missing_required_site_fails_the_report`, `a_missing_optional_site_does_not_fail_the_report`,
+  `a_prologue_match_without_the_site_bytes_is_missing`,
+  `the_site_bytes_pick_the_one_prologue_match_that_holds_them`,
+  `each_candidate_is_resolved_at_its_own_offset`.
 - `redirect.rs`: `http_urls_keep_path_and_query_on_the_origin`,
   `query_cur_region_urls_are_left_alone`, `non_http_urls_are_left_alone`,
   `urls_already_on_the_origin_are_left_alone`, `a_url_without_a_path_becomes_the_bare_origin`,
@@ -767,6 +789,9 @@ README-level description only.
   `DllMain` returns TRUE when the init thread cannot start.
 - [x] Review fixes: failure path watchdog, repeated suspension passes, no re-entry after a failed
   `TerminateProcess`; `deadline::run` with tests; the abandoned fetch stops reading at the deadline.
+- [x] The `ServerKeyLoad` per-candidate site guard (FUT-14): tests, then `Candidate`, `Hook` and
+  `ServerKeySite` in `sites.rs`, the site byte check in `resolve`, the registers read from the
+  resolved candidate in `win/security.rs`.
 
 ## Open questions
 
@@ -878,3 +903,13 @@ README-level description only.
     PLT-11 and PLT-238, where their runs are ticked (PLT-5's two and PLT-7's, PLT-8's first).
   - STALE, the 15 `**In-game:**` items of the Tests list: copies of those catalogue checks, which
     hold their state; the list now names the features per file. None was run in this task.
+- [11-30-2026] (10:38:23) The `ServerKeyLoad` per-candidate site guard (FUT-14) built on
+  `feat/map-data-key-guard`. Shelved by the human on 11-17 ("No guard"); built now because the
+  build-first sprint (human, 11-30) builds every catalogue feature, on the design `078` recorded
+  for its revival, whose entry moves here. Each candidate carries its prologue and a `Hook`; the
+  `ServerKeyLoad` one carries its offset, the site's own bytes (`41 8B 04 24 83 C0 9C`, read from
+  the 7.2 client at `0x575aa2`) and its registers, and `resolve` drops a prologue match whose site
+  bytes differ, so a moved site is `Missing` and reaches the failure box. `SERVER_KEY_BUFFER` and
+  `SERVER_KEY_LEN` are gone; `on_server_key` reads the resolved candidate's registers. `scan` on
+  the 7.2 client still reports every site `ok` at candidate 0, `ServerKeyLoad` relocating `[4, 3]`
+  bytes. Linux gate and the Windows clippy gate clean; the in-game check is recorded, not run.

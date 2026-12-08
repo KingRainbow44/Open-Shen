@@ -19514,6 +19514,8 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
 ### 16.3 Shelved designs
 Crates: client. Plans: 078. Milestones: none (shelved).
 
-- [ ] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
-  - shelved (human, 2026-11-17): "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
-  - plan: 077, 078
+- [x] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
+  - unit-tested: client `a_prologue_match_without_the_site_bytes_is_missing`, `the_site_bytes_pick_the_one_prologue_match_that_holds_them`, `each_candidate_is_resolved_at_its_own_offset`, `a_match_whose_site_falls_past_its_section_is_not_found`, `matches_at_is_false_past_the_haystack_end`, `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`, `every_server_key_site_covers_the_jump_detour_writes`
+  - plan: 077
+  - see also: PLT-7
+  - [ ] **In-game:** start the patched 7.2 client against the all-in-one and log in; `open-shen-patch.log` shows `ServerKeyLoad: 0x575aa2 (candidate 0)` and `ServerKeyLoad: server key swapped`, the region list loads and the login passes.
