@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use detour::{RawDetour, static_detour};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::KEYS;
 use super::hooks::InstallError;
@@ -114,6 +114,7 @@ unsafe extern "C" fn server_key_stub() {
 /// Runs on the game thread loading the key, after the client checked its own key's signature.
 extern "C" fn on_server_key(registers: &mut Registers) {
     let Some(site) = SERVER_KEY_SITE.get() else {
+        warn!("ServerKeyLoad: no site recorded, server key left alone");
         return;
     };
     if registers.gpr[site.len.index()] != SERVER_KEY_DER_LEN {
