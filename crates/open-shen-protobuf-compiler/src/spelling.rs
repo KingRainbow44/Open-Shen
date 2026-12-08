@@ -119,8 +119,8 @@ impl Rewrite<'_> {
             return;
         }
 
-        let Ok(cmd_id) = value.parse::<u64>() else {
-            let text = format!("`{CMD_ID_COMMENT} {value}` is not a decimal cmd id");
+        let Ok(cmd_id) = value.parse::<u32>().map(u64::from) else {
+            let text = format!("`{CMD_ID_COMMENT} {value}` is not a decimal `u32` cmd id");
             self.error(path, dotted, text);
             return;
         };
@@ -366,9 +366,13 @@ mod tests {
     }
 
     #[test]
-    fn cmd_id_comment_that_is_not_a_number_is_an_error() {
-        let (_, kinds, _) = version(PING, SHARED, "// CmdId: 0x65\nmessage PingReq {}");
-        assert_eq!(kinds, [OptionSpelling, FieldMissing, CommandMissing]);
+    fn cmd_id_comment_that_is_not_a_u32_is_an_error_naming_the_line() {
+        for value in ["0x65", "-1", "4294967296"] {
+            let body = format!("// CmdId: {value}\nmessage PingReq {{}}");
+            let (_, kinds, messages) = version(PING, SHARED, &body);
+            assert_eq!(kinds, [OptionSpelling, FieldMissing, CommandMissing]);
+            assert!(messages[0].starts_with("cmd.proto:6:"), "{messages:?}");
+        }
     }
 
     #[test]
