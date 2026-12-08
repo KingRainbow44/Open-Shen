@@ -1235,11 +1235,11 @@ mod tests {
         assert_eq!((back.scene_id, back.pos), (BIG_WORLD, stood));
     }
 
-    #[test]
-    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+    /// A passed jump dungeon whose player stands in a GM teleport the client has readied.
+    fn ready_teleport_in_a_jump(refuse_unfinished_entry: bool) -> (Harness, Entity) {
         let mut harness = Harness::new();
         let config = DungeonConfig {
-            refuse_unfinished_entry: true,
+            refuse_unfinished_entry,
             ..DungeonConfig::default()
         };
         harness.world.insert_resource(config);
@@ -1254,6 +1254,28 @@ mod tests {
 
         begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
         harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+
+        (harness, player)
+    }
+
+    #[test]
+    fn a_jump_replaces_a_ready_teleport_and_moves_the_player_to_one_instance() {
+        let (mut harness, player) = ready_teleport_in_a_jump(false);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, SECOND_SCENE);
+        let mut runs = harness.world.query::<&DungeonScene>();
+        let holding = runs
+            .iter(&harness.world)
+            .filter(|run| run.players.contains(&OWNER))
+            .count();
+        assert_eq!(holding, 1);
+    }
+
+    #[test]
+    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+        let (mut harness, player) = ready_teleport_in_a_jump(true);
 
         let refused = quit(&mut harness.world, player, QuitReason::Client);
 
