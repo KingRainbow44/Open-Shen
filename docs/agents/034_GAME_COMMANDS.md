@@ -422,7 +422,8 @@ world-gadget's `kill_monster`, the pipeline straight away. It answers `killed <n
 state (the Anemo Hypostasis before its core phase) stops at its limbo floor and is not counted.
 A trailing `force` is official `KILL MONSTER ALL FORCE`: the kill goes under `SUB_KILL_SELF`,
 which limbo never stops, and the killer stays the current avatar. Official takes `FORCE` only on
-`KILL MONSTER`; taking it with `all` and a group id too is an agent pick.
+`KILL MONSTER`; taking it with `all` and a group id too is an agent pick. A bare `killall`
+keeps official's floor (human, 11-28-2026).
 Agent picks: the view scope for a bare `killall` (the human asked for nearby monsters), and from
 official `KILL MONSTER ALL` in every scope: `MONSTER_PARTNER` monsters are spared, a monster
 outside any group (a `spawn`) dies too, and the killer is the target's current avatar, so the
