@@ -14460,7 +14460,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** after the check above, move the entry's begin one day earlier and relog; `delivery_info` reads `day_index` 2 and no finished index.
 - [x] **FEA-348** Retired-page stand-in: a finished talk that opens a page the 7.2 client lacks (the
   delivery, chess and camp challenge pages) gets the `FINISH_PLOT` the client drops, behind
-  `[game.activity] retired_page_stand_in` (on by default, looser than official).
+  `[game.activity] retired_page_stand_in` (on by default, looser than official; the human kept it on, 11-28-2026).
   - see also: FEA-274, FEA-349
   - [x] **In-game:** with activity 5006 scheduled as above and a pack whose 4112101 accept row
     carries `gainItems` 100646, on its first day talk to Sara (npc 1419) and pick "I'll deliver it
