@@ -13048,10 +13048,11 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     3`; picking the worktop option on gadget 101001 starts the photo gallery. With the Kamera only
     in the bag, the "not equipped" reminder shows instead.
   - [ ] **In-game:** scan a scannable gadget with the camera 220036; the scan quest step completes.
-- [x] **FEA-199** Collectors (wind-catcher style): client collect reports add points up to the maximum while slotted or owned; a collector report without the collect flag answers `FAIL`; a quick use spends one, refused with none left.
+- [x] **FEA-199** Collectors (wind-catcher style): client collect reports add points up to the maximum while slotted or owned and answer `SUCC` (official answers `FAIL`; kept until the 7.2 client shows it wants `FAIL`, human 2026-11-28); a collector report without the collect flag answers `FAIL`; a quick use spends one, refused with none left.
   - unit-tested: feature-widget `collector_points_stop_at_max_points`, `a_client_collect_report_adds_points_and_notifies`, `a_collect_report_needs_the_collector_slotted_then_owned`, `a_collector_quick_use_spends_a_point_and_none_left_is_refused`, `a_flag_meant_for_another_kind_is_ignored`
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
-    points in the field; the point count rises to its maximum.
+    points in the field; the point count rises to its maximum, and no error toast follows a
+    collect (the `SUCC` answer the human kept over official's `FAIL`).
   - [ ] **In-game:** with that collector holding points, use it; the point count drops by one, and
     with none left the use is refused.
 - [x] **FEA-200** The weather wizard sets its gadget chain level as the team's `levelSGVKey` when slotted, on its chain's level change and after each scene entry, and sends its shield (up to `shieldMax`).

@@ -1371,7 +1371,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   one that is not slotted, or keep ignoring it? Ignored until answered.
 - Official 3.4's `WidgetClientCollector::onClientReport` decompiles to -1 (`FAIL`) after a
   successful collect as well as without `is_client_collect`; Open Shen answers `SUCC` to a
-  collect. Follow official and answer `FAIL` to every collector report?
+  collect. Follow official and answer `FAIL` to every collector report? Answered (human,
+  11-28-2026): keep `SUCC` until a 7.2 in-game check shows the client wants `FAIL`, as built.
 - Client recovery (12-04, B-36): the Sorush widget (220076 and 220079, `ConfigWidgetSorush`,
   gadgets 45002001 and 45002002, tags `ActionPanel` and `FlyAttach`) is the 7.2 client's way to a
   Sorush ride, through `QuickUseWidgetReq`'s `sorush_info` (pos 9, rot 12, slot 5), with
