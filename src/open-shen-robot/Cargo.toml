@@ -1,5 +1,5 @@
 [package]
-name = "open-shen-replay"
+name = "open-shen-robot"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

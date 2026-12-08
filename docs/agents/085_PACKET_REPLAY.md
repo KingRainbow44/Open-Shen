@@ -59,12 +59,12 @@ packet` line carries `kind`, `cmd_id` and the whole body as JSON from `Message::
 `UnionCmdNotify` line is followed by one `union=true` line per entry; the recording keeps the
 entries, so they can be re-encoded.
 
-`open-shen-replay record --log <server.log> --session <id> --until <time> --check <ID> --out <dir>`
+`open-shen-robot record --log <server.log> --session <id> --until <time> --check <ID> --out <dir>`
 writes the folder; `check.toml`'s `watch` and ignore lists are then edited by hand.
 
 ## Replayer
 
-`src/open-shen-replay`, a workspace binary next to `open-shen-cli`.
+`src/open-shen-robot`, a workspace binary next to `open-shen-cli`.
 
 1. sdk: `mdk/shield/api/login` with the account's replay password (plain transport), then
    `combo/granter/login/v2/login` for the combo token.
@@ -119,7 +119,7 @@ Per check:
 (`replays/_data`) to a fresh run folder, sets each recorded account's replay password in the copy,
 starts the binary on spare ports with its own config (sdk and dispatch on 28080, gate on 32102,
 admin on 32400, metrics on 39464, `password_transport = "rsa_or_plain"` so the replay can log in
-with a plain password), waits for the gate to register, runs `open-shen-replay replay` per
+with a plain password), waits for the gate to register, runs `open-shen-robot replay` per
 check, stops the server and prints `KEEP <check>` or `RERUN <check>` lines.
 
 ## Tests

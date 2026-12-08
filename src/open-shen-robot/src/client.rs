@@ -20,7 +20,7 @@ use tokio::time::{Duration, Instant, timeout, timeout_at};
 use crate::codec::{Chunks, CodecError, Frame, parse_frame, write_frame};
 
 pub(crate) const CLIENT_VERSION: &str = "OSRELWin7.2.0";
-const DEVICE_ID: &str = "open-shen-replay";
+const DEVICE_ID: &str = "open-shen-robot";
 const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
 const KCP_TICK: Duration = Duration::from_millis(10);
 const RECV_BUFFER: usize = 2048;
