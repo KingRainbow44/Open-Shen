@@ -159,7 +159,7 @@ pub fn check_enter_led(
         if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
-        // Replacing: a 7.2 panel can hold a jump unanswered, so in-transfer is no refusal.
+        // Official replaces any unfinished jump, the strict switch only an unanswered one.
         if let Err(retcode) = can_transfer_replacing(world, *player, replace_rule(world)) {
             return refuse(retcode);
         }
