@@ -155,6 +155,8 @@ pub static SIGNATURES: [Signature; 6] = [
 
 #[cfg(test)]
 mod tests {
+    use iced_x86::{Decoder, DecoderOptions};
+
     use super::*;
     use crate::pattern::Pattern;
 
@@ -206,13 +208,31 @@ mod tests {
         }
     }
 
+    /// Length of the instructions detour relocates, or `None` when one does not decode.
+    fn relocated_len(bytes: &[u8]) -> Option<usize> {
+        let mut decoder = Decoder::new(64, bytes, DecoderOptions::NONE);
+        let mut len = 0;
+        while len < DETOUR_JMP_LEN {
+            let instruction = decoder.decode();
+            if instruction.is_invalid() {
+                return None;
+            }
+            len += instruction.len();
+        }
+
+        Some(len)
+    }
+
     #[test]
     fn every_server_key_site_covers_the_jump_detour_writes() {
         for site in server_key_sites() {
-            assert!(
-                site.bytes.split_whitespace().count() >= DETOUR_JMP_LEN,
-                "{site:?}"
-            );
+            let bytes: Vec<u8> = site
+                .bytes
+                .split_whitespace()
+                .map(|token| u8::from_str_radix(token, 16))
+                .collect::<Result<_, _>>()
+                .expect("site bytes hold no wildcard");
+            assert_eq!(relocated_len(&bytes), Some(bytes.len()), "{site:?}");
         }
     }
 
