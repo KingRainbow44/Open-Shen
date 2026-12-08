@@ -198,8 +198,10 @@ pub(crate) fn on_get_social_detail(
         return respond(world, ctx, Ok(social_detail(world, &own)));
     }
 
-    if uid == SERVER_CONTACT_UID {
-        let profile = world.resource::<ContactProfile>();
+    if let Some(profile) = world
+        .get_resource::<ContactProfile>()
+        .filter(|_| uid == SERVER_CONTACT_UID)
+    {
         let picture_id = avatar_picture(world, profile.head_avatar_id);
         let detail = contact_detail(profile, picture_id);
 

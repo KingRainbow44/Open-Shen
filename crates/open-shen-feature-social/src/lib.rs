@@ -21,7 +21,6 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-social", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
-    r.init_world(chat::contact::init);
     r.on_player(PlayerPhase::Spawned, friends::cache::on_spawned);
     r.persist(save::SHOWCASE);
     r.persist(save::EMOJI_COLLECTION);

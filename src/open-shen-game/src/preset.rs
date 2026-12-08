@@ -103,7 +103,7 @@ pub struct WorldPreset {
     #[cfg(feature = "feature-craft")]
     craft: open_shen_feature_craft::cook::CookRules,
     #[cfg(feature = "feature-social")]
-    contact: open_shen_feature_social::chat::contact::ContactProfile,
+    contact: Option<open_shen_feature_social::chat::contact::ContactProfile>,
     #[cfg(feature = "feature-social")]
     chat: crate::console::frontend::chat::ChatFrontend,
     /// `None` keeps the pack's overlay.
@@ -242,7 +242,10 @@ impl WorldPreset {
                 escoffier_weekly_cap: game.craft.escoffier_weekly_cook_cap,
             },
             #[cfg(feature = "feature-social")]
-            contact: crate::console::frontend::chat::contact_profile(&game.console),
+            contact: game
+                .console
+                .chat
+                .then(|| crate::console::frontend::chat::contact_profile(&game.console)),
             #[cfg(feature = "feature-social")]
             chat: crate::console::frontend::chat::ChatFrontend { enabled: game.console.chat },
             #[cfg(feature = "feature-exploration")]
@@ -353,7 +356,9 @@ impl WorldPreset {
         #[cfg(feature = "feature-craft")]
         world.insert_resource(self.craft);
         #[cfg(feature = "feature-social")]
-        world.insert_resource(self.contact.clone());
+        if let Some(contact) = self.contact.clone() {
+            world.insert_resource(contact);
+        }
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
 

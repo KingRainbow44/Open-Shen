@@ -147,7 +147,7 @@ Each product behaves as follows:
 
 With `free_recharge = false`, every purchase is refused and nothing is granted. Products can still
 be granted with the `recharge` command or the admin API. Type `recharge` on the game server's
-console, or send it to the Server contact in chat from an account holding `command.recharge`.
+console, or, with `[game.console] chat = true`, send it to the Server contact in chat from an account holding `command.recharge`.
 
 ## Quest conditions the server cannot read (`[game.quest]`)
 

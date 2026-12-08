@@ -109,7 +109,11 @@ pub(crate) fn on_friend_briefs(
 /// Without multi the contact alone, so the console still works.
 fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEntry>) {
     let mut rsp = GetPlayerFriendListRsp {
-        friend_list: vec![contact_brief(world.resource::<ContactProfile>())],
+        friend_list: world
+            .get_resource::<ContactProfile>()
+            .map(contact_brief)
+            .into_iter()
+            .collect(),
         ..GetPlayerFriendListRsp::default()
     };
 
@@ -1033,6 +1037,26 @@ mod tests {
             (rsp.retcode, rsp.target_uid),
             (Retcode::IN_TARGET_BLACKLIST.0, ASKER.0)
         );
+    }
+
+    #[test]
+    fn without_the_contact_profile_the_friend_list_and_is_friend_leave_it_out() {
+        let (mut world, player) = world_with_player();
+        world.remove_resource::<ContactProfile>();
+
+        on_get_friend_list(&mut world, &ctx(player), GetPlayerFriendListReq::default());
+        let record = FriendRecord { friends: vec![FRIEND], ..FriendRecord::default() };
+        answer(&mut world, player, Ok(SocialReply::Record(record)));
+        let briefs = vec![entry(FRIEND.0, "Aether", true)];
+        answer(&mut world, player, Ok(SocialReply::Briefs(briefs)));
+
+        let Packet::GetPlayerFriendListRsp(rsp) = only(&mut world) else {
+            panic!("a friend list expected");
+        };
+
+        let friends: Vec<u32> = rsp.friend_list.iter().map(|brief| brief.uid).collect();
+        assert_eq!(friends, [FRIEND.0]);
+        assert!(!cache::is_friend(&world, player, SERVER_CONTACT_UID));
     }
 
     #[test]

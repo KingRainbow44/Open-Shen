@@ -203,7 +203,8 @@ refuse_home_apply_run_out = true
 refuse_quest_banned_apply = false
 
 [game.console]
-chat = true
+# The Server friend that runs console commands from chat; off leaves it out of every friend list.
+chat = false
 stdin = true
 contact_name = "Server"
 contact_avatar_id = 10000005

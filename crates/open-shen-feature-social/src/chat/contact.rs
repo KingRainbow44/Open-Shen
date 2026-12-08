@@ -12,7 +12,7 @@ pub const SERVER_CONTACT_UID: Uid = Uid(99);
 
 const HISTORY_LINES: usize = 100;
 
-/// The game fills it from `[game.console]`.
+/// The game installs it only with `[game.console] chat`; without it there is no contact.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ContactProfile {
     pub nickname: String,
@@ -57,8 +57,8 @@ impl ContactChat {
     }
 }
 
-pub(crate) fn init(world: &mut World, _: &WorldInit) {
-    world.init_resource::<ContactProfile>();
+pub fn is_contact(world: &World, uid: Uid) -> bool {
+    uid == SERVER_CONTACT_UID && world.contains_resource::<ContactProfile>()
 }
 
 /// One line of a command's answer, sent to `player` from the contact and kept in its history.

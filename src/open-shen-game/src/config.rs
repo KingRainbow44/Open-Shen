@@ -585,6 +585,7 @@ impl Default for CoopSection {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
+    /// The Server friend that takes console commands in chat; off leaves no such friend.
     pub chat: bool,
     /// The stock binaries skip the stdin reader when false, and in a shell's background job.
     pub stdin: bool,
@@ -599,7 +600,7 @@ pub struct ConsoleConfig {
 impl Default for ConsoleConfig {
     fn default() -> Self {
         Self {
-            chat: true,
+            chat: false,
             stdin: true,
             contact_name: "Server".to_owned(),
             // The traveler's head icon.
@@ -1103,7 +1104,7 @@ mod tests {
         let console = load("").unwrap().game.console;
         let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();
 
-        assert!(console.chat && console.stdin);
+        assert!(!console.chat && console.stdin);
         assert_eq!(console.contact_name, "Server");
         assert_eq!(console.contact_avatar_id, 10000005);
         assert_eq!(console.contact_name_card_id, 210001);

@@ -17,7 +17,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::call::{self, ChatBody, RecentChat, SocialCall, SocialReply, SocialRequest};
-use crate::chat::contact::{ContactChat, ContactMessage, SERVER_CONTACT_UID};
+use crate::chat::contact::{ContactChat, ContactMessage, SERVER_CONTACT_UID, is_contact};
 use crate::friends::cache;
 
 /// Multi caps `pull_num` at 100.
@@ -47,7 +47,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     }
 
     let to = Uid(req.target_uid);
-    if to == SERVER_CONTACT_UID {
+    if is_contact(world, to) {
         return to_contact(world, ctx, req.content);
     }
 
@@ -195,7 +195,7 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
 pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
     let count = req.pull_num.min(MAX_PULL);
     let peer = Uid(req.target_uid);
-    if peer == SERVER_CONTACT_UID {
+    if is_contact(world, peer) {
         let lines = contact_lines(world, ctx.player, count as usize);
         return respond_pull(world, ctx, Ok(lines));
     }
@@ -296,7 +296,7 @@ pub(crate) fn on_read_private_chat(
     let peer = Uid(req.target_uid);
     let not_friend =
         cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&peer));
-    let retcode = if peer == SERVER_CONTACT_UID {
+    let retcode = if is_contact(world, peer) {
         Retcode::SUCC
     } else if not_friend {
         Retcode::PRIVATE_CHAT_READ_NOT_FRIEND
@@ -532,6 +532,18 @@ mod tests {
             (history[0].uid, history[0].to_uid),
             (UID.0, SERVER_CONTACT_UID.0)
         );
+    }
+
+    #[test]
+    fn without_the_contact_profile_a_line_to_its_uid_runs_no_command() {
+        let (mut world, player) = world_with_player();
+        world.remove_resource::<crate::chat::contact::ContactProfile>();
+
+        let line = say(SERVER_CONTACT_UID, Content::Text("help".to_owned()));
+        on_private_chat(&mut world, &ctx(player), line);
+
+        assert!(pushed(&mut world).is_empty());
+        assert!(world.get::<ContactChat>(player).is_none());
     }
 
     #[test]

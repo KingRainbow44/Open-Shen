@@ -1458,10 +1458,10 @@ Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 0
   - unit-tested: game `a_players_lines_are_answered_in_order_in_their_world`, `a_target_is_remembered_until_target_off`, `long_output_is_split_into_500_character_messages`, `output_past_ten_messages_is_truncated`, `a_worker_from_an_earlier_login_neither_runs_nor_answers`, `a_rebound_login_gets_a_worker_of_its_own`, `a_full_line_queue_answers_busy`
   - [x] **In-game:** Chat console target: send the server contact `target <your uid>`, then `give 202 1`; the first reply says the target is set and the second grants to you, in that order.
   - [x] **In-game:** Chat console: send the server contact `help`, drop the connection and reconnect before the hold ends, then send `help` again; the second line gets a reply too.
-- [x] **ACC-210** `[game.console] chat = false` turns the chat console off; the Server contact's profile comes from `[game.console]`.
-  - unit-tested: game `a_contact_message_with_chat_off_is_ignored`, `the_contact_profile_is_filled_from_config`, `the_console_section_defaults_and_reads_its_language`
+- [ ] **ACC-210** `[game.console] chat` (off by default) turns the chat console and the Server contact on; off, the contact is in no friend list, profile lookup or chat, and a line to its uid runs nothing. The contact's profile comes from `[game.console]`.
+  - unit-tested: game `a_contact_message_with_chat_off_is_ignored`, `the_contact_profile_is_filled_from_config`, `the_console_section_defaults_and_reads_its_language`; feature-social `without_the_contact_profile_a_line_to_its_uid_runs_no_command`, `without_the_contact_profile_the_friend_list_and_is_friend_leave_it_out`
   - see also: FEA-95
-  - [x] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
+  - [ ] **In-game:** with `[game.console] chat` left out, log in and open the friend list; no Server contact is listed.
 - [x] **ACC-211** Commands are gated by the caller's permission nodes (`command.<name>`, `.others` for another player, a force node, `-` negation over a wildcard); the console holds every node; `help` lists only what the caller may run plus the other nodes it holds, `help <command>` prints that command's usage and summary, and an empty line says how to get help.
   - unit-tested: game `targeting_another_player_needs_the_others_node`, `force_needs_its_own_node`, `a_negated_node_refuses_what_a_wildcard_grants`, `a_player_without_any_permission_is_refused_the_command_node`, `a_chat_line_is_checked_against_the_players_online_permissions`, `help_lists_only_the_commands_the_caller_may_run`, `help_lists_the_other_nodes_the_caller_holds`, `an_empty_line_says_how_to_get_help`
   - [x] **In-game:** Chat console permissions: with no permissions, send the server contact `give 202 1000`; the reply says no permission and Mora is unchanged.
@@ -11892,7 +11892,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     recent chat list shows A's last line unread and opening it pulls both.
   - [x] **In-game:** open the server contact's chat twice; the gate trace shows one
     `ReadPrivateChatReq` and `ReadPrivateChatRsp` pair per open and no resends.
-- [x] **FEA-95** The server contact (uid 99, the `[game.console]` nickname, head icon and name card): lines sent to it run as console commands and its replies arrive as chat lines after the echo and the response; it keeps its last 100 lines in memory.
+- [x] **FEA-95** The server contact (uid 99, the `[game.console]` nickname, head icon and name card; only with `[game.console] chat`): lines sent to it run as console commands and its replies arrive as chat lines after the echo and the response; it keeps its last 100 lines in memory.
   - unit-tested: feature-social `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`, `contact_replies_follow_the_echo_and_the_response`, `the_contact_uid_is_below_the_first_player_uid`, `a_reply_comes_from_the_contact_at_the_world_time`, `contact_history_keeps_the_last_100_lines`
   - see also: ACC-209, ACC-210
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the line shows as

@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
 
 use crate::call::{FriendRecord, SocialCall, SocialRequest};
-use crate::chat::contact::SERVER_CONTACT_UID;
+use crate::chat::contact::is_contact;
 
 /// Runtime only: refetched from multi on every spawn and every friend list request.
 #[derive(Component, Debug, Default)]
@@ -47,7 +47,7 @@ impl SocialCache {
 /// Anyone else only once the cache is filled.
 pub fn is_friend(world: &World, player: Entity, other: Uid) -> bool {
     let cached = world.get::<SocialCache>(player);
-    other == SERVER_CONTACT_UID || cached.is_some_and(|cache| cache.friends.contains(&other))
+    is_contact(world, other) || cached.is_some_and(|cache| cache.friends.contains(&other))
 }
 
 pub fn is_blocked(world: &World, player: Entity, other: Uid) -> bool {
@@ -118,6 +118,7 @@ pub(crate) fn cache_mut(world: &mut World, player: Entity) -> Mut<'_, SocialCach
 mod tests {
     use super::*;
     use crate::call::{SocialReply, on_social_reply};
+    use crate::chat::contact::SERVER_CONTACT_UID;
     use crate::chat::contact::tests::{UID, world_with_player};
     use crate::testing::{calls, ctx};
 
