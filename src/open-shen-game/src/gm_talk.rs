@@ -8,8 +8,8 @@ use open_shen_command_dispatch::{Hooks, Line};
 use open_shen_commands::grant::others;
 use open_shen_commands::text::thousands;
 use open_shen_commands::{
-    Args, Candidate, CommandRegistry as CommandTrees, CommandTree, FlatTree, HelpLayout, LookupCx,
-    LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,
+    Args, Candidate, CommandRegistry as CommandTrees, CommandTree, ErrorKind, FlatTree, HelpLayout,
+    LookupCx, LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,
 };
 use open_shen_ecs::prelude::{
     Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
@@ -31,7 +31,7 @@ use open_shen_types::{AvatarId, QuestId, WeaponType};
 use open_shen_types::{
     ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, SPLIT_COMMANDS, Uid,
 };
-use serde::{Deserialize, Deserializer, Serialize, de};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::task::JoinError;
 use tracing::{debug, warn};
@@ -85,20 +85,31 @@ enum Op {
     Avatars,
     Items(ItemQuery),
     Quests,
+    /// Read through `NameFields`, so its kind and target refusals keep our wording.
+    #[serde(skip_deserializing)]
     Names(NameQuery),
 }
 
 /// One slot's names, matched as `run` would match them in the same line.
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, PartialEq)]
 struct NameQuery {
     kind: NameSource,
-    #[serde(default)]
     prefix: String,
     /// What the line parsed before the slot, for a kind such as `point` that needs its scene.
+    args: Args,
+    target: Option<PlayerSpec>,
+}
+
+/// A `names` request with its kind and target still as sent.
+#[derive(Deserialize)]
+struct NameFields {
+    kind: String,
+    #[serde(default)]
+    prefix: String,
     #[serde(default)]
     args: Args,
     #[serde(default)]
-    target: Option<PlayerSpec>,
+    target: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -316,20 +327,34 @@ impl Default for ItemQuery {
     }
 }
 
-/// An unknown kind fails the request, so a newer panel learns this game lacks it.
-impl<'de> Deserialize<'de> for NameSource {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let name = String::deserialize(deserializer)?;
+impl NameSource {
+    /// An unknown kind fails the request, so a newer panel learns this game lacks it.
+    fn named(name: &str) -> Result<Self, String> {
         if name == PLAYER_KIND {
             return Ok(Self::Player);
         }
 
         match LookupKey::ALL.iter().find(|key| key.name() == name) {
             Some(key) => Ok(Self::Lookup(*key)),
-            None => Err(de::Error::custom(format!(
-                "No lookup kind is called \"{name}\"."
-            ))),
+            None => Err(format!("No lookup kind is called \"{name}\".")),
         }
+    }
+}
+
+impl NameFields {
+    /// Refusals come back as our own sentences, which `bad` would word a second time.
+    fn query(self) -> Result<NameQuery, String> {
+        let kind = NameSource::named(&self.kind)?;
+        let target = self.target.map(|text| text.parse::<PlayerSpec>());
+        let target = target.transpose().map_err(|error| match error {
+            // The line message also offers a uid or a nickname, which this field refuses.
+            ErrorKind::BadSelector { got } => {
+                format!("\"{got}\" is not a target. Use @s, @a, @w or @<uid>.")
+            }
+            error => error.to_string(),
+        })?;
+
+        Ok(NameQuery { kind, prefix: self.prefix, args: self.args, target })
     }
 }
 
@@ -573,7 +598,19 @@ fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
         return Err((id, failure));
     }
 
-    let mut op = Op::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?;
+    let mut op = match value.get("op").and_then(Value::as_str) {
+        Some("names") => {
+            let fields =
+                NameFields::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?;
+            let query = fields
+                .query()
+                .map_err(|message| (id.clone(), Failure::new(Code::BadRequest, message)))?;
+
+            Op::Names(query)
+        }
+        _ => Op::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?,
+    };
+
     if let Op::Items(query) = &mut op {
         query.limit = query.limit.min(MAX_ITEMS);
     }
@@ -1348,6 +1385,28 @@ mod tests {
         assert_eq!(newer, (json!(3), Code::BadRequest));
         assert_eq!(unknown, (json!(4), Code::BadRequest));
         assert_eq!(bad_target, (json!(5), Code::BadRequest));
+    }
+
+    #[test]
+    fn a_names_refusal_we_word_is_answered_as_it_is() {
+        let kind = r#"{"v": 1, "id": 3, "op": "names", "kind": "furniture_suite"}"#;
+        let target = r#"{"v": 1, "id": 5, "op": "names", "kind": "item", "target": "bob"}"#;
+        let missing = r#"{"v": 1, "id": 6, "op": "names"}"#;
+
+        let message = |request| parse_request(request).unwrap_err().1.message;
+
+        assert_eq!(
+            message(kind),
+            "No lookup kind is called \"furniture_suite\"."
+        );
+        assert_eq!(
+            message(target),
+            "\"bob\" is not a target. Use @s, @a, @w or @<uid>."
+        );
+        assert_eq!(
+            message(missing),
+            "The request is not valid: missing field kind."
+        );
     }
 
     /// `quest accept|clear <player> <quest>` here, and a legacy `fly` from another game.
