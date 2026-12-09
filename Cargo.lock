@@ -3030,6 +3030,7 @@ name = "open-shen-ecs"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-proto",
  "open-shen-resources",
  "open-shen-types",

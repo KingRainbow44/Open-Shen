@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bevy_ecs::schedule::SingleThreadedExecutor;
+use open_shen_commands::{Args, CommandDef, Failure, Reply};
 use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
 use tracing::{debug, debug_span};
@@ -87,6 +88,12 @@ type AddSystemsFn = fn(&mut Schedule);
 type PlayerHookFn = fn(&mut World, Entity);
 type RouteFn = Box<dyn FnOnce(&mut Routes) -> Result<(), RegistryError>>;
 
+/// Runs a command on its target's world, the target being `Entity`.
+pub type WorldExec = fn(&mut World, Entity, &Args) -> Result<Reply, Failure>;
+
+/// A command a plugin registers, run on the world of the player it targets.
+pub type WorldCommand = CommandDef<WorldExec>;
+
 struct PlayerHook {
     plugin: &'static str,
     run: PlayerHookFn,
@@ -119,6 +126,7 @@ struct Pending {
     routes: Vec<RouteFn>,
     player_hooks: Vec<(PlayerPhase, PlayerHook)>,
     login: Vec<(LoginRank, PlayerHook)>,
+    commands: Vec<WorldCommand>,
 }
 
 #[derive(Default)]
@@ -135,6 +143,7 @@ pub struct Registrar {
     player_hooks: Vec<(PlayerPhase, PlayerHook)>,
     login: Vec<(LoginRank, PlayerHook)>,
     persist: Vec<PersistEntry>,
+    commands: Vec<WorldCommand>,
     errors: Vec<RegistryError>,
 }
 
@@ -183,6 +192,7 @@ impl Registrar {
         self.react.extend(pending.react);
         self.player_hooks.extend(pending.player_hooks);
         self.login.extend(pending.login);
+        self.commands.extend(pending.commands);
         for route in pending.routes {
             if let Err(error) = route(&mut self.routes) {
                 self.errors.push(error);
@@ -266,6 +276,11 @@ impl Registrar {
         self.persist.push(entry);
     }
 
+    /// Registers a command that exists only while this plugin does.
+    pub fn command(&mut self, command: WorldCommand) {
+        self.pending.commands.push(command);
+    }
+
     /// Returns the first problem any registration ran into.
     pub fn finish(mut self) -> Result<Registry, RegistryError> {
         let top_level = std::mem::take(&mut self.pending);
@@ -292,6 +307,7 @@ impl Registrar {
             player_hooks: self.player_hooks,
             login: self.login,
             persist,
+            commands: self.commands,
         })
     }
 }
@@ -335,6 +351,7 @@ pub struct Registry {
     player_hooks: Vec<(PlayerPhase, PlayerHook)>,
     login: Vec<(LoginRank, PlayerHook)>,
     persist: PersistRegistry,
+    commands: Vec<WorldCommand>,
 }
 
 impl Registry {
@@ -410,6 +427,11 @@ impl Registry {
 
     pub fn persist(&self) -> &PersistRegistry {
         &self.persist
+    }
+
+    /// Every plugin's commands, in registration order.
+    pub fn commands(&self) -> &[WorldCommand] {
+        &self.commands
     }
 
     /// Restores a player, then runs the `PlayerPhase::Spawned` hooks.
@@ -636,6 +658,33 @@ mod tests {
             lines(&parts.world),
             ["core event", "quest event", "core spawned", "quest spawned"]
         );
+    }
+
+    #[test]
+    fn commands_register_after_their_plugins_dependencies() {
+        fn rain(_: &mut World, _: Entity, _: &Args) -> Result<Reply, Failure> {
+            Ok(Reply::success("It rains."))
+        }
+
+        const WEATHER: Plugin = Plugin {
+            name: "weather",
+            api: 1,
+            build: |r| r.command(open_shen_commands::command("rain", "command.rain").runs(rain)),
+        };
+
+        const SNOW: Plugin = Plugin {
+            name: "snow",
+            api: 1,
+            build: |r| {
+                r.command(open_shen_commands::command("snow", "command.snow").runs(rain));
+                r.add(WEATHER);
+            },
+        };
+
+        let registry = registry(&[SNOW]).unwrap();
+        let names: Vec<&str> = registry.commands().iter().map(CommandDef::name).collect();
+
+        assert_eq!(names, ["rain", "snow"]);
     }
 
     #[test]
