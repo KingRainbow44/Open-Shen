@@ -19,7 +19,8 @@ as the real protocol is: a base crate, one crate per version and this facade.
 - `linked/`: `InternalBuild::from_cargo_env` over `proto/drop.proto`, importing the real
   `open-shen-common` through its `links` metadata; a golden-byte test.
 - `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).
-- `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors.
+- `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors; enum
+  name lookup.
 - `tests/payload.rs`: Typed embedded payloads, the raw payload delivery rule and its drop count.
 - `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message, and
   a shared message's unknown fields crossing the reflective base path raw.
