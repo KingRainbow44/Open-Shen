@@ -849,17 +849,19 @@ pub(crate) fn create_by_gm(
 ) -> Result<(), String> {
     let data = world.resource::<GameData>().0.clone();
     if data.quest().rand_task.tasks.get(rand_task_id).is_none() {
-        return Err(format!("no rand task {rand_task_id}"));
+        return Err(format!("No random task has the id {rand_task_id}."));
     }
 
     if !has_pattern(world, rand_task_id) {
-        return Err(format!("rand task {rand_task_id} has no pattern script"));
+        return Err(format!(
+            "Random task {rand_task_id} has no script, so it cannot spawn."
+        ));
     }
 
     let (scene, avatar, zone) = gm_zone(world, &data, player)?;
     let Some(pos) = nearest_pos(zone, avatar) else {
         delay_refresh(world, scene, REFUSED_SPOT_S);
-        return Err("the zone has no possible point".into());
+        return Err("The random task zone here has no free point. Try again elsewhere.".into());
     };
 
     ensure_encounter(world, scene);
@@ -878,7 +880,7 @@ pub(crate) fn create_by_gm(
     );
     if info.group.is_none() {
         return Err(format!(
-            "rand task {rand_task_id}: the pattern group failed"
+            "The group of random task {rand_task_id} failed to load."
         ));
     }
 
@@ -899,20 +901,20 @@ fn gm_zone<'a>(
     let presence = world
         .get::<ScenePresence>(player)
         .copied()
-        .ok_or("the player is in no scene")?;
+        .ok_or("The player is not in a scene. Try again once their scene has loaded.")?;
     if presence.kind != SceneKind::BigWorld {
-        return Err("the player is not in a world scene".into());
+        return Err("The player is not in the open world. Random tasks spawn only there.".into());
     }
 
     let scene = presence.scene;
     let avatar = current_avatar(world, player)
         .and_then(|avatar| world.get::<Transform>(avatar))
         .map(|at| at.pos)
-        .ok_or("the player has no current avatar")?;
+        .ok_or("The player has no current avatar.")?;
     let scene_id = world
         .get::<SceneRoot>(scene)
         .map(|root| root.id)
-        .ok_or("the player's scene is gone")?;
+        .ok_or("The player's scene is gone. Try again once it has loaded.")?;
     let area = world
         .get::<CurrentArea>(player)
         .map_or(0, |area| area.level1.0);
@@ -921,7 +923,7 @@ fn gm_zone<'a>(
         .environment_zones
         .get(&scene_id)
         .and_then(|zones| zones.find(area, avatar, ZONE_RAND_TASK))
-        .ok_or("no random task zone here")?;
+        .ok_or("The player stands in no random task zone. Try again inside one.")?;
 
     Ok((scene, avatar, zone))
 }
