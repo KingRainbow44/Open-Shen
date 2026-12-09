@@ -172,11 +172,9 @@ Permissions: `command.dailytask`, `command.dailytask.others`.
 
 ## dungeon
 
-Enter a dungeon by id from where the player stands.
+Enter a dungeon from where the player stands.
 
-- `dungeon <dungeon_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `dungeon <player> <dungeon>`
 
 Targets an online player.
 
@@ -186,9 +184,7 @@ Permissions: `command.dungeon`, `command.dungeon.others`.
 
 Form the host's ready co-op team of every world player for a dungeon.
 
-- `dungeonteam <dungeon_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `dungeonteam <player> <dungeon>`
 
 Targets an online player.
 
@@ -196,23 +192,19 @@ Permissions: `command.dungeonteam`, `command.dungeonteam.others`.
 
 ## dynamicgroup
 
-Register a dynamic\_load group of the player's scene so it loads by distance.
+Register a group of a player's scene that loads by distance.
 
-- `dynamicgroup reg <group_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `dynamicgroup reg <player> <group>`: Register the group with the player as its owner.
 
 Targets an online player.
 
-Permissions: `command.dynamicgroup`, `command.dynamicgroup.others`.
+Permissions: `command.dynamicgroup`, `command.dynamicgroup.reg`, `command.dynamicgroup.others`.
 
 ## energy
 
-Fill the field team's elemental burst energy.
+Fill the elemental burst energy of a player's field team.
 
-- `energy`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `energy <player>`
 
 Targets an online player.
 
@@ -334,19 +326,17 @@ Permissions: `command.godmode`, `command.godmode.others`.
 
 ## group
 
-Raise a Lua event on, or retag a chest in, a group in the player's scene.
+Raise a script event on, or change, a group loaded in a player's scene.
 
-- `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]`
-- `group droptag <group_id> <config_id> <drop_tag> [level]`
-- `group setvar <group_id> <name> <value>`
-- `group reload <group_id>`
-- `group suite <group_id> <suite_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `group event <player> <group> <event> [param1] [param2] [param3] [source]`: Raise a script event on the group.
+- `group droptag <player> <group> <config_id> <drop_tag> [level]`: Retag a standing common chest of the group.
+- `group setvar <player> <group> <variable> <value>`: Set a variable the group's script declares.
+- `group reload <player> <group>`: Unload the group and load it again from its save.
+- `group suite <player> <group> <suite>`: Refresh the group to a suite, as its script would.
 
 Targets an online player.
 
-Permissions: `command.group`, `command.group.others`.
+Permissions: `command.group`, `command.group.event`, `command.group.droptag`, `command.group.setvar`, `command.group.reload`, `command.group.suite`, `command.group.others`.
 
 ## grouplink
 
@@ -413,11 +403,9 @@ Permissions: `command.home`, `command.home.unlock_module`, `command.home.level`,
 
 ## hp
 
-Set the living field team's HP to a percent of its max.
+Set a player's living field team to a percent of its max HP.
 
-- `hp <percent>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `hp <player> <percent>`
 
 Targets an online player.
 
@@ -447,11 +435,12 @@ Permissions: `command.kick`, `command.kick.others`.
 
 ## kill
 
-Let the field team fall as if a monster killed it, or kill one monster or gadget.
+Take a player's field team down, or kill one monster or gadget.
 
-- `kill self|<entity_id>|config <config_id>|gadget <gadget_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `kill <player> self`: Take the field team down, as if a monster killed it.
+- `kill <player> <entity_id>`: Kill one monster or gadget by its entity id.
+- `kill <player> config <config_id>`: Kill the one living monster or gadget of a group config.
+- `kill <player> gadget <gadget_id>`: Kill the living gadget of that id with the lowest entity id.
 
 Targets an online player.
 
@@ -459,11 +448,11 @@ Permissions: `command.kill`, `command.kill.others`.
 
 ## killall
 
-Kill the monsters in sight, or in the scene or one group; force past limbo.
+Kill the monsters a player sees, or those of the scene or one group.
 
-- `killall [all|group_id] [force]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `killall <player> [all] [force]`: Kill through abilities that keep a monster above 0 HP too.
+- `killall <player> [group] [force]`: Kill through abilities that keep a monster above 0 HP too.
+- `killall <player> [force]`: Kill through abilities that keep a monster above 0 HP too.
 
 Aliases: `kill_all_monster`.
 
@@ -473,11 +462,9 @@ Permissions: `command.killall`, `command.killall.others`.
 
 ## leveltag
 
-Change to a level tag in the player's own world.
+Change to a level tag in a player's own world.
 
-- `leveltag <level_tag_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `leveltag <player> <level_tag>`
 
 Targets an online player.
 
@@ -624,9 +611,7 @@ Permissions: `command.questblock`, `command.questblock.others`.
 
 Spawn a random task at the nearest point of the player's zone.
 
-- `randtask <rand_task_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `randtask <player> <rand_task>`
 
 Targets an online player.
 
@@ -698,15 +683,14 @@ Permissions: `command.sceneplay`, `command.sceneplay.open`, `command.sceneplay.c
 
 ## serverbuff
 
-Add a server buff to the current avatar or its team, or remove one.
+Add a server buff to a player's current avatar, or remove one.
 
-- `serverbuff add|del <buff_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `serverbuff add <player> <buff>`: Add a server buff for the buff's own time.
+- `serverbuff del <player> <buff>`: Remove a server buff.
 
 Targets an online player.
 
-Permissions: `command.serverbuff`, `command.serverbuff.others`.
+Permissions: `command.serverbuff`, `command.serverbuff.add`, `command.serverbuff.del`, `command.serverbuff.others`.
 
 ## spawn
 
@@ -727,11 +711,9 @@ Permissions: `command.spawn`, `command.spawn.monster`, `command.spawn.gadget`, `
 
 ## suite
 
-Add a suite to a group loaded in the player's scene.
+Add a suite to a group loaded in a player's scene.
 
-- `suite <group_id> <suite_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `suite <player> <group> <suite>`
 
 Targets an online player.
 
@@ -882,9 +864,7 @@ Permissions: `command.wintercamp`, `command.wintercamp.others`.
 
 Select a worktop option as the player's client would, triggers included.
 
-- `worktop <config_id|entity_id> <option_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `worktop <player> <worktop> <option>`
 
 Targets an online player.
 

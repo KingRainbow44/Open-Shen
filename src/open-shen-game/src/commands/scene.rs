@@ -1,12 +1,18 @@
-//! The custom scene, group and worktop commands: `suite`, `dynamicgroup`, `group`, `worktop`,
-//! `leveltag`, `dungeon`, `dungeonteam`.
+//! The world commands on scene groups, worktops, level tags, dungeons and rand tasks.
 
+use open_shen_commands::text::counted;
+use open_shen_commands::{
+    ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command,
+    literal, player,
+};
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, With, World, WorldOwner};
 use open_shen_lua::ScriptEvent;
-use open_shen_types::{ConfigId, DungeonId, EntityCategory, EntityId, GroupId};
+use open_shen_transport::admin::AdminError;
+use open_shen_types::{ConfigId, DungeonId, EntityCategory, EntityId, GroupId, Retcode, Uid};
 use open_shen_world_dungeon::enter::candidate::form_by_gm;
 use open_shen_world_gadget::chest::set_chest_drop_tag;
 use open_shen_world_gadget::interact::worktop::{Worktop, select_by_gm};
+use open_shen_world_group::GroupError;
 use open_shen_world_group::api::{find_group, find_or_load_group, member};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -18,95 +24,359 @@ use open_shen_world_group::suite::{
     ChestRecords, RefreshRequest, SuiteRef, add_extra_suite, refresh,
 };
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::{InScene, LevelTagId};
 use open_shen_world_scene::scene::tags::change_level_tag;
+use tracing::warn;
 
-pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
-pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
-pub(super) const GROUP_USAGE: &str = "group event <group_id> <EVENT_NAME> [param1] [param2] \
-                                      [param3] [source] | group droptag <group_id> <config_id> \
-                                      <drop_tag> [level] | group setvar <group_id> <name> <value> | \
-                                      group reload <group_id> | group suite <group_id> \
-                                      <suite_id>";
-pub(super) const WORKTOP_USAGE: &str = "worktop <config_id|entity_id> <option_id>";
-pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
-pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
-pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
-pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
+use super::handler::Handler;
+use super::lookup::GROUP_ARG;
+use super::lookup::choices::{event, event_of};
+
+pub(super) const NOT_IN_A_SCENE: &str =
+    "The player is not in a scene. Try again once their scene has loaded.";
+
+const SUITE_ARG: &str = "suite";
+const EVENT_ARG: &str = "event";
+const PARAM_ARGS: [&str; 3] = ["param1", "param2", "param3"];
+const SOURCE_ARG: &str = "source";
+const CONFIG_ARG: &str = "config_id";
+const DROP_TAG_ARG: &str = "drop_tag";
+const LEVEL_ARG: &str = "level";
+const VARIABLE_ARG: &str = "variable";
+const VALUE_ARG: &str = "value";
+const WORKTOP_ARG: &str = "worktop";
+const OPTION_ARG: &str = "option";
+const LEVEL_TAG_ARG: &str = "level_tag";
+const DUNGEON_ARG: &str = "dungeon";
+const RAND_TASK_ARG: &str = "rand_task";
 
 const GM_REVISE_LEVEL: u32 = 0;
 
-/// Adds an extra suite to a group loaded in the player's scene.
-pub(super) fn suite(
+pub(super) fn suite() -> CommandDef<Handler> {
+    command("suite", "command.suite")
+        .summary("Add a suite to a group loaded in a player's scene.")
+        .target(TargetRule::Online)
+        .then(player().then(group_arg().then(suite_arg().runs(Handler::World(add_suite)))))
+}
+
+pub(super) fn dynamicgroup() -> CommandDef<Handler> {
+    command("dynamicgroup", "command.dynamicgroup")
+        .summary("Register a group of a player's scene that loads by distance.")
+        .target(TargetRule::Online)
+        .then(
+            literal("reg")
+                .summary("Register the group with the player as its owner.")
+                .then(player().then(group_arg().runs(Handler::World(register)))),
+        )
+}
+
+pub(super) fn group() -> CommandDef<Handler> {
+    let int = |name| arg(name, ArgType::int(i64::MIN, i64::MAX));
+    let [param1, param2, param3] = PARAM_ARGS;
+    let raised = group_arg().then(
+        arg(EVENT_ARG, event())
+            .runs(Handler::World(raise_event))
+            .optional(int(param1))
+            .optional(int(param2))
+            .optional(int(param3))
+            .optional(arg(SOURCE_ARG, ArgType::word("<source>"))),
+    );
+    let tag = arg(DROP_TAG_ARG, ArgType::lookup(LookupKey::DropTag))
+        .runs(Handler::World(drop_tag))
+        .optional(arg(LEVEL_ARG, ArgType::int(0, u32::MAX.into())));
+    let tagged =
+        group_arg().then(arg(CONFIG_ARG, ArgType::lookup(LookupKey::GroupConfig)).then(tag));
+    let set = group_arg().then(
+        arg(VARIABLE_ARG, ArgType::lookup(LookupKey::GroupVar))
+            .then(int(VALUE_ARG).runs(Handler::World(set_var))),
+    );
+    let reloaded = group_arg().runs(Handler::World(reload));
+    let refreshed = group_arg().then(suite_arg().runs(Handler::World(refresh_suite)));
+
+    command("group", "command.group")
+        .summary("Raise a script event on, or change, a group loaded in a player's scene.")
+        .target(TargetRule::Online)
+        .then(subcommand(
+            "event",
+            "Raise a script event on the group.",
+            raised,
+        ))
+        .then(subcommand(
+            "droptag",
+            "Retag a standing common chest of the group.",
+            tagged,
+        ))
+        .then(subcommand(
+            "setvar",
+            "Set a variable the group's script declares.",
+            set,
+        ))
+        .then(subcommand(
+            "reload",
+            "Unload the group and load it again from its save.",
+            reloaded,
+        ))
+        .then(subcommand(
+            "suite",
+            "Refresh the group to a suite, as its script would.",
+            refreshed,
+        ))
+}
+
+pub(super) fn worktop() -> CommandDef<Handler> {
+    let option = arg(OPTION_ARG, ArgType::int(0, u32::MAX.into())).runs(Handler::World(select));
+
+    command("worktop", "command.worktop")
+        .summary("Select a worktop option as the player's client would, triggers included.")
+        .target(TargetRule::Online)
+        .then(player().then(arg(WORKTOP_ARG, ArgType::int(1, u32::MAX.into())).then(option)))
+}
+
+pub(super) fn leveltag() -> CommandDef<Handler> {
+    let tag = arg(LEVEL_TAG_ARG, ArgType::lookup(LookupKey::LevelTag));
+
+    command("leveltag", "command.leveltag")
+        .summary("Change to a level tag in a player's own world.")
+        .target(TargetRule::Online)
+        .then(player().then(tag.runs(Handler::World(change_tag))))
+}
+
+pub(super) fn dungeon() -> CommandDef<Handler> {
+    command("dungeon", "command.dungeon")
+        .summary("Enter a dungeon from where the player stands.")
+        .target(TargetRule::Online)
+        .then(player().then(dungeon_arg().runs(Handler::World(enter_dungeon))))
+}
+
+pub(super) fn dungeonteam() -> CommandDef<Handler> {
+    command("dungeonteam", "command.dungeonteam")
+        .summary("Form the host's ready co-op team of every world player for a dungeon.")
+        .target(TargetRule::Online)
+        .then(player().then(dungeon_arg().runs(Handler::World(form_team))))
+}
+
+pub(super) fn randtask() -> CommandDef<Handler> {
+    let task = arg(RAND_TASK_ARG, ArgType::lookup(LookupKey::RandTask));
+
+    command("randtask", "command.randtask")
+        .summary("Spawn a random task at the nearest point of the player's zone.")
+        .target(TargetRule::Online)
+        .then(player().then(task.runs(Handler::World(spawn_rand_task))))
+}
+
+/// `<subcommand> <player> <group> ...`.
+fn subcommand(name: &str, summary: &str, group: NodeDef<Handler>) -> NodeDef<Handler> {
+    literal(name).summary(summary).then(player().then(group))
+}
+
+fn group_arg() -> NodeDef<Handler> {
+    arg(GROUP_ARG, ArgType::lookup(LookupKey::Group))
+}
+
+fn suite_arg() -> NodeDef<Handler> {
+    arg(SUITE_ARG, ArgType::lookup(LookupKey::Suite))
+}
+
+fn dungeon_arg() -> NodeDef<Handler> {
+    arg(DUNGEON_ARG, ArgType::lookup(LookupKey::Dungeon))
+}
+
+/// Where the player stands.
+pub(super) fn presence(world: &World, player: Entity) -> Result<ScenePresence, Failure> {
+    world
+        .get::<ScenePresence>(player)
+        .copied()
+        .ok_or_else(|| Failure::refused(NOT_IN_A_SCENE))
+}
+
+/// The group the line names, loaded in the player's scene.
+fn loaded_group(
     world: &mut World,
     player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (group_id, suite) = suite_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let group = find_group(world, scene, group_id)
-        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
+    args: &Args,
+) -> Result<(GroupId, Entity), Failure> {
+    let group_id = GroupId(args.id(GROUP_ARG)?);
+    let scene = presence(world, player)?.scene;
+    let group = find_group(world, scene, group_id).ok_or_else(|| {
+        Failure::not_found(format!(
+            "Group {} is not loaded in the player's scene.",
+            group_id.0
+        ))
+    })?;
 
-    add_extra_suite(world, group, suite).map_err(|error| error.to_string())?;
+    Ok((group_id, group))
+}
 
-    Ok(vec![format!("added suite {suite} to group {}", group_id.0)])
+fn group_refusal(error: GroupError) -> Failure {
+    match error {
+        GroupError::NoSuchSuite { group, suite } => {
+            Failure::not_found(format!("Group {group} has no suite {suite}."))
+        }
+        GroupError::NoSuchVariable { group, name } => {
+            Failure::not_found(format!("Group {group} declares no variable {name}."))
+        }
+        GroupError::NoScript(group, scene) => {
+            Failure::not_found(format!("Group {group} has no script in scene {scene}."))
+        }
+        GroupError::NotLoaded(group) => Failure::not_found(format!("Group {group} is not loaded.")),
+        GroupError::NoScriptInputs => Failure::refused("Scripts cannot run in this world."),
+        GroupError::LuaRunning => {
+            Failure::refused("A script is running right now. Try again in a moment.")
+        }
+        other => {
+            warn!("GM group change refused: {other}");
+            Failure::refused("The group refused the change. The server log has the reason.")
+        }
+    }
+}
+
+/// Adds an extra suite to a group loaded in the player's scene.
+fn add_suite(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let suite = args.id(SUITE_ARG)?;
+    let (group_id, group) = loaded_group(world, player, args)?;
+
+    add_extra_suite(world, group, suite).map_err(group_refusal)?;
+
+    Ok(Reply::success(format!(
+        "Added suite {suite} to group {}.",
+        group_id.0
+    )))
 }
 
 /// Registers a `dynamic_load` group of the player's scene, held by the player.
-pub(super) fn dynamic_group(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let group = dynamic_group_args(args)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene_id;
+fn register(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let group = GroupId(args.id(GROUP_ARG)?);
+    let uid = player_uid(world, player)?;
+    let scene = presence(world, player)?.scene_id;
 
-    register_dynamic_group(world, uid, scene, group, GM_REVISE_LEVEL)
-        .map_err(|error| error.to_string())?;
+    register_dynamic_group(world, uid, scene, group, GM_REVISE_LEVEL).map_err(group_refusal)?;
     if !world.resource::<DynamicGroups>().holds(scene, group) {
-        return Err(format!(
-            "group {} is not a dynamic_load group of scene {}",
+        return Err(Failure::refused(format!(
+            "Group {} of scene {} does not load by distance, so it cannot be registered.",
             group.0, scene.0
-        ));
+        )));
     }
 
-    Ok(vec![format!(
-        "registered dynamic group {} in scene {}",
+    Ok(Reply::success(format!(
+        "Registered dynamic group {} in scene {}.",
         group.0, scene.0
-    )])
+    )))
 }
 
-/// What `group event` raises: the event, its first three params and its `source_name`.
-#[derive(Debug, PartialEq, Eq)]
-struct GroupEventArgs {
-    group: GroupId,
-    kind: EventType,
-    params: [i64; 3],
-    source: String,
+/// A script event on a group loaded in the player's scene, with its params and `source_name`.
+fn raise_event(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let name = args.str(EVENT_ARG)?;
+    let kind =
+        event_of(name).ok_or_else(|| Failure::internal(format!("{name} is no script event.")))?;
+    let [param1, param2, param3] = PARAM_ARGS.map(|param| args.i64_or(param, 0));
+
+    let uid = player_uid(world, player)?;
+    let (group_id, group) = loaded_group(world, player, args)?;
+    let evt = ScriptEvent {
+        param1: param1?,
+        param2: param2?,
+        param3: param3?,
+        uid: Some(uid),
+        source_name: args.str_or(SOURCE_ARG, "")?.to_owned(),
+        ..Default::default()
+    };
+
+    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+
+    Ok(Reply::success(format!(
+        "Raised {} on group {}.",
+        kind.lua_name(),
+        group_id.0
+    )))
 }
 
-/// What `group droptag` gives a chest: the tag, and the level its row is picked at if given.
-#[derive(Debug, PartialEq, Eq)]
-struct DropTagArgs {
-    group: GroupId,
-    config: ConfigId,
-    tag: String,
-    level: Option<u32>,
+/// Sets a loaded common chest's drop tag, for a tag with no `Server/ChestDrop` row.
+fn drop_tag(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let config = ConfigId(args.id(CONFIG_ARG)?);
+    let tag = args.str(DROP_TAG_ARG)?.to_owned();
+    let level = match args.has(LEVEL_ARG) {
+        true => Some(args.u32(LEVEL_ARG)?),
+        false => None,
+    };
+
+    let (group_id, group) = loaded_group(world, player, args)?;
+    let gadget = member(world, group, MemberKind::Gadget, config).ok_or_else(|| {
+        Failure::not_found(format!(
+            "Group {} has no gadget {} standing.",
+            group_id.0, config.0
+        ))
+    })?;
+
+    let reply = format!(
+        "Chest {} of group {} now drops {tag}.",
+        config.0, group_id.0
+    );
+    if !set_chest_drop_tag(world, gadget, tag, level) {
+        return Err(Failure::invalid(format!(
+            "Gadget {} of group {} is not a common chest.",
+            config.0, group_id.0
+        )));
+    }
+
+    Ok(Reply::success(reply))
 }
 
-/// What `group setvar` writes: a variable the group's script declares.
-#[derive(Debug, PartialEq, Eq)]
-struct SetVarArgs {
-    group: GroupId,
-    name: String,
-    value: i64,
+/// Sets a variable the group's script declares, raising its `VARIABLE_CHANGE`.
+fn set_var(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let name = args.str(VARIABLE_ARG)?;
+    let value = args.i64(VALUE_ARG)?;
+    let (group_id, group) = loaded_group(world, player, args)?;
+
+    set_variable(world, group, name, value).map_err(group_refusal)?;
+
+    Ok(Reply::success(format!(
+        "Set {name} of group {} to {value}.",
+        group_id.0
+    )))
+}
+
+/// Reloads the group from its save.
+fn reload(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let group_id = GroupId(args.id(GROUP_ARG)?);
+    let scene = presence(world, player)?.scene;
+    if let Some(group) = find_group(world, scene, group_id) {
+        unload_group(world, group, UnloadReason::Gm);
+    }
+
+    find_or_load_group(world, scene, group_id).ok_or_else(|| {
+        Failure::refused(format!(
+            "Group {} does not load in the player's scene now.",
+            group_id.0
+        ))
+    })?;
+
+    Ok(Reply::success(format!("Reloaded group {}.", group_id.0)))
+}
+
+/// Sends the group to a suite by the path script `RefreshGroup` takes.
+fn refresh_suite(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let suite = args.id(SUITE_ARG)?;
+    let (group_id, group) = loaded_group(world, player, args)?;
+    let request = RefreshRequest {
+        suite: SuiteRef::Index(suite),
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+
+    let now = refresh(world, group, request).map_err(group_refusal)?;
+    if now != suite {
+        return Ok(Reply::warning(format!(
+            "Group {} stays on suite {now}, since it bans refreshes. Its next refresh goes to \
+             suite {suite}.",
+            group_id.0
+        )));
+    }
+
+    Ok(Reply::success(format!(
+        "Refreshed group {} to suite {suite}.",
+        group_id.0
+    )))
 }
 
 /// `worktop`'s first argument: a gadget entity id by its category bits, else a config id.
@@ -116,182 +386,45 @@ enum WorktopRef {
     Config(ConfigId),
 }
 
-/// A Lua event on a group loaded in the player's scene, or `droptag` on one of its chests.
-pub(super) fn group(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let action = args.first().map(|action| action.to_ascii_lowercase());
-    match action.as_deref() {
-        Some("droptag") => return drop_tag(world, player, args),
-        Some("setvar") => return set_var(world, player, args),
-        Some("reload") => return reload(world, player, args),
-        Some("suite") => return refresh_suite(world, player, args),
-        _ => {}
+impl WorktopRef {
+    fn of(raw: u32) -> Self {
+        let entity = EntityId::from_raw(raw);
+        match entity.category() {
+            Some(EntityCategory::Gadget) => Self::Entity(entity),
+            _ => Self::Config(ConfigId(raw)),
+        }
     }
-
-    let GroupEventArgs {
-        group: group_id,
-        kind,
-        params: [param1, param2, param3],
-        source,
-    } = group_event_args(args)?;
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let group = find_group(world, scene, group_id)
-        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
-
-    let evt = ScriptEvent {
-        param1,
-        param2,
-        param3,
-        uid: Some(uid),
-        source_name: source,
-        ..Default::default()
-    };
-
-    let event = GroupEvent::new(kind, GroupTarget::Group(group), evt);
-    raise(world, event);
-
-    Ok(vec![format!(
-        "raised {} on group {}",
-        kind.lua_name(),
-        group_id.0
-    )])
-}
-
-/// Sets a loaded common chest's drop tag, for a tag with no `Server/ChestDrop` row.
-fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let DropTagArgs { group: group_id, config, tag, level } = drop_tag_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let group = find_group(world, scene, group_id)
-        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
-    let gadget = member(world, group, MemberKind::Gadget, config)
-        .ok_or_else(|| format!("group {} has no gadget {} standing", group_id.0, config.0))?;
-
-    let reply = format!("chest {} of group {} now drops {tag}", config.0, group_id.0);
-    if !set_chest_drop_tag(world, gadget, tag, level) {
-        return Err(format!(
-            "gadget {} of group {} is not a common chest",
-            config.0, group_id.0
-        ));
-    }
-
-    Ok(vec![reply])
-}
-
-/// Sets a variable the group's script declares, raising its `VARIABLE_CHANGE`.
-fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let SetVarArgs { group: group_id, name, value } = set_var_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let group = find_group(world, scene, group_id)
-        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
-
-    set_variable(world, group, &name, value).map_err(|error| error.to_string())?;
-
-    Ok(vec![format!(
-        "set {name} of group {} to {value}",
-        group_id.0
-    )])
-}
-
-/// Reloads the group from its save.
-fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let group_id = reload_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    if let Some(group) = find_group(world, scene, group_id) {
-        unload_group(world, group, UnloadReason::Gm);
-    }
-
-    find_or_load_group(world, scene, group_id).ok_or_else(|| {
-        format!(
-            "group {} does not load in the player's scene now",
-            group_id.0
-        )
-    })?;
-
-    Ok(vec![format!("reloaded group {}", group_id.0)])
-}
-
-/// Sends the group to a suite by the path script `RefreshGroup` takes.
-fn refresh_suite(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (group_id, suite) = group_suite_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let group = find_group(world, scene, group_id)
-        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
-
-    let request = RefreshRequest {
-        suite: SuiteRef::Index(suite),
-        exclude_current: false,
-        chest_records: ChestRecords::Clear,
-    };
-
-    let now = refresh(world, group, request).map_err(|error| error.to_string())?;
-    if now != suite {
-        return Ok(vec![format!(
-            "group {} stays on suite {now} (ban_refresh); its next refresh goes to suite {suite}",
-            group_id.0
-        )]);
-    }
-
-    Ok(vec![format!(
-        "refreshed group {} to suite {suite}",
-        group_id.0
-    )])
 }
 
 /// Selects a worktop option along `SelectWorktopOptionReq`'s path, reach check included.
-pub(super) fn worktop(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (target, option) = worktop_args(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-    let id = match target {
+fn select(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let option = args.u32(OPTION_ARG)?;
+    let scene = presence(world, player)?.scene;
+    let id = match WorktopRef::of(args.u32(WORKTOP_ARG)?) {
         WorktopRef::Entity(id) => id,
         WorktopRef::Config(config) => worktop_by_config(world, scene, config)?,
     };
 
-    let selected = select_by_gm(world, player, id, option)
-        .map_err(|retcode| format!("worktop {} refused option {option}: {retcode:?}", id.raw()))?;
     let worktop = id.raw();
+    let selected = select_by_gm(world, player, id, option).map_err(|retcode| {
+        Failure::refused(format!(
+            "Worktop {worktop} refused option {option}. {}",
+            AdminError::Rejected(Retcode(retcode.0))
+        ))
+    })?;
     if selected.group_id.0 == 0 {
-        return Ok(vec![format!(
-            "selected option {option} on worktop {worktop}, which is in no group: no event raised"
-        )]);
+        return Ok(Reply::success(format!(
+            "Selected option {option} on worktop {worktop}, which is in no group, so no event \
+             was raised."
+        )));
     }
 
-    Ok(vec![format!(
-        "selected option {option} on worktop {worktop} (config {} of group {}): raised {}",
+    Ok(Reply::success(format!(
+        "Selected option {option} on worktop {worktop} (config {} of group {}) and raised {}.",
         selected.config_id.0,
         selected.group_id.0,
         EventType::SelectOption.lua_name()
-    )])
+    )))
 }
 
 /// The one worktop of `scene` with that config id.
@@ -301,7 +434,7 @@ fn worktop_by_config(
     world: &mut World,
     scene: Entity,
     config: ConfigId,
-) -> Result<EntityId, String> {
+) -> Result<EntityId, Failure> {
     let mut worktops = world.query_filtered::<(&InScene, &FromGroup), With<Worktop>>();
     let mut found: Vec<EntityId> = worktops
         .iter(world)
@@ -311,32 +444,33 @@ fn worktop_by_config(
     found.sort_unstable();
 
     match found.as_slice() {
-        [] => Err(format!("no worktop {} in the player's scene", config.0)),
+        [] => Err(Failure::not_found(format!(
+            "No worktop {} is in the player's scene.",
+            config.0
+        ))),
         [id] => Ok(*id),
         several => {
             let ids: Vec<String> = several.iter().map(|id| id.raw().to_string()).collect();
-            Err(format!(
-                "worktop {} matches entities {}; give one of them",
+            Err(Failure::invalid(format!(
+                "Worktop {} matches the entities {}. Give one of them by its entity id.",
                 config.0,
                 ids.join(", ")
-            ))
+            )))
         }
     }
 }
 
 /// Changes the level tag, which is the world owner's, without the cooldown check.
-pub(super) fn level_tag(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let tag = one_id(args, LEVEL_TAG_USAGE)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+fn change_tag(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let tag = args.id(LEVEL_TAG_ARG)?;
+    let uid = player_uid(world, player)?;
     if world
         .get_resource::<WorldOwner>()
         .is_none_or(|owner| owner.uid != uid)
     {
-        return Err(format!("{uid} is not in their own world"));
+        return Err(Failure::refused(format!(
+            "Player {uid} is not in their own world. Only the world owner's level tags change."
+        )));
     }
 
     let data = world.resource::<GameData>().0.clone();
@@ -344,393 +478,297 @@ pub(super) fn level_tag(
         .scene()
         .level_tags
         .get(tag)
-        .ok_or_else(|| format!("no level tag {tag}"))?
+        .ok_or_else(|| Failure::not_found(format!("No level tag has the id {tag}.")))?
         .scene_id;
-    change_level_tag(world, scene_id, LevelTagId(tag)).map_err(|error| error.to_string())?;
+    change_level_tag(world, scene_id, LevelTagId(tag)).map_err(|error| match error {
+        SceneError::LevelTagActive(_) => {
+            Failure::refused(format!("Level tag {tag} is already active."))
+        }
+        other => {
+            warn!("GM level tag {tag} refused: {other}");
+            Failure::refused("The level tag did not change. The server log has the reason.")
+        }
+    })?;
 
-    Ok(vec![format!("changed level tag to {tag}")])
+    Ok(Reply::success(format!("Changed the level tag to {tag}.")))
 }
 
 /// Enters the dungeon without an entrance point.
-pub(super) fn dungeon(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let id = one_id(args, DUNGEON_USAGE)?;
-    crate::seam::enter_by_gm(world, player, DungeonId(id))
-        .map_err(|retcode| format!("cannot enter dungeon {id}: {retcode:?}"))?;
+fn enter_dungeon(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = args.id(DUNGEON_ARG)?;
+    crate::seam::enter_by_gm(world, player, DungeonId(id)).map_err(|retcode| {
+        Failure::refused(format!(
+            "Dungeon {id} cannot be entered. {}",
+            AdminError::Rejected(retcode)
+        ))
+    })?;
 
-    Ok(vec![format!("entering dungeon {id}")])
+    Ok(Reply::success(format!("Entering dungeon {id}.")))
 }
 
 /// Forms the host's lobby for a dungeon the 7.2 client offers none for.
-pub(super) fn dungeon_team(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let id = one_id(args, DUNGEON_TEAM_USAGE)?;
-    let members = form_by_gm(world, player, DungeonId(id))
-        .map_err(|retcode| format!("cannot form a team for dungeon {id}: {retcode:?}"))?;
+fn form_team(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = args.id(DUNGEON_ARG)?;
+    let members = form_by_gm(world, player, DungeonId(id)).map_err(|retcode| {
+        Failure::refused(format!(
+            "No team could be formed for dungeon {id}. {}",
+            AdminError::Rejected(Retcode(retcode.0))
+        ))
+    })?;
 
-    Ok(vec![format!(
-        "formed a ready team of {members} for dungeon {id}"
-    )])
+    let members = counted(members.try_into().unwrap_or(i64::MAX), "player", "players");
+
+    Ok(Reply::success(format!(
+        "Formed a ready team of {members} for dungeon {id}."
+    )))
 }
 
 /// Spawns this rand task nearby, after clearing the scene's tasks.
-pub(super) fn rand_task(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let id = one_id(args, RAND_TASK_USAGE)?;
-    crate::seam::create_rand_task_by_gm(world, player, id)?;
+fn spawn_rand_task(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = args.id(RAND_TASK_ARG)?;
+    crate::seam::create_rand_task_by_gm(world, player, id).map_err(Failure::refused)?;
 
-    Ok(vec![format!("spawned rand task {id}")])
+    Ok(Reply::success(format!("Spawned random task {id}.")))
 }
 
-fn suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
-    let usage = || format!("usage: {SUITE_USAGE}");
-    let [group, suite] = args else {
-        return Err(usage());
-    };
-
-    let group = group.parse().map(GroupId).map_err(|_| usage())?;
-    let suite = suite.parse().map_err(|_| usage())?;
-
-    Ok((group, suite))
-}
-
-fn dynamic_group_args(args: &[String]) -> Result<GroupId, String> {
-    let usage = || format!("usage: {DYNAMIC_GROUP_USAGE}");
-    let [action, group] = args else {
-        return Err(usage());
-    };
-
-    if !action.eq_ignore_ascii_case("reg") {
-        return Err(usage());
-    }
-
-    group.parse().map(GroupId).map_err(|_| usage())
-}
-
-fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
-    let usage = || format!("usage: {GROUP_USAGE}");
-    let [action, group, event, rest @ ..] = args else {
-        return Err(usage());
-    };
-
-    if !action.eq_ignore_ascii_case("event") || rest.len() > 4 {
-        return Err(usage());
-    }
-
-    let group = group.parse().map(GroupId).map_err(|_| usage())?;
-    let kind = EventType::ALL
-        .iter()
-        .find(|kind| kind.lua_name().eq_ignore_ascii_case(event))
-        .copied()
-        .ok_or_else(|| format!("no event {event}"))?;
-    let mut params = [0; 3];
-    for (param, text) in params.iter_mut().zip(rest) {
-        *param = text.parse().map_err(|_| usage())?;
-    }
-
-    let source = rest.get(3).cloned().unwrap_or_default();
-
-    Ok(GroupEventArgs { group, kind, params, source })
-}
-
-fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
-    let usage = || format!("usage: {GROUP_USAGE}");
-    let [_, group, config, tag, level @ ..] = args else {
-        return Err(usage());
-    };
-
-    if level.len() > 1 {
-        return Err(usage());
-    }
-
-    let group = group.parse().map(GroupId).map_err(|_| usage())?;
-    let config = config.parse().map(ConfigId).map_err(|_| usage())?;
-    let level = match level.first() {
-        Some(level) => Some(level.parse().map_err(|_| usage())?),
-        None => None,
-    };
-
-    Ok(DropTagArgs { group, config, tag: tag.clone(), level })
-}
-
-fn set_var_args(args: &[String]) -> Result<SetVarArgs, String> {
-    let usage = || format!("usage: {GROUP_USAGE}");
-    let [_, group, name, value] = args else {
-        return Err(usage());
-    };
-
-    Ok(SetVarArgs {
-        group: group.parse().map(GroupId).map_err(|_| usage())?,
-        name: name.clone(),
-        value: value.parse().map_err(|_| usage())?,
-    })
-}
-
-fn reload_args(args: &[String]) -> Result<GroupId, String> {
-    let usage = || format!("usage: {GROUP_USAGE}");
-    let [_, group] = args else {
-        return Err(usage());
-    };
-
-    group.parse().map(GroupId).map_err(|_| usage())
-}
-
-fn group_suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
-    let usage = || format!("usage: {GROUP_USAGE}");
-    let [_, group, suite] = args else {
-        return Err(usage());
-    };
-
-    let group = group.parse().map(GroupId).map_err(|_| usage())?;
-    let suite = suite.parse().map_err(|_| usage())?;
-
-    Ok((group, suite))
-}
-
-fn worktop_args(args: &[String]) -> Result<(WorktopRef, u32), String> {
-    let usage = || format!("usage: {WORKTOP_USAGE}");
-    let [target, option] = args else {
-        return Err(usage());
-    };
-
-    let target: u32 = target.parse().map_err(|_| usage())?;
-    let option = option.parse().map_err(|_| usage())?;
-    let entity = EntityId::from_raw(target);
-    let target = if entity.category() == Some(EntityCategory::Gadget) {
-        WorktopRef::Entity(entity)
-    } else {
-        WorktopRef::Config(ConfigId(target))
-    };
-
-    Ok((target, option))
-}
-
-fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
-    let [id] = args else {
-        return Err(format!("usage: {usage}"));
-    };
-    id.parse().map_err(|_| format!("usage: {usage}"))
+fn player_uid(world: &World, player: Entity) -> Result<Uid, Failure> {
+    world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .ok_or_else(|| Failure::internal("The target is no player."))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::args::tokenize;
+    use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed, parsed};
 
-    #[test]
-    fn suite_takes_a_group_and_a_suite_id() {
-        let parse = |line: &str| suite_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {SUITE_USAGE}"));
-
-        assert_eq!(parse("133004441 1"), Ok((GroupId(133_004_441), 1)));
-        for refused in ["", "133004441", "133004441 1 2", "x 1", "133004441 -1"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
+    fn scene_commands() -> Vec<CommandDef<Handler>> {
+        vec![
+            suite(),
+            dynamicgroup(),
+            group(),
+            worktop(),
+            leveltag(),
+            dungeon(),
+            dungeonteam(),
+            randtask(),
+        ]
     }
 
-    #[test]
-    fn dynamicgroup_takes_reg_and_a_group_id() {
-        let parse = |line: &str| dynamic_group_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {DYNAMIC_GROUP_USAGE}"));
-
-        assert_eq!(parse("reg 133004441"), Ok(GroupId(133_004_441)));
-        assert_eq!(parse("REG 133004441"), Ok(GroupId(133_004_441)));
-        for refused in [
-            "",
-            "reg",
-            "133004441",
-            "unreg 133004441",
-            "reg x",
-            "reg 1 2",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn group_event_takes_a_group_an_event_name_and_optional_params_and_source() {
-        let parse = |line: &str| group_event_args(&tokenize(line).unwrap());
-        let event = |params: [i64; 3], source: &str| GroupEventArgs {
-            group: GroupId(133_217_160),
-            kind: EventType::QuestStart,
-            params,
-            source: source.to_owned(),
+    /// The args `line` parses to through the scene command it names.
+    fn args_of(line: &str) -> Result<Args, String> {
+        let command = match line.split(' ').next() {
+            Some("suite") => suite(),
+            Some("dynamicgroup") => dynamicgroup(),
+            Some("group") => group(),
+            Some("worktop") => worktop(),
+            Some("leveltag") => leveltag(),
+            Some("dungeon") => dungeon(),
+            Some("dungeonteam") => dungeonteam(),
+            Some("randtask") => randtask(),
+            other => panic!("{other:?} is no scene command"),
         };
 
-        assert_eq!(
-            parse("event 133217160 EVENT_QUEST_START"),
-            Ok(event([0; 3], ""))
-        );
-        assert_eq!(
-            parse("event 133217160 event_quest_start 7221003 0 -1 7221003"),
-            Ok(event([7_221_003, 0, -1], "7221003"))
-        );
-        assert_eq!(
-            parse("event 133217160 EVENT_QUEST_START 7221003"),
-            Ok(event([7_221_003, 0, 0], ""))
-        );
+        parsed(command, line)
     }
 
-    #[test]
-    fn group_event_refuses_an_unknown_event_or_a_bad_param() {
-        let parse = |line: &str| group_event_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {GROUP_USAGE}"));
+    fn assert_refused(lines: &[&str]) {
+        for line in lines {
+            let refused = args_of(line).unwrap_err();
 
-        assert_eq!(
-            parse("event 133217160 EVENT_NOPE"),
-            Err("no event EVENT_NOPE".to_owned())
-        );
-        for refused in [
-            "",
-            "event",
-            "event 133217160",
-            "suite 133217160 EVENT_QUEST_START",
-            "event x EVENT_QUEST_START",
-            "event 133217160 EVENT_QUEST_START x",
-            "event 133217160 EVENT_QUEST_START 1 2 3 source extra",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
+            assert!(refused.starts_with("Error: "), "{line}: {refused}");
         }
     }
 
-    #[test]
-    fn group_droptag_takes_a_group_a_chest_a_tag_and_an_optional_level() {
-        let parse = |line: &str| drop_tag_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {GROUP_USAGE}"));
-        let tagged = |tag: &str, level| DropTagArgs {
-            group: GroupId(133_007_023),
-            config: ConfigId(344),
-            tag: tag.to_owned(),
-            level,
-        };
-
-        assert_eq!(
-            parse("droptag 133007023 344 解谜低级蒙德 0"),
-            Ok(tagged("解谜低级蒙德", Some(0)))
-        );
-        assert_eq!(
-            parse("DROPTAG 133007023 344 \"no such tag\""),
-            Ok(tagged("no such tag", None))
-        );
-        for refused in [
-            "droptag",
-            "droptag 133007023 344",
-            "droptag x 344 tag",
-            "droptag 133007023 x tag",
-            "droptag 133007023 344 tag x",
-            "droptag 133007023 344 tag 1 2",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
+    fn id(args: &Args, name: &str) -> u32 {
+        args.id(name).unwrap()
     }
 
     #[test]
-    fn group_setvar_takes_a_group_a_variable_name_and_a_value() {
-        let parse = |line: &str| set_var_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {GROUP_USAGE}"));
-
-        assert_eq!(
-            parse("setvar 220128004 big_west 4"),
-            Ok(SetVarArgs {
-                group: GroupId(220_128_004),
-                name: "big_west".to_owned(),
-                value: 4,
-            })
-        );
-        assert_eq!(
-            parse("SETVAR 220128004 Big_West -1").map(|set| (set.name, set.value)),
-            Ok(("Big_West".to_owned(), -1))
-        );
-        for refused in [
-            "setvar",
-            "setvar 220128004 big_west",
-            "setvar x big_west 4",
-            "setvar 220128004 big_west x",
-            "setvar 220128004 big_west 4 5",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
+    fn the_scene_commands_split_as_the_grant_migration_lists() {
+        assert_split_as_listed(scene_commands());
     }
 
     #[test]
-    fn group_reload_takes_one_group() {
-        let parse = |line: &str| reload_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {GROUP_USAGE}"));
+    fn each_scene_commands_canonical_line_parses_back_to_the_same_args() {
+        let lines = [
+            "suite @s 133004441 1",
+            "dynamicgroup REG Lumine 133004441",
+            "group event @s 133217160 EVENT_QUEST_START",
+            "group event @s 133217160 quest_start 7221003 0 -1 7221003",
+            r#"group droptag @s 133007023 344 "no such tag" 0"#,
+            "group setvar @s 220128004 big_west -4",
+            "group reload @100000002 133301038",
+            "group SUITE @s 133004441 3",
+            "worktop @s 441004 177",
+            "leveltag @s 2",
+            "dungeon @s 4382",
+            "dungeonteam @s 4048",
+            "randtask @s 1",
+        ];
 
-        assert_eq!(parse("reload 133301038"), Ok(GroupId(133_301_038)));
-        assert_eq!(parse("RELOAD 133301038"), Ok(GroupId(133_301_038)));
-        for refused in ["reload", "reload x", "reload 133301038 6"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
+        assert_canonical_round_trips(scene_commands(), &lines);
     }
 
     #[test]
-    fn group_suite_takes_a_group_and_a_suite_id() {
-        let parse = |line: &str| group_suite_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {GROUP_USAGE}"));
+    fn suite_takes_the_target_a_group_and_a_suite() {
+        let args = args_of("suite @s 133004441 1").unwrap();
 
-        assert_eq!(parse("suite 133004441 1"), Ok((GroupId(133_004_441), 1)));
-        assert_eq!(parse("SUITE 133004441 3"), Ok((GroupId(133_004_441), 3)));
-        for refused in [
-            "suite",
-            "suite 133004441",
-            "suite x 1",
-            "suite 133004441 x",
-            "suite 133004441 -1",
-            "suite 133004441 1 2",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
+        assert_eq!(
+            (id(&args, GROUP_ARG), id(&args, SUITE_ARG)),
+            (133_004_441, 1)
+        );
+        assert_refused(&[
+            "suite 133004441 1",
+            "suite @s 133004441",
+            "suite @s x 1",
+            "suite @s 133004441 1 2",
+        ]);
+    }
+
+    #[test]
+    fn dynamicgroup_takes_reg_then_the_target_and_a_group() {
+        let args = args_of("dynamicgroup REG @s 133004441").unwrap();
+
+        assert_eq!(id(&args, GROUP_ARG), 133_004_441);
+        assert_refused(&[
+            "dynamicgroup reg 133004441",
+            "dynamicgroup @s reg 133004441",
+            "dynamicgroup unreg @s 133004441",
+            "dynamicgroup reg @s 1 2",
+        ]);
+    }
+
+    #[test]
+    fn group_event_takes_the_event_by_name_then_optional_params_and_a_source() {
+        let bare = args_of("group event @s 133217160 EVENT_QUEST_START").unwrap();
+        let full = args_of("group EVENT @s 133217160 quest_start 7221003 0 -1 7221003").unwrap();
+
+        let event = |args: &Args| event_of(args.str(EVENT_ARG).unwrap());
+        assert_eq!(event(&bare), Some(EventType::QuestStart));
+        assert_eq!(event(&full), Some(EventType::QuestStart));
+        assert!(!bare.has(PARAM_ARGS[0]));
+        let params = PARAM_ARGS.map(|param| full.i64(param).unwrap());
+        assert_eq!(params, [7_221_003, 0, -1]);
+        assert_eq!(full.str(SOURCE_ARG), Ok("7221003"));
+        assert_refused(&[
+            "group event @s 133217160 EVENT_NOPE",
+            "group event @s 133217160 EVENT_QUEST_START x",
+            "group event @s 133217160 EVENT_QUEST_START 1 2 3 source extra",
+            "group event 133217160 EVENT_QUEST_START",
+        ]);
+    }
+
+    #[test]
+    fn group_droptag_takes_a_chest_config_a_tag_and_an_optional_level() {
+        let leveled = args_of("group droptag @s 133007023 344 解谜低级蒙德 0").unwrap();
+        let quoted = args_of(r#"group DROPTAG @s 133007023 344 "no such tag""#).unwrap();
+
+        assert_eq!(id(&leveled, CONFIG_ARG), 344);
+        assert_eq!(leveled.str(DROP_TAG_ARG), Ok("解谜低级蒙德"));
+        assert_eq!(leveled.u32(LEVEL_ARG), Ok(0));
+        assert_eq!(quoted.str(DROP_TAG_ARG), Ok("no such tag"));
+        assert!(!quoted.has(LEVEL_ARG));
+        assert_refused(&[
+            "group droptag @s 133007023 344",
+            "group droptag @s 133007023 x tag",
+            "group droptag @s 133007023 344 tag x",
+            "group droptag @s 133007023 344 tag 1 2",
+        ]);
+    }
+
+    #[test]
+    fn group_setvar_takes_a_variable_and_a_value() {
+        let args = args_of("group setvar @s 220128004 big_west -1").unwrap();
+
+        assert_eq!(args.str(VARIABLE_ARG), Ok("big_west"));
+        assert_eq!(args.i64(VALUE_ARG), Ok(-1));
+        assert_refused(&[
+            "group setvar @s 220128004 big_west",
+            "group setvar @s 220128004 big_west x",
+            "group setvar @s 220128004 big_west 4 5",
+        ]);
+    }
+
+    #[test]
+    fn group_reload_and_suite_take_the_target_and_a_group() {
+        let reloaded = args_of("group RELOAD @s 133301038").unwrap();
+        let refreshed = args_of("group suite @s 133004441 3").unwrap();
+
+        assert_eq!(id(&reloaded, GROUP_ARG), 133_301_038);
+        assert_eq!(id(&refreshed, SUITE_ARG), 3);
+        assert_refused(&[
+            "group reload @s 133301038 6",
+            "group suite @s 133004441",
+            "group suite @s 133004441 -1",
+            "group @s suite 133004441 1",
+        ]);
     }
 
     #[test]
     fn worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id() {
-        let parse = |line: &str| worktop_args(&tokenize(line).unwrap());
-        let usage = Err(format!("usage: {WORKTOP_USAGE}"));
         let gadget = EntityId::new(EntityCategory::Gadget, 42).unwrap();
         let monster = EntityId::new(EntityCategory::Monster, 42).unwrap();
 
         assert_eq!(
-            parse("441004 177"),
-            Ok((WorktopRef::Config(ConfigId(441_004)), 177))
+            WorktopRef::of(441_004),
+            WorktopRef::Config(ConfigId(441_004))
         );
+        assert_eq!(WorktopRef::of(gadget.raw()), WorktopRef::Entity(gadget));
         assert_eq!(
-            parse(&format!("{} 177", gadget.raw())),
-            Ok((WorktopRef::Entity(gadget), 177))
+            WorktopRef::of(monster.raw()),
+            WorktopRef::Config(ConfigId(monster.raw()))
         );
-        assert_eq!(
-            parse(&format!("{} 177", monster.raw())),
-            Ok((WorktopRef::Config(ConfigId(monster.raw())), 177))
-        );
-        for refused in [
-            "",
-            "441004",
-            "x 177",
-            "441004 x",
-            "441004 -1",
-            "441004 177 1",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
     }
 
     #[test]
-    fn leveltag_and_dungeon_take_one_id() {
-        let parse = |line: &str| one_id(&tokenize(line).unwrap(), DUNGEON_USAGE);
-        let usage = Err(format!("usage: {DUNGEON_USAGE}"));
+    fn worktop_takes_the_target_a_worktop_and_an_option() {
+        let args = args_of("worktop @s 441004 177").unwrap();
 
-        assert_eq!(parse("10953"), Ok(10_953));
-        for refused in ["", "10953 1", "abyss", "-2"] {
-            assert_eq!(parse(refused), usage, "{refused}");
+        assert_eq!(args.u32(WORKTOP_ARG), Ok(441_004));
+        assert_eq!(args.u32(OPTION_ARG), Ok(177));
+        assert_refused(&[
+            "worktop 441004 177",
+            "worktop @s 441004",
+            "worktop @s x 177",
+            "worktop @s 441004 -1",
+            "worktop @s 441004 177 1",
+        ]);
+    }
+
+    #[test]
+    fn leveltag_dungeon_dungeonteam_and_randtask_take_the_target_and_one_id() {
+        let cases = [
+            ("leveltag @s 2", LEVEL_TAG_ARG, 2),
+            ("dungeon @s 10953", DUNGEON_ARG, 10_953),
+            ("dungeonteam @s 4048", DUNGEON_ARG, 4048),
+            ("randtask @s 1", RAND_TASK_ARG, 1),
+        ];
+        for (line, name, expected) in cases {
+            assert_eq!(id(&args_of(line).unwrap(), name), expected, "{line}");
         }
+
+        assert_refused(&[
+            "leveltag 2",
+            "dungeon @s 10953 1",
+            "dungeon @s abyss",
+            "dungeonteam @s -2",
+            "randtask @s",
+        ]);
+    }
+
+    #[test]
+    fn a_group_refusal_names_no_server_internals() {
+        let refused = |error| group_refusal(error).text.to_plain();
+
+        assert_eq!(
+            refused(GroupError::NoScriptInputs),
+            "Scripts cannot run in this world."
+        );
+        assert_eq!(
+            refused(GroupError::AxisPoints(GroupId(1))),
+            "The group refused the change. The server log has the reason."
+        );
     }
 }

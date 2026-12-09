@@ -38,6 +38,7 @@ use open_shen_world_scene::scene::{
 };
 use tracing::warn;
 
+use crate::commands::lookup::{GroupFacts, GroupIndex};
 use crate::config::{
     AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, TeamsSection,
     VisionLevelName, WorldSection,
@@ -127,6 +128,8 @@ pub struct GroupScripts {
     pub quest_scripts: QuestScripts,
     /// `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
     pub overlays: Option<OverlayGroups>,
+    /// What a command line may name of each listed group.
+    pub groups: Arc<GroupIndex>,
 }
 
 impl WorldPreset {
@@ -285,6 +288,10 @@ impl WorldPreset {
     /// Shared with every world, so a live quest report reads the whole process's failures.
     pub(crate) fn quest_exec_failures(&self) -> &QuestExecFailures {
         &self.quest_exec_failures
+    }
+
+    pub(crate) fn group_index(&self) -> Option<&GroupIndex> {
+        self.scripts.as_ref().map(|scripts| &*scripts.groups)
     }
 
     /// Passed to `Registry::new_world`, so it runs before any plugin's `init_world`.
@@ -484,6 +491,7 @@ pub fn group_scripts(
         load_quest_scripts(&mut vm, paths.iter().map(String::as_str), &dummy_points);
     let born_points = born_points(&mut vm, scenes);
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
+    let groups = Arc::new(group_index(&mut vm, &scenes));
     let pools = load_monster_pools(&mut vm);
     let patterns = load_pattern_scripts(&mut vm, paths.iter().map(String::as_str));
 
@@ -498,7 +506,22 @@ pub fn group_scripts(
         born_points,
         quest_scripts,
         overlays: None,
+        groups,
     })
+}
+
+/// Read from the scripts the scene load just cached; a group that failed was logged then.
+fn group_index(vm: &mut Vm, scenes: &SceneScripts) -> GroupIndex {
+    let mut index = Vec::new();
+    for (scene, groups) in scenes.0.iter() {
+        for group in groups.entries.keys() {
+            if let Ok(script) = vm.group_script(*scene, *group) {
+                index.push((group.0, GroupFacts::of(&script)));
+            }
+        }
+    }
+
+    index.into_iter().collect()
 }
 
 /// Pool monsters in config id order, the order the rogue diary rooms read them in.
@@ -811,6 +834,7 @@ mod tests {
             born_points: SceneBornPoints::default(),
             quest_scripts: QuestScripts::default(),
             overlays: None,
+            groups: Arc::default(),
         }
     }
 
@@ -1038,6 +1062,54 @@ mod tests {
 
         assert!(world.contains_resource::<ScriptInputs>());
         assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
+    }
+
+    #[test]
+    fn group_scripts_index_each_listed_groups_suites_configs_and_variables() {
+        let block = "groups = { { id = 7, pos = { x = 0, y = 0, z = 0 } }, \
+                     { id = 8, pos = { x = 0, y = 0, z = 0 } } }";
+        let group = "monsters = { { config_id = 3, monster_id = 1, pos = { x = 0, y = 0, z = 0 } } }\n\
+                     gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 0, y = 0, z = 0 } }, \
+                     { config_id = 3, gadget_id = 1, pos = { x = 0, y = 0, z = 0 } } }\n\
+                     variables = { { config_id = 1, name = \"stage\", value = 0 }, \
+                     { config_id = 2, name = \"Flag\", value = 1 } }\n\
+                     init_config = { suite = 1 }\n\
+                     suites = { { monsters = { 3 }, rand_weight = 100 }, \
+                     { gadgets = { 1 }, rand_weight = 100 } }\n\
+                     suite_disk = { [2] = { gadgets = { }, monsters = { }, regions = { }, \
+                     triggers = { }, npcs = { }, variables = { } }, \
+                     [5] = { gadgets = { }, monsters = { }, regions = { }, triggers = { }, \
+                     npcs = { }, variables = { } } }\n";
+        let scene = SCENE_3.replace("blocks = {}", "blocks = { 1 }").replace(
+            "block_rects = {}",
+            "block_rects = { { min = { x = -10, z = -10 }, max = { x = 10, z = 10 } } }",
+        );
+        let sources = [
+            ("Scene/3/scene3.lua", scene.as_str()),
+            ("Scene/3/scene3_block1.lua", block),
+            ("Scene/3/scene3_group7.lua", group),
+            ("Scene/3/scene3_group8.lua", "suites = {"),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let scripts = group_scripts(
+            sources,
+            &[SceneId(3)],
+            &MemberLevels::default(),
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+        .unwrap();
+
+        let facts = GroupFacts {
+            suites: vec![1, 2, 5],
+            configs: vec![1, 3],
+            variables: vec!["stage".into(), "Flag".into()],
+        };
+        assert_eq!(scripts.groups.facts(7), Some(&facts));
+        assert_eq!(scripts.groups.facts(8), None);
     }
 
     fn scripts_with(dummy_points: &str) -> Result<GroupScripts, SceneScriptError> {

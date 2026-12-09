@@ -1,6 +1,7 @@
 //! The game's `Lookup` over the pack, and the enum choices command trees take.
 
 pub mod choices;
+mod groups;
 mod tables;
 
 use std::collections::HashSet;
@@ -9,6 +10,7 @@ use open_shen_commands::{Candidate, Lookup, LookupCx, LookupKey, Resolved};
 use open_shen_resources::{Lang, NameEntry, NameKind, NameMatch, ResourcePack};
 use open_shen_types::MainQuestId;
 
+pub use groups::{GROUP_ARG, GroupFacts, GroupIndex};
 pub use tables::{LEVEL_TYPE_ARG, SCENE_ARG};
 
 /// Past this, completion keeps only the rest of the last name's ids.
@@ -19,11 +21,17 @@ const MAX_CLOSEST: usize = 3;
 pub struct PackLookup<'a> {
     pack: &'a ResourcePack,
     lang: Lang,
+    /// `None` passes every group, suite, config and variable for the target to check.
+    groups: Option<&'a GroupIndex>,
 }
 
 impl<'a> PackLookup<'a> {
     pub fn new(pack: &'a ResourcePack, lang: Lang) -> Self {
-        Self { pack, lang }
+        Self { pack, lang, groups: None }
+    }
+
+    pub fn with_groups(self, groups: Option<&'a GroupIndex>) -> Self {
+        Self { groups, ..self }
     }
 
     fn by_id(&self, key: LookupKey, id: u32, cx: &LookupCx<'_>) -> Resolved {
@@ -147,6 +155,10 @@ impl<'a> PackLookup<'a> {
 
 impl Lookup for PackLookup<'_> {
     fn resolve(&self, key: LookupKey, word: &str, cx: &LookupCx<'_>) -> Resolved {
+        if let Some(groups) = self.groups.filter(|_| GroupIndex::answers(key)) {
+            return groups.resolve(key, word, cx);
+        }
+
         if matches!(
             key,
             LookupKey::DropTag | LookupKey::GroupVar | LookupKey::Unknown
@@ -168,6 +180,10 @@ impl Lookup for PackLookup<'_> {
     }
 
     fn suggest(&self, key: LookupKey, prefix: &str, cx: &LookupCx<'_>) -> Vec<Candidate> {
+        if let Some(groups) = self.groups.filter(|_| GroupIndex::answers(key)) {
+            return groups.suggest(key, prefix, cx);
+        }
+
         if key == LookupKey::DropTag {
             return self.drop_tags(prefix);
         }
