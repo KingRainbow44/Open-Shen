@@ -119,12 +119,14 @@ impl AdminRouter {
         caller: &Caller,
         held: &PermissionSet,
         request: SetPermissionsReq,
+        line: Option<CommandLine>,
     ) -> Result<AccountInfo, AdminError> {
         let op = format!("set_permissions {}", request.account_id);
         let changed = self.write_permissions(held, &request).await;
         let scope = self.broker.scope().clone();
 
-        self.finish(caller, &op, &scope, None, changed).await
+        self.finish_line(caller, &op, &scope, None, line, changed)
+            .await
     }
 
     pub async fn get_account(
@@ -570,12 +572,14 @@ impl AdminRouter {
         caller: &Caller,
         held: &PermissionSet,
         request: ReplacePermissionsReq,
+        line: Option<CommandLine>,
     ) -> Result<u32, AdminError> {
         let op = format!("replace_permissions [{}] [{}]", request.from, request.to);
         let replaced = self.replace(held, &request).await;
         let scope = self.broker.scope().clone();
 
-        self.finish(caller, &op, &scope, None, replaced).await
+        self.finish_line(caller, &op, &scope, None, line, replaced)
+            .await
     }
 
     fn scope(&self, region: Option<&Region>) -> Scope {
@@ -2765,7 +2769,7 @@ mod tests {
         };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.*"), change)
+            .set_permissions(&token(), &set("command.*"), change, None)
             .await;
 
         assert_eq!(changed.unwrap().permissions, "command.give,command.tp");
@@ -2789,7 +2793,7 @@ mod tests {
         };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.give"), change)
+            .set_permissions(&token(), &set("command.give"), change, None)
             .await;
 
         assert_eq!(
@@ -2808,7 +2812,7 @@ mod tests {
         let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.*"), change)
+            .set_permissions(&token(), &set("command.*"), change, None)
             .await;
 
         assert_eq!(changed, Err(AdminError::PermissionDenied("*".to_owned())));
@@ -2823,7 +2827,7 @@ mod tests {
         let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("*"), change)
+            .set_permissions(&token(), &set("*"), change, None)
             .await;
 
         assert_eq!(changed, Err(AdminError::NotFound("account 7".to_owned())));
@@ -4281,6 +4285,7 @@ mod tests {
                 &token(),
                 &set("*"),
                 replace("command.give", "command.tp, command.give"),
+                None,
             )
             .await;
 
@@ -4300,6 +4305,7 @@ mod tests {
                 &token(),
                 &set("command.give"),
                 replace("command.give", "command.*"),
+                None,
             )
             .await;
 
@@ -4317,7 +4323,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
 
         let changed = router(&bus)
-            .replace_permissions(&token(), &set("command.*"), replace("admin.*", ""))
+            .replace_permissions(&token(), &set("command.*"), replace("admin.*", ""), None)
             .await;
 
         assert_eq!(

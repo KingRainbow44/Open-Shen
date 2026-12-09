@@ -363,7 +363,8 @@ impl<K: Hooks> Dispatcher<K> {
             }
             RunKind::Account(account) => {
                 let (caller, held) = (line.caller.clone(), line.permissions.clone());
-                Box::pin(async move { account_call(router, caller, held, account).await })
+                let typed = run.row.line;
+                Box::pin(async move { account_call(router, caller, held, account, typed).await })
             }
         };
 
@@ -507,10 +508,13 @@ async fn account_call(
     caller: Caller,
     held: PermissionSet,
     call: AccountCall,
+    line: CommandLine,
 ) -> Ran {
     match call {
         AccountCall::Set(request) => {
-            let account = router.set_permissions(&caller, &held, request).await?;
+            let account = router
+                .set_permissions(&caller, &held, request, Some(line))
+                .await?;
             let (id, set) = (account.account_id, account.permissions);
             let mut lines = vec![format!("Account {id} now holds {set}.")];
             if let Ok(stored) = PermissionSet::parse(&set) {
@@ -520,7 +524,9 @@ async fn account_call(
             Ok(lines)
         }
         AccountCall::Replace(request) => {
-            let changed = router.replace_permissions(&caller, &held, request).await?;
+            let changed = router
+                .replace_permissions(&caller, &held, request, Some(line))
+                .await?;
             Ok(vec![format!(
                 "Replaced the permission set on {changed} accounts."
             )])

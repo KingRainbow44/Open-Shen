@@ -241,7 +241,7 @@ impl AdminService for Admin {
         let change = convert::set_permissions(request.into_inner());
         let changed = self
             .router
-            .set_permissions(&call.caller, &call.token.permissions, change)
+            .set_permissions(&call.caller, &call.token.permissions, change, None)
             .await;
 
         account_reply(changed)
@@ -717,7 +717,7 @@ impl AdminService for Admin {
         let replace = convert::replace_permissions(request.into_inner());
         let replaced = self
             .router
-            .replace_permissions(&call.caller, &call.token.permissions, replace)
+            .replace_permissions(&call.caller, &call.token.permissions, replace, None)
             .await;
 
         let changed = replaced.map_err(bad)?;

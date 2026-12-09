@@ -426,7 +426,7 @@ mod tests {
         };
 
         written.reply(&rsp).await.unwrap();
-        next_row(&mut audits).await;
+        let row = next_row(&mut audits).await;
         let granted = within(granted).await.unwrap();
 
         assert_eq!(refused.lines(), ["Error: no permission: command.*"]);
@@ -437,6 +437,13 @@ mod tests {
         let mut holds = vec!["Account 7 now holds command.quest.".to_owned()];
         holds.extend(warnings);
         assert_eq!(granted.lines(), holds);
+        assert_eq!(
+            (row.line.as_str(), row.canonical_line.as_str()),
+            (
+                "permission set 7 command.quest",
+                "permission set 7 command.quest"
+            )
+        );
     }
 
     fn listing(names: &[&str]) -> ListCommandsRsp {

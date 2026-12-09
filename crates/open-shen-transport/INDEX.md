@@ -72,7 +72,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
   the uid's multi partition, a named region), `run_command` (audited here only when no game
-  answers), `list_online` (no audit row), the account calls behind the grant guard (`replace_permissions` too), `find_players`, `player_status`,
+  answers), `list_online` (no audit row), the account calls behind the grant guard
+  (`replace_permissions` too, a typed line's row carrying it), `find_players`, `player_status`,
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
   and discard, `proto_op` on every gate, `set_maintenance`, `list_audit`, the region clock op on
