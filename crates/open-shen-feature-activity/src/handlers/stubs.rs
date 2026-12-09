@@ -55,7 +55,7 @@ macro_rules! activity_stubs {
     };
 }
 
-// Every leftover pair of `cmd_activity.proto`, plus the tests' `OUTSIDE_CMD_ACTIVITY`.
+// Every leftover pair of `cmd_activity.proto`, plus four activity pairs base keeps in other files.
 activity_stubs! {
     ActivityClientPlayBeginReq => ActivityClientPlayBeginRsp,
     ActivityClientPlayEnterDungeonReq => ActivityClientPlayEnterDungeonRsp,
@@ -237,6 +237,7 @@ mod tests {
         for outside in OUTSIDE_CMD_ACTIVITY {
             assert!(covered.remove(outside), "{outside} is not stubbed");
         }
+
         assert_eq!(covered, answerable);
     }
 
