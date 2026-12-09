@@ -3,7 +3,7 @@ use std::num::NonZeroU64;
 use std::time::Instant;
 
 use metrics::{counter, histogram};
-use open_shen_types::{AccountId, BlockId, PermissionSet, Uid, UnixMillis};
+use open_shen_types::{AccountId, BlockId, GrantMigration, PermissionSet, Uid, UnixMillis};
 use tracing::{debug, info, warn};
 
 #[cfg(feature = "mongodb")]
@@ -554,6 +554,45 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
 
 pub(crate) const INSERT_ATTEMPTS: u32 = 8;
 pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
+/// Migration 0012's `pending_data_migration` row.
+pub(crate) const COMMAND_GRANTS_STEP: &str = "command_grants";
+
+/// The permissions the command grant rewrite stores for an account, `None` to leave the row.
+pub(crate) fn migrated_grants(account: i64, stored: &str) -> Option<String> {
+    let grants = match PermissionSet::parse(stored) {
+        Ok(grants) => grants,
+        Err(error) => {
+            warn!("account {account} keeps its unreadable permissions {stored:?}: {error}");
+            return None;
+        }
+    };
+
+    match grants.migrate_command_grants() {
+        GrantMigration::Unchanged => None,
+        GrantMigration::Rewritten(migrated) => {
+            let migrated = migrated.to_db_string();
+            debug!("account {account} permissions {stored:?} rewritten to {migrated:?}");
+            Some(migrated)
+        }
+        GrantMigration::OverCap(nodes) => {
+            warn!(
+                "account {account} keeps its permissions {stored:?}: the command grant rewrite \
+                 would hold {nodes} nodes, over 64"
+            );
+            None
+        }
+    }
+}
+
+pub(crate) fn log_command_grants(changed: usize, accounts: usize) {
+    info!("command grant rewrite changed {changed} of {accounts} accounts' permissions");
+}
+
+pub(crate) fn warn_raced_grants(account: i64) {
+    warn!(
+        "account {account} permissions changed during the command grant rewrite, left as written"
+    );
+}
 
 pub(crate) fn read_u32(
     table: &'static str,

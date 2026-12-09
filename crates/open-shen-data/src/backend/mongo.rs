@@ -2,7 +2,9 @@
 
 use std::fmt::Display;
 use std::num::NonZeroU64;
+use std::time::{Duration, Instant};
 
+use mongodb::bson::oid::ObjectId;
 use mongodb::bson::spec::BinarySubtype;
 use mongodb::bson::{Binary, Bson, Document, doc};
 use mongodb::error::{Error as MongoError, ErrorKind, WriteFailure};
@@ -12,8 +14,9 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use tracing::warn;
 
 use crate::store::{
-    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
-    stored_bits, stored_millis, stored_u64, token_kind,
+    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
+    random_replay_request, read_u32, read_u64, stored_bits, stored_millis, stored_u64, token_kind,
+    warn_raced_grants,
 };
 use crate::{
     AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -29,9 +32,17 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 11;
+const SCHEMA_VERSION: i64 = 12;
+/// The ledger number of the command grant rewrite, run while the stamp is below it.
+const COMMAND_GRANTS_SCHEMA: i64 = 12;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
 const SCHEMA: &str = "schema";
+/// `_id` of the `counter` document leasing the command grant rewrite to one connect.
+const GRANTS_LEASE: &str = "command_grants_lease";
+/// How long a lease lasts unrenewed before a waiting connect may take the rewrite over.
+const LEASE: Duration = Duration::from_secs(60);
+const LEASE_RENEWAL: Duration = Duration::from_secs(15);
+const LEASE_POLL: Duration = Duration::from_secs(1);
 
 const ACCOUNT: &str = "account";
 const ACCOUNT_TOKEN: &str = "account_token";
@@ -104,7 +115,11 @@ impl MongoStore {
         }
 
         let store = Self { client, db, topology };
+        let lease = store.migrate_command_grants(UnixMillis::now()).await?;
         store.claim_schema().await?;
+        if let Some(holder) = lease {
+            store.release_grants_lease(holder).await?;
+        }
         for (table, index) in indexes() {
             store.table(table).create_index(index).await?;
         }
@@ -130,6 +145,120 @@ impl MongoStore {
         if stored > SCHEMA_VERSION {
             return Err(DataError::MongoSchemaTooNew { stored, known: SCHEMA_VERSION });
         }
+
+        Ok(())
+    }
+
+    /// Rewrites the command grants before the stamp passes them, so a crash midway reruns it.
+    ///
+    /// One connect leases the rewrite; the rest wait for its stamp or take over a lapsed lease.
+    async fn migrate_command_grants(&self, now: UnixMillis) -> Result<Option<ObjectId>, DataError> {
+        let holder = ObjectId::new();
+        while self.schema_version().await? < COMMAND_GRANTS_SCHEMA {
+            if !self.lease_grants(holder).await? {
+                tokio::time::sleep(LEASE_POLL).await;
+                continue;
+            }
+
+            // The last holder may have stamped and released between our read and the lease.
+            if self.schema_version().await? >= COMMAND_GRANTS_SCHEMA {
+                self.release_grants_lease(holder).await?;
+                return Ok(None);
+            }
+
+            self.rewrite_command_grants(holder, now).await?;
+            return Ok(Some(holder));
+        }
+
+        Ok(None)
+    }
+
+    /// Each write is guarded by the value it read, so a write from an older binary is kept.
+    async fn rewrite_command_grants(
+        &self,
+        holder: ObjectId,
+        now: UnixMillis,
+    ) -> Result<(), DataError> {
+        let cursor = self
+            .table(ACCOUNT)
+            .find(doc! {})
+            .projection(doc! { "_id": 1, "permissions": 1 })
+            .await?;
+        let accounts = collect(cursor).await?;
+        let mut changed = 0;
+        let mut renewed = Instant::now();
+        for account in &accounts {
+            if renewed.elapsed() >= LEASE_RENEWAL {
+                self.renew_grants_lease(holder).await?;
+                renewed = Instant::now();
+            }
+
+            let fields = Fields::new(account, ACCOUNT, "permissions");
+            let id = fields.int("_id")?;
+            let stored = fields.text("permissions")?;
+            let Some(permissions) = migrated_grants(id, &stored) else {
+                continue;
+            };
+
+            let update = stamped(doc! { "permissions": permissions }, now);
+            let updated = self
+                .table(ACCOUNT)
+                .update_one(doc! { "_id": id, "permissions": stored }, update)
+                .await?;
+            match updated.modified_count {
+                0 => warn_raced_grants(id),
+                _ => changed += 1,
+            }
+        }
+
+        // A lapsed lease means another connect is rewriting too, so this one mustn't stamp.
+        self.renew_grants_lease(holder).await?;
+        log_command_grants(changed, accounts.len());
+
+        Ok(())
+    }
+
+    async fn schema_version(&self) -> Result<i64, DataError> {
+        let schema = self.table(COUNTER).find_one(doc! { "_id": SCHEMA }).await?;
+        match &schema {
+            Some(schema) => Fields::new(schema, COUNTER, SCHEMA).int("version"),
+            None => Ok(0),
+        }
+    }
+
+    /// Takes the rewrite's lease unless another connect holds it unlapsed.
+    async fn lease_grants(&self, holder: ObjectId) -> Result<bool, DataError> {
+        let now = stored_millis(UnixMillis::now());
+        let lapsed = doc! { "_id": GRANTS_LEASE, "expires_at": { "$lt": now } };
+        let lease = doc! { "$set": { "holder": holder, "expires_at": lease_end() } };
+        match self
+            .table(COUNTER)
+            .update_one(lapsed, lease)
+            .upsert(true)
+            .await
+        {
+            Ok(_) => Ok(true),
+            // A held lease matches no lapsed one, so the upsert inserts a second `_id`.
+            Err(error) if is_duplicate(&error) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    async fn renew_grants_lease(&self, holder: ObjectId) -> Result<(), DataError> {
+        let held = doc! { "_id": GRANTS_LEASE, "holder": holder };
+        let renewed = self
+            .table(COUNTER)
+            .update_one(held, doc! { "$set": { "expires_at": lease_end() } })
+            .await?;
+        match renewed.matched_count {
+            0 => Err(DataError::MongoGrantLeaseLost),
+            _ => Ok(()),
+        }
+    }
+
+    async fn release_grants_lease(&self, holder: ObjectId) -> Result<(), DataError> {
+        let held = doc! { "_id": GRANTS_LEASE, "holder": holder };
+        self.table(COUNTER).delete_one(held).await?;
 
         Ok(())
     }
@@ -1834,6 +1963,10 @@ fn account_fields(row: &AccountRow) -> Document {
         "updated_at": stored_millis(row.updated_at),
         "names": names,
     }
+}
+
+fn lease_end() -> i64 {
+    stored_millis(UnixMillis::now().saturating_add(LEASE))
 }
 
 /// SQL's `stamp!` as a pipeline.
