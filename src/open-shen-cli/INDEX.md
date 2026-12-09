@@ -19,8 +19,8 @@ lines, for Compose deployments and shells on the host.
   banner payload file, a refused `run` line printed as `shell` prints it, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
-  exit code of each gRPC status, a command's styled lines in ANSI color on a terminal and its
-  plain lines without control characters.
+  exit code of each gRPC status, a command's styled lines in ANSI color on a terminal, tinted by
+  its status, and its plain lines without control characters.
 - `src/shell.rs`: `shell`: a line editor over `RunCommand`, Tab completion and argument shapes
   through `SuggestCommand`, paged `help` through `ListCommands`, the `target` the prompt shows,
   Ctrl-C while a call waits.

@@ -165,8 +165,9 @@ eu-cli shell --uid 100000001
 
 `shell` prints text only and refuses `--output json`. Scripts use `run`.
 
-On a terminal, both commands print the styled words of a reply in color, and a reply that the
-game sends without styles prints plain. Color is off when the output is not a terminal, when
+On a terminal, both commands print the styled words of a reply in color, with the first line in
+the color of its status, such as red for an error. A reply that the game sends without styles
+prints plain. Color is off when the output is not a terminal, when
 `NO_COLOR` is set, or when `TERM` is `dumb`.
 
 ## Accounts

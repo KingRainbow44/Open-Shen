@@ -308,11 +308,24 @@ pub fn op_lines(reply: &v1::OpReply, color: Option<ColorDepth>) -> Vec<String> {
         return printable(reply.output.iter().flat_map(|output| output.lines()));
     }
 
-    // The API sends no status, so a line's plain words keep the terminal's own color.
     let lines = reply.styled.iter().map(styled_text).collect();
-    let reply = Styled { status: Status::Info, lines, breaks: Vec::new() };
+    let reply = Styled {
+        status: status(reply.status()),
+        lines,
+        breaks: Vec::new(),
+    };
 
     styled(&reply, color)
+}
+
+/// An admin server older than the status sends none, which reads as success.
+fn status(status: v1::CommandStatus) -> Status {
+    match status {
+        v1::CommandStatus::Unspecified | v1::CommandStatus::Success => Status::Success,
+        v1::CommandStatus::Info => Status::Info,
+        v1::CommandStatus::Warning => Status::Warning,
+        v1::CommandStatus::Error => Status::Error,
+    }
 }
 
 /// A player's name in a reply must not clear the screen, color or not.
@@ -352,7 +365,7 @@ mod tests {
     fn op(lines: &[&str]) -> Reply {
         Reply::Op(v1::OpReply {
             output: lines.iter().map(|line| (*line).to_owned()).collect(),
-            styled: Vec::new(),
+            ..v1::OpReply::default()
         })
     }
 
@@ -442,12 +455,31 @@ mod tests {
                     span(" Mora.", v1::TextStyle::Plain),
                 ],
             }],
+            status: v1::CommandStatus::Info.into(),
         });
 
         let colored = reply.render(Output::Text, Some(ColorDepth::TrueColor));
 
         assert_eq!(colored, "Gave \x1b[38;2;158;123;224m10\x1b[0m Mora.");
         assert_eq!(reply.render(Output::Text, None), "Gave 10 Mora.");
+    }
+
+    #[test]
+    fn an_error_reply_is_tinted_in_color_and_keeps_its_prefix_without() {
+        let span =
+            |text: &str, style| v1::StyledSpan { text: text.to_owned(), style: style as i32 };
+        let reply = Reply::Op(v1::OpReply {
+            output: vec!["Error: No snow.".to_owned()],
+            styled: vec![v1::StyledLine {
+                spans: vec![span("No snow.", v1::TextStyle::Plain)],
+            }],
+            status: v1::CommandStatus::Error.into(),
+        });
+
+        let colored = reply.render(Output::Text, Some(ColorDepth::TrueColor));
+
+        assert_eq!(colored, "\x1b[38;2;224;72;58mNo snow.\x1b[0m");
+        assert_eq!(reply.render(Output::Text, None), "Error: No snow.");
     }
 
     #[test]
