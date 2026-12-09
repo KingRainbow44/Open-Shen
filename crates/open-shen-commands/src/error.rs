@@ -45,9 +45,9 @@ fn echo(line: &str, span: &Range<usize>) -> Text {
     };
 
     Text::new()
-        .plain(&line[..start])
+        .muted(&line[..start])
         .error(marked)
-        .plain(&line[end..])
+        .muted(&line[end..])
 }
 
 /// One thing the walk would have accepted where it stopped.
@@ -359,6 +359,21 @@ mod tests {
     }
 
     #[test]
+    fn the_echoed_line_is_muted_around_the_bad_word() {
+        let echo = echo("give @s mora ten", &(13..16));
+
+        let styled: Vec<_> = echo
+            .spans()
+            .iter()
+            .map(|s| (s.text.as_str(), s.style))
+            .collect();
+        assert_eq!(
+            styled,
+            [("give @s mora ", Style::Muted), ("ten", Style::Error)]
+        );
+    }
+
+    #[test]
     fn merged_expectations_read_as_one_sentence() {
         let kind = ErrorKind::Expected {
             expected: vec![
@@ -483,6 +498,6 @@ mod tests {
 
         let reply = error.reply("heal", &[]);
 
-        assert_eq!(reply.lines[1], Text::new().plain("heal").error(" "));
+        assert_eq!(reply.lines[1], Text::new().muted("heal").error(" "));
     }
 }

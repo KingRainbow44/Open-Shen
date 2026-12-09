@@ -531,7 +531,7 @@ mod tests {
                     "{ESC}[38;2;224;72;58mExpected a whole number for count, but got \"ten\".\
                      {ESC}[0m"
                 ),
-                format!("give {ESC}[4;38;2;224;72;58mten{ESC}[0m"),
+                format!("{ESC}[38;2;138;138;138mgive {ESC}[0m{ESC}[4;38;2;224;72;58mten{ESC}[0m"),
             ]
         );
     }
