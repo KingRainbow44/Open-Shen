@@ -2,6 +2,7 @@
 
 use open_shen_commands::{
     ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    text,
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_world_scene::enter::ScenePresence;
@@ -43,7 +44,7 @@ fn start(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
     let scene = scene_of(world, player)?;
     gallery::start(world, scene, GalleryId(id)).map_err(|error| not_started(id, &error))?;
 
-    Ok(Reply::success(format!("Started gallery {id}.")))
+    Ok(Reply::success(text!("Started gallery {id:value}.", id)))
 }
 
 fn not_started(id: u32, error: &PlayError) -> Failure {
@@ -73,18 +74,19 @@ fn stop(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     })?;
     gallery::stop(world, held, StopReason::None, false);
 
-    Ok(Reply::success(format!("Stopped gallery {id}.")))
+    Ok(Reply::success(text!("Stopped gallery {id:value}.", id)))
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{
-        Caller, Candidate, CommandRegistry, Context, HelpLayout, Lookup, LookupCx, OnlinePlayer,
-        Players, Resolved, TargetSource,
+        ArgValue, Caller, Candidate, CommandRegistry, Context, HelpLayout, Lookup, LookupCx,
+        OnlinePlayer, Players, Resolved, TargetSource,
     };
     use open_shen_types::{PermissionSet, Retcode, Uid};
 
     use super::*;
+    use crate::testing::{Harness, OWNER, TIMED};
 
     const ME: Uid = Uid(100_000_001);
 
@@ -165,6 +167,22 @@ mod tests {
         assert_eq!(
             not_started(1, &unknown).text.to_plain(),
             "No gallery has the id 1."
+        );
+    }
+
+    #[test]
+    fn a_started_gallery_reply_styles_its_id_as_a_value() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let owner = harness.player(OWNER);
+        let args: Args = [("gallery", ArgValue::Id(TIMED.0))].into_iter().collect();
+
+        let started = start(&mut harness.world, owner, &args).unwrap();
+
+        assert_eq!(started.lines[0].to_plain(), "Started gallery 1001.");
+        assert_eq!(
+            started.lines[0],
+            text!("Started gallery {id:value}.", id = 1001)
         );
     }
 }
