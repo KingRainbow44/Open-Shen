@@ -1,8 +1,7 @@
 //! The world commands `killall`, `kill`, `energy`, `hp` and `serverbuff`.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{
     Entity, Has, ObjectGuid, Or, SignalQueue, With, World, WorldCommand, WorldExec,
@@ -151,10 +150,12 @@ fn kill_all(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
     let killed = kill_monsters(world, presence.scene, scope, killer, reason);
     let killed = i64::try_from(killed).unwrap_or(i64::MAX);
 
-    Ok(Reply::success(format!(
-        "Killed {}.",
-        counted(killed, "monster", "monsters")
-    )))
+    let killed = Text::new()
+        .plain("Killed ")
+        .counted(killed, "monster", "monsters")
+        .plain(".");
+
+    Ok(Reply::success(killed))
 }
 
 /// `killall`'s kill, public for the group test.
@@ -217,13 +218,16 @@ fn fill_energy(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Fai
         add_special_energy(world, avatar, f32::MAX, PropChangeReason::GM);
     }
 
-    let filled = counted(
-        team.len().try_into().unwrap_or(i64::MAX),
-        "avatar",
-        "avatars",
-    );
+    let filled = Text::new()
+        .plain("Filled the energy of ")
+        .counted(
+            team.len().try_into().unwrap_or(i64::MAX),
+            "avatar",
+            "avatars",
+        )
+        .plain(".");
 
-    Ok(Reply::success(format!("Filled the energy of {filled}.")))
+    Ok(Reply::success(filled))
 }
 
 /// Sets each living field avatar to the percent of its max HP, at least 1, leaving the dead down.
@@ -241,15 +245,19 @@ fn set_hp(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
         set_hp_ratio(world, avatar, percent as f32 / 100.0);
     }
 
-    let set = counted(
-        living.len().try_into().unwrap_or(i64::MAX),
-        "avatar",
-        "avatars",
-    );
+    let set = Text::new()
+        .plain("Set ")
+        .counted(
+            living.len().try_into().unwrap_or(i64::MAX),
+            "avatar",
+            "avatars",
+        )
+        .append(text!(
+            " to {percent:value} of their max HP.",
+            percent = format!("{percent}%")
+        ));
 
-    Ok(Reply::success(format!(
-        "Set {set} to {percent}% of their max HP."
-    )))
+    Ok(Reply::success(set))
 }
 
 /// Kills one monster or gadget of the player's scene by its entity id.
@@ -347,7 +355,7 @@ fn kill_one(
 
     match refusal {
         Some(refusal) => Err(Failure::refused(refusal)),
-        None => Ok(Reply::success(format!("Killed entity {id}."))),
+        None => Ok(Reply::success(text!("Killed entity {id:value}.", id))),
     }
 }
 
@@ -417,8 +425,9 @@ fn add_server_buff(world: &mut World, player: Entity, args: &Args) -> Result<Rep
     let intent = AddServerBuff { avatar, buff_id, secs: 0.0 };
     world.resource_mut::<SignalQueue>().intent(intent);
 
-    Ok(Reply::success(format!(
-        "Asked to add server buff {buff_id} for the current avatar."
+    Ok(Reply::success(text!(
+        "Asked to add server buff {buff_id:value} for the current avatar.",
+        buff_id
     )))
 }
 
@@ -429,8 +438,9 @@ fn del_server_buff(world: &mut World, player: Entity, args: &Args) -> Result<Rep
     let intent = DelServerBuff { avatar, buff_id };
     world.resource_mut::<SignalQueue>().intent(intent);
 
-    Ok(Reply::success(format!(
-        "Asked to remove server buff {buff_id} from the current avatar."
+    Ok(Reply::success(text!(
+        "Asked to remove server buff {buff_id:value} from the current avatar.",
+        buff_id
     )))
 }
 
@@ -479,7 +489,7 @@ mod tests {
     use crate::commands::handler::Handler;
     use crate::commands::scene::NOT_IN_A_SCENE;
     use crate::commands::testing::{
-        assert_canonical_round_trips, assert_split_as_listed, run_world,
+        assert_canonical_round_trips, assert_split_as_listed, run_world, run_world_styled,
     };
 
     const UID: Uid = Uid(100_000_001);
@@ -631,6 +641,31 @@ mod tests {
         assert_eq!(charged(&world, current), BURST);
         assert_eq!(charged(&world, off_field), BURST);
         assert_eq!(charged(&world, benched), 0.0);
+    }
+
+    #[test]
+    fn energy_and_hp_replies_style_their_counts_and_percent_as_values() {
+        let (mut world, player, scene) = world();
+        let current = avatar(&mut world, player, scene, 1, Some(0));
+        world.entity_mut(current).insert(CurrentAvatar);
+
+        let filled = run_world_styled(energy(), &mut world, player, "energy @s");
+        let set = run_world_styled(hp(), &mut world, player, "hp @s 5");
+
+        let one = Text::new().value(1).plain(" avatar");
+        assert_eq!(
+            filled,
+            Ok(vec![
+                Text::from("Filled the energy of ")
+                    .append(one.clone())
+                    .plain(".")
+            ])
+        );
+        let to = Text::new()
+            .plain(" to ")
+            .value("5%")
+            .plain(" of their max HP.");
+        assert_eq!(set, Ok(vec![Text::from("Set ").append(one).append(to)]));
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use open_shen_commands::{
     ArgType, ArgValue, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal,
-    player,
+    player, text,
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_feature_activity::DungeonStart;
@@ -139,8 +139,10 @@ fn enter(
     crate::seam::enter_activity_dungeon(world, player, start, PointId(0))
         .map_err(|retcode| refused(format_args!("enter dungeon {dungeon}"), retcode))?;
 
-    Ok(Reply::success(format!(
-        "Sent player {uid} into dungeon {dungeon}."
+    Ok(Reply::success(text!(
+        "Sent player {uid:player} into dungeon {dungeon:value}.",
+        uid,
+        dungeon
     )))
 }
 

@@ -1,7 +1,6 @@
 //! `gacha reload`: the pack's gacha tables read again into every world on this game.
 
-use open_shen_commands::text::counted;
-use open_shen_commands::{Args, CommandDef, Failure, Reply, command, literal};
+use open_shen_commands::{Args, CommandDef, Failure, Reply, Text, command, literal};
 use tracing::warn;
 
 use super::handler::Handler;
@@ -22,11 +21,14 @@ fn reload(env: &RuntimeEnv, _: Args) -> Result<Reply, Failure> {
         )
     })?;
 
-    Ok(Reply::success(format!(
-        "Reloaded {} into {}.",
-        counted(rows as i64, "gacha banner row", "gacha banner rows"),
-        counted(worlds as i64, "world", "worlds")
-    )))
+    let reloaded = Text::new()
+        .plain("Reloaded ")
+        .counted(rows as i64, "gacha banner row", "gacha banner rows")
+        .plain(" into ")
+        .counted(worlds as i64, "world", "worlds")
+        .plain(".");
+
+    Ok(Reply::success(reloaded))
 }
 
 #[cfg(test)]
