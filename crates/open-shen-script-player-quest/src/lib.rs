@@ -1,4 +1,4 @@
-//! The `ScriptLib` bindings whose state lives in player-quest.
+//! The `ScriptLib` bindings whose state lives in player-quest, and world-scene's quest check.
 
 mod giving;
 mod quest;
@@ -10,6 +10,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::event::GroupEventHooks;
+use open_shen_world_scene::scene::tags::QuestTalkHook;
 
 pub const PLUGIN: Plugin = Plugin { name: "script-player-quest", api: 1, build };
 
@@ -27,6 +28,7 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<GroupEventHooks>()
         .0
         .push(var_writer::on_group_event);
+    world.insert_resource(QuestTalkHook(Some(quest::runs_quest_talk)));
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {

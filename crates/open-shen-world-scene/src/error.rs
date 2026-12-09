@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{EntityId, Retcode, SceneId, SceneType, Uid};
+use open_shen_types::{EntityId, QuestId, Retcode, SceneId, SceneType, TalkId, Uid};
 
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 
@@ -31,6 +31,8 @@ pub enum SceneError {
     ForeignTag { scene: SceneId, tag: SceneTagId },
     #[error("scene tag {0:?} has no row")]
     UnknownTag(SceneTagId),
+    #[error("quest {quest} isn't running, or talk {talk} isn't its parent's")]
+    QuestNotRunning { quest: QuestId, talk: TalkId },
     #[error("scene {0} has no tags the owner can reach")]
     UnreachableTags(SceneId),
     #[error("level tag {tag:?} does not belong to scene {scene}")]

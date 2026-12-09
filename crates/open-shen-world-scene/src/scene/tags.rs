@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     LevelTagDataNotify, SceneChangeTagReq, SceneChangeTagRsp, SceneDataNotify,
 };
 use open_shen_resources::{LevelTagRow, SceneRow, SceneTables};
-use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
+use open_shen_types::{QuestId, Retcode, SceneId, SceneType, TalkId, Vec3};
 use tracing::debug;
 
 use crate::area::broadcast_world_scene_list;
@@ -187,6 +187,14 @@ pub fn set_scene_tag(
     Ok(())
 }
 
+pub type RunsQuestTalkFn = fn(&World, Entity, QuestId, TalkId) -> bool;
+
+/// Does the player run the quest, with the talk one of its parent's when it isn't 0?
+///
+/// script-player-quest installs it. Unset reads as no.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct QuestTalkHook(pub Option<RunsQuestTalkFn>);
+
 /// Adds or removes a tag of the owner's own world for the client.
 ///
 /// 7.2 names neither the tag field nor the reply, so its requests read tag 0.
@@ -195,7 +203,7 @@ pub(crate) fn on_change_scene_tag(
     ctx: &HandlerCtx,
     req: SceneChangeTagReq,
 ) -> SceneChangeTagRsp {
-    let retcode = match change_scene_tag(world, ctx.uid, &req) {
+    let retcode = match change_scene_tag(world, ctx, &req) {
         Ok(()) => Retcode::SUCC,
         Err(error) => {
             debug!("{} scene tag change {req:?} refused: {error}", ctx.uid);
@@ -208,11 +216,20 @@ pub(crate) fn on_change_scene_tag(
 
 fn change_scene_tag(
     world: &mut World,
-    uid: Uid,
+    ctx: &HandlerCtx,
     req: &SceneChangeTagReq,
 ) -> Result<(), SceneError> {
-    if world.resource::<WorldState>().owner != uid {
-        return Err(SceneError::NotSceneOwner(uid));
+    if world.resource::<WorldState>().owner != ctx.uid {
+        return Err(SceneError::NotSceneOwner(ctx.uid));
+    }
+
+    let (quest, talk) = (QuestId(req.quest_id), TalkId(req.talk_id));
+    let runs = world
+        .get_resource::<QuestTalkHook>()
+        .and_then(|hook| hook.0)
+        .is_some_and(|runs| runs(world, ctx.player, quest, talk));
+    if !runs {
+        return Err(SceneError::QuestNotRunning { quest, talk });
     }
 
     let tag = SceneTagId(req.scene_tag_id);
@@ -894,14 +911,28 @@ mod tests {
         assert_eq!(harness.events::<LevelTagChanged>().len(), 1);
     }
 
+    const RUNNING: QuestId = QuestId(90101);
+
     fn change_req(tag: SceneTagId, is_add: bool) -> SceneChangeTagReq {
-        SceneChangeTagReq { scene_tag_id: tag.0, is_add, ..Default::default() }
+        SceneChangeTagReq {
+            quest_id: RUNNING.0,
+            scene_tag_id: tag.0,
+            is_add,
+            ..Default::default()
+        }
+    }
+
+    /// The owner runs `RUNNING`, every talk its own.
+    fn runs_quest(harness: &mut testing::Harness) {
+        let hook = QuestTalkHook(Some(|_, _, quest, _| quest == RUNNING));
+        harness.world.insert_resource(hook);
     }
 
     #[test]
     fn a_client_tag_add_notifies_the_scene_with_the_tag() {
         let mut harness = testing::harness();
         harness.entered_owner();
+        runs_quest(&mut harness);
         harness.clear_sent();
         let ctx = harness.ctx(testing::OWNER);
 
@@ -923,6 +954,7 @@ mod tests {
     fn a_client_tag_remove_drops_a_default_tag() {
         let mut harness = testing::harness();
         harness.entered_owner();
+        runs_quest(&mut harness);
         let ctx = harness.ctx(testing::OWNER);
 
         let req = change_req(testing::DEFAULT_TAG, false);
@@ -937,6 +969,7 @@ mod tests {
     fn a_client_change_of_a_tag_with_no_row_is_not_found_config() {
         let mut harness = testing::harness();
         harness.entered_owner();
+        runs_quest(&mut harness);
         let ctx = harness.ctx(testing::OWNER);
 
         let req = change_req(SceneTagId(999), true);
@@ -945,6 +978,24 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::NOT_FOUND_CONFIG.0);
         harness.settle();
         assert!(harness.events::<SceneTagChanged>().is_empty());
+    }
+
+    #[test]
+    fn a_change_naming_a_quest_the_owner_does_not_run_changes_nothing() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        runs_quest(&mut harness);
+        let ctx = harness.ctx(testing::OWNER);
+
+        let req = SceneChangeTagReq {
+            quest_id: 4242,
+            ..change_req(testing::OPTIONAL_TAG, true)
+        };
+        let rsp = on_change_scene_tag(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let tags = active_scene_tags(&harness.world, SceneId(3));
+        assert!(!tags.contains(&testing::OPTIONAL_TAG));
     }
 
     #[test]

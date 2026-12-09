@@ -13,11 +13,11 @@ use open_shen_resources::{
     AbilityTables, AcceptData, AvatarTables, GivingMethod, GivingRow, GivingType, GroupVarEvent,
     GroupVarOp, GroupVarWriterRow, ItemTables, LogicType, MainQuestRow, MultiTable, OverlaySource,
     QuestContent, QuestContentType, QuestTables, ResourcePack, SceneRow, SceneTables, SubQuestRow,
-    Table as ResourceTable, TypeName, WeaponTables,
+    Table as ResourceTable, TalkRow, TalkTables, TypeName, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, EntityCategory, EntityId, GroupId, Guid, MainQuestId, QuestId, SceneId, SceneType,
-    Uid, UnixMillis, Vec2, Vec3,
+    TalkId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -41,6 +41,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 /// Finished by the Lua notify key `Q90101`.
 pub(crate) const QUEST: QuestId = QuestId(90101);
+/// A talk of `QUEST`'s parent.
+pub(crate) const TALK: TalkId = TalkId(9010101);
 /// A gadget giving of one material, taken back.
 pub(crate) const GIVING: u32 = 9304;
 /// The global var group 7's `group_load` row adds 5 to.
@@ -145,13 +147,17 @@ fn quests() -> QuestTables {
         ..SubQuestRow::default()
     };
     let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
+    let talk = TalkRow { id: TALK, quest_id: MAIN, ..TalkRow::default() };
 
-    QuestTables::new(
+    let mut tables = QuestTables::new(
         ResourceTable::from_rows("mains", vec![main]).unwrap(),
         ResourceTable::from_rows("subs", vec![sub]).unwrap(),
         ResourceTable::from_rows("chapters", Vec::new()).unwrap(),
         ResourceTable::from_rows("global vars", Vec::new()).unwrap(),
-    )
+    );
+    tables.talk = TalkTables::new(ResourceTable::from_rows("talks", vec![talk]).unwrap());
+
+    tables
 }
 
 /// Group 7's var writes: gadget 5 at state 201 and gadget 701 at 202, monster 9, the load.

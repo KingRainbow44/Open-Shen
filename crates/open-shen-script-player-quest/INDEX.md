@@ -16,16 +16,18 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
   `on_gadget_giving_changed`, which raises `EVENT_GADGET_GIVING_FINISHED` (config id, giving id,
   uid) or `EVENT_GADGET_GIVING_TAKEBACK` (no uid) on that group in the player's scene.
 - `src/lib.rs`: `PLUGIN` (`script-player-quest`), the installer pushed into 046's `VmInstallers`
-  after the core's, the gadget giving event hook and the group var writer in `GroupEventHooks`.
+  after the core's, the gadget giving event hook and the group var writer in `GroupEventHooks`,
+  and world-scene's `QuestTalkHook` set to `runs_quest_talk`.
 - `src/quest.rs`: `GetQuestState` (the avatar's player, 0 on any miss), `GetQuestStateByUid` (a
   player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms
   and `INVOLVE_ONLY_SINGLE` dungeons) and `AddQuestProgress` (player-quest's `lua_notify` for the
   scene owner only, -1 for an empty key), `FinishRandTask` (-1 without a group or outside the
   big world, else player-quest's `RandTaskHooks` finish for a group a rand task created, 0 for
-  any other).
+  any other), `runs_quest_talk` (`SceneChangeTagReq`'s check: the quest unfinished, the talk 0
+  or one of its parent's).
 - `src/testing.rs`: Test harness: group 7 running a call on `EVENT_LUA_NOTIFY` and recording
   both gadget giving events, gadgets 5 and 701 in its script, one quest finished by the Lua
-  notify key `Q90101`, gadget giving 9304, group 7's group var writer rows, a guest, owned scene
+  notify key `Q90101`, a talk of its parent, gadget giving 9304, group 7's group var writer rows, a guest, owned scene
   entities, the `Record` probe.
 - `src/var_writer.rs`: `on_group_event`, the `Server/GroupQuestVarWriter.json` runtime: each row
   a group event matches (gadget state, monster or gadget die, monster live, gadget create, group

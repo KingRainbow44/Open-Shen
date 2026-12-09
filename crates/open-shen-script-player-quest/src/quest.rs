@@ -1,9 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_quest::random::task::RandTaskHooks;
+use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
+use open_shen_types::{EntityCategory, EntityId, QuestId, TalkId, Uid};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_dungeon::def::Involve;
 use open_shen_world_scene::enter::ScenePresence;
@@ -136,6 +137,22 @@ fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
     state(cx.world, player, QuestId(quest_id)).code().into()
 }
 
+/// Is `quest` running for the player, with `talk` 0 or one of its parent's talks?
+pub(crate) fn runs_quest_talk(world: &World, player: Entity, quest: QuestId, talk: TalkId) -> bool {
+    if state(world, player, quest) != QuestState::Unfinished {
+        return false;
+    }
+    let tables = world.resource::<GameData>().0.quest();
+    let main = tables.subs.get(quest).map(|row| row.main);
+
+    talk.0 == 0
+        || tables
+            .talk
+            .talks
+            .get(talk)
+            .is_some_and(|row| Some(row.quest_id) == main)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -145,12 +162,13 @@ mod tests {
     use open_shen_player_quest::random::task::RandTaskHooks;
     use open_shen_player_quest::state::QuestState;
     use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
-    use open_shen_types::{DungeonId, EntityCategory, GroupId};
+    use open_shen_types::{DungeonId, EntityCategory, GroupId, TalkId};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_group::consts::QUEST_STATE;
     use open_shen_world_scene::kind::SceneKind;
 
-    use crate::testing::{GUEST, Harness, OWNER};
+    use super::runs_quest_talk;
+    use crate::testing::{GUEST, Harness, OWNER, QUEST, TALK};
 
     const SINGLE: DungeonId = DungeonId(1);
     const MULTIPLE: DungeonId = DungeonId(2);
@@ -344,5 +362,19 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
 
         assert_eq!(harness.call(), ["-1", "0"]);
         assert_eq!(harness.state(OWNER), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn a_scene_tag_change_needs_the_quest_running_and_a_talk_of_its_parent() {
+        let mut harness = Harness::new("");
+        let player = harness.player(OWNER);
+        let runs = |harness: &Harness, talk| runs_quest_talk(&harness.world, player, QUEST, talk);
+        assert!(!runs(&harness, TalkId(0)));
+
+        harness.accept(OWNER);
+
+        assert!(runs(&harness, TalkId(0)));
+        assert!(runs(&harness, TALK));
+        assert!(!runs(&harness, TalkId(TALK.0 + 1)));
     }
 }
