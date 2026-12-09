@@ -16,7 +16,9 @@ runs them on this process, and writes the audit rows the router never sees.
   unknown-name refresh of other games' commands, a routed op carrying the line's grants and
   language, the online table fetched again for a line naming a player it may lack, one fetch
   shared by overlapping lines, `online` by nickname prefix, `@a` and `@w` asked of node and the
-  hosting game), `TargetChange`, the refusal row of a line the caller may not run.
+  hosting game, a holder of a node under a raw-words tree's own let through for its game to
+  check, a warning per command on each power-of-two refresh), `TargetChange`, the refusal row of
+  a line the caller may not run.
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's
   `@<uid>`, `@s`, `@a` or `@w` word, the remembered target, the caller), `anchor`, the player
   whose world `@w` means, and `refused`, the `.others` and `command.selector.many` grants that
@@ -26,14 +28,17 @@ runs them on this process, and writes the audit rows the router never sees.
   failure and per reply, cut to "...and N more."
 - `src/form.rs`: `aimed`, a parsed line's `Aim`, whether it fell back on the remembered target,
   the args its handler gets and its `Form`, the canonical line with any target written in, and
-  its words for a routed world command; a legacy line's words as args and as a line.
+  its canonical and typed words (quotes kept) for a routed command; a legacy line's words as args,
+  as typed and as a line.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
-  per-call deadline, `remote`, `lookup`), `Call` (with the canonical words a routed world command
-  carries), `Prepared`, `AccountCall`.
+  per-call deadline, `remote` by the tree hash another game sent, `lookup`), `Call` (with the
+  canonical and typed words a routed world command carries), `Prepared`, `AccountCall`.
 - `src/lib.rs`: The crate's public items.
 - `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
   `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
   fresh one: a miss that matters, at most once a second, or a hit on a table 30 seconds old.
 - `src/outcome.rs`: A finished call's lines or error as a `Reply`.
-- `src/remote.rs`: Node's `ListCommandsRsp` as `legacy` trees, rows with no player target skipped
-  and an alias already taken dropped.
+- `src/remote.rs`: `install`, node's `ListCommandsRsp` as the registry's remote commands, each
+  row read by `CommandInfo::row_tree` and routed by the hash it came with; rows with no player
+  target or listed twice skipped at debug; `Installed`, the warnings a refresh owes and the nodes
+  of the trees it read as raw words.

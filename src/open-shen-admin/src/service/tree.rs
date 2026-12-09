@@ -57,16 +57,16 @@ impl Players for Anyone {
     }
 }
 
-/// Node's commands as trees with nothing to run.
+/// Node's commands as trees with nothing to run, read as a game's dispatcher reads them.
 ///
-/// A tree this build can't read is left out, logged at debug as every call rebuilds it.
+/// A row no tree reads from is left out, logged at debug as every call rebuilds it.
 pub(super) fn node_registry<'a>(
     table: impl IntoIterator<Item = &'a CommandInfo>,
 ) -> CommandRegistry<()> {
     let mut trees = Vec::new();
     for info in table {
-        match info.flat_tree() {
-            Ok(Some(tree)) => trees.push(tree),
+        match info.row_tree() {
+            Ok(Some(row)) => trees.push(row.tree),
             Ok(None) => {}
             Err(error) => debug!(
                 "node's command {} left out of the line check: {error}",
@@ -375,5 +375,50 @@ mod tests {
         assert_eq!(listed[0].aliases, ["g"]);
         assert_eq!(listed[0].summary, "Give an item to a player.");
         assert_eq!(listed[0].usage, ["give <player> <item> [count]"]);
+    }
+
+    #[test]
+    fn a_row_installs_the_tree_a_games_dispatcher_installs_for_it() {
+        let mut unread = info(give());
+        unread.tree[2].kind = None;
+        let mut refused = info(quest());
+        refused.tree[0].permission = String::new();
+        let unhashed = CommandInfo {
+            tree_hash: 0,
+            ..info(command("hail", "command.hail").runs(()))
+        };
+        let rows = [unread, refused, unhashed];
+
+        let registry = node_registry(&rows);
+
+        let installed: Vec<_> = registry.remote().iter().map(CommandTree::flatten).collect();
+        let read: Vec<_> = rows
+            .iter()
+            .map(|info| info.row_tree().unwrap().unwrap().tree)
+            .collect();
+        assert_eq!(installed, read);
+        assert!(
+            installed.iter().all(|tree| tree.nodes.len() == 2),
+            "{installed:?}"
+        );
+    }
+
+    #[test]
+    fn a_row_with_no_tree_lists_its_usage_and_a_taken_alias_costs_only_the_alias() {
+        let rain = CommandInfo {
+            name: "rain".to_owned(),
+            aliases: vec!["g".to_owned(), "drizzle".to_owned()],
+            usage: "rain <seconds>".to_owned(),
+            node: "command.rain".to_owned(),
+            target: TargetRule::Player.into(),
+            ..CommandInfo::default()
+        };
+        let registry = node_registry(&[info(give()), rain]);
+
+        let listed = listed(&registry, &PermissionSet::all());
+
+        let rain = listed.iter().find(|entry| entry.name == "rain").unwrap();
+        assert_eq!(rain.summary, "rain <seconds>");
+        assert_eq!(rain.aliases, ["drizzle"]);
     }
 }

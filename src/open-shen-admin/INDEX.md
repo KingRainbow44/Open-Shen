@@ -24,7 +24,8 @@ sets, each call checked and handed to `AdminRouter`.
   call; a refusal before the router (a missing node, a bad export or maintenance window, a `run`
   line that cannot parse, or node failing the check) is audited. `ListCommands` and `SuggestCommand` need `admin.run`.
   `RunOp` sends the token's set as the request's grants, which the target game checks again.
-- `src/service/tree.rs`: Node's command trees as a registry: the shape check of a `run` line (any
+- `src/service/tree.rs`: Node's command trees as a registry, each row read by
+  `CommandInfo::row_tree` as a game reads it: the shape check of a `run` line (any
   word a name or a player; a command the token holds no node of, or games list with different
   trees, left to the game), the commands a token may run with their usage.
 - `src/service/status.rs`: `AdminError` to `tonic::Status`.

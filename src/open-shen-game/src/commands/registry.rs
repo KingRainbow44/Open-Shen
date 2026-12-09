@@ -12,6 +12,8 @@ pub struct CommandRegistry {
     specs: Vec<CommandSpec>,
     by_name: HashMap<&'static str, usize>,
     trees: CommandTrees,
+    /// Each world command's tree hash, flattened once rather than per op.
+    world_hashes: HashMap<String, u64>,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -69,7 +71,14 @@ impl CommandRegistry {
             return Err(CommandError::CustomNeedsTarget(tree.name().to_owned()));
         }
 
-        Ok(Self { specs, by_name, trees })
+        let world_hashes = trees
+            .commands()
+            .iter()
+            .filter(|tree| is_world(tree))
+            .map(|tree| (tree.name().to_owned(), tree.flatten().hash()))
+            .collect();
+
+        Ok(Self { specs, by_name, trees, world_hashes })
     }
 
     /// Adds the nodes plugins check outside any command, for `help` to list.
@@ -109,8 +118,7 @@ impl CommandRegistry {
 
     /// The hash a `CustomOp` for `name` carries, so the target can tell another build's tree.
     pub fn tree_hash(&self, name: &str) -> u64 {
-        self.world_command(name)
-            .map_or(0, |tree| tree.flatten().hash())
+        self.world_hashes.get(name).copied().unwrap_or(0)
     }
 
     /// By name or alias, in any case.

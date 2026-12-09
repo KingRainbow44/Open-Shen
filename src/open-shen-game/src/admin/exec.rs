@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
+use open_shen_commands::reader::read;
 use open_shen_commands::text::{counted, thousands};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
@@ -22,6 +23,7 @@ use open_shen_player_quest::{
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
+use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction, QuestOp,
     SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
@@ -88,16 +90,21 @@ pub enum ExecError {
     },
 }
 
-/// Runs one online op.
+/// Runs one online op, a world command reading names in `lang`.
 ///
 /// The caller already resolved `player` in this world.
-pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<String>, ExecError> {
+pub fn exec(
+    world: &mut World,
+    player: Entity,
+    op: &AdminOp,
+    lang: Lang,
+) -> Result<Vec<String>, ExecError> {
     match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
-        Some(admin_op::Op::Custom(op)) => custom(world, player, op),
+        Some(admin_op::Op::Custom(op)) => custom(world, player, op, lang),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
@@ -746,19 +753,35 @@ fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<String>,
 }
 
 /// By canonical name only: on this game the name may be another command's alias.
-fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
+fn custom(
+    world: &mut World,
+    player: Entity,
+    op: &CustomOp,
+    lang: Lang,
+) -> Result<Vec<String>, ExecError> {
     let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
         .get_resource::<Commands>()
         .map(|commands| commands.0.clone())
         .ok_or_else(unknown)?;
     if let Some(tree) = registry.world_command(&op.name) {
-        return commands::world::run(world, player, tree, op).map_err(ExecError::Custom);
+        let hash = registry.tree_hash(&op.name);
+        let ran = commands::world::run(world, player, tree, hash, op, lang);
+        return ran.map_err(ExecError::Custom);
     }
 
     let exec = registry.custom(&op.name).ok_or_else(unknown)?;
+    // A frontend that read the command from another build's tree sends its words quoted as typed.
+    let words = match op.tree_hash {
+        0 => op.args.clone(),
+        _ => read(&op.args.join(" "))
+            .map_err(|unclosed| ExecError::Custom(unclosed.to_string()))?
+            .into_iter()
+            .map(|word| word.text)
+            .collect(),
+    };
 
-    exec(world, player, &op.args).map_err(ExecError::Custom)
+    exec(world, player, &words).map_err(ExecError::Custom)
 }
 
 impl From<ExecError> for AdminError {
@@ -875,7 +898,7 @@ mod tests {
         spawn_player(&mut world, Uid(100_000_000)).unwrap();
         let members = op(admin_op::Op::WorldMembers(WorldMembersOp::default()));
 
-        let listed = exec(&mut world, player, &members);
+        let listed = exec(&mut world, player, &members, Lang::En);
 
         assert_eq!(listed.unwrap(), ["100000000", "100000001"]);
     }
@@ -889,7 +912,7 @@ mod tests {
             ..GrantItemsOp::default()
         }));
 
-        let ran = exec(&mut world, player, &give);
+        let ran = exec(&mut world, player, &give, Lang::En);
 
         assert_eq!(ran, Err(ExecError::Rejected(Retcode::FAIL)));
         let count = open_shen_player_core::item::count(&world, player, ItemId(999_999));
@@ -936,7 +959,7 @@ mod tests {
             ..GrantItemsOp::default()
         }));
 
-        let ran = exec(&mut world, player, &give);
+        let ran = exec(&mut world, player, &give, Lang::En);
 
         assert_eq!(
             ran,
@@ -976,7 +999,7 @@ mod tests {
             }))
         };
 
-        let ran = exec(&mut world, player, &set(61));
+        let ran = exec(&mut world, player, &set(61), Lang::En);
 
         let bound = ExecError::OutOfBounds { what: "PLAYER_LEVEL", min: 1, max: 60 };
         assert_eq!(ran, Err(bound.clone()));
@@ -1012,7 +1035,7 @@ mod tests {
         ];
 
         for (spawn, error) in cases {
-            assert_eq!(exec(&mut world, player, &spawn), Err(error));
+            assert_eq!(exec(&mut world, player, &spawn, Lang::En), Err(error));
         }
     }
 
@@ -1075,7 +1098,7 @@ mod tests {
             ..SpawnOp::default()
         }));
 
-        let ran = exec(&mut world, player, &spawn);
+        let ran = exec(&mut world, player, &spawn, Lang::En);
 
         assert_eq!(ran, reply("Spawned 1 of monster 21010101."));
         let mut monsters = world.query::<(&Monster, &Abilities)>();
@@ -1125,8 +1148,8 @@ mod tests {
             ..SpawnOp::default()
         }));
 
-        let first = exec(&mut world, player, &spawn);
-        let second = exec(&mut world, player, &spawn);
+        let first = exec(&mut world, player, &spawn, Lang::En);
+        let second = exec(&mut world, player, &spawn, Lang::En);
 
         assert_eq!(first, reply("Spawned 1 of gadget 45002001."));
         assert_eq!(second, first);
@@ -1163,8 +1186,8 @@ mod tests {
     fn a_currency_prop_grants_or_pays_the_difference() {
         let (mut world, player) = bag_world();
 
-        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 500));
-        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 200));
+        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 500), Lang::En);
+        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 200), Lang::En);
 
         assert_eq!(
             raised,
@@ -1182,9 +1205,14 @@ mod tests {
     fn a_debt_prop_sets_the_debt_that_a_later_raise_repays_first() {
         let (mut world, player) = bag_world();
 
-        let owed = exec(&mut world, player, &set_to("PLAYER_WAIT_SUB_SCOIN", 70));
-        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 0));
-        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 100));
+        let owed = exec(
+            &mut world,
+            player,
+            &set_to("PLAYER_WAIT_SUB_SCOIN", 70),
+            Lang::En,
+        );
+        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 0), Lang::En);
+        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 100), Lang::En);
 
         assert_eq!(
             owed,
@@ -1205,12 +1233,18 @@ mod tests {
     #[test]
     fn a_currency_the_bag_or_the_wallet_refuses_is_rejected_unchanged() {
         let (mut world, player) = bag_world();
-        exec(&mut world, player, &set_to("PLAYER_SCOIN", 50)).unwrap();
-        exec(&mut world, player, &set_to("PLAYER_WAIT_SUB_SCOIN", 5)).unwrap();
+        exec(&mut world, player, &set_to("PLAYER_SCOIN", 50), Lang::En).unwrap();
+        exec(
+            &mut world,
+            player,
+            &set_to("PLAYER_WAIT_SUB_SCOIN", 5),
+            Lang::En,
+        )
+        .unwrap();
 
-        let in_debt = exec(&mut world, player, &set_to("PLAYER_SCOIN", 10));
-        let genesis = exec(&mut world, player, &set_to("PLAYER_MCOIN", 10));
-        let resin = exec(&mut world, player, &set_to("PLAYER_RESIN", 2001));
+        let in_debt = exec(&mut world, player, &set_to("PLAYER_SCOIN", 10), Lang::En);
+        let genesis = exec(&mut world, player, &set_to("PLAYER_MCOIN", 10), Lang::En);
+        let resin = exec(&mut world, player, &set_to("PLAYER_RESIN", 2001), Lang::En);
 
         let short = Retcode(open_shen_proto::game::Retcode::SCOIN_NOT_ENOUGH.0);
         assert_eq!(in_debt, Err(ExecError::Rejected(short)));
@@ -1236,9 +1270,24 @@ mod tests {
 
         world.entity_mut(player).insert((stamina, recovery));
 
-        let lowered = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 3_000));
-        let capped = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 12_000));
-        let temporary = exec(&mut world, player, &set_to("CUR_TEMPORARY_STAMINA", 300));
+        let lowered = exec(
+            &mut world,
+            player,
+            &set_to("CUR_PERSIST_STAMINA", 3_000),
+            Lang::En,
+        );
+        let capped = exec(
+            &mut world,
+            player,
+            &set_to("CUR_PERSIST_STAMINA", 12_000),
+            Lang::En,
+        );
+        let temporary = exec(
+            &mut world,
+            player,
+            &set_to("CUR_TEMPORARY_STAMINA", 300),
+            Lang::En,
+        );
 
         assert_eq!(
             lowered,
@@ -1282,7 +1331,12 @@ mod tests {
 
         world.entity_mut(avatar).insert((CurrentAvatar, swimming));
 
-        let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
+        let emptied = exec(
+            &mut world,
+            player,
+            &set_to("CUR_PERSIST_STAMINA", 0),
+            Lang::En,
+        );
 
         assert_eq!(
             emptied,
@@ -1314,7 +1368,12 @@ mod tests {
         let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
         world.entity_mut(avatar).insert(CurrentAvatar);
 
-        let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
+        let emptied = exec(
+            &mut world,
+            player,
+            &set_to("CUR_PERSIST_STAMINA", 0),
+            Lang::En,
+        );
 
         assert_eq!(
             emptied,
@@ -1335,10 +1394,10 @@ mod tests {
             }))
         };
 
-        let on = exec(&mut world, player, &toggle(true));
+        let on = exec(&mut world, player, &toggle(true), Lang::En);
         let marked = world.get::<GmInvincible>(player).is_some();
-        let off = exec(&mut world, player, &toggle(false));
-        let again = exec(&mut world, player, &toggle(false));
+        let off = exec(&mut world, player, &toggle(false), Lang::En);
+        let again = exec(&mut world, player, &toggle(false), Lang::En);
 
         assert_eq!(
             on,
@@ -1514,7 +1573,7 @@ mod tests {
                 ..QuestOp::default()
             }));
 
-            let ran = exec(&mut self.world, self.player, &op);
+            let ran = exec(&mut self.world, self.player, &op, Lang::En);
 
             let routes = self.registry.routes();
             settle(
@@ -1752,6 +1811,7 @@ mod tests {
             &mut world,
             player,
             &op(admin_op::Op::Heal(HealOp::default())),
+            Lang::En,
         );
 
         assert_eq!(healed, reply("Healed 2 avatars."));
@@ -1858,8 +1918,8 @@ mod tests {
         let (mut world, player) = map_world();
         let unlock = op(admin_op::Op::UnlockMap(UnlockMapOp::default()));
 
-        let first = exec(&mut world, player, &unlock);
-        let again = exec(&mut world, player, &unlock);
+        let first = exec(&mut world, player, &unlock, Lang::En);
+        let again = exec(&mut world, player, &unlock, Lang::En);
 
         assert_eq!(first, reply("Unlocked 2 points, 1 area and 1 map area."));
         assert_eq!(again, reply("Unlocked 0 points, 0 areas and 0 map areas."));
@@ -1898,13 +1958,31 @@ mod tests {
     fn a_custom_op_runs_its_registered_function() {
         let (mut world, player) = world();
 
-        let ran = exec(&mut world, player, &custom("rain", &["30"]));
+        let ran = exec(&mut world, player, &custom("rain", &["30"]), Lang::En);
 
         assert_eq!(ran, Ok(vec!["raining for 30s".to_owned()]));
         assert_eq!(
-            exec(&mut world, player, &custom("rain", &[])),
+            exec(&mut world, player, &custom("rain", &[]), Lang::En),
             Err(ExecError::Custom("usage: rain <seconds>".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_custom_op_read_from_another_builds_tree_runs_its_words_unquoted() {
+        let (mut world, player) = world();
+        let typed = AdminOp {
+            op: Some(admin_op::Op::Custom(CustomOp {
+                name: "rain".to_owned(),
+                args: vec![r#""30""#.to_owned()],
+                tree_hash: 7,
+                ..CustomOp::default()
+            })),
+            ..AdminOp::default()
+        };
+
+        let ran = exec(&mut world, player, &typed, Lang::En);
+
+        assert_eq!(ran, Ok(vec!["raining for 30s".to_owned()]));
     }
 
     #[test]
@@ -1912,7 +1990,7 @@ mod tests {
         let (mut world, player) = world();
         for name in ["drizzle", "snow"] {
             assert_eq!(
-                exec(&mut world, player, &custom(name, &["30"])),
+                exec(&mut world, player, &custom(name, &["30"]), Lang::En),
                 Err(ExecError::UnknownCommand(name.to_owned()))
             );
         }
@@ -1932,7 +2010,7 @@ mod tests {
 
         for op in [teleport, spawn] {
             assert_eq!(
-                exec(&mut world, player, &op),
+                exec(&mut world, player, &op, Lang::En),
                 Err(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))
             );
         }
@@ -1962,7 +2040,7 @@ mod tests {
             ..TeleportOp::default()
         }));
 
-        let ran = exec(&mut world, player, &teleport);
+        let ran = exec(&mut world, player, &teleport, Lang::En);
 
         assert!(matches!(ran, Err(ExecError::Custom(_))), "{ran:?}");
         assert!(world.get::<LeavingWorld>(player).is_none());
@@ -1997,9 +2075,9 @@ mod tests {
 
         let token = |world: &World| world.get::<Entering>(player).map(|entering| entering.token);
 
-        exec(&mut world, player, &teleport(10.0)).unwrap();
+        exec(&mut world, player, &teleport(10.0), Lang::En).unwrap();
         let first = token(&world);
-        let again = exec(&mut world, player, &teleport(20.0));
+        let again = exec(&mut world, player, &teleport(20.0), Lang::En);
 
         assert!(again.is_ok(), "{again:?}");
         let entering = world.get::<Entering>(player).unwrap();
@@ -2039,9 +2117,9 @@ mod tests {
             }))
         };
 
-        exec(&mut world, player, &teleport(10.0)).unwrap();
+        exec(&mut world, player, &teleport(10.0), Lang::En).unwrap();
         world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
-        let again = exec(&mut world, player, &teleport(20.0));
+        let again = exec(&mut world, player, &teleport(20.0), Lang::En);
 
         again.map(|_| world.get::<Entering>(player).unwrap().dest.pos.x)
     }
@@ -2089,7 +2167,7 @@ mod tests {
             ..TeleportOp::default()
         }));
 
-        exec(&mut world, player, &teleport).unwrap();
+        exec(&mut world, player, &teleport, Lang::En).unwrap();
 
         let dest = world.get::<Entering>(player).unwrap().dest;
         let spot = Vec3 { x: 494.0, y: 613.0, z: -1601.0 };
@@ -2136,7 +2214,12 @@ mod tests {
 
             world.insert_resource(GameData(Arc::new(pack)));
 
-            let granted = exec(&mut world, player, &product(ProductKind::CARD, 101));
+            let granted = exec(
+                &mut world,
+                player,
+                &product(ProductKind::CARD, 101),
+                Lang::En,
+            );
 
             assert_eq!(
                 granted,
@@ -2154,12 +2237,17 @@ mod tests {
                 product(ProductKind::CARD, 999),
             ] {
                 assert_eq!(
-                    exec(&mut world, player, &refused),
+                    exec(&mut world, player, &refused, Lang::En),
                     Err(ExecError::Rejected(Retcode::FAIL))
                 );
             }
             assert_eq!(
-                exec(&mut world, player, &product(ProductKind::NONE, 101)),
+                exec(
+                    &mut world,
+                    player,
+                    &product(ProductKind::NONE, 101),
+                    Lang::En
+                ),
                 Err(ExecError::Custom(
                     "The product kind must be mcoin, card or battle-pass.".to_owned()
                 ))
@@ -2170,7 +2258,12 @@ mod tests {
         fn a_battle_pass_product_reaches_the_paid_track_unlock() {
             let (mut world, player) = bag_world();
 
-            let granted = exec(&mut world, player, &product(ProductKind::BATTLE_PASS, 0));
+            let granted = exec(
+                &mut world,
+                player,
+                &product(ProductKind::BATTLE_PASS, 0),
+                Lang::En,
+            );
 
             let no_season = Err(ExecError::Rejected(Retcode::BATTLE_PASS_NO_SCHEDULE));
             assert_eq!(granted, no_season);
@@ -2181,7 +2274,7 @@ mod tests {
     fn an_op_without_a_variant_is_wrong_server() {
         let (mut world, player) = world();
         assert_eq!(
-            exec(&mut world, player, &AdminOp::default()),
+            exec(&mut world, player, &AdminOp::default(), Lang::En),
             Err(ExecError::WrongServer)
         );
     }

@@ -1,5 +1,6 @@
-//! A plugin's command routed here: its canonical words parse again with the target supplied.
+//! A plugin's command routed here: its words parse again with the target supplied.
 
+use open_shen_commands::reader::quote;
 use open_shen_commands::{
     Caller, CommandTree, Context, Failure, HelpLayout, ParseError, Parsed, PlayerSpec,
     TargetSource, render,
@@ -14,31 +15,21 @@ use super::handler::Handler;
 use super::lookup::PackLookup;
 use crate::multi::ServerCalls;
 
-/// Runs `op` on `player` with the handler `tree` parses it to.
+/// Runs `op` on `player` with the handler `tree` parses it to, reading names in `lang`.
 ///
-/// An error is the reply's text.
-/// A matching hash means a frontend with this tree checked the grants and wrote ids.
+/// `hash` is `tree`'s own. An error is the reply's text.
 pub(crate) fn run(
     world: &mut World,
     player: Entity,
     tree: &CommandTree<Handler>,
+    hash: u64,
     op: &CustomOp,
+    lang: Lang,
 ) -> Result<Vec<String>, String> {
-    if op.tree_hash != tree.flatten().hash() {
-        let game = world.get_resource::<ServerCalls>().map_or_else(
-            || "This game".to_owned(),
-            |calls| format!("Game {}", calls.server_id().get()),
-        );
-        return Err(format!(
-            "{game} runs another version of the {} command. Try again once every game runs the \
-             same build.",
-            tree.name()
-        ));
-    }
-
     let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
-    let parsed = canonical(tree, &op.args, uid, &data).map_err(|error| error.kind.to_string())?;
+    let parsed = parse(tree, hash, op, uid, &data, lang)
+        .map_err(|error| refusal(world, tree, hash, op, &error))?;
 
     let Handler::World(exec) = *tree.run(parsed.run) else {
         return Err(format!("{} does not run on a world.", tree.name()));
@@ -49,14 +40,49 @@ pub(crate) fn run(
     Ok(render::plain(&reply))
 }
 
-/// Parses a routed op's canonical words with `uid` supplied as the target.
-pub(crate) fn canonical(
+/// The parse error, and which game runs another version when another build sent the line.
+fn refusal(
+    world: &World,
     tree: &CommandTree<Handler>,
-    args: &[String],
+    hash: u64,
+    op: &CustomOp,
+    error: &ParseError,
+) -> String {
+    let error = error.kind.to_string();
+    if op.tree_hash == 0 || op.tree_hash == hash {
+        return error;
+    }
+
+    let game = world.get_resource::<ServerCalls>().map_or_else(
+        || "This game".to_owned(),
+        |calls| format!("Game {}", calls.server_id().get()),
+    );
+
+    format!(
+        "{error} {game} runs another version of the {} command. Try again once every game runs \
+         the same build.",
+        tree.name()
+    )
+}
+
+/// Parses `op` with `uid` supplied as the target, in `lang`; `hash` is `tree`'s own.
+///
+/// The sender's canonical words count only when it parsed with this tree, else its typed ones do.
+pub(crate) fn parse(
+    tree: &CommandTree<Handler>,
+    hash: u64,
+    op: &CustomOp,
     uid: Uid,
     pack: &ResourcePack,
+    lang: Lang,
 ) -> Result<Parsed, ParseError> {
-    let lookup = PackLookup::new(pack, Lang::En);
+    let words = match op.tree_hash {
+        sent if sent == hash && !op.canonical.is_empty() => op.canonical.clone(),
+        // A frontend with no tree sends its words plain, so we quote what needs it.
+        0 => op.args.iter().map(|word| quote(word, false)).collect(),
+        _ => op.args.clone(),
+    };
+    let lookup = PackLookup::new(pack, lang);
     let all = PermissionSet::all();
     let cx = Context {
         caller: Caller::Operator,
@@ -67,8 +93,8 @@ pub(crate) fn canonical(
         help: HelpLayout::Unpaged,
     };
 
-    let line = std::iter::once(tree.name())
-        .chain(args.iter().map(String::as_str))
+    let line = std::iter::once(tree.name().to_owned())
+        .chain(words)
         .collect::<Vec<_>>()
         .join(" ");
 
@@ -98,17 +124,21 @@ mod tests {
 
     fn snow(_: &mut World, _: Entity, args: &Args) -> Result<Reply, Failure> {
         let depth = args.u32("depth")?;
-        match depth {
-            0 => Err(Failure::invalid("Snow needs a depth above 0.")),
-            depth => Ok(Reply::success(format!("Snowed {depth} cm."))),
+        match (depth, args.str("note")) {
+            (0, _) => Err(Failure::invalid("Snow needs a depth above 0.")),
+            (depth, Ok(note)) => Ok(Reply::success(format!("Snowed {depth} cm, {note}."))),
+            (depth, Err(_)) => Ok(Reply::success(format!("Snowed {depth} cm."))),
         }
     }
 
     fn trees() -> CommandRegistry<Handler> {
         let exec: WorldExec = snow;
+        let depth = arg("depth", ArgType::int(0, 100))
+            .optional(arg("note", ArgType::word("<note>")))
+            .runs(exec);
         let snow = command("snow", "command.snow")
             .target(TargetRule::Online)
-            .then(player().then(arg("depth", ArgType::int(0, 100)).runs(exec)))
+            .then(player().then(depth))
             .map_runs(Handler::World);
 
         CommandRegistry::new(vec![snow]).unwrap()
@@ -126,48 +156,96 @@ mod tests {
         let (mut world, player) = world();
         let trees = trees();
 
-        run(&mut world, player, &trees.commands()[0], op)
+        run(
+            &mut world,
+            player,
+            &trees.commands()[0],
+            hash(),
+            op,
+            Lang::En,
+        )
     }
 
-    fn snow_op(args: &[&str], tree_hash: u64) -> CustomOp {
+    fn snow_op(args: &[&str], canonical: &[&str], tree_hash: u64) -> CustomOp {
+        let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
+
         CustomOp {
             name: "snow".to_owned(),
-            args: args.iter().map(|word| (*word).to_owned()).collect(),
+            args: words(args),
             tree_hash,
+            canonical: words(canonical),
             ..CustomOp::default()
         }
     }
 
-    #[test]
-    fn a_world_command_runs_its_canonical_words_on_the_target() {
-        let hash = trees().commands()[0].flatten().hash();
+    fn hash() -> u64 {
+        trees().commands()[0].flatten().hash()
+    }
 
+    fn snowed(text: &str) -> Result<Vec<String>, String> {
+        Ok(vec![text.to_owned()])
+    }
+
+    #[test]
+    fn a_world_command_runs_the_canonical_words_of_a_sender_with_its_tree() {
         assert_eq!(
-            ran(&snow_op(&["30"], hash)),
-            Ok(vec!["Snowed 30 cm.".to_owned()])
+            ran(&snow_op(&["deep"], &["30"], hash())),
+            snowed("Snowed 30 cm.")
         );
     }
 
     #[test]
     fn a_world_command_answers_its_failure_and_a_bad_line() {
-        let hash = trees().commands()[0].flatten().hash();
-
         assert_eq!(
-            ran(&snow_op(&["0"], hash)),
+            ran(&snow_op(&["0"], &["0"], hash())),
             Err("Snow needs a depth above 0.".to_owned())
         );
-        assert!(ran(&snow_op(&["deep"], hash)).is_err());
+        assert!(ran(&snow_op(&["deep"], &["deep"], hash())).is_err());
     }
 
     #[test]
-    fn a_tree_another_build_hashed_or_none_sent_is_refused_before_it_runs() {
+    fn a_line_another_build_or_an_older_one_sent_runs_its_typed_words() {
         for hash in [7, 0] {
-            let refused = ran(&snow_op(&["30"], hash)).unwrap_err();
+            let ran = ran(&snow_op(&["30"], &["99"], hash));
 
-            assert!(
-                refused.starts_with("This game runs another version of the snow command."),
-                "{hash}"
-            );
+            assert_eq!(ran, snowed("Snowed 30 cm."), "{hash}");
         }
+    }
+
+    #[test]
+    fn another_builds_typed_words_keep_their_quotes_and_older_plain_words_get_them() {
+        assert_eq!(
+            ran(&snow_op(&["30", r#""x=5""#], &[], 7)),
+            snowed("Snowed 30 cm, x=5.")
+        );
+        assert_eq!(
+            ran(&snow_op(&["30", r#""ab""#], &[], hash())),
+            snowed("Snowed 30 cm, ab.")
+        );
+        assert_eq!(
+            ran(&snow_op(&["30", "deep snow"], &[], 0)),
+            snowed("Snowed 30 cm, deep snow.")
+        );
+    }
+
+    #[test]
+    fn a_typo_sent_with_no_tree_or_ours_answers_only_its_parse_error() {
+        let ours = ran(&snow_op(&["deep"], &[], hash())).unwrap_err();
+        let unhashed = ran(&snow_op(&["deep"], &[], 0)).unwrap_err();
+
+        assert_eq!(unhashed, ours);
+        assert!(!ours.contains("another version"), "{ours}");
+    }
+
+    #[test]
+    fn typed_words_another_build_sent_that_do_not_parse_here_name_the_game() {
+        let ours = ran(&snow_op(&["deep"], &[], hash())).unwrap_err();
+        let refused = ran(&snow_op(&["deep"], &["30"], 7)).unwrap_err();
+
+        let version = "This game runs another version of the snow command.";
+        assert_eq!(
+            refused,
+            format!("{ours} {version} Try again once every game runs the same build.")
+        );
     }
 }

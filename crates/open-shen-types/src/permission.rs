@@ -125,6 +125,20 @@ impl PermissionSet {
         self.granted().any(|grant| grant.contains(required)) && !self.denies(required)
     }
 
+    /// `allows(root)`, or a grant of some node under it that a denial of `root` does not take.
+    #[must_use]
+    pub fn allows_under(&self, root: &PermissionNode) -> bool {
+        if root.is_wildcard() || root.is_negated() || self.denies(root) {
+            return false;
+        }
+
+        self.allows(root)
+            || self.granted().any(|grant| {
+                let rest = grant.pattern().strip_prefix(root.pattern());
+                rest.is_some_and(|rest| rest.starts_with('.'))
+            })
+    }
+
     /// Whether a holder of `self` may hand out `other`.
     #[must_use]
     pub fn covers(&self, other: &PermissionSet) -> bool {
@@ -353,6 +367,18 @@ mod tests {
         assert!(!grants.allows(&node("command.quest.accept")));
         assert!(grants.allows(&node("command.questx")));
         assert!(grants.allows(&node("command.quest_log.clear")));
+    }
+
+    #[test]
+    fn allows_under_takes_a_grant_below_the_root_unless_the_root_is_denied() {
+        let root = node("command.snow");
+        assert!(set("command.snow").allows_under(&root));
+        assert!(set("command.snow.*").allows_under(&root));
+        assert!(set("command.snow.fall").allows_under(&root));
+        assert!(!set("command.snowy").allows_under(&root));
+        assert!(!set("command.give").allows_under(&root));
+        assert!(!set("command.snow.fall,-command.snow").allows_under(&root));
+        assert!(!set("command.snow.*").allows_under(&node("-command.snow")));
     }
 
     #[test]

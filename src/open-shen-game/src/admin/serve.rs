@@ -8,6 +8,7 @@ use open_shen_commands::render::plain;
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
+use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
     QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, StyledLine, SuggestCommandReq,
@@ -92,7 +93,8 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
 }
 
 async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
-    let reply = match command(&console.env, &request.message).await {
+    let lang = console.lang_of(language(request.message.caller.as_ref()));
+    let reply = match command(&console.env, lang, &request.message).await {
         Ok(output) => AdminCommandRsp {
             retcode: Retcode::SUCC.0,
             output,
@@ -106,15 +108,16 @@ async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCo
     }
 }
 
-/// Runs the op on the world holding `uid`.
+/// Runs the op on the world holding `uid`, a world command reading names in `lang`.
 ///
 /// Refused first when the grants the caller sent lack a node the op needs.
 /// A player who left is `NotHere`, so the router locates again.
 pub(crate) async fn command(
     env: &RuntimeEnv,
+    lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<Vec<String>, AdminError> {
-    recheck(&env.commands, &env.data, request)?;
+    recheck(&env.commands, &env.data, lang, request)?;
 
     let uid = Uid(request.uid);
     let op = request.op.clone().unwrap_or_default();
@@ -127,7 +130,7 @@ pub(crate) async fn command(
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
-            exec(cx.world, player, &op).map_err(AdminError::from)
+            exec(cx.world, player, &op, lang).map_err(AdminError::from)
         })
         .await;
 
@@ -329,7 +332,10 @@ mod tests {
             ..AdminCommandReq::default()
         };
 
-        assert_eq!(command(&env, &request).await, Err(AdminError::NotHere));
+        assert_eq!(
+            command(&env, Lang::En, &request).await,
+            Err(AdminError::NotHere)
+        );
     }
 
     #[tokio::test]
@@ -350,7 +356,7 @@ mod tests {
         };
 
         let denied = AdminError::PermissionDenied("command.give".to_owned());
-        assert_eq!(command(&env, &request).await, Err(denied));
+        assert_eq!(command(&env, Lang::En, &request).await, Err(denied));
     }
 
     /// Main 901 runs, main 902 waits on a finish content from a later client.
@@ -407,7 +413,9 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let text = command(&env, &report_request(false, 0)).await.unwrap();
+        let text = command(&env, Lang::En, &report_request(false, 0))
+            .await
+            .unwrap();
 
         assert_eq!(
             text[0],
@@ -424,9 +432,13 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let blocked = command(&env, &report_request(true, 902)).await.unwrap();
-        let running = command(&env, &report_request(false, 901)).await.unwrap();
-        let unknown = command(&env, &report_request(false, 903)).await;
+        let blocked = command(&env, Lang::En, &report_request(true, 902))
+            .await
+            .unwrap();
+        let running = command(&env, Lang::En, &report_request(false, 901))
+            .await
+            .unwrap();
+        let unknown = command(&env, Lang::En, &report_request(false, 903)).await;
 
         let [json] = blocked.as_slice() else {
             panic!("one json line expected, got {blocked:?}");

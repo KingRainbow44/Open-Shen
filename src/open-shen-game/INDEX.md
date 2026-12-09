@@ -13,7 +13,8 @@ The game server: world tasks, login and save, offline operations.
   `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom: a plugin's world command first, else a custom spec,
+  spawn, prop, godmode, quest, heal, custom: a plugin's world command first, in the caller's
+  language, else a custom spec,
   the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
   lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
@@ -33,9 +34,11 @@ The game server: world tasks, login and save, offline operations.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
   `recharge battle-pass` grants the paid battle pass track.
 - `src/admin/recheck.rs`: `recheck`, a routed op's nodes against the grants its caller sent:
-  `required_nodes` for a stock op, a world command's canonical line parsed again (`tree.required`
-  plus `.others`), a legacy custom spec's own node; no grants sent runs it with a throttled warning.
-- `src/admin/serve.rs`: `R.game.{id}.admin.command` (`recheck` first, a `QuestReport` op answered
+  `required_nodes` for a stock op, a world command's line parsed again as the world parses it
+  (`tree.required` plus `.others`), a legacy custom spec's own node; no grants sent runs it with a
+  throttled warning.
+- `src/admin/serve.rs`: `R.game.{id}.admin.command` (in the caller's language, else the
+  console's; `recheck` first, a `QuestReport` op answered
   here before any player lookup), `R.game.{id}.admin.run` (with styled lines, `target_uid` the
   remembered target), `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command
   table refresh; `announce_notify`.

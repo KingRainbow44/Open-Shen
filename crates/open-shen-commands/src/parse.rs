@@ -48,6 +48,7 @@ pub struct Parsed {
     /// Where in `canonical` the target slot sits, typed or not.
     target_at: Option<usize>,
     target_left_out: bool,
+    raw: Vec<String>,
 }
 
 impl Parsed {
@@ -64,6 +65,11 @@ impl Parsed {
     /// `canonical_args` word by word, each written so the reader gives it back.
     pub fn canonical_words(&self) -> &[String] {
         &self.canonical
+    }
+
+    /// The line's words after the command's name as typed, quotes kept, a typed target left out.
+    pub fn raw_words(&self) -> &[String] {
+        &self.raw
     }
 
     /// The command's name, then its canonical args.
@@ -153,6 +159,8 @@ pub(crate) fn parse_words<H>(
         .node(done.node)
         .run
         .expect("the walk ends only on a runnable node");
+    let raw = words.iter().enumerate().skip(1);
+    let raw = raw.filter(|(at, _)| Some(*at) != done.target_word);
 
     Ok(Parsed {
         run,
@@ -162,6 +170,7 @@ pub(crate) fn parse_words<H>(
         canonical: done.canonical,
         target_at: done.target_at,
         target_left_out: done.target_left_out,
+        raw: raw.map(|(_, word)| word.typed()).collect(),
     })
 }
 
@@ -175,6 +184,8 @@ pub(crate) struct State {
     canonical: Vec<String>,
     target_at: Option<usize>,
     target_left_out: bool,
+    /// Which of the line's words the typed target was.
+    target_word: Option<usize>,
 }
 
 impl State {
@@ -189,6 +200,7 @@ impl State {
             canonical: Vec::new(),
             target_at: None,
             target_left_out: false,
+            target_word: None,
         }
     }
 
@@ -592,7 +604,11 @@ impl<'a, H> Walk<'a, H> {
 
         let word = &self.words[state.pos];
         let typed = match player::parse(word, self.cx.caller, self.cx.players) {
-            Ok(spec) => self.walk(state.aim(id, state.pos + 1, spec)),
+            Ok(spec) => {
+                let mut typed = state.aim(id, state.pos + 1, spec);
+                typed.target_word = Some(state.pos);
+                self.walk(typed)
+            }
             Err(kind) => Err(Fail::specific(
                 state.pos,
                 state.node,
@@ -1300,6 +1316,43 @@ mod tests {
                 "{canonical}"
             );
             assert_eq!(again.handler(), first.handler(), "{canonical}");
+        }
+    }
+
+    #[test]
+    fn the_raw_words_are_the_line_as_typed_without_its_typed_target() {
+        let typed_target = typed(testing::spawn(), "/spawn MONSTER @s 21010101 FIRE lv90");
+        let left_out = remembered(testing::give(), r#"give mora "10""#);
+
+        let raw = typed_target.parsed.as_ref().unwrap().raw_words();
+        assert_eq!(raw, ["MONSTER", "21010101", "FIRE", "lv90"]);
+        let raw = left_out.parsed.as_ref().unwrap().raw_words();
+        assert_eq!(raw, ["mora", r#""10""#]);
+    }
+
+    #[test]
+    fn the_raw_words_parse_again_to_the_same_args_with_the_target_supplied() {
+        let lines = [
+            (testing::mail(), r#"mail "x=5" body"#),
+            (testing::mail(), r#"mail "rain" a"b""#),
+            (testing::mail(), r#"mail d\"e body limit=2"#),
+            (testing::announce(), r#"announce 60 say "x=5""#),
+        ];
+
+        for (def, line) in lines {
+            let first = remembered(def.clone(), line);
+            let parsed = first.parsed.as_ref().unwrap();
+            let words =
+                std::iter::once(first.tree.name().to_owned()).chain(parsed.raw_words().to_vec());
+
+            let line_again = words.collect::<Vec<_>>().join(" ");
+            let again = parse_as(
+                def,
+                &line_again,
+                TargetSource::Supplied(PlayerSpec::Uid(LUMINE)),
+            );
+
+            assert_eq!(again.args(), first.args(), "{line}");
         }
     }
 

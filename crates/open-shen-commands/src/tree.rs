@@ -141,6 +141,12 @@ impl<H> CommandTree<H> {
         }
     }
 
+    pub(crate) fn retain_aliases(&mut self, keep: impl FnMut(&Box<str>) -> bool) {
+        if let NodeKind::Literal { aliases, .. } = &mut self.nodes[Self::ROOT.0 as usize].kind {
+            aliases.retain(keep);
+        }
+    }
+
     pub fn summary(&self) -> &str {
         &self.node(Self::ROOT).summary
     }

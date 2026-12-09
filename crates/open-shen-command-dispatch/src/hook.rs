@@ -29,8 +29,10 @@ pub trait Hooks: Send + Sync + 'static {
     /// A fan-out tracks each call alone, so a deadline here holds per call.
     fn track(&self, call: BoxFuture<Ran>) -> BoxFuture<Ran>;
 
-    /// The handler another game's command routes by.
-    fn remote(&self) -> Self::Handler;
+    /// The handler another game's command routes by, with the tree hash that game sent.
+    ///
+    /// `None` when the game sent no tree, so its lines carry raw words.
+    fn remote(&self, tree_hash: Option<u64>) -> Self::Handler;
 
     /// Resolves names in `language`, a client language code such as `EN`.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_>;
@@ -46,6 +48,8 @@ pub struct Call<'a, H> {
     ///
     /// Empty for a legacy line.
     pub canonical: &'a [String],
+    /// The words as typed after the command's name, without its target.
+    pub raw: &'a [String],
     pub target: Option<Uid>,
     pub language: Option<&'a str>,
 }

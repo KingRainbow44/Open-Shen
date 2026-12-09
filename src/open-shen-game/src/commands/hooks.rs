@@ -65,8 +65,8 @@ impl Hooks for GameHooks {
         })
     }
 
-    fn remote(&self) -> Handler {
-        Handler::Remote
+    fn remote(&self, tree_hash: Option<u64>) -> Handler {
+        Handler::Remote(tree_hash)
     }
 
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {

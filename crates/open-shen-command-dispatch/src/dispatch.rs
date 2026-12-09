@@ -1,6 +1,7 @@
 //! `Dispatcher`: one typed line in, one reply out, every frontend alike.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -29,7 +30,7 @@ use crate::form::{Aimed, Form, aimed};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
 use crate::online::{OnlineTable, Snapshot, Watched};
 use crate::outcome::reply;
-use crate::remote::legacy_trees;
+use crate::remote::install;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
 const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
@@ -42,6 +43,10 @@ pub struct Dispatcher<K: Hooks> {
     router: AdminRouter,
     broker: Broker,
     registry: RwLock<CommandRegistry<K::Handler>>,
+    /// The nodes of other games' trees we read as raw words, so their own games check them.
+    lenient: RwLock<Vec<PermissionNode>>,
+    /// Per command name, how many refreshes warned about it.
+    warned: Mutex<HashMap<String, u32>>,
     unknown_refresh: RefreshGate,
     online: OnlineTable,
     /// Held across a fetch of `online`, so overlapping lines share one.
@@ -200,6 +205,8 @@ impl<K: Hooks> Dispatcher<K> {
             router: AdminRouter::new(broker.clone()),
             broker,
             registry: RwLock::new(registry),
+            lenient: RwLock::default(),
+            warned: Mutex::default(),
             unknown_refresh: RefreshGate::default(),
             online: OnlineTable::default(),
             fetching: AsyncMutex::new(()),
@@ -373,23 +380,40 @@ impl<K: Hooks> Dispatcher<K> {
             }
         };
 
-        let remote = self.hooks.remote();
         let mut registry = self
             .registry
             .write()
             .unwrap_or_else(PoisonError::into_inner);
-        let trees = match legacy_trees(listing, &local_names(&registry)) {
-            Ok(trees) => trees,
+        let installed = match install(&mut registry, listing, |hash| self.hooks.remote(hash)) {
+            Ok(installed) => installed,
             Err(retcode) => {
                 warn!("node refused the command table with {}", retcode.0);
                 return;
             }
         };
 
-        let rejected = registry.replace_remote(trees, |_| remote.clone());
-        for rejected in rejected {
-            warn!("node's command table: {rejected}");
+        *self.lenient.write().unwrap_or_else(PoisonError::into_inner) = installed.lenient;
+        drop(registry);
+        for (name, message) in installed.warnings {
+            self.warn_throttled(name, &message);
         }
+    }
+
+    /// Every refresh reads the table again, so each command warns on powers of two.
+    fn warn_throttled(&self, name: String, message: &str) {
+        let mut warned = self.warned.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = warned.entry(name).or_default();
+        *count += 1;
+        if *count == 1 || count.is_power_of_two() {
+            warn!("{message} ({count} refreshes so far)");
+        }
+    }
+
+    fn held<'a>(&self, held: &'a PermissionSet) -> Cow<'a, PermissionSet> {
+        widened(
+            held,
+            &self.lenient.read().unwrap_or_else(PoisonError::into_inner),
+        )
     }
 
     /// Who `player` arguments resolve against now, for a frontend that completes without waiting.
@@ -405,7 +429,11 @@ impl<K: Hooks> Dispatcher<K> {
         players: &dyn Players,
     ) -> Suggestions {
         let lookup = self.hooks.lookup(line.language);
-        let cx = context(line, lookup.as_ref(), players);
+        let held = self.held(line.permissions);
+        let cx = Context {
+            permissions: &held,
+            ..context(line, lookup.as_ref(), players)
+        };
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
 
         registry.suggest(line.text, cursor, &cx)
@@ -414,7 +442,11 @@ impl<K: Hooks> Dispatcher<K> {
     /// Everything up to the first await, under the registry's lock.
     fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Plan<K::Handler, K::Local> {
         let lookup = self.hooks.lookup(line.language);
-        let cx = context(line, lookup.as_ref(), players);
+        let held = self.held(line.permissions);
+        let cx = Context {
+            permissions: &held,
+            ..context(line, lookup.as_ref(), players)
+        };
 
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
         let planned = match registry.run_line(line.text, &cx) {
@@ -488,11 +520,13 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
+        let raw = form.raw();
         let call = Call {
             command: tree.name(),
             handler: dispatch.handler,
             args: &args,
             canonical: form.words(),
+            raw: &raw,
             target,
             language: line.language,
         };
@@ -562,6 +596,7 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node);
         }
 
+        let raw = form.raw();
         let mut runs = Vec::with_capacity(uids.len());
         for uid in uids {
             let canonical = form.line(&tree, Some(PlayerSpec::Uid(uid)));
@@ -570,6 +605,7 @@ impl<K: Hooks> Dispatcher<K> {
                 handler: tree.run(run),
                 args: &args,
                 canonical: form.words(),
+                raw: &raw,
                 target: Some(uid),
                 language: line.language,
             };
@@ -794,21 +830,17 @@ async fn account_call(
     }
 }
 
-/// Every name and alias of this game's own commands and the builtins, lowercased.
-fn local_names<H>(registry: &CommandRegistry<H>) -> HashSet<String> {
-    let commands = registry
-        .commands()
-        .iter()
-        .map(|tree| (tree.name(), tree.aliases()));
-    let builtins = registry
-        .builtins()
-        .iter()
-        .map(|tree| (tree.name(), tree.aliases()));
-    let names = commands
-        .chain(builtins)
-        .flat_map(|(name, aliases)| std::iter::once(name).chain(aliases.iter().map(AsRef::as_ref)));
+/// `held`, plus each lenient node it holds one under, so the tree's own game judges those.
+fn widened<'a>(held: &'a PermissionSet, lenient: &[PermissionNode]) -> Cow<'a, PermissionSet> {
+    let mut widened = Cow::Borrowed(held);
+    for node in lenient {
+        if !held.allows(node) && held.allows_under(node) {
+            // A full set stays as it is, so the line fails closed.
+            let _ = widened.to_mut().insert(node.clone());
+        }
+    }
 
-    names.map(str::to_ascii_lowercase).collect()
+    widened
 }
 
 fn context<'a>(
@@ -870,9 +902,10 @@ fn command_words(line: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{
-        ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, Resolved, TargetRule, arg, command,
-        player,
+        ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, RAW_WORDS, Resolved, TargetRule,
+        arg, command, player,
     };
+    use open_shen_transport::proto::{CommandInfo, ListCommandsRsp, RegisteredCommand};
 
     use super::*;
 
@@ -958,6 +991,137 @@ mod tests {
             let named = named.as_ref().map(|(name, help)| (name.as_str(), *help));
             assert_eq!(named, name, "{line}");
         }
+    }
+
+    /// `snow <player> <item> <depth>` as another game lists it, with the hash 42.
+    fn remote_snow() -> CommandRegistry<Option<u64>> {
+        let snow = command("snow", "command.snow")
+            .target(TargetRule::Online)
+            .then(
+                player().then(
+                    arg("flake", ArgType::lookup(LookupKey::Item))
+                        .then(arg("depth", ArgType::int(0, 100)).runs(())),
+                ),
+            );
+        let flat = CommandRegistry::new(vec![snow]).unwrap().commands()[0].flatten();
+        let info = CommandInfo::default().with_tree(&flat);
+        let row = RegisteredCommand {
+            info: Some(CommandInfo { tree_hash: 42, ..info }),
+            ..RegisteredCommand::default()
+        };
+        let listing = ListCommandsRsp { commands: vec![row], ..ListCommandsRsp::default() };
+        let mut registry = CommandRegistry::new(Vec::new()).unwrap();
+        install(&mut registry, listing, |hash| hash).unwrap();
+
+        registry
+    }
+
+    /// `snow` as a game of another build lists it with the hash 42, its tree unreadable here.
+    fn unread_snow(tree_hash: u64) -> (CommandRegistry<Option<u64>>, Vec<PermissionNode>) {
+        let snow = command("snow", "command.snow")
+            .target(TargetRule::Online)
+            .then(player().then(arg("depth", ArgType::int(0, 100)).runs(())));
+        let flat = CommandRegistry::new(vec![snow]).unwrap().commands()[0].flatten();
+        let mut info = CommandInfo {
+            tree_hash,
+            ..CommandInfo::default().with_tree(&flat)
+        };
+        info.tree[1].kind = None;
+        let row = RegisteredCommand { info: Some(info), ..RegisteredCommand::default() };
+        let listing = ListCommandsRsp { commands: vec![row], ..ListCommandsRsp::default() };
+        let mut registry = CommandRegistry::new(Vec::new()).unwrap();
+        let installed = install(&mut registry, listing, |hash| hash).unwrap();
+
+        (registry, installed.lenient)
+    }
+
+    fn snow_line<'a>(all: &'a PermissionSet, text: &'a str) -> Line<'a> {
+        Line {
+            caller: Caller::Player(Uid(100_000_001)),
+            permissions: all,
+            remembered: None,
+            language: None,
+            help: HelpLayout::Terminal,
+            text,
+        }
+    }
+
+    #[test]
+    fn a_typed_remote_line_carries_its_raw_and_canonical_words_and_the_hash_its_game_sent() {
+        let registry = remote_snow();
+        let all = PermissionSet::all();
+        let line = snow_line(&all, "snow Lumine Mora 30");
+        let cx = context(&line, &Mora, &Lumine);
+
+        let LineOutcome::Run(dispatch) = registry.run_line(line.text, &cx) else {
+            panic!("the line does not run");
+        };
+        let Ok(aimed) = aimed(dispatch.command, &dispatch.parsed, &line, cx.caller) else {
+            panic!("the line aims at nobody");
+        };
+
+        assert_eq!(*dispatch.handler, Some(42));
+        assert_eq!(aimed.aim, Aim::One(LUMINE));
+        assert_eq!(*aimed.form.raw(), ["Mora", "30"]);
+        assert_eq!(aimed.form.words(), ["202", "30"]);
+    }
+
+    #[test]
+    fn a_tree_read_as_raw_words_routes_them_as_typed_without_the_target() {
+        let (registry, _) = unread_snow(42);
+        let all = PermissionSet::all();
+        let line = snow_line(&all, r#"snow "x=5" @100000002 a"b" d\"e"#);
+        let cx = context(&line, &Mora, &Lumine);
+
+        let LineOutcome::Run(dispatch) = registry.run_line(line.text, &cx) else {
+            panic!("the line does not run");
+        };
+        let Ok(aimed) = aimed(dispatch.command, &dispatch.parsed, &line, cx.caller) else {
+            panic!("the line aims at nobody");
+        };
+
+        assert_eq!(*dispatch.handler, Some(42));
+        assert_eq!(aimed.aim, Aim::One(LUMINE));
+        assert_eq!(*aimed.form.raw(), [r#""x=5""#, r#""ab""#, r#"d\"e"#]);
+        assert_eq!(aimed.args.strs(RAW_WORDS), Ok(vec!["x=5", "ab", r#"d"e"#]));
+    }
+
+    #[test]
+    fn a_tree_read_as_raw_words_lets_a_holder_of_a_node_under_its_own_through() {
+        let (registry, lenient) = unread_snow(42);
+        let (treeless, none) = unread_snow(0);
+        let runs = |registry: &CommandRegistry<Option<u64>>, lenient: &[PermissionNode], held| {
+            let held = PermissionSet::parse(held).unwrap();
+            let held = widened(&held, lenient);
+            let line = snow_line(&held, "snow @100000002 30");
+            let cx = context(&line, &Mora, &Lumine);
+            matches!(registry.run_line(line.text, &cx), LineOutcome::Run(_))
+        };
+
+        assert!(none.is_empty());
+        for held in ["command.snow", "command.snow.*", "command.snow.fall"] {
+            assert!(runs(&registry, &lenient, held), "{held}");
+        }
+        for held in [
+            "command.give",
+            "command.snow.fall,-command.snow",
+            "command.snowy",
+        ] {
+            assert!(!runs(&registry, &lenient, held), "{held}");
+        }
+        assert!(!runs(&treeless, &none, "command.snow.fall"));
+    }
+
+    #[test]
+    fn a_remote_tree_completes_its_arguments_here() {
+        let registry = remote_snow();
+        let all = PermissionSet::all();
+        let line = snow_line(&all, "snow Lumine ");
+
+        let found = registry.suggest(line.text, line.text.len(), &context(&line, &Mora, &Lumine));
+
+        let labels: Vec<String> = found.items.into_iter().map(|item| item.label).collect();
+        assert!(labels.contains(&"Mora".to_owned()), "{labels:?}");
     }
 
     #[test]

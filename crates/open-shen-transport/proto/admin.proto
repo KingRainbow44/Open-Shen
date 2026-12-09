@@ -93,6 +93,7 @@ message CustomOp {
   string name = 1;
   repeated string args = 2;
   fixed64 tree_hash = 3; // CommandInfo.tree_hash of the tree the sender parsed with; 0: unchecked
+  repeated string canonical = 4; // sender's canonical words; with a hash, args keep their quotes
 }
 
 enum ProductKind {
