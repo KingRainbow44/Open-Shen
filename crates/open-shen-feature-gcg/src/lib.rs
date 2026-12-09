@@ -1,5 +1,6 @@
 //! The card game, player side: cards, decks, level and exp, challenges, the duel link to multi.
 
+mod auto_battle;
 pub mod challenge;
 pub mod deck;
 pub mod duel;
@@ -74,6 +75,7 @@ fn build(r: &mut Registrar) {
     r.on_request(pvp::arena::on_history);
     r.on_request(pvp::arena::on_history_deck);
     r.on_request(pvp::arena::on_honor);
+    r.on_request(auto_battle::on_choose);
     r.on_notify(pick::on_select);
     r.on_notify(pick::on_confirm);
     r.on_notify(pick::on_detail);

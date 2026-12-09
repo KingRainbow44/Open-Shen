@@ -13,6 +13,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `proto/save.proto`: Save messages `GcgDeckSystemCompBin`, `GcgProgressCompBin`,
   `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin`,
   `GcgPveCompBin` and their parts; pinned by `proto/schema.lock`.
+- `src/auto_battle.rs`: `GCGAutoBattleCardChooseReq`, Automatic Artistry's runs not built:
+  answered `FEATURE_CLOSED`, no run started.
 - `src/challenge/guide.rs`: The card game guide (official `getGuideLevel`, `onGuideLevelSettle`):
   `group_of_quest` (a quest's `GCG_GUIDE_PROGRESS` group), `current_level` and `on_settle` over
   `GcgChallenges::guide_progress`.
