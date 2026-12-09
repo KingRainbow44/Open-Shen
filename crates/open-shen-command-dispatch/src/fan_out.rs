@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Reply, Style, Text, text};
+use open_shen_commands::{Reply, Status, Style, Text, text};
 use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
@@ -81,14 +81,27 @@ fn timed_out() -> Ran {
 }
 
 /// A count line, then the replies: once when all alike, else a line per player, failures first.
+///
+/// An error reply is a failure and a warning gets its own line; with no failure the worst shows.
 pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
     let total = ran.len();
     let mut replies = Vec::new();
+    let mut warned = Vec::new();
     let mut failed = Vec::new();
+    let mut worst = Status::Success;
     let mut out_of_time = 0;
     for (uid, ran) in ran {
         match ran {
-            Some(Ok(reply)) => replies.push((uid, reply.lines)),
+            Some(Ok(reply)) if reply.status == Status::Error => {
+                failed.push((uid, joined(&reply.lines)));
+            }
+            Some(Ok(reply)) => {
+                worst = worst.max(reply.status);
+                match reply.status {
+                    Status::Warning => warned.push((uid, joined(&reply.lines))),
+                    _ => replies.push((uid, reply.lines)),
+                }
+            }
             Some(Err(AdminError::Timeout(what))) if what == LATE_CALL => {
                 out_of_time += 1;
                 failed.push((uid, late(uid)));
@@ -101,11 +114,15 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
         }
     }
 
-    let mut reply = match (failed.len(), replies.len()) {
-        (0, _) => Reply::success(text!(
-            "The command ran for {total:value} players.",
-            total = count(total)
-        )),
+    let answered = replies.len() + warned.len();
+    let mut reply = match (failed.len(), answered) {
+        (0, _) => Reply::new(
+            worst,
+            text!(
+                "The command ran for {total:value} players.",
+                total = count(total)
+            ),
+        ),
         (_, 0) if out_of_time == total => Reply::error("No player confirmed the command in time."),
         (_, 0) => Reply::error(text!(
             "The command failed for all {total:value} players.",
@@ -122,6 +139,11 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
         .into_iter()
         .map(|(uid, error)| about(uid, error))
         .collect();
+    details.extend(
+        warned
+            .into_iter()
+            .map(|(uid, warning)| warning_tinted(&about(uid, warning))),
+    );
     match replies.split_first() {
         Some(((_, first), rest))
             if !rest.is_empty() && rest.iter().all(|(_, lines)| reads_alike(lines, first)) =>
@@ -146,9 +168,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
     }
 
     // A call that ran is an answer: `admin.run` reports an error only when none did.
-    let error = replies
-        .is_empty()
-        .then(|| AdminError::BadArgument(message(&reply)));
+    let error = (answered == 0).then(|| AdminError::BadArgument(message(&reply)));
 
     Executed {
         reply,
@@ -192,6 +212,20 @@ fn reads_alike(lines: &[Text], other: &[Text]) -> bool {
             .all(|(line, other)| line.to_plain() == other.to_plain())
 }
 
+/// A detail line gets no status tint, so a warning's plain words take the warning color here.
+fn warning_tinted(line: &Text) -> Text {
+    let mut tinted = Text::new();
+    for span in line.spans() {
+        let style = match span.style {
+            Style::Plain => Style::Warning,
+            style => style,
+        };
+        tinted.push(style, &span.text);
+    }
+
+    tinted
+}
+
 /// A player's lines on one line, a space between each.
 fn joined(lines: &[Text]) -> Text {
     let mut joined = Text::new();
@@ -215,7 +249,6 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use open_shen_commands::Status;
     use open_shen_commands::render::plain;
 
     use super::*;
@@ -509,6 +542,52 @@ mod tests {
         );
         assert_eq!(folded.reply.status, Status::Warning);
         assert_eq!(folded.error, None);
+    }
+
+    #[test]
+    fn an_error_reply_is_a_failure_and_a_warning_is_listed_in_the_warning_color() {
+        let refused = (
+            Uid(2),
+            Some(Ok(Reply::error("Snow needs a depth above 0."))),
+        );
+        let warned = (Uid(3), Some(Ok(Reply::warning("It is already raining."))));
+
+        let folded = fold(vec![healed(1), refused, warned]);
+
+        assert_eq!(
+            plain(&folded.reply),
+            [
+                "The command ran for 2 of 3 players.",
+                "Player 2: Snow needs a depth above 0.",
+                "Player 3: It is already raining.",
+                "Player 1: Healed 4 avatars.",
+            ]
+        );
+        assert_eq!(folded.reply.status, Status::Warning);
+        assert_eq!(folded.reply.lines[2].spans()[0].style, Style::Warning);
+        assert_eq!(folded.error, None);
+    }
+
+    #[test]
+    fn the_fold_takes_the_worst_status_of_the_replies() {
+        let warned = (Uid(2), Some(Ok(Reply::warning("It is already raining."))));
+        let refused = |uid| {
+            (
+                Uid(uid),
+                Some(Ok(Reply::error("Snow needs a depth above 0."))),
+            )
+        };
+
+        let some_warned = fold(vec![healed(1), warned]);
+        let all_refused = fold(vec![refused(1), refused(2)]);
+
+        assert_eq!(some_warned.reply.status, Status::Warning);
+        assert_eq!(
+            plain(&some_warned.reply)[0],
+            "The command ran for 2 players."
+        );
+        assert_eq!(all_refused.reply.status, Status::Error);
+        assert!(all_refused.error.is_some());
     }
 
     #[test]
