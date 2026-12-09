@@ -3959,3 +3959,22 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     entries from a view model whose source module is untraced.
   - Not built: the scenery notify needs the protocol repository (outside this task) and the
     field order above; the rest still waits on client recovery.
+- [12-09-2026] (02:30:00) `feat/player-quest-unanswered-requests`, PRO-327's quest requests that
+  a 7.2 client can send (design, before the tests):
+  - `AddQuestContentProgressBatchReq` (7.2 4942): each `QuestProgressInfo` goes through the same
+    filter as `AddQuestContentProgressReq` (`client_plot(content_type, param, add) ->
+    Option<ContentEvent>`, `FINISH_PLOT` and `NOT_FINISH_PLOT` only), and every plot entry moves
+    its content. The reply is `FAIL` when any entry was refused, `SUCC` otherwise. 7.2 has no
+    mapped reply (7.0's is 1797), so the gate drops it. Unit test:
+    `a_batch_moves_each_plot_entry_and_fails_on_any_other`.
+  - `QuestFocusQuitReq` (700, reply 27014): the server never enters focus mode, so the answer is
+    `QUEST_NOT_IN_FOCUS_MODE` (418) with the reason echoed.
+  - `QuestQuickLaunchReq` (20326, reply 1657): quick launch is not built (the pack's
+    `QuestQuickLaunch` rows name an open state, a teleport and a quest, with no source for what a
+    launch does), so the answer is `QUEST_QUICK_LAUNCH_OPENSTATE_OFF` (425), quest and focus flag
+    echoed.
+  - `UnlockExternalSystemQuestReq` (5776, reply 21513): no external system unlocks quests and the
+    pack names none, so the answer is `FEATURE_CLOSED` (142), both ids echoed.
+  - The refusals are wiring with a fixed retcode: no unit tests, an in-game check each (PRO).
+  - No 7.2 cmd id, left: `AnecdoteCanWishReq`, `AnecdoteConflictInfoReq`, `AnecdoteMakeWishReq`,
+    `AnecdoteTakeRewardReq`.

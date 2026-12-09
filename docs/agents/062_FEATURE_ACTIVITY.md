@@ -10831,3 +10831,9 @@ most need an operator calendar entry, set through admin:
   mail unsent for the exec's next run, as official; the game's mail executor no longer checks it.
   Test seen failing first: `a_notify_mail_whose_reward_is_refused_is_not_marked_sent`. FEA-349's
   checks are unticked for a rerun, not run.
+- [12-09-2026] (02:30:00) `feat/player-quest-unanswered-requests`, PRO-327's tower defense
+  requests (design): `TowerDefenseEnterDungeonReq` (7.2 2703, reply 3364) and
+  `TowerDefenseOperationReq` (1648, reply 4188) belong to the tower defense activity, which has no
+  module. They sit in `cmd_tower.proto`, outside `activity_stubs!`, so `stubs.rs` registers them
+  apart as fallbacks answering `ACTIVITY_CLOSE`, the enter request's level, skills and restart flag
+  echoed. One in-game check each (PRO). `TakeTowerSkipRewardReq` has no 7.2 cmd id and is left.

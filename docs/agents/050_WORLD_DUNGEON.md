@@ -2720,3 +2720,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump`;
   `a_refused_jump_keeps_the_player_on_the_old_instance` turns the switch on, as only it refuses a
   `Ready` entry now. DUN-45's two-client check is unticked for a rerun.
+- [12-09-2026] (02:30:00) `feat/player-quest-unanswered-requests`, PRO-327's dungeon requests
+  that a 7.2 client can send (design):
+  - `DungeonQuickOpenReq` (7.2 24777, reply 539) and `DungeonLowerDifficultyReq` (7120, reply
+    3121) belong to features newer than 3.4 with no source for what they do, and the server keeps
+    no lowered difficulty. Both answer `FEATURE_CLOSED` (142) with the request's id echoed, from
+    `handlers.rs`. Wiring with a fixed retcode: no unit tests, an in-game check each (PRO).
+  - `DungeonTeamBuilderOperationReq` (29787) has no reply in base or 7.2; the co-op team builder
+    answers through its notifies, and it is not built (083), so it is left.
+  - `GetDungeonEntryFirstPassRewardStatusReq` has no 7.2 cmd id and is left.
