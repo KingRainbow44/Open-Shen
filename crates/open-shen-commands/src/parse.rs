@@ -55,6 +55,11 @@ impl Parsed {
         self.canonical.join(" ")
     }
 
+    /// `canonical_args` word by word, each written so the reader gives it back.
+    pub fn canonical_words(&self) -> &[String] {
+        &self.canonical
+    }
+
     /// The command's name, then its canonical args.
     pub fn canonical_line<H>(&self, tree: &CommandTree<H>) -> String {
         let words = std::iter::once(tree.name()).chain(self.canonical.iter().map(String::as_str));

@@ -69,6 +69,7 @@ pub struct Rejected {
     pub error: WireError,
 }
 
+#[derive(Clone)]
 pub struct CommandRegistry<H> {
     commands: Vec<CommandTree<H>>,
     remote: Vec<CommandTree<H>>,

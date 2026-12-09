@@ -179,12 +179,14 @@ impl<H> CommandTree<H> {
 }
 
 /// A command as its file declares it; the registry checks and compiles it.
+#[derive(Clone)]
 pub struct CommandDef<H> {
     root: NodeDef<H>,
     permission: Option<Box<str>>,
     target: TargetRule,
 }
 
+#[derive(Clone)]
 pub struct NodeDef<H> {
     kind: NodeKind,
     children: Vec<NodeDef<H>>,
@@ -199,6 +201,7 @@ pub struct NodeDef<H> {
 }
 
 /// A named parameter as a command file declares it.
+#[derive(Clone)]
 pub struct ParamDef {
     prefix: Box<str>,
     name: Box<str>,
@@ -310,6 +313,15 @@ impl<H> CommandDef<H> {
     pub fn name(&self) -> &str {
         self.root.kind.name()
     }
+
+    /// The same command with each handler mapped, as a plugin's command joins the game's.
+    pub fn map_runs<G>(self, mut f: impl FnMut(H) -> G) -> CommandDef<G> {
+        CommandDef {
+            root: self.root.map_runs(&mut f),
+            permission: self.permission,
+            target: self.target,
+        }
+    }
 }
 
 impl<H: Clone> CommandDef<H> {
@@ -404,6 +416,24 @@ impl<H> NodeDef<H> {
         self
     }
 
+    fn map_runs<G>(self, f: &mut impl FnMut(H) -> G) -> NodeDef<G> {
+        NodeDef {
+            kind: self.kind,
+            children: self
+                .children
+                .into_iter()
+                .map(|child| child.map_runs(f))
+                .collect(),
+            optional: self.optional.map(|chain| Box::new(chain.map_runs(f))),
+            run: self.run.map(&mut *f),
+            value: self.value,
+            sub: self.sub,
+            requires: self.requires,
+            named: self.named,
+            summary: self.summary,
+        }
+    }
+
     fn imply_subcommand(&mut self, base: &PermissionNode) {
         if let NodeKind::Literal { name, .. } = &self.kind
             && !self.value
@@ -487,7 +517,7 @@ mod tests {
     use super::*;
     use crate::testing::{self, Handler};
 
-    fn node_named<'t>(tree: &'t CommandTree<Handler>, name: &str) -> &'t Node {
+    fn node_named<'t, H>(tree: &'t CommandTree<H>, name: &str) -> &'t Node {
         tree.nodes()
             .iter()
             .find(|node| node.kind.name() == name)
@@ -571,6 +601,19 @@ mod tests {
 
         assert_eq!(mapped.nodes(), give.nodes());
         assert_eq!(mapped.run(RunId(0)), &4);
+    }
+
+    #[test]
+    fn mapping_a_definition_maps_every_handler_and_keeps_the_nodes() {
+        let quest = testing::quest().compile().unwrap();
+        let mapped = testing::quest()
+            .map_runs(|handler| handler.len())
+            .compile()
+            .unwrap();
+
+        assert_eq!(mapped.nodes(), quest.nodes());
+        let force = node_named(&mapped, "force").run.unwrap();
+        assert_eq!(mapped.run(force), &"accept".len());
     }
 
     #[test]
