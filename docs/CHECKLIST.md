@@ -457,7 +457,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
-- [ ] **WLD 4.10** Env animals (10 tests): WLD-284, WLD-285, WLD-286
+- [ ] **WLD 4.10** Env animals (13 tests): WLD-284, WLD-285, WLD-286
 - [ ] **WLD 4.12** Vehicles (5 tests): WLD-291, WLD-294, WLD-295, WLD-424, WLD-400
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
@@ -524,7 +524,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (5 tests): FEA-176, FEA-172, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (19 tests): FEA-183, FEA-185, FEA-191, FEA-196, FEA-201, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372, FEA-385
-- [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
+- [ ] **FEA 10.17** Matching and drafts (13 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (5 tests): FEA-250, FEA-254, FEA-367, FEA-368
 - [ ] **FEA 10.22** Open-world activities (29 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
@@ -560,7 +560,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (3 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (10 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-206, PLT-318, PLT-319, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216, PLT-295
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (11 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-206, PLT-318, PLT-319, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216, PLT-295
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315

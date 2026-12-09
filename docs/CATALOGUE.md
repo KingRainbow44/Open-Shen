@@ -18065,7 +18065,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-295** `player recharge <uid> mcoin|card <config_id>` and `recharge <uid> battle-pass` grant a product as a free purchase.
   - unit-tested: cli `recharge_parses_uid_kind_and_config_id`, `recharge_battle_pass_needs_no_config_id_and_the_others_do`; admin `a_battle_pass_product_converts_to_the_battle_pass_kind`
   - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world; the CLI prints `Granted card product 101 to player <uid>.` and the Welkin card's first 90 Primogems arrive.
-  - [x] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `Granted the paid battle pass to player <uid>.` and the Battle Pass shows the paid track unlocked without a relog.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `Granted the paid battle pass to player <uid>.` and the Battle Pass shows the paid track unlocked without a relog.
   - [x] **In-game:** `open-shen-cli player recharge <uid> mcoin 6` twice with the player online; the Genesis Crystals rise by 12960, then by 8080 (the first-purchase bonus once).
 - [x] **PLT-296** `player audit-result <uid> nickname|signature <content> pass|fail` applies a moderation verdict.
   - unit-tested: cli `audit_result_parses_kind_content_and_verdict`
