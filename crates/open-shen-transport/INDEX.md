@@ -10,10 +10,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
-- `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's language), `AdminOp`
-  (grant, teleport, spawn, set prop, quest, quest report, heal, kick, online count, announce,
-  mail, custom with its tree hash, grant product, unlock map, godmode, audit result, charge-back,
-  rename verdict, rename reset, world members), `AdminErrorCode`, `AdminCommandReq/Rsp` and
+- `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's grants, unset when not
+  sent, and language), `AdminOp` (grant, teleport, spawn, set prop, quest, quest report, heal,
+  kick, online count, announce, mail, custom with its tree hash, grant product, unlock map,
+  godmode, audit result, charge-back, rename verdict, rename reset, world members),
+  `AdminErrorCode`, `AdminCommandReq/Rsp` and
   `RunCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
   `SuggestCommandReq/Rsp` with `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
   and `ExportedBlock`.
@@ -67,7 +68,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
-  language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes,
+  grants and language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes,
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
   `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the
   command's node), `AdminNode` and the `check_grant` guard (`nodes.rs`);

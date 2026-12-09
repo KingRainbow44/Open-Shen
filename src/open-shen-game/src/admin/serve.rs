@@ -24,6 +24,7 @@ use tokio_util::task::TaskTracker;
 use tracing::debug;
 
 use crate::admin::exec::exec;
+use crate::admin::recheck::recheck;
 use crate::commands;
 use crate::commands::CallerLang;
 use crate::commands::handle::Console;
@@ -111,12 +112,15 @@ async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCo
 
 /// Runs the op on the world holding `uid`, reading names in `lang`.
 ///
+/// Refused first when the grants the caller sent lack a node the op needs.
 /// A player who left is `NotHere`, so the router locates again.
 pub(crate) async fn command(
     env: &RuntimeEnv,
     lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<Vec<String>, AdminError> {
+    recheck(&env.commands, &env.data, request)?;
+
     let uid = Uid(request.uid);
     let op = request.op.clone().unwrap_or_default();
     if let Some(admin_op::Op::QuestReport(report)) = &op.op {
@@ -336,6 +340,27 @@ mod tests {
             command(&env, Lang::En, &request).await,
             Err(AdminError::NotHere)
         );
+    }
+
+    #[tokio::test]
+    async fn a_command_its_caller_lacks_the_node_for_is_refused_before_any_world() {
+        let env = env(empty_registry());
+        let caller = CallerInfo {
+            grants: Some("command.tp".to_owned()),
+            ..CallerInfo::from(&Caller::Player(Uid(100_000_001)))
+        };
+        let request = AdminCommandReq {
+            uid: 100_000_001,
+            caller: Some(caller),
+            op: Some(AdminOp {
+                op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
+                ..AdminOp::default()
+            }),
+            ..AdminCommandReq::default()
+        };
+
+        let denied = AdminError::PermissionDenied("command.give".to_owned());
+        assert_eq!(command(&env, Lang::En, &request).await, Err(denied));
     }
 
     #[tokio::test(start_paused = true)]

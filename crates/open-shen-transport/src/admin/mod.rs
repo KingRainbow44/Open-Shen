@@ -7,7 +7,7 @@ mod router;
 
 use std::fmt;
 
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
@@ -44,6 +44,8 @@ pub struct AdminRequest {
     pub line: Option<CommandLine>,
     /// The caller's `Lang` suffix such as `EN`, which the target game reads names in.
     pub language: Option<String>,
+    /// The caller's set, which the target game checks the op against again. `None`: not sent.
+    pub grants: Option<PermissionSet>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -12,6 +12,7 @@ message CallerInfo {
     uint32 console_server_id = 2;
     string token_name = 3;
   }
+  optional string grants = 4; // PermissionSet::to_db_string; unset: not sent
   string language = 5; // a `Lang` suffix such as "EN"; empty: not sent
 }
 

@@ -8,8 +8,8 @@ use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
 use open_shen_commands::{ArgType, CommandRegistry, LookupKey, TargetRule, arg, command, player};
 use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
-    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, CommandInfo, ListCommandsRsp,
-    LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
+    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, CallerInfo, CommandInfo,
+    ListCommandsRsp, LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -24,6 +24,7 @@ use tonic::{Code, Request, Status};
 
 const OPS: &str = "ops-token-0123456789abcdef0123456789";
 const READER: &str = "reader-token-0123456789abcdef0123456";
+const GIVER: &str = "giver-token-0123456789abcdef01234567";
 const UID: u32 = 100_000_001;
 
 fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
@@ -52,13 +53,20 @@ fn config(listen: SocketAddr, tls: Option<AdminTlsConfig>) -> AdminConfig {
         tokens: vec![
             token("ops", OPS, "*"),
             token("reader", READER, "admin.server.list"),
+            token(
+                "giver",
+                GIVER,
+                "command.give,command.give.others,-command.tp",
+            ),
         ],
         ..AdminConfig::default()
     }
 }
 
 /// Node places the player on game 2, and game 2 answers every command with one line.
-async fn fake_region(bus: &InProcessBus) {
+///
+/// Hands out who sent each command.
+async fn fake_region(bus: &InProcessBus) -> UnboundedReceiver<CallerInfo> {
     let node = broker(bus, ServiceKind::Node, 1);
     let mut locates = node
         .serve(&node.route(&node::PLAYER_LOCATE), Delivery::Fanout)
@@ -82,9 +90,11 @@ async fn fake_region(bus: &InProcessBus) {
     let game = broker(bus, ServiceKind::Game, 2);
     let route = game.route_to(&game::ADMIN_COMMAND, ServerId::new(2).unwrap());
     let mut commands = game.serve(&route, Delivery::Fanout).await.unwrap();
+    let (callers, received) = unbounded_channel();
     tokio::spawn(async move {
         while let Some(request) = commands.next().await {
-            let AdminCommandReq { uid, .. } = request.message.clone();
+            let AdminCommandReq { uid, caller, .. } = request.message.clone();
+            let _ = callers.send(caller.unwrap_or_default());
             let reply = AdminCommandRsp {
                 output: vec![format!("gave 1000 x 202 to {uid}")],
                 ..AdminCommandRsp::default()
@@ -92,6 +102,7 @@ async fn fake_region(bus: &InProcessBus) {
             request.reply(&reply).await.unwrap();
         }
     });
+    received
 }
 
 /// Node lists `give <player> <item> [count]` with its tree.
@@ -200,6 +211,22 @@ async fn a_full_round_trip_from_client_to_fake_game_returns_its_output() {
     let reply = client.run_op(bearer(OPS, give())).await.unwrap();
 
     assert_eq!(reply.into_inner().output, ["gave 1000 x 202 to 100000001"]);
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_op_carries_the_tokens_grants_for_the_game_to_check_again() {
+    let bus = InProcessBus::new();
+    let mut callers = fake_region(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+
+    client.run_op(bearer(GIVER, give())).await.unwrap();
+
+    let caller = callers.recv().await.unwrap();
+    let grants = "-command.tp,command.give,command.give.others";
+    assert_eq!(caller.grants.as_deref(), Some(grants));
     running.stop().await;
 }
 

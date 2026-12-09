@@ -110,7 +110,7 @@ struct Run<L> {
 }
 
 enum RunKind<L> {
-    Route(AdminRequest),
+    Route(Box<AdminRequest>),
     Local(L),
     Account(AccountCall),
 }
@@ -484,7 +484,7 @@ impl<K: Hooks> Dispatcher<K> {
                     return Err(Box::new(row.step(line, node)));
                 }
 
-                RunKind::Route(AdminRequest {
+                RunKind::Route(Box::new(AdminRequest {
                     caller: line.caller.clone(),
                     region: None,
                     target,
@@ -492,7 +492,8 @@ impl<K: Hooks> Dispatcher<K> {
                     op,
                     line: Some(row.line(line)),
                     language: line.language.map(str::to_owned),
-                })
+                    grants: Some(line.permissions.clone()),
+                }))
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
             Ok(Prepared::Account(account)) => RunKind::Account(account),
@@ -570,7 +571,7 @@ impl<K: Hooks> Dispatcher<K> {
         let router = self.router.clone();
         match run.kind {
             RunKind::Route(request) => {
-                Box::pin(async move { router.run(request).await.map(|outcome| outcome.lines) })
+                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.lines) })
             }
             RunKind::Local(local) => {
                 let local = self.hooks.run_local(local);
