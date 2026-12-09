@@ -174,7 +174,7 @@ pub(crate) mod fixtures {
     pub(crate) const MORA: u32 = 202;
 
     fn named(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow { kind, id, name: name.to_owned() }
+        NameRow { kind, id, name: name.to_owned(), alias: false }
     }
 
     pub(crate) fn test_pack() -> ResourcePack {

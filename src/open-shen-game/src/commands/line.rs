@@ -418,6 +418,7 @@ mod tests {
             kind: NameKind::Item,
             id: 104013,
             name: "Mystic Enhancement Ore".to_owned(),
+            alias: false,
         }];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, rows)]))
     }

@@ -292,7 +292,7 @@ mod tests {
     }
 
     fn index() -> NameIndex {
-        let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned() };
+        let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned(), alias: false };
         let english = vec![
             row(NameKind::Item, 104013, "Mystic Enhancement Ore"),
             row(NameKind::Item, 104012, "Fine Enhancement Ore"),
