@@ -2,6 +2,7 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use open_shen_commands::reader::quote;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tonic::codegen::http::Uri;
@@ -638,20 +639,8 @@ pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
 
 /// The words as one line the game's console splits back into the same words.
 pub fn command_line(words: &[String]) -> String {
-    let quoted: Vec<String> = words.iter().map(|word| quote(word)).collect();
+    let quoted: Vec<String> = words.iter().map(|word| quote(word, false)).collect();
     quoted.join(" ")
-}
-
-/// Trailing backslashes stay outside the quotes: one before the closing quote escapes it.
-fn quote(word: &str) -> String {
-    let grouped = word.contains(|c: char| c.is_ascii_whitespace() || c == '"');
-    if !word.is_empty() && !grouped {
-        return word.to_owned();
-    }
-
-    let body = word.trim_end_matches('\\');
-    let trailing = &word[body.len()..];
-    format!("\"{}\"{trailing}", body.replace('"', "\\\""))
 }
 
 fn is_loopback(host: &str) -> bool {
