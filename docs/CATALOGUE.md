@@ -4768,8 +4768,8 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
     `adding_zero_progress_answers_minus_one_even_on_a_started_play`
   - [ ] **In-game:** `tp @s 1883 197 -1553 3` and `dynamicgroup reg @s 133001413` (scene 3,
-    `dynamic_load`, Aster 2001, which no bundle loads); the console answers `registered dynamic
-    group 133001413 in scene 3` and the group loads. Then submit
+    `dynamic_load`, Aster 2001, which no bundle loads); the console answers `Registered dynamic
+    group 133001413 in scene 3.` and the group loads. Then submit
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
     `ScriptLib.GadgetPlayUidOp` refused with "has no gadget play", and no "is not bound" line for
     `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
@@ -6154,9 +6154,9 @@ Crates: world-gadget (`env_animal/gadget.rs`, `env_animal/zones.rs`, `monster/en
   - [ ] **In-game:** `tp @s -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
-  - [x] **In-game:** `tp @<uid> -358 202 -695 3` (butterfly zone 165, cap 5, 600 s refresh, sunny
-    weather area 2000), then `weather @<uid> rain`; the reply says `forced weather area 2000 to
-    CLIMATE_RAIN` and the butterflies already out fly off (WLD-288). Stand still another minute;
+  - [ ] **In-game:** `tp @<uid> -358 202 -695 3` (butterfly zone 165, cap 5, 600 s refresh, sunny
+    weather area 2000), then `weather @<uid> rain`; the reply says `Forced weather area 2000 to
+    rain.` and the butterflies already out fly off (WLD-288). Stand still another minute;
     no new butterfly appears. `weather @<uid> clear` and keep standing; no butterfly in the first
     minute, then butterflies come back within 10 minutes of the clear, once the zone's 600 s
     refresh is up (as official 3.4, the rain's empty draws fill the zone's cap and the flown-off
@@ -9059,10 +9059,10 @@ Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`)
   - [x] **In-game:** type `dungeon @<uid> 2205` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
-  - [x] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon @<host uid> 1001`; the console answers `cannot enter dungeon 1001: Retcode(1118)` (`DUNGEON_CANNOT_ENTER_PLOT_IN_MP`) and nothing loads.
+  - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon @<host uid> 1001`; the console answers `Dungeon 1001 cannot be entered. The game refused it (retcode 1118, RET_DUNGEON_CANNOT_ENTER_PLOT_IN_MP).` and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
-  - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp @<uid> 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon @<guest uid> 5008`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
+  - [ ] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp @<guest uid> 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon @<guest uid> 5008`; the console answers `Dungeon 5008 cannot be entered. The game refused it (retcode 1202, RET_MP_IN_MP_MODE).` and nothing loads.
 - [x] **DUN-83** A single-player dungeon takes no second player, and a run only one player joined counts as single-player.
   - unit-tested: world-dungeon `a_single_player_dungeon_takes_no_second_player`, `a_run_only_one_player_joined_is_single_player`
 - [x] **DUN-84** `[game.dungeon] single_only_in_co_op` (off by default) refuses single-player dungeons and the 7.2 forbid MP dungeons (`DUNGEON_FORBID_MP_ACTIVITY` with `MP_IN_MP_MODE`, `DUNGEON_FORBID_MP_PLOT` with 1118) in co-op.
@@ -9481,7 +9481,7 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
   - unit-tested: player-quest `finish_runs_finish_execs_before_the_list_update`, `finish_grants_the_gain_items_before_the_finish_execs`, `finish_clips_the_gain_items_at_their_stack_limit`, `post_quests_are_accepted_after_the_finished_quest_is_notified`, `starting_a_quest_accepts_a_post_quest_waiting_on_it_unfinished`, `a_forced_main_accepts_its_next_step_on_its_own`, `finish_wins_over_fail_when_both_hold_in_one_update`, `a_forced_main_s_next_step_accepts_on_its_own`
   - [x] **In-game:** `prop @<uid> player_level 28`, `quest accept @<uid> 1500501 force`, `quest finish @<uid> 1500501`; 1500502 shows in the quest log with no force; `quest finish @<uid> 1500502` brings 1500503 the same way.
   - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
-  - [x] **In-game:** `quest accept @<uid> 1000501 force`, then `quest finish @<uid> 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish @<uid> 1000502` answers `finished quest 1000502`.
+  - [ ] **In-game:** `quest accept @<uid> 1000501 force`, then `quest finish @<uid> 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish @<uid> 1000502` answers `Finished quest 1000502.`
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [x] **In-game:** finish main 72105 (`quest accept @<uid> 7210501 force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
@@ -12006,8 +12006,8 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - see also: ACC-209, ACC-210
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the line shows as
     sent, and the reply lists the commands as chat messages from the contact.
-  - [x] **In-game:** with `command.give` granted, send the server contact `give @s 104003 10`; the
-    reply says `gave 10 x 104003` and ten of item 104003 reach the bag without a relog.
+  - [ ] **In-game:** with `command.give` granted, send the server contact `give @s 104003 10`; the
+    reply says `Gave 10 of item 104003 to player <uid>.` and ten of item 104003 reach the bag without a relog.
 - [x] **FEA-96** Lines the server contact refuses: a blank line, a line past 80 characters, an emoji or a sticker run no command.
   - unit-tested: feature-social `a_blank_line_to_the_contact_is_refused`, `a_line_past_80_characters_is_too_long_after_the_trim`, `an_icon_to_the_contact_is_not_supported`
   - [x] **In-game:** send the server contact a line of only spaces; no command runs and no reply
@@ -13289,10 +13289,10 @@ Crates: feature-match, game (`seam/play/draft.rs`, match glue), multi (matching,
   - partial: the records, their groups, the activity execs, the GM's `OPEN` and `CLOSE`, the login reload and the crucible read are built / the play itself (`prepareMpPlay`, `jumpMpPlay`, its battle, reward gadget and `takeReward`) and the GM's `CLEAR` and `MATCH` are not; Aster 2001, Dragonspine 3001, 5020 and 2009 open scene plays 2, 3, 4 and 5, not mp plays, through the scene mp play execs (FEA-384), Dragonspine's and 5020's once the `SCENE_MP_PLAY_ACTIVATED` cond reads their play activated; their 7.2 day execs are those conds' meet execs, run by the cond pass (FEA-384)
   - partial: the records, their groups, the activity execs, the GM's `OPEN` and `CLOSE`, the login reload and the crucible read are built; the play itself and the GM's `CLEAR` and `MATCH` are FEA-386 and FEA-387 / Aster 2001, Dragonspine 3001, 5020 and 2009 open scene plays 2, 3, 4 and 5, not mp plays, through the scene mp play execs (FEA-384)
   - see also: FEA-215, WLD-202, PRO-81, FEA-386
-  - [ ] **In-game:** alone in the own world, `mpplay open @<uid> 1` and `tp @<uid> 2342 284 -1731 3`; the console answers `Opened mp play 1.` and the Crucible arena's groups load: `group reload @<uid> 133003549` answers `reloaded group 133003549`. Nothing new stands around the arena, since the four arena groups start on their empty suite 1 and only the head group's battle fills them. `mpplay open @<uid> 1` again answers `Error: Mp play 1 of its type is still open.`; `mpplay close @<uid> 1` answers `Closed mp play 1.` and the groups go: `group reload @<uid> 133003549` now answers that it does not load in the player's scene now.
-  - [x] **In-game:** after `mpplay open @<uid> 1`, log out and back in at the arena (`tp @<uid> 2342 284 -1731 3`); `group reload @<uid> 133003549` answers `reloaded group 133003549` again.
+  - [ ] **In-game:** alone in the own world, `mpplay open @<uid> 1` and `tp @<uid> 2342 284 -1731 3`; the console answers `Opened mp play 1.` and the Crucible arena's groups load: `group reload @<uid> 133003549` answers `Reloaded group 133003549.` Nothing new stands around the arena, since the four arena groups start on their empty suite 1 and only the head group's battle fills them. `mpplay open @<uid> 1` again answers `Error: Mp play 1 of its type is still open.`; `mpplay close @<uid> 1` answers `Closed mp play 1.` and the groups go: `group reload @<uid> 133003549` now answers that it does not load in the player's scene now.
+  - [ ] **In-game:** after `mpplay open @<uid> 1`, log out and back in at the arena (`tp @<uid> 2342 284 -1731 3`); `group reload @<uid> 133003549` answers `Reloaded group 133003549.` again.
   - [ ] **In-game:** a guest with `mpplay open @s 1` joins a host who has no mp play open, and both go to the arena (`tp @s 2342 284 -1731 3`); `group reload @<guest uid> 133003549` answers that it does not load in the player's scene now.
-  - [x] **In-game:** finish quest 4091105 (`quest finish @<uid> 4091105`), run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the server log shows no `ToggleMpPlay` refusal and at `tp @<uid> 2342 284 -1731 3` `group reload @<uid> 133003549` answers `reloaded group 133003549`.
+  - [ ] **In-game:** finish quest 4091105 (`quest finish @<uid> 4091105`), run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the server log shows no `ToggleMpPlay` refusal and at `tp @<uid> 2342 284 -1731 3` `group reload @<uid> 133003549` answers `Reloaded group 133003549.`
 - [x] **FEA-386** Mp play battle (official 3.4 `BaseMpPlay` and `PlayerMpPlayComp`): a match success or a skipped match jumps the owner's open play (own world only; a play under way changes nothing; a single world turns multiplayer and then everyone jumps to the entry's born point, else only those beyond 80 m of its centre); every 5 s the players inside `centerRadius` are counted, the play prepares once they reach the match row's `minPlayers` (`MpPlayPrepareNotify` with `prepareTime` ahead, `EVENT_MP_PLAY_PREPARE` on the entry's groups), and the countdown's end, or a `prepareTime` of 0, battles (`EVENT_MP_PLAY_BATTLE`); a prepare in a world no longer multiplayer is interrupted (`MpPlayPrepareInterruptNotify`, `EVENT_MP_PLAY_PREPARE_INTERRUPT`), and during the prepare and the battle the players outside are jumped back to the born point. The crucible gadget's play start marks the battle started and joins each world player's battle watchers, and its stop scores and settles it: the team score is the 900 s budget of `CONST_VALUE_CRUCIBLE_CONFIG` less the cost time, each player's element score sums its uid values of the config's elements, and its `<element>_ball` values are its ball submits; the top scorer and the top submitter get their events, each battle watcher (highest priority first) titles the first untitled player who finished it, `GadgetPlayStopNotify` carries the team score and each title with its value, then every world player gets the settle event (its own element score, the team score, the owner's world level) and loses its battle watchers; while the play runs, a player entering the world joins it halfway (its battle watchers re-added) and one leaving loses its uid values and battle watchers, and the world turning single stops it as a loss (official `GadgetCruciblePlay::onWorldPlayerChangeEvent` and `onWorldMpModeChangeEvent`); a match stop that is not a finish reverts a jump, and a battle whose gadget never started 30 s past its prepare end; a close interrupts a prepare. The GM `mpplay clear <player>` drops every mp play record and the invite, their timers and reward gadgets, `mpplay match <player> <play_id>` starts the invite flow of an open play without its checks (official GM `MPPLAY` `CLEAR` and `MATCH`). Official mp play battles call no force quit hook. Every opening Crucible activity (official `CrucibleActivity`) keeps each player's best won battle, a higher world level or the same level done faster, with its cost time, world level and the world players' names and head images, and its activity info carries them with the Crucible entry's target point.
   - plan: 071
   - crates: feature-match, feature-activity, resources, world-gadget, world-scene, player-watcher, game
@@ -14225,7 +14225,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same schedule, stand by the booth of group 133002149 (gadget
     70800253); it shows its shed. Hold five booth furniture items (`give @s 374702 5`), then run
     `vintage booth @s <booth entity id> -1:10092:Shed 0:<part>:<slot>...` with five furniture
-    parts on the shed's slots; the reply is `decorated booth <id>`, the booth shows the parts,
+    parts on the shed's slots; the reply is `Decorated booth <id>.`, the booth shows the parts,
     the gate trace shows `GadgetCustomTreeInfoNotify` and an `ActivityInfoNotify` for 2016 with
     `booth_data.gadget_id` 149002 or 149003, and watcher 12016015 finishes.
   - [ ] **In-game:** with the same schedule, clear camp 1 (group 133003050); the gate trace shows
@@ -18030,7 +18030,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
 - [x] **PLT-201** Every admin call checks the token's permission node (`admin.*` nodes, `command.<op>` with `.others` for another player, `command.quest.force` for a forced quest) and writes one audit row with its outcome, refusals included.
   - unit-tested: transport `each_op_needs_its_command_node`, `targeting_another_player_also_needs_the_others_node`, `a_forced_quest_accept_also_needs_the_force_node`, `a_star_minus_admin_set_refuses_every_admin_op`, `every_op_appends_one_audit_row_with_its_outcome`, `an_account_call_is_audited_with_its_account_and_never_the_password`; admin `a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated`, `a_request_refused_after_the_node_check_is_audited`
-  - [x] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `accepted quest <id>` and the quest shows in the log.
+  - [ ] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest.accept` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `Accepted quest <id>.` and the quest shows in the log.
 - [x] **PLT-202** The CLI talks to one region's admin over TLS (system roots plus `--ca`; plain `http://` only to loopback), one call per run, token and endpoint from `OPEN_SHEN_ADMIN_*`, printing text lines or `--json`, with an exit code per gRPC status.
   - unit-tested: cli `the_cli_definition_is_consistent`, `the_token_falls_back_to_the_environment`, `a_plain_http_endpoint_to_a_remote_host_is_a_usage_error`, `json_output_is_the_reply_message`, `text_output_is_one_line_per_result`, `exit_codes_follow_the_status_table`
 - [x] **PLT-203** `account create` (password from stdin), `account get`, and `account permissions` / `permissions-replace`, guarded so a caller can only grant (or create an account with) what it covers.
@@ -18055,7 +18055,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player setprop <uid> <prop> <value>` naming the Mora currency prop and a new amount; the bag shows exactly that amount of Mora.
 - [x] **PLT-291** `player quest <uid> accept|finish <id> [--force]` accepts or finishes a quest as the console does; `--force` accepts past the startability gate and is refused on a finish.
   - unit-tested: cli `quest_parses_uid_action_id_and_force`
-  - [x] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team member fall and run `player heal <uid>`; each prints the console's line (`accepted quest`, `finished quest`, `healed <n> avatars`) and the quest log and HP bars change as they do for the console's `quest` and `heal`.
+  - [ ] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team member fall and run `player heal <uid>`; each prints the console's line (`Accepted quest 35501.`, `Finished quest <step>.`, `Healed <n> avatars.`) and the quest log and HP bars change as they do for the console's `quest` and `heal`.
 - [x] **PLT-292** `player heal <uid>` heals and revives the team (run by PLT-291's check).
   - unit-tested: cli `heal_parses_the_uid`
 - [x] **PLT-293** `player godmode <uid> on|off` keeps the team from taking damage.
@@ -18065,8 +18065,8 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the map shows every waypoint unlocked and every area open.
 - [x] **PLT-295** `player recharge <uid> mcoin|card <config_id>` and `recharge <uid> battle-pass` grant a product as a free purchase.
   - unit-tested: cli `recharge_parses_uid_kind_and_config_id`, `recharge_battle_pass_needs_no_config_id_and_the_others_do`; admin `a_battle_pass_product_converts_to_the_battle_pass_kind`
-  - [x] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world; the CLI prints `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
-  - [x] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to <uid>` and the Battle Pass shows the paid track unlocked without a relog.
+  - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world; the CLI prints `Granted card product 101 to player <uid>.` and the Welkin card's first 90 Primogems arrive.
+  - [x] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `Granted the paid battle pass to player <uid>.` and the Battle Pass shows the paid track unlocked without a relog.
   - [x] **In-game:** `open-shen-cli player recharge <uid> mcoin 6` twice with the player online; the Genesis Crystals rise by 12960, then by 8080 (the first-purchase bonus once).
 - [x] **PLT-296** `player audit-result <uid> nickname|signature <content> pass|fail` applies a moderation verdict.
   - unit-tested: cli `audit_result_parses_kind_content_and_verdict`
