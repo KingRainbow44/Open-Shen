@@ -194,6 +194,51 @@ afterwards.
 > Keep this setting off on a server that players use, because it prevents players from choosing
 > their traveler.
 
+## The server console (`[game.console]`)
+
+The game server reads operator commands typed in its terminal. A command typed there runs with
+every permission.
+
+```toml
+[game.console]
+stdin = true     # the default: false stops the server from reading its terminal
+color = "auto"   # the default: "never" prints replies and hints without color
+```
+
+On Linux and macOS, the console uses a line editor when all of the following hold:
+
+- Standard input and standard output are both a terminal.
+- `TERM` is not `dumb`.
+- The server runs in the foreground of its shell.
+
+Otherwise, and always on Windows, the console reads plain lines without the features below.
+
+- **Completion.** Tab completes command names, subcommands, names such as items, and the
+  nicknames of players online on this game server. When several completions remain, a second Tab
+  lists them.
+- **Hints.** Grey text after the cursor shows the rest of the first completion, which the Right
+  arrow key inserts, or the form of the next argument.
+- **History.** The Up and Down arrow keys recall earlier commands. The history is kept in memory
+  only and is lost when the server stops.
+- **Target.** After `target <player>`, the prompt shows the remembered target, for example
+  `@100000001 > `.
+- **Keys.** Ctrl+C clears a typed command; on an empty prompt, it stops the server. Ctrl+D closes
+  the console and leaves the server running. Ctrl+Z suspends the server as in any shell; after
+  `bg`, the server keeps running in the background without its console.
+- **Color.** Replies and hints are colored unless `color = "never"` is set or the `NO_COLOR`
+  environment variable is set to a value that is not empty.
+
+> [!WARNING]
+> A server binary older than the `color` key refuses a configuration file that contains it.
+> Remove the key before rolling back to such a binary.
+
+### The console under Docker
+
+The shipped Compose files give the server neither a terminal nor an open standard input, so the
+console reads nothing. To type commands, add `stdin_open: true` and `tty: true` to the service and
+connect with `docker attach`. The terminal also enables ANSI colors in every log line, and it
+merges standard error into standard output.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.
