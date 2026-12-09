@@ -518,6 +518,9 @@ pub enum ItemUseOp {
     /// Param 0 is a comma list of `item:count`. The request's `option_idx` picks one, 1-based.
     #[serde(rename = "ITEM_USE_CHEST_SELECT_ITEM")]
     ChestSelectItem,
+    /// The count used at once, then the item it makes and how many.
+    #[serde(rename = "ITEM_USE_COMBINE_ITEM")]
+    CombineItem,
     /// Param 0 is a comma list of reward ids, picked as `ChestSelectItem` picks.
     #[serde(rename = "ITEM_USE_GRANT_SELECT_REWARD")]
     GrantSelectReward,
@@ -539,6 +542,9 @@ pub enum ItemUseOp {
     /// 7.2 only, no params: runs the Welkin card as a purchase would.
     #[serde(rename = "ITEM_USE_GAIN_CARD_PRODUCT")]
     GainCardProduct,
+    /// No params: unlocks the running season's paid track as buying it would.
+    #[serde(rename = "ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL")]
+    UnlockPaidBattlePassNormal,
     #[serde(other)]
     Other,
 }

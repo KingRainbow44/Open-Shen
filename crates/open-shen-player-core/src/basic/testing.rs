@@ -172,6 +172,10 @@ pub(crate) const ORE_SELECTOR: ItemId = ItemId(900_015);
 pub(crate) const ITEM_SELECTOR: ItemId = ItemId(900_016);
 /// Made up: picks `PROMOTE_REWARD`, `ONCE_REWARD` or `MISSING_REWARD`, as 7.2's 116004 does.
 pub(crate) const REWARD_SELECTOR: ItemId = ItemId(900_017);
+/// Made up: three at once make one `FINE_ORE`, as 7.2's 101501 makes 101507 from ten.
+pub(crate) const ORE_PIECE: ItemId = ItemId(900_018);
+/// Made up: three at once make one `SINGLE`, which the bag holds only one of.
+pub(crate) const SINGLE_PIECE: ItemId = ItemId(900_019);
 /// The 7.2 106000: `ITEM_USE_ADD_PERSIST_STAMINA` 20 on the current team, here up to 5 at once.
 pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
@@ -1042,6 +1046,18 @@ fn material_rows() -> Vec<MaterialRow> {
             ..usable(HEAL_DISH, ItemUseOp::AddServerBuff, &["100102", "31"], 1)
         },
         usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
+        usable(
+            ORE_PIECE,
+            ItemUseOp::CombineItem,
+            &["3", FINE_ORE.to_string().as_str(), "1"],
+            10,
+        ),
+        usable(
+            SINGLE_PIECE,
+            ItemUseOp::CombineItem,
+            &["3", SINGLE.to_string().as_str(), "1"],
+            10,
+        ),
         usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
         usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
         usable(FORGE_FORMULA, ItemUseOp::UnlockForge, &["901"], 1),

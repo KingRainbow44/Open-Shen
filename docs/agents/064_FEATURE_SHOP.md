@@ -683,6 +683,11 @@ pub(crate) fn buy(world: &mut World, player: Entity, play_type: ProductPlayType)
   runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
   `PRODUCT_KIND_BATTLE_PASS` (API `GrantProduct.Kind.BATTLE_PASS`, CLI `player recharge <uid>
   battle-pass`) and 034's `recharge battle-pass`; the op's `config_id` is ignored.
+- The Gnostic Hymn item (7.2's 1201, `ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL`, no params): the
+  crate claims the op with 055's `claim_checked_use_op`, whose check is `check_purchase` of
+  `BattlePassNormal` on the running season (`BATTLE_PASS_NO_SCHEDULE` with none, 1542 on a paid
+  track), so a refused item stays in the bag. On its `ItemUsed`, `buy(BattlePassNormal)` unlocks
+  the paid track as the Hymn product does (`BattlePassBuySuccNotify`, the schedule update).
 - Every grant pushes `RequestSave`.
 - Tests: the checks and grants above through `on_recharge` in `recharge.rs` (the first-purchase
   bonus, a stale page, the Welkin and its limit, each battle pass product, the refusals, the
@@ -1598,3 +1603,8 @@ recharge) under the feature each proves:
   official. Test seen failing first:
   `a_reminder_mail_whose_reward_is_refused_goes_out_at_a_later_refresh`. FEA-57's check is
   unticked for a rerun, not run.
+- [12-09-2026] (03:01:21) `feat/player-core-item-use-ops` (FEA-430): the Gnostic Hymn item
+  unlocks the paid track through `purchase.rs`'s `check_hymn_item` and `on_player_event`, which
+  share `check_running` with `buy`. Tests: feature-shop
+  `using_the_hymn_item_unlocks_the_paid_track_as_a_purchase` and
+  `a_hymn_item_the_pass_cannot_take_is_refused_and_kept`. In-game: FEA-430, not run.

@@ -165,6 +165,8 @@ pub(crate) const SELECT_ITEM_CHEST: ItemId = ItemId(9302);
 pub(crate) const PICK_WEAPON: ItemId = ItemId(11101);
 /// Runs the Welkin card `CARD` when used.
 pub(crate) const WELKIN_ITEM: ItemId = ItemId(9303);
+/// Unlocks the paid track when used.
+pub(crate) const HYMN_ITEM: ItemId = ItemId(9304);
 const PICK_A_REWARD: RewardId = RewardId(50009);
 const PICK_B_REWARD: RewardId = RewardId(50010);
 
@@ -695,6 +697,14 @@ fn item_tables() -> ItemTables {
         }],
         max_use_count: 1,
         ..material(WELKIN_ITEM)
+    });
+    materials.push(MaterialRow {
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::UnlockPaidBattlePassNormal,
+            use_param: Vec::new(),
+        }],
+        max_use_count: 1,
+        ..material(HYMN_ITEM)
     });
 
     ItemTables {

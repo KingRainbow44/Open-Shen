@@ -11,7 +11,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::claim_use_op;
+use open_shen_player_core::item::{claim_checked_use_op, claim_use_op};
 use open_shen_proto::Command;
 use open_shen_resources::ItemUseOp;
 
@@ -37,6 +37,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, battle_pass::schedule::on_login);
     r.on_event(battle_pass::schedule::on_progressed);
     r.on_event::<PlayerEvent>(battle_pass::schedule::on_player_event);
+    r.on_event::<PlayerEvent>(battle_pass::purchase::on_player_event);
     r.on_request(shop::handlers::on_get_shopmall_data);
     r.on_request(shop::handlers::on_get_shop);
     r.on_request(shop::handlers::on_get_shop_batch);
@@ -66,6 +67,8 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<ShopRules>();
     claim_use_op(world, ItemUseOp::GainCardProduct);
+    let hymn = ItemUseOp::UnlockPaidBattlePassNormal;
+    claim_checked_use_op(world, hymn, battle_pass::purchase::check_hymn_item);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

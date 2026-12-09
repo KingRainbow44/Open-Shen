@@ -43,7 +43,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   level, which takes no more.
 - `src/battle_pass/purchase.rs`: The battle pass products of a recharge order: `check_purchase`
   (official `checkCanBuyBattlePass`, no close lead) and `buy` (official `takePlayProduct`: the
-  Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward).
+  Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward), and the
+  Gnostic Hymn item (`ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL`): `check_hymn_item` refuses it as a
+  purchase is refused, and its `ItemUsed` buys the normal track.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
   refresh, open state 1300 opening and every window change, none before the first calendar;

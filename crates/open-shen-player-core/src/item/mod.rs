@@ -64,8 +64,8 @@ pub use stacks::{
 };
 pub use use_item::cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use use_item::{
-    ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
-    selected_items,
+    ItemEffect, UseOpCheck, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use,
+    claim_checked_use_op, claim_use_op, consume, selected_items,
 };
 pub use weapon::awaken::{
     AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine,
