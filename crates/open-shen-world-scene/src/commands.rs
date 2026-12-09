@@ -42,7 +42,9 @@ fn set_clock(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
             SceneError::NotSceneOwner(uid) => Failure::refused(format!(
                 "Player {uid} is a guest here, and only the world owner sets the clock."
             )),
-            _ => Failure::refused("The target is in no scene."),
+            _ => Failure::refused(
+                "The player is not in a scene. Try again once their scene has loaded.",
+            ),
         })?;
 
     let day = minutes / u64::from(MINUTES_PER_DAY);
