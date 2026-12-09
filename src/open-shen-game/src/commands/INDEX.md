@@ -37,8 +37,7 @@ stock commands.
   `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
   caller holds (`testing.widget.ignore_cd` with feature-widget).
 - `mod.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `serverbuff`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
@@ -99,7 +98,7 @@ stock commands.
   `expedition start <path_id> <avatar_id...> | recall
   <path_id> | reward <path_id>`, with feature-activity, is custom, feature-activity's path
   `start`, `recall` and `take_reward`, which no 7.2 request reaches; `sceneplay open <play_id> |
-  close <play_id> | battle <play_id> <1|2|3|4> [progress]`, with world-play, is custom, official
+  close <play_id> | battle <play_id> 1|2|3 | battle <play_id> 4 <progress>`, with world-play, is custom, official
   GM `SCENEPLAY` (`open` its `CREATE`, `ACTIVATE` and `OPEN` together) over the seam's
   `open_by_gm`, `close_by_gm` and `battle_by_gm`; `gallery start|stop <gallery_id>`, with
   world-play, is custom, official GM `GALLERY` (`start` its `INIT` and `START` together) over
