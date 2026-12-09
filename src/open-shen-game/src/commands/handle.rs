@@ -1,7 +1,7 @@
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
-use open_shen_command_dispatch::{Dispatcher, Executed, Line};
+use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
@@ -53,6 +53,24 @@ impl ConsoleHandle {
         };
 
         console.execute(line).await
+    }
+}
+
+/// One player's remembered `target`, kept by the frontend their lines come through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TargetMemory(Option<PlayerSpec>);
+
+impl TargetMemory {
+    pub(crate) fn get(self) -> Option<PlayerSpec> {
+        self.0
+    }
+
+    pub(crate) fn apply(&mut self, change: TargetChange) {
+        match change {
+            TargetChange::Keep => {}
+            TargetChange::Set(target) => self.0 = Some(target),
+            TargetChange::Clear => self.0 = None,
+        }
     }
 }
 
@@ -173,6 +191,21 @@ mod tests {
     async fn no_more_rows(audits: &mut Service<AppendAuditReq, AppendAuditRsp>) {
         let second = tokio::time::timeout(Duration::from_millis(50), audits.next()).await;
         assert!(second.is_err(), "one row only");
+    }
+
+    #[test]
+    fn a_target_is_remembered_until_target_off() {
+        let mut memory = TargetMemory::default();
+
+        let other = PlayerSpec::Uid(Uid(100_000_002));
+
+        memory.apply(TargetChange::Set(other));
+        memory.apply(TargetChange::Keep);
+        let kept = memory.get();
+        memory.apply(TargetChange::Clear);
+
+        assert_eq!(kept, Some(other));
+        assert_eq!(memory.get(), None);
     }
 
     #[tokio::test]
