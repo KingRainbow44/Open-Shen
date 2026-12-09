@@ -9,6 +9,9 @@ use crate::config::TokenConfig;
 
 /// Shorter tokens are guessable. 32 bytes is what `openssl rand -base64 24` prints.
 const MIN_TOKEN_BYTES: usize = 32;
+/// The same text for a missing header and a wrong token.
+pub(crate) const BAD_TOKEN: &str = "The token is missing or not valid. Send one of the tokens in \
+                                    [[admin.tokens]] as the bearer token.";
 
 /// Checks the bearer token of every call against the configured tokens.
 #[derive(Clone)]
@@ -110,9 +113,7 @@ impl tonic::service::Interceptor for TokenAuth {
         }
 
         let Some(entry) = matched else {
-            return Err(Status::unauthenticated(
-                "The token is missing or not valid.",
-            ));
+            return Err(Status::unauthenticated(BAD_TOKEN));
         };
 
         request.extensions_mut().insert(TokenCaller {
@@ -207,7 +208,8 @@ mod tests {
             assert_eq!(status.code(), tonic::Code::Unauthenticated, "{header:?}");
             assert_eq!(
                 status.message(),
-                "The token is missing or not valid.",
+                "The token is missing or not valid. Send one of the tokens in [[admin.tokens]] \
+                 as the bearer token.",
                 "{header:?}"
             );
         }

@@ -15,7 +15,7 @@ use open_shen_transport::{Region, Scope, ServerId};
 use open_shen_types::{AccountId, PermissionNode, PermissionSet, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
 
-use crate::auth::TokenCaller;
+use crate::auth::{BAD_TOKEN, TokenCaller};
 use status::status;
 
 /// The gRPC methods: the token's check, then the router call that does the work.
@@ -212,7 +212,7 @@ impl Admin {
 fn token<T>(request: &Request<T>) -> Result<TokenCaller, Status> {
     let token = request.extensions().get::<TokenCaller>().cloned();
 
-    token.ok_or_else(|| Status::unauthenticated("The token is missing or not valid."))
+    token.ok_or_else(|| Status::unauthenticated(BAD_TOKEN))
 }
 
 fn bad(error: AdminError) -> Status {

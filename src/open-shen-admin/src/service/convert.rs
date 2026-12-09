@@ -1,7 +1,6 @@
 use std::net::IpAddr;
 
 use open_shen_admin_api::v1;
-use open_shen_commands::render::without_controls;
 use open_shen_commands::{Style, Text};
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
@@ -33,12 +32,17 @@ pub fn region(name: &str) -> Result<Option<Region>, AdminError> {
 
     region.map(Some).map_err(|_| {
         AdminError::BadArgument(format!(
-            "\"{}\" is not a region name. A region name is at most {} lowercase letters, \
+            "{} is not a region name. A region name is at most {} lowercase letters, \
              digits and underscores, starts with a letter and is not \"global\".",
-            without_controls(name),
+            quoted(name),
             Region::MAX_LEN
         ))
     })
+}
+
+/// Quotes caller text, escaping `"`, `\`, controls, bidi and zero-width characters.
+fn quoted(text: &str) -> String {
+    format!("{text:?}")
 }
 
 /// The internal op of a `RunOp`.
@@ -145,7 +149,7 @@ fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> 
         v1::grant_product::Kind::BattlePass => ProductKind::BATTLE_PASS,
         v1::grant_product::Kind::Unspecified => {
             return Err(AdminError::BadArgument(
-                "The product kind must be mcoin, card or battle-pass.".to_owned(),
+                "The product kind must be MCOIN, CARD or BATTLE_PASS.".to_owned(),
             ));
         }
     };
@@ -320,8 +324,8 @@ pub fn server_kind(label: &str) -> Result<u32, AdminError> {
     kind.map(|kind| u32::from(kind as u8)).ok_or_else(|| {
         let labels: Vec<&str> = ServiceKind::ALL.iter().map(|kind| kind.label()).collect();
         AdminError::BadArgument(format!(
-            "No server kind is called \"{}\". The kinds are {}.",
-            without_controls(label),
+            "No server kind is called {}. The kinds are {}.",
+            quoted(label),
             labels.join(", ")
         ))
     })
@@ -370,7 +374,8 @@ pub fn player_export(player: ExportedPlayer, exported_at_ms: u64) -> v1::PlayerE
 pub fn exported_player(export: v1::PlayerExport) -> Result<ExportedPlayer, AdminError> {
     if export.format != EXPORT_FORMAT {
         return Err(AdminError::BadArgument(format!(
-            "The export is in format {}, but this server reads format {EXPORT_FORMAT}.",
+            "The export is in format {}, but this server reads format {EXPORT_FORMAT}. Export \
+             the player again from a server that writes format {EXPORT_FORMAT}.",
             export.format
         )));
     }
@@ -558,8 +563,10 @@ pub fn maintenance_window(
     let mut allow_ips = Vec::with_capacity(request.allow_ips.len());
     for text in &request.allow_ips {
         let ip = text.parse::<IpAddr>().map_err(|_| {
-            let text = without_controls(text);
-            AdminError::BadArgument(format!("\"{text}\" is not an IP address."))
+            AdminError::BadArgument(format!(
+                "{} is not an IP address. Write an IPv4 or IPv6 address, such as 203.0.113.7.",
+                quoted(text)
+            ))
         })?;
         allow_ips.push(ip);
     }
@@ -879,9 +886,18 @@ mod tests {
         assert!(matches!(region("global"), Err(AdminError::BadArgument(_))));
         assert_eq!(
             region("e\x1b[2J").unwrap_err().to_string(),
-            "\"e\u{fffd}[2J\" is not a region name. A region name is at most 32 lowercase \
+            "\"e\\u{1b}[2J\" is not a region name. A region name is at most 32 lowercase \
              letters, digits and underscores, starts with a letter and is not \"global\"."
         );
+    }
+
+    #[test]
+    fn echoed_caller_text_escapes_quotes_and_hidden_characters_only() {
+        assert_eq!(quoted("Lumine's"), "\"Lumine's\"");
+        assert_eq!(quoted("été"), "\"été\"");
+        assert_eq!(quoted("a\"b\\c"), r#""a\"b\\c""#);
+        assert_eq!(quoted("ab\u{202e}cd\u{200b}"), r#""ab\u{202e}cd\u{200b}""#);
+        assert_eq!(quoted("a\tb\n"), r#""a\tb\n""#);
     }
 
     #[test]

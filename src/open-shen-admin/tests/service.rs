@@ -307,7 +307,8 @@ async fn a_request_refused_after_the_node_check_is_audited() {
     );
     assert_eq!(
         import.outcome,
-        "The export is in format 2, but this server reads format 1."
+        "The export is in format 2, but this server reads format 1. Export the player again \
+         from a server that writes format 1."
     );
     let set = rows
         .try_recv()
@@ -316,7 +317,10 @@ async fn a_request_refused_after_the_node_check_is_audited() {
         (set.op.as_str(), set.region.as_str()),
         ("set_maintenance", "dev")
     );
-    assert_eq!(set.outcome, "\"not-an-ip\" is not an IP address.");
+    assert_eq!(
+        set.outcome,
+        "\"not-an-ip\" is not an IP address. Write an IPv4 or IPv6 address, such as 203.0.113.7."
+    );
     running.stop().await;
 }
 
