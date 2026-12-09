@@ -28,9 +28,11 @@ use open_shen_proto::game::{
     SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp,
     SpiceActivityProcessFoodReq, SpiceActivityProcessFoodRsp, StartArenaChallengeLevelReq,
     StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp,
-    SumoSwitchTeamReq, SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
-    UseTreasureKeyReq, UseTreasureKeyRsp, WeekActiveGetRewardReq, WeekActiveGetRewardRsp,
-    WeekActiveSelectAvatarReq, WeekActiveSelectAvatarRsp,
+    SumoSwitchTeamReq, SumoSwitchTeamRsp, TowerDefenseEnterDungeonReq, TowerDefenseEnterDungeonRsp,
+    TowerDefenseOperationReq, TowerDefenseOperationRsp, TriggerRoguelikeRuneReq,
+    TriggerRoguelikeRuneRsp, UseTreasureKeyReq, UseTreasureKeyRsp, WeekActiveGetRewardReq,
+    WeekActiveGetRewardRsp, WeekActiveSelectAvatarReq, WeekActiveSelectAvatarRsp,
+    tower_defense_operation_req, tower_defense_operation_rsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -104,6 +106,55 @@ activity_stubs! {
     UseTreasureKeyReq => UseTreasureKeyRsp,
     WeekActiveGetRewardReq => WeekActiveGetRewardRsp,
     WeekActiveSelectAvatarReq => WeekActiveSelectAvatarRsp,
+}
+
+/// Registers tower defense, whose requests sit in `cmd_tower.proto`, not `cmd_activity.proto`.
+pub(crate) fn register_tower_defense_stubs(r: &mut Registrar) {
+    r.on_request_fallback(on_tower_defense_enter);
+    r.on_request_fallback(on_tower_defense_operation);
+}
+
+fn on_tower_defense_enter(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: TowerDefenseEnterDungeonReq,
+) -> TowerDefenseEnterDungeonRsp {
+    stubbed("TowerDefenseEnterDungeonReq");
+    TowerDefenseEnterDungeonRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        level_id: req.level_id,
+        skill_id_list: req.skill_id_list,
+        is_restart: req.is_restart,
+        ..TowerDefenseEnterDungeonRsp::default()
+    }
+}
+
+fn on_tower_defense_operation(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: TowerDefenseOperationReq,
+) -> TowerDefenseOperationRsp {
+    stubbed("TowerDefenseOperationReq");
+    TowerDefenseOperationRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        op: req.op.map(echoed_op),
+        ..TowerDefenseOperationRsp::default()
+    }
+}
+
+fn echoed_op(op: tower_defense_operation_req::Op) -> tower_defense_operation_rsp::Op {
+    use tower_defense_operation_req::Op as Asked;
+    use tower_defense_operation_rsp::Op as Echoed;
+
+    match op {
+        Asked::BuildOp(op) => Echoed::BuildOp(op),
+        Asked::DestroyOp(op) => Echoed::DestroyOp(op),
+        Asked::UpgradeOp(op) => Echoed::UpgradeOp(op),
+        Asked::RedrawOp(op) => Echoed::RedrawOp(op),
+        Asked::SkillOp(op) => Echoed::SkillOp(op),
+        Asked::ConfirmChallengeFinishOp(op) => Echoed::ConfirmChallengeFinishOp(op),
+        Asked::ArtifactOp(op) => Echoed::ArtifactOp(op),
+    }
 }
 
 /// One `debug!` per request name per process.

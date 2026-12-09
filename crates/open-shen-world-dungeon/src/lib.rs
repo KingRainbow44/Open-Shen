@@ -87,7 +87,9 @@ fn build(r: &mut Registrar) {
     r.on_request(enter::candidate::on_set_changing_avatar);
     r.on_request(enter::candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
+    r.on_request(handlers::on_lower_difficulty);
     r.on_request(handlers::on_player_die);
+    r.on_request(handlers::on_quick_open);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
     r.on_request(handlers::on_restart_invite_reply);

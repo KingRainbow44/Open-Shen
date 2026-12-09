@@ -86,7 +86,8 @@ settle and its countdown.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`enter/restart_invite.rs`),
   `DungeonRestartInviteReplyReq`, `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
-  transfer, the field team down through world-combat's `all_avatar_die`.
+  transfer, the field team down through world-combat's `all_avatar_die`; `DungeonQuickOpenReq`
+  and `DungeonLowerDifficultyReq` refused `FEATURE_CLOSED`.
 - `src/instance/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
   `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;

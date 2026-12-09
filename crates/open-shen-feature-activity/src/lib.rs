@@ -191,6 +191,7 @@ fn build(r: &mut Registrar) {
     activities::op::register(r);
     activities::op::sign_in::register(r);
     handlers::stubs::register_stubs(r);
+    handlers::stubs::register_tower_defense_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
     r.login_notify(RANK_ACTIVITY, activities::ley_line::notify_page_lists);
     r.login_notify(RANK_ACTIVITY, calendar::lifecycle::notify_login_banners);
