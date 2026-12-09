@@ -1,14 +1,14 @@
 //! `Dispatcher`: one typed line in, one reply out, every frontend alike.
 
 use std::collections::HashSet;
-use std::sync::{Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use open_shen_commands::reader::{self, quote};
+use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
-    ArgValue, Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout,
-    LineOutcome, Lookup, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, Suggestions, TargetSource,
+    Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
+    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
@@ -17,17 +17,24 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
 use open_shen_transport::{Broker, Context as TraceContext};
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
 use tracing::warn;
 
 use crate::audit::Row;
-use crate::expand::{aim, refused};
+use crate::expand::{Aim, Many, anchor, refused};
+use crate::fan_out::{FAN_OUT_DEADLINE, fan_out, fold};
+use crate::form::{Aimed, Form, aimed};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
+use crate::online::{OnlineTable, Snapshot, Watched};
 use crate::outcome::reply;
 use crate::remote::legacy_trees;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
 const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
+
+const NO_WORLD: &str =
+    "An operator has no world for @w. Remember a player with target, then @w means theirs.";
 
 pub struct Dispatcher<K: Hooks> {
     hooks: K,
@@ -35,6 +42,9 @@ pub struct Dispatcher<K: Hooks> {
     broker: Broker,
     registry: RwLock<CommandRegistry<K::Handler>>,
     unknown_refresh: RefreshGate,
+    online: OnlineTable,
+    /// Held across a fetch of `online`, so overlapping lines share one.
+    fetching: AsyncMutex<()>,
 }
 
 /// When an unknown name last fetched node's table.
@@ -74,6 +84,23 @@ enum Step<L> {
     Unknown(Executed),
     Refused(Executed, Row),
     Run(Run<L>),
+    /// One run per player, lowest uid first.
+    Fan(Vec<(Uid, Run<L>)>),
+}
+
+/// A planned line: ready to settle, or aimed at players only an await can name.
+enum Planned<H, L> {
+    Step(Step<L>),
+    Expand(Expand<H>),
+}
+
+/// A line aimed at `@a` or `@w`, with what a run for each of its players needs.
+struct Expand<H> {
+    tree: CommandTree<H>,
+    run: RunId,
+    many: Many,
+    args: Args,
+    form: Form,
 }
 
 struct Run<L> {
@@ -134,6 +161,22 @@ impl Executed {
     }
 }
 
+impl<H, L> Planned<H, L> {
+    /// Whether the line was answered with an error before anything ran.
+    fn failed(&self) -> bool {
+        match self {
+            Self::Step(Step::Done(executed) | Step::Unknown(executed)) => executed.error.is_some(),
+            _ => false,
+        }
+    }
+}
+
+impl<H, L> From<Step<L>> for Planned<H, L> {
+    fn from(step: Step<L>) -> Self {
+        Self::Step(step)
+    }
+}
+
 impl<K: Hooks> Dispatcher<K> {
     pub fn new(registry: CommandRegistry<K::Handler>, hooks: K, broker: Broker) -> Self {
         Self {
@@ -142,6 +185,8 @@ impl<K: Hooks> Dispatcher<K> {
             broker,
             registry: RwLock::new(registry),
             unknown_refresh: RefreshGate::default(),
+            online: OnlineTable::default(),
+            fetching: AsyncMutex::new(()),
         }
     }
 
@@ -191,12 +236,16 @@ impl<K: Hooks> Dispatcher<K> {
 
     /// The reply, and whether a row was written for it.
     async fn audited(&self, line: &Line<'_>) -> (Executed, bool) {
-        let players = self.hooks.players().await;
-        let mut step = self.plan(line, &*players);
-        if matches!(step, Step::Unknown(_)) && self.unknown_refresh.claim() {
+        let mut planned = self.plan_online(line).await;
+        if matches!(planned, Planned::Step(Step::Unknown(_))) && self.unknown_refresh.claim() {
             self.refresh().await;
-            step = self.plan(line, &*players);
+            planned = self.plan_online(line).await;
         }
+
+        let step = match planned {
+            Planned::Step(step) => step,
+            Planned::Expand(expand) => self.expand(expand, line).await,
+        };
 
         match step {
             Step::Done(executed) | Step::Unknown(executed) => (executed, false),
@@ -207,15 +256,83 @@ impl<K: Hooks> Dispatcher<K> {
 
                 (executed, true)
             }
-            Step::Run(run) => (self.run(run, line).await, true),
+            Step::Run(run) => {
+                let ran = self.hooks.track(self.call(run, line)).await;
+                (Executed::ran(ran), true)
+            }
+            Step::Fan(runs) => {
+                let launch = |run| self.hooks.track(self.call(run, line));
+                let ran = fan_out(runs, FAN_OUT_DEADLINE, launch).await;
+                (fold(ran), true)
+            }
         }
     }
 
     /// What the line's caller may type at `cursor`, a byte offset into its text.
     pub async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
-        let players = self.hooks.players().await;
+        let players = self.online_now().await;
 
         self.suggest_with(line, cursor, &*players)
+    }
+
+    /// `plan`, again on a fresh online table when the line named a player the old one may lack.
+    async fn plan_online(&self, line: &Line<'_>) -> Planned<K::Handler, K::Local> {
+        let snapshot = self.online.current();
+        {
+            let watched = Watched::new(&snapshot);
+            let planned = self.plan(line, &watched);
+            // A remembered target stands in for a player the stale table lacks.
+            let matters = planned.failed() || line.remembered.is_some();
+            if !watched.stale(matters) {
+                return planned;
+            }
+        }
+
+        let snapshot = self.fresh_online(&snapshot).await;
+
+        self.plan(line, &*snapshot)
+    }
+
+    /// A table newer than `seen`, one fetch however many lines ask for it at once.
+    async fn fresh_online(&self, seen: &Arc<Snapshot>) -> Arc<Snapshot> {
+        let _fetching = self.fetching.lock().await;
+        let current = self.online.current();
+        if !Arc::ptr_eq(&current, seen) {
+            return current;
+        }
+
+        match self.fetch_online().await {
+            Ok(fresh) => fresh,
+            // Kept as fresh, so a node outage costs one failed fetch per gap, not one per line.
+            Err(error) => {
+                warn!("node's online table not refreshed: {error}");
+                self.online.store(seen.players().to_vec())
+            }
+        }
+    }
+
+    async fn fetch_online(&self) -> Result<Arc<Snapshot>, AdminError> {
+        let listed = self.router.list_online(None, "").await?;
+        let players = listed.into_iter().map(|player| OnlinePlayer {
+            uid: Uid(player.uid),
+            nickname: player.nickname.into(),
+        });
+
+        Ok(self.online.store(players.collect()))
+    }
+
+    /// Node's online table, fetched again once it is old.
+    async fn online_now(&self) -> Arc<Snapshot> {
+        let snapshot = self.online.current();
+        match snapshot.old() {
+            true => self.fresh_online(&snapshot).await,
+            false => snapshot,
+        }
+    }
+
+    /// The online players whose nickname starts with `prefix`, in any case.
+    pub async fn online(&self, prefix: &str) -> Vec<OnlinePlayer> {
+        self.online_now().await.online(prefix)
     }
 
     /// Replaces the other games' commands, keeping the previous ones on a failed fetch.
@@ -250,8 +367,8 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// Who `player` arguments resolve against now, for a frontend that completes without waiting.
-    pub fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>> {
-        self.hooks.players()
+    pub async fn players(&self) -> Box<dyn Players + Send + Sync> {
+        Box::new(Snapshot::clone(&*self.online_now().await))
     }
 
     /// `suggest` over players gathered beforehand, for a frontend that cannot await.
@@ -269,45 +386,27 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// Everything up to the first await, under the registry's lock.
-    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Step<K::Local> {
+    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Planned<K::Handler, K::Local> {
         let lookup = self.hooks.lookup(line.language);
         let cx = context(line, lookup.as_ref(), players);
 
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
         match registry.run_line(line.text, &cx) {
             LineOutcome::Run(dispatch) => self.prepare(line, &cx, dispatch),
-            LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)),
-            LineOutcome::SetTarget(Some(PlayerSpec::All | PlayerSpec::World)) => {
-                let many = Reply::error("The target cannot be @a or @w yet. Name one player.");
-                Step::Done(Executed::invalid(many))
+            LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
+            LineOutcome::SetTarget(Some(PlayerSpec::World)) if cx.caller.uid().is_none() => {
+                Step::Done(Executed::invalid(Reply::error(NO_WORLD))).into()
             }
-            LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)),
+            LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)).into(),
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
-                match registry.find(&denied.command) {
+                let step = match registry.find(&denied.command) {
                     Some(Found::Command(tree)) => refusal(tree, line, &cx, denied.node, reply),
                     _ => Step::Done(Executed::invalid(reply)),
-                }
-            }
-            LineOutcome::Invalid(reply) => {
-                let Some((name, help)) = named_command(&registry, line.text) else {
-                    return Step::Done(Executed::invalid(reply));
                 };
-
-                match registry.find(&name) {
-                    None => {
-                        Step::Unknown(Executed::failed(reply, AdminError::UnknownCommand(name)))
-                    }
-                    // The registry answers a command the caller holds no node of as unknown.
-                    Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
-                        match tree.permission() {
-                            Some(node) => refusal(tree, line, &cx, node.clone(), reply),
-                            None => Step::Done(Executed::invalid(reply)),
-                        }
-                    }
-                    Some(_) => Step::Done(Executed::invalid(reply)),
-                }
+                step.into()
             }
+            LineOutcome::Invalid(reply) => invalid(&registry, line, &cx, reply).into(),
         }
     }
 
@@ -317,29 +416,64 @@ impl<K: Hooks> Dispatcher<K> {
         line: &Line<'_>,
         cx: &Context<'_>,
         dispatch: Dispatch<'_, K::Handler>,
-    ) -> Step<K::Local> {
+    ) -> Planned<K::Handler, K::Local> {
         let tree = dispatch.command;
-        let Aimed { target, args, canonical } = match aimed(tree, &dispatch.parsed, line, cx.caller)
-        {
+        let Aimed { aim, args, form } = match aimed(tree, &dispatch.parsed, line, cx.caller) {
             Ok(aimed) => aimed,
-            Err(reply) => return Step::Done(Executed::invalid(reply)),
+            Err(reply) => return Step::Done(Executed::invalid(reply)).into(),
         };
 
-        let row = LineRow {
-            command: tree.name(),
-            target,
-            canonical: &canonical,
+        let target = match aim {
+            Aim::Many(many) => {
+                let run = dispatch.parsed.run;
+                let tree = tree.clone();
+                return Planned::Expand(Expand { tree, run, many, args, form });
+            }
+            Aim::One(uid) => Some(uid),
+            Aim::Nobody => None,
         };
+
+        let canonical = form.line(tree, aim.spec());
         if let Some(uid) = target
-            && let Some(node) = refused(tree, uid, cx.caller, line.permissions)
+            && let Some(node) = refused(
+                tree,
+                PlayerSpec::Uid(uid),
+                &[uid],
+                cx.caller,
+                line.permissions,
+            )
         {
-            return row.step(line, node);
+            let row = LineRow {
+                command: tree.name(),
+                target,
+                canonical: &canonical,
+            };
+            return row.step(line, node).into();
         }
 
+        let handler = dispatch.handler;
+        let step = match self.prepared(tree.name(), handler, line, &args, target, &canonical) {
+            Ok(run) => Step::Run(run),
+            Err(step) => *step,
+        };
+        step.into()
+    }
+
+    /// The run of a line aimed at `target`, or the step that answers it instead.
+    fn prepared(
+        &self,
+        command: &str,
+        handler: &K::Handler,
+        line: &Line<'_>,
+        args: &Args,
+        target: Option<Uid>,
+        canonical: &str,
+    ) -> Result<Run<K::Local>, Box<Step<K::Local>>> {
+        let row = LineRow { command, target, canonical };
         let call = Call {
-            command: tree.name(),
-            handler: dispatch.handler,
-            args: &args,
+            command,
+            handler,
+            args,
             target,
             language: line.language,
         };
@@ -348,7 +482,7 @@ impl<K: Hooks> Dispatcher<K> {
                 if let Some(node) = op.op.as_ref().and_then(flag_node)
                     && let Some(node) = denied_flag(node, line.permissions)
                 {
-                    return row.step(line, node);
+                    return Err(Box::new(row.step(line, node)));
                 }
 
                 RunKind::Route(AdminRequest {
@@ -363,15 +497,72 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
             Ok(Prepared::Account(account)) => RunKind::Account(account),
-            Err(reply) => return Step::Done(Executed::invalid(reply)),
+            Err(reply) => return Err(Box::new(Step::Done(Executed::invalid(reply)))),
         };
 
-        Step::Run(Run { kind, row: row.row(line) })
+        Ok(Run { kind, row: row.row(line) })
     }
 
-    async fn run(&self, run: Run<K::Local>, line: &Line<'_>) -> Executed {
+    /// Asks who `@a` or `@w` means, then checks and prepares a run for each of them.
+    async fn expand(&self, expand: Expand<K::Handler>, line: &Line<'_>) -> Step<K::Local> {
+        let uids = match self.members(expand.many, line).await {
+            Ok(uids) if uids.is_empty() => {
+                let nobody = Reply::new(Status::Info, "No player is online.");
+                return Step::Done(Executed::answered(nobody));
+            }
+            Ok(uids) => uids,
+            Err(error) => return Step::Done(Executed::ran(Err(error))),
+        };
+
+        let Expand { tree, run, many, args, form } = expand;
+        let caller = caller_of(&line.caller);
+        if let Some(node) = refused(&tree, many.spec(), &uids, caller, line.permissions) {
+            let canonical = form.line(&tree, Some(many.spec()));
+            let row = LineRow {
+                command: tree.name(),
+                target: None,
+                canonical: &canonical,
+            };
+            return row.step(line, node);
+        }
+
+        let mut runs = Vec::with_capacity(uids.len());
+        for uid in uids {
+            let canonical = form.line(&tree, Some(PlayerSpec::Uid(uid)));
+            let handler = tree.run(run);
+            match self.prepared(tree.name(), handler, line, &args, Some(uid), &canonical) {
+                Ok(prepared) => runs.push((uid, prepared)),
+                Err(step) => return *step,
+            }
+        }
+
+        match runs.len() {
+            1 => Step::Run(runs.remove(0).1),
+            _ => Step::Fan(runs),
+        }
+    }
+
+    /// The uids `many` means now, lowest first.
+    async fn members(&self, many: Many, line: &Line<'_>) -> Result<Vec<Uid>, AdminError> {
+        match many {
+            Many::All => {
+                let _fetching = self.fetching.lock().await;
+                let online = self.fetch_online().await?;
+                Ok(online.players().iter().map(|player| player.uid).collect())
+            }
+            Many::World => {
+                let Some(anchor) = anchor(caller_of(&line.caller), line.remembered) else {
+                    return Err(AdminError::BadArgument(NO_WORLD.to_owned()));
+                };
+                self.router.world_members(&line.caller, anchor).await
+            }
+        }
+    }
+
+    /// The call a run makes, for `Hooks::track` to wait on.
+    fn call(&self, run: Run<K::Local>, line: &Line<'_>) -> BoxFuture<Ran> {
         let router = self.router.clone();
-        let call: BoxFuture<Ran> = match run.kind {
+        match run.kind {
             RunKind::Route(request) => {
                 Box::pin(async move { router.run(request).await.map(|outcome| outcome.lines) })
             }
@@ -394,9 +585,7 @@ impl<K: Hooks> Dispatcher<K> {
                 let typed = run.row.line;
                 Box::pin(async move { account_call(router, caller, held, account, typed).await })
             }
-        };
-
-        Executed::ran(self.hooks.track(call).await)
+        }
     }
 
     fn region(&self) -> &str {
@@ -417,41 +606,6 @@ impl RefreshGate {
 
         true
     }
-}
-
-/// A parsed line with its one target, and the args and canonical line its handler goes by.
-struct Aimed {
-    target: Option<Uid>,
-    args: Args,
-    canonical: String,
-}
-
-fn aimed<H>(
-    tree: &CommandTree<H>,
-    parsed: &Parsed,
-    line: &Line<'_>,
-    caller: open_shen_commands::Caller,
-) -> Result<Aimed, Reply> {
-    let mut words: Vec<String> = parsed.args.strs(RAW_WORDS).map_or_else(
-        |_| Vec::new(),
-        |words| words.into_iter().map(str::to_owned).collect(),
-    );
-    let target = aim(
-        tree.target(),
-        parsed.target,
-        &mut words,
-        line.remembered,
-        caller,
-    )?;
-
-    // A legacy line has no player slot, so `aim` took its `@<uid>` out of the words.
-    let legacy = parsed.target.is_none() && (target.is_some() || parsed.args.has(RAW_WORDS));
-    let (args, canonical) = match legacy {
-        true => (legacy_args(&words), legacy_line(tree, target, &words)),
-        false => (parsed.args.clone(), parsed.canonical_line_with_target(tree)),
-    };
-
-    Ok(Aimed { target, args, canonical })
 }
 
 /// What the audit row of a refused or locally run line names.
@@ -513,7 +667,11 @@ fn refusal<H, L>(
     let parsed = tree.parse(line.text, &full).ok();
     let aimed = parsed.and_then(|parsed| aimed(tree, &parsed, line, cx.caller).ok());
     let (target, canonical) = aimed.map_or((None, String::new()), |aimed| {
-        (aimed.target, aimed.canonical)
+        let target = match aimed.aim {
+            Aim::One(uid) => Some(uid),
+            Aim::Nobody | Aim::Many(_) => None,
+        };
+        (target, aimed.form.line(tree, aimed.aim.spec()))
     });
 
     let row = LineRow {
@@ -522,6 +680,30 @@ fn refusal<H, L>(
         canonical: &canonical,
     };
     row.refused(line, node, reply)
+}
+
+/// A line no command parsed: unknown, refused as unknown, or wrong.
+fn invalid<H, L>(
+    registry: &CommandRegistry<H>,
+    line: &Line<'_>,
+    cx: &Context<'_>,
+    reply: Reply,
+) -> Step<L> {
+    let Some((name, help)) = named_command(registry, line.text) else {
+        return Step::Done(Executed::invalid(reply));
+    };
+
+    match registry.find(&name) {
+        None => Step::Unknown(Executed::failed(reply, AdminError::UnknownCommand(name))),
+        // The registry answers a command the caller holds no node of as unknown.
+        Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
+            match tree.permission() {
+                Some(node) => refusal(tree, line, cx, node.clone(), reply),
+                None => Step::Done(Executed::invalid(reply)),
+            }
+        }
+        Some(_) => Step::Done(Executed::invalid(reply)),
+    }
 }
 
 /// A flag's node is known only once the handler built its op: `quest accept --force`.
@@ -635,32 +817,11 @@ fn command_words(line: &str) -> Vec<String> {
     words
 }
 
-fn legacy_args(words: &[String]) -> Args {
-    let words = words
-        .iter()
-        .map(|word| ArgValue::Word(word.as_str().into()))
-        .collect();
-
-    [(RAW_WORDS, ArgValue::List(words))].into_iter().collect()
-}
-
-/// `give @100000001 202 10`: the name, the target, then the words as the handler gets them.
-fn legacy_line<H>(tree: &CommandTree<H>, target: Option<Uid>, words: &[String]) -> String {
-    let target = target.map(|uid| format!("@{uid}"));
-    let words = words.iter().map(|word| quote(word, false));
-
-    std::iter::once(tree.name().to_owned())
-        .chain(target)
-        .chain(words)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{
         ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, Resolved, TargetRule, arg, command,
-        legacy, player,
+        player,
     };
 
     use super::*;
@@ -750,18 +911,6 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_line_reads_back_with_its_target_first_and_its_words_quoted() {
-        let registry =
-            CommandRegistry::new(vec![legacy("mail", "command.mail", TargetRule::Player, ())])
-                .unwrap();
-        let words = ["hi there".to_owned(), "202".to_owned()];
-
-        let line = legacy_line(&registry.commands()[0], Some(Uid(100_000_002)), &words);
-
-        assert_eq!(line, r#"mail @100000002 "hi there" 202"#);
-    }
-
-    #[test]
     fn a_remembered_target_lets_completion_offer_the_slot_after_the_player() {
         let unaimed = labels_after_give(None);
         let aimed = labels_after_give(Some(PlayerSpec::Uid(LUMINE)));
@@ -778,12 +927,5 @@ mod tests {
             aimed.iter().any(|label| label.contains("Mora")),
             "{aimed:?}"
         );
-    }
-
-    #[test]
-    fn legacy_args_hand_the_words_over_in_order() {
-        let words = ["a".to_owned(), "b c".to_owned()];
-
-        assert_eq!(legacy_args(&words).strs(RAW_WORDS), Ok(vec!["a", "b c"]));
     }
 }

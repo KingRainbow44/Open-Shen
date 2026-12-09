@@ -14,11 +14,11 @@ pub use crate::proto::{
     CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
     GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
     QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind,
-    SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp, admin_op,
-    caller_info, clock_op,
+    SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp,
+    WorldMembersOp, admin_op, caller_info, clock_op,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
-pub use router::{AdminRouter, op_name, text_mail};
+pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 
 use crate::address::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
@@ -80,7 +80,7 @@ pub enum ProtoOp {
 pub enum AdminError {
     #[error("no permission: {0}")]
     PermissionDenied(String),
-    #[error("player {0} is offline")]
+    #[error("Player {0} is offline. This command needs an online player.")]
     PlayerOffline(Uid),
     #[error("{0} not found")]
     NotFound(String),

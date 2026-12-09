@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use open_shen_commands::{Args, Lookup, Players, Reply};
+use open_shen_commands::{Args, Lookup, Reply};
 use open_shen_transport::admin::{AdminError, AdminOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
@@ -25,6 +25,8 @@ pub trait Hooks: Send + Sync + 'static {
     fn run_local(&self, local: Self::Local) -> BoxFuture<Ran>;
 
     /// Runs `call` where shutdown waits for it, so a late call still writes its audit row.
+    ///
+    /// A fan-out tracks each call alone, so a deadline here holds per call.
     fn track(&self, call: BoxFuture<Ran>) -> BoxFuture<Ran>;
 
     /// The handler another game's command routes by.
@@ -32,9 +34,6 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Resolves names in `language`, a client language code such as `EN`.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_>;
-
-    /// Who a line's `player` argument resolves against, gathered afresh for each line.
-    fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>>;
 }
 
 /// A parsed line on its way to its handler.

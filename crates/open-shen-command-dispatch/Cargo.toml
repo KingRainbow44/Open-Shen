@@ -9,7 +9,7 @@ publish.workspace = true
 open-shen-commands = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]

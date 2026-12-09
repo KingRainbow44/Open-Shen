@@ -1,59 +1,122 @@
-//! A line's target down to one uid, and the grants aiming there adds.
+//! A line's target down to the players it means, and the grants aiming there adds.
 
 use open_shen_commands::{Caller, CommandTree, PlayerSpec, Reply, TargetRule};
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
-/// The uid a line aims at, `None` server-wide; a legacy line's first `@<uid>` leaves `words`.
+/// Who a line aims at once its words and the remembered target are read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Aim {
+    /// A server-wide command.
+    Nobody,
+    One(Uid),
+    /// Still to be asked who it means.
+    Many(Many),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Many {
+    /// `@a`
+    All,
+    /// `@w`
+    World,
+}
+
+impl Aim {
+    /// The target as the canonical line writes it.
+    pub(crate) fn spec(self) -> Option<PlayerSpec> {
+        match self {
+            Self::Nobody => None,
+            Self::One(uid) => Some(PlayerSpec::Uid(uid)),
+            Self::Many(many) => Some(many.spec()),
+        }
+    }
+}
+
+impl Many {
+    pub(crate) fn spec(self) -> PlayerSpec {
+        match self {
+            Self::All => PlayerSpec::All,
+            Self::World => PlayerSpec::World,
+        }
+    }
+}
+
+/// The target a line aims at; a legacy line's first `@<uid>`, `@a` or `@w` leaves `words`.
 pub(crate) fn aim(
     rule: TargetRule,
     typed: Option<PlayerSpec>,
     words: &mut Vec<String>,
     remembered: Option<PlayerSpec>,
     caller: Caller,
-) -> Result<Option<Uid>, Reply> {
+) -> Result<Aim, Reply> {
     if rule == TargetRule::None {
-        return Ok(None);
+        return Ok(Aim::Nobody);
     }
 
-    let typed = typed.or_else(|| take_at_uid(words).map(PlayerSpec::Uid));
+    let typed = typed.or_else(|| take_selector(words));
     match typed.or(remembered) {
-        Some(PlayerSpec::Uid(uid)) => Ok(Some(uid)),
-        Some(PlayerSpec::Caller) | None => caller.uid().map(Some).ok_or_else(|| {
+        Some(PlayerSpec::Uid(uid)) => Ok(Aim::One(uid)),
+        Some(PlayerSpec::All) => Ok(Aim::Many(Many::All)),
+        Some(PlayerSpec::World) => Ok(Aim::Many(Many::World)),
+        Some(PlayerSpec::Caller) | None => caller.uid().map(Aim::One).ok_or_else(|| {
             Reply::error(
                 "This command needs a target. Add @<uid> to the line, or remember one with target.",
             )
         }),
-        Some(PlayerSpec::All | PlayerSpec::World) => Err(Reply::error(
-            "This command cannot aim at @a or @w yet. Name one player instead.",
-        )),
     }
 }
 
-/// The first grant aiming at `uid` needs that `held` lacks: `.others` for anyone but the caller.
+/// The player whose world `@w` means: the caller, else the remembered player.
+pub(crate) fn anchor(caller: Caller, remembered: Option<PlayerSpec>) -> Option<Uid> {
+    let remembered = match remembered {
+        Some(PlayerSpec::Uid(uid)) => Some(uid),
+        _ => None,
+    };
+
+    caller.uid().or(remembered)
+}
+
+/// The first grant aiming at `uids`, expanded from `target`, needs that `held` lacks.
+///
+/// One player alone needs no selector grant, so `@w` alone in a world is like `@s`.
 pub(crate) fn refused<H>(
     tree: &CommandTree<H>,
-    uid: Uid,
+    target: PlayerSpec,
+    uids: &[Uid],
     caller: Caller,
     held: &PermissionSet,
 ) -> Option<PermissionNode> {
-    tree.for_target(PlayerSpec::Uid(uid), &[uid], caller)
+    let target = match uids {
+        [uid] => PlayerSpec::Uid(*uid),
+        _ => target,
+    };
+
+    tree.for_target(target, uids, caller)
         .into_iter()
         .find(|node| !held.allows(node))
 }
 
-fn take_at_uid(words: &mut Vec<String>) -> Option<Uid> {
-    let at = words.iter().position(|word| at_uid(word).is_some())?;
+fn take_selector(words: &mut Vec<String>) -> Option<PlayerSpec> {
+    let at = words.iter().position(|word| selector(word).is_some())?;
 
-    at_uid(&words.remove(at))
+    selector(&words.remove(at))
 }
 
-fn at_uid(word: &str) -> Option<Uid> {
-    let digits = word.strip_prefix('@')?;
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+/// `@<uid>`, `@a` or `@w` in any case; a legacy line keeps `@s` as a word.
+fn selector(word: &str) -> Option<PlayerSpec> {
+    let selector = word.strip_prefix('@')?;
+    if selector.eq_ignore_ascii_case("a") {
+        return Some(PlayerSpec::All);
+    }
+    if selector.eq_ignore_ascii_case("w") {
+        return Some(PlayerSpec::World);
+    }
+
+    if selector.is_empty() || !selector.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
 
-    digits.parse().ok().map(Uid)
+    selector.parse().ok().map(|uid| PlayerSpec::Uid(Uid(uid)))
 }
 
 #[cfg(test)]
@@ -73,11 +136,19 @@ mod tests {
         line: &str,
         remembered: Option<PlayerSpec>,
         caller: Caller,
-    ) -> (Result<Option<Uid>, Reply>, Vec<String>) {
+    ) -> (Result<Aim, Reply>, Vec<String>) {
         let mut words = words(line);
         let aimed = aim(TargetRule::Player, None, &mut words, remembered, caller);
 
         (aimed, words)
+    }
+
+    fn give() -> CommandRegistry<()> {
+        CommandRegistry::new(vec![legacy("give", "command.give", TargetRule::Player, ())]).unwrap()
+    }
+
+    fn texts(node: Option<PermissionNode>) -> Option<String> {
+        node.map(|node| node.as_str().to_owned())
     }
 
     #[test]
@@ -86,7 +157,7 @@ mod tests {
 
         let aimed = aim(TargetRule::None, None, &mut words, None, Caller::Operator);
 
-        assert_eq!(aimed, Ok(None));
+        assert_eq!(aimed, Ok(Aim::Nobody));
         assert_eq!(words.len(), 5);
     }
 
@@ -95,17 +166,27 @@ mod tests {
         for line in ["@100000002 202 5", "202 5 @100000002", "202 @100000002 5"] {
             let (aimed, words) = legacy_aim(line, None, Caller::Operator);
 
-            assert_eq!(aimed, Ok(Some(OTHER)), "{line}");
+            assert_eq!(aimed, Ok(Aim::One(OTHER)), "{line}");
+            assert_eq!(words, ["202", "5"], "{line}");
+        }
+    }
+
+    #[test]
+    fn at_a_or_at_w_in_a_legacy_line_aims_at_several_players_in_any_case() {
+        for (line, many) in [("202 @A 5", Many::All), ("@w 202 5", Many::World)] {
+            let (aimed, words) = legacy_aim(line, None, Caller::Operator);
+
+            assert_eq!(aimed, Ok(Aim::Many(many)), "{line}");
             assert_eq!(words, ["202", "5"], "{line}");
         }
     }
 
     #[test]
     fn a_word_that_only_looks_like_a_target_stays_a_word() {
-        let (aimed, words) = legacy_aim("@abc @ 202", None, Caller::Player(ME));
+        let (aimed, words) = legacy_aim("@abc @ @s @all 202", None, Caller::Player(ME));
 
-        assert_eq!(aimed, Ok(Some(ME)));
-        assert_eq!(words, ["@abc", "@", "202"]);
+        assert_eq!(aimed, Ok(Aim::One(ME)));
+        assert_eq!(words, ["@abc", "@", "@s", "@all", "202"]);
     }
 
     #[test]
@@ -114,27 +195,35 @@ mod tests {
 
         let (aimed, _) = legacy_aim("202 @100000001", remembered, Caller::Operator);
 
-        assert_eq!(aimed, Ok(Some(ME)));
+        assert_eq!(aimed, Ok(Aim::One(ME)));
     }
 
     #[test]
     fn a_remembered_target_aims_a_line_that_types_none() {
         let other = Some(PlayerSpec::Uid(OTHER));
         let caller = Some(PlayerSpec::Caller);
+        let all = Some(PlayerSpec::All);
 
         assert_eq!(
             legacy_aim("202", other, Caller::Operator).0,
-            Ok(Some(OTHER))
+            Ok(Aim::One(OTHER))
         );
         assert_eq!(
             legacy_aim("202", caller, Caller::Player(ME)).0,
-            Ok(Some(ME))
+            Ok(Aim::One(ME))
+        );
+        assert_eq!(
+            legacy_aim("202", all, Caller::Operator).0,
+            Ok(Aim::Many(Many::All))
         );
     }
 
     #[test]
     fn a_player_with_no_target_at_all_aims_at_themselves() {
-        assert_eq!(legacy_aim("202", None, Caller::Player(ME)).0, Ok(Some(ME)));
+        assert_eq!(
+            legacy_aim("202", None, Caller::Player(ME)).0,
+            Ok(Aim::One(ME))
+        );
     }
 
     #[test]
@@ -142,15 +231,6 @@ mod tests {
         let (aimed, _) = legacy_aim("202", None, Caller::Operator);
 
         assert!(aimed.is_err());
-    }
-
-    #[test]
-    fn a_selector_for_several_players_is_refused_until_it_expands() {
-        for many in [PlayerSpec::All, PlayerSpec::World] {
-            let (aimed, _) = legacy_aim("202", Some(many), Caller::Operator);
-
-            assert!(aimed.is_err(), "{many}");
-        }
     }
 
     #[test]
@@ -166,26 +246,87 @@ mod tests {
             Caller::Player(ME),
         );
 
-        assert_eq!(aimed, Ok(Some(ME)));
+        assert_eq!(aimed, Ok(Aim::One(ME)));
+    }
+
+    #[test]
+    fn at_w_means_the_callers_world_else_the_remembered_players() {
+        let other = Some(PlayerSpec::Uid(OTHER));
+
+        assert_eq!(anchor(Caller::Player(ME), other), Some(ME));
+        assert_eq!(anchor(Caller::Operator, other), Some(OTHER));
+        assert_eq!(anchor(Caller::Operator, Some(PlayerSpec::World)), None);
+        assert_eq!(anchor(Caller::Operator, None), None);
     }
 
     #[test]
     fn aiming_at_another_player_needs_the_others_grant() {
-        let registry =
-            CommandRegistry::new(vec![legacy("give", "command.give", TargetRule::Player, ())])
-                .unwrap();
+        let registry = give();
         let give = &registry.commands()[0];
         let held = PermissionSet::parse("command.give").unwrap();
         let both = PermissionSet::parse("command.give,command.give.others").unwrap();
+        let one = |uid| {
+            refused(
+                give,
+                PlayerSpec::Uid(uid),
+                &[uid],
+                Caller::Player(ME),
+                &held,
+            )
+        };
 
-        let others = refused(give, OTHER, Caller::Player(ME), &held);
-
-        assert_eq!(
-            others.as_ref().map(PermissionNode::as_str),
-            Some("command.give.others")
+        assert_eq!(texts(one(OTHER)).as_deref(), Some("command.give.others"));
+        assert_eq!(one(ME), None);
+        let with_both = refused(
+            give,
+            PlayerSpec::Uid(OTHER),
+            &[OTHER],
+            Caller::Player(ME),
+            &both,
         );
-        assert_eq!(refused(give, ME, Caller::Player(ME), &held), None);
-        assert_eq!(refused(give, OTHER, Caller::Player(ME), &both), None);
-        assert!(refused(give, ME, Caller::Operator, &held).is_some());
+        assert_eq!(with_both, None);
+        let console = refused(give, PlayerSpec::Uid(ME), &[ME], Caller::Operator, &held);
+        assert!(console.is_some());
+    }
+
+    #[test]
+    fn several_players_also_need_the_selector_grant() {
+        let registry = give();
+        let give = &registry.commands()[0];
+        let held = PermissionSet::parse("command.give,command.give.others").unwrap();
+        let many = PermissionSet::parse("command.give.others,command.selector.many").unwrap();
+
+        let refused_all = refused(
+            give,
+            PlayerSpec::All,
+            &[ME, OTHER],
+            Caller::Player(ME),
+            &held,
+        );
+        let allowed = refused(
+            give,
+            PlayerSpec::World,
+            &[ME, OTHER],
+            Caller::Operator,
+            &many,
+        );
+
+        assert_eq!(texts(refused_all).as_deref(), Some("command.selector.many"));
+        assert_eq!(allowed, None);
+    }
+
+    #[test]
+    fn a_selector_that_is_only_the_caller_needs_neither_grant() {
+        let registry = give();
+        let give = &registry.commands()[0];
+        let held = PermissionSet::parse("command.give").unwrap();
+
+        for many in [PlayerSpec::World, PlayerSpec::All] {
+            assert_eq!(
+                refused(give, many, &[ME], Caller::Player(ME), &held),
+                None,
+                "{many}"
+            );
+        }
     }
 }

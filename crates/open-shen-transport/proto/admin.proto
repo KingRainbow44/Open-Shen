@@ -121,6 +121,9 @@ message ClockOp {
   }
 }
 
+// Answered with one decimal uid per output line: every player in the target's world, lowest first
+message WorldMembersOp {}
+
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
@@ -143,6 +146,7 @@ message AdminOp {
     ClockOp clock = 18;              // sdk's clock/<region> setting
     AvatarRenameAuditResult avatar_rename_audit_result = 19;  // appended as an offline op
     ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
+    WorldMembersOp world_members = 21;                        // what @w means, read by the router
   }
 }
 

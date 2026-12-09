@@ -13,7 +13,7 @@ The game server: world tasks, login and save, offline operations.
   `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. The
+  spawn, prop, godmode, quest, heal, custom, the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
   lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
   target. `prop` sets every prop:

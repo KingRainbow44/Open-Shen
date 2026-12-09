@@ -35,8 +35,8 @@ stock commands.
   spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
   parser over the raw words: an op to route, a `LocalRun`, an `AccountCall`).
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: the old parsers with pack names in the line's
-  language, `PackLookup` in it, `LocalPlayers` gathered per line, local runs off the async threads,
-  the audit tracker with the reply deadline.
+  language, `PackLookup` in it, local runs off the async threads, the audit tracker with the reply
+  deadline, each call of a fan-out on its own.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
@@ -126,8 +126,6 @@ stock commands.
   `Builtin`, the `Commands` world resource, `CallerLang` (the language of the op a world runs,
   which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
   from the dispatcher.
-- `players.rs`: `LocalPlayers`, the `open_shen_commands::Players` over the players this game hosts
-  (`gather` reads their nicknames from their worlds); `known` is hosted only.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
   and the build checks, `CommandError`.
 - `remote.rs`: `command_info`, `reported` (every spec for node), the `TargetRule` to

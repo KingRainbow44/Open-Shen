@@ -166,14 +166,14 @@ mod editor {
 
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
-    use crate::commands::players::LocalPlayers;
+    use crate::commands::handle::NoPlayers;
     use crate::config::ConsoleColor;
 
     type LineEditor = rustyline::Editor<Completion, MemHistory>;
     type SharedPlayers = Arc<Mutex<Box<dyn Players + Send + Sync>>>;
     type Queued = Arc<Mutex<std_mpsc::Receiver<String>>>;
 
-    /// A gather waits on every world, so Tab and the hints read the last one instead.
+    /// A fetch waits on node, so Tab and the hints read the last one instead.
     const PLAYERS_REFRESH: Duration = Duration::from_secs(2);
     /// Log lines waiting for the editor; past this, a line goes straight to stdout.
     const QUEUED_LOG_LINES: usize = 1024;
@@ -209,7 +209,7 @@ mod editor {
             std::env::var_os("NO_COLOR").as_deref(),
             std::env::var_os("COLORTERM").as_deref(),
         );
-        let players: SharedPlayers = Arc::new(Mutex::new(Box::new(LocalPlayers::new(Vec::new()))));
+        let players: SharedPlayers = Arc::new(Mutex::new(Box::new(NoPlayers)));
         let suspended = Arc::new(AtomicBool::new(false));
         let completion = Completion {
             console: handle.clone(),

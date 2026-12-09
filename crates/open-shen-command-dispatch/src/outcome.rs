@@ -34,7 +34,7 @@ mod tests {
         assert_eq!(reply(&gave).status, Status::Success);
         assert_eq!(
             plain(&reply(&offline)),
-            ["Error: player 100000001 is offline"]
+            ["Error: Player 100000001 is offline. This command needs an online player."]
         );
     }
 
