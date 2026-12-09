@@ -179,7 +179,7 @@ message AdminCommandRsp {
   int32 game_retcode = 3;
   string message = 4;
   repeated string output = 5;
-  repeated StyledLine styled = 6; // `output` with styles, line for line
+  repeated StyledLine styled = 6; // `output` with styles, line for line; empty when all plain
   CommandStatus status = 7;       // a game older than the field sends 0, success
 }
 

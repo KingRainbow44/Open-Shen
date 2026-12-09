@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
 use open_shen_commands::render::plain;
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Suggestion, Text};
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Style, Suggestion, Text};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
@@ -95,18 +95,32 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
 async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
     let lang = console.lang_of(language(request.message.caller.as_ref()));
     let reply = match command(&console.env, lang, &request.message).await {
-        Ok(reply) => AdminCommandRsp {
-            retcode: Retcode::SUCC.0,
-            output: reply.lines.iter().map(Text::to_plain).collect(),
-            styled: reply.lines.iter().map(StyledLine::from).collect(),
-            status: reply.status.into(),
-            ..AdminCommandRsp::default()
-        },
+        Ok(reply) => command_rsp(&reply),
         Err(error) => error.to_command_rsp(),
     };
 
     if let Err(error) = request.reply(&reply).await {
         debug!("admin command reply dropped: {error}");
+    }
+}
+
+/// `styled` stays empty for an all-plain reply, so a long report travels once.
+fn command_rsp(reply: &Reply) -> AdminCommandRsp {
+    let lines = &reply.lines;
+    let styled = lines
+        .iter()
+        .flat_map(Text::spans)
+        .any(|span| span.style != Style::Plain);
+
+    AdminCommandRsp {
+        retcode: Retcode::SUCC.0,
+        output: lines.iter().map(Text::to_plain).collect(),
+        styled: match styled {
+            true => lines.iter().map(StyledLine::from).collect(),
+            false => Vec::new(),
+        },
+        status: reply.status.into(),
+        ..AdminCommandRsp::default()
     }
 }
 
@@ -330,7 +344,7 @@ mod tests {
         QuestExecType, QuestTables, ResourcePack, SubQuestRow, Table, TypeName,
     };
     use open_shen_transport::Context;
-    use open_shen_transport::admin::{AdminOp, CallerInfo, GrantItemsOp, admin_op};
+    use open_shen_transport::admin::{AdminOp, CallerInfo, CommandStatus, GrantItemsOp, admin_op};
     use open_shen_types::QuestId;
 
     use super::*;
@@ -346,6 +360,19 @@ mod tests {
         let reply = super::command(env, lang, request).await?;
 
         Ok(reply.lines.iter().map(Text::to_plain).collect())
+    }
+
+    #[test]
+    fn an_all_plain_reply_sends_no_styled_lines_and_a_styled_one_sends_its_status() {
+        let plain = command_rsp(&Reply::success("pack 7.2.0: 2 main quests"));
+        let warned = Text::new().plain("Snowed ").value(30).plain(" cm.");
+
+        let styled = command_rsp(&Reply::warning(warned.clone()));
+
+        assert_eq!(plain.output, ["pack 7.2.0: 2 main quests"]);
+        assert!(plain.styled.is_empty());
+        assert_eq!(styled.styled, [StyledLine::from(&warned)]);
+        assert_eq!(styled.status, CommandStatus::WARNING);
     }
 
     #[tokio::test]
