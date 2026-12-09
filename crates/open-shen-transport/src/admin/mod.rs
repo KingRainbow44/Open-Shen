@@ -8,6 +8,7 @@ mod router;
 use std::fmt;
 
 use open_shen_commands::{Reply, Status, Style, Text, render};
+use open_shen_protobuf::Message;
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
@@ -56,12 +57,15 @@ pub struct CommandLine {
     pub canonical: String,
 }
 
+/// Styled lines past this many encoded bytes stay home, well under the broker's payload limit.
+const MAX_STYLED_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, PartialEq)]
 pub struct AdminOutcome {
     pub status: Status,
     /// `render::plain`, with `Error: ` and carets, as readers older than `styled` print it.
     pub lines: Vec<String>,
-    /// The reply's own lines, empty when all plain.
+    /// The reply's own lines, empty when all plain or past `MAX_STYLED_BYTES`.
     pub styled: Vec<StyledLine>,
 }
 
@@ -97,15 +101,21 @@ impl AdminOutcome {
     }
 }
 
-/// `lines` for the wire, or none when every span is plain.
+/// `lines` for the wire, or none when every span is plain or they would encode too big.
 pub fn styled_lines(lines: &[Text]) -> Vec<StyledLine> {
     let styled = lines
         .iter()
         .flat_map(Text::spans)
         .any(|span| span.style != Style::Plain);
+    if !styled {
+        return Vec::new();
+    }
 
-    match styled {
-        true => lines.iter().map(StyledLine::from).collect(),
+    let lines: Vec<StyledLine> = lines.iter().map(StyledLine::from).collect();
+    let size: usize = lines.iter().map(Message::encoded_len).sum();
+
+    match size <= MAX_STYLED_BYTES {
+        true => lines,
         false => Vec::new(),
     }
 }
@@ -546,6 +556,17 @@ mod tests {
         assert_eq!(outcome.reply(), refused);
         assert!(plain.styled.is_empty());
         assert_eq!(plain.reply(), Reply::info("Pack 7.2.0 holds 2 quests."));
+    }
+
+    #[test]
+    fn styled_lines_past_the_cap_are_left_out() {
+        let line = Text::new().value("x".repeat(1024));
+
+        let fits = styled_lines(&vec![line.clone(); 1000]);
+        let huge = styled_lines(&vec![line; 1100]);
+
+        assert_eq!(fits.len(), 1000);
+        assert!(huge.is_empty());
     }
 
     #[test]

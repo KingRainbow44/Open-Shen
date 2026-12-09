@@ -103,7 +103,7 @@ async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCo
     }
 }
 
-/// `output` is the plain form an older router prints; `styled` goes only when a span is styled.
+/// `output` is the plain form an older router prints; `styled` goes only when styled and small.
 fn command_rsp(reply: &Reply) -> AdminCommandRsp {
     AdminCommandRsp {
         retcode: Retcode::SUCC.0,
