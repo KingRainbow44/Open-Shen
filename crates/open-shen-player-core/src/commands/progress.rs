@@ -1,8 +1,7 @@
 //! `lockpoint`, `openstate` and `daily`: undo map unlocks, set open states, run the daily reset.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Entity, GameData, World, WorldCommand, WorldExec, target_uid};
 use open_shen_types::{PointId, SceneId};
@@ -67,10 +66,11 @@ fn lock(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
         ))
     })?;
 
-    Ok(Reply::success(format!(
-        "Locked {dropped} of the {} given in scene {scene}.",
-        counted(points.len() as i64, "point", "points")
-    )))
+    let line = text!("Locked {dropped:value} of the ", dropped)
+        .counted(points.len() as i64, "point", "points")
+        .append(text!(" given in scene {scene:value}.", scene));
+
+    Ok(Reply::success(line))
 }
 
 /// Opens what the early quests would, so the rest of the game is reachable without them.
@@ -81,20 +81,26 @@ fn open_all(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failur
     let states = rows.iter().map(|row| (OpenStateId(row.id), 1));
     open_state::set_many(world, player, states);
 
-    Ok(Reply::success(format!(
-        "Opened {} for player {uid}.",
-        counted(rows.len() as i64, "open state", "open states")
-    )))
+    let line = Text::new()
+        .plain("Opened ")
+        .counted(rows.len() as i64, "open state", "open states")
+        .append(text!(" for player {uid:player}.", uid));
+
+    Ok(Reply::success(line))
 }
 
 fn reset(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let uid = target_uid(world, player)?;
     let open = open_state::reset(world, player);
 
-    Ok(Reply::success(format!(
-        "Reset the open states of player {uid} to a fresh login's, with {} open.",
-        counted(open as i64, "state", "states")
-    )))
+    let line = text!(
+        "Reset the open states of player {uid:player} to a fresh login's, with ",
+        uid
+    )
+    .counted(open as i64, "state", "states")
+    .plain(" open.");
+
+    Ok(Reply::success(line))
 }
 
 fn set(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -102,8 +108,11 @@ fn set(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure>
     let uid = target_uid(world, player)?;
     open_state::set(world, player, OpenStateId(id), value);
 
-    Ok(Reply::success(format!(
-        "Set open state {id} of player {uid} to {value}."
+    Ok(Reply::success(text!(
+        "Set open state {id:value} of player {uid:player} to {value:value}.",
+        id,
+        uid,
+        value
     )))
 }
 
@@ -113,8 +122,9 @@ fn refresh(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure
     force_refresh(world, player)
         .ok_or_else(|| Failure::not_found(format!("Player {uid} has no daily reset to run.")))?;
 
-    Ok(Reply::success(format!(
-        "Ran the daily reset of player {uid}."
+    Ok(Reply::success(text!(
+        "Ran the daily reset of player {uid:player}.",
+        uid
     )))
 }
 

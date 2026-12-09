@@ -2,7 +2,7 @@
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Entity, GameData, World, WorldCommand, WorldExec, target_uid};
 use open_shen_proto::game::ActionReasonType;
@@ -82,9 +82,10 @@ fn add(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure>
     }
 
     match obtain(world, player, id, ActionReasonType::GM, AddNotify::Send) {
-        ObtainOutcome::Created { .. } => Ok(Reply::success(format!(
-            "Gave avatar {} to player {uid}.",
-            id.0
+        ObtainOutcome::Created { .. } => Ok(Reply::success(text!(
+            "Gave avatar {id:value} to player {uid:player}.",
+            id = id.0,
+            uid
         ))),
         _ => Err(Failure::refused(format!(
             "Avatar {} could not join the roster of player {uid}.",
@@ -113,9 +114,13 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
         .get::<AvatarCore>(avatar)
         .map_or(0, |core| core.promote_level);
 
-    Ok(Reply::success(format!(
-        "Avatar {} of player {uid} is now level {level}, at ascension {promote_level}.",
-        id.0
+    Ok(Reply::success(text!(
+        "Avatar {id:value} of player {uid:player} is now level {level:value}, at ascension \
+         {promote_level:value}.",
+        id = id.0,
+        uid,
+        level,
+        promote_level
     )))
 }
 
@@ -147,11 +152,17 @@ fn unlock(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
         })
     })?;
 
-    Ok(Reply::success(format!(
-        "Unlocked {} of avatar {} for player {uid}, {count} in all.",
-        counted(unlocked.len() as i64, "constellation", "constellations"),
-        id.0
-    )))
+    let line = Text::new()
+        .plain("Unlocked ")
+        .counted(unlocked.len() as i64, "constellation", "constellations")
+        .append(text!(
+            " of avatar {id:value} for player {uid:player}, {count:value} in all.",
+            id = id.0,
+            uid,
+            count
+        ));
+
+    Ok(Reply::success(line))
 }
 
 fn owned(world: &World, player: Entity, uid: Uid, id: AvatarId) -> Result<Entity, Failure> {
