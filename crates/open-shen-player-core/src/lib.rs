@@ -2,6 +2,7 @@
 
 pub mod avatar;
 pub mod basic;
+pub mod commands;
 pub mod dungeon_records;
 pub mod equip;
 pub mod event;
@@ -22,4 +23,5 @@ fn build(registrar: &mut Registrar) {
     team::register(registrar);
     scene_progress::register(registrar);
     dungeon_records::register(registrar);
+    commands::register(registrar);
 }
