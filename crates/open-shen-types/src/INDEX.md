@@ -21,7 +21,7 @@ retcodes, session values and permission sets.
   `from_wire` per client shift, `is_client_allocated`, `i64` conversions for Lua.
 - `ids/item.rs`: `ItemCount`, an item id with a count.
 - `ids/mod.rs`: Id newtypes (`Uid`, `Guid`, excel, scene and schedule ids), `Guid` packing,
-  `AbilityHash::of`, `ItemLimitType` and the official codes the server sets.
+  `AbilityHash::of`, `ItemLimitType` and the official codes the server sets, `NAMED` by name.
 - `lib.rs`: Re-exports only; every module is private.
 - `macros.rs`: Crate-private `id!` (shared id derives) and `code_enum!` (variant, code and excel
   string from one table, plus `Unknown`; `from_name` in any case, the shared prefix optional,

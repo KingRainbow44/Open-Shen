@@ -72,110 +72,121 @@ impl Guid {
     }
 }
 
-/// The 3.4 codes, unchanged in the 7.2 client's enum, plus four offering types 3.4 lacks.
-impl ItemLimitType {
-    pub const NONE: Self = Self(0);
-    pub const UNLIMITED: Self = Self(1);
-    pub const GM: Self = Self(2);
-    pub const QUEST: Self = Self(3);
-    pub const CITY_UPGRADE: Self = Self(4);
-    pub const UNLOCK_TRANS_POINT: Self = Self(5);
-    pub const UNLOCK_DUNGEON: Self = Self(6);
-    pub const INVESTIGATION: Self = Self(7);
-    pub const PLAYER_LEVEL_UPGRADE: Self = Self(8);
-    pub const PUSH_TIPS_REWARD: Self = Self(9);
-    pub const BATTLE_PASS_PAID_REWARD: Self = Self(13);
-    pub const ONEOFF_BIG_WORLD_DROP: Self = Self(14);
-    pub const ONEOFF_DUNGEON_DROP: Self = Self(16);
-    pub const GACHA_TOKEN_DROP: Self = Self(20);
-    pub const DAILY_BIG_WORLD_DROP: Self = Self(22);
-    pub const DAILY_DUNGEON_DROP: Self = Self(23);
-    pub const NORMAL_DUNGEON: Self = Self(27);
-    pub const DAILY_TASK: Self = Self(28);
-    pub const DAILY_TASK_SCORE: Self = Self(29);
-    pub const RAND_TASK_DROP: Self = Self(30);
-    pub const EXPEDITION: Self = Self(31);
-    pub const SMALL_MONSTER_DIE: Self = Self(32);
-    pub const ELITE_MONSTER_DIE: Self = Self(33);
-    pub const BOSS_MONSTER_DIE: Self = Self(34);
-    pub const BIG_BOSS_MONSTER_DIE: Self = Self(35);
-    pub const SMALL_ENV_ANIMAL_DIE: Self = Self(36);
-    pub const MONSTER_EXCEL_DROP: Self = Self(37);
-    pub const REPEATABLE_QUEST_REWARD: Self = Self(38);
-    pub const ENV_ANIMAL: Self = Self(39);
-    pub const GATHER: Self = Self(40);
-    pub const QUEST_ADD_ITEM: Self = Self(42);
-    pub const BONUS_ACTIVITY: Self = Self(43);
-    pub const TOWER_MONTHLY: Self = Self(44);
-    pub const BATTLE_PASS_LEVEL_REWARD: Self = Self(45);
-    pub const SIGN_IN: Self = Self(46);
-    pub const RANDOM_CHEST: Self = Self(53);
-    pub const USE_ITEM: Self = Self(54);
-    pub const USE_ITEM_REWARD: Self = Self(55);
-    pub const BLOSSOM_CHEST_DROP: Self = Self(56);
-    pub const MP_PLAY_DROP: Self = Self(57);
-    pub const FORGE_DROP: Self = Self(58);
-    pub const MP_PLAY_CRUCIBLE_DROP: Self = Self(59);
-    pub const ACTIVITY_TRIAL_AVATAR: Self = Self(62);
-    pub const MONTH_CARD: Self = Self(65);
-    pub const BIRTHDAY_BENEFIT: Self = Self(67);
-    pub const ACHIEVEMENT_REWARD: Self = Self(68);
-    pub const ACHIEVEMENT_GOAL_REWARD: Self = Self(69);
-    pub const DESTROY_RETURN_MATERIAL: Self = Self(70);
-    pub const TOWER_REWARD: Self = Self(71);
-    pub const FETTER_LEVEL_REWARD: Self = Self(73);
-    pub const DUNGEON_FIRST_PASS_REWARD: Self = Self(74);
-    pub const CITY_REPUTATION_LEVEL: Self = Self(77);
-    pub const CITY_REPUTATION_QUEST: Self = Self(78);
-    pub const UPGRADE_WEAPON_RETURN_MATERIAL: Self = Self(79);
-    pub const CITY_REPUTATION_REQUEST: Self = Self(80);
-    pub const HUNTING_REWARD: Self = Self(81);
-    pub const CITY_REPUTATION_EXPLORE: Self = Self(82);
-    pub const ACTIVITY_ASTER_DROP: Self = Self(85);
-    pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
-    pub const SNOW_MOUNTAIN_TREE_TASK: Self = Self(88);
-    pub const SNOW_MOUNTAIN_TREE_LEVEL: Self = Self(89);
-    pub const ACTIVITY_EFFIGY_REWARD: Self = Self(91);
-    pub const REUNION_REWARD: Self = Self(92);
-    pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
-    pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
-    pub const MIRACLE_RING_REWARD: Self = Self(98);
-    pub const ACTIVITY_EXPEDITION_REWARD: Self = Self(99);
-    pub const COOP_TASK_REWARD: Self = Self(1403);
-    pub const WATER_SPIRIT_DROP: Self = Self(1406);
-    pub const HIT_TREE_DROP: Self = Self(1501);
-    pub const ACTIVITY_CHANNELLER_SLAB: Self = Self(1503);
-    pub const FURNITURE_MAKE_CANCEL: Self = Self(1506);
-    pub const HOME_LEVELUP_REWARD: Self = Self(1507);
-    pub const FURNITURE_MAKE: Self = Self(1508);
-    pub const ACTIVITY_CONDITION_MAIL_REWARD: Self = Self(1509);
-    pub const BATTLE_PASS_NOTIFY_MAIL_REWARD: Self = Self(1510);
-    pub const HOME_RESOURCE: Self = Self(1512);
-    pub const ACTIVITY_SUMMER_TIME_REWARD: Self = Self(1601);
-    pub const RELIQUARY_DECOMPOSE: Self = Self(1603);
-    pub const HOME_EVENT_REWARD: Self = Self(1605);
-    pub const EXPLORATION_LINE_LEVEL_REWARD: Self = Self(2002);
-    pub const HOME_FURNITURE_MAKE_RETURN: Self = Self(2008);
-    pub const FISH_REWARD: Self = Self(2102);
-    pub const ACTIVITY_ROGUELIKE_DUNGEON: Self = Self(2200);
-    pub const CAPTURE_REWARD: Self = Self(2300);
-    pub const WINTER_CAMP_DROP: Self = Self(2302);
-    pub const CAPTURE_NONE_DROP: Self = Self(2303);
-    pub const ACTIVITY_MICHIAE_MATSURI: Self = Self(2500);
-    pub const LUMEN_STONE_LEVEL: Self = Self(2600);
-    pub const ACTIVITY_GACHA: Self = Self(2700);
-    pub const GIVING_TAKE_BACK: Self = Self(2800);
-    pub const WOOD_EXCHANGE: Self = Self(3002);
-    pub const ACTIVITY_VINTAGE: Self = Self(3102);
-    pub const AVATAR_RENAME: Self = Self(3301);
-    pub const GCG_LEVEL_REWARD: Self = Self(3302);
-    pub const GCG_CHALLENGE_REWARD: Self = Self(3303);
-    pub const GCG_REPEATABLE_CHALLENGE_REWARD: Self = Self(3304);
-    pub const COMPOUND_DROP: Self = Self(3402);
-    pub const OFFERING_PARI_LEVEL: Self = Self(3602);
-    pub const SILONG: Self = Self(4400);
-    pub const FIRMAMENTMNEMO_OFFERING_REWARD: Self = Self(6506);
-    pub const ALTAR_OFFERING_REWARD: Self = Self(7012);
+macro_rules! item_limit_types {
+    ($($name:ident = $code:literal,)*) => {
+        impl ItemLimitType {
+            $(pub const $name: Self = Self($code);)*
+
+            /// Every named code by its client name, `NONE` included.
+            pub const NAMED: &[(&str, Self)] = &[$((stringify!($name), Self::$name),)*];
+        }
+    };
+}
+
+// The 3.4 codes, unchanged in the 7.2 client's enum, plus four offering types 3.4 lacks.
+item_limit_types! {
+    NONE = 0,
+    UNLIMITED = 1,
+    GM = 2,
+    QUEST = 3,
+    CITY_UPGRADE = 4,
+    UNLOCK_TRANS_POINT = 5,
+    UNLOCK_DUNGEON = 6,
+    INVESTIGATION = 7,
+    PLAYER_LEVEL_UPGRADE = 8,
+    PUSH_TIPS_REWARD = 9,
+    BATTLE_PASS_PAID_REWARD = 13,
+    ONEOFF_BIG_WORLD_DROP = 14,
+    ONEOFF_DUNGEON_DROP = 16,
+    GACHA_TOKEN_DROP = 20,
+    DAILY_BIG_WORLD_DROP = 22,
+    DAILY_DUNGEON_DROP = 23,
+    NORMAL_DUNGEON = 27,
+    DAILY_TASK = 28,
+    DAILY_TASK_SCORE = 29,
+    RAND_TASK_DROP = 30,
+    EXPEDITION = 31,
+    SMALL_MONSTER_DIE = 32,
+    ELITE_MONSTER_DIE = 33,
+    BOSS_MONSTER_DIE = 34,
+    BIG_BOSS_MONSTER_DIE = 35,
+    SMALL_ENV_ANIMAL_DIE = 36,
+    MONSTER_EXCEL_DROP = 37,
+    REPEATABLE_QUEST_REWARD = 38,
+    ENV_ANIMAL = 39,
+    GATHER = 40,
+    QUEST_ADD_ITEM = 42,
+    BONUS_ACTIVITY = 43,
+    TOWER_MONTHLY = 44,
+    BATTLE_PASS_LEVEL_REWARD = 45,
+    SIGN_IN = 46,
+    RANDOM_CHEST = 53,
+    USE_ITEM = 54,
+    USE_ITEM_REWARD = 55,
+    BLOSSOM_CHEST_DROP = 56,
+    MP_PLAY_DROP = 57,
+    FORGE_DROP = 58,
+    MP_PLAY_CRUCIBLE_DROP = 59,
+    ACTIVITY_TRIAL_AVATAR = 62,
+    MONTH_CARD = 65,
+    BIRTHDAY_BENEFIT = 67,
+    ACHIEVEMENT_REWARD = 68,
+    ACHIEVEMENT_GOAL_REWARD = 69,
+    DESTROY_RETURN_MATERIAL = 70,
+    TOWER_REWARD = 71,
+    FETTER_LEVEL_REWARD = 73,
+    DUNGEON_FIRST_PASS_REWARD = 74,
+    CITY_REPUTATION_LEVEL = 77,
+    CITY_REPUTATION_QUEST = 78,
+    UPGRADE_WEAPON_RETURN_MATERIAL = 79,
+    CITY_REPUTATION_REQUEST = 80,
+    HUNTING_REWARD = 81,
+    CITY_REPUTATION_EXPLORE = 82,
+    ACTIVITY_ASTER_DROP = 85,
+    ACTIVITY_DRAGON_SPINE_DROP = 87,
+    SNOW_MOUNTAIN_TREE_TASK = 88,
+    SNOW_MOUNTAIN_TREE_LEVEL = 89,
+    ACTIVITY_EFFIGY_REWARD = 91,
+    REUNION_REWARD = 92,
+    AVATAR_PROMOTE_REWARD = 93,
+    ACTIVITY_TREASURE_MAP_REWARD = 95,
+    MIRACLE_RING_REWARD = 98,
+    ACTIVITY_EXPEDITION_REWARD = 99,
+    COOP_TASK_REWARD = 1403,
+    WATER_SPIRIT_DROP = 1406,
+    HIT_TREE_DROP = 1501,
+    ACTIVITY_CHANNELLER_SLAB = 1503,
+    FURNITURE_MAKE_CANCEL = 1506,
+    HOME_LEVELUP_REWARD = 1507,
+    FURNITURE_MAKE = 1508,
+    ACTIVITY_CONDITION_MAIL_REWARD = 1509,
+    BATTLE_PASS_NOTIFY_MAIL_REWARD = 1510,
+    HOME_RESOURCE = 1512,
+    ACTIVITY_SUMMER_TIME_REWARD = 1601,
+    RELIQUARY_DECOMPOSE = 1603,
+    HOME_EVENT_REWARD = 1605,
+    EXPLORATION_LINE_LEVEL_REWARD = 2002,
+    HOME_FURNITURE_MAKE_RETURN = 2008,
+    FISH_REWARD = 2102,
+    ACTIVITY_ROGUELIKE_DUNGEON = 2200,
+    CAPTURE_REWARD = 2300,
+    WINTER_CAMP_DROP = 2302,
+    CAPTURE_NONE_DROP = 2303,
+    ACTIVITY_MICHIAE_MATSURI = 2500,
+    LUMEN_STONE_LEVEL = 2600,
+    ACTIVITY_GACHA = 2700,
+    GIVING_TAKE_BACK = 2800,
+    WOOD_EXCHANGE = 3002,
+    ACTIVITY_VINTAGE = 3102,
+    AVATAR_RENAME = 3301,
+    GCG_LEVEL_REWARD = 3302,
+    GCG_CHALLENGE_REWARD = 3303,
+    GCG_REPEATABLE_CHALLENGE_REWARD = 3304,
+    COMPOUND_DROP = 3402,
+    OFFERING_PARI_LEVEL = 3602,
+    SILONG = 4400,
+    FIRMAMENTMNEMO_OFFERING_REWARD = 6506,
+    ALTAR_OFFERING_REWARD = 7012,
 }
 
 impl AbilityHash {
@@ -207,6 +218,23 @@ mod tests {
         let guid = Guid::new(Uid(u32::MAX), u32::MAX - 1);
         assert_eq!(guid.owner(), Uid(u32::MAX));
         assert_eq!(guid.seq(), u32::MAX - 1);
+    }
+
+    #[test]
+    fn every_named_item_limit_type_has_its_own_name_and_code() {
+        let mut names: Vec<&str> = ItemLimitType::NAMED.iter().map(|(name, _)| *name).collect();
+        let mut codes: Vec<u32> = ItemLimitType::NAMED
+            .iter()
+            .map(|(_, code)| code.0)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        codes.sort_unstable();
+        codes.dedup();
+
+        assert_eq!(names.len(), ItemLimitType::NAMED.len());
+        assert_eq!(codes.len(), ItemLimitType::NAMED.len());
+        assert!(ItemLimitType::NAMED.contains(&("GM", ItemLimitType::GM)));
     }
 
     #[test]
