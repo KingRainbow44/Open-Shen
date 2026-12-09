@@ -177,6 +177,8 @@ pub enum ErrorKind {
         first: Box<str>,
         second: Box<str>,
     },
+    #[error("There is no page {page}. Type help {pages} for the last page.")]
+    NoSuchPage { page: u32, pages: u32 },
 }
 
 /// `a`, `a or b`, `a, b or c`.

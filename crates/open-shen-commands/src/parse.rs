@@ -7,6 +7,7 @@ use open_shen_types::PermissionSet;
 use crate::arg::{ArgType, ArgValue};
 use crate::args::Args;
 use crate::error::{ErrorKind, Expectation, ParseError, closest};
+use crate::help::HelpLayout;
 use crate::lookup::{Lookup, LookupCx};
 use crate::named;
 use crate::player::{self, Caller, PlayerSpec, Players};
@@ -21,6 +22,7 @@ pub struct Context<'a> {
     pub target: TargetSource,
     pub lookup: &'a dyn Lookup,
     pub players: &'a dyn Players,
+    pub help: HelpLayout,
 }
 
 /// Where a target comes from when the line does not type one.
@@ -1153,6 +1155,7 @@ mod tests {
             target: TargetSource::None,
             lookup: &Pack,
             players: &Online,
+            help: HelpLayout::Unpaged,
         };
 
         let error = tree.parse("heal @s", &cx).unwrap_err();

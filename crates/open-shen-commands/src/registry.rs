@@ -22,12 +22,13 @@ pub enum Builtin {
 
 /// Names no command may take: `command.selector.many` must never be a command's node.
 const RESERVED: &[&str] = &["selector"];
+const MAX_HELP_PAGE: i64 = 999;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum RegistryError {
     #[error("command name {0} is used twice")]
     Duplicate(Box<str>),
-    #[error("command name {0} is not lowercase ascii")]
+    #[error("command name {0} is not lowercase ascii, or is digits alone")]
     BadName(Box<str>),
     #[error("command name {0} is reserved")]
     Reserved(Box<str>),
@@ -326,7 +327,7 @@ impl<H> CommandTree<H> {
     }
 
     /// `requires` on nodes and parameters; one may repeat across branches.
-    fn extra_nodes(&self) -> impl Iterator<Item = &PermissionNode> {
+    pub(crate) fn extra_nodes(&self) -> impl Iterator<Item = &PermissionNode> {
         self.nodes().iter().flat_map(|node| {
             let params = node
                 .named
@@ -557,12 +558,13 @@ impl<H> CommandTree<H> {
     }
 }
 
-/// `help [command] [subcommand...]`.
+/// `help [page]` or `help <command> [subcommand...]`; no command is named by digits alone.
 fn help() -> CommandDef<Builtin> {
     builtin("help")
         .alias("?")
         .summary("List the commands you may run, or describe one.")
         .runs(Builtin::Help)
+        .then(arg("page", ArgType::int(1, MAX_HELP_PAGE)).runs(Builtin::Help))
         .then(
             arg("command", ArgType::word("<command>"))
                 .runs(Builtin::Help)
@@ -591,7 +593,7 @@ fn others_fitting(base: &PermissionNode) -> Result<PermissionNode, RegistryError
 }
 
 /// `command.quest.accept` below `command.quest`; a remote tree may not loosen its own grant.
-fn is_below(node: &PermissionNode, base: &PermissionNode) -> bool {
+pub(crate) fn is_below(node: &PermissionNode, base: &PermissionNode) -> bool {
     node.as_str()
         .strip_prefix(base.as_str())
         .is_some_and(|rest| rest.starts_with('.'))
@@ -605,8 +607,9 @@ struct Scope {
     player: bool,
 }
 
+/// Digits alone are refused: `help 2` is a page.
 fn is_valid_name(name: &str) -> bool {
-    !name.is_empty()
+    !name.bytes().all(|byte| byte.is_ascii_digit())
         && name
             .bytes()
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
@@ -816,7 +819,7 @@ mod tests {
 
     #[test]
     fn a_name_outside_lowercase_ascii_or_a_line_grammar_alias_fails_the_build() {
-        for name in ["Give", "give me", "", "gíve"] {
+        for name in ["Give", "give me", "", "gíve", "2"] {
             let built = built(vec![command(name, "command.give").runs("x")]);
             assert_eq!(
                 built.err(),
