@@ -96,10 +96,7 @@ pub(crate) fn env_on(
     );
     let env = RuntimeEnv {
         registry: Arc::new(registry),
-        commands: Arc::new(
-            CommandRegistry::new(crate::commands::stock(), crate::commands::stock_commands())
-                .unwrap(),
-        ),
+        commands: Arc::new(CommandRegistry::new(crate::commands::stock_commands()).unwrap()),
         offline_ops: Arc::default(),
         data: Arc::new(test_pack()),
         config,

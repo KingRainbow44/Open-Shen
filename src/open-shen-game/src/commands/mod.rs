@@ -1,10 +1,9 @@
-//! Admin commands: specs, the registry, the shared line path and the stock commands.
+//! Admin commands: the registry, the shared line path and the stock commands.
 
 #[cfg(feature = "feature-activity")]
 mod activity;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod activity_play;
-pub mod args;
 pub mod combat;
 mod coop;
 #[cfg(feature = "feature-exploration")]
@@ -44,7 +43,7 @@ pub(crate) mod world;
 use std::sync::Arc;
 
 use open_shen_commands::CommandDef;
-use open_shen_ecs::prelude::{Entity, Resource, World};
+use open_shen_ecs::prelude::Resource;
 use open_shen_transport::admin::{AdminOp, admin_op};
 
 #[cfg(feature = "feature-activity")]
@@ -75,57 +74,9 @@ pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::widget;
 
-use args::{ArgError, ArgReader};
 use handler::Handler;
 
-use crate::runtime::RuntimeEnv;
-
-pub struct CommandSpec {
-    /// `[a-z0-9_-]`, unique across every name and alias.
-    pub name: &'static str,
-    pub aliases: &'static [&'static str],
-    /// `"give <item_id> [count]"`
-    pub usage: &'static str,
-    pub summary: &'static str,
-    /// A `PermissionNode` checked when the registry is built, `None` only for a builtin.
-    pub node: Option<&'static str>,
-    pub target: TargetRule,
-    pub kind: SpecKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetRule {
-    /// Server-wide: list, announce.
-    None,
-    /// Any existing player, with offline targets going through the offline queue.
-    Player,
-    /// The target must be online somewhere in the region.
-    Online,
-}
-
-pub enum SpecKind {
-    /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
-    Custom(CustomExec),
-    /// Runs on the game process that read the line, with no target.
-    Local { check: LocalCheck, exec: LocalExec },
-    /// Answered by the frontend itself.
-    Builtin(Builtin),
-}
-
-pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
-
-/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
-pub type LocalCheck = fn(&mut ArgReader<'_>) -> Result<(), ArgError>;
-
-pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Builtin {
-    Help,
-    Target,
-}
-
-/// The registry in every world, for the executor's custom commands.
+/// The registry in every world, for the executor's world commands.
 #[derive(Resource, Clone)]
 pub struct Commands(pub Arc<CommandRegistry>);
 
@@ -157,29 +108,6 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
 /// A stock op as a typed command's builder hands it to the router.
 fn stock_op(op: admin_op::Op) -> AdminOp {
     AdminOp { op: Some(op), ..AdminOp::default() }
-}
-
-pub fn stock() -> Vec<CommandSpec> {
-    vec![
-        CommandSpec {
-            name: "help",
-            aliases: &["?"],
-            usage: "help [command]",
-            summary: "list the commands you may run",
-            node: None,
-            target: TargetRule::None,
-            kind: SpecKind::Builtin(Builtin::Help),
-        },
-        CommandSpec {
-            name: "target",
-            aliases: &["t"],
-            usage: "target <player> | target off",
-            summary: "aim later commands at a player",
-            node: None,
-            target: TargetRule::None,
-            kind: SpecKind::Builtin(Builtin::Target),
-        },
-    ]
 }
 
 #[cfg(test)]
@@ -274,6 +202,24 @@ mod tests {
             .into_iter()
             .find(|command| command.name() == name);
         found.unwrap_or_else(|| panic!("no plugin registers {name}"))
+    }
+
+    #[test]
+    fn the_stock_game_registers_no_raw_word_tree_of_its_own() {
+        use open_shen_commands::{NodeKind, RAW_WORDS};
+
+        let commands = crate::builder::GameBuilder::stock()
+            .assemble()
+            .unwrap()
+            .commands;
+        assert!(!commands.trees().commands().is_empty());
+
+        for tree in commands.trees().commands() {
+            let raw = tree.nodes().iter().any(|node| {
+                matches!(&node.kind, NodeKind::Argument { name, .. } if name.as_ref() == RAW_WORDS)
+            });
+            assert!(!raw, "{} reads its line as raw words", tree.name());
+        }
     }
 
     #[test]

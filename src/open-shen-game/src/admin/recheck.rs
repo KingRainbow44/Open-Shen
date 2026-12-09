@@ -72,28 +72,18 @@ fn custom_required(
         return Ok(Vec::new());
     };
 
-    if let Some(tree) = commands.world_command(&custom.name) {
-        let hash = commands.tree_hash(&custom.name);
-        let parsed = match world::parse(tree, hash, custom, uid, pack, lang) {
-            Ok(parsed) => parsed,
-            Err(_) if custom.tree_hash != hash => return Ok(Vec::new()),
-            Err(error) => return Err(AdminError::BadArgument(error.kind.to_string())),
-        };
-
-        return Ok([tree.required(&parsed), aimed(tree, caller, uid)].concat());
-    }
-
-    let trees = commands.trees().commands();
-    // The world finds a legacy spec in any case, so we match it the same way.
-    let named = |tree: &&CommandTree<Handler>| tree.name().eq_ignore_ascii_case(&custom.name);
-    let Some(tree) = trees.iter().find(named) else {
+    let Some(tree) = commands.world_command(&custom.name) else {
         return Ok(Vec::new());
     };
 
-    // A legacy tree reads raw words, so its own node is all it needs.
-    let own = tree.permission().cloned();
+    let hash = commands.tree_hash(&custom.name);
+    let parsed = match world::parse(tree, hash, custom, uid, pack, lang) {
+        Ok(parsed) => parsed,
+        Err(_) if custom.tree_hash != hash => return Ok(Vec::new()),
+        Err(error) => return Err(AdminError::BadArgument(error.kind.to_string())),
+    };
 
-    Ok(own.into_iter().chain(aimed(tree, caller, uid)).collect())
+    Ok([tree.required(&parsed), aimed(tree, caller, uid)].concat())
 }
 
 /// `.others` when `uid` is not the caller.
@@ -119,8 +109,6 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::commands::handler::Handler;
-    use crate::commands::{CommandSpec, SpecKind, TargetRule as SpecTarget};
 
     const UID: Uid = Uid(100_000_001);
 
@@ -128,21 +116,8 @@ mod tests {
         Ok(Reply::success("Snowed."))
     }
 
-    fn rain(_: &mut World, _: Entity, _: &[String]) -> Result<Vec<String>, String> {
-        Ok(vec!["Rained.".to_owned()])
-    }
-
-    /// `snow fall <player> <depth>`, so a line needs `command.snow.fall`; `rain` is legacy.
+    /// `snow fall <player> <depth>`, so a line needs `command.snow.fall`.
     fn registry() -> CommandRegistry {
-        let rain = CommandSpec {
-            name: "rain",
-            aliases: &[],
-            usage: "rain",
-            summary: "",
-            node: Some("command.rain"),
-            target: SpecTarget::Online,
-            kind: SpecKind::Custom(rain),
-        };
         let exec: WorldExec = snow;
         let snow = command("snow", "command.snow")
             .target(TargetRule::Online)
@@ -151,7 +126,7 @@ mod tests {
             )
             .map_runs(Handler::World);
 
-        CommandRegistry::new(vec![rain], vec![snow]).unwrap()
+        CommandRegistry::new(vec![snow]).unwrap()
     }
 
     fn request(caller: Caller, grants: Option<&str>, op: admin_op::Op) -> AdminCommandReq {
@@ -240,21 +215,6 @@ mod tests {
 
         assert_eq!(rechecked(&exact), denied("command.snow.fall"));
         assert_eq!(rechecked(&held), Ok(()));
-    }
-
-    #[test]
-    fn a_legacy_command_needs_its_own_node_in_any_case() {
-        let tp_only = request(Caller::Player(UID), Some("command.tp"), custom("rain", 0));
-        let shouted = request(Caller::Player(UID), Some("command.tp"), custom("RAIN", 0));
-        let token = request(
-            Caller::Token("ops".to_owned()),
-            Some("command.rain"),
-            custom("rain", 0),
-        );
-
-        assert_eq!(rechecked(&tp_only), denied("command.rain"));
-        assert_eq!(rechecked(&shouted), denied("command.rain"));
-        assert_eq!(rechecked(&token), denied("command.rain.others"));
     }
 
     #[test]

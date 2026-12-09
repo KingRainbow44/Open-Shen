@@ -8,7 +8,7 @@ use open_shen_feature_activity::{ActivityKind, ActivityKinds};
 
 use crate::GameServer;
 use crate::commands::handler::Handler;
-use crate::commands::{CommandError, CommandRegistry, CommandSpec};
+use crate::commands::{CommandError, CommandRegistry};
 use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
 
 const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
@@ -88,7 +88,6 @@ pub struct GameBuilder {
     plugins: Vec<Plugin>,
     /// Compared by `Plugin::name`.
     omitted: Vec<Plugin>,
-    commands: Vec<CommandSpec>,
     offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
     #[cfg(feature = "feature-activity")]
     activity_kinds: Vec<ActivityKind>,
@@ -170,11 +169,6 @@ impl GameBuilder {
         self
     }
 
-    pub fn command(mut self, spec: CommandSpec) -> Self {
-        self.commands.push(spec);
-        self
-    }
-
     pub fn offline_op(mut self, kind: OfflineOpKind, handler: OfflineOpHandler) -> Self {
         self.offline_ops.push((kind, handler));
         self
@@ -223,8 +217,6 @@ impl GameBuilder {
             return Err(BuildError::OmittedButRequired(pulled.name));
         }
 
-        let mut specs = crate::commands::stock();
-        specs.extend(self.commands);
         let plugins = registry.commands().iter().cloned();
         let mut commands = crate::commands::stock_commands();
         commands.extend(plugins.map(|command| command.map_runs(Handler::World)));
@@ -237,7 +229,7 @@ impl GameBuilder {
             commands.push(crate::commands::gacha());
         }
 
-        let mut commands = CommandRegistry::new(specs, commands)?;
+        let mut commands = CommandRegistry::new(commands)?;
         commands.declare(registry.permissions())?;
 
         let mut offline_ops = OfflineOpTable::new();
@@ -273,10 +265,9 @@ pub(crate) struct Built {
 mod tests {
     use std::collections::BTreeSet;
 
-    use open_shen_ecs::prelude::{Entity, PLUGIN_API, World};
+    use open_shen_ecs::prelude::PLUGIN_API;
 
     use super::*;
-    use crate::commands::{Builtin, SpecKind, TargetRule};
 
     const LEAF: Plugin = Plugin { name: "test-leaf", api: PLUGIN_API, build: |_| {} };
 
@@ -290,26 +281,6 @@ mod tests {
 
     fn registry(builder: GameBuilder) -> Registry {
         builder.assemble().unwrap().registry
-    }
-
-    fn spec(name: &'static str, target: TargetRule, kind: SpecKind) -> CommandSpec {
-        CommandSpec {
-            name,
-            aliases: &[],
-            usage: name,
-            summary: "",
-            node: Some("command.test"),
-            target,
-            kind,
-        }
-    }
-
-    fn help(name: &'static str) -> CommandSpec {
-        spec(name, TargetRule::None, SpecKind::Builtin(Builtin::Help))
-    }
-
-    fn rain(_: &mut World, _: Entity, _: &[String]) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
     }
 
     #[test]
@@ -470,18 +441,6 @@ mod tests {
         takes(open_shen_feature_widget::PLUGIN, &["widget"]);
     }
 
-    #[test]
-    fn a_duplicate_command_name_is_a_build_error() {
-        let built = GameBuilder::new()
-            .command(help("rain"))
-            .command(help("rain"))
-            .build();
-        assert!(matches!(
-            built,
-            Err(BuildError::Command(CommandError::Duplicate("rain")))
-        ));
-    }
-
     #[cfg(feature = "feature-widget")]
     const IGNORE_CD: &str = "Permission: testing.widget.ignore_cd";
 
@@ -530,6 +489,30 @@ mod tests {
         let lines = last_help_page(builder, open_shen_commands::HelpLayout::Unpaged);
 
         assert!(!lines.contains(&IGNORE_CD.to_owned()), "{lines:?}");
+    }
+
+    #[test]
+    fn a_duplicate_command_name_is_a_build_error() {
+        const SECOND_GIVE: Plugin = Plugin {
+            name: "test-second-give",
+            api: PLUGIN_API,
+            build: |r| {
+                let refuse: open_shen_ecs::prelude::WorldExec =
+                    |_, _, _| Err(open_shen_commands::Failure::internal("Not run."));
+                let give = open_shen_commands::command("give", "command.give")
+                    .target(open_shen_commands::TargetRule::Online)
+                    .then(open_shen_commands::player().runs(refuse));
+                r.command(give);
+            },
+        };
+
+        let built = GameBuilder::new().add(SECOND_GIVE).build();
+
+        let duplicate = open_shen_commands::RegistryError::Duplicate("give".into());
+        assert!(matches!(
+            built,
+            Err(BuildError::Command(CommandError::Tree(error))) if error == duplicate
+        ));
     }
 
     #[test]
@@ -656,15 +639,5 @@ mod tests {
             "{} is out of date; regenerate it with {REGENERATE}",
             path.display()
         );
-    }
-
-    #[test]
-    fn a_custom_command_without_a_target_is_a_build_error() {
-        let custom = spec("rain", TargetRule::None, SpecKind::Custom(rain));
-        let built = GameBuilder::new().command(custom).build();
-        assert!(matches!(
-            built,
-            Err(BuildError::Command(CommandError::CustomNeedsTarget(name))) if name == "rain"
-        ));
     }
 }
