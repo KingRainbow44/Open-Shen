@@ -99,9 +99,8 @@ every frontend awaits (`Console`).
 - `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
 - `registry.rs`: `CommandRegistry` (the specs by name or alias in any case, `custom`, `visible_to`;
-  every command as a tree, `typed`, `world_command`, `tree_hash`; `declare` for the plugins'
-  nodes checked outside any command) and the build checks,
-  `CommandError`.
+  every command as a tree, `typed`, `world_command`, `tree_hash` hashed once at build; `declare`
+  for the plugins' nodes checked outside any command) and the build checks, `CommandError`.
 - `remote.rs`: `command_info`, `reported` (every spec, and every typed command with its tree, for
   node), the `TargetRule` to `CommandTargetRule` conversion.
 - `role_combat.rs`: With feature-role-combat, `rolecombat win|reset <player>`, a world command:
