@@ -1178,6 +1178,31 @@ mod tests {
     }
 
     #[test]
+    fn a_known_bare_uid_that_reads_both_ways_is_refused_until_written_as_a_target() {
+        let mail = remembered(testing::mail(), "mail 100000002 Hello Body");
+        let tp = remembered(testing::tp(), "tp 100000002 1 2 3");
+
+        assert_eq!(
+            mail.error(),
+            "\"100000002\" reads both as the target and as <title> for the remembered target. \
+             Write the target as @<uid> or @s."
+        );
+        assert_eq!(
+            tp.error(),
+            "\"100000002\" reads both as the target and as <x> for the remembered target. Write \
+             the target as @<uid> or @s."
+        );
+        assert_eq!(
+            remembered(testing::tp(), "tp @100000002 1 2 3").target(),
+            Some(PlayerSpec::Uid(LUMINE))
+        );
+        assert_eq!(
+            remembered(testing::tp(), "tp @s 1 2 3").target(),
+            Some(PlayerSpec::Caller)
+        );
+    }
+
+    #[test]
     fn a_supplied_target_is_never_typed() {
         let supplied = TargetSource::Supplied(PlayerSpec::Uid(LUMINE));
         let run = parse_as(testing::mail(), "mail lumine Hi Body", supplied);
@@ -1257,7 +1282,7 @@ mod tests {
             (testing::announce, r#"announce 60 Say "hi" now"#),
             (testing::quest_report, "questreport live json main=35104"),
             (testing::prop, "prop @s exp -12"),
-            (testing::tp, "tp @s -1.5 2e3"),
+            (testing::tp, "tp @s -1.5 2e3 0 3"),
             (testing::drop, "drop @s x5 x2"),
         ];
 
