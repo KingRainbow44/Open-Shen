@@ -238,7 +238,10 @@ async fn a_frontend_refusal_is_recorded_through_audit() {
     assert_eq!(row.caller, "token reader");
     assert_eq!(row.op, "grant_items");
     assert_eq!(row.target_uid, UID);
-    assert_eq!(row.outcome, "no permission: command.give");
+    assert_eq!(
+        row.outcome,
+        "You do not have the permission command.give, which this request needs."
+    );
     assert!(rows.try_recv().is_err(), "one row per refusal");
     running.stop().await;
 }

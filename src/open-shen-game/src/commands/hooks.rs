@@ -60,7 +60,7 @@ impl Hooks for GameHooks {
             match tokio::time::timeout(reply_timeout, run).await {
                 Ok(Ok(ran)) => ran,
                 Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
-                Err(_) => Err(AdminError::Timeout("the command".to_owned())),
+                Err(_) => Err(AdminError::Timeout("command".to_owned())),
             }
         })
     }

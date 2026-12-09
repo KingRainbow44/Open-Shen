@@ -38,7 +38,7 @@ pub(super) fn next_offset(
 }
 
 fn unreadable() -> AdminError {
-    let refused = "The stored clock cannot be read. Set or reset it instead of shifting it.";
+    let refused = "the stored clock cannot be read, so set or reset it instead of shifting it";
     AdminError::Internal(refused.to_owned())
 }
 

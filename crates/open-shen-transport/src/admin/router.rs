@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use open_shen_commands::text::thousands;
+use open_shen_commands::text::{counted, thousands};
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -783,8 +783,8 @@ impl AdminRouter {
         published.map_err(|error| broker_error("game", error))?;
 
         Ok(vec![format!(
-            "Showed the announcement to every online player for {} seconds.",
-            op.seconds
+            "Showed the announcement to every online player for {}.",
+            counted(op.seconds.into(), "second", "seconds")
         )])
     }
 
@@ -845,7 +845,8 @@ impl AdminRouter {
             .await?;
 
         Ok(vec![format!(
-            "Queued offline op {} for player {uid}.",
+            "Queued change {} for player {uid}. It applies on their game now, or at their next \
+             login.",
             added.seq
         )])
     }
@@ -919,7 +920,9 @@ impl AdminRouter {
 
         let games = self.command_servers(scope, name, false).await?;
         let Some(&lowest) = games.iter().min() else {
-            return Err(AdminError::UnknownCommand(name.to_owned()));
+            return Err(AdminError::UnknownCommand(format!(
+                "No game runs a command called {name}."
+            )));
         };
 
         let target = Uid(request.target_uid);
@@ -1151,7 +1154,7 @@ impl AdminRouter {
         let game = game.get();
 
         Err(AdminError::UnknownCommand(format!(
-            "{name} is not registered on game {game}"
+            "Game {game} has no command called {name}."
         )))
     }
 
@@ -2524,7 +2527,7 @@ mod tests {
 
         let ran = router(&bus).run(custom("rain")).await;
 
-        let unknown = AdminError::UnknownCommand("rain is not registered on game 2".to_owned());
+        let unknown = AdminError::UnknownCommand("Game 2 has no command called rain.".to_owned());
         assert_eq!(ran, Err(unknown));
     }
 
@@ -2827,7 +2830,8 @@ mod tests {
             .run_command(&token(), None, run_line("rain 30", Uid(0)))
             .await;
 
-        assert_eq!(ran, Err(AdminError::UnknownCommand("rain".to_owned())));
+        let unknown = "No game runs a command called rain.".to_owned();
+        assert_eq!(ran, Err(AdminError::UnknownCommand(unknown)));
     }
 
     #[tokio::test]
@@ -3197,7 +3201,8 @@ mod tests {
         let entry = append.message.entry.clone().unwrap();
         append.reply(&AppendAuditRsp::default()).await.unwrap();
 
-        let unknown = AdminError::UnknownCommand("frobnicate".to_owned());
+        let unknown =
+            AdminError::UnknownCommand("No game runs a command called frobnicate.".to_owned());
         assert_eq!(run.await.unwrap(), Err(unknown));
         assert_eq!(
             (entry.op.as_str(), entry.line.as_str()),
@@ -3226,7 +3231,10 @@ mod tests {
         assert!(run.await.unwrap().is_err());
         assert_eq!(entry.caller, "token ops");
         assert_eq!(entry.op, "create_account alice");
-        assert_eq!(entry.outcome, "no permission: admin.*");
+        assert_eq!(
+            entry.outcome,
+            "You do not have the permission admin.*, which this request needs."
+        );
         assert!(!format!("{entry:?}").contains("hunter22"));
     }
 
@@ -3523,7 +3531,9 @@ mod tests {
 
         assert_eq!(
             audited.unwrap().lines,
-            ["Queued offline op 0 for player 100000001."]
+            [
+                "Queued change 0 for player 100000001. It applies on their game now, or at their next login."
+            ]
         );
         assert!(charged.is_ok());
         let first = adds.recv().await.unwrap();
@@ -4335,7 +4345,7 @@ mod tests {
             lines,
             [
                 "gate 1: no field SceneEntityInfo.entity_id",
-                "gate 2: gate is unavailable",
+                "gate 2: The gate is unavailable. Try again later.",
                 "gate 3: ok"
             ]
         );

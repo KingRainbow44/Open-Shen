@@ -153,7 +153,7 @@ impl TargetMemories {
 
 /// What a frontend answers when no console is attached.
 pub(crate) fn not_serving() -> Executed {
-    let error = AdminError::Unavailable("the game".to_owned());
+    let error = AdminError::Unavailable("game".to_owned());
 
     Executed::failed(Reply::error("The game is not serving."), error)
 }
@@ -346,7 +346,7 @@ mod tests {
 
         assert_eq!(
             executed.error,
-            Some(AdminError::Timeout("the command".to_owned()))
+            Some(AdminError::Timeout("command".to_owned()))
         );
         assert_eq!(console.env.audits.len(), 1, "the drain holds it");
         let asked = within(locates.next()).await.unwrap();
@@ -433,7 +433,10 @@ mod tests {
             (entry.target_uid, entry.canonical_line.as_str()),
             (100_000_002, "heal @100000002")
         );
-        assert_eq!(entry.outcome, "no permission: command.heal");
+        assert_eq!(
+            entry.outcome,
+            "You do not have the permission command.heal, which this request needs."
+        );
         no_more_rows(&mut audits).await;
     }
 
@@ -662,7 +665,10 @@ mod tests {
         let row = next_row(&mut audits).await;
         let granted = within(granted).await.unwrap();
 
-        assert_eq!(refused.lines(), ["Error: no permission: command.*"]);
+        assert_eq!(
+            refused.lines(),
+            ["Error: You do not have the permission command.*, which this request needs."]
+        );
         let warnings = PermissionSet::parse("command.quest")
             .unwrap()
             .exact_command_warnings();

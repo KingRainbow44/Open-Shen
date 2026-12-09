@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
+use open_shen_commands::text::counted;
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
     OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
@@ -699,7 +700,10 @@ fn invalid<H, L>(
     };
 
     match registry.find(&name) {
-        None => Step::Unknown(Executed::failed(reply, AdminError::UnknownCommand(name))),
+        None => {
+            let unknown = format!("No command is called {name}.");
+            Step::Unknown(Executed::failed(reply, AdminError::UnknownCommand(unknown)))
+        }
         // The registry answers a command the caller holds no node of as unknown.
         Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
             match tree.permission() {
@@ -743,7 +747,8 @@ async fn account_call(
                 .replace_permissions(&caller, &held, request, Some(line))
                 .await?;
             Ok(vec![format!(
-                "Replaced the permission set on {changed} accounts."
+                "Replaced the permission set on {}.",
+                counted(changed.into(), "account", "accounts")
             )])
         }
     }
