@@ -312,7 +312,14 @@ impl AdminService for Admin {
         let call = self
             .check(&request, name, region.as_ref(), target, &nodes)
             .await?;
-        let run = AdminRequest { caller: call.caller, region, target, server, op };
+        let run = AdminRequest {
+            caller: call.caller,
+            region,
+            target,
+            server,
+            op,
+            line: None,
+        };
         let ran = self.router.run(run).await.map_err(bad)?;
 
         Ok(Response::new(v1::OpReply { output: ran.lines }))

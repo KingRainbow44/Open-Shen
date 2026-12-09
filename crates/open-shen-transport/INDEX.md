@@ -65,19 +65,20 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
-- `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes,
+- `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from), `AdminOutcome`, `AdminError` and its reply codes,
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
   `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
   `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
-  the uid's multi partition, a named region), `run_command`, `list_online` (no audit row), the
-  account calls behind the grant guard (`replace_permissions` too), `find_players`, `player_status`,
+  the uid's multi partition, a named region), `run_command` (audited here only when no game
+  answers), `list_online` (no audit row), the account calls behind the grant guard (`replace_permissions` too), `find_players`, `player_status`,
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
   and discard, `proto_op` on every gate, `set_maintenance`, `list_audit`, the region clock op on
   sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
-  (`clock.rs`); `audit` and the one row each call ends with (`audit.rs`).
+  (`clock.rs`); `audit` and the one row each call ends with, a routed custom op named by its
+  command and carrying both lines (`audit.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,

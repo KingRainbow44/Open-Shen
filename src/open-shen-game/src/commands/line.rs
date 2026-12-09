@@ -113,6 +113,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         target,
         server: None,
         op,
+        line: None,
     })
 }
 

@@ -377,6 +377,7 @@ mod tests {
                 op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
                 ..AdminOp::default()
             },
+            line: None,
         }
     }
 
