@@ -162,4 +162,4 @@ every frontend awaits (`Console`).
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
   writes as the region's `clock/<region>` sdk setting.
 - `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
-  target supplied, a tree hash from another build refused, then its `WorldExec` run.
+  target supplied, a tree hash from another build or none refused, then its `WorldExec` run.

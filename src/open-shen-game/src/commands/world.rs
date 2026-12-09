@@ -12,16 +12,17 @@ use super::handle::NoPlayers;
 use super::handler::Handler;
 use super::lookup::PackLookup;
 
-/// Runs `op` on `player` with the handler `tree` parses it to; an error is the reply's text.
+/// Runs `op` on `player` with the handler `tree` parses it to.
 ///
-/// The words are ids already, so names read in English; the frontend checked the grants.
+/// An error is the reply's text.
+/// A matching hash means a frontend with this tree checked the grants and wrote ids.
 pub(crate) fn run(
     world: &mut World,
     player: Entity,
     tree: &CommandTree<Handler>,
     op: &CustomOp,
 ) -> Result<Vec<String>, String> {
-    if op.tree_hash != 0 && op.tree_hash != tree.flatten().hash() {
+    if op.tree_hash != tree.flatten().hash() {
         return Err(format!(
             "This game runs another version of the {} command. Try again once every game runs \
              the same build.",
@@ -127,25 +128,28 @@ mod tests {
             ran(&snow_op(&["30"], hash)),
             Ok(vec!["Snowed 30 cm.".to_owned()])
         );
-        assert_eq!(
-            ran(&snow_op(&["30"], 0)),
-            Ok(vec!["Snowed 30 cm.".to_owned()])
-        );
     }
 
     #[test]
     fn a_world_command_answers_its_failure_and_a_bad_line() {
+        let hash = trees().commands()[0].flatten().hash();
+
         assert_eq!(
-            ran(&snow_op(&["0"], 0)),
+            ran(&snow_op(&["0"], hash)),
             Err("Snow needs a depth above 0.".to_owned())
         );
-        assert!(ran(&snow_op(&["deep"], 0)).is_err());
+        assert!(ran(&snow_op(&["deep"], hash)).is_err());
     }
 
     #[test]
-    fn a_tree_another_build_hashed_is_refused_before_it_runs() {
-        let refused = ran(&snow_op(&["30"], 7)).unwrap_err();
+    fn a_tree_another_build_hashed_or_none_sent_is_refused_before_it_runs() {
+        for hash in [7, 0] {
+            let refused = ran(&snow_op(&["30"], hash)).unwrap_err();
 
-        assert!(refused.starts_with("This game runs another version of the snow command."));
+            assert!(
+                refused.starts_with("This game runs another version of the snow command."),
+                "{hash}"
+            );
+        }
     }
 }
