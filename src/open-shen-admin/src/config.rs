@@ -7,6 +7,7 @@ use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_transport::BrokerConfig;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::tls;
 
@@ -109,6 +110,12 @@ pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
     }
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
 
+    for token in &config.tokens {
+        for warning in token.permissions.exact_command_warnings() {
+            warn!("admin token {:?}: {warning}", token.name);
+        }
+    }
+
     Ok(config)
 }
 
@@ -135,6 +142,20 @@ mod tests {
         assert_eq!(
             token.permissions.to_db_string(),
             "-command.give.others,command.*"
+        );
+    }
+
+    #[test]
+    fn token_permissions_load_as_written() {
+        let config = load(
+            "[[admin.tokens]]\nname = \"quests\"\ntoken_env = \"ADMIN_TOKEN\"\n\
+             permissions = \"command.quest.*, command.spawn.monster\"\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            config.tokens[0].permissions.to_db_string(),
+            "command.quest.*,command.spawn.monster"
         );
     }
 
