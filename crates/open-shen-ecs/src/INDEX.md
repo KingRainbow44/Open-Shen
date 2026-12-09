@@ -18,9 +18,10 @@ are for the tick and react schedules only.
 - `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
 - `persist/`: Persistence registry, dirty tracking, restore and moves, indexed in `persist/INDEX.md`.
 - `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar` (`command` registers a `WorldCommand`, run by a
-  `WorldExec` on the target's world; `target_uid` its target's uid), `Registry` (`new_world`,
-  schedules, handlers, `commands`, player hooks (each with its plugin's name, in a `hook` span,
-  logged when it takes 10 ms or more), `run_login_burst`, `persist`, `restore_player`,
+  `WorldExec` on the target's world; `target_uid` its target's uid; `permission` lists a
+  `DeclaredNode` checked outside any command), `Registry` (`new_world`, schedules, handlers,
+  `commands`, `permissions`, player hooks (each with its plugin's name, in a `hook` span, logged
+  when it takes 10 ms or more), `run_login_burst`, `persist`, `restore_player`,
   `snapshot_player`, `extract_player`), `Phase`, `TickSchedule`, `ReactSchedule`, `PlayerPhase`,
   `HandlerCtx`, `LoginRank`, `Handler`, `RegistryError`.
 - `prelude.rs`: The allowed `bevy_ecs` re-exports plus this crate's public names.

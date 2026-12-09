@@ -102,6 +102,13 @@ pub fn target_uid(world: &World, player: Entity) -> Result<Uid, Failure> {
         .ok_or_else(|| Failure::not_found("The target is not a player."))
 }
 
+/// A permission node a plugin checks outside any command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeclaredNode {
+    pub plugin: &'static str,
+    pub node: &'static str,
+}
+
 struct PlayerHook {
     plugin: &'static str,
     run: PlayerHookFn,
@@ -152,6 +159,7 @@ pub struct Registrar {
     login: Vec<(LoginRank, PlayerHook)>,
     persist: Vec<PersistEntry>,
     commands: Vec<WorldCommand>,
+    permissions: Vec<DeclaredNode>,
     errors: Vec<RegistryError>,
 }
 
@@ -289,6 +297,12 @@ impl Registrar {
         self.pending.commands.push(command);
     }
 
+    /// Lists a permission node the plugin checks outside any command, for `help` to show.
+    pub fn permission(&mut self, node: &'static str) {
+        let plugin = self.building.last().copied().unwrap_or(TOP_LEVEL);
+        self.permissions.push(DeclaredNode { plugin, node });
+    }
+
     /// Returns the first problem any registration ran into.
     pub fn finish(mut self) -> Result<Registry, RegistryError> {
         let top_level = std::mem::take(&mut self.pending);
@@ -316,6 +330,7 @@ impl Registrar {
             login: self.login,
             persist,
             commands: self.commands,
+            permissions: self.permissions,
         })
     }
 }
@@ -360,6 +375,7 @@ pub struct Registry {
     login: Vec<(LoginRank, PlayerHook)>,
     persist: PersistRegistry,
     commands: Vec<WorldCommand>,
+    permissions: Vec<DeclaredNode>,
 }
 
 impl Registry {
@@ -440,6 +456,11 @@ impl Registry {
     /// Every plugin's commands, in registration order.
     pub fn commands(&self) -> &[WorldCommand] {
         &self.commands
+    }
+
+    /// The nodes plugins check outside any command.
+    pub fn permissions(&self) -> &[DeclaredNode] {
+        &self.permissions
     }
 
     /// Restores a player, then runs the `PlayerPhase::Spawned` hooks.
