@@ -51,6 +51,7 @@ use open_shen_transport::admin::{AdminOp, admin_op};
 pub(crate) use activity::act_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) use activity_play::commands as activity_play_commands;
+pub(crate) use combat::{energy, hp, kill, killall, serverbuff};
 #[cfg(feature = "feature-exploration")]
 pub(crate) use fishing::fishing;
 #[cfg(feature = "feature-gacha")]
@@ -67,6 +68,9 @@ pub(crate) use quest_report::live_report;
 pub use registry::{CommandError, CommandRegistry};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
+pub(crate) use scene::{
+    dungeon, dungeonteam, dynamicgroup, group, leveltag, randtask, suite, worktop,
+};
 pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::widget;
@@ -129,19 +133,10 @@ pub struct Commands(pub Arc<CommandRegistry>);
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
-        scene::dungeon(),
-        scene::dungeonteam(),
-        scene::dynamicgroup(),
-        combat::energy(),
         give::give(),
         player_ops::godmode(),
-        scene::group(),
         player_ops::heal(),
-        combat::hp(),
         player_ops::kick(),
-        combat::kill(),
-        combat::killall(),
-        scene::leveltag(),
         server::list(),
         give::mail(),
         coop::mpblock(),
@@ -150,16 +145,12 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         quest::quest(),
         quest_report::quest_report(),
         coop::questblock(),
-        scene::randtask(),
         give::recharge(),
-        combat::serverbuff(),
         spawn::spawn(),
-        scene::suite(),
         team::team(),
         time::time(),
         player_ops::tp(),
         player_ops::unlockmap(),
-        scene::worktop(),
     ]
 }
 

@@ -2,10 +2,11 @@
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command,
-    literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, With, World, WorldOwner};
+use open_shen_ecs::prelude::{
+    Entity, GameData, PlayerUid, With, World, WorldCommand, WorldExec, WorldOwner,
+};
 use open_shen_lua::ScriptEvent;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::{ConfigId, DungeonId, EntityCategory, EntityId, GroupId, Retcode, Uid};
@@ -29,7 +30,6 @@ use open_shen_world_scene::ids::{InScene, LevelTagId};
 use open_shen_world_scene::scene::tags::change_level_tag;
 use tracing::warn;
 
-use super::handler::Handler;
 use super::lookup::GROUP_ARG;
 use super::lookup::choices::{event, event_of};
 
@@ -53,46 +53,46 @@ const RAND_TASK_ARG: &str = "rand_task";
 
 const GM_REVISE_LEVEL: u32 = 0;
 
-pub(super) fn suite() -> CommandDef<Handler> {
+pub(crate) fn suite() -> WorldCommand {
     command("suite", "command.suite")
         .summary("Add a suite to a group loaded in a player's scene.")
         .target(TargetRule::Online)
-        .then(player().then(group_arg().then(suite_arg().runs(Handler::World(add_suite)))))
+        .then(player().then(group_arg().then(suite_arg().runs(add_suite as WorldExec))))
 }
 
-pub(super) fn dynamicgroup() -> CommandDef<Handler> {
+pub(crate) fn dynamicgroup() -> WorldCommand {
     command("dynamicgroup", "command.dynamicgroup")
         .summary("Register a group of a player's scene that loads by distance.")
         .target(TargetRule::Online)
         .then(
             literal("reg")
                 .summary("Register the group with the player as its owner.")
-                .then(player().then(group_arg().runs(Handler::World(register)))),
+                .then(player().then(group_arg().runs(register as WorldExec))),
         )
 }
 
-pub(super) fn group() -> CommandDef<Handler> {
+pub(crate) fn group() -> WorldCommand {
     let int = |name| arg(name, ArgType::int(i64::MIN, i64::MAX));
     let [param1, param2, param3] = PARAM_ARGS;
     let raised = group_arg().then(
         arg(EVENT_ARG, event())
-            .runs(Handler::World(raise_event))
+            .runs(raise_event as WorldExec)
             .optional(int(param1))
             .optional(int(param2))
             .optional(int(param3))
             .optional(arg(SOURCE_ARG, ArgType::word("<source>"))),
     );
     let tag = arg(DROP_TAG_ARG, ArgType::lookup(LookupKey::DropTag))
-        .runs(Handler::World(drop_tag))
+        .runs(drop_tag as WorldExec)
         .optional(arg(LEVEL_ARG, ArgType::int(0, u32::MAX.into())));
     let tagged =
         group_arg().then(arg(CONFIG_ARG, ArgType::lookup(LookupKey::GroupConfig)).then(tag));
     let set = group_arg().then(
         arg(VARIABLE_ARG, ArgType::lookup(LookupKey::GroupVar))
-            .then(int(VALUE_ARG).runs(Handler::World(set_var))),
+            .then(int(VALUE_ARG).runs(set_var as WorldExec)),
     );
-    let reloaded = group_arg().runs(Handler::World(reload));
-    let refreshed = group_arg().then(suite_arg().runs(Handler::World(refresh_suite)));
+    let reloaded = group_arg().runs(reload as WorldExec);
+    let refreshed = group_arg().then(suite_arg().runs(refresh_suite as WorldExec));
 
     command("group", "command.group")
         .summary("Raise a script event on, or change, a group loaded in a player's scene.")
@@ -124,8 +124,8 @@ pub(super) fn group() -> CommandDef<Handler> {
         ))
 }
 
-pub(super) fn worktop() -> CommandDef<Handler> {
-    let option = arg(OPTION_ARG, ArgType::int(0, u32::MAX.into())).runs(Handler::World(select));
+pub(crate) fn worktop() -> WorldCommand {
+    let option = arg(OPTION_ARG, ArgType::int(0, u32::MAX.into())).runs(select as WorldExec);
 
     command("worktop", "command.worktop")
         .summary("Select a worktop option as the player's client would, triggers included.")
@@ -133,52 +133,52 @@ pub(super) fn worktop() -> CommandDef<Handler> {
         .then(player().then(arg(WORKTOP_ARG, ArgType::int(1, u32::MAX.into())).then(option)))
 }
 
-pub(super) fn leveltag() -> CommandDef<Handler> {
+pub(crate) fn leveltag() -> WorldCommand {
     let tag = arg(LEVEL_TAG_ARG, ArgType::lookup(LookupKey::LevelTag));
 
     command("leveltag", "command.leveltag")
         .summary("Change to a level tag in a player's own world.")
         .target(TargetRule::Online)
-        .then(player().then(tag.runs(Handler::World(change_tag))))
+        .then(player().then(tag.runs(change_tag as WorldExec)))
 }
 
-pub(super) fn dungeon() -> CommandDef<Handler> {
+pub(crate) fn dungeon() -> WorldCommand {
     command("dungeon", "command.dungeon")
         .summary("Enter a dungeon from where the player stands.")
         .target(TargetRule::Online)
-        .then(player().then(dungeon_arg().runs(Handler::World(enter_dungeon))))
+        .then(player().then(dungeon_arg().runs(enter_dungeon as WorldExec)))
 }
 
-pub(super) fn dungeonteam() -> CommandDef<Handler> {
+pub(crate) fn dungeonteam() -> WorldCommand {
     command("dungeonteam", "command.dungeonteam")
         .summary("Form the host's ready co-op team of every world player for a dungeon.")
         .target(TargetRule::Online)
-        .then(player().then(dungeon_arg().runs(Handler::World(form_team))))
+        .then(player().then(dungeon_arg().runs(form_team as WorldExec)))
 }
 
-pub(super) fn randtask() -> CommandDef<Handler> {
+pub(crate) fn randtask() -> WorldCommand {
     let task = arg(RAND_TASK_ARG, ArgType::lookup(LookupKey::RandTask));
 
     command("randtask", "command.randtask")
         .summary("Spawn a random task at the nearest point of the player's zone.")
         .target(TargetRule::Online)
-        .then(player().then(task.runs(Handler::World(spawn_rand_task))))
+        .then(player().then(task.runs(spawn_rand_task as WorldExec)))
 }
 
 /// `<subcommand> <player> <group> ...`.
-fn subcommand(name: &str, summary: &str, group: NodeDef<Handler>) -> NodeDef<Handler> {
+fn subcommand(name: &str, summary: &str, group: NodeDef<WorldExec>) -> NodeDef<WorldExec> {
     literal(name).summary(summary).then(player().then(group))
 }
 
-fn group_arg() -> NodeDef<Handler> {
+fn group_arg() -> NodeDef<WorldExec> {
     arg(GROUP_ARG, ArgType::lookup(LookupKey::Group))
 }
 
-fn suite_arg() -> NodeDef<Handler> {
+fn suite_arg() -> NodeDef<WorldExec> {
     arg(SUITE_ARG, ArgType::lookup(LookupKey::Suite))
 }
 
-fn dungeon_arg() -> NodeDef<Handler> {
+fn dungeon_arg() -> NodeDef<WorldExec> {
     arg(DUNGEON_ARG, ArgType::lookup(LookupKey::Dungeon))
 }
 
@@ -540,8 +540,43 @@ fn player_uid(world: &World, player: Entity) -> Result<Uid, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::CommandDef;
+
     use super::*;
+    use crate::commands::handler::Handler;
     use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed, parsed};
+
+    fn suite() -> CommandDef<Handler> {
+        super::suite().map_runs(Handler::World)
+    }
+
+    fn dynamicgroup() -> CommandDef<Handler> {
+        super::dynamicgroup().map_runs(Handler::World)
+    }
+
+    fn group() -> CommandDef<Handler> {
+        super::group().map_runs(Handler::World)
+    }
+
+    fn worktop() -> CommandDef<Handler> {
+        super::worktop().map_runs(Handler::World)
+    }
+
+    fn leveltag() -> CommandDef<Handler> {
+        super::leveltag().map_runs(Handler::World)
+    }
+
+    fn dungeon() -> CommandDef<Handler> {
+        super::dungeon().map_runs(Handler::World)
+    }
+
+    fn dungeonteam() -> CommandDef<Handler> {
+        super::dungeonteam().map_runs(Handler::World)
+    }
+
+    fn randtask() -> CommandDef<Handler> {
+        super::randtask().map_runs(Handler::World)
+    }
 
     fn scene_commands() -> Vec<CommandDef<Handler>> {
         vec![

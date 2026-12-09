@@ -271,6 +271,8 @@ pub(crate) struct Built {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_ecs::prelude::{Entity, PLUGIN_API, World};
 
     use super::*;
@@ -347,19 +349,125 @@ mod tests {
         assert_eq!(registry.plugins().last(), Some(&crate::seam::PLUGIN.name));
     }
 
-    #[cfg(all(feature = "feature-gacha", feature = "feature-gcg"))]
-    #[test]
-    fn a_left_out_plugin_takes_its_commands_with_it() {
-        let registered = |builder: GameBuilder| {
-            let commands = builder.assemble().unwrap().commands;
-            ["gacha", "gcg"].map(|name| commands.trees().find(name).is_some())
-        };
-        let without = GameBuilder::stock()
-            .without(open_shen_feature_gacha::PLUGIN)
-            .without(open_shen_feature_gcg::PLUGIN);
+    /// The world and player plugins on core, so no feature plugin's commands go along.
+    fn world_plugins() -> Vec<Plugin> {
+        vec![
+            open_shen_world_ability::PLUGIN,
+            open_shen_world_combat::PLUGIN,
+            open_shen_world_group::PLUGIN,
+            open_shen_world_gadget::PLUGIN,
+            open_shen_world_dungeon::PLUGIN,
+            #[cfg(feature = "world-play")]
+            open_shen_world_play::PLUGIN,
+            open_shen_script::PLUGIN,
+            open_shen_player_quest::PLUGIN,
+            open_shen_player_watcher::PLUGIN,
+            open_shen_feature_match::PLUGIN,
+        ]
+    }
 
-        assert_eq!(registered(GameBuilder::stock()), [true, true]);
-        assert_eq!(registered(without), [false, false]);
+    fn world() -> GameBuilder {
+        world_plugins()
+            .into_iter()
+            .fold(GameBuilder::new(), GameBuilder::add)
+    }
+
+    fn names(builder: GameBuilder) -> BTreeSet<String> {
+        let commands = builder.assemble().unwrap().commands;
+        let trees = commands.trees().commands().iter();
+
+        trees.map(|tree| tree.name().to_owned()).collect()
+    }
+
+    /// Leaving `out` and every one of `plugins` that pulls it in out of `build` drops just `goes`.
+    fn assert_takes(plugins: &[Plugin], build: fn() -> GameBuilder, out: Plugin, goes: &[&str]) {
+        let pulls_in = |plugin: &&Plugin| {
+            let mut registrar = Registrar::new();
+            registrar.add(**plugin);
+            registrar.has(out.name)
+        };
+        let left_out = plugins
+            .iter()
+            .filter(pulls_in)
+            .fold(build(), |builder, plugin| builder.without(*plugin));
+
+        let with = names(build());
+        let without = names(left_out);
+        let gone: BTreeSet<&str> = with.difference(&without).map(String::as_str).collect();
+
+        assert_eq!(gone, goes.iter().copied().collect(), "without {}", out.name);
+        assert!(
+            without.is_subset(&with),
+            "without {} adds commands",
+            out.name
+        );
+    }
+
+    #[test]
+    fn a_left_out_plugin_takes_exactly_its_commands_with_it() {
+        let (play, mp): (&[&str], &[&str]) = match cfg!(feature = "world-play") {
+            true => (
+                &["gallery", "mpplay", "sceneplay"],
+                &["mpplay", "sceneplay"],
+            ),
+            false => (&[], &[]),
+        };
+        let combat = ["energy", "hp", "serverbuff", "train"];
+        let group = ["dynamicgroup", "group", "randtask", "suite"];
+        let gadget = ["kill", "killall", "weather", "worktop"];
+        let dungeon = [&["dungeon", "dungeonteam"][..], play].concat();
+        let plugins = world_plugins();
+        let takes = |out, goes: &[&str]| assert_takes(&plugins, world, out, goes);
+
+        takes(
+            open_shen_world_combat::PLUGIN,
+            &[&combat[..], &group, &gadget, &dungeon].concat(),
+        );
+        takes(
+            open_shen_world_group::PLUGIN,
+            &[&group[..], &gadget, &dungeon].concat(),
+        );
+        takes(
+            open_shen_world_gadget::PLUGIN,
+            &[&gadget[..], &dungeon].concat(),
+        );
+        takes(open_shen_world_dungeon::PLUGIN, &dungeon);
+        takes(
+            open_shen_player_quest::PLUGIN,
+            &["abysswar", "dailytask", "randtask", "talk"],
+        );
+        takes(open_shen_feature_match::PLUGIN, mp);
+        #[cfg(feature = "world-play")]
+        takes(open_shen_world_play::PLUGIN, play);
+    }
+
+    #[cfg(any(
+        feature = "feature-exploration",
+        feature = "feature-gacha",
+        feature = "feature-gcg",
+        feature = "feature-home",
+        feature = "feature-widget"
+    ))]
+    #[test]
+    fn a_left_out_feature_plugin_takes_exactly_its_commands_with_it() {
+        let plugins = stock_plugins();
+        let takes = |out, goes: &[&str]| assert_takes(&plugins, GameBuilder::stock, out, goes);
+
+        #[cfg(feature = "feature-exploration")]
+        takes(
+            open_shen_feature_exploration::PLUGIN,
+            &["areaexplore", "fishing", "grouplink"],
+        );
+        #[cfg(feature = "feature-gacha")]
+        takes(open_shen_feature_gacha::PLUGIN, &["gacha"]);
+        #[cfg(feature = "feature-gcg")]
+        takes(open_shen_feature_gcg::PLUGIN, &["gcg"]);
+        #[cfg(feature = "feature-home")]
+        takes(open_shen_feature_home::PLUGIN, &["home"]);
+        #[cfg(feature = "feature-home")]
+        takes(open_shen_world_home::PLUGIN, &["home"]);
+        #[cfg(feature = "feature-widget")]
+        takes(open_shen_feature_widget::PLUGIN, &["widget"]);
     }
 
     #[test]

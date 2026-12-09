@@ -38,7 +38,8 @@ every frontend awaits (`Console`).
   (field team full, special energy gauges included), `hp <player> <percent>` (each living field
   avatar set to that percent of its max HP) and `serverbuff add|del <player> <buff>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
-  `DelServerBuff`).
+  `DelServerBuff`). The seam registers `energy`, `hp` and `serverbuff` with world-combat's plugin,
+  `kill` and `killall` with world-gadget's.
 - `coop.rs`: `questblock <player> unlock|normal` (coop's `unlock_quest_block` and
   `normal_quest_block`) and `mpblock <player> <seconds>` (coop's `mp_block`, 0 lifting it), world
   commands of the game's own.
@@ -127,7 +128,10 @@ every frontend awaits (`Console`).
   <player> <level_tag>` (no cooldown, the target's own world only), `dungeon <player> <dungeon>`
   (the seam's `enter_by_gm`), `dungeonteam <player> <dungeon>` (world-dungeon's
   `enter::candidate::form_by_gm` on the host) and `randtask <player> <rand_task>` (the seam's
-  `create_rand_task_by_gm`); `presence` and `NOT_IN_A_SCENE`, shared with `combat.rs`.
+  `create_rand_task_by_gm`); `presence` and `NOT_IN_A_SCENE`, shared with `combat.rs`. The seam
+  registers `leveltag` always, `suite`, `dynamicgroup` and `group` with world-group's plugin,
+  `randtask` with world-group's and player-quest's, `worktop` with world-gadget's and `dungeon`
+  and `dungeonteam` with world-dungeon's.
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.

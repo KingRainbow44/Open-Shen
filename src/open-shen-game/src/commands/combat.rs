@@ -2,9 +2,11 @@
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, Has, ObjectGuid, Or, SignalQueue, With, World};
+use open_shen_ecs::prelude::{
+    Entity, Has, ObjectGuid, Or, SignalQueue, With, World, WorldCommand, WorldExec,
+};
 use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, Guid, LifeState, PlayerDieType};
@@ -20,7 +22,6 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
-use super::handler::Handler;
 use super::lookup::GROUP_ARG;
 use super::scene::presence;
 
@@ -30,7 +31,7 @@ const CONFIG_ARG: &str = "config_id";
 const GADGET_ARG: &str = "gadget_id";
 const BUFF_ARG: &str = "buff";
 
-pub(super) fn killall() -> CommandDef<Handler> {
+pub(crate) fn killall() -> WorldCommand {
     let force = || {
         literal("force")
             .value()
@@ -39,11 +40,11 @@ pub(super) fn killall() -> CommandDef<Handler> {
     let all = literal("all")
         .value()
         .summary("Kill every monster of the scene.")
-        .runs(Handler::World(kill_all))
+        .runs(kill_all as WorldExec)
         .optional(force());
     let group = arg(GROUP_ARG, ArgType::lookup(LookupKey::Group))
         .summary("Kill every monster of one group.")
-        .runs(Handler::World(kill_all))
+        .runs(kill_all as WorldExec)
         .optional(force());
 
     command("killall", "command.killall")
@@ -52,34 +53,31 @@ pub(super) fn killall() -> CommandDef<Handler> {
         .target(TargetRule::Online)
         .then(
             player()
-                .runs(Handler::World(kill_all))
+                .runs(kill_all as WorldExec)
                 .then(all)
                 .then(group)
                 .optional(force()),
         )
 }
 
-pub(super) fn kill() -> CommandDef<Handler> {
+pub(crate) fn kill() -> WorldCommand {
     let entity = arg(ENTITY_ARG, ArgType::int(1, u32::MAX.into()))
         .summary("Kill one monster or gadget by its entity id.")
-        .runs(Handler::World(kill_entity));
+        .runs(kill_entity as WorldExec);
     let config = literal("config")
         .value()
         .summary("Kill the one living monster or gadget of a group config.")
         .then(
-            arg(CONFIG_ARG, ArgType::lookup(LookupKey::GroupConfig))
-                .runs(Handler::World(kill_config)),
+            arg(CONFIG_ARG, ArgType::lookup(LookupKey::GroupConfig)).runs(kill_config as WorldExec),
         );
     let gadget = literal("gadget")
         .value()
         .summary("Kill the living gadget of that id with the lowest entity id.")
-        .then(
-            arg(GADGET_ARG, ArgType::lookup(LookupKey::Gadget)).runs(Handler::World(kill_gadget)),
-        );
+        .then(arg(GADGET_ARG, ArgType::lookup(LookupKey::Gadget)).runs(kill_gadget as WorldExec));
     let team = literal("self")
         .value()
         .summary("Take the field team down, as if a monster killed it.")
-        .runs(Handler::World(kill_self));
+        .runs(kill_self as WorldExec);
 
     command("kill", "command.kill")
         .summary("Take a player's field team down, or kill one monster or gadget.")
@@ -87,23 +85,22 @@ pub(super) fn kill() -> CommandDef<Handler> {
         .then(player().then(team).then(entity).then(config).then(gadget))
 }
 
-pub(super) fn energy() -> CommandDef<Handler> {
+pub(crate) fn energy() -> WorldCommand {
     command("energy", "command.energy")
         .summary("Fill the elemental burst energy of a player's field team.")
         .target(TargetRule::Online)
-        .then(player().runs(Handler::World(fill_energy)))
+        .then(player().runs(fill_energy as WorldExec))
 }
 
-pub(super) fn hp() -> CommandDef<Handler> {
+pub(crate) fn hp() -> WorldCommand {
     command("hp", "command.hp")
         .summary("Set a player's living field team to a percent of its max HP.")
         .target(TargetRule::Online)
-        .then(player().then(arg(PERCENT_ARG, ArgType::int(1, 100)).runs(Handler::World(set_hp))))
+        .then(player().then(arg(PERCENT_ARG, ArgType::int(1, 100)).runs(set_hp as WorldExec)))
 }
 
-pub(super) fn serverbuff() -> CommandDef<Handler> {
-    let buff =
-        |build| arg(BUFF_ARG, ArgType::lookup(LookupKey::ServerBuff)).runs(Handler::World(build));
+pub(crate) fn serverbuff() -> WorldCommand {
+    let buff = |build: WorldExec| arg(BUFF_ARG, ArgType::lookup(LookupKey::ServerBuff)).runs(build);
 
     command("serverbuff", "command.serverbuff")
         .summary("Add a server buff to a player's current avatar, or remove one.")
@@ -451,6 +448,7 @@ fn current_guid(world: &World, player: Entity) -> Result<Guid, Failure> {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_commands::CommandDef;
     use open_shen_ecs::prelude::{
         Avatar, Event, GameData, Outbox, PLUGIN_API, PlayerIndex, Plugin, PropMap, PropSource,
         PropSources, Registrar, Resource, Schedule, SettleLimits, SignalQueue, WallClock, settle,
@@ -478,6 +476,7 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
+    use crate::commands::handler::Handler;
     use crate::commands::scene::NOT_IN_A_SCENE;
     use crate::commands::testing::{
         assert_canonical_round_trips, assert_split_as_listed, run_world,
@@ -485,6 +484,26 @@ mod tests {
 
     const UID: Uid = Uid(100_000_001);
     const BURST: f32 = 80.0;
+
+    fn killall() -> CommandDef<Handler> {
+        super::killall().map_runs(Handler::World)
+    }
+
+    fn kill() -> CommandDef<Handler> {
+        super::kill().map_runs(Handler::World)
+    }
+
+    fn energy() -> CommandDef<Handler> {
+        super::energy().map_runs(Handler::World)
+    }
+
+    fn hp() -> CommandDef<Handler> {
+        super::hp().map_runs(Handler::World)
+    }
+
+    fn serverbuff() -> CommandDef<Handler> {
+        super::serverbuff().map_runs(Handler::World)
+    }
 
     fn combat() -> Vec<CommandDef<Handler>> {
         vec![killall(), kill(), energy(), hp(), serverbuff()]
