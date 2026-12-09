@@ -134,6 +134,8 @@ impl<H: Clone> CommandRegistry<H> {
     }
 
     /// Swaps in other games' commands; a tree named like a local one is skipped, the local wins.
+    ///
+    /// An alias another command already holds is dropped, and its tree still installs.
     pub fn replace_remote(
         &mut self,
         trees: Vec<FlatTree>,
@@ -150,6 +152,7 @@ impl<H: Clone> CommandRegistry<H> {
             .filter_map(|node| node.permission.clone())
             .collect();
         let mut rejected = Vec::new();
+        let mut accepted: Vec<CommandTree<()>> = Vec::new();
         for flat in trees {
             let name: Box<str> = flat
                 .nodes
@@ -168,12 +171,8 @@ impl<H: Clone> CommandRegistry<H> {
                 continue;
             }
 
-            if let Some(taken) = tree
-                .names()
-                .into_iter()
-                .find(|name| self.by_name.contains_key(*name))
-            {
-                let error = WireError::Invalid(RegistryError::Duplicate(taken.into()));
+            if accepted.iter().any(|other| other.name() == tree.name()) {
+                let error = WireError::Invalid(RegistryError::Duplicate(name.clone()));
                 rejected.push(Rejected { name, error });
                 continue;
             }
@@ -193,6 +192,14 @@ impl<H: Clone> CommandRegistry<H> {
                     .iter()
                     .filter_map(|node| node.permission.clone()),
             );
+            accepted.push(tree);
+        }
+
+        // Every name before any alias, so an alias never takes a later command's name.
+        let mut claimed: HashSet<Box<str>> = self.by_name.keys().cloned().collect();
+        claimed.extend(accepted.iter().map(|tree| Box::from(tree.name())));
+        for mut tree in accepted {
+            tree.retain_aliases(|alias| claimed.insert(alias.clone()));
             let routed = handler(&tree);
             let entry = Entry::Remote(self.remote.len());
             for name in tree.names() {
@@ -1170,30 +1177,52 @@ mod tests {
     }
 
     #[test]
-    fn a_remote_tree_clashing_or_broken_is_rejected_and_the_rest_install() {
-        let mut clashing = remote_say();
-        clashing.nodes[0].kind =
-            NodeKind::Literal { name: "shout".into(), aliases: vec!["g".into()] };
+    fn a_broken_remote_tree_is_rejected_and_the_rest_install() {
         let mut broken = remote_say();
         broken.nodes[0].kind = NodeKind::Literal { name: "yell".into(), aliases: Vec::new() };
         broken.nodes[0].permission = None;
 
-        let (registry, rejected) = with_remote(vec![clashing, broken, remote_say()]);
+        let (registry, rejected) = with_remote(vec![broken, remote_say()]);
 
         assert_eq!(
             rejected,
-            [
-                Rejected {
-                    name: "shout".into(),
-                    error: WireError::Invalid(RegistryError::Duplicate("g".into())),
-                },
-                Rejected {
-                    name: "yell".into(),
-                    error: WireError::Invalid(RegistryError::NoPermission("yell".into())),
-                },
-            ]
+            [Rejected {
+                name: "yell".into(),
+                error: WireError::Invalid(RegistryError::NoPermission("yell".into())),
+            }]
         );
         assert_eq!(registry.remote().len(), 1);
+    }
+
+    #[test]
+    fn a_remote_alias_already_taken_is_dropped_and_its_tree_installs() {
+        let renamed = |name: &str, aliases: &[&str], node: &str| {
+            let mut tree = remote_say();
+            let aliases = aliases.iter().map(|alias| (*alias).into()).collect();
+            tree.nodes[0].kind = NodeKind::Literal { name: name.into(), aliases };
+            tree.nodes[0].permission = PermissionNode::parse(node).ok();
+            tree
+        };
+        let shout = renamed("shout", &["g", "say", "cry", "bawl"], "command.shout");
+        let refused = renamed("weep", &["sob"], "command.give");
+        let wail = renamed("wail", &["cry", "sob"], "command.wail");
+
+        let (registry, rejected) = with_remote(vec![shout, refused, remote_say(), wail]);
+
+        assert_eq!(rejected.len(), 1);
+        let aliases: Vec<(&str, &[Box<str>])> = registry
+            .remote()
+            .iter()
+            .map(|tree| (tree.name(), tree.aliases()))
+            .collect();
+        assert_eq!(
+            aliases,
+            [
+                ("shout", &[Box::from("cry"), Box::from("bawl")][..]),
+                ("say", &[][..]),
+                ("wail", &[Box::from("sob")][..]),
+            ]
+        );
     }
 
     #[test]
