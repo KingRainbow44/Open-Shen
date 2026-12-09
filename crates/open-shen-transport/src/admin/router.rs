@@ -3108,7 +3108,10 @@ mod tests {
         assert_eq!(entry.op, "teleport");
         assert_eq!(entry.region, "dev");
         assert_eq!(entry.target_uid, UID.0);
-        assert_eq!(entry.outcome, "player 100000001 is offline");
+        assert_eq!(
+            entry.outcome,
+            "Player 100000001 is offline. This command needs an online player."
+        );
         assert!(entry.at_ms > 0);
     }
 

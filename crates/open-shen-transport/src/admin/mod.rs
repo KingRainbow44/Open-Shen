@@ -80,7 +80,7 @@ pub enum ProtoOp {
 pub enum AdminError {
     #[error("no permission: {0}")]
     PermissionDenied(String),
-    #[error("player {0} is offline")]
+    #[error("Player {0} is offline. This command needs an online player.")]
     PlayerOffline(Uid),
     #[error("{0} not found")]
     NotFound(String),
