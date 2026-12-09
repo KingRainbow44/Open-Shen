@@ -67,11 +67,12 @@ drops those replies for a 7.2 client until the protocol names them.
   ones included, whose scene entity id is `entity_id` takes the hash as `AvatarChangeAnimHashReq`
   does; ids echoed; no match (0 included) is `ENTITY_NOT_EXIST`. Unit tests: a field avatar by
   entity id takes the hash; an unknown id is refused.
-- Refusals, no logic, one test each where the crate already tests its answers: stranger chat in
-  feature-social (`chat/stranger.rs`), the four activity pairs in `handlers/stubs.rs` (its
-  coverage test learns the pairs from other files), `UgcVoteReq` in feature-ugc (`music.rs`,
-  ids echoed), `WispCageDeliverItemReq` in feature-exploration (`open_world/wisp_cage.rs`),
-  `GetStreamingVideoUrlReq` in player-core (`basic/video.rs`, the id echoed).
+- Refusals, no logic: stranger chat in feature-social (`chat/stranger.rs`), the four activity
+  pairs in `handlers/stubs.rs` (its coverage test learns the pairs from other files),
+  `UgcVoteReq` in feature-ugc (`music.rs`, ids echoed), `WispCageDeliverItemReq` in
+  feature-exploration (`src/wisp_cage.rs`), `GetStreamingVideoUrlReq` in player-core
+  (`basic/video.rs`, the id echoed). Only the stubs and `UgcVoteReq` get a test, in the suites
+  those crates already keep for their answers.
 - In-game: every one is a gate trace check, unticked.
 
 ## Progress
@@ -80,3 +81,6 @@ drops those replies for a 7.2 client until the protocol names them.
 - [12-09-2026] (03:40:00) No client version names `SceneChangeTagReq.scene_tag_id` (7.2 leaves
   fields 6 and 13 unnamed), so a 7.2 request reads tag 0 and is refused; naming it and the 7.2
   reply needs the protocol repository. Catalogue: ACC-354, WLD-434, QST-302, FEA-413 to FEA-416.
+- [12-09-2026] (03:05:00) Review fixes: `SceneChangeTagReq` needs a sub quest the owner runs
+  and, for a non-zero talk, a talk of its parent (world-scene `QuestTalkHook`, set by
+  script-player-quest); QST-302 moved to ACC-385; recount 55 unanswered, 32 with a 7.2 cmd id.
