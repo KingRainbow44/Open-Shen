@@ -1,8 +1,9 @@
-//! The world-only dungeon requests: quit, restart, the void-out and the all-dead prompt's option.
+//! The world-only dungeon requests: quit, restart, void-out, die option and two refusals.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonPlayerDieReq, DungeonPlayerDieRsp,
+    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonLowerDifficultyReq, DungeonLowerDifficultyRsp,
+    DungeonPlayerDieReq, DungeonPlayerDieRsp, DungeonQuickOpenReq, DungeonQuickOpenRsp,
     DungeonRestartInviteReplyReq, DungeonRestartInviteReplyRsp, DungeonRestartReq,
     DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
 };
@@ -111,6 +112,32 @@ pub(crate) fn on_player_die(
     DungeonPlayerDieRsp {
         retcode: retcode.0,
         ..DungeonPlayerDieRsp::default()
+    }
+}
+
+/// Opening a domain from afar is not built.
+pub(crate) fn on_quick_open(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: DungeonQuickOpenReq,
+) -> DungeonQuickOpenRsp {
+    DungeonQuickOpenRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        dungeon_entry_config_id: req.dungeon_entry_config_id,
+        ..DungeonQuickOpenRsp::default()
+    }
+}
+
+/// No dungeon keeps a lowered difficulty.
+pub(crate) fn on_lower_difficulty(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: DungeonLowerDifficultyReq,
+) -> DungeonLowerDifficultyRsp {
+    DungeonLowerDifficultyRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        dungeon_id: req.dungeon_id,
+        ..DungeonLowerDifficultyRsp::default()
     }
 }
 
