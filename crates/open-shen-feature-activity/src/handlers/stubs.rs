@@ -29,7 +29,8 @@ use open_shen_proto::game::{
     StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
     SumoSwitchTeamRsp, TowerDefenseEnterDungeonReq, TowerDefenseEnterDungeonRsp,
     TowerDefenseOperationReq, TowerDefenseOperationRsp, TriggerRoguelikeRuneReq,
-    TriggerRoguelikeRuneRsp, UseTreasureKeyReq, UseTreasureKeyRsp,
+    TriggerRoguelikeRuneRsp, UseTreasureKeyReq, UseTreasureKeyRsp, tower_defense_operation_req,
+    tower_defense_operation_rsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -125,12 +126,28 @@ fn on_tower_defense_enter(
 fn on_tower_defense_operation(
     _: &mut World,
     _: &HandlerCtx,
-    _: TowerDefenseOperationReq,
+    req: TowerDefenseOperationReq,
 ) -> TowerDefenseOperationRsp {
     stubbed("TowerDefenseOperationReq");
     TowerDefenseOperationRsp {
         retcode: Retcode::ACTIVITY_CLOSE.0,
+        op: req.op.map(echoed_op),
         ..TowerDefenseOperationRsp::default()
+    }
+}
+
+fn echoed_op(op: tower_defense_operation_req::Op) -> tower_defense_operation_rsp::Op {
+    use tower_defense_operation_req::Op as Asked;
+    use tower_defense_operation_rsp::Op as Echoed;
+
+    match op {
+        Asked::BuildOp(op) => Echoed::BuildOp(op),
+        Asked::DestroyOp(op) => Echoed::DestroyOp(op),
+        Asked::UpgradeOp(op) => Echoed::UpgradeOp(op),
+        Asked::RedrawOp(op) => Echoed::RedrawOp(op),
+        Asked::SkillOp(op) => Echoed::SkillOp(op),
+        Asked::ConfirmChallengeFinishOp(op) => Echoed::ConfirmChallengeFinishOp(op),
+        Asked::ArtifactOp(op) => Echoed::ArtifactOp(op),
     }
 }
 
