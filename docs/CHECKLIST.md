@@ -187,7 +187,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   then FEA-177, WLD-290.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
-- [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
+- [ ] **D-21** (built) `dailytask claim <player>` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
 - [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
   every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
@@ -369,14 +369,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 1** Co-op / second client (175 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients), ACC-350, WLD-385
-- [ ] **Batch 2** Fresh account (12 tests): ACC-221, ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
+- [ ] **Batch 2** Fresh account (14 tests): ACC-221, ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
 - [ ] **Batch 3** Needs a pack edit (50 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22, FEA-349
 - [ ] **Batch 4** Needs time shift / reset (32 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266, FEA-77, FEA-57
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (120 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337, FEA-349, FEA-415, PRO-335, PRO-319, FEA-357, WLD-342, WLD-345, WLD-346, QST-58, QST-273, FEA-245, FEA-247, FEA-254
 - [ ] **Batch 6** Serenitea Pot (own realm) (17 tests): WLD-333, WLD-174, WLD-77, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427, PRO-133
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (4 tests): GCG-5, GCG-10, GCG-13, GCG-41 (two of its checks need a pre-7.2 client), PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (2 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
-- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (6 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
+- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate @<uid> 800 1) (6 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (13 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-141, FEA-143, FEA-148, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (26 tests): QST-148, QST-150, QST-151, QST-162, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (11 tests): WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
@@ -413,12 +413,12 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
-- [ ] **ACC 1.39** Consoles, targets and permissions (32 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-350, ACC-351, ACC-363, ACC-386
-- [ ] **ACC 1.40** Item, prop and character commands (8 tests): ACC-216, ACC-217, ACC-219, ACC-220, ACC-272
-- [ ] **ACC 1.41** World and combat commands (34 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
-- [ ] **ACC 1.42** Quest commands (7 tests): ACC-234, ACC-273, ACC-274, ACC-329
-- [ ] **ACC 1.43** Session, server and clock commands (8 tests): ACC-236, ACC-238, ACC-239, ACC-240, ACC-275, ACC-325
-- [ ] **ACC 1.44** Feature commands (24 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-323, ACC-345, ACC-278, ACC-300
+- [ ] **ACC 1.39** Consoles, targets and permissions (33 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-350, ACC-351, ACC-363, ACC-386
+- [ ] **ACC 1.40** Item, prop and character commands (12 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
+- [ ] **ACC 1.41** World and combat commands (36 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
+- [ ] **ACC 1.42** Quest commands (8 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329
+- [ ] **ACC 1.43** Session, server and clock commands (11 tests): ACC-236, ACC-237, ACC-238, ACC-239, ACC-240, ACC-275, ACC-294, ACC-325
+- [ ] **ACC 1.44** Feature commands (25 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323, ACC-345, ACC-278, ACC-300
 - [ ] **ACC 1.45** The seam: routes, facts and intents (1 test): ACC-283
 - [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5, WLD-12, WLD-10
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
@@ -430,7 +430,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (8 tests): WLD-74, WLD-78, WLD-409, WLD-417
-- [ ] **WLD 2.11** Weather and climate (6 tests): WLD-81, WLD-398, WLD-86, WLD-423
+- [ ] **WLD 2.11** Weather and climate (7 tests): WLD-80, WLD-81, WLD-398, WLD-86, WLD-423
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (2 tests): WLD-96, WLD-97
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-101, WLD-103
@@ -504,7 +504,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.10** Item giving (4 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (1 test): QST-117, QST-120, QST-275
+- [ ] **QST 9.13** Daily commissions (3 tests): QST-117, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (7 tests): QST-130, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (4 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
