@@ -1582,7 +1582,7 @@ Crates: game (`commands/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-219** `recharge <player> card <config_id>` grants a card product as if bought (the Welkin card's first Primogems), `recharge <player> battle-pass` the paid battle pass track; the purchase path is FEA-61.
   - unit-tested: game `recharge_takes_the_target_then_the_product`, `a_card_product_runs_the_shops_grant`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`, `a_battle_pass_product_reaches_the_paid_track_unlock`
   - [x] **In-game:** type `recharge @<uid> card 101` on stdin; the reply says `Granted card product 101 to player <uid>.` and the Welkin card's first 90 Primogems arrive.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set, type `recharge @<uid> battle-pass` on stdin; the reply says `Granted the paid battle pass to player <uid>.` and the Battle Pass shows the paid track unlocked without a relog.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set, type `recharge @<uid> battle-pass` on stdin; the reply says `Granted the paid battle pass to player <uid>.` and without a relog the Hymn badge on the level page loses its lock and a reached level's paid reward can be claimed (`Unlock Gnostic Hymn` stays, as PLT-295 notes).
 - [x] **ACC-272** `recharge <player> mcoin <config_id>` grants a Genesis Crystal product as if bought, with its first-purchase bonus once.
   - unit-tested: game `recharge_takes_the_target_then_the_product`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`
   - see also: FEA-61
@@ -18085,8 +18085,9 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-295** `player recharge <uid> mcoin|card <config_id>` and `recharge <uid> battle-pass` grant a product as a free purchase.
   - unit-tested: cli `recharge_parses_uid_kind_and_config_id`, `recharge_battle_pass_needs_no_config_id_and_the_others_do`; admin `a_battle_pass_product_converts_to_the_battle_pass_kind`
   - [x] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world; the CLI prints `Granted card product 101 to player <uid>.` and the Welkin card's first 90 Primogems arrive.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `Granted the paid battle pass to player <uid>.` and the Battle Pass shows the paid track unlocked without a relog.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `Granted the paid battle pass to player <uid>.` and without a relog the Hymn badge on the level page loses its lock and a reached level's paid reward can be claimed. `Unlock Gnostic Hymn` stays: the 7.2 client shows it on the level tab whenever payment is not a closed feature.
     - FAIL 2026-12-09 C-54: the CLI prints `Granted the paid battle pass to player <uid>.` and the server sends `unlock_status: PAID`, but the Battle Pass page still shows `Unlock Gnostic Hymn`, also after a relog.
+      - 2026-12-09: as official, no server change. The 7.2 client shows `Unlock Gnostic Hymn` on the level tab whatever the pass, unless closed function 23 is listed; it reads the paid track from the schedule's `unlock_status` (13) and `paid_platform_flags & (1 << 1)` (7) on PC, which the grant sends. The check was reworded to the Hymn badge and a paid claim, as FEA-56's ticked console check sees them.
   - [x] **In-game:** `open-shen-cli player recharge <uid> mcoin 6` twice with the player online; the Genesis Crystals rise by 12960, then by 8080 (the first-purchase bonus once).
 - [x] **PLT-296** `player audit-result <uid> nickname|signature <content> pass|fail` applies a moderation verdict.
   - unit-tested: cli `audit_result_parses_kind_content_and_verdict`
