@@ -131,7 +131,7 @@ fn attachment(word: &str) -> Result<ItemCount, Failure> {
 
 fn limit_type(choice: &str) -> Result<u32, Failure> {
     let limit = item_limit_type_of(choice)
-        .ok_or_else(|| Failure::internal(format!("{choice} is no item limit type.")))?;
+        .ok_or_else(|| Failure::internal(format!("{choice} is not an item limit type.")))?;
 
     Ok(limit.0)
 }

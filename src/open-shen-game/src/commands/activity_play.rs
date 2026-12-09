@@ -210,7 +210,7 @@ fn check_backup(uid: Uid, runtime: Option<&TrainingRuntime>) -> Result<(), Failu
 
 fn no_training_run(uid: Uid) -> Failure {
     Failure::refused(format!(
-        "Player {uid} is in no fungus training run. Enter one with actdungeon fungus first."
+        "Player {uid} is not in a fungus training run. Enter one with actdungeon fungus first."
     ))
 }
 
@@ -482,7 +482,7 @@ mod tests {
 
         assert_eq!(
             refusal(check_select(UID, None)),
-            "Player 100000002 is in no fungus training run. Enter one with actdungeon fungus \
+            "Player 100000002 is not in a fungus training run. Enter one with actdungeon fungus \
              first."
         );
         assert_eq!(check_select(UID, Some(&fresh)), Ok(()));
