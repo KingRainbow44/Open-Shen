@@ -108,9 +108,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
   subject in `sdk::*`, `server::PING`.
-- `src/command_tree.rs`: `CommandInfo::with_tree` and `flat_tree` (an empty tree reads as a
-  legacy command, a builtin's row as none), the `FlatTree` proto conversions, `TargetRule` to
-  `CommandTargetRule`, `CommandTreeError`.
+- `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
+  legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
+  `row_tree`, the `RowTree` every reader of node's table installs (a tree with no hash, or one
+  this build can't read or refuses, as raw words), the `FlatTree` proto conversions, `TargetRule`
+  to `CommandTargetRule`, `CommandTreeError`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
   and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
   the 10 MiB payload cap.

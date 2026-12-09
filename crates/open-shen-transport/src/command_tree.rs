@@ -2,7 +2,7 @@
 
 use open_shen_commands::{
     ArgType, CommandRegistry, FlatNode, FlatTree, Found, LookupKey, NamedParam, NodeKind,
-    RegistryError, TargetRule, legacy,
+    RegistryError, TargetRule, WireError, legacy,
 };
 use open_shen_types::{PermissionError, PermissionNode};
 
@@ -25,6 +25,18 @@ pub enum CommandTreeError {
     Permission { node: usize, error: PermissionError },
     #[error("the tree of an older game: {0}")]
     Legacy(#[from] RegistryError),
+    #[error("the tree breaks a rule: {0}")]
+    Refused(#[from] WireError),
+}
+
+/// A row of node's table as every reader installs it.
+#[derive(Debug, PartialEq)]
+pub struct RowTree {
+    pub tree: FlatTree,
+    /// The hash its game sent with its tree; `None` for a row with no tree or no hash.
+    pub sent: Option<u64>,
+    /// Why the tree its game sent reads as raw words here.
+    pub unread: Option<CommandTreeError>,
 }
 
 /// Maps `None` to `SERVER`, as `CommandTargetRule::NONE` (0) is unset.
@@ -79,15 +91,15 @@ impl CommandInfo {
     /// An older game sends no tree, which reads as the literal and raw words.
     /// Re-flattening a tree can change its hash, so a `CustomOp` carries `tree_hash` as sent.
     pub fn flat_tree(&self) -> Result<Option<FlatTree>, CommandTreeError> {
-        let builtins = CommandRegistry::<()>::new(Vec::new())?;
-        if let Some(Found::Builtin(_)) = builtins.find(&self.name) {
+        if is_builtin(&self.name)? {
             return Ok(None);
         }
 
-        let target = TargetRule::try_from(self.target)?;
         if self.tree.is_empty() {
-            return self.legacy_tree(target).map(Some);
+            return self.legacy_tree().map(Some);
         }
+
+        let target = TargetRule::try_from(self.target)?;
 
         let nodes = self
             .tree
@@ -99,8 +111,44 @@ impl CommandInfo {
         Ok(Some(FlatTree { target, nodes }))
     }
 
-    fn legacy_tree(&self, target: TargetRule) -> Result<FlatTree, CommandTreeError> {
-        let mut command = legacy(&self.name, &self.node, target, ()).summary(&self.summary);
+    /// The tree to install for this row, `None` for a builtin's.
+    ///
+    /// A tree this build can't read or refuses reads as raw words, still routed by its hash.
+    pub fn row_tree(&self) -> Result<Option<RowTree>, CommandTreeError> {
+        if is_builtin(&self.name)? {
+            return Ok(None);
+        }
+
+        let sent = (!self.tree.is_empty() && self.tree_hash != 0).then_some(self.tree_hash);
+        let unread = match sent.map(|_| self.checked_tree()) {
+            Some(Ok(tree)) => return Ok(Some(RowTree { tree, sent, unread: None })),
+            Some(Err(error)) => Some(error),
+            None => None,
+        };
+
+        Ok(Some(RowTree { tree: self.legacy_tree()?, sent, unread }))
+    }
+
+    /// The tree as sent, held to every rule a registry holds a remote tree to.
+    fn checked_tree(&self) -> Result<FlatTree, CommandTreeError> {
+        let tree = self
+            .flat_tree()?
+            .expect("only a builtin's row reads as no tree");
+        tree.clone().into_tree()?;
+
+        Ok(tree)
+    }
+
+    /// The literal and raw words, for a row with no tree or one this build can't read.
+    ///
+    /// An older game sends no summary, so its usage stands in.
+    pub fn legacy_tree(&self) -> Result<FlatTree, CommandTreeError> {
+        let target = TargetRule::try_from(self.target)?;
+        let summary = match self.summary.is_empty() {
+            true => &self.usage,
+            false => &self.summary,
+        };
+        let mut command = legacy(&self.name, &self.node, target, ()).summary(summary);
         for alias in &self.aliases {
             command = command.alias(alias);
         }
@@ -112,6 +160,12 @@ impl CommandInfo {
             .expect("a registry holds the command it was built with")
             .flatten())
     }
+}
+
+fn is_builtin(name: &str) -> Result<bool, CommandTreeError> {
+    let builtins = CommandRegistry::<()>::new(Vec::new())?;
+
+    Ok(matches!(builtins.find(name), Some(Found::Builtin(_))))
 }
 
 impl From<&FlatNode> for CommandTreeNode {
@@ -513,6 +567,81 @@ mod tests {
         let mut registry = CommandRegistry::<()>::new(Vec::new()).unwrap();
         let rejected = registry.replace_remote(vec![tree], |_| ());
         assert!(rejected.is_empty(), "{rejected:?}");
+    }
+
+    #[test]
+    fn a_game_that_sends_no_summary_reads_with_its_usage_as_one() {
+        let info = CommandInfo { usage: "rain <seconds>".to_owned(), ..info("rain") };
+
+        let tree = info.legacy_tree().unwrap();
+
+        assert_eq!(tree.nodes[0].summary.as_ref(), "rain <seconds>");
+    }
+
+    /// `rain <seconds>` as a game with its tree sends it.
+    fn rain_with_tree() -> CommandInfo {
+        let tree = FlatTree {
+            target: TargetRule::None,
+            nodes: vec![
+                FlatNode {
+                    permission: permission("command.rain"),
+                    ..node(literal("rain", &[]), &[1])
+                },
+                node(argument("seconds", ArgType::int(1, 60)), &[]),
+            ],
+        };
+
+        CommandInfo {
+            usage: "rain <seconds>".to_owned(),
+            ..info("rain").with_tree(&tree)
+        }
+    }
+
+    #[test]
+    fn a_row_tree_is_the_tree_its_game_sent_with_that_hash() {
+        let info = rain_with_tree();
+
+        let row = info.row_tree().unwrap().unwrap();
+
+        assert_eq!(Some(row.tree), info.flat_tree().unwrap());
+        assert_eq!(row.sent, Some(info.tree_hash));
+        assert_eq!(row.unread, None);
+    }
+
+    #[test]
+    fn a_row_with_no_tree_or_no_hash_reads_as_raw_words_with_no_hash() {
+        let unhashed = CommandInfo { tree_hash: 0, ..rain_with_tree() };
+        let treeless = CommandInfo { usage: "rain <seconds>".to_owned(), ..info("rain") };
+
+        for info in [unhashed, treeless] {
+            let row = info.row_tree().unwrap().unwrap();
+
+            assert_eq!(row.tree, info.legacy_tree().unwrap());
+            assert_eq!((row.sent, row.unread), (None, None));
+        }
+    }
+
+    #[test]
+    fn a_tree_unread_or_refused_here_reads_as_raw_words_with_its_hash() {
+        let mut unread = rain_with_tree();
+        unread.tree[1].kind = None;
+        let mut refused = rain_with_tree();
+        refused.tree[0].permission = String::new();
+
+        for info in [unread, refused] {
+            let row = info.row_tree().unwrap().unwrap();
+
+            assert_eq!(row.tree, info.legacy_tree().unwrap());
+            assert_eq!(row.sent, Some(info.tree_hash));
+            assert!(row.unread.is_some());
+        }
+    }
+
+    #[test]
+    fn a_builtins_row_tree_is_none() {
+        let help = CommandInfo { name: "help".to_owned(), ..rain_with_tree() };
+
+        assert_eq!(help.row_tree(), Ok(None));
     }
 
     #[test]

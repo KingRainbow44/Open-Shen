@@ -33,7 +33,7 @@ pub use address::typed::{
 pub use broker::Broker;
 pub use broker::in_process::InProcessBus;
 pub use broker::incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
-pub use command_tree::CommandTreeError;
+pub use command_tree::{CommandTreeError, RowTree};
 #[cfg(feature = "nats")]
 pub use config::NatsConfig;
 pub use config::{BackendConfig, BrokerConfig, HubAddress, HubAddressError, HubConfig};
