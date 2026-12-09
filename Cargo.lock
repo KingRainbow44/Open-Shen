@@ -2884,8 +2884,10 @@ dependencies = [
 name = "open-shen-commands"
 version = "0.1.0"
 dependencies = [
+ "open-shen-types",
  "serde",
  "serde_json",
+ "strsim",
  "thiserror",
 ]
 
