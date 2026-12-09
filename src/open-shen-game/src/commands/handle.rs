@@ -903,6 +903,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_operator_cannot_remember_at_w() {
+        let (_bus, game) = game_broker();
+        let console = console(game, Duration::from_secs(10));
+        let operator = Caller::Console { server: GAME };
+
+        let executed = within(spawn_line(&console, operator, "*", "target @w"))
+            .await
+            .unwrap();
+
+        assert!(matches!(executed.error, Some(AdminError::BadArgument(_))));
+        assert_eq!(executed.target, TargetChange::Keep);
+    }
+
+    #[tokio::test]
     async fn at_w_from_an_operator_needs_a_remembered_player() {
         let (bus, game) = game_broker();
         let mut audits = audits(&bus).await;

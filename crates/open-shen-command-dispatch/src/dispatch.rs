@@ -33,6 +33,9 @@ use crate::remote::legacy_trees;
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
 const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
 
+const NO_WORLD: &str =
+    "An operator has no world for @w. Remember a player with target, then @w means theirs.";
+
 pub struct Dispatcher<K: Hooks> {
     hooks: K,
     router: AdminRouter,
@@ -391,6 +394,9 @@ impl<K: Hooks> Dispatcher<K> {
         match registry.run_line(line.text, &cx) {
             LineOutcome::Run(dispatch) => self.prepare(line, &cx, dispatch),
             LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
+            LineOutcome::SetTarget(Some(PlayerSpec::World)) if cx.caller.uid().is_none() => {
+                Step::Done(Executed::invalid(Reply::error(NO_WORLD))).into()
+            }
             LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)).into(),
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
@@ -546,10 +552,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Many::World => {
                 let Some(anchor) = anchor(caller_of(&line.caller), line.remembered) else {
-                    return Err(AdminError::BadArgument(
-                        "Only a player has a world for @w. Remember one with target first."
-                            .to_owned(),
-                    ));
+                    return Err(AdminError::BadArgument(NO_WORLD.to_owned()));
                 };
                 self.router.world_members(&line.caller, anchor).await
             }
