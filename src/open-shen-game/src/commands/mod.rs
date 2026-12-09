@@ -289,6 +289,7 @@ mod tests {
             "avatar add @s 10000025",
             "avatar LEVEL @s 10000901 80",
             "chatban @s 60",
+            "chatban @s 1m30s",
             "chatban Lumine OFF",
             "clock @s 6:30",
             "daily refresh @s",
@@ -350,12 +351,14 @@ mod tests {
         use crate::commands::testing::world_args;
 
         let weather = world_args(plugin("weather"), "weather @s rain 3");
+        let chatban = world_args(plugin("chatban"), "chatban @s 2h");
         let clock = world_args(plugin("clock"), "clock @s 06:30");
         let set = world_args(plugin("dailytask"), "dailytask set @s 43211 43060");
         let state = world_args(plugin("openstate"), "openstate @s 2");
 
         assert_eq!(weather.str("climate"), Ok("CLIMATE_RAIN"));
         assert_eq!(weather.u32("forecasts"), Ok(3));
+        assert_eq!(chatban.u32("seconds"), Ok(7_200));
         assert_eq!(clock.str("time"), Ok("06:30"));
         assert_eq!(set.ids("tasks"), Ok(vec![43211, 43060]));
         assert_eq!((state.id("open_state"), state.get("value")), (Ok(2), None));

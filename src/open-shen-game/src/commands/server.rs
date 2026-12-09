@@ -20,7 +20,7 @@ pub(super) fn announce() -> CommandDef<Handler> {
     command("announce", "command.announce")
         .summary("Show a banner to every online player for some seconds.")
         .then(
-            arg("seconds", ArgType::int(1, MAX_ANNOUNCE_SECONDS)).then(
+            arg("seconds", ArgType::duration(1, MAX_ANNOUNCE_SECONDS)).then(
                 arg("text", ArgType::greedy(MAX_ANNOUNCE_CHARS)).runs(Handler::Op(announce_op)),
             ),
         )
@@ -66,9 +66,18 @@ mod tests {
             op(announce(), "announce 30 Maintenance  in 5 minutes"),
             admin_op::Op::Announce(shown)
         );
-        for line in ["announce 0 hi", "announce 3601 hi", "announce 30"] {
+        for line in [
+            "announce 0 hi",
+            "announce 3601 hi",
+            "announce 1h1s hi",
+            "announce 30",
+        ] {
             assert!(refused(announce(), line).starts_with("Error: "), "{line}");
         }
+        let admin_op::Op::Announce(minute) = op(announce(), "announce 1m hi") else {
+            panic!("announce builds an announcement");
+        };
+        assert_eq!(minute.seconds, 60);
         assert!(refused(announce(), &format!("announce 30 {long}")).starts_with("Error: "));
     }
 }
