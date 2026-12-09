@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
+use open_shen_commands::text::thousands;
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -60,26 +61,26 @@ pub(crate) struct PendingMapEvents(VecDeque<PlayerEventKind>);
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ExecError {
-    #[error("rejected with retcode {}", .0.0)]
+    #[error("The game refused it (retcode {}).", .0.0)]
     Rejected(Retcode),
     #[error("{0}")]
     Custom(String),
-    #[error("{0} is not a command on this game")]
+    #[error("This game has no command called {0}.")]
     UnknownCommand(String),
-    #[error("{what} must be in {min}..={max}")]
+    #[error("{what} must be from {} to {}.", thousands(*.min), thousands(*.max))]
     OutOfBounds {
         what: &'static str,
         min: i64,
         max: i64,
     },
-    #[error("no prop is called {0}")]
+    #[error("No player property is called {0}.")]
     UnknownProp(String),
-    #[error("op does not run on a game server")]
+    #[error("This op does not run on a game server.")]
     WrongServer,
-    #[error("quest refused: {0}")]
+    #[error("The game refused the quest change: {0}.")]
     QuestRefused(String),
     /// `spawned` came before the failure and were despawned, and `error` names the cause.
-    #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
+    #[error("Spawn {} of {count} failed, so none were kept: {error}.", .spawned + 1)]
     Spawn {
         spawned: u32,
         count: u32,
@@ -167,11 +168,12 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
             cut
         });
         let added = line.count - cut;
+        let (item, added) = (line.item, thousands(added.into()));
         lines.push(match cut {
-            0 => format!("gave {added} x {} to {uid}", line.item),
+            0 => format!("Gave {added} of item {item} to player {uid}."),
             cut => format!(
-                "gave {added} x {} to {uid}, {cut} lost past a cap",
-                line.item
+                "Gave {added} of item {item} to player {uid}. A cap kept back {} more.",
+                thousands(cut.into())
             ),
         });
     }
@@ -205,7 +207,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         };
         let owner = cross.owner;
         return Err(ExecError::Custom(format!(
-            "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
+            "Scene {scene_id} is in the {world_of} of player {owner}, which a teleport cannot reach."
         )));
     }
 
@@ -219,7 +221,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     let (x, y, z) = (op.x, op.y, op.z);
 
     Ok(vec![format!(
-        "teleported to scene {scene_id} ({x}, {y}, {z})"
+        "Teleported player {uid} to ({x}, {y}, {z}) in scene {scene_id}."
     )])
 }
 
@@ -255,7 +257,12 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         }
     }
 
-    Ok(vec![format!("spawned {} x {}", op.count, op.id)])
+    let kind = match op.kind {
+        SpawnKind::MONSTER => "monster",
+        _ => "gadget",
+    };
+
+    Ok(vec![format!("Spawned {} of {kind} {}.", op.count, op.id)])
 }
 
 /// Unity's yaw: 0 faces +z, 90 faces +x.
@@ -381,9 +388,13 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
         PropOwner::Stamina => set_stamina(world, player, prop, stored(op.value)),
     }
 
-    let value = props::prop(world, player, prop);
+    let value = thousands(props::prop(world, player, prop));
+    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
 
-    Ok(vec![format!("set PROP_{} to {value}", prop.name())])
+    Ok(vec![format!(
+        "Set PROP_{} of player {uid} to {value}.",
+        prop.name()
+    )])
 }
 
 /// Currency and stamina props are `u32` counts where the prop table names no bounds.
@@ -452,15 +463,20 @@ fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) 
 }
 
 fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<String>, ExecError> {
+    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     let mut player = world.entity_mut(player);
     if op.on {
         player.insert(GmInvincible);
-        return Ok(vec!["godmode on".to_owned()]);
+        return Ok(vec![format!(
+            "The avatars of player {uid} now take no damage."
+        )]);
     }
 
     player.remove::<GmInvincible>();
 
-    Ok(vec!["godmode off".to_owned()])
+    Ok(vec![format!(
+        "The avatars of player {uid} take damage again."
+    )])
 }
 
 /// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
@@ -473,14 +489,16 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             let gate = if op.force { Gate::Skip } else { Gate::Honour };
             force_accept(world, player, quest, gate).map_err(refused)?;
 
-            let mut lines = vec![format!("accepted quest {quest}")];
+            let mut lines = vec![format!("Accepted quest {quest}.")];
             if rollback_removes(world, quest) {
                 lines.push(format!(
-                    "quest {quest} is a rewind step with no accept row: a relog or rollback drops it"
+                    "Quest {quest} is a rewind step with no accept row, so a relog or rollback \
+                     drops it."
                 ));
             } else if rollback_refuses(world, player, quest) {
                 lines.push(format!(
-                    "quest {quest} is a rewind step whose accept conds fail: a relog or rollback drops it"
+                    "Quest {quest} is a rewind step whose accept conditions fail, so a relog or \
+                     rollback drops it."
                 ));
             }
 
@@ -494,15 +512,14 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
 
-            Ok(vec![format!("finished quest {quest}")])
+            Ok(vec![format!("Finished quest {quest}.")])
         }
 
         QuestAction::CLEAR => {
             let main = MainQuestId(op.quest_id);
-            clear_parent(world, player, main).map_err(|_| {
-                ExecError::QuestRefused(format!("main quest {main} does not exist"))
-            })?;
-            Ok(vec![format!("cleared main quest {main}")])
+            clear_parent(world, player, main)
+                .map_err(|_| ExecError::Custom(format!("No main quest has the id {main}.")))?;
+            Ok(vec![format!("Cleared main quest {main}.")])
         }
 
         QuestAction::FINISH_PARENT => {
@@ -511,24 +528,26 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
                 parent_state(world, player, main) == Some(ParentQuestState::Finished);
             let ended = force_finish_parent(world, player, main).map_err(|error| match error {
                 QuestError::ParentNotLive(_) => {
-                    ExecError::QuestRefused(format!("main quest {main} was never started"))
+                    ExecError::Custom(format!("Main quest {main} was never started."))
                 }
                 error => refused(error),
             })?;
 
             let line = if ended {
-                format!("finished main quest {main}")
+                format!("Finished main quest {main}.")
             } else if was_finished {
-                format!("main quest {main} was already finished")
+                format!("Main quest {main} was already finished.")
             } else {
-                format!("main quest {main} did not finish: a step refused its accept or finish")
+                format!(
+                    "Main quest {main} did not finish, because a step refused its accept or finish."
+                )
             };
 
             Ok(vec![line])
         }
 
-        _ => Err(ExecError::QuestRefused(
-            "the action is not accept, finish, clear or finish-parent".to_owned(),
+        _ => Err(ExecError::Custom(
+            "The quest action must be accept, finish, clear or finish-parent.".to_owned(),
         )),
     }
 }
@@ -547,7 +566,10 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
         heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
     }
 
-    Ok(vec![format!("healed {} avatars", team.len())])
+    Ok(vec![match team.len() {
+        1 => "Healed 1 avatar.".to_owned(),
+        healed => format!("Healed {healed} avatars."),
+    }])
 }
 
 /// Unlocks every scene's points and areas, quest doors aside, and the map areas.
@@ -567,7 +589,7 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
     let map_areas = open_all(world, player);
 
     Ok(vec![format!(
-        "unlocked {points} points, {areas} areas, {map_areas} map areas"
+        "Unlocked {points} points, {areas} areas and {map_areas} map areas."
     )])
 }
 
@@ -633,7 +655,7 @@ fn recharge(
         ProductKind::BATTLE_PASS => Product::BattlePass,
         _ => {
             return Err(ExecError::Custom(
-                "the product kind is not mcoin, card or battle pass".to_owned(),
+                "The product kind must be mcoin, card or battle-pass.".to_owned(),
             ));
         }
     };
@@ -646,16 +668,17 @@ fn recharge(
         .unwrap_or_default();
     let granted = match product {
         Product::BattlePass => "the paid battle pass".to_owned(),
-        _ => format!("product {config_id}"),
+        Product::Mcoin { .. } => format!("Genesis Crystal product {config_id}"),
+        _ => format!("card product {config_id}"),
     };
 
-    Ok(vec![format!("granted {granted} to {uid}")])
+    Ok(vec![format!("Granted {granted} to player {uid}.")])
 }
 
 #[cfg(not(feature = "feature-shop"))]
 fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<String>, ExecError> {
     Err(ExecError::Custom(
-        "this game is built without the shop".to_owned(),
+        "This game is built without the shop, so it grants no products.".to_owned(),
     ))
 }
 
@@ -851,7 +874,10 @@ mod tests {
 
         let ran = exec(&mut world, player, &give);
 
-        assert_eq!(ran, reply(&format!("gave 20 x 101501 to {QUEST_UID}")));
+        assert_eq!(
+            ran,
+            reply(&format!("Gave 20 of item 101501 to player {QUEST_UID}."))
+        );
         assert_eq!(
             open_shen_player_core::item::count(&world, player, keepsake),
             20
@@ -868,9 +894,9 @@ mod tests {
         let lines = gave(&items, &lost, Uid(7));
 
         let expected = [
-            "gave 5 x 201 to 7",
-            "gave 8 x 101501 to 7, 12 lost past a cap",
-            "gave 4 x 101501 to 7",
+            "Gave 5 of item 201 to player 7.",
+            "Gave 8 of item 101501 to player 7. A cap kept back 12 more.",
+            "Gave 4 of item 101501 to player 7.",
         ];
         assert_eq!(lines, expected);
     }
@@ -890,7 +916,7 @@ mod tests {
 
         let bound = ExecError::OutOfBounds { what: "PLAYER_LEVEL", min: 1, max: 60 };
         assert_eq!(ran, Err(bound.clone()));
-        assert_eq!(bound.to_string(), "PLAYER_LEVEL must be in 1..=60");
+        assert_eq!(bound.to_string(), "PLAYER_LEVEL must be from 1 to 60.");
     }
 
     #[test]
@@ -987,7 +1013,7 @@ mod tests {
 
         let ran = exec(&mut world, player, &spawn);
 
-        assert_eq!(ran, reply("spawned 1 x 21010101"));
+        assert_eq!(ran, reply("Spawned 1 of monster 21010101."));
         let mut monsters = world.query::<(&Monster, &Abilities)>();
         let (monster, abilities) = monsters.single(&world).unwrap();
         assert_eq!(monster.affixes, [8005, 9009]);
@@ -1038,7 +1064,7 @@ mod tests {
         let first = exec(&mut world, player, &spawn);
         let second = exec(&mut world, player, &spawn);
 
-        assert_eq!(first, reply("spawned 1 x 45002001"));
+        assert_eq!(first, reply("Spawned 1 of gadget 45002001."));
         assert_eq!(second, first);
         let mut vehicles = world.query::<&Vehicle>();
         let owners: Vec<_> = vehicles.iter(&world).map(|vehicle| vehicle.owner).collect();
@@ -1076,8 +1102,14 @@ mod tests {
         let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 500));
         let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 200));
 
-        assert_eq!(raised, reply("set PROP_PLAYER_SCOIN to 500"));
-        assert_eq!(lowered, reply("set PROP_PLAYER_SCOIN to 200"));
+        assert_eq!(
+            raised,
+            reply("Set PROP_PLAYER_SCOIN of player 100000001 to 500.")
+        );
+        assert_eq!(
+            lowered,
+            reply("Set PROP_PLAYER_SCOIN of player 100000001 to 200.")
+        );
         let mora = open_shen_player_core::item::count(&world, player, ItemId(202));
         assert_eq!(mora, 200);
     }
@@ -1090,9 +1122,18 @@ mod tests {
         let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 0));
         let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 100));
 
-        assert_eq!(owed, reply("set PROP_PLAYER_WAIT_SUB_SCOIN to 70"));
-        assert_eq!(lowered, reply("set PROP_PLAYER_SCOIN to 0"));
-        assert_eq!(raised, reply("set PROP_PLAYER_SCOIN to 30"));
+        assert_eq!(
+            owed,
+            reply("Set PROP_PLAYER_WAIT_SUB_SCOIN of player 100000001 to 70.")
+        );
+        assert_eq!(
+            lowered,
+            reply("Set PROP_PLAYER_SCOIN of player 100000001 to 0.")
+        );
+        assert_eq!(
+            raised,
+            reply("Set PROP_PLAYER_SCOIN of player 100000001 to 30.")
+        );
         let debt = props::prop(&world, player, PlayerProp::WaitSubScoin);
         assert_eq!(debt, 0);
     }
@@ -1135,9 +1176,18 @@ mod tests {
         let capped = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 12_000));
         let temporary = exec(&mut world, player, &set_to("CUR_TEMPORARY_STAMINA", 300));
 
-        assert_eq!(lowered, reply("set PROP_CUR_PERSIST_STAMINA to 3000"));
-        assert_eq!(capped, reply("set PROP_CUR_PERSIST_STAMINA to 10000"));
-        assert_eq!(temporary, reply("set PROP_CUR_TEMPORARY_STAMINA to 300"));
+        assert_eq!(
+            lowered,
+            reply("Set PROP_CUR_PERSIST_STAMINA of player 100000001 to 3,000.")
+        );
+        assert_eq!(
+            capped,
+            reply("Set PROP_CUR_PERSIST_STAMINA of player 100000001 to 10,000.")
+        );
+        assert_eq!(
+            temporary,
+            reply("Set PROP_CUR_TEMPORARY_STAMINA of player 100000001 to 300.")
+        );
         let stamina = *world.get::<Stamina>(player).unwrap();
         assert_eq!(stamina.cur_persist, StaminaValue(10_000));
     }
@@ -1170,7 +1220,10 @@ mod tests {
 
         let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
 
-        assert_eq!(emptied, reply("set PROP_CUR_PERSIST_STAMINA to 0"));
+        assert_eq!(
+            emptied,
+            reply("Set PROP_CUR_PERSIST_STAMINA of player 100000001 to 0.")
+        );
         let life = *world.get::<Life>(avatar).unwrap();
         assert_eq!(life.state, LifeState::Dead);
         assert_eq!(life.die_type, PlayerDieType::Drawn);
@@ -1199,7 +1252,10 @@ mod tests {
 
         let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
 
-        assert_eq!(emptied, reply("set PROP_CUR_PERSIST_STAMINA to 0"));
+        assert_eq!(
+            emptied,
+            reply("Set PROP_CUR_PERSIST_STAMINA of player 100000001 to 0.")
+        );
         let stamina = world.get::<Stamina>(player).unwrap();
         assert_eq!(stamina.cur_persist, StaminaValue(0));
         assert_eq!(world.get::<Life>(avatar).unwrap().state, LifeState::Alive);
@@ -1220,10 +1276,14 @@ mod tests {
         let off = exec(&mut world, player, &toggle(false));
         let again = exec(&mut world, player, &toggle(false));
 
-        assert_eq!(on, reply("godmode on"));
+        assert_eq!(
+            on,
+            reply("The avatars of player 100000001 now take no damage.")
+        );
         assert!(marked);
-        assert_eq!(off, reply("godmode off"));
-        assert_eq!(again, reply("godmode off"));
+        let off_text = "The avatars of player 100000001 take damage again.";
+        assert_eq!(off, reply(off_text));
+        assert_eq!(again, reply(off_text));
         assert!(world.get::<GmInvincible>(player).is_none());
     }
 
@@ -1442,9 +1502,9 @@ mod tests {
         let running = quests.state(FIRST);
         let finished = quests.run(QuestAction::FINISH, FIRST, false);
 
-        assert_eq!(accepted, reply("accepted quest 90101"));
+        assert_eq!(accepted, reply("Accepted quest 90101."));
         assert_eq!(running, QuestState::Unfinished);
-        assert_eq!(finished, reply("finished quest 90101"));
+        assert_eq!(finished, reply("Finished quest 90101."));
         assert_eq!(quests.state(FIRST), QuestState::Finished);
         assert_eq!(quests.state(NEXT), QuestState::Unfinished);
     }
@@ -1467,7 +1527,7 @@ mod tests {
             "{reason}"
         );
         assert_eq!(unstarted, QuestState::None);
-        assert_eq!(forced, reply("accepted quest 90201"));
+        assert_eq!(forced, reply("Accepted quest 90201."));
         assert_eq!(quests.state(BLOCKED), QuestState::Unfinished);
     }
 
@@ -1478,8 +1538,8 @@ mod tests {
         let forced = quests.run(QuestAction::ACCEPT, ROWLESS_REWIND, true);
 
         let lines = [
-            "accepted quest 90301",
-            "quest 90301 is a rewind step with no accept row: a relog or rollback drops it",
+            "Accepted quest 90301.",
+            "Quest 90301 is a rewind step with no accept row, so a relog or rollback drops it.",
         ];
         assert_eq!(forced.unwrap(), lines);
     }
@@ -1492,11 +1552,11 @@ mod tests {
         let free = quests.run(QuestAction::ACCEPT, FREE_REWIND, true);
 
         let lines = [
-            "accepted quest 90501",
-            "quest 90501 is a rewind step whose accept conds fail: a relog or rollback drops it",
+            "Accepted quest 90501.",
+            "Quest 90501 is a rewind step whose accept conditions fail, so a relog or rollback drops it.",
         ];
         assert_eq!(refused.unwrap(), lines);
-        assert_eq!(free, reply("accepted quest 90601"));
+        assert_eq!(free, reply("Accepted quest 90601."));
     }
 
     #[test]
@@ -1518,7 +1578,7 @@ mod tests {
 
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
-        let unset_text = "quest refused: the action is not accept, finish, clear or finish-parent";
+        let unset_text = "The quest action must be accept, finish, clear or finish-parent.";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(again, not_live(FIRST));
     }
@@ -1535,10 +1595,10 @@ mod tests {
         let finished = finish_parent(&mut quests, 901);
         let again = finish_parent(&mut quests, 901);
 
-        let refused = "main quest 901 was never started".to_owned();
-        assert_eq!(unstarted, Err(ExecError::QuestRefused(refused)));
-        assert_eq!(finished, reply("finished main quest 901"));
-        assert_eq!(again, reply("main quest 901 was already finished"));
+        let refused = "Main quest 901 was never started.".to_owned();
+        assert_eq!(unstarted, Err(ExecError::Custom(refused)));
+        assert_eq!(finished, reply("Finished main quest 901."));
+        assert_eq!(again, reply("Main quest 901 was already finished."));
         let main = parent_state(&quests.world, quests.player, MainQuestId(901));
         assert_eq!(main, Some(ParentQuestState::Finished));
     }
@@ -1555,7 +1615,7 @@ mod tests {
         let unended = finish_parent(&mut quests, 904);
 
         let refused = "main quest 999 has no row".to_owned();
-        let open = "main quest 904 did not finish: a step refused its accept or finish";
+        let open = "Main quest 904 did not finish, because a step refused its accept or finish.";
         assert_eq!(rowless, Err(ExecError::QuestRefused(refused)));
         assert_eq!(unended, reply(open));
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
@@ -1625,7 +1685,7 @@ mod tests {
             &op(admin_op::Op::Heal(HealOp::default())),
         );
 
-        assert_eq!(healed, reply("healed 2 avatars"));
+        assert_eq!(healed, reply("Healed 2 avatars."));
         assert_eq!(hp(&world, hurt), (1000.0, LifeState::Alive));
         assert_eq!(hp(&world, dead), (1000.0, LifeState::Alive));
         assert_eq!(hp(&world, benched), (250.0, LifeState::Alive));
@@ -1732,8 +1792,8 @@ mod tests {
         let first = exec(&mut world, player, &unlock);
         let again = exec(&mut world, player, &unlock);
 
-        assert_eq!(first, reply("unlocked 2 points, 1 areas, 1 map areas"));
-        assert_eq!(again, reply("unlocked 0 points, 0 areas, 0 map areas"));
+        assert_eq!(first, reply("Unlocked 2 points, 1 areas and 1 map areas."));
+        assert_eq!(again, reply("Unlocked 0 points, 0 areas and 0 map areas."));
         for (scene, point) in [(3, 10), (3, 12), (101, 20)] {
             let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
             assert!(unlocked, "point {point} of scene {scene}");
@@ -2009,7 +2069,10 @@ mod tests {
 
             let granted = exec(&mut world, player, &product(ProductKind::CARD, 101));
 
-            assert_eq!(granted, reply("granted product 101 to 100000001"));
+            assert_eq!(
+                granted,
+                reply("Granted card product 101 to player 100000001.")
+            );
             assert_eq!(count(&world, player, ItemId(201)), 90);
         }
 
@@ -2029,7 +2092,7 @@ mod tests {
             assert_eq!(
                 exec(&mut world, player, &product(ProductKind::NONE, 101)),
                 Err(ExecError::Custom(
-                    "the product kind is not mcoin, card or battle pass".to_owned()
+                    "The product kind must be mcoin, card or battle-pass.".to_owned()
                 ))
             );
         }
@@ -2064,11 +2127,11 @@ mod tests {
             ),
             (
                 ExecError::UnknownCommand("rain".to_owned()),
-                AdminError::UnknownCommand("rain is not a command on this game".to_owned()),
+                AdminError::UnknownCommand("This game has no command called rain.".to_owned()),
             ),
             (
                 bound,
-                AdminError::BadArgument("PLAYER_LEVEL must be in 1..=60".to_owned()),
+                AdminError::BadArgument("PLAYER_LEVEL must be from 1 to 60.".to_owned()),
             ),
         ];
         for (exec, admin) in cases {
