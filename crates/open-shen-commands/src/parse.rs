@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 use open_shen_types::PermissionSet;
 
-use crate::arg::{ArgType, ArgValue, parse_word};
+use crate::arg::{ArgType, ArgValue};
 use crate::args::Args;
 use crate::error::{ErrorKind, Expectation, ParseError, closest};
 use crate::lookup::{Lookup, LookupCx};
@@ -548,7 +548,7 @@ impl<'a, H> Walk<'a, H> {
         state: &State,
     ) -> Result<ArgValue, ErrorKind> {
         let cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
-        parse_word(ty, name, word, self.cx.lookup, &cx)
+        ty.parse_word(name, word, self.cx.lookup, &cx)
     }
 
     /// Both readings of a target slot: typed, and left out for the remembered target.

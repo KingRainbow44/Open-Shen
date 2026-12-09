@@ -84,7 +84,7 @@ impl<H> CommandRegistry<H> {
         names.sort_unstable();
 
         for name in names {
-            push(found, format!("{mark}{name}"), name.to_owned());
+            found.push(format!("{mark}{name}"), name.to_owned());
         }
     }
 }
@@ -143,7 +143,7 @@ impl<H> Here<'_, H> {
             match &child.kind {
                 NodeKind::Literal { name, .. } => {
                     if !partial.quoted && starts_with(name, &partial.text) {
-                        push(found, name.to_lowercase(), name.to_string());
+                        found.push(name.to_lowercase(), name.to_string());
                     }
                 }
                 NodeKind::Argument { ty: ArgType::Player, .. } => {
@@ -164,7 +164,7 @@ impl<H> Here<'_, H> {
                 for choice in names {
                     let bare = strip_prefix(choice, prefix.as_deref());
                     if starts_with(bare, partial) || starts_with(choice, partial) {
-                        push(found, quote(bare, false), choice.to_string());
+                        found.push(quote(bare, false), choice.to_string());
                     }
                 }
             }
@@ -192,13 +192,13 @@ impl<H> Here<'_, H> {
 
         for selector in selectors {
             if !partial.quoted && starts_with(selector, &partial.text) {
-                push(found, selector.to_owned(), selector.to_owned());
+                found.push(selector.to_owned(), selector.to_owned());
             }
         }
 
         for player in self.cx.players.online(&partial.text) {
             let label = format!("{} ({})", player.nickname, player.uid);
-            push(found, quote(&player.nickname, false), label);
+            found.push(quote(&player.nickname, false), label);
         }
     }
 
@@ -233,7 +233,7 @@ impl<H> Here<'_, H> {
             let typed = starts_with(&param.name, partial) || starts_with(&param.prefix, partial);
             if !given && typed {
                 let label = format!("{} ({})", param.name, param.prefix);
-                push(found, format!("{}=", param.name), label);
+                found.push(format!("{}=", param.name), label);
             }
         }
     }
@@ -252,7 +252,7 @@ impl<H> Here<'_, H> {
                 for choice in names {
                     let bare = strip_prefix(choice, prefix.as_deref());
                     if starts_with(bare, value) || starts_with(choice, value) {
-                        push(found, format!("{key}={bare}"), choice.to_string());
+                        found.push(format!("{key}={bare}"), choice.to_string());
                     }
                 }
             }
@@ -264,7 +264,7 @@ impl<H> Here<'_, H> {
                         true => candidate.name.to_string(),
                         false => candidate.id.to_string(),
                     };
-                    push(found, format!("{key}={word}"), candidate.label());
+                    found.push(format!("{key}={word}"), candidate.label());
                 }
             }
             ty => found.hints.push(ty.hint(&param.name)),
@@ -376,19 +376,17 @@ fn names(candidates: &[Candidate], found: &mut Suggestions) {
             > 1;
 
         match shared {
-            true => push(found, candidate.id.to_string(), candidate.label()),
-            false => push(
-                found,
-                quote(&candidate.name, false),
-                candidate.name.to_string(),
-            ),
+            true => found.push(candidate.id.to_string(), candidate.label()),
+            false => found.push(quote(&candidate.name, false), candidate.name.to_string()),
         }
     }
 }
 
-fn push(found: &mut Suggestions, insert: String, label: String) {
-    if !found.items.iter().any(|item| item.insert == insert) {
-        found.items.push(Suggestion { insert, label });
+impl Suggestions {
+    fn push(&mut self, insert: String, label: String) {
+        if !self.items.iter().any(|item| item.insert == insert) {
+            self.items.push(Suggestion { insert, label });
+        }
     }
 }
 

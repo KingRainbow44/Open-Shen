@@ -117,6 +117,34 @@ impl ArgType {
             Self::Word { .. } | Self::Choice { .. } => format!("<{name}>"),
         }
     }
+
+    /// A type that reads exactly one word, as a repeated element or a parameter's value must.
+    pub(crate) fn is_single_word(&self) -> bool {
+        !matches!(
+            self,
+            Self::Player | Self::Greedy { .. } | Self::Repeat { .. }
+        )
+    }
+
+    /// Parses one word; `Player` and `Greedy` are the walk's to handle.
+    pub(crate) fn parse_word(
+        &self,
+        name: &str,
+        word: &Word,
+        lookup: &dyn Lookup,
+        cx: &LookupCx<'_>,
+    ) -> Result<ArgValue, ErrorKind> {
+        let text = word.text.as_str();
+        match self {
+            Self::Int { min, max } => int(name, text, *min, *max),
+            Self::Float { min, max } => float(name, text, *min, *max),
+            Self::Word { .. } => Ok(ArgValue::Word(text.into())),
+            Self::Choice { names, prefix } => choice(name, text, names, prefix.as_deref()),
+            Self::Lookup { key, checked } => resolve(*key, *checked, text, lookup, cx),
+            Self::Repeat { element, .. } => element.parse_word(name, word, lookup, cx),
+            Self::Player | Self::Greedy { .. } => Err(ErrorKind::NotOneWord { name: name.into() }),
+        }
+    }
 }
 
 /// A parsed argument; `Args` reads it by name.
@@ -157,28 +185,6 @@ impl ArgValue {
                 .map(Self::canonical_bare)
                 .collect::<Vec<_>>()
                 .join(","),
-        }
-    }
-}
-
-/// Parses one word as `ty`; `Player` and `Greedy` are the walk's to handle.
-pub(crate) fn parse_word(
-    ty: &ArgType,
-    name: &str,
-    word: &Word,
-    lookup: &dyn Lookup,
-    cx: &LookupCx<'_>,
-) -> Result<ArgValue, ErrorKind> {
-    let text = word.text.as_str();
-    match ty {
-        ArgType::Int { min, max } => int(name, text, *min, *max),
-        ArgType::Float { min, max } => float(name, text, *min, *max),
-        ArgType::Word { .. } => Ok(ArgValue::Word(text.into())),
-        ArgType::Choice { names, prefix } => choice(name, text, names, prefix.as_deref()),
-        ArgType::Lookup { key, checked } => resolve(*key, *checked, text, lookup, cx),
-        ArgType::Repeat { element, .. } => parse_word(element, name, word, lookup, cx),
-        ArgType::Player | ArgType::Greedy { .. } => {
-            Err(ErrorKind::NotOneWord { name: name.into() })
         }
     }
 }
@@ -295,7 +301,7 @@ mod tests {
         let parsed = Args::default();
         let cx = LookupCx { target: None, parsed: &parsed };
 
-        parse_word(ty, "count", word, &Pack, &cx)
+        ty.parse_word("count", word, &Pack, &cx)
     }
 
     #[test]

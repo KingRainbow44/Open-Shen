@@ -120,9 +120,7 @@ impl<H: Clone> CommandRegistry<H> {
         Ok(Self { commands, remote: Vec::new(), builtins, by_name })
     }
 
-    /// Swaps in other games' commands; `handler` makes the one `H` each tree's lines route by.
-    ///
-    /// A tree named like a local command is skipped: the local one wins.
+    /// Swaps in other games' commands; a tree named like a local one is skipped, the local wins.
     pub fn replace_remote(
         &mut self,
         trees: Vec<FlatTree>,
@@ -384,7 +382,7 @@ impl<H> CommandTree<H> {
 
         for param in &node.named {
             self.check_param(scope, &param.prefix, &param.name)?;
-            if !is_single_word(&param.ty) || !self.valid_type(&param.ty, false) {
+            if !param.ty.is_single_word() || !self.valid_type(&param.ty, false) {
                 return Err(RegistryError::BadArgType {
                     command: command(),
                     name: param.name.clone(),
@@ -472,7 +470,7 @@ impl<H> CommandTree<H> {
             ArgType::Choice { names, .. } => !names.is_empty(),
             ArgType::Greedy { max_chars } => *max_chars > 0 && !has_children,
             ArgType::Repeat { element, .. } => {
-                is_single_word(element) && self.valid_type(element, false) && !has_children
+                element.is_single_word() && self.valid_type(element, false) && !has_children
             }
             ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player => true,
         }
@@ -547,14 +545,6 @@ struct Scope {
     names: Vec<Box<str>>,
     params: Vec<(Box<str>, Box<str>)>,
     player: bool,
-}
-
-/// A type that reads exactly one word, as a repeated element or a parameter's value must.
-fn is_single_word(ty: &ArgType) -> bool {
-    !matches!(
-        ty,
-        ArgType::Player | ArgType::Greedy { .. } | ArgType::Repeat { .. }
-    )
 }
 
 fn is_valid_name(name: &str) -> bool {

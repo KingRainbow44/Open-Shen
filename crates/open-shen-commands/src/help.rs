@@ -73,7 +73,7 @@ impl<H> CommandTree<H> {
         }
 
         for param in self.params_around(node, &allowed, held) {
-            reply = reply.line(param_line(param));
+            reply = reply.line(param.help_line());
         }
 
         if !self.aliases().is_empty() {
@@ -81,7 +81,7 @@ impl<H> CommandTree<H> {
                 reply.line(Text::new().muted(format!("Aliases: {}", self.aliases().join(", "))));
         }
 
-        if let Some(target) = target_line(self.target()) {
+        if let Some(target) = self.target().description() {
             reply = reply.line(Text::new().muted(target));
         }
 
@@ -239,22 +239,26 @@ impl<H> CommandTree<H> {
     }
 }
 
-fn param_line(param: &NamedParam) -> Text {
-    let line = Text::new()
-        .muted("Parameter: ")
-        .argument(format!("{}=<{}>", param.prefix, param.name));
+impl NamedParam {
+    fn help_line(&self) -> Text {
+        let line = Text::new()
+            .muted("Parameter: ")
+            .argument(format!("{}=<{}>", self.prefix, self.name));
 
-    match param.summary.is_empty() {
-        true => line,
-        false => line.muted(format!("  {}", param.summary)),
+        match self.summary.is_empty() {
+            true => line,
+            false => line.muted(format!("  {}", self.summary)),
+        }
     }
 }
 
-fn target_line(target: TargetRule) -> Option<&'static str> {
-    match target {
-        TargetRule::None => None,
-        TargetRule::Player => Some("Targets a player, online or offline."),
-        TargetRule::Online => Some("Targets an online player."),
+impl TargetRule {
+    fn description(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Player => Some("Targets a player, online or offline."),
+            Self::Online => Some("Targets an online player."),
+        }
     }
 }
 

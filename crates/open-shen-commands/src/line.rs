@@ -60,7 +60,7 @@ impl<H> CommandRegistry<H> {
 
         match self.find(&first.text) {
             Some(Found::Builtin(tree)) => self.builtin(tree, &words, line, cx),
-            Some(Found::Command(tree)) => command(tree, &words, line, cx),
+            Some(Found::Command(tree)) => tree.run_words(&words, line, cx),
             None => {
                 let kind = self.unknown_command(&first.text, cx.permissions);
                 let error = ParseError { kind, span: first.span.clone(), node: None };
@@ -78,7 +78,7 @@ impl<H> CommandRegistry<H> {
     ) -> LineOutcome<'r, H> {
         let parsed = match parse_words(tree, words, line.len(), cx) {
             Ok(parsed) => parsed,
-            Err(error) => return invalid(tree, &error, line, cx),
+            Err(error) => return tree.invalid(&error, line, cx),
         };
 
         let args = &parsed.args;
@@ -101,43 +101,40 @@ impl<H> CommandRegistry<H> {
     }
 }
 
-fn command<'r, H>(
-    tree: &'r CommandTree<H>,
-    words: &[Word],
-    line: &str,
-    cx: &Context<'_>,
-) -> LineOutcome<'r, H> {
-    let parsed = match parse_words(tree, words, line.len(), cx) {
-        Ok(parsed) => parsed,
-        Err(error) => return invalid(tree, &error, line, cx),
-    };
+impl<H> CommandTree<H> {
+    fn run_words<'r>(&'r self, words: &[Word], line: &str, cx: &Context<'_>) -> LineOutcome<'r, H> {
+        let parsed = match parse_words(self, words, line.len(), cx) {
+            Ok(parsed) => parsed,
+            Err(error) => return self.invalid(&error, line, cx),
+        };
 
-    let required = tree.required(&parsed);
-    if let Some(node) = required.iter().find(|node| !cx.permissions.allows(node)) {
-        return LineOutcome::Denied(Denied {
-            command: tree.name().into(),
-            node: node.clone(),
-            target: parsed.target,
-        });
+        let required = self.required(&parsed);
+        if let Some(node) = required.iter().find(|node| !cx.permissions.allows(node)) {
+            return LineOutcome::Denied(Denied {
+                command: self.name().into(),
+                node: node.clone(),
+                target: parsed.target,
+            });
+        }
+
+        LineOutcome::Run(Dispatch {
+            command: self,
+            handler: self.run(parsed.run),
+            parsed,
+            required,
+        })
     }
 
-    LineOutcome::Run(Dispatch {
-        command: tree,
-        handler: tree.run(parsed.run),
-        parsed,
-        required,
-    })
-}
+    fn invalid<'r, R>(
+        &self,
+        error: &ParseError,
+        line: &str,
+        cx: &Context<'_>,
+    ) -> LineOutcome<'r, R> {
+        let usage = self.usage_for_error(error.node, cx.permissions);
 
-fn invalid<'r, H, R>(
-    tree: &CommandTree<H>,
-    error: &ParseError,
-    line: &str,
-    cx: &Context<'_>,
-) -> LineOutcome<'r, R> {
-    let usage = tree.usage_for_error(error.node, cx.permissions);
-
-    LineOutcome::Invalid(error.reply(line, &usage))
+        LineOutcome::Invalid(error.reply(line, &usage))
+    }
 }
 
 #[cfg(test)]
