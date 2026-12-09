@@ -185,8 +185,7 @@ impl ServerCalls {
         sent.map_err(|error| error.to_string())
     }
 
-    /// This game's own id, which multi binds a returning duel seat to.
-    #[cfg(feature = "feature-gcg")]
+    /// This game's own id, the one node and multi know it by.
     pub(crate) fn server_id(&self) -> open_shen_transport::ServerId {
         self.broker.identity().id
     }
