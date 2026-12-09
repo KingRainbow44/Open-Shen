@@ -12,8 +12,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's grants, unset when not
   sent, and language), `AdminOp` (grant, teleport, spawn, set prop, quest, quest report, heal,
-  kick, online count, announce, mail, custom with its tree hash, grant product, unlock map,
-  godmode, audit result, charge-back, rename verdict, rename reset, world members),
+  kick, online count, announce, mail, custom with its tree hash and canonical words, grant
+  product, unlock map, godmode, audit result, charge-back, rename verdict, rename reset, world
+  members),
   `AdminErrorCode`, `AdminCommandReq/Rsp` and
   `RunCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
   `SuggestCommandReq/Rsp` with `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
