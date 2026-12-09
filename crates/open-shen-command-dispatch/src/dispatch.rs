@@ -77,6 +77,8 @@ pub struct Executed {
     /// Why the line failed, as the code `admin.run` answers with; `None` when it ran.
     pub error: Option<AdminError>,
     pub target: TargetChange,
+    /// Did the line leave its target out and reach a reply about the remembered one?
+    pub remembered: bool,
 }
 
 enum Step<L> {
@@ -93,6 +95,12 @@ enum Step<L> {
 enum Planned<H, L> {
     Step(Step<L>),
     Expand(Expand<H>),
+}
+
+/// A planned line, and whether it fell back on the remembered target.
+struct Plan<H, L> {
+    planned: Planned<H, L>,
+    remembered: bool,
 }
 
 /// A line aimed at `@a` or `@w`, with what a run for each of its players needs.
@@ -122,7 +130,12 @@ impl Executed {
     }
 
     pub fn answered(reply: Reply) -> Self {
-        Self { reply, error: None, target: TargetChange::Keep }
+        Self {
+            reply,
+            error: None,
+            target: TargetChange::Keep,
+            remembered: false,
+        }
     }
 
     pub fn failed(reply: Reply, error: AdminError) -> Self {
@@ -130,6 +143,7 @@ impl Executed {
             reply,
             error: Some(error),
             target: TargetChange::Keep,
+            remembered: false,
         }
     }
 
@@ -138,6 +152,7 @@ impl Executed {
             reply: reply(&ran),
             error: ran.err(),
             target: TargetChange::Keep,
+            remembered: false,
         }
     }
 
@@ -158,7 +173,7 @@ impl Executed {
             ),
         };
 
-        Self { reply, error: None, target }
+        Self { reply, error: None, target, remembered: false }
     }
 }
 
@@ -237,17 +252,27 @@ impl<K: Hooks> Dispatcher<K> {
 
     /// The reply, and whether a row was written for it.
     async fn audited(&self, line: &Line<'_>) -> (Executed, bool) {
-        let mut planned = self.plan_online(line).await;
-        if matches!(planned, Planned::Step(Step::Unknown(_))) && self.unknown_refresh.claim() {
+        let mut plan = self.plan_online(line).await;
+        let unknown = matches!(plan.planned, Planned::Step(Step::Unknown(_)));
+        if unknown && self.unknown_refresh.claim() {
             self.refresh().await;
-            planned = self.plan_online(line).await;
+            plan = self.plan_online(line).await;
         }
 
+        let Plan { planned, remembered } = plan;
         let step = match planned {
             Planned::Step(step) => step,
             Planned::Expand(expand) => self.expand(expand, line).await,
         };
 
+        let (mut executed, audited) = self.settle(step, line).await;
+        executed.remembered = remembered;
+
+        (executed, audited)
+    }
+
+    /// Runs or answers the step, and says whether a row was written for it.
+    async fn settle(&self, step: Step<K::Local>, line: &Line<'_>) -> (Executed, bool) {
         match step {
             Step::Done(executed) | Step::Unknown(executed) => (executed, false),
             Step::Refused(executed, row) => {
@@ -277,15 +302,15 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// `plan`, again on a fresh online table when the line named a player the old one may lack.
-    async fn plan_online(&self, line: &Line<'_>) -> Planned<K::Handler, K::Local> {
+    async fn plan_online(&self, line: &Line<'_>) -> Plan<K::Handler, K::Local> {
         let snapshot = self.online.current();
         {
             let watched = Watched::new(&snapshot);
-            let planned = self.plan(line, &watched);
+            let plan = self.plan(line, &watched);
             // A remembered target stands in for a player the stale table lacks.
-            let matters = planned.failed() || line.remembered.is_some();
+            let matters = plan.planned.failed() || line.remembered.is_some();
             if !watched.stale(matters) {
-                return planned;
+                return plan;
             }
         }
 
@@ -387,13 +412,22 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// Everything up to the first await, under the registry's lock.
-    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Planned<K::Handler, K::Local> {
+    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Plan<K::Handler, K::Local> {
         let lookup = self.hooks.lookup(line.language);
         let cx = context(line, lookup.as_ref(), players);
 
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
-        match registry.run_line(line.text, &cx) {
-            LineOutcome::Run(dispatch) => self.prepare(line, &cx, dispatch),
+        let planned = match registry.run_line(line.text, &cx) {
+            LineOutcome::Run(dispatch) => {
+                match aimed(dispatch.command, &dispatch.parsed, line, cx.caller) {
+                    Ok(aimed) => {
+                        let remembered = aimed.remembered;
+                        let planned = self.prepare(line, &cx, dispatch, aimed);
+                        return Plan { planned, remembered };
+                    }
+                    Err(reply) => Step::Done(Executed::invalid(reply)).into(),
+                }
+            }
             LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
             LineOutcome::SetTarget(Some(PlayerSpec::World)) if cx.caller.uid().is_none() => {
                 Step::Done(Executed::invalid(Reply::error(NO_WORLD))).into()
@@ -401,28 +435,30 @@ impl<K: Hooks> Dispatcher<K> {
             LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)).into(),
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
-                let step = match registry.find(&denied.command) {
-                    Some(Found::Command(tree)) => refusal(tree, line, &cx, denied.node, reply),
-                    _ => Step::Done(Executed::invalid(reply)),
-                };
-                step.into()
+                match registry.find(&denied.command) {
+                    Some(Found::Command(tree)) => {
+                        let (step, remembered) = refusal(tree, line, &cx, denied.node, reply);
+                        return Plan { planned: step.into(), remembered };
+                    }
+                    _ => Step::Done(Executed::invalid(reply)).into(),
+                }
             }
             LineOutcome::Invalid(reply) => invalid(&registry, line, &cx, reply).into(),
-        }
+        };
+
+        Plan { planned, remembered: false }
     }
 
-    /// Aims the parsed line, checks what aiming adds, and asks the handler what to run.
+    /// Checks what aiming the parsed line adds, and asks the handler what to run.
     fn prepare(
         &self,
         line: &Line<'_>,
         cx: &Context<'_>,
         dispatch: Dispatch<'_, K::Handler>,
+        aimed: Aimed,
     ) -> Planned<K::Handler, K::Local> {
         let tree = dispatch.command;
-        let Aimed { aim, args, form } = match aimed(tree, &dispatch.parsed, line, cx.caller) {
-            Ok(aimed) => aimed,
-            Err(reply) => return Step::Done(Executed::invalid(reply)).into(),
-        };
+        let Aimed { aim, args, form, .. } = aimed;
 
         let target = match aim {
             Aim::Many(many) => {
@@ -661,7 +697,7 @@ fn refusal<H, L>(
     cx: &Context<'_>,
     node: PermissionNode,
     reply: Reply,
-) -> Step<L> {
+) -> (Step<L>, bool) {
     let all = PermissionSet::all();
     let full = Context {
         caller: cx.caller,
@@ -673,6 +709,7 @@ fn refusal<H, L>(
     };
     let parsed = tree.parse(line.text, &full).ok();
     let aimed = parsed.and_then(|parsed| aimed(tree, &parsed, line, cx.caller).ok());
+    let remembered = aimed.as_ref().is_some_and(|aimed| aimed.remembered);
     let (target, canonical) = aimed.map_or((None, String::new()), |aimed| {
         let target = match aimed.aim {
             Aim::One(uid) => Some(uid),
@@ -686,7 +723,8 @@ fn refusal<H, L>(
         target,
         canonical: &canonical,
     };
-    row.refused(line, node, reply)
+
+    (row.refused(line, node, reply), remembered)
 }
 
 /// A line no command parsed: unknown, refused as unknown, or wrong.
@@ -708,7 +746,8 @@ fn invalid<H, L>(
         // The registry answers a command the caller holds no node of as unknown.
         Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
             match tree.permission() {
-                Some(node) => refusal(tree, line, cx, node.clone(), reply),
+                // No aim line: it would show the command exists.
+                Some(node) => refusal(tree, line, cx, node.clone(), reply).0,
                 None => Step::Done(Executed::invalid(reply)),
             }
         }
@@ -919,6 +958,30 @@ mod tests {
             let named = named.as_ref().map(|(name, help)| (name.as_str(), *help));
             assert_eq!(named, name, "{line}");
         }
+    }
+
+    #[test]
+    fn a_refusal_says_whether_the_line_left_its_target_out_for_the_remembered_one() {
+        let registry = give();
+        let held = PermissionSet::parse("command.give.others").unwrap();
+        let node = PermissionNode::parse("command.give").unwrap();
+        let refused_on_memory = |text| {
+            let line = Line {
+                caller: Caller::Player(Uid(100_000_001)),
+                permissions: &held,
+                remembered: Some(PlayerSpec::Uid(LUMINE)),
+                language: None,
+                help: HelpLayout::Terminal,
+                text,
+            };
+            let cx = context(&line, &Mora, &Lumine);
+            let tree = &registry.commands()[0];
+
+            refusal::<_, ()>(tree, &line, &cx, node.clone(), Reply::error("Denied.")).1
+        };
+
+        assert!(refused_on_memory("give mora"));
+        assert!(!refused_on_memory("give @100000002 mora"));
     }
 
     #[test]

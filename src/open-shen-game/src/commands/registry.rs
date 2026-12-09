@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use open_shen_commands::{CommandDef, CommandTree, RegistryError, Text};
-use open_shen_types::PermissionNode;
+use open_shen_ecs::prelude::DeclaredNode;
+use open_shen_types::{PermissionError, PermissionNode};
 
 use super::handler::{self, CommandTrees, Handler};
 use super::{CommandSpec, CustomExec, SpecKind, TargetRule};
@@ -21,6 +22,18 @@ pub enum CommandError {
     BadName(&'static str),
     #[error("permission node {0} does not parse")]
     BadNode(&'static str),
+    #[error("plugin {plugin} declares {node}: {error}")]
+    UnparsedDeclaredNode {
+        plugin: &'static str,
+        node: &'static str,
+        error: PermissionError,
+    },
+    #[error("plugin {plugin} declares {node}: {error}")]
+    BadDeclaredNode {
+        plugin: &'static str,
+        node: &'static str,
+        error: RegistryError,
+    },
     #[error("custom command {0} needs a target")]
     CustomNeedsTarget(String),
     #[error("command {0} needs a permission node")]
@@ -57,6 +70,19 @@ impl CommandRegistry {
         }
 
         Ok(Self { specs, by_name, trees })
+    }
+
+    /// Adds the nodes plugins check outside any command, for `help` to list.
+    pub fn declare(&mut self, nodes: &[DeclaredNode]) -> Result<(), CommandError> {
+        for &DeclaredNode { plugin, node } in nodes {
+            let parsed = PermissionNode::parse(node)
+                .map_err(|error| CommandError::UnparsedDeclaredNode { plugin, node, error })?;
+            self.trees
+                .declare(parsed)
+                .map_err(|error| CommandError::BadDeclaredNode { plugin, node, error })?;
+        }
+
+        Ok(())
     }
 
     pub fn specs(&self) -> &[CommandSpec] {

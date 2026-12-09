@@ -38,6 +38,10 @@ pub enum RegistryError {
         "permission node {0} does not parse, has no room for a leading - or .others, or is not below the command's"
     )]
     BadNode(Box<str>),
+    #[error("declared node {0} is a wildcard, a negation, too long for a leading - or a selector")]
+    BadDeclared(Box<str>),
+    #[error("declared node {node} is at, above or under the node of command {command}")]
+    DeclaredClash { node: Box<str>, command: Box<str> },
     #[error("command {command} has the node {node} twice, or one under command.selector")]
     NodeCollision { command: Box<str>, node: Box<str> },
     #[error("command {command} has two literals {literal} under one node")]
@@ -75,6 +79,7 @@ pub struct CommandRegistry<H> {
     remote: Vec<CommandTree<H>>,
     builtins: Vec<CommandTree<Builtin>>,
     by_name: HashMap<Box<str>, Entry>,
+    declared: Vec<PermissionNode>,
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +124,13 @@ impl<H: Clone> CommandRegistry<H> {
             }
         }
 
-        Ok(Self { commands, remote: Vec::new(), builtins, by_name })
+        Ok(Self {
+            commands,
+            remote: Vec::new(),
+            builtins,
+            by_name,
+            declared: Vec::new(),
+        })
     }
 
     /// Swaps in other games' commands; a tree named like a local one is skipped, the local wins.
@@ -217,6 +228,31 @@ impl<H> CommandRegistry<H> {
 
     pub fn builtins(&self) -> &[CommandTree<Builtin>] {
         &self.builtins
+    }
+
+    /// Adds a node checked outside every command, which `help` lists for a `*` holder.
+    ///
+    /// Refused like a command's node, and at, above or under a command's own node.
+    pub fn declare(&mut self, node: PermissionNode) -> Result<(), RegistryError> {
+        let malformed = node.is_wildcard() || node.is_negated() || !deniable(&node);
+        if malformed || is_selector(&node) {
+            return Err(RegistryError::BadDeclared(node.as_str().into()));
+        }
+
+        if let Some(tree) = self.every_command().find(|tree| overlaps(tree, &node)) {
+            return Err(RegistryError::DeclaredClash {
+                node: node.as_str().into(),
+                command: tree.name().into(),
+            });
+        }
+
+        self.declared.push(node);
+
+        Ok(())
+    }
+
+    pub(crate) fn declared(&self) -> &[PermissionNode] {
+        &self.declared
     }
 
     pub(crate) fn every_command(&self) -> impl Iterator<Item = &CommandTree<H>> {
@@ -340,7 +376,7 @@ impl<H> CommandTree<H> {
 
     /// Room for a leading `-`, and nothing under `command.selector`.
     fn check_granted(&self, node: &PermissionNode) -> Result<(), RegistryError> {
-        if PermissionNode::parse(&format!("-{}", node.as_str())).is_err() {
+        if !deniable(node) {
             return Err(RegistryError::BadNode(node.as_str().into()));
         }
 
@@ -593,6 +629,17 @@ fn others_fitting(base: &PermissionNode) -> Result<PermissionNode, RegistryError
     }
 }
 
+/// An operator must still be able to write `-<node>`.
+fn deniable(node: &PermissionNode) -> bool {
+    PermissionNode::parse(&format!("-{}", node.as_str())).is_ok()
+}
+
+/// Is `node` the tree's own node, or above or under it?
+pub(crate) fn overlaps<H>(tree: &CommandTree<H>, node: &PermissionNode) -> bool {
+    tree.permission()
+        .is_some_and(|own| node == own || is_below(node, own) || is_below(own, node))
+}
+
 /// `command.quest.accept` below `command.quest`; a remote tree may not loosen its own grant.
 pub(crate) fn is_below(node: &PermissionNode, base: &PermissionNode) -> bool {
     node.as_str()
@@ -626,7 +673,7 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::PermissionSet;
+    use open_shen_types::{MAX_NODE_LEN, PermissionSet};
 
     use super::*;
     use crate::line::LineOutcome;
@@ -694,6 +741,42 @@ mod tests {
             built.err(),
             Some(RegistryError::Reserved("selector".into()))
         );
+    }
+
+    #[test]
+    fn a_declared_node_is_refused_when_malformed_or_at_above_or_under_a_command_node() {
+        let prefix = "testing.";
+        let too_long = format!("{prefix}{}", "a".repeat(MAX_NODE_LEN - prefix.len()));
+        let malformed = [
+            "testing.*",
+            "*",
+            "-testing.widget",
+            too_long.as_str(),
+            "command.selector",
+            "command.selector.many",
+        ];
+        for node in malformed {
+            let mut registry = testing::registry();
+            let declared = registry.declare(PermissionNode::parse(node).unwrap());
+
+            assert_eq!(
+                declared,
+                Err(RegistryError::BadDeclared(node.into())),
+                "{node}"
+            );
+        }
+
+        for node in ["command", "command.give", "command.give.extra"] {
+            let mut registry = testing::registry();
+            let declared = registry.declare(PermissionNode::parse(node).unwrap());
+
+            let clash = RegistryError::DeclaredClash { node: node.into(), command: "give".into() };
+            assert_eq!(declared, Err(clash), "{node}");
+        }
+
+        let mut registry = testing::registry();
+        let allowed = PermissionNode::parse("testing.widget.ignore_cd").unwrap();
+        assert_eq!(registry.declare(allowed), Ok(()));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-const MAX_NODE_LEN: usize = 64;
+pub const MAX_NODE_LEN: usize = 64;
 const MAX_SET_LEN: usize = 64;
 
 /// `player.kick`, `player.*` or `*`, optionally negated with a leading `-`.

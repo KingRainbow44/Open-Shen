@@ -250,6 +250,23 @@ pub fn without_controls(text: &str) -> String {
 
 /// Chat messages in Unity rich text: whole lines packed, a new message at each break.
 pub fn unity_rich(reply: &Reply) -> Vec<String> {
+    packed(reply).finish()
+}
+
+/// `unity_rich`, then `last` on the last message or its own, unless it would pass 10.
+///
+/// A reply already cut keeps its cut notice last.
+pub fn unity_rich_ending(reply: &Reply, last: &Text) -> Vec<String> {
+    let mut messages = packed(reply);
+    let last = rich(&colored(last, None));
+    if messages.has_room(&last) {
+        messages.push(last);
+    }
+
+    messages.finish()
+}
+
+fn packed(reply: &Reply) -> Messages {
     let mut messages = Messages::default();
     for (index, line) in spans(reply).iter().enumerate() {
         if reply.breaks.contains(&index) {
@@ -269,7 +286,7 @@ pub fn unity_rich(reply: &Reply) -> Vec<String> {
         }
     }
 
-    messages.finish()
+    messages
 }
 
 fn rich(line: &[ColoredSpan]) -> String {
@@ -312,6 +329,14 @@ impl Messages {
 
     fn close(&mut self) {
         self.done.extend(self.open.take());
+    }
+
+    /// Would `line` still land within the limit?
+    fn has_room(&self, line: &str) -> bool {
+        let joins = self.open.as_ref().is_some_and(|open| fits(open, line));
+        let after = self.done.len() + usize::from(self.open.is_some()) + usize::from(!joins);
+
+        after <= MAX_MESSAGES
     }
 
     /// Past the limit, the last message says the rest was cut.
@@ -629,5 +654,67 @@ mod tests {
             messages[9],
             "<color=#8A8A8A>The rest of this reply was cut at 10 messages.</color>"
         );
+    }
+
+    const ENDING: &str = "<color=#8A8A8A>Aimed.</color>";
+
+    fn ending() -> Text {
+        Text::new().muted("Aimed.")
+    }
+
+    /// `lines` messages of `width` characters each.
+    fn wide(lines: usize, width: usize) -> Reply {
+        let mut reply = Reply::info("x".repeat(width));
+        for _ in 1..lines {
+            reply = reply.line("x".repeat(width));
+        }
+        reply.breaks = (1..lines).collect();
+
+        reply
+    }
+
+    #[test]
+    fn an_ending_that_fills_the_last_message_to_500_characters_joins_it() {
+        let reply = wide(1, MAX_MESSAGE_CHARS - 1 - ENDING.len());
+
+        let messages = unity_rich_ending(&reply, &ending());
+
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].chars().count(), MAX_MESSAGE_CHARS);
+        assert!(messages[0].ends_with(&format!("\n{ENDING}")));
+    }
+
+    #[test]
+    fn an_ending_one_character_past_500_gets_a_message_of_its_own() {
+        let reply = wide(1, MAX_MESSAGE_CHARS - ENDING.len());
+
+        assert_eq!(unity_rich_ending(&reply, &ending())[1..], [ENDING]);
+    }
+
+    #[test]
+    fn an_ending_joins_the_tenth_message_when_it_has_room() {
+        let reply = wide(MAX_MESSAGES, 1);
+
+        let messages = unity_rich_ending(&reply, &ending());
+
+        assert_eq!(messages.len(), MAX_MESSAGES);
+        assert_eq!(messages[9], format!("x\n{ENDING}"));
+    }
+
+    #[test]
+    fn an_ending_with_no_room_in_ten_full_messages_is_left_out() {
+        let reply = wide(MAX_MESSAGES, MAX_MESSAGE_CHARS);
+
+        assert_eq!(unity_rich_ending(&reply, &ending()), unity_rich(&reply));
+    }
+
+    #[test]
+    fn a_cut_reply_ends_on_its_cut_notice_without_the_ending() {
+        let reply = wide(MAX_MESSAGES + 2, 1);
+
+        let messages = unity_rich_ending(&reply, &ending());
+
+        assert_eq!(messages, unity_rich(&reply));
+        assert!(messages[9].contains("was cut"), "{messages:?}");
     }
 }

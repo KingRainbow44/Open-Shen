@@ -1,7 +1,7 @@
 //! The chat frontend: lines a player sends the server contact, answered as lines from it.
 
 use open_shen_command_dispatch::Line;
-use open_shen_commands::{HelpLayout, PlayerSpec, render};
+use open_shen_commands::{HelpLayout, PlayerSpec, Text, render};
 use open_shen_ecs::prelude::{Component, Entity, PlayerIndex, Resource, World};
 use open_shen_feature_social::chat::contact::{self, ContactMessage, ContactProfile};
 use open_shen_proto::game::LanguageType;
@@ -20,7 +20,8 @@ use crate::runtime::{RuntimeEnv, defer};
 
 /// Lines one player may have waiting behind the one their worker runs.
 const QUEUED_LINES: usize = 4;
-const BUSY: &str = "busy: wait for the last answer";
+const BUSY: &str = "Too many lines are waiting for an answer. Wait for an answer, then send this \
+                    line again.";
 const SIGNATURE: &str = "Type help";
 
 /// Chat frontend switch, `[game.console] chat`, that drops every `ContactMessage` when off.
@@ -111,8 +112,9 @@ async fn serve_lines(
 ) {
     let mut target = TargetMemory::default();
     while let Some(line) = lines.recv().await {
+        let remembered = target.get();
         let executed = match env.console.get() {
-            Some(console) => run_line(&console, uid, epoch, &line, target.get()).await,
+            Some(console) => run_line(&console, uid, epoch, &line, remembered).await,
             None => Some(not_serving()),
         };
 
@@ -122,8 +124,22 @@ async fn serve_lines(
         };
 
         target.apply(executed.target);
-        answer(&env, uid, epoch, render::unity_rich(&executed.reply)).await;
+
+        let ending = remembered.filter(|_| executed.remembered).map(aimed_at);
+        let messages = match ending {
+            Some(ending) => render::unity_rich_ending(&executed.reply, &ending),
+            None => render::unity_rich(&executed.reply),
+        };
+        answer(&env, uid, epoch, messages).await;
     }
+}
+
+/// `Commands aim at @100000002.`, ending a reply that used the remembered target.
+fn aimed_at(target: PlayerSpec) -> Text {
+    Text::new()
+        .muted("Commands aim at ")
+        .player(target)
+        .muted(".")
 }
 
 /// On the player's world now, which may not be the one the line came from.
@@ -283,6 +299,9 @@ mod tests {
         assert_eq!(line_text(notify.chat_info.as_ref().unwrap()), BUSY);
     }
 
+    const AIMED: &str = "<color=#8A8A8A>Commands aim at </color><color=#2DB89D>@100000002</color>\
+                         <color=#8A8A8A>.</color>";
+
     fn epoch(epoch: u64) -> LoginEpoch {
         LoginEpoch::new(epoch).unwrap()
     }
@@ -376,6 +395,53 @@ mod tests {
             "<color=#5DAE3B>Commands now aim at @100000002.</color>"
         );
         assert!(answers[1].contains("command.give.others"), "{answers:?}");
+        assert!(answers[1].ends_with(AIMED), "{answers:?}");
+    }
+
+    #[tokio::test]
+    async fn a_line_typing_its_own_target_does_not_end_on_the_remembered_one() {
+        let env = env(empty_registry());
+        online(&env, 1, "command.give");
+        let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
+        env.console.attach(&console);
+        let world = env.login.locator.world_of(UID).unwrap();
+
+        world
+            .run(|cx| {
+                cx.world.insert_resource(ChatFrontend { enabled: true });
+                spawn_player(cx.world, UID).unwrap();
+                on_contact_message(cx.world, message("target @100000002"));
+                on_contact_message(cx.world, message("give @100000002 202 1"));
+            })
+            .await
+            .unwrap();
+
+        let answers = answers(&world, 2).await;
+        assert!(answers[1].contains("command.give.others"), "{answers:?}");
+        assert!(!answers[1].contains("Commands aim at"), "{answers:?}");
+    }
+
+    #[tokio::test]
+    async fn only_a_line_leaving_its_target_out_is_marked_as_using_the_remembered_one() {
+        let env = env(empty_registry());
+        online(&env, 1, "command.give");
+        let console = Console::new(env, Lang::En, Duration::from_secs(10));
+        let (login, remembered) = (epoch(1), Some(PlayerSpec::Uid(Uid(100_000_002))));
+
+        let mut ran = Vec::new();
+        let lines = [
+            "give 202 1",
+            "give @100000002 202 1",
+            "help",
+            "gvie 202 1",
+            "heal",
+        ];
+        for text in lines {
+            let executed = run_line(&console, UID, login, &typed(text), remembered).await;
+            ran.push(executed.unwrap().remembered);
+        }
+
+        assert_eq!(ran, [true, false, false, false, false]);
     }
 
     #[tokio::test]

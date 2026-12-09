@@ -4,7 +4,7 @@ use open_shen_types::{PermissionNode, PermissionSet};
 
 use crate::error::{ErrorKind, Expectation, closest};
 use crate::grant::others;
-use crate::registry::{CommandRegistry, Found, is_below};
+use crate::registry::{CommandRegistry, Found, is_below, overlaps};
 use crate::text::{Reply, Status, Text};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule};
 
@@ -98,25 +98,30 @@ impl<H> CommandRegistry<H> {
         }
     }
 
-    /// For a `*` holder, the nodes commands require that sit under no command's own node.
+    /// For a `*` holder, the declared nodes and those commands require outside their own node.
     fn other_nodes(&self, held: &PermissionSet) -> Vec<&PermissionNode> {
         if !holds_star(held) {
             return Vec::new();
         }
 
-        let mut nodes: Vec<&PermissionNode> = Vec::new();
+        // Other games' trees arrive after `declare`, so we check against them again here.
+        let mut nodes: Vec<&PermissionNode> = self
+            .declared()
+            .iter()
+            .filter(|node| !self.every_command().any(|tree| overlaps(tree, node)))
+            .collect();
         for tree in self.every_command() {
             let others = tree
                 .extra_nodes()
                 .filter(|node| tree.permission().is_none_or(|own| !is_below(node, own)));
-            for node in others {
-                if !nodes.contains(&node) {
-                    nodes.push(node);
-                }
-            }
+            nodes.extend(others);
         }
 
+        // A `*,-testing.*` holder still holds `*`, so we only list what it allows.
+        nodes.retain(|node| held.allows(node));
         nodes.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        nodes.dedup();
+
         nodes
     }
 
@@ -357,42 +362,43 @@ impl<H> CommandTree<H> {
     }
 }
 
-/// One page of `commands` between a header and a footer, `last` closing the last page.
+/// One page of `commands`, then `last`, between a header and a footer.
 pub fn paged(
     commands: Vec<Text>,
     last: Vec<Text>,
     layout: HelpLayout,
     page: u32,
 ) -> Result<Reply, ErrorKind> {
+    let command_count = commands.len();
+    let entries: Vec<Text> = commands.into_iter().chain(last).collect();
     let Some(per_page) = layout.commands_per_page() else {
-        let lines = commands.into_iter().chain(last).collect();
-        return Ok(Reply { status: Status::Info, lines, breaks: Vec::new() });
+        return Ok(Reply {
+            status: Status::Info,
+            lines: entries,
+            breaks: Vec::new(),
+        });
     };
 
-    let pages = commands.len().div_ceil(per_page);
+    let pages = entries.len().div_ceil(per_page);
     let index = usize::try_from(page).unwrap_or(usize::MAX);
     if !(1..=pages).contains(&index) {
         let pages = u32::try_from(pages).unwrap_or(u32::MAX);
         return Err(ErrorKind::NoSuchPage { page, pages });
     }
 
-    let mut lines = vec![Text::new().heading(format!("Commands (page {page} of {pages})"))];
-    lines.extend(
-        commands
-            .into_iter()
-            .skip((index - 1) * per_page)
-            .take(per_page),
-    );
+    let skipped = (index - 1) * per_page;
+    let heading = match skipped < command_count {
+        true => "Commands",
+        false => "Permissions",
+    };
 
-    // The footer shares the last message with the node lines, so chat stays at 10.
+    let mut lines = vec![Text::new().heading(format!("{heading} (page {page} of {pages})"))];
+    lines.extend(entries.into_iter().skip(skipped).take(per_page));
+
     let breaks = match layout {
         HelpLayout::Chat => (1..=lines.len()).collect(),
         HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
     };
-
-    if index == pages {
-        lines.extend(last);
-    }
     lines.push(footer(index, pages));
 
     Ok(Reply { status: Status::Info, lines, breaks })
@@ -619,7 +625,12 @@ mod tests {
                 "Type help <command> for details.",
             ]
         );
-        assert_eq!(unity_rich(&chat).len(), 5);
+        let messages = unity_rich(&chat);
+        assert_eq!(messages.len(), 6);
+        assert!(
+            messages[4].contains("testing.widget.ignore_cd"),
+            "{messages:?}"
+        );
     }
 
     #[test]
@@ -636,6 +647,123 @@ mod tests {
             !lines.iter().any(|line| line.starts_with("Permission:")),
             "{lines:?}"
         );
+    }
+
+    #[test]
+    fn a_star_holder_denied_a_node_does_not_see_it_listed() {
+        for held in ["*,-testing.*", "*,-testing.widget.ignore_cd"] {
+            let held = PermissionSet::parse(held).unwrap();
+
+            let lines = plain(
+                &with_other_nodes()
+                    .page(&held, HelpLayout::Terminal, 1)
+                    .unwrap(),
+            );
+
+            assert!(
+                !lines.iter().any(|line| line.contains("ignore_cd")),
+                "{lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn many_declared_nodes_page_on_in_chat_and_none_is_cut() {
+        let mut registry = CommandRegistry::<Handler>::new(Vec::new()).unwrap();
+        let nodes: Vec<String> = (1..=12).map(|at| format!("testing.node{at:02}")).collect();
+        for node in &nodes {
+            registry
+                .declare(PermissionNode::parse(node).unwrap())
+                .unwrap();
+        }
+
+        let mut messages = Vec::new();
+        for (page, heading) in [
+            (1, "Commands (page 1 of 2)"),
+            (2, "Permissions (page 2 of 2)"),
+        ] {
+            let reply = registry
+                .page(&PermissionSet::all(), HelpLayout::Chat, page)
+                .unwrap();
+            let sent = unity_rich(&reply);
+            assert!(sent[0].contains(heading), "{sent:?}");
+            assert!(sent.last().unwrap().contains("for details."), "{sent:?}");
+            messages.extend(sent);
+        }
+
+        for node in &nodes {
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.contains(node.as_str())),
+                "{node}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_node_declared_outside_every_command_is_listed_on_the_last_page() {
+        let mut registry = CommandRegistry::<Handler>::new(Vec::new()).unwrap();
+        registry
+            .declare(PermissionNode::parse("testing.widget.ignore_cd").unwrap())
+            .unwrap();
+
+        let lines = plain(
+            &registry
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+
+        assert_eq!(
+            lines[lines.len() - 2],
+            "Permission: testing.widget.ignore_cd"
+        );
+    }
+
+    #[test]
+    fn a_declared_node_another_game_then_takes_for_a_command_is_not_listed() {
+        let mut registry = CommandRegistry::<Handler>::new(Vec::new()).unwrap();
+        registry
+            .declare(PermissionNode::parse("command.say.loud").unwrap())
+            .unwrap();
+        let say: CommandDef<Handler> =
+            command("say", "command.say").then(arg("text", ArgType::greedy(100)).runs("x"));
+
+        let rejected = registry.replace_remote(vec![say.compile().unwrap().flatten()], |_| "x");
+        let lines = plain(
+            &registry
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+
+        assert!(rejected.is_empty());
+        assert!(
+            !lines.iter().any(|line| line.contains("command.say.loud")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_declared_node_a_command_also_requires_is_listed_once() {
+        let mut registry = with_other_nodes();
+        registry
+            .declare(PermissionNode::parse("testing.widget.ignore_cd").unwrap())
+            .unwrap();
+        registry
+            .declare(PermissionNode::parse("testing.widget.ignore_cd").unwrap())
+            .unwrap();
+
+        let lines = plain(
+            &registry
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+
+        let listed: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.starts_with("Permission:"))
+            .collect();
+        assert_eq!(listed, ["Permission: testing.widget.ignore_cd"]);
     }
 
     #[test]

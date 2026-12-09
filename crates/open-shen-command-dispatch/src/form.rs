@@ -11,6 +11,8 @@ pub(crate) struct Aimed {
     pub aim: Aim,
     pub args: Args,
     pub form: Form,
+    /// Did the line fall back on the remembered target?
+    pub remembered: bool,
 }
 
 /// What a line's canonical form is built from: its parse, or a legacy line's words.
@@ -51,13 +53,11 @@ pub(crate) fn aimed<H>(
         |_| Vec::new(),
         |words| words.into_iter().map(str::to_owned).collect(),
     );
-    let aim = aim(
-        tree.target(),
-        parsed.target,
-        &mut words,
-        line.remembered,
-        caller,
-    )?;
+    let typed = parsed.target.filter(|_| !parsed.target_left_out());
+    let before = words.len();
+    let aim = aim(tree.target(), typed, &mut words, line.remembered, caller)?;
+    let own = typed.is_some() || words.len() < before;
+    let remembered = line.remembered.is_some() && aim != Aim::Nobody && !own;
 
     // A legacy line has no player slot, so `aim` took its target out of the words.
     let legacy = parsed.target.is_none() && (aim != Aim::Nobody || parsed.args.has(RAW_WORDS));
@@ -66,7 +66,7 @@ pub(crate) fn aimed<H>(
         false => (parsed.args.clone(), Form::Tree(parsed.clone())),
     };
 
-    Ok(Aimed { aim, args, form })
+    Ok(Aimed { aim, args, form, remembered })
 }
 
 fn legacy_args(words: &[String]) -> Args {

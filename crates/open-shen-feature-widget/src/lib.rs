@@ -70,6 +70,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::WIDGET);
     r.persist(persist::FIREWORKS);
     r.persist(persist::MIRACLE_RING);
+    r.permission(cooldown::IGNORE_CD_NODE);
     r.on_player(PlayerPhase::Spawned, widgets::anchor::on_spawned);
     r.on_player(PlayerPhase::Spawned, slot::on_spawned);
     r.on_player(PlayerPhase::Spawned, slot::active::arm);

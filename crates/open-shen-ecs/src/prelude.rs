@@ -28,8 +28,9 @@ pub use crate::persist::{
     changed_on_objects, changed_on_root,
 };
 pub use crate::plugin::{
-    Handler, HandlerCtx, LoginRank, PLUGIN_API, Phase, PlayerPhase, Plugin, ReactSchedule,
-    Registrar, Registry, RegistryError, TickSchedule, WorldCommand, WorldExec, target_uid,
+    DeclaredNode, Handler, HandlerCtx, LoginRank, PLUGIN_API, Phase, PlayerPhase, Plugin,
+    ReactSchedule, Registrar, Registry, RegistryError, TickSchedule, WorldCommand, WorldExec,
+    target_uid,
 };
 pub use crate::rng::WorldRng;
 pub use crate::seam::{
