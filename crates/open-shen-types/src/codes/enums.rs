@@ -132,6 +132,80 @@ mod tests {
     }
 
     #[test]
+    fn every_known_variant_is_found_by_its_excel_name_in_any_case() {
+        macro_rules! check {
+            ($name:ident) => {
+                for &variant in $name::ALL {
+                    let name = variant.excel_name();
+                    assert_eq!($name::from_name(name), Some(variant));
+                    assert_eq!($name::from_name(&name.to_lowercase()), Some(variant));
+                }
+            };
+        }
+        for_each_enum!(check);
+    }
+
+    #[test]
+    fn every_known_variant_is_found_by_its_short_name() {
+        macro_rules! check {
+            ($name:ident) => {
+                for &variant in $name::ALL {
+                    assert_eq!($name::from_name(variant.short_name()), Some(variant));
+                }
+            };
+        }
+        for_each_enum!(check);
+
+        assert_eq!(WeaponType::SwordOneHand.short_name(), "SWORD_ONE_HAND");
+        assert_eq!(ElementType::AntiFire.short_name(), "AntiFire");
+        assert_eq!(ElementType::Unknown.short_name(), "UNKNOWN");
+    }
+
+    #[test]
+    fn variant_names_count_as_full_names() {
+        assert_eq!(
+            WeaponType::from_name("SwordOneHand"),
+            Some(WeaponType::SwordOneHand)
+        );
+        assert_eq!(
+            SceneType::from_name("homeworld"),
+            Some(SceneType::HomeWorld)
+        );
+    }
+
+    #[test]
+    fn the_prefix_every_excel_name_shares_is_optional() {
+        assert_eq!(
+            WeaponType::from_name("sword_one_hand"),
+            Some(WeaponType::SwordOneHand)
+        );
+        assert_eq!(ItemType::from_name("Material"), Some(ItemType::Material));
+        assert_eq!(EquipType::from_name("bracer"), Some(EquipType::Bracer));
+        assert_eq!(
+            SceneType::from_name("HOME_WORLD"),
+            Some(SceneType::HomeWorld)
+        );
+        assert_eq!(LifeState::from_name("alive"), Some(LifeState::Alive));
+        assert_eq!(PlayerDieType::from_name("fall"), Some(PlayerDieType::Fall));
+        assert_eq!(PlayerDieType::from_name("none"), Some(PlayerDieType::None));
+    }
+
+    #[test]
+    fn unknown_name_finds_nothing() {
+        macro_rules! check {
+            ($name:ident) => {
+                assert_eq!($name::from_name("UNKNOWN"), None);
+                assert_eq!($name::from_name(""), None);
+            };
+        }
+        for_each_enum!(check);
+
+        assert_eq!(WeaponType::from_name("WEAPON_"), None);
+        assert_eq!(WeaponType::from_name("SWORD"), None);
+        assert_eq!(PlayerDieType::from_name("DIE_FALL"), None);
+    }
+
+    #[test]
     fn unknown_excel_name_becomes_unknown() {
         macro_rules! check {
             ($name:ident) => {

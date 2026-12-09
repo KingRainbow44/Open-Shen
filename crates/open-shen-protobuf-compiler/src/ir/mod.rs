@@ -10,7 +10,7 @@ use protox::prost_reflect::{
 
 use crate::diag::{DiagnosticKind, Diagnostics};
 use crate::names::{
-    camel_ident, codec_suffix, enum_constant, snake_ident, strip_marker, type_ident,
+    camel_ident, codec_suffix, enum_constant, shared_prefix, snake_ident, strip_marker, type_ident,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +128,10 @@ pub(crate) struct EnumValueIr {
     pub(crate) number: i32,
     /// Message named by `(open_shen.payload)`, as written.
     pub(crate) payload: Option<String>,
+    /// Upper case names `from_name` takes for this value.
+    pub(crate) lookup_names: Vec<String>,
+    /// The proto name less the shared prefix, or the whole name if that finds another number.
+    pub(crate) short_name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -504,8 +508,12 @@ impl Builder<'_> {
                 rust_name,
                 number: value.number(),
                 payload,
+                lookup_names: Vec::new(),
+                short_name: String::new(),
             });
         }
+
+        claim_lookup_names(&dotted, &mut values, diags);
 
         EnumIr {
             dotted,
@@ -735,6 +743,54 @@ impl Builder<'_> {
                 diags.error(DiagnosticKind::OptionOutsideRole, location, text);
             }
         }
+    }
+}
+
+/// Full names claim first and clash as an error; a short name only takes what is left.
+fn claim_lookup_names(dotted: &str, values: &mut [EnumValueIr], diags: &mut Diagnostics) {
+    let upper: Vec<String> = values
+        .iter()
+        .map(|value| value.proto_name.to_ascii_uppercase())
+        .collect();
+    let names: Vec<&str> = upper.iter().map(String::as_str).collect();
+    let prefix = shared_prefix(&names).len();
+
+    let mut owners: HashMap<String, usize> = HashMap::new();
+    for index in 0..values.len() {
+        let rust_name = values[index].rust_name.trim_start_matches("r#");
+        let mut full = vec![upper[index].clone(), rust_name.to_ascii_uppercase()];
+        full.dedup();
+        for name in full {
+            match owners.get(&name) {
+                Some(&owner) if values[owner].number != values[index].number => {
+                    let (first, second) = (&values[owner].proto_name, &values[index].proto_name);
+                    let location = format!("{dotted}.{second}");
+                    let message = format!("{first} and {second} of {dotted} both answer to {name}");
+                    diags.error(DiagnosticKind::NameCollision, &location, message);
+                }
+                Some(_) => {}
+                None => {
+                    owners.insert(name.clone(), index);
+                    values[index].lookup_names.push(name);
+                }
+            }
+        }
+    }
+
+    for (index, name) in upper.iter().enumerate() {
+        let short = &name[prefix..];
+        let owner = *owners.entry(short.to_owned()).or_insert_with(|| {
+            values[index].lookup_names.push(short.to_owned());
+            index
+        });
+
+        let found_by_short = values[owner].number == values[index].number;
+        let value = &mut values[index];
+        value.short_name = if found_by_short {
+            value.proto_name[prefix..].to_owned()
+        } else {
+            value.proto_name.clone()
+        };
     }
 }
 
@@ -979,6 +1035,102 @@ mod tests {
         let (_, kinds) = base("message _ { uint32 a = 1; }");
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
         let (_, kinds) = base("enum E { _ = 0; }");
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+    }
+
+    fn enum_values<'s>(schema: &'s Schema, name: &str) -> &'s [EnumValueIr] {
+        let enumeration = schema
+            .enums
+            .iter()
+            .find(|e| e.proto_name == name)
+            .expect("enum exists");
+
+        &enumeration.values
+    }
+
+    fn lookup_names<'s>(schema: &'s Schema, name: &str) -> Vec<&'s [String]> {
+        enum_values(schema, name)
+            .iter()
+            .map(|value| value.lookup_names.as_slice())
+            .collect()
+    }
+
+    fn short_names<'s>(schema: &'s Schema, name: &str) -> Vec<&'s str> {
+        enum_values(schema, name)
+            .iter()
+            .map(|value| value.short_name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn enum_values_are_looked_up_by_full_and_unprefixed_names() {
+        let (schema, kinds) = base(
+            "enum GCGLevelType { GCG_LEVEL_TYPE_NONE = 0; GCG_LEVEL_TYPE_WEEK = 1; }\n\
+             enum PropType { PROP_NONE = 0; PROP_LEVEL = 1; }\n\
+             enum Mixed { MIXED_A = 0; Mixed_b = 1; }",
+        );
+        assert_eq!(kinds, []);
+        let schema = schema.unwrap();
+        assert_eq!(
+            lookup_names(&schema, "GCGLevelType"),
+            [
+                ["GCG_LEVEL_TYPE_NONE", "NONE"],
+                ["GCG_LEVEL_TYPE_WEEK", "WEEK"]
+            ]
+        );
+        assert_eq!(
+            lookup_names(&schema, "PropType"),
+            [["PROP_NONE", "NONE"], ["PROP_LEVEL", "LEVEL"]]
+        );
+        assert_eq!(
+            lookup_names(&schema, "Mixed"),
+            [["MIXED_A", "A"], ["MIXED_B", "B"]]
+        );
+    }
+
+    #[test]
+    fn a_short_enum_name_never_shadows_a_full_one() {
+        let (schema, kinds) = base("enum Shadow { FOO_NONE = 0; FOO_BAR = 1; FOO_FOO_BAR = 2; }");
+        assert_eq!(kinds, []);
+        let shadow: [&[&str]; 3] = [&["FOO_NONE", "NONE"], &["FOO_BAR", "BAR"], &["FOO_FOO_BAR"]];
+        assert_eq!(lookup_names(&schema.unwrap(), "Shadow"), shadow);
+    }
+
+    #[test]
+    fn short_names_keep_the_case_and_never_find_another_number() {
+        let (schema, kinds) = base(
+            "enum Mixed { MIXED_A = 0; Mixed_b = 1; }\n\
+             enum Shadow { FOO_NONE = 0; FOO_BAR = 1; FOO_FOO_BAR = 2; }\n\
+             enum Bare { NONE = 0; FIRE = 1; }",
+        );
+        assert_eq!(kinds, []);
+        let schema = schema.unwrap();
+        assert_eq!(short_names(&schema, "Mixed"), ["A", "b"]);
+        assert_eq!(
+            short_names(&schema, "Shadow"),
+            ["NONE", "BAR", "FOO_FOO_BAR"]
+        );
+        assert_eq!(short_names(&schema, "Bare"), ["NONE", "FIRE"]);
+    }
+
+    #[test]
+    fn an_alias_can_lose_every_lookup_name_to_its_twin() {
+        let (schema, kinds) =
+            base("enum Twin { option allow_alias = true; KIND_A = 0; Kind_a = 0; }");
+        assert_eq!(kinds, []);
+        let schema = schema.unwrap();
+        let mut twin = lookup_names(&schema, "Twin");
+        twin.sort();
+        let expected: [&[&str]; 2] = [&[], &["KIND_A", "A"]];
+        assert_eq!(twin, expected);
+    }
+
+    #[test]
+    fn two_enum_values_sharing_a_full_name_in_any_case_are_an_error() {
+        // `CROSS_A` is the first value's proto name and the second's Rust name.
+        let (_, kinds) = base("enum Cross { CROSS_A = 0; CROSS_CROSS_A = 1; }");
+        assert_eq!(kinds, [DiagnosticKind::NameCollision]);
+        let (_, kinds) = base("enum Dup { DUP_A = 0; dup_a = 1; }");
         assert_eq!(kinds, [DiagnosticKind::NameCollision]);
     }
 

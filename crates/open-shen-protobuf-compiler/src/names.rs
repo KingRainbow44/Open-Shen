@@ -51,6 +51,31 @@ pub(crate) fn enum_constant(enum_name: &str, value_name: &str) -> String {
     identifier(stripped.to_owned())
 }
 
+// Keep in sync with `shared_prefix` in open-shen-types.
+/// `PROP_` for `PROP_NONE` and `PROP_LEVEL`; empty for one name or if stripping empties one.
+pub(crate) fn shared_prefix<'a>(names: &[&'a str]) -> &'a str {
+    let [first, rest @ ..] = names else {
+        return "";
+    };
+    if rest.is_empty() {
+        return "";
+    }
+
+    let common = rest.iter().fold(first.len(), |len, name| {
+        let pairs = first.bytes().zip(name.bytes()).take(len);
+        pairs.take_while(|(a, b)| a == b).count()
+    });
+    let end = first.as_bytes()[..common]
+        .iter()
+        .rposition(|&byte| byte == b'_')
+        .map_or(0, |at| at + 1);
+    if names.iter().any(|name| name.len() == end) {
+        return "";
+    }
+
+    &first[..end]
+}
+
 /// `["scene_entity_info", "Motion"]` to `scene_entity_info__motion`.
 pub(crate) fn codec_suffix(rust_path: &[String]) -> String {
     rust_path
@@ -93,6 +118,17 @@ mod tests {
         assert_eq!(enum_constant("PropType", "PROP_TYPE_"), "PROP_TYPE_");
         assert_eq!(enum_constant("PropType", "PROP_TYPE"), "PROP_TYPE");
         assert_eq!(enum_constant("_EnterType", "_ENTER_TYPE_NONE"), "NONE");
+    }
+
+    #[test]
+    fn shared_prefix_ends_at_an_underscore_and_never_empties_a_name() {
+        assert_eq!(shared_prefix(&["PROP_NONE", "PROP_LEVEL"]), "PROP_");
+        assert_eq!(shared_prefix(&["PROP_A", "PROP_AB"]), "PROP_");
+        assert_eq!(shared_prefix(&["A_B_C", "A_B_D", "A_E"]), "A_");
+        assert_eq!(shared_prefix(&["FOO_BAR"]), "");
+        assert_eq!(shared_prefix(&["FOO_", "FOO_BAR"]), "");
+        assert_eq!(shared_prefix(&["None", "Fire"]), "");
+        assert_eq!(shared_prefix(&[]), "");
     }
 
     #[test]

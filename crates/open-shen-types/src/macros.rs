@@ -26,6 +26,31 @@ macro_rules! id {
     };
 }
 
+// Keep in sync with `shared_prefix` in open-shen-protobuf-compiler.
+/// `PROP_` for `PROP_NONE` and `PROP_LEVEL`; empty for one name or if stripping empties one.
+pub fn shared_prefix<'a>(names: &[&'a str]) -> &'a str {
+    let [first, rest @ ..] = names else {
+        return "";
+    };
+    if rest.is_empty() {
+        return "";
+    }
+
+    let common = rest.iter().fold(first.len(), |len, name| {
+        let pairs = first.bytes().zip(name.bytes()).take(len);
+        pairs.take_while(|(a, b)| a == b).count()
+    });
+    let end = first.as_bytes()[..common]
+        .iter()
+        .rposition(|&byte| byte == b'_')
+        .map_or(0, |at| at + 1);
+    if names.iter().any(|name| name.len() == end) {
+        return "";
+    }
+
+    &first[..end]
+}
+
 /// One table per enum keeps the variant, the client's code and the excel string in agreement.
 macro_rules! code_enum {
     (
@@ -73,6 +98,37 @@ macro_rules! code_enum {
                 }
             }
 
+            /// Any case, by excel or variant name, the shared prefix optional: `hp`, `HpPercent`.
+            pub fn from_name(name: &str) -> Option<Self> {
+                const RUST_NAMES: &[&str] = &[stringify!($zero), $(stringify!($variant)),*];
+                let full = Self::ALL.iter().zip(RUST_NAMES).find(|(variant, rust_name)| {
+                    variant.excel_name().eq_ignore_ascii_case(name)
+                        || rust_name.eq_ignore_ascii_case(name)
+                });
+                if let Some((&variant, _)) = full {
+                    return Some(variant);
+                }
+
+                let prefix = Self::name_prefix();
+                Self::ALL.iter().copied().find(|variant| {
+                    variant.excel_name()[prefix.len()..].eq_ignore_ascii_case(name)
+                })
+            }
+
+            /// The excel name less the shared prefix if `from_name` takes it, for completion.
+            pub fn short_name(self) -> &'static str {
+                let full = self.excel_name();
+                match full.strip_prefix(Self::name_prefix()) {
+                    Some(short) if Self::from_name(short) == Some(self) => short,
+                    _ => full,
+                }
+            }
+
+            fn name_prefix() -> &'static str {
+                let names: Vec<&'static str> = Self::ALL.iter().map(|it| it.excel_name()).collect();
+                crate::macros::shared_prefix(&names)
+            }
+
             pub fn from_excel_name(name: &str) -> Self {
                 match name {
                     $zero_name => Self::$zero,
@@ -97,4 +153,20 @@ macro_rules! code_enum {
             }
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shared_prefix;
+
+    #[test]
+    fn shared_prefix_ends_at_an_underscore_and_never_empties_a_name() {
+        assert_eq!(shared_prefix(&["PROP_NONE", "PROP_LEVEL"]), "PROP_");
+        assert_eq!(shared_prefix(&["PROP_A", "PROP_AB"]), "PROP_");
+        assert_eq!(shared_prefix(&["A_B_C", "A_B_D", "A_E"]), "A_");
+        assert_eq!(shared_prefix(&["FOO_BAR"]), "");
+        assert_eq!(shared_prefix(&["FOO_", "FOO_BAR"]), "");
+        assert_eq!(shared_prefix(&["None", "Fire"]), "");
+        assert_eq!(shared_prefix(&[]), "");
+    }
 }

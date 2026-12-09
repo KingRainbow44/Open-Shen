@@ -554,6 +554,35 @@ fn open_enum_name_is_the_prefix_stripped_constant_name() {
 }
 
 #[test]
+fn open_enum_lists_its_values_and_finds_them_by_any_name() {
+    assert_eq!(
+        EnterType::all(),
+        [EnterType::NONE, EnterType::SELF, EnterType::ENTER_TYPE_2D]
+    );
+    assert_eq!(EnterType::from_name("SELF"), Some(EnterType::SELF));
+    assert_eq!(
+        EnterType::from_name("enter_type_self"),
+        Some(EnterType::SELF)
+    );
+    assert_eq!(EnterType::from_name("Self"), Some(EnterType::SELF));
+    assert_eq!(EnterType::from_name("2d"), Some(EnterType::ENTER_TYPE_2D));
+    assert_eq!(
+        EnterType::from_name("ENTER_TYPE_2D"),
+        Some(EnterType::ENTER_TYPE_2D)
+    );
+    assert_eq!(EnterType::from_name("TYPE_SELF"), None);
+    assert_eq!(EnterType::from_name("SEL"), None);
+    assert_eq!(EnterType::from_name(""), None);
+}
+
+#[test]
+fn open_enum_short_name_drops_the_shared_prefix() {
+    assert_eq!(EnterType::SELF.short_name(), Some("SELF"));
+    assert_eq!(EnterType::ENTER_TYPE_2D.short_name(), Some("2D"));
+    assert_eq!(EnterType(7).short_name(), None);
+}
+
+#[test]
 fn standalone_message_encodes_with_each_versions_numbers() {
     let rsp = QueryRegionRsp {
         retcode: 1,

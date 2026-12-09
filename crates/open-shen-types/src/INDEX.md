@@ -21,7 +21,8 @@ retcodes, session values and permission sets.
   `AbilityHash::of`, `ItemLimitType` and the official codes the server sets.
 - `lib.rs`: Re-exports only; every module is private.
 - `macros.rs`: Crate-private `id!` (shared id derives) and `code_enum!` (variant, code and excel
-  string from one table, plus `Unknown`).
+  string from one table, plus `Unknown`; `from_name` in any case, the shared prefix optional,
+  `short_name`); public `shared_prefix`, the underscore-ended prefix a list of names shares.
 - `math.rs`: `Vec2`, `Vec3` (positions and Euler rotations), distances, `xz`, arithmetic.
 - `permission.rs`: `PermissionNode` grammar, `PermissionSet` with negation, `allows`, `covers`
   and the accounts table `to_db_string` form.

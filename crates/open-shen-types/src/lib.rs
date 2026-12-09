@@ -22,6 +22,7 @@ pub use ids::{
     DungeonId, GadgetId, GroupId, Guid, ItemId, ItemLimitType, MainQuestId, MonsterId, NpcId,
     PeerId, PointId, QuestId, RewardId, SceneId, SkillDepotId, SkillId, TalkId, Uid,
 };
+pub use macros::shared_prefix;
 pub use math::{Vec2, Vec3};
 pub use permission::{PermissionError, PermissionNode, PermissionSet};
 pub use session::{ClientSeq, CloseReason};

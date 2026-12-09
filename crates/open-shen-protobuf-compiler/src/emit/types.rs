@@ -248,18 +248,68 @@ fn emit_enum(w: &mut Writer, schema: &Schema, id: EnumId) {
         ));
     }
 
+    let mut numbers = Vec::new();
+    let mut firsts = Vec::new();
+    for value in &enumeration.values {
+        if !numbers.contains(&value.number) {
+            numbers.push(value.number);
+            firsts.push(value);
+        }
+    }
+
+    // A function, as `ChatChannel` and others have a value named `ALL`.
+    w.open("pub const fn all() -> &'static [Self] {");
+    w.open("&[");
+    for value in &firsts {
+        w.line(format!("Self::{},", value.rust_name));
+    }
+
+    w.close("]");
+    w.close("}");
     w.open("pub const fn name(self) -> ::core::option::Option<&'static str> {");
     w.open("match self.0 {");
-    let mut seen = Vec::new();
-    for value in &enumeration.values {
-        if seen.contains(&value.number) {
-            continue;
-        }
-        seen.push(value.number);
+    for value in &firsts {
         w.line(format!(
             "{} => ::core::option::Option::Some({}),",
             value.number,
             literal(value.rust_name.trim_start_matches("r#"))
+        ));
+    }
+
+    w.line("_ => ::core::option::Option::None,");
+    w.close("}");
+    w.close("}");
+    w.line("/// The proto name less the shared prefix if `from_name` takes it, for completion.");
+    w.open("pub const fn short_name(self) -> ::core::option::Option<&'static str> {");
+    w.open("match self.0 {");
+    for value in &firsts {
+        w.line(format!(
+            "{} => ::core::option::Option::Some({}),",
+            value.number,
+            literal(&value.short_name)
+        ));
+    }
+
+    w.line("_ => ::core::option::Option::None,");
+    w.close("}");
+    w.close("}");
+    w.line("/// Any case, with or without the prefix every value shares; full names win.");
+    w.open("pub fn from_name(name: &str) -> ::core::option::Option<Self> {");
+    w.open("match name.to_ascii_uppercase().as_str() {");
+    for value in &enumeration.values {
+        if value.lookup_names.is_empty() {
+            continue;
+        }
+
+        let names: Vec<String> = value
+            .lookup_names
+            .iter()
+            .map(|name| literal(name))
+            .collect();
+        w.line(format!(
+            "{} => ::core::option::Option::Some(Self::{}),",
+            names.join(" | "),
+            value.rust_name
         ));
     }
 
@@ -275,4 +325,47 @@ fn emit_enum(w: &mut Writer, schema: &Schema, id: EnumId) {
     w.close("}");
     w.close("}");
     w.close("}");
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::compile_internal;
+    use crate::diag::{Diagnostics, Scope};
+    use crate::test_support::files;
+
+    /// The generated file with every line's indent dropped.
+    fn emitted(body: &str) -> String {
+        let source = format!("syntax = \"proto3\";\npackage open_shen.fixture;\n{body}");
+        let mut diags = Diagnostics::new(Scope::Internal);
+        let (_, output) =
+            compile_internal(&files(&[("a.proto", &source)]), &[], &mut diags).expect("compiles");
+
+        output.lines().map(str::trim).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn enums_list_each_number_once_and_look_up_every_name() {
+        let output = emitted(
+            "enum Kind { option allow_alias = true; KIND_NONE = 0; KIND_FIRE = 1; KIND_BURN = 1; \
+             Kind_burn = 1; }",
+        );
+        let all = "pub const fn all() -> &'static [Self] {\n&[\nSelf::NONE,\nSelf::BURN,\n]\n}";
+        assert!(output.contains(all), "{output}");
+        let from_name = "\
+            pub fn from_name(name: &str) -> ::core::option::Option<Self> {\n\
+            match name.to_ascii_uppercase().as_str() {\n\
+            \"KIND_NONE\" | \"NONE\" => ::core::option::Option::Some(Self::NONE),\n\
+            \"KIND_BURN\" | \"BURN\" => ::core::option::Option::Some(Self::BURN),\n\
+            \"KIND_FIRE\" | \"FIRE\" => ::core::option::Option::Some(Self::FIRE),\n\
+            _ => ::core::option::Option::None,\n\
+            }\n\
+            }";
+        assert!(output.contains(from_name), "{output}");
+        let short_name = "\
+            match self.0 {\n\
+            0 => ::core::option::Option::Some(\"NONE\"),\n\
+            1 => ::core::option::Option::Some(\"BURN\"),\n\
+            _ => ::core::option::Option::None,";
+        assert!(output.contains(short_name), "{output}");
+    }
 }
