@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
-use open_shen_commands::render::plain;
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Style, Suggestion, Text};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
@@ -187,17 +186,27 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Reply, Adm
 
 async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp>) {
     let reply = match run(console, &request.message).await {
-        Ok(reply) => RunCommandRsp {
-            retcode: Retcode::SUCC.0,
-            output: plain(&reply),
-            styled: reply.lines.iter().map(StyledLine::from).collect(),
-            ..RunCommandRsp::default()
-        },
+        Ok(reply) => run_rsp(&reply),
         Err(error) => error.to_run_rsp(),
     };
 
     if let Err(error) = request.reply(&reply).await {
         debug!("admin run reply dropped: {error}");
+    }
+}
+
+/// `output` and `styled` line for line; only `output` puts `Error: ` before an error.
+fn run_rsp(reply: &Reply) -> RunCommandRsp {
+    let mut output: Vec<String> = reply.lines.iter().map(Text::to_plain).collect();
+    if let (Status::Error, Some(first)) = (reply.status, output.first_mut()) {
+        first.insert_str(0, "Error: ");
+    }
+
+    RunCommandRsp {
+        retcode: Retcode::SUCC.0,
+        output,
+        styled: reply.lines.iter().map(StyledLine::from).collect(),
+        ..RunCommandRsp::default()
     }
 }
 
@@ -373,6 +382,21 @@ mod tests {
         assert!(plain.styled.is_empty());
         assert_eq!(styled.styled, [StyledLine::from(&warned)]);
         assert_eq!(styled.status, CommandStatus::WARNING);
+    }
+
+    #[test]
+    fn a_run_reply_has_a_styled_line_per_output_line_and_only_output_says_error() {
+        let bad = Text::new().muted("give @s mora ").error("ten");
+        let reply = Reply::error("Expected a whole number.").line(bad.clone());
+
+        let rsp = run_rsp(&reply);
+
+        assert_eq!(
+            rsp.output,
+            ["Error: Expected a whole number.", "give @s mora ten"]
+        );
+        assert_eq!(rsp.styled.len(), rsp.output.len());
+        assert_eq!(rsp.styled[1], StyledLine::from(&bad));
     }
 
     #[tokio::test]

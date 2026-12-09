@@ -227,7 +227,7 @@ message RunCommandRsp {
   string message = 3;
   repeated string output = 4;
   int32 game_retcode = 5;
-  repeated StyledLine styled = 6; // the reply's lines with styles; `output` adds caret lines
+  repeated StyledLine styled = 6; // `output` with styles, line for line, minus its `Error: `
 }
 
 // R.game.{id}.admin.suggest; cursor and the reply's range are UTF-8 byte offsets into line
