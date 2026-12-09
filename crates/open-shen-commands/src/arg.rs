@@ -6,7 +6,7 @@ use crate::error::{ErrorKind, closest};
 use crate::lookup::{Lookup, LookupCx, LookupKey, Resolved};
 use crate::player::is_decimal;
 use crate::reader::{Word, quote};
-use crate::text::thousands;
+use crate::text::{counted, thousands};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "id", rename_all = "snake_case")]
@@ -19,6 +19,11 @@ pub enum ArgType {
     Float {
         min: f32,
         max: f32,
+    },
+    /// Whole seconds as `90`, or `<n>d`, `<n>h`, `<n>m` and `<n>s` groups such as `1m30s`.
+    Duration {
+        min: i64,
+        max: i64,
     },
     /// Any word; the hint is its usage, such as `<H[:M]>`.
     Word {
@@ -58,6 +63,10 @@ impl ArgType {
 
     pub fn float(min: f32, max: f32) -> Self {
         Self::Float { min, max }
+    }
+
+    pub fn duration(min: i64, max: i64) -> Self {
+        Self::Duration { min, max }
     }
 
     pub fn word(hint: &str) -> Self {
@@ -101,9 +110,11 @@ impl ArgType {
         match self {
             // Takes any word here, but the game that knows the key may not.
             Self::Lookup { key: LookupKey::Unknown, .. } => false,
-            Self::Int { .. } | Self::Float { .. } | Self::Choice { .. } | Self::Lookup { .. } => {
-                true
-            }
+            Self::Int { .. }
+            | Self::Float { .. }
+            | Self::Duration { .. }
+            | Self::Choice { .. }
+            | Self::Lookup { .. } => true,
             _ => false,
         }
     }
@@ -132,6 +143,15 @@ impl ArgType {
                 format!("<{name}> ({} to {})", thousands(*min), thousands(*max))
             }
             Self::Float { .. } => format!("<{name}> (a number)"),
+            Self::Duration { min, max } if *max >= OPEN_ENDED => format!(
+                "<{name}> ({} or more, for example 90 or 2h)",
+                counted(*min, "second", "seconds")
+            ),
+            Self::Duration { min, max } => format!(
+                "<{name}> ({} to {} seconds, for example 90 or 1m30s)",
+                thousands(*min),
+                thousands(*max)
+            ),
             Self::Word { hint } if !hint.is_empty() => hint.to_string(),
             Self::Lookup { key: LookupKey::Unknown, .. } => format!("<{name}>"),
             Self::Lookup { key, .. } => format!("<{name}> ({} name or id)", key.noun()),
@@ -154,6 +174,7 @@ impl ArgType {
         match self {
             Self::Int { min, max } => int(name, text, *min, *max),
             Self::Float { min, max } => float(name, text, *min, *max),
+            Self::Duration { min, max } => duration(name, text, *min, *max),
             Self::Word { .. } | Self::Unknown => Ok(ArgValue::Word(text.into())),
             Self::Choice { names, prefix } => choice(name, text, names, prefix.as_deref()),
             Self::Lookup { key, checked } => resolve(*key, *checked, text, lookup, cx),
@@ -228,6 +249,73 @@ fn float(name: &str, text: &str, min: f32, max: f32) -> Result<ArgValue, ErrorKi
         false => Err(ErrorKind::FloatOutOfRange { name: name.into(), min, max, got }),
     }
 }
+
+fn duration(name: &str, text: &str, min: i64, max: i64) -> Result<ArgValue, ErrorKind> {
+    let got = match duration_seconds(text) {
+        Ok(got) => got,
+        Err(BadDuration::Malformed) => {
+            return Err(ErrorKind::NotADuration { name: name.into(), got: text.into(), min, max });
+        }
+        Err(BadDuration::Overflow) => {
+            return Err(ErrorKind::DurationTooLong { got: text.into(), max });
+        }
+    };
+
+    match (min..=max).contains(&got) {
+        true => Ok(ArgValue::Int(got)),
+        false => Err(ErrorKind::OutOfRange { name: name.into(), min, max, got }),
+    }
+}
+
+/// Why a word reads as no duration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadDuration {
+    Malformed,
+    /// Well formed, but past `i64::MAX` seconds.
+    Overflow,
+}
+
+/// `90`, or `d`, `h`, `m` and `s` groups in that order, each once, any case: `1h30m`. No sign.
+pub fn duration_seconds(text: &str) -> Result<i64, BadDuration> {
+    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return text.parse().map_err(|_| BadDuration::Overflow);
+    }
+
+    let mut rest = text;
+    let mut units = UNITS.as_slice();
+    let mut total = Some(0_i64);
+    loop {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let (number, tail) = rest.split_at(digits);
+        let mut tail = tail.chars();
+        let unit = tail.next().map(|unit| unit.to_ascii_lowercase());
+        let Some(at) = units.iter().position(|(name, _)| Some(*name) == unit) else {
+            return Err(BadDuration::Malformed);
+        };
+        if digits == 0 {
+            return Err(BadDuration::Malformed);
+        }
+
+        // We keep reading past an overflow, so a malformed word isn't called too long.
+        let group = number
+            .parse::<i64>()
+            .ok()
+            .and_then(|count| count.checked_mul(units[at].1));
+        total = total
+            .zip(group)
+            .and_then(|(total, group)| total.checked_add(group));
+        units = &units[at + 1..];
+        rest = tail.as_str();
+        if rest.is_empty() {
+            return total.ok_or(BadDuration::Overflow);
+        }
+    }
+}
+
+const UNITS: [(char, i64); 4] = [('d', 86_400), ('h', 3_600), ('m', 60), ('s', 1)];
+
+/// A max this high is the `u32` getter's limit, not a rule, so the hint leaves it out.
+const OPEN_ENDED: i64 = u32::MAX as i64;
 
 fn choice(
     name: &str,
@@ -354,6 +442,113 @@ mod tests {
     }
 
     #[test]
+    fn a_duration_reads_bare_seconds_or_descending_unit_groups_in_any_case() {
+        let ty = ArgType::duration(0, i64::MAX);
+        let cases = [
+            ("90", 90),
+            ("0", 0),
+            ("007", 7),
+            ("45s", 45),
+            ("1m30s", 90),
+            ("1h30m", 5_400),
+            ("90m", 5_400),
+            ("2h", 7_200),
+            ("1d", 86_400),
+            ("1d2h3m4s", 93_784),
+            ("1d4s", 86_404),
+            ("1H30M", 5_400),
+            ("2D1s", 172_801),
+        ];
+
+        for (text, seconds) in cases {
+            assert_eq!(parse(&ty, text), Ok(ArgValue::Int(seconds)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_duration_refuses_a_sign_a_repeat_or_an_ascending_unit() {
+        let ty = ArgType::duration(0, i64::MAX);
+        let words = [
+            r#""""#,
+            "m",
+            "1x",
+            "1m30",
+            "h1",
+            "1.5h",
+            "30s1m",
+            "1m1m",
+            "1h2d",
+            "1s1s",
+            "+5",
+            "-5",
+            "+5m",
+            "-1m",
+            "1m-5s",
+            r#""1 m""#,
+            "99999999999999999999x",
+            "99999999999999999999d1x",
+        ];
+
+        for text in words {
+            assert!(
+                matches!(parse(&ty, text), Err(ErrorKind::NotADuration { .. })),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse(&ty, "1m30").unwrap_err().to_string(),
+            "Expected a duration for count, such as 90, 1m30s or 2h, but got \"1m30\"."
+        );
+        assert_eq!(
+            parse(&ArgType::duration(1, 3_600), "soon")
+                .unwrap_err()
+                .to_string(),
+            "Expected a duration for count, such as 90 or 1m30s, but got \"soon\"."
+        );
+    }
+
+    #[test]
+    fn a_duration_too_long_for_an_i64_is_too_long() {
+        let ty = ArgType::duration(0, i64::MAX);
+        let words = [
+            "99999999999999999999",
+            "99999999999999999999s",
+            "106751991167301d",
+            "9223372036854775807m",
+            "106751991167300d16h",
+        ];
+
+        for text in words {
+            assert_eq!(duration_seconds(text), Err(BadDuration::Overflow), "{text}");
+            assert!(
+                matches!(parse(&ty, text), Err(ErrorKind::DurationTooLong { .. })),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse(&ArgType::duration(1, 3_600), "99999999999999999999s")
+                .unwrap_err()
+                .to_string(),
+            "\"99999999999999999999s\" is longer than the allowed 3,600 seconds."
+        );
+    }
+
+    #[test]
+    fn a_duration_keeps_to_its_bounds_in_seconds() {
+        let ty = ArgType::duration(1, 3_600);
+
+        assert_eq!(parse(&ty, "1h"), Ok(ArgValue::Int(3_600)));
+        assert_eq!(
+            parse(&ty, "1h1s").unwrap_err().to_string(),
+            "The count must be from 1 to 3,600, but got 3,601."
+        );
+        assert!(matches!(
+            parse(&ty, "0s"),
+            Err(ErrorKind::OutOfRange { got: 0, .. })
+        ));
+    }
+
+    #[test]
     fn a_choice_matches_in_any_case_with_its_prefix_optional() {
         let ty = ArgType::choice_prefixed(&["PROP_EXP", "PROP_LEVEL"], "PROP_");
 
@@ -457,6 +652,11 @@ mod tests {
             serde_json::json!({ "id": "int", "min": 1, "max": 1000000 })
         );
 
+        assert_eq!(
+            serde_json::to_value(ArgType::duration(1, 3_600)).unwrap(),
+            serde_json::json!({ "id": "duration", "min": 1, "max": 3600 })
+        );
+
         let repeat = ArgType::repeat(ArgType::lookup(LookupKey::MonsterAffix), 1);
         assert_eq!(
             serde_json::to_value(&repeat).unwrap(),
@@ -473,6 +673,18 @@ mod tests {
         assert_eq!(
             ArgType::int(1, 1_000_000).hint("count"),
             "<count> (1 to 1,000,000)"
+        );
+        assert_eq!(
+            ArgType::duration(1, 3_600).hint("seconds"),
+            "<seconds> (1 to 3,600 seconds, for example 90 or 1m30s)"
+        );
+        assert_eq!(
+            ArgType::duration(1, i64::from(u32::MAX)).hint("seconds"),
+            "<seconds> (1 second or more, for example 90 or 2h)"
+        );
+        assert_eq!(
+            ArgType::duration(0, i64::from(u32::MAX)).hint("seconds"),
+            "<seconds> (0 seconds or more, for example 90 or 2h)"
         );
         assert_eq!(ArgType::word("<H[:M]>").hint("time"), "<H[:M]>");
         assert_eq!(ArgType::greedy(500).hint("text"), "<text...>");

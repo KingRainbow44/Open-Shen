@@ -309,6 +309,11 @@ fn feed_type(ty: &ArgType, hash: &mut Hash) {
             hash.number(u64::from(min.to_bits()));
             hash.number(u64::from(max.to_bits()));
         }
+        ArgType::Duration { min, max } => {
+            hash.text("duration");
+            hash.number(*min as u64);
+            hash.number(*max as u64);
+        }
         ArgType::Word { hint } => {
             hash.text("word");
             hash.text(hint);
@@ -664,6 +669,27 @@ mod tests {
 
         assert_eq!(long_name.into_tree().err(), Some(WireError::TooLong(1)));
         assert_eq!(long_summary.into_tree().err(), Some(WireError::TooLong(3)));
+    }
+
+    #[test]
+    fn a_duration_survives_json_and_hashes_apart_from_an_int() {
+        let registry = testing::registry();
+        let announce = registry
+            .commands()
+            .iter()
+            .find(|tree| tree.name() == "announce")
+            .unwrap()
+            .flatten();
+        let mut as_int = announce.clone();
+        as_int.nodes[1].kind =
+            NodeKind::Argument { name: "seconds".into(), ty: ArgType::int(1, 3600) };
+
+        let json = serde_json::to_string(&announce).unwrap();
+        let read: FlatTree = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(read, announce);
+        assert_eq!(read.into_tree().unwrap().flatten(), announce);
+        assert_ne!(as_int.hash(), announce.hash());
     }
 
     #[test]

@@ -43,8 +43,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route, `ListCommandsReq.stock`),
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
-  `CommandArgType`), summary and tree hash; `PlayerNickname`, `NicknameChangedNotify` and
-  `ListOnlineReq/Rsp`.
+  `CommandArgType`, `CommandDurationArg` among its kinds), summary and tree hash;
+  `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,

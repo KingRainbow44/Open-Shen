@@ -1388,4 +1388,13 @@ mod tests {
         assert_eq!(audit(&left_out), "kill @100000002 self");
         assert_eq!(audit(&untargeted), "announce 5 \"Hi\"");
     }
+
+    #[test]
+    fn the_canonical_line_writes_a_duration_as_seconds() {
+        let run = typed(testing::announce(), "announce 1m30s Hi");
+
+        let canonical = run.parsed.as_ref().unwrap().canonical_line(&run.tree);
+
+        assert_eq!(canonical, "announce 90 \"Hi\"");
+    }
 }

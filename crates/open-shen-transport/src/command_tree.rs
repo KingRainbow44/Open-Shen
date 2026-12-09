@@ -7,10 +7,10 @@ use open_shen_commands::{
 use open_shen_types::{PermissionError, PermissionNode};
 
 use crate::proto::{
-    CommandArgType, CommandArgument, CommandChoiceArg, CommandFloatArg, CommandGreedyArg,
-    CommandInfo, CommandIntArg, CommandLiteral, CommandLookupArg, CommandNamedParam,
-    CommandPlayerArg, CommandRepeatArg, CommandTargetRule, CommandTreeNode, CommandWordArg,
-    command_arg_type, command_tree_node,
+    CommandArgType, CommandArgument, CommandChoiceArg, CommandDurationArg, CommandFloatArg,
+    CommandGreedyArg, CommandInfo, CommandIntArg, CommandLiteral, CommandLookupArg,
+    CommandNamedParam, CommandPlayerArg, CommandRepeatArg, CommandTargetRule, CommandTreeNode,
+    CommandWordArg, command_arg_type, command_tree_node,
 };
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -224,6 +224,13 @@ impl From<&ArgType> for CommandArgType {
                 max: *max,
                 ..CommandFloatArg::default()
             }),
+            ArgType::Duration { min, max } => {
+                command_arg_type::Kind::Duration(CommandDurationArg {
+                    min_seconds: *min,
+                    max_seconds: *max,
+                    ..CommandDurationArg::default()
+                })
+            }
             ArgType::Word { hint } => command_arg_type::Kind::Word(CommandWordArg {
                 hint: hint.to_string(),
                 ..CommandWordArg::default()
@@ -322,6 +329,9 @@ fn arg_type(ty: Option<&CommandArgType>) -> Option<ArgType> {
     let ty = match ty?.kind.as_ref()? {
         command_arg_type::Kind::Int(int) => ArgType::int(int.min, int.max),
         command_arg_type::Kind::Float(float) => ArgType::float(float.min, float.max),
+        command_arg_type::Kind::Duration(duration) => {
+            ArgType::duration(duration.min_seconds, duration.max_seconds)
+        }
         command_arg_type::Kind::Word(word) => ArgType::word(&word.hint),
         command_arg_type::Kind::Choice(choice) => ArgType::Choice {
             names: choice
@@ -411,7 +421,7 @@ mod tests {
                 summary: "Spawn something.".into(),
                 ..node(
                     literal("spawn", &["sp", "summon"]),
-                    &[1, 2, 3, 4, 5, 6, 7, 8],
+                    &[1, 2, 3, 4, 5, 6, 7, 8, 9],
                 )
             },
             FlatNode {
@@ -446,6 +456,7 @@ mod tests {
                 ),
                 &[],
             ),
+            node(argument("for", ArgType::duration(0, 3600)), &[]),
         ];
 
         FlatTree { target: TargetRule::Online, nodes }

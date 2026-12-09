@@ -9,8 +9,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 
 ---
 
-- `src/arg.rs`: `ArgType` (int, float, word, choice, lookup, player, greedy, repeat, and the
-  unknown-type fallback), `ArgValue`, single-word parsing and canonical forms.
+- `src/arg.rs`: `ArgType` (int, float, duration, word, choice, lookup, player, greedy, repeat,
+  and the unknown-type fallback), `ArgValue`, single-word parsing and canonical forms;
+  `duration_seconds` reads `90` or descending `d`, `h`, `m`, `s` groups (`1h30m`) as seconds.
 - `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
   panicking.
 - `src/doc.rs`: `CommandRegistry::reference`, the Markdown command reference page: summary, usage
