@@ -238,7 +238,7 @@ fn sgr(span: &ColoredSpan, depth: ColorDepth) -> String {
 }
 
 /// A nickname must not clear the operator's screen or start a fake line in chat.
-fn without_controls(text: &str) -> String {
+pub fn without_controls(text: &str) -> String {
     text.chars()
         .map(|char| match char {
             '\t' => ' ',

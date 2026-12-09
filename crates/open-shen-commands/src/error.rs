@@ -245,7 +245,7 @@ fn ambiguous(name: &str, plural: &str, candidates: &[Candidate]) -> String {
 }
 
 /// Up to three of `names` closest to `word` by edit distance, in any case.
-pub(crate) fn closest<'a>(word: &str, names: impl IntoIterator<Item = &'a str>) -> Vec<Box<str>> {
+pub fn closest<'a>(word: &str, names: impl IntoIterator<Item = &'a str>) -> Vec<Box<str>> {
     let word = word.to_lowercase();
     let cutoff = (word.chars().count() / 2).max(2);
 
