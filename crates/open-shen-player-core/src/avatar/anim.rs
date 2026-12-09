@@ -64,7 +64,7 @@ pub(crate) fn on_entity_change_anim_hash(
     }
 }
 
-/// Formal, trial and mirror avatars alike.
+/// Finds the player's avatar, trial and mirror ones included, by scene entity id.
 ///
 /// An off-field avatar reads id 0, so it never matches.
 fn by_entity_id(world: &World, player: Entity, entity_id: u32) -> Option<Entity> {
@@ -88,7 +88,7 @@ mod tests {
     use open_shen_types::EntityId;
 
     use super::*;
-    use crate::avatar::trial::grant;
+    use crate::avatar::trial::{TrialAvatar, grant};
     use crate::avatar::{
         AddNotify, AvatarCore, GrantMode, ObtainOutcome, TrialGrant, WorldAvatarView, avatar_info,
         by_id, obtain,
@@ -185,6 +185,20 @@ mod tests {
         harness.world.insert_resource(view);
     }
 
+    /// Only trial avatars stand on the field, as `FIELD_ID`.
+    fn trial_on_field(harness: &mut Harness) {
+        let view = WorldAvatarView {
+            entity_id: Some(|world, entity| {
+                world
+                    .get::<TrialAvatar>(entity)
+                    .map(|_| EntityId::from_raw(FIELD_ID))
+            }),
+            ..WorldAvatarView::default()
+        };
+
+        harness.world.insert_resource(view);
+    }
+
     fn change_by_entity(harness: &mut Harness, entity_id: u32) -> EntityChangeAnimHashRsp {
         let ctx = harness.ctx();
         let req = EntityChangeAnimHashReq { entity_id, anim_hash: HASH, ..Default::default() };
@@ -212,6 +226,34 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!((rsp.entity_id, rsp.anim_hash), (FIELD_ID, HASH));
         assert_eq!(anim_hash(&harness.world, avatar), HASH);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.anim_hash, HASH);
+    }
+
+    #[test]
+    fn a_trial_avatar_takes_an_anim_hash_by_its_entity_id() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let guid = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::TrialAvatarActivity,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
+        harness.settle();
+        let avatar = by_guid_with_trials(&harness.world, player, guid).unwrap();
+        trial_on_field(&mut harness);
+
+        let rsp = change_by_entity(&mut harness, FIELD_ID);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(anim_hash(&harness.world, avatar), HASH);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.anim_hash, HASH);
     }
 
     #[test]
@@ -231,10 +273,10 @@ mod tests {
 
         for entity_id in [0, FIELD_ID + 1] {
             let rsp = change_by_entity(&mut harness, entity_id);
-
             assert_eq!(rsp.retcode, Retcode::ENTITY_NOT_EXIST.0);
             assert_eq!((rsp.entity_id, rsp.anim_hash), (entity_id, 0));
         }
+
         assert_eq!(anim_hash(&harness.world, avatar), 0);
     }
 }
