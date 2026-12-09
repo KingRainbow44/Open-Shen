@@ -41,6 +41,23 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
+/// Moves every plot entry, and fails when any entry was not a plot.
+pub(crate) fn on_add_content_progress_batch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::AddQuestContentProgressBatchReq,
+) -> wire::AddQuestContentProgressBatchRsp {
+    let mut retcode = Retcode::SUCC;
+    for info in req.progress_info_list {
+        match client_plot(info.content_type, info.param, info.add_progress) {
+            Some(plot) => update(world, ctx.player, plot),
+            None => retcode = Retcode::FAIL,
+        }
+    }
+
+    wire::AddQuestContentProgressBatchRsp { retcode: retcode.0, ..Default::default() }
+}
+
 /// A running parent's keys, 0 and empty when it has none.
 fn parent_video_keys(
     world: &World,
@@ -140,6 +157,42 @@ mod tests {
             on_add_content_progress(&mut harness.world, &ctx, req(QuestContentType::FinishPlot));
         assert_eq!(plot.retcode, Retcode::SUCC.0);
         assert_eq!(plot.content_type, QuestContentType::FinishPlot.code());
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Finished
+        );
+    }
+
+    fn batch(kinds: &[QuestContentType]) -> wire::AddQuestContentProgressBatchReq {
+        let entry = |kind: &QuestContentType| wire::QuestProgressInfo {
+            content_type: kind.code(),
+            param: u32::try_from(plot(QUEST)).unwrap(),
+            add_progress: 1,
+            ..Default::default()
+        };
+
+        wire::AddQuestContentProgressBatchReq {
+            progress_info_list: kinds.iter().map(entry).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_batch_moves_each_plot_entry_and_fails_on_any_other() {
+        let mut harness = Harness::with_live_quest();
+        let ctx = harness.ctx();
+
+        let plots = batch(&[QuestContentType::NotFinishPlot]);
+        let plots = on_add_content_progress_batch(&mut harness.world, &ctx, plots);
+        assert_eq!(plots.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Unfinished
+        );
+
+        let mixed = batch(&[QuestContentType::TeamDead, QuestContentType::FinishPlot]);
+        let mixed = on_add_content_progress_batch(&mut harness.world, &ctx, mixed);
+        assert_eq!(mixed.retcode, Retcode::FAIL.0);
         assert_eq!(
             state(&harness.world, harness.player, QUEST),
             QuestState::Finished
