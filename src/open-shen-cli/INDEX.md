@@ -19,4 +19,4 @@ and shells on the host.
   banner payload file, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
-  exit code of each gRPC status.
+  exit code of each gRPC status, a command's styled lines in ANSI color on a terminal.

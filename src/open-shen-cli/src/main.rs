@@ -71,7 +71,7 @@ fn main() -> ExitCode {
 
     match runtime.block_on(run(&cli)) {
         Ok(reply) => {
-            let rendered = reply.render(cli.output);
+            let rendered = reply.render(cli.output, output::color());
             if !rendered.is_empty() {
                 println!("{rendered}");
             }

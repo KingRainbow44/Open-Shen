@@ -1,6 +1,12 @@
+use std::env;
+use std::ffi::OsStr;
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 
 use open_shen_admin_api::v1;
+use open_shen_commands::Reply as Styled;
+use open_shen_commands::render::{self, ColorDepth};
+use open_shen_commands::{Status, Style, Text};
 use tonic::Code;
 
 use crate::args::Output;
@@ -41,10 +47,11 @@ pub fn exit_code(code: Code) -> u8 {
 }
 
 impl Reply {
-    pub fn render(&self, output: Output) -> String {
+    /// `color` applies to a command's styled lines only.
+    pub fn render(&self, output: Output, color: Option<ColorDepth>) -> String {
         match output {
             Output::Json => self.json(),
-            Output::Text => self.lines().join("\n"),
+            Output::Text => self.lines(color).join("\n"),
         }
     }
 
@@ -70,12 +77,12 @@ impl Reply {
         json.expect("generated messages always serialize")
     }
 
-    fn lines(&self) -> Vec<String> {
+    fn lines(&self, color: Option<ColorDepth>) -> Vec<String> {
         match self {
             Self::Account(reply) => reply.account.iter().map(account_line).collect(),
             Self::Players(reply) => reply.players.iter().map(player_line).collect(),
             Self::Status(reply) => reply.players.iter().map(presence_line).collect(),
-            Self::Op(reply) => reply.output.clone(),
+            Self::Op(reply) => op_lines(reply, color),
             Self::Servers(reply) => reply.servers.iter().map(server_line).collect(),
             Self::Exported(export, file) => vec![export_line(export, file)],
             Self::Imported(uid, reply) => {
@@ -230,6 +237,85 @@ fn server_line(server: &v1::Server) -> String {
     format!("{kind} {id}  {state}  load {load}/{max_load}")
 }
 
+/// How many colors stdout takes, or `None` for plain text.
+pub fn color() -> Option<ColorDepth> {
+    if !io::stdout().is_terminal() {
+        return None;
+    }
+
+    color_depth(
+        env::var_os("NO_COLOR").as_deref(),
+        env::var_os("TERM").as_deref(),
+        env::var_os("COLORTERM").as_deref(),
+    )
+}
+
+/// `NO_COLOR` counts only when set to something, as no-color.org asks.
+fn color_depth(
+    no_color: Option<&OsStr>,
+    term: Option<&OsStr>,
+    colorterm: Option<&OsStr>,
+) -> Option<ColorDepth> {
+    let no_color = no_color.is_some_and(|value| !value.is_empty());
+    if no_color || term.is_some_and(|term| term == "dumb") {
+        return None;
+    }
+
+    let true_color = colorterm.is_some_and(|value| value == "truecolor" || value == "24bit");
+
+    Some(if true_color {
+        ColorDepth::TrueColor
+    } else {
+        ColorDepth::Indexed
+    })
+}
+
+/// A reply in color when the terminal takes it, else plain with `Error: ` and carets.
+pub fn styled(reply: &Styled, color: Option<ColorDepth>) -> Vec<String> {
+    match color {
+        Some(depth) => render::ansi(reply, depth),
+        None => render::plain(reply),
+    }
+}
+
+/// The styled lines when there is color and the server sent them, else the plain ones.
+pub fn op_lines(reply: &v1::OpReply, color: Option<ColorDepth>) -> Vec<String> {
+    if color.is_none() || reply.styled.is_empty() {
+        return reply.output.clone();
+    }
+
+    // The API sends no status, so a line's plain words keep the terminal's own color.
+    let lines = reply.styled.iter().map(styled_text).collect();
+    let reply = Styled { status: Status::Info, lines, breaks: Vec::new() };
+
+    styled(&reply, color)
+}
+
+fn styled_text(line: &v1::StyledLine) -> Text {
+    let mut text = Text::new();
+    for span in &line.spans {
+        text.push(style(span.style()), &span.text);
+    }
+
+    text
+}
+
+/// An unset or unknown style reads as plain.
+fn style(style: v1::TextStyle) -> Style {
+    match style {
+        v1::TextStyle::Unspecified | v1::TextStyle::Plain => Style::Plain,
+        v1::TextStyle::Muted => Style::Muted,
+        v1::TextStyle::Heading => Style::Heading,
+        v1::TextStyle::Command => Style::Command,
+        v1::TextStyle::Argument => Style::Argument,
+        v1::TextStyle::Value => Style::Value,
+        v1::TextStyle::Player => Style::Player,
+        v1::TextStyle::Success => Style::Success,
+        v1::TextStyle::Warning => Style::Warning,
+        v1::TextStyle::Error => Style::Error,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,7 +339,8 @@ mod tests {
             }],
         });
 
-        let json: serde_json::Value = serde_json::from_str(&reply.render(Output::Json)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&reply.render(Output::Json, None)).unwrap();
 
         assert_eq!(json["players"][0]["uid"], 100_000_001);
         assert_eq!(json["players"][0]["nickname"], "Traveler");
@@ -272,8 +359,88 @@ mod tests {
             }],
         });
 
-        assert_eq!(reply.render(Output::Text), "100000001  Traveler  60  4");
-        assert_eq!(op(&["gave", "done"]).render(Output::Text), "gave\ndone");
+        assert_eq!(
+            reply.render(Output::Text, None),
+            "100000001  Traveler  60  4"
+        );
+        assert_eq!(
+            op(&["gave", "done"]).render(Output::Text, None),
+            "gave\ndone"
+        );
+    }
+
+    #[test]
+    fn color_is_off_for_no_color_or_a_dumb_terminal_and_true_color_on_colorterm() {
+        let os = |value: &'static str| Some(OsStr::new(value));
+
+        assert_eq!(
+            color_depth(None, os("xterm"), None),
+            Some(ColorDepth::Indexed)
+        );
+        assert_eq!(
+            color_depth(None, os("xterm"), os("truecolor")),
+            Some(ColorDepth::TrueColor)
+        );
+        assert_eq!(
+            color_depth(None, None, os("24bit")),
+            Some(ColorDepth::TrueColor)
+        );
+        assert_eq!(color_depth(os("1"), os("xterm"), os("truecolor")), None);
+        assert_eq!(color_depth(None, os("dumb"), os("truecolor")), None);
+        assert_eq!(color_depth(os(""), None, None), Some(ColorDepth::Indexed));
+    }
+
+    #[test]
+    fn a_command_reply_prints_its_styled_lines_in_color_and_its_plain_ones_without() {
+        let span =
+            |text: &str, style| v1::StyledSpan { text: text.to_owned(), style: style as i32 };
+        let reply = Reply::Op(v1::OpReply {
+            output: vec!["Gave 10 Mora.".to_owned()],
+            styled: vec![v1::StyledLine {
+                spans: vec![
+                    span("Gave ", v1::TextStyle::Plain),
+                    span("10", v1::TextStyle::Value),
+                    span(" Mora.", v1::TextStyle::Plain),
+                ],
+            }],
+        });
+
+        let colored = reply.render(Output::Text, Some(ColorDepth::TrueColor));
+
+        assert_eq!(colored, "Gave \x1b[38;2;158;123;224m10\x1b[0m Mora.");
+        assert_eq!(reply.render(Output::Text, None), "Gave 10 Mora.");
+    }
+
+    #[test]
+    fn a_reply_without_styled_lines_prints_its_plain_ones_on_a_terminal_too() {
+        let colored = op(&["Gave 10 Mora."]).render(Output::Text, Some(ColorDepth::Indexed));
+
+        assert_eq!(colored, "Gave 10 Mora.");
+    }
+
+    #[test]
+    fn every_api_style_reads_as_the_style_of_its_name() {
+        for expected in Style::ALL {
+            let name = format!("TEXT_STYLE_{}", expected.name().to_ascii_uppercase());
+            let api = v1::TextStyle::from_str_name(&name).expect("the API names every style");
+
+            assert_eq!(style(api), expected, "{name}");
+        }
+        assert_eq!(style(v1::TextStyle::Unspecified), Style::Plain);
+    }
+
+    #[test]
+    fn a_plain_error_reply_starts_with_its_prefix_and_a_colored_one_without() {
+        let reply = Styled::error("No command is called \"gvie\".");
+
+        assert_eq!(
+            styled(&reply, None),
+            ["Error: No command is called \"gvie\"."]
+        );
+        assert_eq!(
+            styled(&reply, Some(ColorDepth::TrueColor)),
+            ["\x1b[38;2;224;72;58mNo command is called \"gvie\".\x1b[0m"]
+        );
     }
 
     #[test]
@@ -307,8 +474,9 @@ mod tests {
         };
         let reply = Reply::Exported(export, PathBuf::from("save.bin"));
 
-        let text = reply.render(Output::Text);
-        let json: serde_json::Value = serde_json::from_str(&reply.render(Output::Json)).unwrap();
+        let text = reply.render(Output::Text, None);
+        let json: serde_json::Value =
+            serde_json::from_str(&reply.render(Output::Json, None)).unwrap();
 
         assert_eq!(
             text,
@@ -332,12 +500,12 @@ mod tests {
         let short = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, 2);
 
         assert_eq!(
-            full.render(Output::Text),
+            full.render(Output::Text, None),
             "7  3  kind 6  parked at 20  gone\n7  4  kind 6  parked at 20  gone\n\
              more: --after-uid 7 --after-seq 4"
         );
         assert_eq!(
-            short.render(Output::Text),
+            short.render(Output::Text, None),
             "7  3  kind 6  parked at 20  gone"
         );
     }
@@ -358,7 +526,7 @@ mod tests {
         });
 
         assert_eq!(
-            reply.render(Output::Text),
+            reply.render(Output::Text, None),
             "1800000000000  token ops  kick  dev  100000001  ok"
         );
     }
@@ -380,7 +548,7 @@ mod tests {
         });
 
         assert_eq!(
-            reply.render(Output::Text),
+            reply.render(Output::Text, None),
             "1800000000000  token ops  grant_items  dev  100000001  ok  typed: give 202 1  \
              ran: give @100000001 202 1"
         );
