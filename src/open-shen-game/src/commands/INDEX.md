@@ -123,6 +123,8 @@ stock commands.
   The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
   `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`, `AccountCall`,
   `Builtin`, the `Commands` world resource.
+- `players.rs`: `LocalPlayers`, the `open_shen_commands::Players` over the players this game hosts
+  (`gather` reads their nicknames from their worlds); `known` is hosted only.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
   and the build checks, `CommandError`.
 - `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
