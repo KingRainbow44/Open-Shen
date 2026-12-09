@@ -42,7 +42,9 @@ The game server: world tasks, login and save, offline operations.
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
   too; with `feature-activity`, `ExpeditionAssist`), the stock specs come before the builder's own
   and the typed stock commands before the plugins' world commands; `game-coop` registers between
-  login and the seam.
+  login and the seam; the test that keeps `docs/wiki/COMMANDS.md` current, which runs only with
+  the root crate's `full` features (`OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p open-shen -p
+  open-shen-game command_reference` rewrites it).
 - `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text

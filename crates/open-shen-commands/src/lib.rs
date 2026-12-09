@@ -2,6 +2,7 @@
 
 pub mod arg;
 pub mod args;
+mod doc;
 pub mod error;
 pub mod grant;
 pub mod help;

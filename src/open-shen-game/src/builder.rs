@@ -392,6 +392,71 @@ mod tests {
     }
 
     #[test]
+    fn the_command_reference_page_matches_the_registry() {
+        const BLESS_ENV: &str = "OPEN_SHEN_BLESS_COMMANDS";
+        const REGENERATE: &str = "OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p open-shen -p open-shen-game command_reference";
+        // The game features the root crate's `full` turns on, no more: keep in sync with it.
+        const FULL: bool = cfg!(all(
+            feature = "player-quest",
+            feature = "feature-achievement",
+            feature = "feature-activity",
+            feature = "feature-craft",
+            feature = "feature-exploration",
+            feature = "feature-gacha",
+            feature = "feature-gcg",
+            feature = "feature-home",
+            feature = "feature-mail",
+            feature = "feature-match",
+            feature = "feature-role-combat",
+            feature = "feature-shop",
+            feature = "feature-social",
+            feature = "feature-tower",
+            feature = "feature-ugc",
+            feature = "feature-widget",
+            feature = "world-home",
+            feature = "world-play",
+            feature = "script-feature-activity",
+            feature = "script-feature-exploration",
+            feature = "script-feature-ugc",
+            feature = "script-feature-widget",
+            feature = "script-player-quest",
+            feature = "script-world-ability",
+            feature = "script-world-dungeon",
+            feature = "script-world-gadget",
+            feature = "script-world-home",
+            feature = "script-world-play",
+            not(feature = "feature-reunion")
+        ));
+
+        let bless = std::env::var(BLESS_ENV).is_ok_and(|value| value == "1");
+        if !FULL {
+            assert!(
+                !bless,
+                "this build lacks the page's features; bless it with {REGENERATE}"
+            );
+            return;
+        }
+
+        let commands = GameBuilder::stock().assemble().unwrap().commands;
+        let page = commands.trees().reference(REGENERATE);
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/wiki/COMMANDS.md");
+
+        if bless {
+            std::fs::write(&path, page)
+                .unwrap_or_else(|error| panic!("writing {}: {error}", path.display()));
+            return;
+        }
+
+        let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            on_disk == page,
+            "{} is out of date; regenerate it with {REGENERATE}",
+            path.display()
+        );
+    }
+
+    #[test]
     fn a_custom_command_without_a_target_is_a_build_error() {
         let custom = spec("rain", TargetRule::None, SpecKind::Custom(rain));
         let built = GameBuilder::new().command(custom).build();

@@ -210,17 +210,19 @@ impl<H> CommandTree<H> {
     /// A usage line, then the deepest summary below the command's own.
     fn path_line(&self, path: &[NodeId], held: &PermissionSet) -> Text {
         let line = self.usage_line(path, held);
-        let summary = path
-            .iter()
-            .skip(1)
-            .rev()
-            .map(|node| &self.node(*node).summary)
-            .find(|summary| !summary.is_empty());
-
-        match summary {
+        match self.path_summary(path) {
             Some(summary) => line.muted(format!("  {summary}")),
             None => line,
         }
+    }
+
+    /// The deepest summary on `path` below the command's own.
+    pub(crate) fn path_summary(&self, path: &[NodeId]) -> Option<&str> {
+        path.iter()
+            .skip(1)
+            .rev()
+            .map(|node| &*self.node(*node).summary)
+            .find(|summary| !summary.is_empty())
     }
 
     /// The allowed literal children of `node`, the words `help` can step into.
@@ -276,7 +278,7 @@ impl<H> CommandTree<H> {
     }
 
     /// Named parameters on allowed nodes around `node`, each once, minus those `held` lacks.
-    fn params_around(
+    pub(crate) fn params_around(
         &self,
         node: NodeId,
         allowed: &[bool],
@@ -300,7 +302,7 @@ impl<H> CommandTree<H> {
     }
 
     /// Every grant a line around `node` may need, `.others` included.
-    fn nodes_around(&self, node: NodeId) -> Vec<PermissionNode> {
+    pub(crate) fn nodes_around(&self, node: NodeId) -> Vec<PermissionNode> {
         let mut nodes: Vec<PermissionNode> = self.permission().cloned().into_iter().collect();
         for id in self.around(node) {
             let at = self.node(id);
@@ -434,7 +436,7 @@ impl NamedParam {
 }
 
 impl TargetRule {
-    fn description(self) -> Option<&'static str> {
+    pub(crate) fn description(self) -> Option<&'static str> {
         match self {
             Self::None => None,
             Self::Player => Some("Targets a player, online or offline."),

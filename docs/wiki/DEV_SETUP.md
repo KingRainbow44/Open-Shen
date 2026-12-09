@@ -115,6 +115,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+`cargo test --workspace` also checks that [COMMANDS.md](COMMANDS.md) matches the server's
+commands. A targeted `cargo test -p open-shen-game` skips that check. After you change a command,
+regenerate the page:
+
+```sh
+OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p open-shen -p open-shen-game command_reference
+```
+
 CI also builds the protocol loader. If you change the gate, the protocol crates or the protobuf
 compiler, also run these two commands:
 
