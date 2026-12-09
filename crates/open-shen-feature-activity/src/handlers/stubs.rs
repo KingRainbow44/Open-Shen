@@ -101,7 +101,7 @@ activity_stubs! {
     UseTreasureKeyReq => UseTreasureKeyRsp,
 }
 
-/// Tower defense is an activity with no module whose requests live in `cmd_tower.proto`.
+/// Registers tower defense, whose requests sit in `cmd_tower.proto`, not `cmd_activity.proto`.
 pub(crate) fn register_tower_defense_stubs(r: &mut Registrar) {
     r.on_request_fallback(on_tower_defense_enter);
     r.on_request_fallback(on_tower_defense_operation);

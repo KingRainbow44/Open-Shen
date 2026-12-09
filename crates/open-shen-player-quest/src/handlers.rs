@@ -41,7 +41,7 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
-/// Moves every plot entry, and fails when any entry was not a plot.
+/// Moves every plot entry, and fails when any entry wasn't a plot.
 pub(crate) fn on_add_content_progress_batch(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -110,7 +110,7 @@ pub(crate) fn on_get_game_time_locked_quest_list(
     wire::GetGameTimeLockedQuestListRsp { retcode: Retcode::SUCC.0, ..Default::default() }
 }
 
-/// Nothing ever puts a player in focus mode, so there is none to quit.
+/// Refuses the quit: the server never puts a player in focus mode.
 pub(crate) fn on_focus_quit(
     _: &mut World,
     _: &HandlerCtx,
@@ -123,7 +123,7 @@ pub(crate) fn on_focus_quit(
     }
 }
 
-/// Quick launch is not built, so every launch is refused as closed.
+/// Refuses every launch, as quick launch isn't built.
 pub(crate) fn on_quick_launch(
     _: &mut World,
     _: &HandlerCtx,
@@ -137,7 +137,7 @@ pub(crate) fn on_quick_launch(
     }
 }
 
-/// No external system unlocks quests yet.
+/// Refuses every unlock: no external system unlocks quests.
 pub(crate) fn on_unlock_external_system(
     _: &mut World,
     _: &HandlerCtx,

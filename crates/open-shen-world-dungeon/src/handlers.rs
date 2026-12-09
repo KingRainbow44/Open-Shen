@@ -1,4 +1,4 @@
-//! The world-only dungeon requests: quit, restart, void-out, die option and two refusals.
+//! World-only dungeon requests: quit, restart, void-out, die option, quick open, lower difficulty.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -115,7 +115,7 @@ pub(crate) fn on_player_die(
     }
 }
 
-/// Opening a domain from afar is not built.
+/// Refuses opening a domain from afar, which isn't built.
 pub(crate) fn on_quick_open(
     _: &mut World,
     _: &HandlerCtx,
@@ -128,7 +128,7 @@ pub(crate) fn on_quick_open(
     }
 }
 
-/// No dungeon keeps a lowered difficulty.
+/// Refuses the offer: no dungeon keeps a lowered difficulty.
 pub(crate) fn on_lower_difficulty(
     _: &mut World,
     _: &HandlerCtx,
