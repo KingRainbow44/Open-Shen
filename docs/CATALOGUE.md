@@ -11689,6 +11689,10 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
 - [x] **FEA-294** Past the Welkin's `totalLimitDays` a console or admin grant pays replacement crystals (and still the unclaimed days' primogems) instead of more days; a free purchase past it is refused.
   - unit-tested: feature-shop `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`, `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`, `a_free_welkin_past_the_total_limit_is_refused_rather_than_replaced`
   - [x] **In-game:** run `recharge card 101 @<uid>` until the Welkin's days left reach its total limit, then once more; the replacement crystals arrive and the days left stop growing.
+- [ ] **FEA-407** Using Blessing of the Welkin Moon - New Moon (`ITEM_USE_GAIN_CARD_PRODUCT`) runs the Welkin card once per item, as a grant does: 300 crystals, the day's primogems and 30 more days, replacement crystals past its total limit.
+  - unit-tested: feature-shop `using_the_welkin_item_runs_the_card_once_per_item`
+  - see also: FEA-63, FEA-294
+  - [ ] **In-game:** `give 1202 1`, then use it from the bag; 300 Genesis Crystals and the day's 90 primogems arrive, and the shop's Welkin page shows 30 more days left.
 - [x] **FEA-64** `OrderFinishNotify` carries the crystals paid (`add_mcoin`) and the Welkin's days left, as official.
   - unit-tested: feature-shop `an_mcoin_order_finish_carries_the_welkin_days_left`, `a_battle_pass_order_finish_carries_the_welkin_days_left`
   - [x] **In-game:** (PRO-148 batch 12) run `recharge mcoin 6 @<uid>` on the console; the gate

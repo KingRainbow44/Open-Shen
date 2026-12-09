@@ -12,8 +12,10 @@ use open_shen_proto::game::{
     PlayerRechargeDataNotify, ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct,
     ShopMcoinProduct, TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
-use open_shen_resources::{CardProductType, ProductCardRow, ProductPlayType, ResourcePack};
-use open_shen_types::{ItemCount, ItemLimitType, Retcode, UnixMillis};
+use open_shen_resources::{
+    CardProductType, ItemUseOp, ProductCardRow, ProductPlayType, ResourcePack,
+};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::battle_pass;
@@ -411,9 +413,42 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
 }
 
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
-        refresh_mcoin_limits(world, event.player);
-        card_daily_reward(world, event.player);
+    match event.kind {
+        PlayerEventKind::DailyRefresh { .. } => {
+            refresh_mcoin_limits(world, event.player);
+            card_daily_reward(world, event.player);
+        }
+        PlayerEventKind::ItemUsed { item, count } => on_item_used(world, event.player, item, count),
+        _ => {}
+    }
+}
+
+/// One Welkin card run per item, as a purchase: the item is already gone, so a failure only logs.
+fn on_item_used(world: &mut World, player: Entity, item: ItemId, count: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+    if !row
+        .item_use
+        .iter()
+        .any(|item_use| item_use.use_op == ItemUseOp::GainCardProduct)
+    {
+        return;
+    }
+
+    let mut cards = data.shop().card_products.iter();
+    let Some(welkin) = cards.find(|row| row.card_product_type == CardProductType::Hcoin) else {
+        warn!("item {item} used with no Welkin card row");
+        return;
+    };
+
+    for _ in 0..count {
+        if let Err(retcode) =
+            grant_product(world, player, Product::Card { config_id: welkin.config_id })
+        {
+            warn!("item {item} used but its Welkin card failed: {retcode:?}");
+        }
     }
 }
 
@@ -887,6 +922,18 @@ mod tests {
             (finish.add_mcoin, finish.card_product_remain_days),
             (300, 29)
         );
+    }
+
+    #[test]
+    fn using_the_welkin_item_runs_the_card_once_per_item() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let used = PlayerEventKind::ItemUsed { item: WELKIN_ITEM, count: 2 };
+        emit_player(&mut harness.world, player, used);
+        harness.settle();
+
+        assert_eq!((harness.count(GENESIS), harness.count(PRIMOGEM)), (600, 90));
+        assert_eq!(card(&harness).expire, at("2027-01-17 12:00:00"));
     }
 
     #[test]

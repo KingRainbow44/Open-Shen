@@ -11,7 +11,9 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_core::item::claim_use_op;
 use open_shen_proto::Command;
+use open_shen_resources::ItemUseOp;
 
 pub use battle_pass::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
 pub use recharge::{Product, grant_product};
@@ -60,6 +62,7 @@ fn build(r: &mut Registrar) {
 /// A world without one gets the row begin times.
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<ShopRules>();
+    claim_use_op(world, ItemUseOp::GainCardProduct);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

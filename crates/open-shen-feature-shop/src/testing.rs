@@ -163,6 +163,8 @@ pub(crate) const SELECT_REWARD_CHEST: ItemId = ItemId(9301);
 /// Picks one `CARD_A_ITEM`, `CARD_B_ITEM` or `PICK_WEAPON`.
 pub(crate) const SELECT_ITEM_CHEST: ItemId = ItemId(9302);
 pub(crate) const PICK_WEAPON: ItemId = ItemId(11101);
+/// Runs the Welkin card `CARD` when used.
+pub(crate) const WELKIN_ITEM: ItemId = ItemId(9303);
 const PICK_A_REWARD: RewardId = RewardId(50009);
 const PICK_B_REWARD: RewardId = RewardId(50010);
 
@@ -685,6 +687,15 @@ fn item_tables() -> ItemTables {
         ItemUseOp::AddSelectItem,
         format!("{},{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0, PICK_WEAPON.0),
     ));
+
+    materials.push(MaterialRow {
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::GainCardProduct,
+            use_param: Vec::new(),
+        }],
+        max_use_count: 1,
+        ..material(WELKIN_ITEM)
+    });
 
     ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),

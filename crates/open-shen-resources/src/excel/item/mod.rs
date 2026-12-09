@@ -536,6 +536,9 @@ pub enum ItemUseOp {
     /// 7.2 only: param 0 is the ice creature's gadget.
     #[serde(rename = "ITEM_USE_UNLOCK_ICE_CREATURE_GADGET")]
     UnlockIceCreatureGadget,
+    /// 7.2 only, no params: runs the Welkin card as a purchase would.
+    #[serde(rename = "ITEM_USE_GAIN_CARD_PRODUCT")]
+    GainCardProduct,
     #[serde(other)]
     Other,
 }
