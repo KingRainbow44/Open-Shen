@@ -1,12 +1,12 @@
 //! A plugin's command routed here: its canonical words parse again with the target supplied.
 
 use open_shen_commands::{
-    Caller, CommandTree, Context, HelpLayout, PlayerSpec, TargetSource, render,
+    Caller, CommandTree, Context, HelpLayout, ParseError, Parsed, PlayerSpec, TargetSource, render,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
-use open_shen_resources::Lang;
+use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::CustomOp;
-use open_shen_types::PermissionSet;
+use open_shen_types::{PermissionSet, Uid};
 
 use super::handle::NoPlayers;
 use super::handler::Handler;
@@ -35,7 +35,25 @@ pub(crate) fn run(
         .map(|uid| uid.0)
         .ok_or_else(|| "The target is no player.".to_owned())?;
     let data = world.resource::<GameData>().0.clone();
-    let lookup = PackLookup::new(&data, Lang::En);
+    let parsed = canonical(tree, &op.args, uid, &data).map_err(|error| error.kind.to_string())?;
+
+    let Handler::World(exec) = *tree.run(parsed.run) else {
+        return Err(format!("{} does not run on a world.", tree.name()));
+    };
+
+    let reply = exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())?;
+
+    Ok(render::plain(&reply))
+}
+
+/// Parses a routed op's canonical words with `uid` supplied as the target.
+pub(crate) fn canonical(
+    tree: &CommandTree<Handler>,
+    args: &[String],
+    uid: Uid,
+    pack: &ResourcePack,
+) -> Result<Parsed, ParseError> {
+    let lookup = PackLookup::new(pack, Lang::En);
     let all = PermissionSet::all();
     let cx = Context {
         caller: Caller::Operator,
@@ -47,20 +65,11 @@ pub(crate) fn run(
     };
 
     let line = std::iter::once(tree.name())
-        .chain(op.args.iter().map(String::as_str))
+        .chain(args.iter().map(String::as_str))
         .collect::<Vec<_>>()
         .join(" ");
-    let parsed = tree
-        .parse(&line, &cx)
-        .map_err(|error| error.kind.to_string())?;
 
-    let Handler::World(exec) = *tree.run(parsed.run) else {
-        return Err(format!("{} does not run on a world.", tree.name()));
-    };
-
-    let reply = exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())?;
-
-    Ok(render::plain(&reply))
+    tree.parse(&line, &cx)
 }
 
 #[cfg(test)]
