@@ -1744,6 +1744,7 @@ Crates: game (`commands/`, `admin/`), admin, sdk, player-core. Plans: 034, 035. 
 - [x] **ACC-238** `announce <seconds> <text>` shows a banner on every online client of the region.
   - unit-tested: game `announce_joins_its_text_and_bounds_the_seconds_and_length`, `an_announcement_reaches_every_online_player_once`, `an_announcement_runs_from_now_for_its_seconds_in_both_text_fields`
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on the game server's stdin; both clients show the text as a banner.
+  - [ ] **In-game:** type `announce 1m30s Restart soon` on stdin; the banner shows for 90 seconds, as `announce 90 Restart soon` does, and `announce 2h Restart soon` is refused as past 3,600 seconds. During a rolling deploy, a game still on the older build refuses the `1m30s` form; type the seconds there.
 - [x] **ACC-239** `permission set <account> <nodes>` changes an account's permissions and `permission replace <FROM> <TO>` swaps one permission set on every account holding it; both are refused past what the caller holds.
   - unit-tested: game `permission_set_and_replace_make_account_calls`, `permission_refuses_an_unknown_verb_a_bad_account_and_a_split_set`, `an_account_call_passes_the_callers_own_set_as_held`
   - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's `give @s 202 1` to the Server contact then works without a relog. From a player holding only `admin.account.permissions.set` and `command.give`, `permission set <id> command.*` replies no permission.
@@ -16853,6 +16854,9 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [ ] **In-game:** with two 7.2 clients, run `mpblock @<B's uid> 300`, then `mpblock @<B's uid> 0`; B's co-op
     button comes back without a relog and B's apply to A goes through, though the lift sends no
     `MpBlockNotify`.
+  - [ ] **In-game:** with two 7.2 clients, run `mpblock @<B's uid> 5m`; the reply reads `Blocked
+    player <B's uid> from co-op for 300 seconds.`, and B's apply to A's world is refused with 1226
+    and a block end five minutes away.
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
@@ -17037,6 +17041,7 @@ Crates: game (`coop/chat/world.rs`, `coop/chat/mod.rs`). Plans: 033. Milestone: 
   - unit-tested: game `a_banned_sender_is_refused_with_the_ban_end_until_it_passes`, `a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first`; feature-social `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`, `a_ban_that_has_ended_lets_the_line_through`; player-core `a_basic_save_round_trips_every_field`, `chatban_ends_the_given_seconds_from_now_and_off_lifts_it`
   - see also: FEA-93
   - [ ] **In-game:** with A in B's world, run `chatban @<A's uid> 120`; A's co-op chat line and A's private line to B both fail (the gate trace shows `PlayerChatRsp` and `PrivateChatRsp` with retcode 798 and the ban's end) and B sees neither; A relogs and a line still fails; `chatban @<A's uid> off`, then A's next line reaches B.
+  - [ ] **In-game:** with A in B's world, run `chatban @<A's uid> 2m`; the reply reads `Banned player <A's uid> from chat for 120 seconds.`, and A's next co-op chat line fails with the ban's end two minutes away. During a rolling deploy, a target game still on the older build refuses the `2m` form; type the seconds there.
 
 ### 13.6 Co-op matching
 Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/apply/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.
