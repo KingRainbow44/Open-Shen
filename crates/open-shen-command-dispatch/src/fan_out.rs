@@ -1,13 +1,15 @@
 //! One line run for several players: the calls in flight and the reply they fold into.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use open_shen_commands::Reply;
 use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
-use open_shen_transport::admin::AdminError;
+use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
+use tokio::time::{Instant, timeout_at};
 
 use crate::dispatch::{Executed, TargetChange};
 use crate::hook::{BoxFuture, Ran};
@@ -15,14 +17,19 @@ use crate::hook::{BoxFuture, Ran};
 /// Calls in flight at once; `@a` on a full region must not flood the router.
 pub(crate) const MAX_FAN_OUT: usize = 8;
 
+/// Half of what `admin.run` waits, leaving the rest for finding the players.
+pub(crate) const FAN_OUT_DEADLINE: Duration = Duration::from_secs(RUN_TIMEOUT.as_secs() / 2);
+
 /// Detail lines shown before the rest fold into "...and N more."
 const SHOWN: usize = 5;
 
-/// Runs `launch` on each call, at most `MAX_FAN_OUT` at once, answered lowest uid first.
+/// Runs `launch` on each call, `MAX_FAN_OUT` at once, lowest uid first; late ones time out.
 pub(crate) async fn fan_out<T>(
     calls: Vec<(Uid, T)>,
+    within: Duration,
     mut launch: impl FnMut(T) -> BoxFuture<Ran>,
 ) -> Vec<(Uid, Ran)> {
+    let deadline = Instant::now() + within;
     let mut waiting = calls.into_iter();
     let mut running = JoinSet::new();
     let mut uid_of = HashMap::new();
@@ -35,7 +42,7 @@ pub(crate) async fn fan_out<T>(
             uid_of.insert(task.id(), uid);
         }
 
-        let Some(joined) = running.join_next_with_id().await else {
+        let Ok(Some(joined)) = timeout_at(deadline, running.join_next_with_id()).await else {
             break;
         };
         let (task, result) = match joined {
@@ -45,9 +52,13 @@ pub(crate) async fn fan_out<T>(
                 (error.id(), Err(failed))
             }
         };
-        ran.push((uid_of[&task], result));
+        if let Some(uid) = uid_of.remove(&task) {
+            ran.push((uid, result));
+        }
     }
 
+    let late = uid_of.into_values().chain(waiting.map(|(uid, _)| uid));
+    ran.extend(late.map(|uid| (uid, Err(AdminError::Timeout("the command".to_owned())))));
     ran.sort_by_key(|(uid, _)| *uid);
 
     ran
@@ -127,9 +138,9 @@ fn count(players: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::future::pending;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
 
     use open_shen_commands::Status;
     use open_shen_commands::render::plain;
@@ -152,11 +163,15 @@ mod tests {
         (Uid(uid), Ok(vec![format!("Gave 1 Mora to {uid}.")]))
     }
 
+    fn timed_out() -> Ran {
+        Err(AdminError::Timeout("the command".to_owned()))
+    }
+
     #[tokio::test(start_paused = true)]
     async fn no_more_than_eight_calls_are_in_flight_at_once() {
         let (running, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
 
-        let ran = fan_out(uids(20), |()| {
+        let ran = fan_out(uids(20), FAN_OUT_DEADLINE, |()| {
             let (running, most) = (running.clone(), most.clone());
             Box::pin(async move {
                 let now = running.fetch_add(1, Ordering::SeqCst) + 1;
@@ -174,18 +189,64 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn replies_come_back_lowest_uid_first_whatever_order_they_finish_in() {
-        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(Vec::new()) })).await;
-        let slow_first = fan_out(vec![(Uid(2), 1), (Uid(1), 3)], |seconds| {
-            Box::pin(async move {
-                tokio::time::sleep(Duration::from_secs(seconds)).await;
-                Ok(vec![seconds.to_string()])
-            })
+        let ran = fan_out(uids(3), FAN_OUT_DEADLINE, |()| {
+            Box::pin(async { Ok(Vec::new()) })
         })
+        .await;
+        let slow_first = fan_out(
+            vec![(Uid(2), 1), (Uid(1), 3)],
+            FAN_OUT_DEADLINE,
+            |seconds| {
+                Box::pin(async move {
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    Ok(vec![seconds.to_string()])
+                })
+            },
+        )
         .await;
 
         let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
         assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
         assert_eq!(slow_first[0], (Uid(1), Ok(vec!["3".to_owned()])));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stuck_call_times_out_alone_after_one_deadline() {
+        let started = Instant::now();
+
+        let calls = vec![(Uid(1), true), (Uid(2), false), (Uid(3), true)];
+        let stuck = fan_out(calls, FAN_OUT_DEADLINE, |stuck| {
+            Box::pin(async move {
+                if stuck {
+                    pending::<()>().await;
+                }
+                Ok(Vec::new())
+            })
+        })
+        .await;
+
+        let answered = [
+            (Uid(1), timed_out()),
+            (Uid(2), Ok(Vec::new())),
+            (Uid(3), timed_out()),
+        ];
+        assert_eq!(stuck, answered);
+        assert_eq!(started.elapsed(), FAN_OUT_DEADLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn calls_still_waiting_for_a_slot_at_the_deadline_time_out_unlaunched() {
+        let launched = AtomicUsize::new(0);
+
+        let ran = fan_out(uids(9), FAN_OUT_DEADLINE, |()| {
+            launched.fetch_add(1, Ordering::SeqCst);
+            Box::pin(pending())
+        })
+        .await;
+
+        assert_eq!(launched.load(Ordering::SeqCst), MAX_FAN_OUT);
+        assert_eq!(ran.len(), 9);
+        assert!(ran.iter().all(|(_, ran)| *ran == timed_out()));
     }
 
     #[test]

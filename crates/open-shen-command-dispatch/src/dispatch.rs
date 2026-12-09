@@ -22,7 +22,7 @@ use tracing::warn;
 
 use crate::audit::Row;
 use crate::expand::{Aim, Many, anchor, refused};
-use crate::fan_out::{fan_out, fold};
+use crate::fan_out::{FAN_OUT_DEADLINE, fan_out, fold};
 use crate::form::{Aimed, Form, aimed};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
 use crate::online::{OnlineTable, Snapshot, Watched};
@@ -254,7 +254,8 @@ impl<K: Hooks> Dispatcher<K> {
                 (Executed::ran(ran), true)
             }
             Step::Fan(runs) => {
-                let ran = fan_out(runs, |run| self.hooks.track(self.call(run, line))).await;
+                let launch = |run| self.hooks.track(self.call(run, line));
+                let ran = fan_out(runs, FAN_OUT_DEADLINE, launch).await;
                 (fold(ran), true)
             }
         }

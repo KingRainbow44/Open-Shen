@@ -18,7 +18,7 @@ pub use crate::proto::{
     WorldMembersOp, admin_op, caller_info, clock_op,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
-pub use router::{AdminRouter, op_name, text_mail};
+pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 
 use crate::address::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};

@@ -20,8 +20,9 @@ runs them on this process, and writes the audit rows the router never sees.
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's
   `@<uid>`, `@a` or `@w` word, the remembered target, the caller), `anchor`, the player whose
   world `@w` means, and `refused`, the `.others` and `command.selector.many` grants that adds.
-- `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, and `fold`, a count line,
-  then the replies once when alike, else a line per failure and per reply, cut to "...and N more."
+- `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, the late ones timed out at
+  `FAN_OUT_DEADLINE`, and `fold`, a count line, then the replies once when alike, else a line per
+  failure and per reply, cut to "...and N more."
 - `src/form.rs`: `aimed`, a parsed line's `Aim`, the args its handler gets and its `Form`, the
   canonical line with any target written in; a legacy line's words as args and as a line.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its

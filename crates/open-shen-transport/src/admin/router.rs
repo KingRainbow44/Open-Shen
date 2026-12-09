@@ -923,9 +923,15 @@ impl AdminRouter {
         let game = game.ok_or_else(|| AdminError::Internal("node listed game 0".to_owned()))?;
 
         let request = RunCommandReq { caller: Some(CallerInfo::from(caller)), ..request };
+        let route = game::ADMIN_RUN.to(scope, game);
+        let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
+        let context = Context::new_trace();
+        let rsp = self
+            .broker
+            .request_with_timeout(&route, &request, &context, RUN_TIMEOUT)
+            .await;
 
-        self.ask(game::ADMIN_RUN.to(scope, game), &request, "game")
-            .await
+        rsp.map_err(|error| broker_error("game", error))
     }
 
     async fn create(
@@ -1714,6 +1720,9 @@ const IMPORT_HOLD_MS: u32 = 30_000;
 
 /// Past the 5 s broker default: a step waits on node's hold, then writes a whole page.
 const IMPORT_STEP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long `admin.run` waits on a game, sized for a line that fans out to many players.
+pub const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// dbgate takes 30 at most.
 ///
