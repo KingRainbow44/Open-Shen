@@ -2206,3 +2206,6 @@ None.
 - [12-09-2026] (09:30:33) Plan 088 removed `CommandSpec`, `SpecKind`, `ArgReader` and
   `commands/args.rs`: every command is a `CommandDef` on the command tree, its words parsed by
   `open-shen-commands`.
+- [12-09-2026] (10:58:08) The chat busy reply past 4 waiting lines is now "Too many lines are
+  waiting for an answer. Wait for an answer, then send this line again." instead of `busy: wait
+  for the last answer`.
