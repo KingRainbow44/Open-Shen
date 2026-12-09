@@ -124,7 +124,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
         .collect();
     match replies.split_first() {
         Some(((_, first), rest))
-            if !rest.is_empty() && rest.iter().all(|(_, lines)| lines == first) =>
+            if !rest.is_empty() && rest.iter().all(|(_, lines)| reads_alike(lines, first)) =>
         {
             for line in first {
                 reply = reply.line(line.clone());
@@ -181,6 +181,15 @@ fn about(uid: Uid, text: Text) -> Text {
         true => text,
         false => text!("Player {uid:player}: ", uid).append(text),
     }
+}
+
+/// Same words, whatever the styles: an older game sends its lines plain.
+fn reads_alike(lines: &[Text], other: &[Text]) -> bool {
+    lines.len() == other.len()
+        && lines
+            .iter()
+            .zip(other)
+            .all(|(line, other)| line.to_plain() == other.to_plain())
 }
 
 /// A player's lines on one line, a space between each.
@@ -455,6 +464,18 @@ mod tests {
         );
         assert_eq!(folded.reply.status, Status::Success);
         assert_eq!(folded.error, None);
+    }
+
+    #[test]
+    fn a_plain_reply_and_its_styled_twin_show_once_with_the_first_ones_styles() {
+        let plain_heal = (Uid(2), Some(Ok(vec![Text::from("Healed 4 avatars.")])));
+
+        let folded = fold(vec![healed(1), plain_heal]);
+
+        assert_eq!(
+            folded.reply.lines[1..],
+            [text!("Healed {n:value} avatars.", n = 4)]
+        );
     }
 
     #[test]
