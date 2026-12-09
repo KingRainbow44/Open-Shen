@@ -60,8 +60,11 @@ impl<H> CommandRegistry<H> {
 
         match self.find(&first.text) {
             Some(Found::Builtin(tree)) => self.builtin(tree, &words, line, cx),
-            Some(Found::Command(tree)) => command(tree, &words, line, cx),
-            None => {
+            // One the caller may not run answers like a missing one, so nothing parses for them.
+            Some(Found::Command(tree)) if tree.allows_any(cx.permissions) => {
+                tree.run_words(&words, line, cx)
+            }
+            Some(Found::Command(_)) | None => {
                 let kind = self.unknown_command(&first.text, cx.permissions);
                 let error = ParseError { kind, span: first.span.clone(), node: None };
                 LineOutcome::Invalid(error.reply(line, &[]))
@@ -78,7 +81,7 @@ impl<H> CommandRegistry<H> {
     ) -> LineOutcome<'r, H> {
         let parsed = match parse_words(tree, words, line.len(), cx) {
             Ok(parsed) => parsed,
-            Err(error) => return invalid(tree, &error, line, cx),
+            Err(error) => return tree.invalid(&error, line, cx),
         };
 
         let args = &parsed.args;
@@ -101,43 +104,40 @@ impl<H> CommandRegistry<H> {
     }
 }
 
-fn command<'r, H>(
-    tree: &'r CommandTree<H>,
-    words: &[Word],
-    line: &str,
-    cx: &Context<'_>,
-) -> LineOutcome<'r, H> {
-    let parsed = match parse_words(tree, words, line.len(), cx) {
-        Ok(parsed) => parsed,
-        Err(error) => return invalid(tree, &error, line, cx),
-    };
+impl<H> CommandTree<H> {
+    fn run_words<'r>(&'r self, words: &[Word], line: &str, cx: &Context<'_>) -> LineOutcome<'r, H> {
+        let parsed = match parse_words(self, words, line.len(), cx) {
+            Ok(parsed) => parsed,
+            Err(error) => return self.invalid(&error, line, cx),
+        };
 
-    let required = tree.required(&parsed);
-    if let Some(node) = required.iter().find(|node| !cx.permissions.allows(node)) {
-        return LineOutcome::Denied(Denied {
-            command: tree.name().into(),
-            node: node.clone(),
-            target: parsed.target,
-        });
+        let required = self.required(&parsed);
+        if let Some(node) = required.iter().find(|node| !cx.permissions.allows(node)) {
+            return LineOutcome::Denied(Denied {
+                command: self.name().into(),
+                node: node.clone(),
+                target: parsed.target,
+            });
+        }
+
+        LineOutcome::Run(Dispatch {
+            command: self,
+            handler: self.run(parsed.run),
+            parsed,
+            required,
+        })
     }
 
-    LineOutcome::Run(Dispatch {
-        command: tree,
-        handler: tree.run(parsed.run),
-        parsed,
-        required,
-    })
-}
+    fn invalid<'r, R>(
+        &self,
+        error: &ParseError,
+        line: &str,
+        cx: &Context<'_>,
+    ) -> LineOutcome<'r, R> {
+        let usage = self.usage_for_error(error.node, cx.permissions);
 
-fn invalid<'r, H, R>(
-    tree: &CommandTree<H>,
-    error: &ParseError,
-    line: &str,
-    cx: &Context<'_>,
-) -> LineOutcome<'r, R> {
-    let usage = tree.usage_for_error(error.node, cx.permissions);
-
-    LineOutcome::Invalid(error.reply(line, &usage))
+        LineOutcome::Invalid(error.reply(line, &usage))
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +188,38 @@ mod tests {
         assert_eq!(
             outcome(&registry, "command.heal", "gvie @s mora")[0],
             "Error: There is no command called \"gvie\"."
+        );
+    }
+
+    #[test]
+    fn a_command_the_caller_may_not_run_reads_as_unknown() {
+        let registry = testing::registry();
+
+        for (line, name) in [
+            ("quest", "quest"),
+            ("give Paimon 202", "give"),
+            ("give 8 202", "give"),
+        ] {
+            assert_eq!(
+                outcome(&registry, "", line)[0],
+                format!("Error: There is no command called \"{name}\"."),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parse_error_names_only_the_subcommands_the_caller_may_run() {
+        let registry = testing::registry();
+        let held = "command.quest.accept";
+
+        assert_eq!(
+            outcome(&registry, held, "quest")[0],
+            "Error: Expected accept at the end of the line."
+        );
+        assert_eq!(
+            outcome(&registry, held, "quest clea")[0],
+            "Error: Expected accept, but got \"clea\"."
         );
     }
 

@@ -73,7 +73,7 @@ impl<H> CommandTree<H> {
         }
 
         for param in self.params_around(node, &allowed, held) {
-            reply = reply.line(param_line(param));
+            reply = reply.line(param.help_line());
         }
 
         if !self.aliases().is_empty() {
@@ -81,7 +81,7 @@ impl<H> CommandTree<H> {
                 reply.line(Text::new().muted(format!("Aliases: {}", self.aliases().join(", "))));
         }
 
-        if let Some(target) = target_line(self.target()) {
+        if let Some(target) = self.target().description() {
             reply = reply.line(Text::new().muted(target));
         }
 
@@ -120,7 +120,12 @@ impl<H> CommandTree<H> {
         }
     }
 
-    fn subcommand(&self, node: NodeId, word: &str, allowed: &[bool]) -> Result<NodeId, ErrorKind> {
+    pub(crate) fn subcommand(
+        &self,
+        node: NodeId,
+        word: &str,
+        allowed: &[bool],
+    ) -> Result<NodeId, ErrorKind> {
         let literals: Vec<(NodeId, &NodeKind)> = self
             .children(node)
             .filter(|(id, child)| {
@@ -131,6 +136,10 @@ impl<H> CommandTree<H> {
 
         if let Some((id, _)) = literals.iter().find(|(_, kind)| kind.matches_literal(word)) {
             return Ok(*id);
+        }
+
+        if literals.is_empty() {
+            return Err(ErrorKind::Unexpected { got: word.into() });
         }
 
         let names: Vec<&str> = literals.iter().map(|(_, kind)| kind.name()).collect();
@@ -239,22 +248,26 @@ impl<H> CommandTree<H> {
     }
 }
 
-fn param_line(param: &NamedParam) -> Text {
-    let line = Text::new()
-        .muted("Parameter: ")
-        .argument(format!("{}=<{}>", param.prefix, param.name));
+impl NamedParam {
+    fn help_line(&self) -> Text {
+        let line = Text::new()
+            .muted("Parameter: ")
+            .argument(format!("{}=<{}>", self.prefix, self.name));
 
-    match param.summary.is_empty() {
-        true => line,
-        false => line.muted(format!("  {}", param.summary)),
+        match self.summary.is_empty() {
+            true => line,
+            false => line.muted(format!("  {}", self.summary)),
+        }
     }
 }
 
-fn target_line(target: TargetRule) -> Option<&'static str> {
-    match target {
-        TargetRule::None => None,
-        TargetRule::Player => Some("Targets a player, online or offline."),
-        TargetRule::Online => Some("Targets an online player."),
+impl TargetRule {
+    fn description(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Player => Some("Targets a player, online or offline."),
+            Self::Online => Some("Targets an online player."),
+        }
     }
 }
 
@@ -328,6 +341,16 @@ mod tests {
     #[test]
     fn a_command_with_no_summary_gets_a_bare_heading() {
         assert_eq!(describe("*", &["heal"])[0], "heal");
+    }
+
+    #[test]
+    fn a_word_past_a_command_with_no_subcommands_is_unexpected() {
+        let registry = testing::registry();
+        let held = PermissionSet::all();
+
+        let error = registry.describe("give", &["x"], &held).unwrap_err();
+
+        assert_eq!(error.to_string(), "The command ends before \"x\".");
     }
 
     #[test]
