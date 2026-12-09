@@ -41,6 +41,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   the quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
   `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`, any
   other is left out.
+- `commands.rs`: The plugin's admin commands, `commands` and `register`: `talk finish`,
+  `dailytask set|claim|resetvar` and `abysswar start`.
 - `cond/activity.rs`: Through `WorldReads`, each needing feature-activity: `ACTIVITY_COND` (a
   cond, then 1 for met or 2 for expired), `ACTIVITY_END` (a schedule id past its end) and
   `ACTIVITY_SCHEDULE_OPEN_AND_COND` (a schedule open on its activity, then a met cond).
