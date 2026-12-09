@@ -700,7 +700,7 @@ impl AdminRouter {
         rsp.map_err(|error| broker_error(service, error))
     }
 
-    /// The router's own lines read as success; a game's reply keeps the status it sent.
+    /// The router's own lines read as success and a queued op as info; a game keeps its status.
     async fn route(
         &self,
         scope: &Scope,
@@ -724,27 +724,27 @@ impl AdminRouter {
             (admin_op::Op::SendMail(mail), Some(uid)) => self.send_mail(scope, uid, mail).await,
             (admin_op::Op::AuditResult(verdict), Some(uid)) => {
                 let op = offline_op::Op::AuditResult(verdict.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::ChargeBack(charge), Some(uid)) => {
                 let op = offline_op::Op::ChargeBack(charge.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::AvatarRenameAuditResult(verdict), Some(uid)) => {
                 let op = offline_op::Op::AvatarRenameAuditResult(verdict.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::ResetAvatarRename(reset), Some(uid)) => {
                 let op = offline_op::Op::ResetAvatarRename(reset.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::GrantItems(grant), Some(uid)) => {
-                match self.on_game(scope, uid, request).await {
+                return match self.on_game(scope, uid, request).await {
                     Err(AdminError::PlayerOffline(offline)) if offline == uid => {
                         self.queue_grant(scope, uid, grant).await
                     }
-                    ran => return ran,
-                }
+                    ran => ran,
+                };
             }
             (_, Some(uid)) => return self.on_game(scope, uid, request).await,
         };
@@ -849,7 +849,7 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         op: &GrantItemsOp,
-    ) -> Result<Vec<Text>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let grant = GrantItems {
             items: op.items.clone(),
             reason: GM_REASON,
@@ -860,10 +860,12 @@ impl AdminRouter {
         self.add_offline_op(scope, uid, op, fresh_request_id())
             .await?;
 
-        Ok(vec![text!(
+        let queued = text!(
             "Player {uid:player} is offline, so the items wait for their next login.",
             uid
-        )])
+        );
+
+        Ok(AdminOutcome::from_reply(&Reply::info(queued)))
     }
 
     /// Multi pushes it to the game an online player is on, else it applies at the next login.
@@ -872,17 +874,18 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         op: offline_op::Op,
-    ) -> Result<Vec<Text>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let added = self
             .add_offline_op(scope, uid, offline_op(op), fresh_request_id())
             .await?;
-
-        Ok(vec![text!(
+        let queued = text!(
             "Queued change {seq:value} for player {uid:player}. It applies on their game now, or \
              at their next login.",
             seq = added.seq,
             uid
-        )])
+        );
+
+        Ok(AdminOutcome::from_reply(&Reply::info(queued)))
     }
 
     /// A maybe-queued add is resent once under the same request id, which multi queues once.
@@ -2424,9 +2427,10 @@ mod tests {
         let mut adds = offline_adds(&bus, Retcode::SUCC).await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).run(give()).await;
+        let ran = router(&bus).run(give()).await.unwrap();
 
-        assert_eq!(ran.unwrap().lines, [QUEUED_GRANT]);
+        assert_eq!(ran.lines, [QUEUED_GRANT]);
+        assert_eq!(ran.status, Status::Info);
         let added = adds.recv().await.unwrap();
         assert_eq!(added.uid, UID.0);
         let Some(offline_op::Op::GrantItems(grant)) = added.op.unwrap().op else {
@@ -3668,12 +3672,14 @@ mod tests {
             .run(request(admin_op::Op::ChargeBack(charge.clone())))
             .await;
 
+        let audited = audited.unwrap();
         assert_eq!(
-            audited.unwrap().lines,
+            audited.lines,
             [
                 "Queued change 0 for player 100000001. It applies on their game now, or at their next login."
             ]
         );
+        assert_eq!(audited.status, Status::Info);
         assert!(charged.is_ok());
         let first = adds.recv().await.unwrap();
         assert_eq!(first.uid, UID.0);
