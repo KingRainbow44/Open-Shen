@@ -2881,6 +2881,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-commands"
+version = "0.1.0"
+dependencies = [
+ "open-shen-types",
+ "serde",
+ "serde_json",
+ "strsim",
+ "thiserror",
+]
+
+[[package]]
 name = "open-shen-common"
 version = "0.1.0"
 dependencies = [
