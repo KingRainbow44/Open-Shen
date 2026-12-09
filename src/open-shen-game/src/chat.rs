@@ -1,5 +1,7 @@
 //! The chat frontend: lines a player sends the server contact, answered as lines from it.
 
+use open_shen_commands::render;
+use open_shen_commands::{Reply, Status, Text};
 use open_shen_ecs::prelude::{Component, Entity, PlayerIndex, Resource, World};
 use open_shen_feature_social::chat::contact::{self, ContactMessage, ContactProfile};
 use open_shen_proto::game::LanguageType;
@@ -15,9 +17,6 @@ use crate::login::LoginEpoch;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::runtime::{RuntimeEnv, defer};
 
-const MESSAGE_CHARS: usize = 500;
-const MAX_MESSAGES: usize = 10;
-const TRUNCATED: &str = "\n... (truncated)";
 /// Lines one player may have waiting behind the one their worker runs.
 const QUEUED_LINES: usize = 4;
 const BUSY: &str = "busy: wait for the last answer";
@@ -66,59 +65,11 @@ pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile {
     }
 }
 
-/// Output lines joined by `\n` into messages of at most `MESSAGE_CHARS` characters.
-pub(crate) fn split_reply(lines: &[String]) -> Vec<String> {
-    let mut messages = Vec::new();
-    let mut open: Option<(String, usize)> = None;
-    for piece in lines.iter().flat_map(|line| cut(line)) {
-        let chars = piece.chars().count();
-        match &mut open {
-            Some((message, used)) if *used + 1 + chars <= MESSAGE_CHARS => {
-                message.push('\n');
-                message.push_str(piece);
-                *used += 1 + chars;
-            }
-            _ => {
-                if let Some((full, _)) = open.replace((piece.to_owned(), chars)) {
-                    messages.push(full);
-                }
-            }
-        }
-    }
+/// The console's plain lines as rich-text chat messages, so player text cannot open a tag.
+fn messages(lines: Vec<String>) -> Vec<String> {
+    let lines = lines.into_iter().map(Text::from).collect();
 
-    messages.extend(open.map(|(message, _)| message));
-
-    if messages.len() > MAX_MESSAGES {
-        messages.truncate(MAX_MESSAGES);
-        let last = messages.last_mut().expect("MAX_MESSAGES is not zero");
-        let keep = MESSAGE_CHARS - TRUNCATED.chars().count();
-        if let Some((at, _)) = last.char_indices().nth(keep) {
-            last.truncate(at);
-        }
-
-        last.push_str(TRUNCATED);
-    }
-
-    messages
-}
-
-/// A line in pieces of at most `MESSAGE_CHARS` characters, an empty line being one empty piece.
-fn cut(line: &str) -> Vec<&str> {
-    let mut pieces = Vec::new();
-    let mut rest = line;
-    loop {
-        let end = rest
-            .char_indices()
-            .nth(MESSAGE_CHARS)
-            .map_or(rest.len(), |(at, _)| at);
-        let (piece, tail) = rest.split_at(end);
-        pieces.push(piece);
-        if tail.is_empty() {
-            return pieces;
-        }
-
-        rest = tail;
-    }
+    render::unity_rich(&Reply { status: Status::Info, lines, breaks: Vec::new() })
 }
 
 /// Queues the line for the player's worker, starting one for a first line or a dead worker.
@@ -198,7 +149,7 @@ async fn serve_lines(
         };
 
         target.apply(executed.target);
-        answer(&env, uid, epoch, split_reply(&executed.lines)).await;
+        answer(&env, uid, epoch, messages(executed.lines)).await;
     }
 }
 
@@ -297,34 +248,6 @@ mod tests {
             Some(Content::Text(text)) => text,
             _ => "",
         }
-    }
-
-    #[test]
-    fn long_output_is_split_into_500_character_messages() {
-        let wide = "é".repeat(300);
-        let long = "x".repeat(1200);
-
-        let short = split_reply(&lines(&["give 202 1", "", "tp 1 2 3"]));
-        let wide = split_reply(&[wide.clone(), wide.clone()]);
-        let long = split_reply(&[long]);
-
-        assert_eq!(short, ["give 202 1\n\ntp 1 2 3"]);
-        assert_eq!(wide, ["é".repeat(300), "é".repeat(300)]);
-        let sizes: Vec<_> = long.iter().map(|message| message.chars().count()).collect();
-        assert_eq!(sizes, [500, 500, 200]);
-    }
-
-    #[test]
-    fn output_past_ten_messages_is_truncated() {
-        let full = vec!["y".repeat(500); 11];
-
-        let messages = split_reply(&full);
-
-        assert_eq!(messages.len(), 10);
-        assert_eq!(messages[8], "y".repeat(500));
-        let last = &messages[9];
-        assert!(last.ends_with("\n... (truncated)"), "{last}");
-        assert_eq!(last.chars().count(), 500);
     }
 
     #[test]
