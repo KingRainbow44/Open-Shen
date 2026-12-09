@@ -9,8 +9,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 
 ---
 
-- `src/arg.rs`: `ArgType` (int, float, word, choice, lookup, player, greedy, repeat), `ArgValue`,
-  single-word parsing and canonical forms.
+- `src/arg.rs`: `ArgType` (int, float, word, choice, lookup, player, greedy, repeat, and the
+  unknown-type fallback), `ArgValue`, single-word parsing and canonical forms.
 - `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
   panicking.
 - `src/error.rs`: `ParseError` and `ErrorKind` with their messages, `Failure` for handlers, the

@@ -12,6 +12,14 @@ pub const MAX_NODES: usize = 1024;
 /// The deepest a node may sit, so no check or walk over a tree recurses without end.
 pub const MAX_DEPTH: usize = 32;
 
+/// Aliases, parameters and choice names across a tree; the checks are quadratic in them.
+pub const MAX_ELEMENTS: usize = 4096;
+
+/// Longest name, alias, prefix, choice or hint.
+pub const MAX_WORD_BYTES: usize = 128;
+
+pub const MAX_SUMMARY_BYTES: usize = 500;
+
 /// One command, index 0 its literal; every child comes after its parent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FlatTree {
@@ -51,6 +59,12 @@ pub enum WireError {
     TwoParents(u32),
     #[error("node {0} sits deeper than {MAX_DEPTH}")]
     TooDeep(u32),
+    #[error("the tree has {0} aliases, parameters and choices, over {MAX_ELEMENTS}")]
+    TooManyElements(usize),
+    #[error(
+        "node {0} has a name over {MAX_WORD_BYTES} bytes or a summary over {MAX_SUMMARY_BYTES}"
+    )]
+    TooLong(u32),
     #[error(transparent)]
     Invalid(#[from] RegistryError),
 }
@@ -98,6 +112,7 @@ impl FlatTree {
             return Err(WireError::TooBig(self.nodes.len()));
         }
 
+        self.check_sizes()?;
         self.check_shape()?;
 
         let mut runs = Vec::new();
@@ -126,6 +141,44 @@ impl FlatTree {
         tree.check()?;
 
         Ok(tree)
+    }
+
+    /// Every name within `MAX_WORD_BYTES`, every summary within `MAX_SUMMARY_BYTES`.
+    fn check_sizes(&self) -> Result<(), WireError> {
+        let choices = |ty: &ArgType| ty.choice_names().map_or(0, <[_]>::len);
+        let mut elements = 0;
+        for (index, node) in (0..).zip(&self.nodes) {
+            let mut words = vec![node.kind.name()];
+            let mut summaries = vec![node.summary.as_ref()];
+            match &node.kind {
+                NodeKind::Literal { aliases, .. } => {
+                    elements += aliases.len();
+                    words.extend(aliases.iter().map(AsRef::as_ref));
+                }
+                NodeKind::Argument { ty, .. } => {
+                    elements += choices(ty);
+                    words.extend(ty.texts());
+                }
+            }
+
+            for param in &node.named {
+                elements += 1 + choices(&param.ty);
+                words.extend([param.prefix.as_ref(), param.name.as_ref()]);
+                words.extend(param.ty.texts());
+                summaries.push(&param.summary);
+            }
+
+            let long_word = words.iter().any(|word| word.len() > MAX_WORD_BYTES);
+            let long_summary = summaries.iter().any(|text| text.len() > MAX_SUMMARY_BYTES);
+            if long_word || long_summary {
+                return Err(WireError::TooLong(index));
+            }
+        }
+
+        match elements > MAX_ELEMENTS {
+            true => Err(WireError::TooManyElements(elements)),
+            false => Ok(()),
+        }
     }
 
     /// Every node but the root has exactly one parent, before it, at most `MAX_DEPTH` down.
@@ -158,6 +211,21 @@ impl FlatTree {
         }
 
         Ok(())
+    }
+}
+
+impl ArgType {
+    /// The hint, choice prefix and choice names a type carries.
+    fn texts(&self) -> Vec<&str> {
+        match self {
+            Self::Word { hint } => vec![hint],
+            Self::Choice { names, prefix } => {
+                let names = names.iter().map(AsRef::as_ref);
+                prefix.as_deref().into_iter().chain(names).collect()
+            }
+            Self::Repeat { element, .. } => element.texts(),
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -266,6 +334,7 @@ fn feed_type(ty: &ArgType, hash: &mut Hash) {
             hash.number(*min as u64);
             feed_type(element, hash);
         }
+        ArgType::Unknown => hash.text("unknown"),
     }
 }
 
@@ -543,6 +612,58 @@ mod tests {
             .unwrap();
 
         assert_eq!(parsed.args.str("suite"), Ok("Teapot"));
+    }
+
+    #[test]
+    fn an_argument_type_this_build_lacks_reads_one_word() {
+        let json = serde_json::json!({
+            "target": "none",
+            "nodes": [
+                { "kind": "literal", "name": "aim", "aliases": [], "children": [1],
+                  "executable": false, "permission": "command.aim" },
+                { "kind": "argument", "name": "v", "children": [], "executable": true,
+                  "type": { "id": "vector", "dims": 3 } },
+            ],
+        });
+        let flat: FlatTree = serde_json::from_value(json).unwrap();
+        let tree = flat.into_tree().unwrap();
+        let held = PermissionSet::all();
+
+        let parsed = tree
+            .parse("aim 1,2,3", &testing::context(&held, TargetSource::None))
+            .unwrap();
+
+        assert_eq!(parsed.args.str("v"), Ok("1,2,3"));
+    }
+
+    #[test]
+    fn a_wire_tree_past_the_element_budget_is_refused() {
+        let mut tree = spawn();
+        tree.nodes[1].kind = NodeKind::Literal {
+            name: "monster".into(),
+            aliases: (0..MAX_ELEMENTS)
+                .map(|at| format!("m{at}").into())
+                .collect(),
+        };
+
+        assert!(matches!(
+            tree.into_tree().err(),
+            Some(WireError::TooManyElements(_))
+        ));
+    }
+
+    #[test]
+    fn a_wire_name_or_summary_past_its_length_cap_is_refused() {
+        let mut long_name = spawn();
+        long_name.nodes[1].kind = NodeKind::Literal {
+            name: "m".repeat(MAX_WORD_BYTES + 1).into(),
+            aliases: Vec::new(),
+        };
+        let mut long_summary = spawn();
+        long_summary.nodes[3].named[0].summary = "s".repeat(MAX_SUMMARY_BYTES + 1).into();
+
+        assert_eq!(long_name.into_tree().err(), Some(WireError::TooLong(1)));
+        assert_eq!(long_summary.into_tree().err(), Some(WireError::TooLong(3)));
     }
 
     #[test]

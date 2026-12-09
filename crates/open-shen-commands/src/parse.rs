@@ -318,6 +318,8 @@ pub(crate) struct Walk<'a, H> {
     line_end: usize,
     pub(crate) cx: &'a Context<'a>,
     every_param: Vec<&'a NamedParam>,
+    /// The caller's `allowed_nodes`, so an error names no subcommand they lack.
+    pub(crate) allowed: Vec<bool>,
 }
 
 impl<'a, H> Walk<'a, H> {
@@ -328,7 +330,8 @@ impl<'a, H> Walk<'a, H> {
         cx: &'a Context<'a>,
     ) -> Self {
         let every_param = tree.nodes().iter().flat_map(|node| &node.named).collect();
-        Self { tree, words, line_end, cx, every_param }
+        let allowed = tree.allowed_nodes(cx.permissions);
+        Self { tree, words, line_end, cx, every_param, allowed }
     }
 
     fn error(&self, fail: Fail) -> ParseError {
@@ -353,7 +356,11 @@ impl<'a, H> Walk<'a, H> {
 
     /// Unquoted and shaped like one of the command's parameters, so no positional takes it.
     pub(crate) fn looks_named(&self, word: &Word) -> bool {
-        !word.quoted && named::split(&word.text, &self.every_param).is_some()
+        !word.quoted && self.is_parameter(&word.text)
+    }
+
+    pub(crate) fn is_parameter(&self, text: &str) -> bool {
+        named::split(text, &self.every_param).is_some()
     }
 
     fn walk(&self, state: State) -> Result<State, Fail> {
@@ -424,7 +431,9 @@ impl<'a, H> Walk<'a, H> {
         let literals: Vec<&str> = self
             .tree
             .children(state.node)
-            .filter(|(_, child)| matches!(child.kind, NodeKind::Literal { .. }))
+            .filter(|(id, child)| {
+                self.allowed[id.0 as usize] && matches!(child.kind, NodeKind::Literal { .. })
+            })
             .map(|(_, child)| child.kind.name())
             .collect();
         if literals.is_empty() {
@@ -449,6 +458,7 @@ impl<'a, H> Walk<'a, H> {
         let mut fails = Vec::new();
         for (id, child) in self.tree.children(state.node) {
             let (name, ty) = match &child.kind {
+                NodeKind::Literal { .. } if !self.allowed[id.0 as usize] => continue,
                 NodeKind::Literal { name, .. } => {
                     fails.push(Fail::expected(
                         state.pos,
@@ -679,9 +689,10 @@ impl<'a, H> Walk<'a, H> {
         value.canonical(&mut next.canonical);
         next.args.insert(name, value);
 
+        // Past a repeat only named parameters follow, so the element's own error says more.
         self.walk(next).map_err(|fail| match stopped {
-            Some(stopped) => Fail::furthest(vec![fail, stopped]),
-            None => fail,
+            Some(stopped) if stopped.pos >= fail.pos => stopped,
+            _ => fail,
         })
     }
 
@@ -720,6 +731,16 @@ impl<'a, H> Walk<'a, H> {
             };
             let parsed = self
                 .parse_value(&param.ty, &param.name, &value_word, &state)
+                .and_then(|parsed| {
+                    // A value after `=` can't be quoted, so the canonical line couldn't carry it.
+                    let spaced = parsed
+                        .canonical_bare()
+                        .contains(|c: char| c.is_ascii_whitespace());
+                    match spaced {
+                        true => Err(ErrorKind::NotOneWord { name: param.name.clone() }),
+                        false => Ok(parsed),
+                    }
+                })
                 .map_err(|kind| {
                     Fail::specific(state.pos, state.node, kind, Expectation::Parameter)
                 })?;
@@ -776,8 +797,9 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
+    use crate::lookup::LookupKey;
     use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
-    use crate::tree::CommandDef;
+    use crate::tree::{CommandDef, arg, command};
 
     struct Run {
         tree: CommandTree<Handler>,
@@ -939,6 +961,43 @@ mod tests {
         let run = typed(testing::spawn(), "spawn monster @s 21010101 lvabc");
 
         assert_eq!(run.error(), "No monster affix is called \"lvabc\".");
+    }
+
+    #[test]
+    fn a_later_repeat_element_keeps_its_own_error() {
+        let run = typed(testing::spawn(), "spawn monster @s 21010101 fire lvabc");
+
+        assert_eq!(run.error(), "No monster affix is called \"lvabc\".");
+    }
+
+    #[test]
+    fn a_lookup_this_build_lacks_leaves_a_parameter_shaped_word_to_the_parameter() {
+        let unknown = ArgType::Lookup { key: LookupKey::Unknown, checked: true };
+        let def = command("cmd", "command.cmd").then(
+            arg("a", ArgType::int(0, 9))
+                .runs("cmd")
+                .optional(arg("b", unknown))
+                .named("x", "count", ArgType::int(1, 9)),
+        );
+
+        let run = typed(def, "cmd 1 x5");
+
+        assert_eq!(run.args().u32("count"), Ok(5));
+        assert!(run.args().get("b").is_none());
+    }
+
+    #[test]
+    fn a_parameter_value_the_table_writes_with_a_space_is_refused() {
+        let def = command("say", "command.say").then(
+            arg("w", ArgType::word("<w>"))
+                .named("t", "tag", ArgType::lookup(LookupKey::GroupVar))
+                .runs("say"),
+        );
+
+        assert_eq!(
+            typed(def, "say a t=b").error(),
+            "The tag cannot be read from a single word."
+        );
     }
 
     #[test]

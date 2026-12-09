@@ -60,8 +60,11 @@ impl<H> CommandRegistry<H> {
 
         match self.find(&first.text) {
             Some(Found::Builtin(tree)) => self.builtin(tree, &words, line, cx),
-            Some(Found::Command(tree)) => tree.run_words(&words, line, cx),
-            None => {
+            // One the caller may not run answers like a missing one, so nothing parses for them.
+            Some(Found::Command(tree)) if tree.allows_any(cx.permissions) => {
+                tree.run_words(&words, line, cx)
+            }
+            Some(Found::Command(_)) | None => {
                 let kind = self.unknown_command(&first.text, cx.permissions);
                 let error = ParseError { kind, span: first.span.clone(), node: None };
                 LineOutcome::Invalid(error.reply(line, &[]))
@@ -185,6 +188,38 @@ mod tests {
         assert_eq!(
             outcome(&registry, "command.heal", "gvie @s mora")[0],
             "Error: There is no command called \"gvie\"."
+        );
+    }
+
+    #[test]
+    fn a_command_the_caller_may_not_run_reads_as_unknown() {
+        let registry = testing::registry();
+
+        for (line, name) in [
+            ("quest", "quest"),
+            ("give Paimon 202", "give"),
+            ("give 8 202", "give"),
+        ] {
+            assert_eq!(
+                outcome(&registry, "", line)[0],
+                format!("Error: There is no command called \"{name}\"."),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parse_error_names_only_the_subcommands_the_caller_may_run() {
+        let registry = testing::registry();
+        let held = "command.quest.accept";
+
+        assert_eq!(
+            outcome(&registry, held, "quest")[0],
+            "Error: Expected accept at the end of the line."
+        );
+        assert_eq!(
+            outcome(&registry, held, "quest clea")[0],
+            "Error: Expected accept, but got \"clea\"."
         );
     }
 

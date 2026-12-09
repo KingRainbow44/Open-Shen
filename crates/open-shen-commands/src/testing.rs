@@ -16,7 +16,7 @@ pub(crate) const X5: u32 = 205;
 pub(crate) const ME: Uid = Uid(100_000_001);
 pub(crate) const LUMINE: Uid = Uid(100_000_002);
 
-/// Three items, four Travelers, drop tags, and talks that need a scene and a target.
+/// Three items, four Travelers, tags, spaced group variables, talks needing a scene and target.
 pub(crate) struct Pack;
 
 impl Lookup for Pack {
@@ -29,6 +29,8 @@ impl Lookup for Pack {
             (LookupKey::Item, "mroa") => Resolved::None { closest: vec![candidate(MORA, "Mora")] },
             (LookupKey::Item, _) => Resolved::None { closest: Vec::new() },
             (LookupKey::DropTag, tag) => Resolved::Word(tag.into()),
+            // A table whose rows are written with a space the line never typed.
+            (LookupKey::GroupVar, var) => Resolved::Word(format!("{var} x").into()),
             (LookupKey::Avatar, "traveler") => Resolved::Many(travelers()),
             (LookupKey::Avatar, "traveler (male)") => Resolved::One(10000005),
             (LookupKey::MonsterAffix, "fire") => Resolved::One(1),
@@ -48,6 +50,7 @@ impl Lookup for Pack {
             LookupKey::Item => vec![
                 candidate(MORA, "Mora"),
                 candidate(ORE, "Mystic Enhancement Ore"),
+                candidate(X5, "x5"),
             ],
             LookupKey::Avatar => travelers(),
             LookupKey::MainQuest => vec![

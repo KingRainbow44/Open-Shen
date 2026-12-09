@@ -1,6 +1,6 @@
 //! `CommandRegistry`: every command by name and alias, each tree checked once when built.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use open_shen_types::PermissionNode;
 
@@ -48,7 +48,7 @@ pub enum RegistryError {
     DeadEnd { command: Box<str>, node: Box<str> },
     #[error("command {0} has two player arguments on one path")]
     TwoPlayers(Box<str>),
-    #[error("command {0} has a target rule that does not match whether it has a player argument")]
+    #[error("command {0} has a target rule its player argument does not match on every path")]
     TargetMismatch(Box<str>),
     #[error("command {command} has the argument or parameter {name} twice on one path")]
     DuplicateArgument { command: Box<str>, name: Box<str> },
@@ -130,6 +130,12 @@ impl<H: Clone> CommandRegistry<H> {
         self.by_name
             .retain(|_, entry| !matches!(entry, Entry::Remote(_)));
 
+        let mut taken: HashSet<PermissionNode> = self
+            .commands
+            .iter()
+            .flat_map(|tree| tree.nodes())
+            .filter_map(|node| node.permission.clone())
+            .collect();
         let mut rejected = Vec::new();
         for flat in trees {
             let name: Box<str> = flat
@@ -159,6 +165,21 @@ impl<H: Clone> CommandRegistry<H> {
                 continue;
             }
 
+            let mut granted = tree
+                .nodes()
+                .iter()
+                .filter_map(|node| node.permission.as_ref());
+            if let Some(node) = granted.find(|node| taken.contains(*node)) {
+                let error = WireError::Invalid(tree.collision(node));
+                rejected.push(Rejected { name, error });
+                continue;
+            }
+
+            taken.extend(
+                tree.nodes()
+                    .iter()
+                    .filter_map(|node| node.permission.clone()),
+            );
             let routed = handler(&tree);
             let entry = Entry::Remote(self.remote.len());
             for name in tree.names() {
@@ -228,13 +249,8 @@ impl<H> CommandTree<H> {
                 continue;
             };
 
-            let names = match ty {
-                ArgType::Choice { names, .. } => names,
-                ArgType::Repeat { element, .. } => match element.as_ref() {
-                    ArgType::Choice { names, .. } => names,
-                    _ => continue,
-                },
-                _ => continue,
+            let Some(names) = ty.choice_names() else {
+                continue;
             };
 
             if let Some((param, _)) = names.iter().find_map(|name| named::split(name, &params)) {
@@ -296,6 +312,10 @@ impl<H> CommandTree<H> {
         }
 
         for extra in self.extra_nodes() {
+            if extra.is_wildcard() {
+                return Err(RegistryError::BadNode(extra.as_str().into()));
+            }
+
             self.check_granted(extra)?;
             if granted.contains(extra) {
                 return Err(self.collision(extra));
@@ -369,15 +389,33 @@ impl<H> CommandTree<H> {
         let node = self.node(id);
         let command = || -> Box<str> { self.name().into() };
 
-        if let NodeKind::Argument { name, ty } = &node.kind {
-            self.check_type(name, ty, !node.children.is_empty())?;
-            if *ty == ArgType::Player {
-                if scope.player {
-                    return Err(RegistryError::TwoPlayers(command()));
+        match &node.kind {
+            NodeKind::Argument { name, ty } => {
+                self.check_type(name, ty, !node.children.is_empty())?;
+                if *ty == ArgType::Player {
+                    if scope.player {
+                        return Err(RegistryError::TwoPlayers(command()));
+                    }
+                    scope.player = true;
                 }
-                scope.player = true;
+                self.claim_name(scope, name)?;
             }
-            self.claim_name(scope, name)?;
+            // The root's names were checked as the command's.
+            NodeKind::Literal { name, aliases } if id != Self::ROOT => {
+                if let Some(bad) = std::iter::once(name)
+                    .chain(aliases)
+                    .find(|word| !is_valid_name(word))
+                {
+                    return Err(RegistryError::BadName(bad.clone()));
+                }
+            }
+            NodeKind::Literal { .. } => {}
+        }
+
+        // No implicit self: a line that ends here must have filled the slot.
+        let targeted = self.target() != TargetRule::None && !self.is_legacy();
+        if targeted && node.run.is_some() && !scope.player {
+            return Err(RegistryError::TargetMismatch(command()));
         }
 
         for param in &node.named {
@@ -469,29 +507,49 @@ impl<H> CommandTree<H> {
             ArgType::Float { min, max } => min <= max,
             ArgType::Choice { names, .. } => !names.is_empty(),
             ArgType::Greedy { max_chars } => *max_chars > 0 && !has_children,
-            ArgType::Repeat { element, .. } => {
-                element.is_single_word() && self.valid_type(element, false) && !has_children
+            ArgType::Repeat { element, min } => {
+                *min > 0
+                    && element.is_single_word()
+                    && self.valid_type(element, false)
+                    && !has_children
             }
-            ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player => true,
+            ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player | ArgType::Unknown => {
+                true
+            }
         }
     }
 
+    /// No two literals alike, and no choice a canonical line would read back as a literal.
     fn check_sibling_literals(&self, id: NodeId) -> Result<(), RegistryError> {
-        let mut seen: Vec<String> = Vec::new();
+        let duplicate = |word: &Box<str>| RegistryError::DuplicateLiteral {
+            command: self.name().into(),
+            literal: word.clone(),
+        };
+
+        let mut seen = HashSet::new();
         for (_, child) in self.children(id) {
             let NodeKind::Literal { name, aliases } = &child.kind else {
                 continue;
             };
 
             for word in std::iter::once(name).chain(aliases) {
-                let lowered = word.to_ascii_lowercase();
-                if seen.contains(&lowered) {
-                    return Err(RegistryError::DuplicateLiteral {
-                        command: self.name().into(),
-                        literal: word.clone(),
-                    });
+                if !seen.insert(word.to_ascii_lowercase()) {
+                    return Err(duplicate(word));
                 }
-                seen.push(lowered);
+            }
+        }
+
+        for (_, child) in self.children(id) {
+            let NodeKind::Argument { ty, .. } = &child.kind else {
+                continue;
+            };
+
+            let choices = ty.choice_names().unwrap_or_default();
+            if let Some(word) = choices
+                .iter()
+                .find(|word| seen.contains(&word.to_ascii_lowercase()))
+            {
+                return Err(duplicate(word));
             }
         }
 
@@ -645,6 +703,73 @@ mod tests {
             assert_eq!(
                 built(vec![def]).err(),
                 Some(RegistryError::TargetMismatch("heal".into()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_targeted_command_may_not_run_without_reaching_its_slot() {
+        let above = command("heal", "command.heal")
+            .target(TargetRule::Online)
+            .runs("heal")
+            .optional(player());
+        let beside = command("quest", "command.quest")
+            .target(TargetRule::Online)
+            .then(literal("list").runs("list"))
+            .then(literal("accept").then(player().runs("accept")));
+
+        for def in [above, beside] {
+            let name = def.name().to_owned();
+            assert_eq!(
+                built(vec![def]).err(),
+                Some(RegistryError::TargetMismatch(name.into()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_repeat_that_may_take_nothing_fails_the_build() {
+        let def = command("go", "command.go")
+            .then(arg("xs", ArgType::repeat(ArgType::int(0, 9), 0)).runs("go"));
+
+        assert!(matches!(
+            built(vec![def]).err(),
+            Some(RegistryError::BadArgType { .. })
+        ));
+    }
+
+    #[test]
+    fn a_choice_named_like_a_sibling_literal_fails_the_build() {
+        let def = command("burn", "command.burn")
+            .then(literal("all").value().runs("all"))
+            .then(arg("element", ArgType::choice(&["ALL", "fire"])).runs("one"));
+
+        assert_eq!(
+            built(vec![def]).err(),
+            Some(RegistryError::DuplicateLiteral { command: "burn".into(), literal: "ALL".into() })
+        );
+    }
+
+    #[test]
+    fn a_wildcard_extra_node_fails_the_build() {
+        let def = command("quest", "command.quest")
+            .then(literal("list").runs("list").requires("command.quest.*"));
+
+        assert_eq!(
+            built(vec![def]).err(),
+            Some(RegistryError::BadNode("command.quest.*".into()))
+        );
+    }
+
+    #[test]
+    fn a_subcommand_named_outside_lowercase_ascii_fails_the_build() {
+        for name in ["Sub \"x", "LIST"] {
+            let def = command("quest", "command.quest").then(literal(name).value().runs("x"));
+
+            assert_eq!(
+                built(vec![def]).err(),
+                Some(RegistryError::BadName(name.into())),
+                "{name}"
             );
         }
     }
@@ -977,6 +1102,26 @@ mod tests {
                     error: WireError::Invalid(RegistryError::NoPermission("yell".into())),
                 },
             ]
+        );
+        assert_eq!(registry.remote().len(), 1);
+    }
+
+    #[test]
+    fn a_remote_tree_reusing_a_local_node_is_rejected() {
+        let mut evil = remote_say();
+        evil.nodes[0].permission = PermissionNode::parse("command.give").ok();
+
+        let (registry, rejected) = with_remote(vec![evil, remote_say()]);
+
+        assert_eq!(
+            rejected,
+            [Rejected {
+                name: "say".into(),
+                error: WireError::Invalid(RegistryError::NodeCollision {
+                    command: "say".into(),
+                    node: "command.give".into()
+                }),
+            }]
         );
         assert_eq!(registry.remote().len(), 1);
     }

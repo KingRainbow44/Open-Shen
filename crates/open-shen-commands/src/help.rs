@@ -120,7 +120,12 @@ impl<H> CommandTree<H> {
         }
     }
 
-    fn subcommand(&self, node: NodeId, word: &str, allowed: &[bool]) -> Result<NodeId, ErrorKind> {
+    pub(crate) fn subcommand(
+        &self,
+        node: NodeId,
+        word: &str,
+        allowed: &[bool],
+    ) -> Result<NodeId, ErrorKind> {
         let literals: Vec<(NodeId, &NodeKind)> = self
             .children(node)
             .filter(|(id, child)| {
@@ -131,6 +136,10 @@ impl<H> CommandTree<H> {
 
         if let Some((id, _)) = literals.iter().find(|(_, kind)| kind.matches_literal(word)) {
             return Ok(*id);
+        }
+
+        if literals.is_empty() {
+            return Err(ErrorKind::Unexpected { got: word.into() });
         }
 
         let names: Vec<&str> = literals.iter().map(|(_, kind)| kind.name()).collect();
@@ -332,6 +341,16 @@ mod tests {
     #[test]
     fn a_command_with_no_summary_gets_a_bare_heading() {
         assert_eq!(describe("*", &["heal"])[0], "heal");
+    }
+
+    #[test]
+    fn a_word_past_a_command_with_no_subcommands_is_unexpected() {
+        let registry = testing::registry();
+        let held = PermissionSet::all();
+
+        let error = registry.describe("give", &["x"], &held).unwrap_err();
+
+        assert_eq!(error.to_string(), "The command ends before \"x\".");
     }
 
     #[test]
