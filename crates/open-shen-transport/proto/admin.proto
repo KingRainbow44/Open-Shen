@@ -213,6 +213,7 @@ message RunCommandRsp {
   string message = 3;
   repeated string output = 4;
   int32 game_retcode = 5;
+  repeated StyledLine styled = 6; // `output` with styles, line for line
 }
 
 // R.game.server.announce, a topic every game receives

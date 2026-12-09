@@ -1097,6 +1097,7 @@ message RunCommandRsp
   field 3 message string implicit
   field 4 output string repeated
   field 5 game_retcode int32 implicit
+  field 6 styled StyledLine repeated
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated

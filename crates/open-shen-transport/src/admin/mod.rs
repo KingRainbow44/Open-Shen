@@ -172,6 +172,7 @@ impl AdminError {
             game_retcode: rsp.game_retcode,
             message: rsp.message,
             output: rsp.output,
+            styled: rsp.styled,
             ..AdminCommandRsp::default()
         };
         Self::from_command_rsp(uid, command)

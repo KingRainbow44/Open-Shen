@@ -13,9 +13,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's language), `AdminOp`
   (grant, teleport, spawn, set prop, quest, quest report, heal, kick, online count, announce,
   mail, custom with its tree hash, grant product, unlock map, godmode, audit result, charge-back,
-  rename verdict, rename reset), `AdminErrorCode`, `AdminCommandReq/Rsp` (styled lines as
-  `StyledLine`, `StyledSpan`, `TextStyle`), `RunCommandReq/Rsp`, `ServerAnnounce`,
-  `ExportedPlayer` and `ExportedBlock`.
+  rename verdict, rename reset), `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp`
+  (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`), `ServerAnnounce`, `ExportedPlayer`
+  and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
   history, multi's `MultiBlob` records.
