@@ -71,7 +71,7 @@ pub(crate) fn del_ugc(_: &mut World, _: &HandlerCtx, req: DelUgcReq) -> DelUgcRs
     }
 }
 
-/// No beatmap is ever published here, so there is nothing to vote on.
+/// No UGC of any type is ever published here, so there is nothing to vote on.
 pub(crate) fn vote(_: &mut World, _: &HandlerCtx, req: UgcVoteReq) -> UgcVoteRsp {
     UgcVoteRsp {
         ugc_guid: req.ugc_guid,

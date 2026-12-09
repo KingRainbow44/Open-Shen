@@ -22,8 +22,7 @@ created, saved, shared or entered. Also the Beyond handbook's watchers.
 - `src/lib.rs`: `PLUGIN` (`feature-ugc`), `RANK_UGC` (6300), the handler registrations.
 - `src/music.rs`: `GetUgcReq` (`UGC_DATA_NOT_FOUND`), `GetUgcBriefInfoReq` (`UGC_BRIEF_NOT_FOUND`),
   `SaveUgcReq`, `PublishUgcReq`, `DelUgcReq`, `UgcVoteReq` (`UGC_NOT_OPEN`), the state and update
-  checks, and
-  `UgcNotify` at login with publishing and share links closed. The 7.2 numbering maps only
-  `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open.
+  checks, and `UgcNotify` at login with publishing and share links closed. The 7.2 numbering maps
+  only `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open.
 - `tests/answers.rs`: Each handler through the built registry, the UGC part of a full login
   burst, and the handbook watchers' login add and client reports.
