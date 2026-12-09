@@ -29,8 +29,8 @@ and fireworks.
   the groups), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
-  `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
-  `AllWidgetDataNotify`.
+  `ChangeWidgetBackgroundActiveStateReq` (`change_background`), `SetWidgetSettingReq`
+  (`FEATURE_CLOSED`, no settings kept), the login burst's `AllWidgetDataNotify`.
 - `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `is_water_sprite` (by class,
   for 069's region search ability check), `kind_of_type` (the 25 recovered
   7.2 `$type`s in `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names;
