@@ -371,6 +371,9 @@ Filter the list with:
 - `--uid <uid>` for rows about one player's uid;
 - `--limit <n>` to limit the number of rows.
 
+A row written for a command line ends with the line as it was typed (`typed:`) and the line as
+the game ran it, with ids for names and the target filled in (`ran:`).
+
 ## Announcements and stub overrides
 
 sdk serves files from the folder named by `[sdk] static_dir`:
