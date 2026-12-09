@@ -34,8 +34,8 @@ use open_shen_proto::game::{
     UgcPlayerAssembleBuffRsp, UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp,
     UgcPlayerBuyTowerReq, UgcPlayerBuyTowerRsp, UgcPlayerOpenChestReq, UgcPlayerOpenChestRsp,
     UgcPlayerTowerLevelUpReq, UgcPlayerTowerLevelUpRsp, UgcPlayerTowerRemoveReq,
-    UgcPlayerTowerRemoveRsp, UgcSetUpAvatarTeamReq, UgcSetUpAvatarTeamRsp, UgcType,
-    WatcherEventTypeNotify,
+    UgcPlayerTowerRemoveRsp, UgcSetUpAvatarTeamReq, UgcSetUpAvatarTeamRsp, UgcType, UgcVote,
+    UgcVoteReq, UgcVoteRsp, WatcherEventTypeNotify,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
@@ -308,6 +308,26 @@ fn beatmap_publish_and_delete_answer_ugc_not_open() {
     assert_eq!(
         (delete.retcode, delete.ugc_guid, delete.ugc_type),
         (closed, 42, UgcType::MUSIC_GAME)
+    );
+}
+
+#[test]
+fn a_beatmap_vote_answers_ugc_not_open_with_the_ids_echoed() {
+    let vote: UgcVoteRsp = answer(UgcVoteReq {
+        ugc_guid: 42,
+        ugc_type: UgcType::MUSIC_GAME,
+        ugc_vote: UgcVote::POSITIVE,
+        ..UgcVoteReq::default()
+    });
+
+    assert_eq!(
+        (vote.retcode, vote.ugc_guid, vote.ugc_type, vote.ugc_vote),
+        (
+            Retcode::UGC_NOT_OPEN.0,
+            42,
+            UgcType::MUSIC_GAME,
+            UgcVote::NONE
+        )
     );
 }
 
