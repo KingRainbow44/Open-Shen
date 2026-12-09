@@ -12,23 +12,26 @@ use crate::tables;
 use crate::trigger::update;
 
 /// Plot types only, the rest the client does not process.
+fn client_plot(content_type: u32, param: u32, add: u32) -> Option<ContentEvent> {
+    let kind = QuestContentType::from_code(content_type).filter(|kind| {
+        matches!(
+            kind,
+            QuestContentType::FinishPlot | QuestContentType::NotFinishPlot
+        )
+    })?;
+
+    Some(ContentEvent::Plot { kind, param, add })
+}
+
 pub(crate) fn on_add_content_progress(
     world: &mut World,
     ctx: &HandlerCtx,
     req: wire::AddQuestContentProgressReq,
 ) -> wire::AddQuestContentProgressRsp {
-    let kind = QuestContentType::from_code(req.content_type).filter(|kind| {
-        matches!(
-            kind,
-            QuestContentType::FinishPlot | QuestContentType::NotFinishPlot
-        )
-    });
-
-    let Some(kind) = kind else {
+    let Some(plot) = client_plot(req.content_type, req.param, req.add_progress) else {
         return wire::AddQuestContentProgressRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     };
 
-    let plot = ContentEvent::Plot { kind, param: req.param, add: req.add_progress };
     update(world, ctx.player, plot);
 
     wire::AddQuestContentProgressRsp {
