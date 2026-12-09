@@ -20,6 +20,8 @@ patching the client, administering a server and developing Open Shen itself.
 - [DEPLOYING.md](DEPLOYING.md): running every server in its own container, with one or more
   regions.
 - [ADMINISTRATION.md](ADMINISTRATION.md): accounts, permissions and the admin CLI.
+- [COMMANDS.md](COMMANDS.md): every command the game server accepts, with its usage and the
+  permissions it requires. The page is generated from the command tree.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md): what to check when the client stops responding,
   organised by the symptom on screen.
 
