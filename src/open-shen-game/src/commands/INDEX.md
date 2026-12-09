@@ -137,8 +137,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
 - `testing.rs`: Test-only: a stub lookup, two players, a line run through one command (a world
   command's args, or run on a world), the args (and with `parsed_with_handler` the handler) a line
   parses to, a line's canonical form with its target, `run_world` on a world for a world command
-  (`run_world_styled` for its styled lines), the check that a batch's subcommand nodes match `SPLIT_COMMANDS` (for a built tree too), the
-  check that canonical lines parse back to the same arguments, the nodes a line needs
+  (`run_world_styled` for its styled lines), the check that a batch's subcommand nodes match
+  `SPLIT_COMMANDS` (for a built tree too), the check that canonical lines parse back to the same
+  arguments, the nodes a line needs
   (`line_required`) and the check that they are the ones its op needs for every op a command
   builds, and the avatar fixture pack with its unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
