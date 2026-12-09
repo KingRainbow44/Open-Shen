@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use open_shen_commands::text::thousands;
+use open_shen_commands::text::{counted, thousands};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -16,8 +16,8 @@ use open_shen_player_core::item::{
 use open_shen_player_core::scene_progress::{open_all, unlock_all};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::{
-    Gate, QuestError, clear_parent, force_accept, force_finish, force_finish_parent, parent_state,
-    rollback_refuses, rollback_removes, state,
+    BlockReason, Gate, HandlerKind, QuestError, clear_parent, force_accept, force_finish,
+    force_finish_parent, parent_state, rollback_refuses, rollback_removes, state,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
@@ -61,7 +61,7 @@ pub(crate) struct PendingMapEvents(VecDeque<PlayerEventKind>);
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ExecError {
-    #[error("The game refused it (retcode {}).", .0.0)]
+    #[error("{}", AdminError::Rejected(*.0))]
     Rejected(Retcode),
     #[error("{0}")]
     Custom(String),
@@ -77,7 +77,7 @@ pub enum ExecError {
     UnknownProp(String),
     #[error("This op does not run on a game server.")]
     WrongServer,
-    #[error("The game refused the quest change: {0}.")]
+    #[error("{0}")]
     QuestRefused(String),
     /// `spawned` came before the failure and were despawned, and `error` names the cause.
     #[error("Spawn {} of {count} failed, so none were kept: {error}.", .spawned + 1)]
@@ -227,10 +227,10 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
-    within("count", op.count, SPAWN_COUNT)?;
-    within("ahead", op.ahead_m, SPAWN_AHEAD_M)?;
+    within("The count", op.count, SPAWN_COUNT)?;
+    within("The distance ahead", op.ahead_m, SPAWN_AHEAD_M)?;
     if op.kind == SpawnKind::MONSTER {
-        within("level", op.level, MONSTER_LEVEL)?;
+        within("The level", op.level, MONSTER_LEVEL)?;
     }
 
     let presence = *world
@@ -479,10 +479,67 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     )])
 }
 
+/// A refused quest change as the caller reads it.
+fn quest_refusal(error: &QuestError) -> String {
+    match error {
+        QuestError::UnknownQuest(quest) => format!("No quest has the id {quest}."),
+        QuestError::UnknownMain(main) => format!("No main quest has the id {main}."),
+        QuestError::Blocked(main, reasons) => {
+            let reasons: Vec<String> = reasons.iter().map(block_reason).collect();
+            format!(
+                "Main quest {main} cannot start on this server ({}). Add force to accept it \
+                 anyway.",
+                reasons.join("; ")
+            )
+        }
+        QuestError::Exists(quest) => format!("Quest {quest} is already in the quest log."),
+        QuestError::NotLive(quest) => {
+            format!("Quest {quest} is not running, so it cannot be finished.")
+        }
+        QuestError::ParentNotLive(main) => format!("Main quest {main} was never started."),
+        QuestError::CondsNotMet(quest) => {
+            format!("The accept conditions of quest {quest} do not hold.")
+        }
+        QuestError::SingleMode(quest) => {
+            format!("Quest {quest} runs only outside co-op. Leave co-op and try again.")
+        }
+        QuestError::ParentDone(main) => {
+            format!("Main quest {main} is already finished and does not repeat.")
+        }
+        QuestError::CoopPoint(quest) => {
+            format!("Quest {quest} is not under the current co-op point.")
+        }
+        QuestError::NotRewind(quest) => format!("Quest {quest} is not a rewind step."),
+    }
+}
+
+fn block_reason(reason: &BlockReason) -> String {
+    match reason {
+        BlockReason::NoSubQuests => "it has no steps".to_owned(),
+        BlockReason::NoAcceptData(quest) => format!("step {quest} has no accept data"),
+        BlockReason::NoFinishData(quest) => format!("step {quest} has no finish data"),
+        BlockReason::NoExhibitionData(id) => format!("exhibition {id} has no data"),
+        BlockReason::UnknownTypeName(name) => format!("this server cannot read {name}"),
+        BlockReason::Unsupported(kind) => format!("this server does not run {}", handler(*kind)),
+        BlockReason::NeedsPlugin { kind, plugin } => {
+            format!("{} needs the {plugin} plugin", handler(*kind))
+        }
+    }
+}
+
+fn handler(kind: HandlerKind) -> &'static str {
+    match kind {
+        HandlerKind::Cond(kind) => kind.excel_name(),
+        HandlerKind::Content(kind) => kind.excel_name(),
+        HandlerKind::Exec(kind) => kind.excel_name(),
+        HandlerKind::TalkExec(kind) => kind.excel_name(),
+    }
+}
+
 /// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
-    let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
+    let refused = |error: QuestError| ExecError::QuestRefused(quest_refusal(&error));
 
     match op.action {
         QuestAction::ACCEPT => {
@@ -588,8 +645,14 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
 
     let map_areas = open_all(world, player);
 
+    let points = i64::try_from(points).unwrap_or(i64::MAX);
+    let areas = i64::try_from(areas).unwrap_or(i64::MAX);
+
     Ok(vec![format!(
-        "Unlocked {points} points, {areas} areas and {map_areas} map areas."
+        "Unlocked {}, {} and {}.",
+        counted(points, "point", "points"),
+        counted(areas, "area", "areas"),
+        counted(map_areas.into(), "map area", "map areas")
     )])
 }
 
@@ -934,13 +997,13 @@ mod tests {
 
         let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
         let cases = [
-            (spawn(SpawnKind::MONSTER, 0, 1), bound("count", 50)),
+            (spawn(SpawnKind::MONSTER, 0, 1), bound("The count", 50)),
             (
                 spawn(SpawnKind::GADGET, 4_000_000_000, 0),
-                bound("count", 50),
+                bound("The count", 50),
             ),
-            (spawn(SpawnKind::MONSTER, 1, 0), bound("level", 200)),
-            (spawn(SpawnKind::MONSTER, 1, 201), bound("level", 200)),
+            (spawn(SpawnKind::MONSTER, 1, 0), bound("The level", 200)),
+            (spawn(SpawnKind::MONSTER, 1, 201), bound("The level", 200)),
             (
                 spawn(SpawnKind::GADGET, 1, 0),
                 ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL),
@@ -1521,9 +1584,16 @@ mod tests {
             panic!("not refused: {refused:?}");
         };
 
-        assert!(reason.starts_with("main quest 902 is blocked"), "{reason}");
+        assert!(
+            reason.starts_with("Main quest 902 cannot start on this server ("),
+            "{reason}"
+        );
         assert!(
             reason.contains("QUEST_CONTENT_FROM_A_LATER_CLIENT"),
+            "{reason}"
+        );
+        assert!(
+            reason.ends_with("). Add force to accept it anyway."),
             "{reason}"
         );
         assert_eq!(unstarted, QuestState::None);
@@ -1572,7 +1642,7 @@ mod tests {
 
         let not_live = |quest| {
             Err(ExecError::QuestRefused(format!(
-                "quest {quest} is not live"
+                "Quest {quest} is not running, so it cannot be finished."
             )))
         };
 
@@ -1614,7 +1684,7 @@ mod tests {
         quests.run(QuestAction::ACCEPT, TALKED_STEP, false).unwrap();
         let unended = finish_parent(&mut quests, 904);
 
-        let refused = "main quest 999 has no row".to_owned();
+        let refused = "No main quest has the id 999.".to_owned();
         let open = "Main quest 904 did not finish, because a step refused its accept or finish.";
         assert_eq!(rowless, Err(ExecError::QuestRefused(refused)));
         assert_eq!(unended, reply(open));
@@ -1792,7 +1862,7 @@ mod tests {
         let first = exec(&mut world, player, &unlock);
         let again = exec(&mut world, player, &unlock);
 
-        assert_eq!(first, reply("Unlocked 2 points, 1 areas and 1 map areas."));
+        assert_eq!(first, reply("Unlocked 2 points, 1 area and 1 map area."));
         assert_eq!(again, reply("Unlocked 0 points, 0 areas and 0 map areas."));
         for (scene, point) in [(3, 10), (3, 12), (101, 20)] {
             let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
