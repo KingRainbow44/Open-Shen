@@ -694,7 +694,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a server debug log of each hit's client number beside both creatures' fight props, levels and attack site, which only the server holds; then record a 7.2 session of hits for the golden test, 043 12-06): CMB-31
 - [ ] build (the run the `ABC` page's start and pick ask for with `GCGAutoBattleCardChooseReq`, 7.2 7097, refused `FEATURE_CLOSED` until then; what follows it is server data, 079 "Automatic Artistry runs", 074 12-09): GCG-65 (test), PRO-319 (test)
 - [ ] build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap, 045 12-06): CMB-109 (test)
-- [ ] build (the quest book branch's `quest var`, `quest global` and `quest rollback` on the command tree): ACC-347 (test)
+- [ ] build (`quest var`, `quest global` and `quest rollback` on the command tree): ACC-347 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's list at 14; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 056 12-06): ACC-177 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the enter step runs on a console-spawned `AirflowField` and passes every 2 s, but sends `WatcherEventTypeNotify` type 5 only while the watcher trigger table holds type 5; read that table's keys (+0x38 of the global at +0xA9C0) while 1026 is listed, 009 12-06, request noted for lane B 12-06): QST-151 (test)
