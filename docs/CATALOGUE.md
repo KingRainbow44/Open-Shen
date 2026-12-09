@@ -17623,7 +17623,6 @@ Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milest
   - unit-tested: node `online_count_splits_online_and_save_wait_per_game`
 - [x] **PLT-317** Node keeps each online player's nickname, reported by the holding game at login, on every rename and after a node restart's re-announce, and kept across a relogin; `player.online` lists the online players whose nickname starts with a prefix in any case, lowest uid first.
   - unit-tested: node `online_players_are_listed_by_a_nickname_prefix_in_any_case`, `an_empty_prefix_lists_every_online_player_named_or_not`, `pending_and_save_wait_players_are_not_listed_online`, `a_pending_relogin_is_listed_with_the_nickname_it_had`, `a_committed_relogin_keeps_the_nickname`, `a_nickname_from_a_game_not_holding_the_player_is_ignored`
-  - waiting: build (nickname targeting in the command dispatcher, which reads `player.online`)
   - [ ] **In-game:** log in, rename the player in the profile page, then run `give <the new name in lower case> mora 10`; the Mora arrives. Restart node, wait out the recovery window and run it again; it arrives again.
 
 ### 14.10 Dbgate: the region's database door
