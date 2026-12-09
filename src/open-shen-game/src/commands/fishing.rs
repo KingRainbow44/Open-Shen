@@ -1,21 +1,19 @@
 //! `fishing cast`: a player's fishing pool chooses a fish, as a cast landing on the pool would.
 
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, World};
+use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_player_core::item;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::{EntityId, ItemId};
 use open_shen_world_gadget::fish_pool;
 
-use super::handler::Handler;
-
-pub(super) fn fishing() -> CommandDef<Handler> {
+pub(crate) fn fishing() -> WorldCommand {
     let fish = arg("fish", ArgType::int(1, i64::from(u32::MAX)));
     let bait = arg("bait", ArgType::lookup(LookupKey::Item))
         .optional(fish)
-        .runs(Handler::World(cast));
+        .runs(cast as WorldExec);
 
     command("fishing", "command.fishing")
         .summary("Make a player's fishing pool choose a fish for the next bite.")
@@ -48,8 +46,14 @@ fn cast(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use open_shen_commands::CommandDef;
+
+    use crate::commands::handler::Handler;
     use crate::commands::testing::parsed;
+
+    fn fishing() -> CommandDef<Handler> {
+        super::fishing().map_runs(Handler::World)
+    }
 
     #[test]
     fn fishing_cast_takes_the_target_a_bait_and_an_optional_fish() {

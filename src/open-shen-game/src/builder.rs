@@ -228,6 +228,15 @@ impl GameBuilder {
         let plugins = registry.commands().iter().cloned();
         let mut commands = crate::commands::stock_commands();
         commands.extend(plugins.map(|command| command.map_runs(Handler::World)));
+        // A local command, so `Registrar::command` can't carry it.
+        #[cfg(feature = "feature-gacha")]
+        if registry
+            .plugins()
+            .contains(&open_shen_feature_gacha::PLUGIN.name)
+        {
+            commands.push(crate::commands::gacha());
+        }
+
         let mut commands = CommandRegistry::new(specs, commands)?;
         commands.declare(registry.permissions())?;
 
@@ -336,6 +345,21 @@ mod tests {
     fn game_seam_is_registered_after_every_added_plugin() {
         let registry = registry(GameBuilder::stock().add(LEAF));
         assert_eq!(registry.plugins().last(), Some(&crate::seam::PLUGIN.name));
+    }
+
+    #[cfg(all(feature = "feature-gacha", feature = "feature-gcg"))]
+    #[test]
+    fn a_left_out_plugin_takes_its_commands_with_it() {
+        let registered = |builder: GameBuilder| {
+            let commands = builder.assemble().unwrap().commands;
+            ["gacha", "gcg"].map(|name| commands.trees().find(name).is_some())
+        };
+        let without = GameBuilder::stock()
+            .without(open_shen_feature_gacha::PLUGIN)
+            .without(open_shen_feature_gcg::PLUGIN);
+
+        assert_eq!(registered(GameBuilder::stock()), [true, true]);
+        assert_eq!(registered(without), [false, false]);
     }
 
     #[test]

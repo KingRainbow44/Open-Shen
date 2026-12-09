@@ -2,14 +2,12 @@
 
 use open_shen_commands::text::thousands;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command,
-    literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, World};
+use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_feature_match::play::mp_battle::force_match_by_gm;
 use open_shen_transport::admin::AdminError;
 
-use super::handler::Handler;
 use crate::seam::play::mp;
 use crate::seam::play::mp_battle::clear_by_gm;
 use crate::seam::play::scene::{GmBattle, OpenEvent, battle_by_gm, close_by_gm, open_by_gm};
@@ -19,11 +17,11 @@ const LAST_PLAIN_STEP: i64 = 3;
 /// The one step that takes a progress amount.
 const PROGRESS_STEP: i64 = 4;
 
-pub(super) fn sceneplay() -> CommandDef<Handler> {
-    let plain = arg("step", ArgType::int(1, LAST_PLAIN_STEP)).runs(Handler::World(battle));
+pub(crate) fn sceneplay() -> WorldCommand {
+    let plain = arg("step", ArgType::int(1, LAST_PLAIN_STEP)).runs(battle as WorldExec);
     let amount = arg("progress", ArgType::int(0, i64::from(u32::MAX)));
     let progress = arg("step", ArgType::int(PROGRESS_STEP, PROGRESS_STEP))
-        .then(amount.runs(Handler::World(battle)));
+        .then(amount.runs(battle as WorldExec));
 
     command("sceneplay", "command.sceneplay")
         .summary("Open or close one of a player's scene plays, or drive its battle.")
@@ -31,12 +29,12 @@ pub(super) fn sceneplay() -> CommandDef<Handler> {
         .then(
             literal("open")
                 .summary("Create, activate and open a scene play in one go.")
-                .then(player().then(play().runs(Handler::World(scene_open)))),
+                .then(player().then(play().runs(scene_open as WorldExec))),
         )
         .then(
             literal("close")
                 .summary("Close a scene play, interrupting its battle.")
-                .then(player().then(play().runs(Handler::World(scene_close)))),
+                .then(player().then(play().runs(scene_close as WorldExec))),
         )
         .then(
             literal("battle")
@@ -45,33 +43,33 @@ pub(super) fn sceneplay() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn mpplay() -> CommandDef<Handler> {
+pub(crate) fn mpplay() -> WorldCommand {
     command("mpplay", "command.mpplay")
         .summary("Open, close, match or clear a player's mp plays.")
         .target(TargetRule::Online)
         .then(
             literal("open")
                 .summary("Open an mp play; its entry's groups load on the own main world.")
-                .then(player().then(play().runs(Handler::World(mp_open)))),
+                .then(player().then(play().runs(mp_open as WorldExec))),
         )
         .then(
             literal("close")
                 .summary("Close an mp play and cancel its match.")
-                .then(player().then(play().runs(Handler::World(mp_close)))),
+                .then(player().then(play().runs(mp_close as WorldExec))),
         )
         .then(
             literal("match")
                 .summary("Start matching an open mp play.")
-                .then(player().then(play().runs(Handler::World(mp_match)))),
+                .then(player().then(play().runs(mp_match as WorldExec))),
         )
         .then(
             literal("clear")
                 .summary("Clear every mp play battle of the player.")
-                .then(player().runs(Handler::World(mp_clear))),
+                .then(player().runs(mp_clear as WorldExec)),
         )
 }
 
-fn play() -> NodeDef<Handler> {
+fn play() -> NodeDef<WorldExec> {
     arg("play", ArgType::lookup(LookupKey::MpPlay))
 }
 
@@ -152,8 +150,18 @@ fn mp_clear(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failur
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use open_shen_commands::CommandDef;
+
+    use crate::commands::handler::Handler;
     use crate::commands::testing::parsed;
+
+    fn sceneplay() -> CommandDef<Handler> {
+        super::sceneplay().map_runs(Handler::World)
+    }
+
+    fn mpplay() -> CommandDef<Handler> {
+        super::mpplay().map_runs(Handler::World)
+    }
 
     fn refused_line(command: CommandDef<Handler>, line: &str) -> String {
         parsed(command, line).expect_err(line)

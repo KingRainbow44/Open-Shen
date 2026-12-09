@@ -51,13 +51,25 @@ use open_shen_transport::admin::{AdminOp, admin_op};
 pub(crate) use activity::act_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) use activity_play::commands as activity_play_commands;
+#[cfg(feature = "feature-exploration")]
+pub(crate) use fishing::fishing;
+#[cfg(feature = "feature-gacha")]
+pub(crate) use gacha::gacha;
+#[cfg(feature = "feature-gcg")]
+pub(crate) use gcg::gcg;
 pub use handle::ConsoleHandle;
+#[cfg(feature = "feature-home")]
+pub(crate) use home::home;
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
+#[cfg(feature = "world-play")]
+pub(crate) use play::{mpplay, sceneplay};
 pub(crate) use quest_report::live_report;
 pub use registry::{CommandError, CommandRegistry};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
 pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+#[cfg(feature = "feature-widget")]
+pub(crate) use widget::widget;
 
 use args::{ArgError, ArgReader};
 use handler::Handler;
@@ -113,9 +125,7 @@ pub enum Builtin {
 #[derive(Resource, Clone)]
 pub struct Commands(pub Arc<CommandRegistry>);
 
-/// The game's own commands on the tree, in name order.
-///
-/// Plugins register theirs.
+/// The game's commands no plugin gates, in name order.
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
@@ -123,18 +133,10 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         scene::dungeonteam(),
         scene::dynamicgroup(),
         combat::energy(),
-        #[cfg(feature = "feature-exploration")]
-        fishing::fishing(),
-        #[cfg(feature = "feature-gcg")]
-        gcg::gcg(),
-        #[cfg(feature = "feature-gacha")]
-        gacha::gacha(),
         give::give(),
         player_ops::godmode(),
         scene::group(),
         player_ops::heal(),
-        #[cfg(feature = "feature-home")]
-        home::home(),
         combat::hp(),
         player_ops::kick(),
         combat::kill(),
@@ -142,8 +144,6 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         scene::leveltag(),
         server::list(),
         give::mail(),
-        #[cfg(feature = "world-play")]
-        play::mpplay(),
         coop::mpblock(),
         permission::permission(),
         player_ops::prop(),
@@ -152,8 +152,6 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         coop::questblock(),
         scene::randtask(),
         give::recharge(),
-        #[cfg(feature = "world-play")]
-        play::sceneplay(),
         combat::serverbuff(),
         spawn::spawn(),
         scene::suite(),
@@ -161,8 +159,6 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         time::time(),
         player_ops::tp(),
         player_ops::unlockmap(),
-        #[cfg(feature = "feature-widget")]
-        widget::widget(),
         scene::worktop(),
     ]
 }
@@ -207,6 +203,8 @@ mod tests {
     #[test]
     fn the_stock_commands_split_as_the_grant_migration_lists() {
         assert_split_as_listed(stock_commands());
+        #[cfg(feature = "feature-gacha")]
+        assert_split_as_listed(vec![gacha()]);
     }
 
     #[test]
@@ -267,7 +265,7 @@ mod tests {
 
         assert_canonical_round_trips(stock_commands(), &lines);
         #[cfg(feature = "feature-gacha")]
-        assert_canonical_round_trips(stock_commands(), &["gacha RELOAD"]);
+        assert_canonical_round_trips(vec![gacha()], &["gacha RELOAD"]);
     }
 
     /// Every compiled plugin's commands, as the stock game registers them.
@@ -376,6 +374,7 @@ mod tests {
         feature = "feature-exploration",
         feature = "feature-gcg",
         feature = "feature-home",
+        feature = "feature-match",
         feature = "feature-widget",
         feature = "world-play"
     ))]

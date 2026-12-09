@@ -2,10 +2,9 @@
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command,
-    literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
 use open_shen_feature_gcg::model::GcgActiveDuel;
 use open_shen_proto::game::GCGLevelType;
@@ -14,13 +13,12 @@ use open_shen_transport::proto::{
 };
 use open_shen_types::Uid;
 
-use super::handler::Handler;
 use super::lookup::LEVEL_TYPE_ARG;
 use super::lookup::choices::{gcg_die, gcg_die_of, gcg_level_type, gcg_level_type_of};
 
 const CHARACTERS_HINT: &str = "<char_id>,<char_id>,<char_id>";
 
-pub(super) fn gcg() -> CommandDef<Handler> {
+pub(crate) fn gcg() -> WorldCommand {
     let guests = ArgType::repeat(ArgType::lookup(LookupKey::GcgGuest), 1);
     let dice = ArgType::repeat(gcg_die(), 1);
     let card = ArgType::lookup(LookupKey::GcgCard);
@@ -31,12 +29,12 @@ pub(super) fn gcg() -> CommandDef<Handler> {
         .then(
             literal("week")
                 .summary("Pin this week's weekly guests, in order, until the Monday reset.")
-                .then(player().then(arg("guests", guests).runs(Handler::World(week)))),
+                .then(player().then(arg("guests", guests).runs(week as WorldExec))),
         )
         .then(
             literal("level")
                 .summary("Set the Invokation level, its experience at 0.")
-                .then(player().then(arg("level", whole()).runs(Handler::World(level)))),
+                .then(player().then(arg("level", whole()).runs(level as WorldExec))),
         )
         .then(
             literal("deck")
@@ -56,12 +54,12 @@ pub(super) fn gcg() -> CommandDef<Handler> {
         .then(
             literal("dice")
                 .summary("Replace the dice in the running duel.")
-                .then(player().then(arg("dice", dice).runs(Handler::World(set_dice)))),
+                .then(player().then(arg("dice", dice).runs(set_dice as WorldExec))),
         )
         .then(
             literal("hand")
                 .summary("Add an action card to the hand in the running duel.")
-                .then(player().then(arg("card", card).runs(Handler::World(hand)))),
+                .then(player().then(arg("card", card).runs(hand as WorldExec))),
         )
 }
 
@@ -70,26 +68,26 @@ fn whole() -> ArgType {
 }
 
 /// `<char_id>,<char_id>,<char_id> [action_card_id...]`
-fn deck_cards() -> NodeDef<Handler> {
+fn deck_cards() -> NodeDef<WorldExec> {
     let cards = ArgType::repeat(ArgType::lookup(LookupKey::GcgCard), 1);
 
     arg("characters", ArgType::word(CHARACTERS_HINT))
         .optional(arg("cards", cards))
-        .runs(Handler::World(deck))
+        .runs(deck as WorldExec)
 }
 
 /// The type comes first: the level lookup reads it to pick its table.
-fn duel_level() -> NodeDef<Handler> {
+fn duel_level() -> NodeDef<WorldExec> {
     let level = arg("level", ArgType::lookup(LookupKey::GcgLevel))
         .optional(arg("config", whole()))
-        .runs(Handler::World(duel));
+        .runs(duel as WorldExec);
 
     arg(LEVEL_TYPE_ARG, gcg_level_type()).then(level)
 }
 
 /// `<player> char <char_id> <hp> [opponent]` or `<player> card <guid> <hp>`.
-fn hp_card() -> NodeDef<Handler> {
-    let hp = || arg("hp", whole()).runs(Handler::World(set_hp));
+fn hp_card() -> NodeDef<WorldExec> {
+    let hp = || arg("hp", whole()).runs(set_hp as WorldExec);
     let opponent = literal("opponent").value();
     let character = arg("character", ArgType::lookup(LookupKey::GcgChar));
     let guid = arg("guid", whole());
@@ -295,10 +293,15 @@ fn joined(ids: &[u32]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_commands::ArgValue;
+    use open_shen_commands::{ArgValue, CommandDef};
 
     use super::*;
+    use crate::commands::handler::Handler;
     use crate::commands::testing::parsed;
+
+    fn gcg() -> CommandDef<Handler> {
+        super::gcg().map_runs(Handler::World)
+    }
 
     fn refused(line: &str) -> String {
         parsed(gcg(), line).expect_err(line)
