@@ -187,7 +187,7 @@ mod tests {
         );
         assert_eq!(
             outcome(&registry, "command.heal", "gvie @s mora")[0],
-            "Error: There is no command called \"gvie\"."
+            "Error: There is no command called \"gvie\". Type help to list the commands."
         );
     }
 
