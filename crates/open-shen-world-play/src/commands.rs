@@ -5,6 +5,7 @@ use open_shen_commands::{
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_world_scene::enter::ScenePresence;
+use tracing::warn;
 
 use crate::PlayError;
 use crate::gallery::{self, GalleryId, StopReason};
@@ -32,9 +33,9 @@ fn gallery_id() -> NodeDef<WorldExec> {
 fn scene_of(world: &World, player: Entity) -> Result<Entity, Failure> {
     let presence = world.get::<ScenePresence>(player);
 
-    presence
-        .map(|presence| presence.scene)
-        .ok_or_else(|| Failure::refused("The player is in no scene."))
+    presence.map(|presence| presence.scene).ok_or_else(|| {
+        Failure::refused("The player is not in a scene. Try again once their scene has loaded.")
+    })
 }
 
 fn start(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -49,11 +50,15 @@ fn not_started(id: u32, error: &PlayError) -> Failure {
     match error {
         PlayError::UnknownGallery(_) => Failure::not_found(format!("No gallery has the id {id}.")),
         PlayError::GalleryRefused { code, .. } => Failure::refused(format!(
-            "Gallery {id} did not start (retcode {}). It must not run already, and the player \
-             must stand in its scene, outside a home.",
-            code.0
+            "Gallery {id} did not start ({code}). It must not be running already, no player \
+             may be in another gallery, and the player must stand in its scene, outside a home."
         )),
-        other => Failure::refused(format!("Gallery {id} did not start: {other}.")),
+        other => {
+            warn!(%other, "gallery {id} did not start");
+            Failure::refused(format!(
+                "Gallery {id} did not start. The server log has the reason."
+            ))
+        }
     }
 }
 
@@ -153,7 +158,7 @@ mod tests {
 
         let refused = not_started(89_305, &refused).text.to_plain();
         assert!(
-            refused.starts_with("Gallery 89305 did not start (retcode -1). "),
+            refused.starts_with("Gallery 89305 did not start (retcode -1, RET_FAIL). "),
             "{refused}"
         );
         assert_eq!(
