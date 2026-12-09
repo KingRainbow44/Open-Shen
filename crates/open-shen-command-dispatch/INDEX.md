@@ -13,10 +13,10 @@ runs them on this process, and writes the audit rows the router never sees.
   canonical line.
 - `src/dispatch.rs`: `Dispatcher` (one `Line` in, one `Executed` out, `execute_audited` for
   `admin.run`, `suggest` at a cursor (`suggest_with` over `players` gathered beforehand), the
-  unknown-name refresh of other games' commands, a routed op carrying the line's language, the
-  online table fetched again for a line naming a player it may lack, one fetch shared by
-  overlapping lines, `online` by nickname prefix, `@a` and `@w` asked of node and the hosting
-  game), `TargetChange`, the refusal row of a line the caller may not run.
+  unknown-name refresh of other games' commands, a routed op carrying the line's grants and
+  language, the online table fetched again for a line naming a player it may lack, one fetch
+  shared by overlapping lines, `online` by nickname prefix, `@a` and `@w` asked of node and the
+  hosting game), `TargetChange`, the refusal row of a line the caller may not run.
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's
   `@<uid>`, `@s`, `@a` or `@w` word, the remembered target, the caller), `anchor`, the player
   whose world `@w` means, and `refused`, the `.others` and `command.selector.many` grants that

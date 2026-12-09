@@ -492,6 +492,7 @@ impl<K: Hooks> Dispatcher<K> {
                     op,
                     line: Some(row.line(line)),
                     language: line.language.map(str::to_owned),
+                    grants: Some(line.permissions.clone()),
                 })
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),

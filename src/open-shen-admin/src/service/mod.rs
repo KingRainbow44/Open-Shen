@@ -362,6 +362,7 @@ impl AdminService for Admin {
             op,
             line: None,
             language: None,
+            grants: Some(call.token.permissions.clone()),
         };
         let ran = self.router.run(run).await.map_err(bad)?;
 

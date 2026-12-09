@@ -266,6 +266,8 @@ impl AdminRouter {
             },
             line: None,
             language: None,
+            // The op needs no node, so an empty set passes the game's check without a warning.
+            grants: Some(PermissionSet::empty()),
         };
 
         let lines = match self.on_game(&scope, uid, &request).await {
@@ -1166,6 +1168,7 @@ impl AdminRouter {
         request: &AdminRequest,
     ) -> Result<Vec<String>, AdminError> {
         let caller = CallerInfo {
+            grants: request.grants.as_ref().map(PermissionSet::to_db_string),
             language: request.language.clone().unwrap_or_default(),
             ..CallerInfo::from(&request.caller)
         };
@@ -2044,6 +2047,7 @@ mod tests {
             op: AdminOp { op: Some(op), ..AdminOp::default() },
             line: None,
             language: None,
+            grants: None,
         }
     }
 
@@ -3351,6 +3355,31 @@ mod tests {
 
         assert_eq!(asked.caller.unwrap().language, "CHS");
         assert_eq!(run.await.unwrap().unwrap().lines, ["unlocked"]);
+    }
+
+    #[tokio::test]
+    async fn a_routed_op_carries_the_callers_grants_and_none_when_unsent() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let granted = AdminRequest {
+            grants: Some(set("command.give,-command.tp")),
+            ..give()
+        };
+
+        let routed = router.clone();
+        let run = tokio::spawn(async move { routed.run(granted).await });
+        let asked = answer(&mut game, output("gave")).await;
+        run.await.unwrap().unwrap();
+        let run = tokio::spawn(async move { router.run(give()).await });
+        let unsent = answer(&mut game, output("gave")).await;
+        run.await.unwrap().unwrap();
+
+        let grants = asked.caller.unwrap().grants;
+        assert_eq!(grants.as_deref(), Some("-command.tp,command.give"));
+        assert_eq!(unsent.caller.unwrap().grants, None);
     }
 
     #[tokio::test]

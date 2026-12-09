@@ -386,7 +386,8 @@ mod tests {
         };
 
         let ran = tokio::spawn(async move {
-            let held = PermissionSet::all();
+            let held =
+                PermissionSet::parse("command.give,command.give.others,-command.tp").unwrap();
             let line = Line {
                 caller: Caller::Console { server: GAME },
                 permissions: &held,
@@ -406,6 +407,8 @@ mod tests {
 
         assert_eq!(within(ran).await.unwrap().error, None);
         assert_eq!(caller.language, "CHS");
+        let grants = "-command.tp,command.give,command.give.others";
+        assert_eq!(caller.grants.as_deref(), Some(grants));
     }
 
     #[tokio::test]
