@@ -169,11 +169,7 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Reply, Adm
 
     match report.await {
         Ok(report) => report
-            .map(|lines| Reply {
-                status: Status::Info,
-                lines: lines.into_iter().map(Text::from).collect(),
-                breaks: Vec::new(),
-            })
+            .map(|lines| Reply { status: Status::Info, lines, breaks: Vec::new() })
             .map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
         Err(error) => {
             warn!(%error, "quest report task failed");

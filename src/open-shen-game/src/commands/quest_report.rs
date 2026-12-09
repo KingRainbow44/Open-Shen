@@ -3,7 +3,7 @@
 use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, Reply, Status, Text, command, literal,
 };
-use open_shen_player_quest::gate::report::{QuestReport, render_json, render_text, report_live};
+use open_shen_player_quest::gate::report::{QuestReport, render_json, render_lines, report_live};
 use open_shen_types::MainQuestId;
 
 use super::handler::Handler;
@@ -27,11 +27,7 @@ fn live(env: &RuntimeEnv, args: Args) -> Result<Reply, Failure> {
     let main = args.get("main").map(|_| args.id("main")).transpose()?;
     let lines = live_report(env, args.has("json"), main.map(MainQuestId))?;
 
-    Ok(Reply {
-        status: Status::Info,
-        lines: lines.into_iter().map(Text::from).collect(),
-        breaks: Vec::new(),
-    })
+    Ok(Reply { status: Status::Info, lines, breaks: Vec::new() })
 }
 
 /// This process's view: each game counts its own failed execs.
@@ -39,7 +35,7 @@ pub(crate) fn live_report(
     env: &RuntimeEnv,
     json: bool,
     main: Option<MainQuestId>,
-) -> Result<Vec<String>, Failure> {
+) -> Result<Vec<Text>, Failure> {
     let failures = env.preset.quest_exec_failures();
     let mut report = report_live(&env.data, env.registry.plugins(), failures);
     if let Some(main) = main {
@@ -52,13 +48,10 @@ pub(crate) fn live_report(
     }
 
     if json {
-        return Ok(vec![render_json(&report)]);
+        return Ok(vec![Text::from(render_json(&report))]);
     }
 
-    let mut text = String::new();
-    render_text(&report, &mut text);
-
-    Ok(text.lines().map(str::to_owned).collect())
+    Ok(render_lines(&report))
 }
 
 fn only(mut report: QuestReport, main: MainQuestId) -> QuestReport {
