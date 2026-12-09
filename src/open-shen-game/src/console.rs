@@ -254,6 +254,7 @@ mod editor {
             }
         };
 
+        ignore_sigttou();
         hold_terminal(saved);
 
         Some(Editor { lines, targets, players, color, thread, logs })
@@ -309,6 +310,12 @@ mod editor {
         let mut target = None;
         // No prompt after shutdown; one that races past this check is restored at exit.
         while !closing.is_cancelled() {
+            // After a Ctrl-Z mid-line and `bg`, raw mode would take the terminal from the shell.
+            if !foreground() {
+                info!("console editor off: the server went to the background");
+                return;
+            }
+
             READING.store(true, Ordering::SeqCst);
             let read = editor.readline(&prompt(target));
             READING.store(false, Ordering::SeqCst);
@@ -316,12 +323,8 @@ mod editor {
             let line = match read {
                 Ok(line) => line,
                 Err(ReadlineError::Interrupted) if suspended.swap(false, Ordering::SeqCst) => {
-                    if stop_job() {
-                        continue;
-                    }
-
-                    info!("console editor off: the server went to the background");
-                    return;
+                    stop_job();
+                    continue;
                 }
                 Err(ReadlineError::Interrupted) => {
                     interrupt();
@@ -413,8 +416,8 @@ mod editor {
         }
     }
 
-    /// Stops the job as Ctrl-Z does outside the editor; true once `fg` brings it back.
-    fn stop_job() -> bool {
+    /// Stops the job as Ctrl-Z does outside the editor.
+    fn stop_job() {
         // SAFETY: SIGTSTP to our own process group, whose default action stops it.
         if unsafe { libc::kill(0, libc::SIGTSTP) } != 0 {
             warn!(
@@ -422,8 +425,6 @@ mod editor {
                 io::Error::last_os_error()
             );
         }
-
-        foreground()
     }
 
     /// `NO_COLOR` counts only when set to something, as no-color.org asks.
@@ -450,6 +451,12 @@ mod editor {
         let dumb = std::env::var("TERM").is_ok_and(|term| term == "dumb");
 
         io::stdin().is_terminal() && io::stdout().is_terminal() && !dumb && foreground()
+    }
+
+    /// A `bg` mid-read then lets rustyline leave raw mode instead of stopping the server.
+    fn ignore_sigttou() {
+        // SAFETY: `SIG_IGN` installs no handler, so nothing runs in signal context.
+        unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) };
     }
 
     /// A shell's background job would stop on its first read, or fail it with SIGTTIN ignored.
@@ -547,7 +554,7 @@ mod editor {
         }
     }
 
-    /// Ctrl-Z ends the read first: re-entering raw mode from `bg` would stop us on SIGTTOU.
+    /// Ctrl-Z ends the read first, so the job never stops with the terminal raw.
     struct Suspend(Arc<AtomicBool>);
 
     impl ConditionalEventHandler for Suspend {
