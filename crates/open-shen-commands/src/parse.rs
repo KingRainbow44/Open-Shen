@@ -786,7 +786,7 @@ mod tests {
 
     impl Run {
         fn handler(&self) -> Handler {
-            *self.tree.run(self.parsed.as_ref().unwrap().run)
+            self.tree.run(self.parsed.as_ref().unwrap().run)
         }
 
         fn args(&self) -> &Args {
@@ -1138,7 +1138,8 @@ mod tests {
 
     #[test]
     fn the_canonical_line_parses_back_to_the_same_args() {
-        let cases: [(fn() -> CommandDef<Handler>, &str); 9] = [
+        type Case = (fn() -> CommandDef<Handler>, &'static str);
+        let cases: [Case; 9] = [
             (testing::give, "g @s mora 10"),
             (testing::quest, "q ACCEPT @s 35104 Force"),
             (
