@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn mail_refuses_a_bad_attachment_too_many_and_the_retired_flag() {
-        let eleven = vec!["202:1"; MAX_ATTACHMENTS + 1].join(" ");
+        let eleven = ["202:1"; MAX_ATTACHMENTS + 1].join(" ");
 
         assert_eq!(
             refused(mail(), "mail @s Hi Body 202"),
