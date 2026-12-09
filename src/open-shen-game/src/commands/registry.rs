@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use open_shen_commands::{CommandDef, CommandTree, RegistryError, Text};
 use open_shen_ecs::prelude::DeclaredNode;
-use open_shen_types::PermissionNode;
+use open_shen_types::{PermissionError, PermissionNode};
 
 use super::handler::{self, CommandTrees, Handler};
 use super::{CommandSpec, CustomExec, SpecKind, TargetRule};
@@ -22,12 +22,17 @@ pub enum CommandError {
     BadName(&'static str),
     #[error("permission node {0} does not parse")]
     BadNode(&'static str),
-    #[error(
-        "plugin {plugin} declares {node}, which does not parse, is a wildcard or negation, has no room for a leading -, or sits under command.selector or a command's node"
-    )]
+    #[error("plugin {plugin} declares {node}: {error}")]
+    UnparsedDeclaredNode {
+        plugin: &'static str,
+        node: &'static str,
+        error: PermissionError,
+    },
+    #[error("plugin {plugin} declares {node}: {error}")]
     BadDeclaredNode {
         plugin: &'static str,
         node: &'static str,
+        error: RegistryError,
     },
     #[error("custom command {0} needs a target")]
     CustomNeedsTarget(String),
@@ -69,11 +74,12 @@ impl CommandRegistry {
 
     /// Adds the nodes plugins check outside any command, for `help` to list.
     pub fn declare(&mut self, nodes: &[DeclaredNode]) -> Result<(), CommandError> {
-        for declared in nodes {
-            let bad =
-                || CommandError::BadDeclaredNode { plugin: declared.plugin, node: declared.node };
-            let parsed = PermissionNode::parse(declared.node).map_err(|_| bad())?;
-            self.trees.declare(parsed).map_err(|_| bad())?;
+        for &DeclaredNode { plugin, node } in nodes {
+            let parsed = PermissionNode::parse(node)
+                .map_err(|error| CommandError::UnparsedDeclaredNode { plugin, node, error })?;
+            self.trees
+                .declare(parsed)
+                .map_err(|error| CommandError::BadDeclaredNode { plugin, node, error })?;
         }
 
         Ok(())

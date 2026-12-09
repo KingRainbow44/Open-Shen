@@ -411,9 +411,10 @@ mod tests {
         let built = GameBuilder::new().add(BAD_NODE).build();
         assert!(matches!(
             built,
-            Err(BuildError::Command(CommandError::BadDeclaredNode {
+            Err(BuildError::Command(CommandError::UnparsedDeclaredNode {
                 plugin: "test-bad-node",
                 node: "not a node",
+                ..
             }))
         ));
     }
