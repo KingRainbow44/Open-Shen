@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
+use open_shen_commands::Text;
 use open_shen_commands::text::{counted, thousands};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
@@ -97,13 +98,13 @@ pub fn exec(
     player: Entity,
     op: &AdminOp,
     lang: Lang,
-) -> Result<Vec<String>, ExecError> {
-    match &op.op {
+) -> Result<Vec<Text>, ExecError> {
+    let lines = match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
-        Some(admin_op::Op::Custom(op)) => custom(world, player, op, lang),
+        Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
@@ -123,7 +124,9 @@ pub fn exec(
             | admin_op::Op::Clock(_),
         )
         | None => Err(ExecError::WrongServer),
-    }
+    };
+
+    lines.map(|lines| lines.into_iter().map(Text::from).collect())
 }
 
 /// One uid per line, lowest first, as the router's `world_members` reads them.
@@ -757,7 +760,7 @@ fn custom(
     player: Entity,
     op: &CustomOp,
     lang: Lang,
-) -> Result<Vec<String>, ExecError> {
+) -> Result<Vec<Text>, ExecError> {
     let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
         .get_resource::<Commands>()
@@ -874,6 +877,20 @@ mod tests {
 
     fn op(op: admin_op::Op) -> AdminOp {
         AdminOp { op: Some(op), ..AdminOp::default() }
+    }
+
+    fn plain(lines: Vec<Text>) -> Vec<String> {
+        lines.iter().map(Text::to_plain).collect()
+    }
+
+    /// The op's lines as the plain `output` the router reads.
+    fn exec(
+        world: &mut World,
+        player: Entity,
+        op: &AdminOp,
+        lang: Lang,
+    ) -> Result<Vec<String>, ExecError> {
+        super::exec(world, player, op, lang).map(plain)
     }
 
     fn custom(name: &str, args: &[&str]) -> AdminOp {

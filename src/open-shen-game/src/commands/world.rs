@@ -3,7 +3,7 @@
 use open_shen_commands::reader::quote;
 use open_shen_commands::{
     Caller, CommandTree, Context, Failure, HelpLayout, ParseError, Parsed, PlayerSpec,
-    TargetSource, render,
+    TargetSource, Text,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
 use open_shen_resources::{Lang, ResourcePack};
@@ -25,7 +25,7 @@ pub(crate) fn run(
     hash: u64,
     op: &CustomOp,
     lang: Lang,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Text>, String> {
     let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
     let parsed = parse(tree, hash, op, uid, &data, lang)
@@ -40,7 +40,7 @@ pub(crate) fn run(
 
     let reply = exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())?;
 
-    Ok(render::plain(&reply))
+    Ok(reply.lines)
 }
 
 /// The parse error, and which game runs another version when another build sent the line.
@@ -115,7 +115,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_commands::{
-        ArgType, Args, CommandRegistry, Failure, Reply, TargetRule, arg, command, player,
+        ArgType, Args, CommandRegistry, Failure, Reply, TargetRule, arg, command, player, text,
     };
     use open_shen_ecs::prelude::{WorldExec, spawn_player};
     use open_shen_resources::ResourcePack;
@@ -130,7 +130,7 @@ mod tests {
         match (depth, args.str("note")) {
             (0, _) => Err(Failure::invalid("Snow needs a depth above 0.")),
             (depth, Ok(note)) => Ok(Reply::success(format!("Snowed {depth} cm, {note}."))),
-            (depth, Err(_)) => Ok(Reply::success(format!("Snowed {depth} cm."))),
+            (depth, Err(_)) => Ok(Reply::success(text!("Snowed {depth:value} cm.", depth))),
         }
     }
 
@@ -159,14 +159,16 @@ mod tests {
         let (mut world, player) = world();
         let trees = trees();
 
-        run(
+        let lines = run(
             &mut world,
             player,
             &trees.commands()[0],
             hash(),
             op,
             Lang::En,
-        )
+        )?;
+
+        Ok(lines.iter().map(Text::to_plain).collect())
     }
 
     fn snow_op(args: &[&str], canonical: &[&str], tree_hash: u64) -> CustomOp {
@@ -195,6 +197,24 @@ mod tests {
             ran(&snow_op(&["deep"], &["30"], hash())),
             snowed("Snowed 30 cm.")
         );
+    }
+
+    #[test]
+    fn a_world_command_keeps_the_styles_of_its_reply() {
+        let (mut world, player) = world();
+        let trees = trees();
+        let op = snow_op(&["30"], &["30"], hash());
+
+        let lines = run(
+            &mut world,
+            player,
+            &trees.commands()[0],
+            hash(),
+            &op,
+            Lang::En,
+        );
+
+        assert_eq!(lines, Ok(vec![text!("Snowed {n:value} cm.", n = 30)]));
     }
 
     #[test]

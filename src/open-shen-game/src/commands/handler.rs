@@ -1,7 +1,7 @@
 //! The game's handler on the command tree, and what a parsed line makes.
 
 use open_shen_command_dispatch::{AccountCall, Call, Prepared};
-use open_shen_commands::{Args, Failure, RAW_WORDS, Reply, render};
+use open_shen_commands::{Args, Failure, RAW_WORDS, Reply, Text};
 use open_shen_ecs::prelude::WorldExec;
 use open_shen_transport::admin::{AdminOp, CustomOp, admin_op};
 
@@ -37,10 +37,10 @@ pub struct LocalRun {
 }
 
 impl LocalRun {
-    /// The reply's plain lines, or the failure's text.
-    pub fn run(self, env: &RuntimeEnv) -> Result<Vec<String>, String> {
+    /// The reply's lines, or the failure's text.
+    pub fn run(self, env: &RuntimeEnv) -> Result<Vec<Text>, String> {
         (self.exec)(env, self.args)
-            .map(|reply| render::plain(&reply))
+            .map(|reply| reply.lines)
             .map_err(|failure| failure.text.to_plain())
     }
 }

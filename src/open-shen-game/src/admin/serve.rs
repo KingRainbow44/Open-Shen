@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
 use open_shen_commands::render::plain;
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion};
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion, Text};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
@@ -95,9 +95,10 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
 async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
     let lang = console.lang_of(language(request.message.caller.as_ref()));
     let reply = match command(&console.env, lang, &request.message).await {
-        Ok(output) => AdminCommandRsp {
+        Ok(lines) => AdminCommandRsp {
             retcode: Retcode::SUCC.0,
-            output,
+            output: lines.iter().map(Text::to_plain).collect(),
+            styled: lines.iter().map(StyledLine::from).collect(),
             ..AdminCommandRsp::default()
         },
         Err(error) => error.to_command_rsp(),
@@ -116,7 +117,7 @@ pub(crate) async fn command(
     env: &RuntimeEnv,
     lang: Lang,
     request: &AdminCommandReq,
-) -> Result<Vec<String>, AdminError> {
+) -> Result<Vec<Text>, AdminError> {
     recheck(&env.commands, &env.data, lang, request)?;
 
     let uid = Uid(request.uid);
@@ -147,13 +148,15 @@ pub(crate) async fn command(
 }
 
 /// Needs no player: the router sends it with uid 0.
-async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String>, AdminError> {
+async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<Text>, AdminError> {
     let main = (op.main_id != 0).then_some(MainQuestId(op.main_id));
     let (env, json) = (env.clone(), op.json);
     let report = tokio::task::spawn_blocking(move || commands::live_report(&env, json, main));
 
     match report.await {
-        Ok(report) => report.map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
+        Ok(report) => report
+            .map(|lines| lines.into_iter().map(Text::from).collect())
+            .map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
         Err(error) => {
             warn!(%error, "quest report task failed");
             Err(AdminError::Internal(
@@ -328,6 +331,17 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::testing::{Harness, Sent, empty_registry, env, login_registry, within};
+
+    /// The op's lines as the plain `output` the router reads.
+    async fn command(
+        env: &RuntimeEnv,
+        lang: Lang,
+        request: &AdminCommandReq,
+    ) -> Result<Vec<String>, AdminError> {
+        let lines = super::command(env, lang, request).await?;
+
+        Ok(lines.iter().map(Text::to_plain).collect())
+    }
 
     #[tokio::test]
     async fn a_command_for_a_uid_not_here_is_not_here() {
