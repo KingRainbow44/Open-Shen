@@ -3,6 +3,7 @@
 pub mod ability;
 pub mod chest;
 pub mod client;
+pub mod commands;
 pub mod custom_gadget;
 pub mod env_animal;
 pub mod error;
@@ -142,6 +143,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_animal::zones::ENV_ANIMAL_ZONES);
     r.persist(vehicle::save::OWNER_VEHICLES);
+    commands::register(r);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

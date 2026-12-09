@@ -129,6 +129,8 @@ monster weapons and the monster death pipeline.
   holder of an owner that is not an avatar unless `is_peer_id_from_player` is set (`holder_of`).
   `EvtDestroyServerGadgetNotify` (`on_destroy_server`) kills any gadget in the sender's scene
   whose config sets `canRemoveByClient` and takes it away with `VISION_DIE`.
+- `src/commands.rs`: The plugin's admin command `weather <player> <climate> [forecasts] | clear`,
+  with the env animals moved after, `commands` and `register`.
 - `src/custom_gadget/mod.rs`: Official `CustomGadgetComp`: `CustomGadgetTree` on every
   `CustomGadget` gadget (its saved tree, else `default_tree`, each slot's `initPartsId` breadth
   first), shown as the appear's `custom_gadget_tree_info`; `update_tree`
