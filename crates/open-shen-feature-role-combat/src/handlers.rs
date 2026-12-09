@@ -284,7 +284,7 @@ pub(crate) fn on_quit_stage(
     }
 }
 
-/// The console's `rolecombat reset`: drops the run and sends 312, false when there is no run.
+/// `rolecombat reset`: drops the run and sends 312, false when there's no run.
 pub fn reset_run(world: &mut World, player: Entity) -> bool {
     if run(world, player).is_none() {
         return false;

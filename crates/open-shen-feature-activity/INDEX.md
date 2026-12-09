@@ -193,7 +193,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/progress/mod.rs`: Progress module list: activity watchers, scores and exhibitions.
 - `src/progress/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then
   the `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
-  exec's row), `add_score_by_gm` and `set_score_limit_by_gm` (the console's `activity score` and
+  exec's row), `add_score_by_gm` and `set_score_limit_by_gm` (the `activity score` command and
   official GM `SETSCORELIMIT`, on an opening record), `take_score_reward` and
   `take_all_score_rewards` (paid under the activity type's reward item limit type, official
   `getRewardItemLimitType`).

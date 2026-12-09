@@ -373,7 +373,7 @@ fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
     })
 }
 
-/// The console's `rolecombat win`: the act the player stands in settles won, as its pass would.
+/// `rolecombat win`: the act the player stands in settles won, as its pass would.
 pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<DungeonId, String> {
     let scene = dungeon_of(world, player).ok_or(NOT_IN_AN_ACT)?;
     if !is_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
@@ -1484,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn the_console_win_pays_the_act_and_moves_the_run_on_once() {
+    fn rolecombat_win_pays_the_act_and_moves_the_run_on_once() {
         let mut fixture = in_the_lounge();
         let player = fixture.player;
         grant_pose_coins(&mut fixture);
@@ -1508,7 +1508,7 @@ mod tests {
     }
 
     #[test]
-    fn the_console_win_refuses_a_theater_dungeon_29804_did_not_enter() {
+    fn rolecombat_win_refuses_a_theater_dungeon_29804_did_not_enter() {
         let mut fixture = started_with(both_acts());
         stand_in(&mut fixture, ACT);
 

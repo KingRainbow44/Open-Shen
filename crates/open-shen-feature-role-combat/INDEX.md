@@ -48,8 +48,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   (the run in `READY_SELECT_CARD`) and 163,
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
-  `change_coin` with `RoleCombatCoinChangeNotify`, `reset_run` (the console's `rolecombat
-  reset`), `clear_finished_run` (the seam's lounge entry dropping a finished run, then 163) and
+  `change_coin` with `RoleCombatCoinChangeNotify`, `reset_run` (the `rolecombat reset`
+  command), `clear_finished_run` (the seam's lounge entry dropping a finished run, then 163) and
   `surrender` (the seam's End Challenge and check end: `RoleCombatSurrenderRsp` with the run-end
   summary, then the run dropped and 163).
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and

@@ -83,7 +83,7 @@ beside them, and folders for activities split across several files.
   (official `checkGeneralMatch`'s activity checks: one param, a stage open by its day).
 - `chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
-  `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
+  `check_enter_dungeon` for the candidate team, `start_chess` for `actdungeon chess`'s and
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
   and `on_dungeon_settle` (a won map finished, and a won map past the teach one moving the
   `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` watchers by its towers); chess exp (item
@@ -273,7 +273,7 @@ beside them, and folders for activities split across several files.
   `unequip_card` and `enter_irodori_chess` (official `checkLevelMapOpen`, the card pool and
   point cap), `edit_flower_combination` (the flower edit past its scene and tree checks: the
   held flowers of every shelf, the group's slot answer, `FlowerArrangement` and `FlowerEdit`),
-  `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
+  `start_irodori_chess` (the `actdungeon irodori` stand-in for `enterChessDungeon`, the level's
   normal or hard map and the given cards, no level open or card points check),
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers

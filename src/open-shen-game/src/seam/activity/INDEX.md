@@ -69,7 +69,7 @@ beside it, each behind the extra features it needs.
   (none-filter avatar groups; those not already held are taken off on `LeftScene` or
   `Leaving`); each answer echoes the
   request with the retcode. The 7.2 client has
-  no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
+  no cmd id for the first three, so the `actdungeon` command drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
