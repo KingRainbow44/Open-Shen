@@ -68,3 +68,24 @@ built against that document.
 - `run` `success` (and the plain-text retcode) is also false for a console timeout or internal
   error, not only a refusal. A player who left the world mid-request gets `internal`.
 - `not_found` is never sent. `[game.console] chat = false` does not turn GM talk off.
+
+## Progress
+
+- [12-09-2026] (10:56:03) The GM talk replies are full sentences now; the design above still
+  quotes the old texts.
+  - Busy (plain text and JSON): "Too many requests are waiting for an answer. Wait for an answer,
+    then send this request again."
+  - `permission`: "You do not have the permission command.quest, which this request needs."
+  - `bad_request`: "The request is not valid: <serde error>." for bad JSON, an unknown op, a bad
+    field or an unknown `names` kind, and "The request uses protocol version <v>, but the game
+    takes version 1. Use a panel built for protocol version 1." for a wrong `v`. The `names` kind's
+    serde error is itself a sentence (`No lookup kind is called "<name>".`), so that reply ends in
+    two periods.
+  - `internal`: "The reply is <n> bytes, over the limit of 4,194,304 bytes. Narrow the request."
+    for a JSON reply over 4 MiB; "The player is not in a world right now.", "The world stopped
+    before the request finished." or "The request failed in the world." when the player's world
+    could not be read; "The search failed on the server." for a failed item, quest or name search;
+    "The game is not accepting requests right now." for `names` before the console is attached.
+    The task error goes to the server log, never into the reply.
+  - A plain-text line or `run` before the console is attached: "The game is not accepting
+    commands right now. Wait until the game is running, then try again."

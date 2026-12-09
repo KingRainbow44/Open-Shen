@@ -560,7 +560,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (3 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (11 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-206, PLT-318, PLT-319, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216, PLT-295
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (15 tests): PLT-201, PLT-204, PLT-291, PLT-295, PLT-206, PLT-318, PLT-319, PLT-214, PLT-215, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315

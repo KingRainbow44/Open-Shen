@@ -200,13 +200,37 @@ afterwards.
 ## The server console (`[game.console]`)
 
 The game server reads operator commands typed in its terminal. A command typed there runs with
-every permission.
+every permission. With `chat = true`, players can also send commands to the server in chat (see
+[The chat console](#the-chat-console)).
 
 ```toml
 [game.console]
-stdin = true     # the default: false stops the server from reading its terminal
-color = "auto"   # the default: "never" prints replies and hints without color
+stdin = true                   # the default
+color = "auto"                 # the default
+language = "EN"                # the default
+reply_timeout_ms = 10000       # the default
+chat = false                   # the default
+contact_name = "Server"        # the default
+contact_avatar_id = 10000005   # the default
+contact_name_card_id = 210001  # the default
 ```
+
+- **`stdin`.** With `false`, the server does not read its terminal.
+- **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
+  hints without color.
+- **`language`.** The text map in which the console reads and prints names, such as those of
+  items and quests: `CHS`, `CHT`, `DE`, `EN`, `ES`, `FR`, `ID`, `IT`, `JP`, `KR`, `PT`, `RU`,
+  `TH`, `TR` or `VI`, in any case. Any other value stops the server at startup. A command sent in
+  chat uses the language of the player's client instead, when the resource pack holds names in
+  that language.
+- **`reply_timeout_ms`.** How long a command may run before it is answered with the error
+  `The command did not answer in time. Try again later.` The command may still finish afterwards.
+  The value must be at least 1.
+- **`chat`.** With `true`, every friend list holds the Server contact, which runs commands sent to
+  it in chat.
+- **`contact_name`, `contact_avatar_id`, `contact_name_card_id`.** The Server contact's nickname,
+  head icon (an avatar id; the default is the traveler's) and name card (the default is the
+  starting name card that every player holds).
 
 On Linux and macOS, the console uses a line editor when all of the following hold:
 
@@ -217,7 +241,7 @@ On Linux and macOS, the console uses a line editor when all of the following hol
 Otherwise, and always on Windows, the console reads plain lines without the features below.
 
 - **Completion.** Tab completes command names, subcommands, names such as items, and the
-  nicknames of players online on this game server. When several completions remain, a second Tab
+  nicknames of players online in the region. When several completions remain, a second Tab
   lists them.
 - **Hints.** Grey text after the cursor shows the rest of the first completion, which the Right
   arrow key inserts, or the form of the next argument.
@@ -234,6 +258,34 @@ Otherwise, and always on Windows, the console reads plain lines without the feat
 > [!WARNING]
 > A server binary older than the `color` key refuses a configuration file that contains it.
 > Remove the key before rolling back to such a binary.
+
+### The chat console
+
+With `chat = true`, every player's friend list holds a contact whose nickname is the value of
+`contact_name` and whose signature reads `Type help`. A text message sent to the contact runs as
+one command line, and the reply arrives as messages from the contact.
+
+- **Permissions.** A line runs with the permissions of the sender's account (see
+  [Permissions](ADMINISTRATION.md#permissions)). The permissions are read for each line, so a
+  change applies from the next line.
+- **Target.** A command that acts on a player needs its target in the line, such as `@s` for the
+  sender, unless a target is remembered. A command of an older game server that sends no command
+  tree aims at the sender when the line names no target. `target <player>` remembers a target for
+  the sender's later lines, and `target off` forgets it. Each player has their own remembered
+  target, and a new login forgets it. A reply that used the remembered target ends with
+  `Commands aim at @<uid>.`, or with `@s`, `@a` or `@w` in place of `@<uid>` when that is the
+  remembered target.
+- **Help.** `help` lists 8 entries to a page: the commands the sender may run, then, for a sender
+  who holds `*`, the permission nodes that no single command owns. A page that starts with those
+  nodes is headed `Permissions` instead of `Commands`. Each entry is a message of its own, between a header
+  message and a footer message. The footer names the next page only when there is one.
+- **Input.** A message holds at most 80 characters, not counting leading and trailing spaces. The
+  server refuses a longer message, an empty one, one that holds a control character or a
+  character of four bytes in UTF-8 (such as an emoji), and a sticker, and runs nothing. A player
+  under a chat ban cannot send lines to the contact either.
+- **Order.** Each player's lines run one at a time, in the order sent. While one line runs, up to
+  4 more wait in order; a further line is answered
+  `Too many lines are waiting for an answer. Wait for an answer, then send this line again.`
 
 ### The console under Docker
 

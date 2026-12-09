@@ -256,9 +256,12 @@ Quote the list in the shell, because the shell interprets `*`.
 
 ### Subcommand nodes and the grant migration
 
-Commands with subcommands are moving to one node per subcommand: `quest accept` needs
-`command.quest.accept`, and `command.quest.*` grants every `quest` subcommand. A command without
-subcommands, such as `give`, keeps its single node.
+Commands with subcommands use one node per subcommand: `quest accept` needs
+`command.quest.accept`, and `command.quest.*` grants every `quest` subcommand. The wildcard also
+grants every other node below the command, such as `command.quest.others` (acting on other
+players) and `command.quest.force`. To grant the subcommands without those nodes, deny them:
+`command.quest.*,-command.quest.others,-command.quest.force`. A command without subcommands, such
+as `give`, keeps its single node.
 
 Stored grants are rewritten once, so that each account can run the same commands, on the same
 players, as before the upgrade. The exceptions are listed below. For each command that gains
@@ -288,9 +291,10 @@ The other rewrites:
 
 Every other node is kept as written. Where and when the rewrite runs:
 
-- Account permissions are rewritten the first time `sdk` or `dbgate` connects to the database after
-  the upgrade: database migration 0012 on SQLite, PostgreSQL and MySQL, schema version 12 on
-  MongoDB. The log line `command grant rewrite changed N of M accounts' permissions` reports the
+- Account permissions are rewritten the first time `sdk` or `dbgate` connects to the database
+  from a build that includes database migration 0012 on SQLite, PostgreSQL and MySQL, or schema
+  version 12 on MongoDB. This release is the first such build, so the rewrite runs on its first
+  start. The log line `command grant rewrite changed N of M accounts' permissions` reports the
   result. The rewrite runs once, so an exact grant set afterwards is stored as written.
 - An account whose rewritten set would hold more than 64 nodes keeps its set, and the log warns
   with its account id. Shorten that set by hand.
@@ -320,19 +324,47 @@ The commands that gain subcommand nodes, by node: `admin.account.permissions` (`
 `command.vintage`, `command.widget` and `command.wintercamp`.
 
 > [!IMPORTANT]
-> A binary from before the rewrite refuses the rewritten database: on SQLite, PostgreSQL and MySQL
-> it stops with `VersionMissing(12)`, and on MongoDB with `MongoSchemaTooNew`. There are two ways
-> back:
+> A binary from before the rewrite refuses the rewritten database and stops. On SQLite,
+> PostgreSQL and MySQL, its log shows `migration 12 was previously applied but is missing in the
+> resolved migrations`; on MongoDB, it shows
+> `the mongodb database is at schema 13, newer than this binary's 11`. There are two ways back:
 >
 > - Restore the database backup taken before the upgrade.
-> - Undo the migration record by hand. On SQLite, PostgreSQL and MySQL, delete the row with
->   version 12 from `_sqlx_migrations` and drop the table `pending_data_migration`. On MongoDB,
->   set `version` in the `schema` document of the `counter` collection to 11.
+> - Undo the migrations by hand. The same build also adds migration 0013, which stores the typed
+>   command line on audit rows, so undo 0013 first, then 0012. On SQLite, PostgreSQL and MySQL,
+>   stop every server that uses the database and run:
+>
+>   ```sql
+>   ALTER TABLE admin_audit DROP COLUMN canonical_line;
+>   ALTER TABLE admin_audit DROP COLUMN line;
+>   DELETE FROM _sqlx_migrations WHERE version = 13;
+>   DROP TABLE pending_data_migration;
+>   DELETE FROM _sqlx_migrations WHERE version = 12;
+>   ```
+>
+>   The audit rows lose the command lines that 0013 stored. On SQLite, `DROP COLUMN` needs the
+>   `sqlite3` command-line tool at version 3.35.0 or newer, whatever SQLite version the server
+>   itself is built with. With an older tool, run the statements with a newer `sqlite3` binary on
+>   the same database file.
+>
+>   On MongoDB, stop every server that uses the database and run, in `mongosh`:
+>
+>   ```js
+>   db.counter.updateOne({ _id: "schema" }, { $set: { version: NumberLong(11) } })
+>   ```
+>
+>   The older binary ignores the audit fields that schema version 13 added.
 >
 > After the manual undo, the older binary keeps every holder's access, because the rewrite keeps
 > each exact node beside its wildcard. An older binary reads configuration strings as written, so a
 > string that relies on subcommand nodes, such as `command.quest.accept`, grants less there. Do not
 > remove the exact nodes while a rollback past the rewrite remains possible.
+>
+> After the manual undo, the next upgrade runs the rewrite again, on the grants as they are then.
+> A grant written on the newer build in between is rewritten as if it came from before the
+> rewrite: a lone `command.quest.accept` is removed, and a lone `command.quest.*` becomes
+> `command.quest.others,command.quest.force`. Before rolling back, record every grant that relies
+> on subcommand nodes, and check those grants again after the next upgrade.
 
 ### Changing permissions
 

@@ -1552,3 +1552,7 @@ feature each proves:
   `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`.
 - [12-09-2026] (09:30:33) Plan 088 removed `CommandSpec`: a custom command's node is its tree's,
   checked by the frontend's line path and again by the target game.
+- [12-09-2026] (10:58:08) An offline `GrantItems` now answers "Player <uid> is offline, so the
+  items wait for their next login." instead of "queued for next login"; the other queued offline
+  ops answer "Queued change <seq> for player <uid>. It applies on their game now, or at their next
+  login."
