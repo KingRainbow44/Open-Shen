@@ -1473,8 +1473,8 @@ None.
   line on shutdown and is not started in a shell's background job (SIGTTIN would stop the
   server); `prop` refuses currency and stamina props in the parser (new Open question);
   `RuntimeEnv.console` is the `ConsoleHandle`, weak since `Console` holds the env, and lines
-  outside `run` answer `The game is not accepting commands right now.` The Tasks list is split into built and open
-  parts.
+  outside `run` answer `The game is not accepting commands right now. Wait until the game is
+  running, then try again.` The Tasks list is split into built and open parts.
 - [11-19-2026] (00:33:58) Review fixes: `Console::route` spawns the router call on
   `RuntimeEnv.audits`, so shutdown's audit drain also waits for a routed op's row; the stdin
   reader ignores SIGTTIN instead of checking for a background job at start, so a server sent to

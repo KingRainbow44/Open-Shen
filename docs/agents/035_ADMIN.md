@@ -993,7 +993,8 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool;
 
 The interceptor reads `authorization: Bearer <token>`, compares against every entry (all of them,
 whatever matched first), and inserts the `TokenCaller`. Missing or malformed header and no match
-are `Status::unauthenticated("The token is missing or not valid.")`, the same text for both. Each
+are `Status::unauthenticated("The token is missing or not valid. Send one of the tokens in
+[[admin.tokens]] as the bearer token.")`, the same text for both. Each
 method then runs `required_nodes` against the token's set; a miss is
 `Status::permission_denied("You do not have the permission <node>, which this request needs.")`
 and an audit line.
@@ -1105,7 +1106,7 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
 - Exit codes: 0 success; 1 a server error (`InvalidArgument`, `NotFound`,
   `FailedPrecondition`, `Internal`); 2 usage (clap's own); 3 `Unauthenticated` or
   `PermissionDenied`; 4 `Unavailable`, `DeadlineExceeded` or connection failure. Errors print
-  `error: <message>` on stderr.
+  `Error: <message>` on stderr; clap's own usage errors keep clap's `error:`.
 - One request per invocation, no retries, client message limit 64 MiB.
 
 Compose use (038): the CLI runs in a one-off container on the region's network, with the admin
