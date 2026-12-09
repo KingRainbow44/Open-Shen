@@ -623,6 +623,11 @@ message ListOfflineOpsRsp
   field 1 retcode int32 implicit
   field 2 ops OfflineOpData repeated
   field 3 more bool implicit
+message ListOnlineReq
+  field 1 prefix string implicit
+message ListOnlineRsp
+  field 1 retcode int32 implicit
+  field 2 players PlayerNickname repeated
 message ListServersReq
   field 1 kind uint32 implicit
 message ListServersRsp
@@ -816,6 +821,8 @@ message NewMailNotify
   field 1 uid uint32 implicit
   field 2 mails open_shen.common.MailBin repeated
   field 3 dropped_ids uint32 repeated
+message NicknameChangedNotify
+  field 1 players PlayerNickname repeated
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
@@ -893,6 +900,9 @@ message PlayerLocation
   field 3 game_id uint32 implicit
   field 4 gate_id uint32 implicit
   field 5 session_id uint32 implicit
+message PlayerNickname
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
 message PlayerRowSummary
   field 1 uid uint32 implicit
   field 2 nickname string implicit

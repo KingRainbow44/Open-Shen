@@ -15,9 +15,9 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/main.rs`: `open_shen_bootstrap::main(ServiceKind::Node, load_config, run)`; the bootstrap
   hosts the hub here when `broker.hub.serve` is set.
 - `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
-- `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the
-  select loop over every `node.*` subject, liveness probes, kick and `DropHomeNotify` publishing
-  and the replies.
+- `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the select
+  loop over every `node.*` subject (`player.nickname` and `player.online` too), liveness probes,
+  kick and `DropHomeNotify` publishing and the replies.
 - `src/store/chooser.rs`: `choose`, the least-loaded live game server under its max, ties to the
   lowest id.
 - `src/store/epoch.rs`: `LoginEpoch`, `HomeEpoch` and `EpochClock`, seeded from wall-clock
@@ -28,7 +28,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   and `online_count`; `testing` helpers for the other modules' tests.
 - `src/store/online.rs`: `PlayerEntry`, `PlayerState`, `LoginIntent`, the refusals and `MAX_HOLD`;
   login begin, commit, abort, player status, locate (a pending relogin as the entry it replaces),
-  holds and pending expiry on `NodeStore`.
+  holds and pending expiry on `NodeStore`; each entry's nickname (`set_nickname`, from the
+  holding game only, kept across a relogin) and `list_online` by a case-insensitive prefix.
 - `src/store/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`,
   `RegisteredCommand`, `CommandMatch`; register, heartbeat, unregister, `mark_down`,
   `forgive_stall`, list, the merged command table and `command_servers` (names only for a `Custom`

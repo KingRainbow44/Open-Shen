@@ -68,6 +68,7 @@ fn build(r: &mut Registrar) {
     routes::register(r);
     scene::game_time_lock::register(r);
     intents::register(r);
+    crate::login::nickname::register(r);
     crate::multi::mail::register(r);
     avatar::register(r);
     avatar::equip::register(r);

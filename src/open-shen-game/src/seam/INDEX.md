@@ -431,7 +431,8 @@ and info hooks, and the moderation callout.
   and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the
   gadget like a chest's, and each `drop_map` drop dropped there; then `pay` and
   `loot::reward::apply`.
-- `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
+- `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`; it also registers login's
+  nickname reports.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with player-core's

@@ -48,11 +48,14 @@ node bookkeeping, kicks, ping and the client language.
   ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
   (closes `TransferFailed` past `transfer_timeout_ms`) and `take_transfer`, `on_frame`, `on_session_closed`, the reconnect hold timer (none
   armed once stopping), the game's own `plugin` (GM talk's `GmTalkReq` included).
+- `nickname.rs`: Each player's nickname to node's `player.nickname` at login and on every rename
+  (registered by the seam), and `nicknames`, a world's players for a re-announce.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
   subscriptions, player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
   player is offline), re-announce on a node restart (every home claim held here as an
-  `AnnouncedHomeBody`, `conflicting_homes` handed to co-op), the save event consumer (a
-  `Written` ack carrying `TrimOfflineOps` trims the queue, home events go to co-op).
+  `AnnouncedHomeBody`, `conflicting_homes` handed to co-op, then each world's nicknames in its
+  own `NicknameChangedNotify`), the save event consumer (a `Written` ack carrying `TrimOfflineOps`
+  trims the queue, home events go to co-op).
 - `ping.rs`: `PingReq` handler, `ping_timed_out` (on the `LastPing` login and dispatch stamps), the `PingChecks` resource, the
   total tick time tracked on every ping (player-core's saved `TickPivot`, which keeps the highest
   total the login sends back) and checked only with `ping_checks` on, and the timescale check on

@@ -38,7 +38,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   blueprint, brief, friend and chat shapes are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
-  `CommandInfo`.
+  `CommandInfo`; `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -68,13 +68,13 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
-  the uid's multi partition, a named region), `run_command`, the account calls behind the grant
-  guard (`replace_permissions` too), `find_players`, `player_status`, `list_servers`, export and the
-  whole-player import, account and uid bans, deletes and reactivation, global mail and calendar
-  entries on partition 0, the dead-letter list, show, replay and discard, `proto_op` on every gate,
-  `set_maintenance`, `list_audit`, the region clock op on sdk's `clock/<region>`; `next_offset` and
-  `clock_lines`, the clock op's arithmetic and reply (`clock.rs`); `audit` and the one row each call
-  ends with (`audit.rs`).
+  the uid's multi partition, a named region), `run_command`, `list_online` (no audit row), the
+  account calls behind the grant guard (`replace_permissions` too), `find_players`, `player_status`,
+  `list_servers`, export and the whole-player import, account and uid bans, deletes and
+  reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
+  and discard, `proto_op` on every gate, `set_maintenance`, `list_audit`, the region clock op on
+  sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
+  (`clock.rs`); `audit` and the one row each call ends with (`audit.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,

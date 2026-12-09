@@ -322,12 +322,12 @@ pub mod node {
     use crate::proto::{
         ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, HoldLoginsReq,
         HoldLoginsRsp, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
-        ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp, LocatePlayersReq,
-        LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginCommitReq,
-        LoginCommitRsp, NodeStartedNotify, OnlineCountReq, OnlineCountRsp, PlayerStatusNotify,
-        ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp, ReleaseHomeNotify,
-        ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify,
-        UnregisterServerNotify,
+        ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
+        LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
+        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeStartedNotify, OnlineCountReq,
+        OnlineCountRsp, PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq,
+        RegisterServerRsp, ReleaseHomeNotify, ServerChangedNotify, ServerHeartbeatReq,
+        ServerHeartbeatRsp, ServerUnreachableNotify, UnregisterServerNotify,
     };
 
     const NODE: ServiceKind = ServiceKind::Node;
@@ -363,6 +363,8 @@ pub mod node {
     pub const PLAYER_KICK: Rpc<KickPlayerReq, KickPlayerRsp> = Rpc::new(NODE, "player.kick");
     pub const PLAYER_COUNT: Rpc<OnlineCountReq, OnlineCountRsp> = Rpc::new(NODE, "player.count");
     pub const PLAYER_HOLD: Rpc<HoldLoginsReq, HoldLoginsRsp> = Rpc::new(NODE, "player.hold");
+    pub const PLAYER_NICKNAME: Topic<NicknameChangedNotify> = Topic::new(NODE, "player.nickname");
+    pub const PLAYER_ONLINE: Rpc<ListOnlineReq, ListOnlineRsp> = Rpc::new(NODE, "player.online");
     pub const HOME_CLAIM: Rpc<ClaimHomeReq, ClaimHomeRsp> = Rpc::new(NODE, "home.claim");
     pub const HOME_RELEASE: Topic<ReleaseHomeNotify> = Topic::new(NODE, "home.release");
     pub const HOME_LOCATE: Rpc<LocateHomeReq, LocateHomeRsp> = Rpc::new(NODE, "home.locate");
@@ -546,6 +548,8 @@ mod tests {
             PLAYER_KICK.to(dev).unwrap().subject,
             PLAYER_COUNT.to(dev).unwrap().subject,
             PLAYER_HOLD.to(dev).unwrap().subject,
+            PLAYER_NICKNAME.to(dev).unwrap().subject,
+            PLAYER_ONLINE.to(dev).unwrap().subject,
             HOME_CLAIM.to(dev).unwrap().subject,
             HOME_RELEASE.to(dev).unwrap().subject,
             HOME_LOCATE.to(dev).unwrap().subject,

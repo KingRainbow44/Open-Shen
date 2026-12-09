@@ -266,6 +266,7 @@ impl NodeStore {
             game: game.id,
             gate: player.gate,
             pending: None,
+            nickname: String::new(),
         };
         self.players.insert(player.uid, entry);
     }
@@ -293,6 +294,7 @@ impl NodeStore {
                 game: game.id,
                 gate: None,
                 pending: None,
+                nickname: String::new(),
             };
             self.players.insert(player.uid, entry);
         }

@@ -29,6 +29,8 @@ pub struct PlayerEntry {
     /// Gate and the gate's session id, kept as the wire's `u32`.
     pub gate: Option<(ServerId, u32)>,
     pub pending: Option<PendingLogin>,
+    /// Empty until the game reports it.
+    pub nickname: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,13 +111,15 @@ impl NodeStore {
         let game = self.login_target(uid, intent)?;
         let epoch = self.epochs.next_login();
 
-        let previous = self
-            .players
-            .remove(&uid)
-            .and_then(|entry| match entry.pending {
-                Some(superseded) => superseded.previous,
-                None => Some(Box::new(entry)),
-            });
+        let replaced = self.players.remove(&uid);
+        let nickname = replaced
+            .as_ref()
+            .map(|entry| entry.nickname.clone())
+            .unwrap_or_default();
+        let previous = replaced.and_then(|entry| match entry.pending {
+            Some(superseded) => superseded.previous,
+            None => Some(Box::new(entry)),
+        });
         let pending = PendingLogin {
             deadline: now + self.config.pending_login_ttl,
             previous,
@@ -127,6 +131,7 @@ impl NodeStore {
             game,
             gate: Some((gate, session)),
             pending: Some(pending),
+            nickname,
         };
 
         self.players.insert(uid, entry);
@@ -219,12 +224,32 @@ impl NodeStore {
 
     /// What `player.locate` answers: a pending relogin shows the entry it would replace.
     pub fn located(&self, uid: Uid) -> Option<&PlayerEntry> {
-        let entry = self.players.get(&uid)?;
-        let previous = entry
-            .pending
-            .as_ref()
-            .and_then(|pending| pending.previous.as_deref());
-        Some(previous.unwrap_or(entry))
+        self.players.get(&uid).map(shown)
+    }
+
+    /// Takes the nickname only from the game holding the player, as any other one's is stale.
+    pub fn set_nickname(&mut self, game: ServerId, uid: Uid, nickname: &str) {
+        match self.players.get_mut(&uid) {
+            Some(entry) if entry.game == game => nickname.clone_into(&mut entry.nickname),
+            _ => debug!("nickname of {uid} from game {} ignored", game.get()),
+        }
+    }
+
+    /// Online players whose nickname starts with `prefix` in any case, lowest uid first.
+    ///
+    /// A pending relogin counts as the entry it replaces.
+    pub fn list_online(&self, prefix: &str) -> Vec<(Uid, &str)> {
+        let prefix = prefix.to_lowercase();
+        let mut online: Vec<(Uid, &str)> = self
+            .players
+            .iter()
+            .filter(|(_, entry)| shown(entry).state == PlayerState::Online)
+            .filter(|(_, entry)| entry.nickname.to_lowercase().starts_with(&prefix))
+            .map(|(uid, entry)| (*uid, entry.nickname.as_str()))
+            .collect();
+        online.sort_unstable_by_key(|(uid, _)| *uid);
+
+        online
     }
 
     pub fn hold(&mut self, uid: Uid, hold: Duration, now: Instant) -> Result<(), HoldRefusal> {
@@ -325,6 +350,15 @@ fn settled(state: ReportedState) -> Option<PlayerState> {
         ReportedState::SaveWait => Some(PlayerState::SaveWait),
         ReportedState::Offline => None,
     }
+}
+
+/// The entry a pending relogin replaces, else the entry itself.
+fn shown(entry: &PlayerEntry) -> &PlayerEntry {
+    let previous = entry
+        .pending
+        .as_ref()
+        .and_then(|pending| pending.previous.as_deref());
+    previous.unwrap_or(entry)
 }
 
 /// The game holding the player's unsaved data, seen through a pending relogin.
@@ -844,5 +878,93 @@ mod tests {
         store.hold(Uid(7), Duration::from_secs(600), now).unwrap();
 
         assert_eq!(store.holds[&Uid(7)], now + MAX_HOLD);
+    }
+
+    fn named(store: &mut NodeStore, uid: u32, nickname: &str, now: Instant) {
+        let (game, _) = log_in(store, uid, now);
+        store.set_nickname(game, Uid(uid), nickname);
+    }
+
+    fn listed(store: &NodeStore, prefix: &str) -> Vec<(u32, String)> {
+        let online = store.list_online(prefix).into_iter();
+        online
+            .map(|(uid, nickname)| (uid.0, nickname.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn online_players_are_listed_by_a_nickname_prefix_in_any_case() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        named(&mut store, 9, "Lumine", now);
+        named(&mut store, 7, "lucy", now);
+        named(&mut store, 8, "Aether", now);
+
+        let matched = listed(&store, "LU");
+
+        assert_eq!(matched, [(7, "lucy".into()), (9, "Lumine".into())]);
+    }
+
+    #[test]
+    fn an_empty_prefix_lists_every_online_player_named_or_not() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        named(&mut store, 9, "Aether", now);
+        log_in(&mut store, 7, now);
+
+        let matched = listed(&store, "");
+
+        assert_eq!(matched, [(7, String::new()), (9, "Aether".into())]);
+    }
+
+    #[test]
+    fn pending_and_save_wait_players_are_not_listed_online() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        begin(&mut store, 8, LoginIntent::Fresh, now).unwrap();
+        let (game, epoch) = log_in(&mut store, 7, now);
+        status(&mut store, game, 7, ReportedState::SaveWait, epoch);
+
+        assert!(listed(&store, "").is_empty());
+    }
+
+    #[test]
+    fn a_pending_relogin_is_listed_with_the_nickname_it_had() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        named(&mut store, 7, "Lumine", now);
+
+        begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
+
+        assert_eq!(listed(&store, "lum"), [(7, "Lumine".into())]);
+    }
+
+    #[test]
+    fn a_committed_relogin_keeps_the_nickname() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        named(&mut store, 7, "Lumine", now);
+
+        log_in(&mut store, 7, now);
+
+        assert_eq!(listed(&store, ""), [(7, "Lumine".into())]);
+    }
+
+    #[test]
+    fn a_nickname_from_a_game_not_holding_the_player_is_ignored() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        named(&mut store, 7, "Lumine", now);
+
+        store.set_nickname(sid(2), Uid(7), "Aether");
+        store.set_nickname(sid(1), Uid(9), "Paimon");
+
+        assert_eq!(listed(&store, ""), [(7, "Lumine".into())]);
     }
 }
