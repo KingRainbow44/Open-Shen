@@ -36,10 +36,9 @@ The game server: world tasks, login and save, offline operations.
   `required_nodes` for a stock op, a world command's canonical line parsed again (`tree.required`
   plus `.others`), a legacy custom spec's own node; no grants sent runs it with a throttled warning.
 - `src/admin/serve.rs`: `R.game.{id}.admin.command` (`recheck` first, a `QuestReport` op answered
-  here before any player lookup, the caller's language set as `CallerLang` for the op),
-  `R.game.{id}.admin.run` (with styled lines, `target_uid` the remembered target),
-  `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;
-  `announce_notify`.
+  here before any player lookup), `R.game.{id}.admin.run` (with styled lines, `target_uid` the
+  remembered target), `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command
+  table refresh; `announce_notify`.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,

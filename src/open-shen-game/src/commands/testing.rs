@@ -1,19 +1,34 @@
-//! Fixtures the command tests share: a stub lookup, two players and line runners.
+//! Fixtures the command tests share: a stub lookup, two players, worlds and line runners.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::{env, fs, process, thread};
 
 use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{
     Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
     LookupKey, OnlinePlayer, Players, Resolved, TargetSource, render,
 };
-use open_shen_ecs::prelude::{Entity, World};
+use open_shen_ecs::prelude::{
+    Entity, GameData, Outbox, PlayerIndex, SignalQueue, WallClock, World, WorldExec, spawn_player,
+};
+use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+use open_shen_player_core::item::BagLimits;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_transport::admin::admin_op;
-use open_shen_types::{PermissionSet, SPLIT_COMMANDS, Uid};
+use open_shen_types::{AvatarId, PermissionSet, SPLIT_COMMANDS, Uid, UnixMillis};
 
 use super::handler::{CommandTrees, Handler};
+use crate::runtime::testing::copy_dir;
 
 pub(crate) const ME: Uid = Uid(100_000_001);
 pub(crate) const LUMINE: Uid = Uid(100_000_002);
 pub(crate) const MORA: u32 = 202;
+/// The fixture pack's one avatar, which `avatar_world` owns.
+pub(crate) const TRAVELLER: u32 = 10000901;
+/// A copy of the traveller row that `avatar_pack` adds, so a born player has one to add.
+pub(crate) const XINGQIU: u32 = 10000025;
 
 /// Any decimal id of any table, any word of a keyed-by-name one, and Mora by name.
 struct Ids;
@@ -60,6 +75,10 @@ impl Players for Two {
 pub(crate) enum Ran {
     Op(admin_op::Op),
     Account(AccountCall),
+    /// A world command's handler with the args the target's world would get.
+    World(WorldExec, Args),
+    /// A local command's args, as this process would run them.
+    Local(Args),
     /// The reply's plain lines: a parse error, a refusal, or a builder's failure.
     Refused(Vec<String>),
 }
@@ -99,6 +118,8 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
     let built = match *dispatch.handler {
         Handler::Op(build) => build(args).map(|op| Ran::Op(op.op.expect("a built op is set"))),
         Handler::Account(build) => build(args).map(Ran::Account),
+        Handler::World(exec) => Ok(Ran::World(exec, args.clone())),
+        Handler::Local(_) => Ok(Ran::Local(args.clone())),
         other => panic!("{line} runs {other:?}, which builds nothing here"),
     };
 
@@ -160,7 +181,34 @@ pub(crate) fn op(command: CommandDef<Handler>, line: &str) -> admin_op::Op {
     match run(command, line) {
         Ran::Op(op) => op,
         Ran::Account(call) => panic!("{line} made the account call {call:?}"),
+        Ran::World(..) | Ran::Local(_) => panic!("{line} builds no op"),
         Ran::Refused(lines) => panic!("{line} was refused: {lines:?}"),
+    }
+}
+
+/// The args `line` hands its world command; panics with the reply when it runs none.
+pub(crate) fn world_args(command: CommandDef<Handler>, line: &str) -> Args {
+    match run(command, line) {
+        Ran::World(_, args) => args,
+        Ran::Refused(lines) => panic!("{line} was refused: {lines:?}"),
+        Ran::Op(_) | Ran::Account(_) | Ran::Local(_) => panic!("{line} runs nowhere but a world"),
+    }
+}
+
+/// `line` run through its world command on `player`: the reply's plain lines, or the failure.
+pub(crate) fn run_on(
+    world: &mut World,
+    player: Entity,
+    command: CommandDef<Handler>,
+    line: &str,
+) -> Result<String, String> {
+    let Ran::World(exec, args) = run(command, line) else {
+        panic!("{line} runs nowhere but a world");
+    };
+
+    match exec(world, player, &args) {
+        Ok(reply) => Ok(render::plain(&reply).join("\n")),
+        Err(failure) => Err(failure.text.to_plain()),
     }
 }
 
@@ -170,6 +218,7 @@ pub(crate) fn refused(command: CommandDef<Handler>, line: &str) -> String {
         Ran::Refused(lines) => lines.into_iter().next().unwrap_or_default(),
         Ran::Op(op) => panic!("{line} built {op:?}"),
         Ran::Account(call) => panic!("{line} made the account call {call:?}"),
+        Ran::World(..) | Ran::Local(_) => panic!("{line} ran"),
     }
 }
 
@@ -256,4 +305,72 @@ pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
         assert_eq!(subcommands, listed_subcommands, "the subcommands of {base}");
         assert_eq!(extra, listed_extra, "the extra nodes of {base}");
     }
+}
+
+/// The fixture pack plus Xingqiu, a copy of its traveller, so a born player has one to add.
+pub(crate) fn avatar_pack() -> ResourcePack {
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+    );
+    let root = env::temp_dir().join(format!(
+        "open-shen-game-avatar-{}-{}",
+        process::id(),
+        thread::current().name().unwrap_or("main").replace(':', "-")
+    ));
+    copy_dir(Path::new(fixture), &root);
+
+    let append = |file: &str, row: &dyn Fn(&mut serde_json::Value)| {
+        let path = root.join(file);
+        let mut rows: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let mut copy = rows[0].clone();
+        row(&mut copy);
+        rows.push(copy);
+        fs::write(&path, serde_json::to_vec(&rows).unwrap()).unwrap();
+    };
+
+    append("ExcelBinOutput/AvatarExcelConfigData.json", &|row| {
+        row["id"] = XINGQIU.into();
+    });
+
+    append("Index/Names/EN.json", &|row| {
+        *row = serde_json::json!({ "kind": "AVATAR", "id": XINGQIU, "name": "Xingqiu" });
+    });
+
+    let config = ResourcesConfig { path: root.clone() };
+    let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+
+    pack
+}
+
+/// A player still on the born screen: no avatar yet.
+pub(crate) fn unborn_world() -> (World, Entity) {
+    let mut world = World::new();
+    world.init_resource::<PlayerIndex>();
+    world.insert_resource(GameData(Arc::new(avatar_pack())));
+    world.insert_resource(BagLimits::default());
+    world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+    world.init_resource::<Outbox>();
+    world.init_resource::<SignalQueue>();
+    let player = spawn_player(&mut world, ME).unwrap();
+
+    (world, player)
+}
+
+/// A born player who owns the traveller.
+pub(crate) fn avatar_world() -> (World, Entity) {
+    let (mut world, player) = unborn_world();
+    let born = obtain(
+        &mut world,
+        player,
+        AvatarId(TRAVELLER),
+        ActionReasonType::GM,
+        AddNotify::Skip,
+    );
+    assert!(matches!(born, ObtainOutcome::Created { .. }), "{born:?}");
+    world.resource_mut::<Outbox>().take();
+
+    (world, player)
 }

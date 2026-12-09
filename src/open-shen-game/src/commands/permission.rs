@@ -54,8 +54,8 @@ mod tests {
     fn call(line: &str) -> AccountCall {
         match run(permission(), line) {
             Ran::Account(call) => call,
-            Ran::Op(op) => panic!("{line} built {op:?}"),
             Ran::Refused(lines) => panic!("{line} was refused: {lines:?}"),
+            _ => panic!("{line} made no account call"),
         }
     }
 

@@ -6,8 +6,11 @@ mod activity;
 mod activity_play;
 pub mod args;
 pub mod combat;
+mod coop;
 #[cfg(feature = "feature-exploration")]
 mod fishing;
+#[cfg(feature = "feature-gacha")]
+mod gacha;
 #[cfg(feature = "feature-gcg")]
 mod gcg;
 mod give;
@@ -22,6 +25,7 @@ mod permission;
 mod play;
 mod player_ops;
 mod quest;
+mod quest_report;
 pub mod registry;
 pub mod remote;
 #[cfg(feature = "feature-role-combat")]
@@ -29,6 +33,7 @@ mod role_combat;
 mod scene;
 mod server;
 mod spawn;
+mod team;
 #[cfg(test)]
 pub(crate) mod testing;
 mod time;
@@ -39,32 +44,8 @@ pub(crate) mod world;
 use std::sync::Arc;
 
 use open_shen_commands::CommandDef;
-
-use open_shen_ecs::prelude::{
-    Entity, GameData, ObjectGuid, PlayerUid, Recipient, Resource, WallClock, World, emit, send,
-};
-use open_shen_player_core::avatar::{
-    AddNotify, AvatarCore, ObtainOutcome, by_id, count, obtain, set_level_by_gm,
-    unlock_constellations,
-};
-use open_shen_player_core::basic::ChatBlock;
-use open_shen_player_core::basic::daily::force_refresh;
-use open_shen_player_core::basic::open_state::{self, OpenStateId};
-use open_shen_player_core::scene_progress::relock_points;
-use open_shen_player_quest::daily::{claim_by_gm, reset_vars_by_gm, set_by_gm};
-use open_shen_player_quest::exec::state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
-use open_shen_player_quest::gate::report::{QuestReport, render_json, render_text, report_live};
-use open_shen_player_quest::talk::on_talk;
-use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
-use open_shen_resources::{Lang, NameKind, ResourcePack};
+use open_shen_ecs::prelude::{Entity, Resource, World};
 use open_shen_transport::admin::{AdminOp, admin_op};
-use open_shen_types::{AvatarId, EntityId, Guid, MainQuestId, PointId, SceneId, TalkId};
-use open_shen_world_ability::PlayerTrainCalled;
-use open_shen_world_gadget::on_weather_change;
-use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::weather::forecast::force_forecast;
-use open_shen_world_scene::weather::{ClimateType, force_climate};
-use open_shen_world_scene::world::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 
 #[cfg(feature = "feature-activity")]
 pub(crate) use activity::act_dungeon;
@@ -72,15 +53,15 @@ pub(crate) use activity::act_dungeon;
 pub(crate) use activity_play::commands as activity_play_commands;
 pub use handle::ConsoleHandle;
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
+pub(crate) use quest_report::live_report;
 pub use registry::{CommandError, CommandRegistry};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
 pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 
-use args::{ArgError, ArgReader, Names};
+use args::{ArgError, ArgReader};
 use handler::Handler;
 
-use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::runtime::RuntimeEnv;
 
 pub struct CommandSpec {
@@ -109,7 +90,7 @@ pub enum TargetRule {
 pub enum SpecKind {
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
-    /// Runs on the game process that read the line, with no target: quest-report.
+    /// Runs on the game process that read the line, with no target.
     Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself.
     Builtin(Builtin),
@@ -132,10 +113,6 @@ pub enum Builtin {
 #[derive(Resource, Clone)]
 pub struct Commands(pub Arc<CommandRegistry>);
 
-/// The language of the op the world runs now, set by the admin executor before each op.
-#[derive(Resource, Clone, Copy)]
-pub struct CallerLang(pub Lang);
-
 /// The game's own commands on the tree, in name order.
 ///
 /// Plugins register theirs.
@@ -150,6 +127,8 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         fishing::fishing(),
         #[cfg(feature = "feature-gcg")]
         gcg::gcg(),
+        #[cfg(feature = "feature-gacha")]
+        gacha::gacha(),
         give::give(),
         player_ops::godmode(),
         scene::group(),
@@ -165,9 +144,12 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         give::mail(),
         #[cfg(feature = "world-play")]
         play::mpplay(),
+        coop::mpblock(),
         permission::permission(),
         player_ops::prop(),
         quest::quest(),
+        quest_report::quest_report(),
+        coop::questblock(),
         scene::randtask(),
         give::recharge(),
         #[cfg(feature = "world-play")]
@@ -175,6 +157,7 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         combat::serverbuff(),
         spawn::spawn(),
         scene::suite(),
+        team::team(),
         time::time(),
         player_ops::tp(),
         player_ops::unlockmap(),
@@ -190,8 +173,7 @@ fn stock_op(op: admin_op::Op) -> AdminOp {
 }
 
 pub fn stock() -> Vec<CommandSpec> {
-    #[cfg_attr(not(feature = "feature-gacha"), expect(unused_mut))]
-    let mut specs = vec![
+    vec![
         CommandSpec {
             name: "help",
             aliases: &["?"],
@@ -210,876 +192,13 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::None,
             kind: SpecKind::Builtin(Builtin::Target),
         },
-        CommandSpec {
-            name: "lockpoint",
-            aliases: &[],
-            usage: LOCKPOINT_USAGE,
-            summary: "lock scene points again, as before an unlock, until a quest opens them",
-            node: Some("command.lockpoint"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(lock_point),
-        },
-        CommandSpec {
-            name: "quest-report",
-            aliases: &["questreport"],
-            usage: "quest-report --live [--json] [--main <id>]",
-            summary: "list the main quests the gate blocks, with this game's failed execs",
-            node: Some("command.questreport"),
-            target: TargetRule::None,
-            kind: SpecKind::Local { check: check_report_args, exec: quest_report_line },
-        },
-        CommandSpec {
-            name: "questblock",
-            aliases: &[],
-            usage: QUEST_BLOCK_USAGE,
-            summary: "let the player into co-op past its co-op blocking quests, or restore the block",
-            node: Some("command.questblock"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(quest_block),
-        },
-        CommandSpec {
-            name: "talk",
-            aliases: &[],
-            usage: TALK_USAGE,
-            summary: "finish a talk as the client's talk request does: its execs, then its quests",
-            node: Some("command.talk"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(talk),
-        },
-        CommandSpec {
-            name: "mpblock",
-            aliases: &[],
-            usage: crate::coop::MP_BLOCK_USAGE,
-            summary: "block the player from co-op for some seconds, kicking its guests; 0 lifts it",
-            node: Some("command.mpblock"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(crate::coop::mp_block),
-        },
-        CommandSpec {
-            name: "clock",
-            aliases: &[],
-            usage: CLOCK_USAGE,
-            summary: "move the player's in-world clock forward to a time of day",
-            node: Some("command.clock"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(clock),
-        },
-        CommandSpec {
-            name: "dailytask",
-            aliases: &[],
-            usage: DAILYTASK_USAGE,
-            summary: "replace the player's commissions, claim the score reward or zero task vars",
-            node: Some("command.dailytask"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(daily_task),
-        },
-        CommandSpec {
-            name: "daily",
-            aliases: &[],
-            usage: DAILY_USAGE,
-            summary: "run the player's daily reset now, even before a saved reset on a later day",
-            node: Some("command.daily"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(daily),
-        },
-        CommandSpec {
-            name: "openstate",
-            aliases: &[],
-            usage: "openstate <id> [value] | openstate all | openstate reset",
-            summary: "set an open state, open every one, or reset to what a fresh login opens",
-            node: Some("command.openstate"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(open_state),
-        },
-        CommandSpec {
-            name: "relog",
-            aliases: &["reconnect"],
-            usage: "relog",
-            summary: "send the player back to the login screen to log in again",
-            node: Some("command.relog"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(relog),
-        },
-        CommandSpec {
-            name: "chatban",
-            aliases: &[],
-            usage: CHATBAN_USAGE,
-            summary: "keep the player from world and private chat for a time, or lift it",
-            node: Some("command.chatban"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(chat_ban),
-        },
-        CommandSpec {
-            name: "avatar",
-            aliases: &[],
-            usage: AVATAR_USAGE,
-            summary: "give the player an avatar, or set an owned avatar's level",
-            node: Some("command.avatar"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(avatar),
-        },
-        CommandSpec {
-            name: "talent",
-            aliases: &[],
-            usage: TALENT_USAGE,
-            summary: "unlock an owned avatar's constellations up to a count, free",
-            node: Some("command.talent"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(talent),
-        },
-        CommandSpec {
-            name: "team",
-            aliases: &[],
-            usage: TEAM_USAGE,
-            summary: "replace the player's field team, the first avatar leading",
-            node: Some("command.team"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(team),
-        },
-        CommandSpec {
-            name: "weather",
-            aliases: &[],
-            usage: WEATHER_USAGE,
-            summary: "force the climate of the player's weather area, or clear it",
-            node: Some("command.weather"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(weather),
-        },
-        CommandSpec {
-            name: "train",
-            aliases: &[],
-            usage: TRAIN_USAGE,
-            summary: "call the player's Snezhnaya train where they stand",
-            node: Some("command.train"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(train),
-        },
-        CommandSpec {
-            name: "abysswar",
-            aliases: &[],
-            usage: ABYSSWAR_USAGE,
-            summary: "start an Abyss war level or limit region for the player",
-            node: Some("command.abysswar"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(abyss_war),
-        },
-    ];
-    #[cfg(feature = "feature-gacha")]
-    specs.push(CommandSpec {
-        name: "gacha",
-        aliases: &[],
-        usage: GACHA_USAGE,
-        summary: "read the pack's gacha tables again and swap them into every world on this game",
-        node: Some("command.gacha"),
-        target: TargetRule::None,
-        kind: SpecKind::Local { check: check_gacha_args, exec: gacha_line },
-    });
-
-    specs
-}
-
-/// `all` opens what the early quests would, so the rest of the game is reachable without them.
-fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || "usage: openstate <id> [value] | openstate all | openstate reset".to_owned();
-    if let [all] = args
-        && all == "all"
-    {
-        let data = world.resource::<GameData>().0.clone();
-        let rows = &data.avatar().open_states;
-        let states = rows.iter().map(|row| (OpenStateId(row.id), 1));
-        open_state::set_many(world, player, states);
-
-        return Ok(vec![format!("opened {} open states", rows.len())]);
-    }
-
-    if let [reset] = args
-        && reset == "reset"
-    {
-        let open = open_state::reset(world, player);
-        return Ok(vec![format!("reset open states, {open} open")]);
-    }
-
-    let (id, value) = match args {
-        [id] => (id.as_str(), "1"),
-        [id, value] => (id.as_str(), value.as_str()),
-        _ => return Err(usage()),
-    };
-
-    let id = id.parse().map_err(|_| usage())?;
-    let value = value.parse().map_err(|_| usage())?;
-    open_state::set(world, player, OpenStateId(id), value);
-
-    Ok(vec![format!("set open state {id} to {value}")])
-}
-
-/// Makes the client log out and back in by itself.
-fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    if !args.is_empty() {
-        return Err("usage: relog".to_owned());
-    }
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    send(
-        world,
-        Recipient::Player(uid),
-        ClientReconnectNotify::default(),
-    );
-
-    Ok(vec![format!("sent {uid} back to log in")])
-}
-
-const CHATBAN_USAGE: &str = "chatban <seconds> | chatban off";
-
-/// Blocks the player's chat for `secs` seconds, or lifts the block with `off`.
-fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {CHATBAN_USAGE}");
-    let [arg] = args else {
-        return Err(usage());
-    };
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    if arg.eq_ignore_ascii_case("off") {
-        world.entity_mut(player).insert(ChatBlock::default());
-        return Ok(vec![format!("lifted the chat ban of {uid}")]);
-    }
-
-    let secs: u32 = arg
-        .parse()
-        .ok()
-        .filter(|secs| *secs > 0)
-        .ok_or_else(usage)?;
-    let now = world.resource::<WallClock>().now().as_secs();
-    let end_secs = u32::try_from(now).unwrap_or(u32::MAX).saturating_add(secs);
-    world.entity_mut(player).insert(ChatBlock { end_secs });
-
-    Ok(vec![format!("banned {uid} from chat until {end_secs}")])
-}
-
-const QUEST_BLOCK_USAGE: &str = "questblock unlock|normal";
-
-/// Lets co-op past the player's blocking quests, or restores the block.
-///
-/// The unlock lasts until `normal` or a relog.
-fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {QUEST_BLOCK_USAGE}");
-    let [mode] = args else {
-        return Err(usage());
-    };
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    if mode.eq_ignore_ascii_case("unlock") {
-        unlock_quest_block(world, player);
-        return Ok(vec![format!(
-            "co-op of {uid} now ignores its blocking quests"
-        )]);
-    }
-
-    if mode.eq_ignore_ascii_case("normal") {
-        normal_quest_block(world, player);
-        return Ok(vec![format!(
-            "co-op of {uid} honours its blocking quests again"
-        )]);
-    }
-
-    Err(usage())
-}
-
-pub(crate) const TALK_USAGE: &str = "talk finish <talk_id>";
-
-/// `NpcTalkReq`'s `on_talk` with no NPC, so a talk setting its gadget's state fails.
-pub(crate) fn talk(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {TALK_USAGE}");
-    let [finish, talk] = args else {
-        return Err(usage());
-    };
-
-    if !finish.eq_ignore_ascii_case("finish") {
-        return Err(usage());
-    }
-
-    let talk = talk.parse().map(TalkId).map_err(|_| usage())?;
-
-    let data = world.resource::<GameData>().0.clone();
-    if !data.quest().talk.talks.contains(talk) {
-        return Err(format!("no talk {talk}"));
-    }
-
-    on_talk(world, player, EntityId::from_raw(0), talk)
-        .map_err(|_| format!("talk {talk} stopped at a failing finish exec"))?;
-
-    Ok(vec![format!("finished talk {talk}")])
-}
-
-const TRAIN_USAGE: &str = "train call";
-
-/// The 7.2 call trigger gadget's `CallPlayerSnezhnayaTrain`, for a player with no gadget near.
-fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let [call] = args else {
-        return Err(format!("usage: {TRAIN_USAGE}"));
-    };
-
-    if !call.eq_ignore_ascii_case("call") {
-        return Err(format!("usage: {TRAIN_USAGE}"));
-    }
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    emit(world, PlayerTrainCalled { uid, state: None });
-
-    Ok(vec![format!("called the train of {uid}")])
-}
-
-const ABYSSWAR_USAGE: &str = "abysswar start <level|region> <id>";
-
-/// Starts the Abyss war as its start requests do, with none of their checks.
-fn abyss_war(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let (map, id) = abyss_war_arg(args)?;
-
-    set_abyss_war_state(world, player, map, &[id], ABYSS_WAR_STARTED);
-
-    Ok(vec![format!("started Abyss war {map:?} {id}")])
-}
-
-fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
-    let usage = || format!("usage: {ABYSSWAR_USAGE}");
-    let [start, map, id] = args else {
-        return Err(usage());
-    };
-
-    if !start.eq_ignore_ascii_case("start") {
-        return Err(usage());
-    }
-
-    let map = if map.eq_ignore_ascii_case("level") {
-        AbyssWarMap::Level
-    } else if map.eq_ignore_ascii_case("region") {
-        AbyssWarMap::LimitRegion
-    } else {
-        return Err(usage());
-    };
-
-    let id = id.parse().map_err(|_| usage())?;
-
-    Ok((map, id))
-}
-
-const DAILYTASK_USAGE: &str =
-    "dailytask set <daily_task_id...> | dailytask claim | dailytask resetvar [daily_task_id]";
-
-#[derive(Debug, PartialEq, Eq)]
-enum DailyTaskAction {
-    Set(Vec<u32>),
-    Claim,
-    ResetVar(Option<u32>),
-}
-
-/// Replaces the daily tasks, claims Katheryne's score reward or resets the task vars.
-fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let action = daily_task_arg(args)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    match action {
-        DailyTaskAction::Set(ids) => {
-            set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
-
-            let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
-            Ok(vec![format!(
-                "set the daily tasks of {uid} to {}",
-                ids.join(", ")
-            )])
-        }
-        DailyTaskAction::Claim => {
-            let items = claim_by_gm(world, player)
-                .map_err(|retcode| format!("the score reward of {uid} was refused: {retcode:?}"))?;
-
-            Ok(vec![format!(
-                "claimed the daily score reward of {uid}: {} item lines",
-                items.len()
-            )])
-        }
-        DailyTaskAction::ResetVar(task) => {
-            let held = reset_vars_by_gm(world, player, task)
-                .map_err(|retcode| format!("the var reset of {uid} was refused: {retcode:?}"))?;
-
-            let scope = task.map(|task| format!(" for {task}")).unwrap_or_default();
-            let done = if held { "reset the" } else { "no" };
-            Ok(vec![format!("{done} daily task vars of {uid}{scope}")])
-        }
-    }
-}
-
-fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
-    let usage = || format!("usage: {DAILYTASK_USAGE}");
-    let Some((action, ids)) = args.split_first() else {
-        return Err(usage());
-    };
-
-    if action.eq_ignore_ascii_case("claim") && ids.is_empty() {
-        return Ok(DailyTaskAction::Claim);
-    }
-
-    if action.eq_ignore_ascii_case("resetvar") {
-        return match ids {
-            [] => Ok(DailyTaskAction::ResetVar(None)),
-            [id] => id
-                .parse()
-                .map(|id| DailyTaskAction::ResetVar(Some(id)))
-                .map_err(|_| usage()),
-            _ => Err(usage()),
-        };
-    }
-
-    if !action.eq_ignore_ascii_case("set") || ids.is_empty() {
-        return Err(usage());
-    }
-
-    let ids = ids.iter().map(|id| id.parse().map_err(|_| usage()));
-
-    ids.collect::<Result<_, _>>().map(DailyTaskAction::Set)
-}
-
-const DAILY_USAGE: &str = "daily refresh";
-
-/// For a save whose reset a `time shift` then `time reset` left on a later day.
-fn daily(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    daily_arg(args)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    let held = force_refresh(world, player).ok_or("no daily reset here")?;
-
-    Ok(vec![format!(
-        "refreshed the day of {uid}; its saved reset was at {} ms",
-        held.0
-    )])
-}
-
-fn daily_arg(args: &[String]) -> Result<(), String> {
-    match args {
-        [action] if action.eq_ignore_ascii_case("refresh") => Ok(()),
-        _ => Err(format!("usage: {DAILY_USAGE}")),
-    }
-}
-
-const CLOCK_USAGE: &str = "clock <hour>[:<minute>]";
-const MINUTES_PER_HOUR: u32 = 60;
-
-/// Moves the game clock forward to the next such minute of the day, even when locked.
-fn clock(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let minute_of_day = clock_minute(args)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-
-    let minutes = set_game_time_by_gm(world, player, minute_of_day)
-        .map_err(|error| format!("game time of {uid} not set: {error}"))?;
-    let day = minutes / u64::from(MINUTES_PER_DAY);
-    let (hour, minute) = (
-        minute_of_day / MINUTES_PER_HOUR,
-        minute_of_day % MINUTES_PER_HOUR,
-    );
-
-    Ok(vec![format!(
-        "set the game clock to {hour:02}:{minute:02} of day {day}"
-    )])
-}
-
-/// The one `<hour>[:<minute>]` word as a minute of the day, 00:00 to 23:59.
-fn clock_minute(args: &[String]) -> Result<u32, String> {
-    let usage = || format!("usage: {CLOCK_USAGE}");
-    let [time] = args else {
-        return Err(usage());
-    };
-
-    let (hour, minute) = time.split_once(':').unwrap_or((time, "0"));
-    let (Ok(hour), Ok(minute)) = (hour.parse::<u32>(), minute.parse::<u32>()) else {
-        return Err(usage());
-    };
-
-    if hour >= MINUTES_PER_DAY / MINUTES_PER_HOUR || minute >= MINUTES_PER_HOUR {
-        return Err(usage());
-    }
-
-    Ok(hour * MINUTES_PER_HOUR + minute)
-}
-
-const AVATAR_USAGE: &str = "avatar add <avatar_id> | avatar level <avatar_id> <level>";
-
-fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    match args {
-        [verb, _] if verb.eq_ignore_ascii_case("add") => avatar_add(world, player, args),
-        [verb, rest @ ..] if verb.eq_ignore_ascii_case("level") && rest.len() == 2 => {
-            avatar_level(world, player, rest)
-        }
-        _ => Err(format!("usage: {AVATAR_USAGE}")),
-    }
-}
-
-/// Names in the language the admin executor set for the op, else English.
-fn caller_names<'a>(world: &World, data: &'a ResourcePack) -> Names<'a> {
-    let lang = world
-        .get_resource::<CallerLang>()
-        .map_or(Lang::En, |caller| caller.0);
-
-    Names { index: data.names(), lang }
-}
-
-/// Adds an avatar to the roster.
-///
-/// An owned id is refused, not turned into constellation items.
-fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let data = world.resource::<GameData>().0.clone();
-    let names = caller_names(world, &data);
-    let id = ArgReader::new(&args[1..])
-        .id("avatar_id", NameKind::Avatar, &names)
-        .map_err(|error| error.to_string())?;
-    let id = AvatarId(id);
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    // The born request refuses a player who already has an avatar.
-    if count(world, player) == 0 {
-        return Err(format!("{uid} has not chosen a traveler yet"));
-    }
-
-    if data.avatar().avatars.get(id).is_none() {
-        return Err(format!("no avatar {}", id.0));
-    }
-
-    if by_id(world, player, id).is_some() {
-        return Err(format!("avatar {} is already owned", id.0));
-    }
-
-    match obtain(world, player, id, ActionReasonType::GM, AddNotify::Send) {
-        ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
-        outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
-    }
-}
-
-/// Breaks through and levels an owned avatar for free, from `<avatar_id> <level>`.
-fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let data = world.resource::<GameData>().0.clone();
-    let names = caller_names(world, &data);
-    let mut reader = ArgReader::new(args);
-    let id = reader
-        .id("avatar_id", NameKind::Avatar, &names)
-        .map(AvatarId)
-        .map_err(|error| error.to_string())?;
-    let level = reader.u32("level").map_err(|error| error.to_string())?;
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
-
-    set_level_by_gm(world, avatar, level)
-        .map_err(|error| format!("avatar {} of {uid}: {error}", id.0))?;
-
-    let promote_level = world
-        .get::<AvatarCore>(avatar)
-        .map_or(0, |core| core.promote_level);
-
-    Ok(vec![format!(
-        "avatar {} of {uid} is level {level}, promote level {promote_level}",
-        id.0
-    )])
-}
-
-const TALENT_USAGE: &str = "talent unlock <avatar_id> <count>";
-
-/// The constellation count a talent line may ask for: a 7.2 skill depot lists six talents.
-const MAX_CONSTELLATIONS: u32 = 6;
-
-/// Unlocks the first `count` talents of the avatar's current skill depot.
-fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let data = world.resource::<GameData>().0.clone();
-    let names = caller_names(world, &data);
-    let (id, count) = talent_args(args, &names)?;
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
-
-    let unlocked = unlock_constellations(world, avatar, count)
-        .map_err(|error| format!("avatar {} of {uid}: {error}", id.0))?;
-
-    Ok(vec![format!(
-        "unlocked {} constellations of avatar {}, {count} in all",
-        unlocked.len(),
-        id.0
-    )])
-}
-
-/// The avatar, by id or name, and the constellation count of `unlock <avatar> <count>`.
-fn talent_args(args: &[String], names: &Names<'_>) -> Result<(AvatarId, usize), String> {
-    let usage = || format!("usage: {TALENT_USAGE}");
-    let [unlock, rest @ ..] = args else {
-        return Err(usage());
-    };
-
-    if !unlock.eq_ignore_ascii_case("unlock") || rest.len() != 2 {
-        return Err(usage());
-    }
-
-    let mut reader = ArgReader::new(rest);
-    let id = reader
-        .id("avatar_id", NameKind::Avatar, names)
-        .map_err(|error| error.to_string())?;
-    let count = reader.u32("count").map_err(|error| error.to_string())?;
-    if count > MAX_CONSTELLATIONS {
-        return Err(format!("count must be in 0..={MAX_CONSTELLATIONS}"));
-    }
-
-    Ok((AvatarId(id), count as usize))
-}
-
-const TEAM_USAGE: &str = "team set <avatar_id...>";
-
-/// The Party Setup screen's `SetUpAvatarTeamReq` on the current team, every check applied.
-fn team(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {TEAM_USAGE}");
-    let [verb, ids @ ..] = args else {
-        return Err(usage());
-    };
-
-    if !verb.eq_ignore_ascii_case("set") || ids.is_empty() {
-        return Err(usage());
-    }
-
-    let guids = team_guids(world, player, ids)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    crate::seam::set_up_current_team(world, player, &guids)
-        .map_err(|retcode| format!("team of {uid} not set: {retcode:?}"))?;
-
-    Ok(vec![format!("set the team of {uid} to {}", ids.join(" "))])
-}
-
-/// The owned avatars' guids, in the order given, the first one leading the team.
-fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>, String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let mut guids = Vec::with_capacity(ids.len());
-
-    for id in ids {
-        let id: u32 = id.parse().map_err(|_| format!("usage: {TEAM_USAGE}"))?;
-        let guid =
-            by_id(world, player, AvatarId(id)).and_then(|avatar| world.get::<ObjectGuid>(avatar));
-        let guid = guid.ok_or_else(|| format!("{uid} has no avatar {id}"))?;
-        guids.push(guid.0);
-    }
-
-    Ok(guids)
-}
-
-#[cfg(feature = "feature-gacha")]
-const GACHA_USAGE: &str = "gacha reload";
-
-#[cfg(feature = "feature-gacha")]
-fn check_gacha_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
-    match reader.word("action")? {
-        action if action.eq_ignore_ascii_case("reload") => Ok(()),
-        action => Err(ArgError::UnknownChoice(action.to_owned())),
-    }
-}
-
-/// `run_line` already ran `check_gacha_args` on these words.
-#[cfg(feature = "feature-gacha")]
-fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
-    let (rows, worlds) = crate::seam::gacha::reload(env)?;
-    Ok(vec![format!(
-        "reloaded {rows} gacha banner rows into {worlds} worlds"
-    )])
-}
-
-const WEATHER_USAGE: &str =
-    "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert [forecasts] | weather clear";
-
-/// Forces a climate by its exact name, and with a count that many forecasts too.
-fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let (climate, count) = weather_args(args)?;
-    let area =
-        force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
-    let forecasts = climate.map_or(0, |climate| force_forecast(world, player, climate, count));
-
-    // A forced climate moves the env animals too.
-    if let Some(scene) = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene)
-    {
-        on_weather_change(world, scene);
-    }
-
-    Ok(vec![match climate.and_then(ClimateType::name) {
-        Some(name) if forecasts > 0 => {
-            format!(
-                "forced weather area {} to {name} and its next {forecasts} forecasts",
-                area.0
-            )
-        }
-        Some(name) => format!("forced weather area {} to {name}", area.0),
-        None => format!("cleared weather area {}", area.0),
-    }])
-}
-
-/// The climate, `None` for `clear`, and how many forecasts take it.
-fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String> {
-    let usage = || format!("usage: {WEATHER_USAGE}");
-    let Some((word, rest)) = args.split_first() else {
-        return Err(usage());
-    };
-
-    let count = match rest {
-        [] => 0,
-        [count] => count.parse().map_err(|_| usage())?,
-        _ => return Err(usage()),
-    };
-
-    if word.eq_ignore_ascii_case("clear") && rest.is_empty() {
-        return Ok((None, 0));
-    }
-
-    let bare = strip_prefix_ignoring_case(word, "CLIMATE_");
-    let name = format!("CLIMATE_{}", bare.to_ascii_uppercase());
-
-    match ClimateType::from_name(&name) {
-        Some(ClimateType::NONE) | None => Err(usage()),
-        climate => Ok((climate, count)),
-    }
-}
-
-const LOCKPOINT_USAGE: &str = "lockpoint <scene_id> <point_id...>";
-
-/// Undoes `unlockmap` on the listed points.
-///
-/// A quest's own unlock still opens them again.
-fn lock_point(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {LOCKPOINT_USAGE}");
-    let Some((scene, points)) = args.split_first().filter(|(_, points)| !points.is_empty()) else {
-        return Err(usage());
-    };
-
-    let scene = scene.parse().map(SceneId).map_err(|_| usage())?;
-    let mut points = points
-        .iter()
-        .map(|point| point.parse().map(PointId))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| usage())?;
-    points.sort_unstable();
-    points.dedup();
-
-    let dropped = relock_points(world, player, scene, &points).map_err(|point| {
-        format!("point {point} of scene {scene} is unknown or open from the start")
-    })?;
-
-    Ok(vec![format!(
-        "locked {dropped} of {} points of scene {scene}",
-        points.len()
-    )])
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct ReportArgs {
-    json: bool,
-    main: Option<MainQuestId>,
-}
-
-/// `--live` is required: the offline report is the game binary's `quest-report` subcommand.
-fn report_args(reader: &mut ArgReader<'_>) -> Result<ReportArgs, ArgError> {
-    let (live, json, main) = (
-        reader.flag("live"),
-        reader.flag("json"),
-        reader.flag("main"),
-    );
-
-    if !live {
-        return Err(ArgError::Missing("--live"));
-    }
-
-    let main = match main {
-        true => Some(MainQuestId(reader.u32("main_id")?)),
-        false => None,
-    };
-
-    Ok(ReportArgs { json, main })
-}
-
-fn check_report_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
-    report_args(reader).map(drop)
-}
-
-/// `run_line` already ran `check_report_args` on these words.
-fn quest_report_line(env: &RuntimeEnv, args: &[String]) -> Result<Vec<String>, String> {
-    let mut reader = ArgReader::new(args);
-    let parsed = report_args(&mut reader).and_then(|parsed| reader.finish().map(|()| parsed));
-    let parsed = parsed.map_err(|error| error.to_string())?;
-
-    quest_report(env, parsed.json, parsed.main)
-}
-
-/// This process's view: each game counts its own failed execs.
-pub(crate) fn quest_report(
-    env: &RuntimeEnv,
-    json: bool,
-    main: Option<MainQuestId>,
-) -> Result<Vec<String>, String> {
-    let failures = env.preset.quest_exec_failures();
-    let mut report = report_live(&env.data, env.registry.plugins(), failures);
-    if let Some(main) = main {
-        if env.data.quest().mains.get(main).is_none() {
-            return Err(format!("main {main} is not in MainQuestExcelConfigData"));
-        }
-        report = only(report, main);
-    }
-
-    if json {
-        return Ok(vec![render_json(&report)]);
-    }
-
-    let mut text = String::new();
-    render_text(&report, &mut text);
-
-    Ok(text.lines().map(str::to_owned).collect())
-}
-
-fn only(mut report: QuestReport, main: MainQuestId) -> QuestReport {
-    report.blocked.retain(|(id, _)| *id == main);
-    report.recovered.retain(|(id, _)| *id == main);
-    if let Some(failed) = &mut report.failed_execs {
-        failed.retain(|(id, _), _| *id == main);
-    }
-
-    report.mains = 1;
-    report.startable = u32::from(report.blocked.is_empty());
-    let reasons = report.blocked.iter().flat_map(|(_, reasons)| reasons);
-    report.by_reason = reasons.map(|reason| (reason.kind(), 1)).collect();
-
-    report
-}
-
-fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
-    match word.get(..prefix.len()) {
-        Some(head) if head.eq_ignore_ascii_case(prefix) => &word[prefix.len()..],
-        _ => word,
-    }
+    ]
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-    use std::path::Path;
-    use std::sync::Arc;
-    use std::{env, fs, process, thread};
-
-    use open_shen_ecs::prelude::{Outbox, PlayerIndex, SignalQueue, WallClock, spawn_player};
-    use open_shen_player_core::item::BagLimits;
-    use open_shen_proto::Packet;
-    use open_shen_resources::{
-        Area, Lang, NameIndex, NameRow, PackDir, ResourcePack, ResourcesConfig,
-    };
-    use open_shen_types::{Uid, UnixMillis};
-
     use super::*;
     use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed};
-    use crate::coop::availability::QuestBlockUnlocked;
-    use crate::runtime::testing::copy_dir;
 
     #[test]
     fn the_stock_commands_split_as_the_grant_migration_lists() {
@@ -1097,16 +216,24 @@ mod tests {
             "online",
             r#"mail @s "Hello there" Body 202:10 104013:2 LIMIT=gm"#,
             "mail @s Hi Body",
+            "mpblock Lumine 0",
+            "mpblock @s 90",
             "perm set 7 command.*,-command.give.others",
             r#"permission replace "" command.give"#,
             "setprop @s player_level -1",
             "q ACCEPT @s 35104 Force",
             "quest finish @s 35104",
             "quest finish-parent Lumine 351",
+            "questblock @s UNLOCK",
+            "questblock Lumine normal",
+            "questreport LIVE json m35104",
+            "quest-report live main=351",
             "recharge @s mcoin 5001",
             "recharge @s battle-pass",
             "spawn Monster @s 21010101 7 8 x5 lv=90 ahead=3",
             "spawn gadget @s 70211101 ah5 count=2",
+            "team SET @s 10000025 10000901",
+            "team set Lumine 10000901",
             "time set 2026-11-30T12:00:00+08:00",
             "time shift +1d",
             "time reset",
@@ -1116,6 +243,8 @@ mod tests {
         ];
 
         assert_canonical_round_trips(stock_commands(), &lines);
+        #[cfg(feature = "feature-gacha")]
+        assert_canonical_round_trips(stock_commands(), &["gacha RELOAD"]);
     }
 
     /// Every compiled plugin's commands, as the stock game registers them.
@@ -1128,9 +257,96 @@ mod tests {
             .collect()
     }
 
+    fn plugin(name: &str) -> CommandDef<Handler> {
+        let found = plugin_commands()
+            .into_iter()
+            .find(|command| command.name() == name);
+        found.unwrap_or_else(|| panic!("no plugin registers {name}"))
+    }
+
     #[test]
     fn the_plugin_commands_split_as_the_grant_migration_lists() {
         assert_split_as_listed(plugin_commands());
+    }
+
+    #[test]
+    fn each_plugin_commands_canonical_line_parses_back_to_the_same_args() {
+        let lines = [
+            "abysswar start @s level 10",
+            "abysswar START Lumine Region 20238015",
+            "avatar add @s 10000025",
+            "avatar LEVEL @s 10000901 80",
+            "chatban @s 60",
+            "chatban Lumine OFF",
+            "clock @s 6:30",
+            "daily refresh @s",
+            "dailytask set @s 43211 43060",
+            "dailytask claim @s",
+            "dailytask resetvar @s",
+            "dailytask resetvar @s 42340",
+            "lockpoint @s 3 1 2",
+            "openstate @s all",
+            "openstate @s RESET",
+            "openstate @s 2 0",
+            "openstate @s 2",
+            "reconnect @s",
+            "talent unlock @s 10000032 6",
+            "talk finish @s 90401",
+            "train call @s",
+            "weather @s clear",
+            "weather @s Rain 3",
+            "weather @s climate_snow",
+        ];
+
+        assert_canonical_round_trips(plugin_commands(), &lines);
+    }
+
+    #[test]
+    fn the_plugin_commands_refuse_their_retired_forms() {
+        let retired = [
+            ("abysswar", "abysswar start level 10"),
+            ("abysswar", "abysswar @s start level 10"),
+            ("avatar", "avatar add 10000025"),
+            ("avatar", "avatar level 10000901 80"),
+            ("chatban", "chatban 60"),
+            ("chatban", "chatban @s 0"),
+            ("clock", "clock 7"),
+            ("daily", "daily refresh"),
+            ("dailytask", "dailytask set 43211"),
+            ("dailytask", "dailytask claim"),
+            ("lockpoint", "lockpoint 3 1"),
+            ("lockpoint", "lockpoint @s 3"),
+            ("openstate", "openstate all"),
+            ("relog", "relog"),
+            ("talent", "talent unlock 10000032 6"),
+            ("talent", "talent unlock @s 10000032 7"),
+            ("talk", "talk finish 90401"),
+            ("train", "train call"),
+            ("weather", "weather rain"),
+            ("weather", "weather @s none"),
+            ("weather", "weather @s clear 3"),
+        ];
+
+        for (name, line) in retired {
+            let reply = crate::commands::testing::refused(plugin(name), line);
+            assert!(reply.starts_with("Error: "), "{line}: {reply}");
+        }
+    }
+
+    #[test]
+    fn the_plugin_commands_hand_their_worlds_the_parsed_values() {
+        use crate::commands::testing::world_args;
+
+        let weather = world_args(plugin("weather"), "weather @s rain 3");
+        let clock = world_args(plugin("clock"), "clock @s 06:30");
+        let set = world_args(plugin("dailytask"), "dailytask set @s 43211 43060");
+        let state = world_args(plugin("openstate"), "openstate @s 2");
+
+        assert_eq!(weather.str("climate"), Ok("CLIMATE_RAIN"));
+        assert_eq!(weather.u32("forecasts"), Ok(3));
+        assert_eq!(clock.str("time"), Ok("06:30"));
+        assert_eq!(set.ids("tasks"), Ok(vec![43211, 43060]));
+        assert_eq!((state.id("open_state"), state.get("value")), (Ok(2), None));
     }
 
     #[cfg(all(
@@ -1172,490 +388,5 @@ mod tests {
 
         let commands = stock_commands().into_iter().chain(plugin_commands());
         assert_canonical_round_trips(commands.collect(), &lines);
-    }
-
-    fn index() -> NameIndex {
-        let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned(), alias: false };
-        let english = vec![
-            row(NameKind::Item, 104013, "Mystic Enhancement Ore"),
-            row(NameKind::Monster, 21010101, "Hilichurl"),
-            row(NameKind::Gadget, 70211101, "Chest"),
-            row(NameKind::Scene, 3, "BigWorld"),
-            row(NameKind::Avatar, 10000032, "Bennett"),
-        ];
-
-        NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
-    }
-
-    #[test]
-    fn quest_report_without_live_is_refused() {
-        let args = |words: &[&str]| {
-            let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
-            let mut reader = ArgReader::new(&words);
-            let parsed = report_args(&mut reader)?;
-
-            reader.finish().map(|()| parsed)
-        };
-
-        let shown = |json, main: Option<u32>| Ok(ReportArgs { json, main: main.map(MainQuestId) });
-
-        assert_eq!(args(&[]), Err(ArgError::Missing("--live")));
-        assert_eq!(args(&["--json"]), Err(ArgError::Missing("--live")));
-        assert_eq!(args(&["--live"]), shown(false, None));
-        assert_eq!(
-            args(&["--json", "--main", "351", "--live"]),
-            shown(true, Some(351))
-        );
-        assert_eq!(
-            args(&["--live", "--main"]),
-            Err(ArgError::Missing("main_id"))
-        );
-        assert_eq!(
-            args(&["--live", "--verbose"]),
-            Err(ArgError::TrailingArgs("--verbose".to_owned()))
-        );
-    }
-
-    /// The fixture pack plus Xingqiu, a copy of its traveller, so a born player has one to add.
-    fn avatar_pack() -> ResourcePack {
-        let fixture = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
-        );
-        let root = env::temp_dir().join(format!(
-            "open-shen-game-avatar-{}-{}",
-            process::id(),
-            thread::current().name().unwrap_or("main").replace(':', "-")
-        ));
-        copy_dir(Path::new(fixture), &root);
-
-        let append = |file: &str, row: &dyn Fn(&mut serde_json::Value)| {
-            let path = root.join(file);
-            let mut rows: Vec<serde_json::Value> =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            let mut copy = rows[0].clone();
-            row(&mut copy);
-            rows.push(copy);
-            fs::write(&path, serde_json::to_vec(&rows).unwrap()).unwrap();
-        };
-
-        append("ExcelBinOutput/AvatarExcelConfigData.json", &|row| {
-            row["id"] = XINGQIU.into();
-        });
-
-        append("Index/Names/EN.json", &|row| {
-            *row = serde_json::json!({ "kind": "AVATAR", "id": XINGQIU, "name": "Xingqiu" });
-        });
-
-        let config = ResourcesConfig { path: root.clone() };
-        let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
-        fs::remove_dir_all(&root).unwrap();
-
-        pack
-    }
-
-    const TRAVELLER: u32 = 10000901;
-    const XINGQIU: u32 = 10000025;
-
-    /// A player still on the born screen: no avatar yet.
-    fn unborn_world() -> (World, Entity) {
-        let mut world = World::new();
-        world.init_resource::<PlayerIndex>();
-        world.insert_resource(GameData(Arc::new(avatar_pack())));
-        world.insert_resource(BagLimits::default());
-        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
-        world.init_resource::<Outbox>();
-        world.init_resource::<SignalQueue>();
-        let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
-
-        (world, player)
-    }
-
-    fn avatar_world() -> (World, Entity) {
-        let (mut world, player) = unborn_world();
-        let born = obtain(
-            &mut world,
-            player,
-            AvatarId(TRAVELLER),
-            ActionReasonType::GM,
-            AddNotify::Skip,
-        );
-        assert!(matches!(born, ObtainOutcome::Created { .. }), "{born:?}");
-        world.resource_mut::<Outbox>().take();
-
-        (world, player)
-    }
-
-    fn add(world: &mut World, player: Entity, line: &str) -> Result<Vec<String>, String> {
-        let words = super::args::tokenize(line).unwrap();
-        avatar(world, player, &words)
-    }
-
-    fn added_notify(world: &mut World) -> Option<u32> {
-        let sent = world.resource_mut::<Outbox>().take();
-        sent.into_iter().find_map(|sent| match sent.packet {
-            Packet::AvatarAddNotify(notify) => notify.avatar.map(|avatar| avatar.avatar_id),
-            _ => None,
-        })
-    }
-
-    #[test]
-    fn avatar_add_obtains_a_new_avatar() {
-        let (mut world, player) = avatar_world();
-
-        let added = add(&mut world, player, "add 10000025");
-
-        assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
-        assert!(by_id(&world, player, AvatarId(XINGQIU)).is_some());
-        assert_eq!(added_notify(&mut world), Some(XINGQIU));
-    }
-
-    #[test]
-    fn avatar_add_takes_an_english_avatar_name() {
-        let (mut world, player) = avatar_world();
-
-        let added = add(&mut world, player, "add xingqiu");
-        let owned = add(&mut world, player, "add \"Fixture Traveller\"");
-
-        assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
-        assert_eq!(added_notify(&mut world), Some(XINGQIU));
-        assert_eq!(owned, Err("avatar 10000901 is already owned".to_owned()));
-    }
-
-    #[test]
-    fn names_follow_the_callers_language_and_default_to_english() {
-        let (mut world, _) = avatar_world();
-        let data = world.resource::<GameData>().0.clone();
-
-        let english = caller_names(&world, &data).lang;
-        world.insert_resource(CallerLang(Lang::Chs));
-        let chinese = caller_names(&world, &data).lang;
-
-        assert_eq!((english, chinese), (Lang::En, Lang::Chs));
-    }
-
-    #[test]
-    fn avatar_add_refuses_a_player_still_on_the_born_screen() {
-        let (mut world, player) = unborn_world();
-
-        let refused = add(&mut world, player, "add 10000025");
-
-        assert_eq!(
-            refused,
-            Err("100000001 has not chosen a traveler yet".to_owned())
-        );
-        assert_eq!(count(&world, player), 0);
-    }
-
-    #[test]
-    fn avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line() {
-        let (mut world, player) = avatar_world();
-        let usage = Err(format!("usage: {AVATAR_USAGE}"));
-
-        let cases = [
-            (
-                "add 10000901",
-                Err("avatar 10000901 is already owned".to_owned()),
-            ),
-            ("add 10000002", Err("no avatar 10000002".to_owned())),
-            (
-                "add nobody",
-                Err("no avatar_id is called nobody".to_owned()),
-            ),
-            ("add", usage.clone()),
-            ("add 10000025 90", usage.clone()),
-            ("del 10000025", usage.clone()),
-        ];
-        for (line, expected) in cases {
-            assert_eq!(add(&mut world, player, line), expected, "{line}");
-        }
-
-        assert_eq!(count(&world, player), 1);
-    }
-
-    #[test]
-    fn avatar_level_raises_an_owned_avatar_and_the_promote_level_it_needs() {
-        let (mut world, player) = avatar_world();
-
-        let set = add(&mut world, player, "level 10000901 30");
-
-        let reply = "avatar 10000901 of 100000001 is level 30, promote level 1";
-        assert_eq!(set, Ok(vec![reply.to_owned()]));
-        let avatar = by_id(&world, player, AvatarId(TRAVELLER)).unwrap();
-        let core = world.get::<AvatarCore>(avatar).unwrap();
-        assert_eq!((core.level, core.promote_level), (30, 1));
-        let sent = world.resource_mut::<Outbox>().take();
-        assert!(
-            sent.iter()
-                .any(|sent| matches!(sent.packet, Packet::AvatarPropNotify(_)))
-        );
-    }
-
-    #[test]
-    fn avatar_level_refuses_an_unowned_avatar_a_level_past_the_cap_and_a_bad_line() {
-        let (mut world, player) = avatar_world();
-        let usage = Err(format!("usage: {AVATAR_USAGE}"));
-
-        let cases = [
-            (
-                "level 10000025 30",
-                Err("100000001 has no avatar 10000025".to_owned()),
-            ),
-            (
-                "level 10000901 41",
-                Err("avatar 10000901 of 100000001: level must be in 1..=40".to_owned()),
-            ),
-            (
-                "level 10000901 0",
-                Err("avatar 10000901 of 100000001: level must be in 1..=40".to_owned()),
-            ),
-            (
-                "level 10000901 x",
-                Err("level must be a number, got x".to_owned()),
-            ),
-            ("level 10000901", usage.clone()),
-            ("level 10000901 30 1", usage),
-        ];
-        for (line, expected) in cases {
-            assert_eq!(add(&mut world, player, line), expected, "{line}");
-        }
-
-        let avatar = by_id(&world, player, AvatarId(TRAVELLER)).unwrap();
-        assert_eq!(world.get::<AvatarCore>(avatar).unwrap().level, 1);
-    }
-
-    #[test]
-    fn abysswar_takes_start_a_map_and_one_id() {
-        let parse = |line: &str| abyss_war_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("start level 10"), Ok((AbyssWarMap::Level, 10)));
-        let region = Ok((AbyssWarMap::LimitRegion, 20238015));
-        assert_eq!(parse("START Region 20238015"), region);
-        let usage = Err(format!("usage: {ABYSSWAR_USAGE}"));
-        for refused in [
-            "",
-            "start",
-            "start level",
-            "start level x",
-            "start level -1",
-            "start area 10",
-            "set level 10",
-            "start level 10 11",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn dailytask_takes_set_with_task_ids_or_a_bare_claim() {
-        let parse = |line: &str| daily_task_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("set 43211"), Ok(DailyTaskAction::Set(vec![43211])));
-        let two = DailyTaskAction::Set(vec![43211, 43060]);
-        assert_eq!(parse("SET 43211 43060"), Ok(two));
-        assert_eq!(parse("claim"), Ok(DailyTaskAction::Claim));
-        assert_eq!(parse("CLAIM"), Ok(DailyTaskAction::Claim));
-        assert_eq!(parse("resetvar"), Ok(DailyTaskAction::ResetVar(None)));
-        let one = DailyTaskAction::ResetVar(Some(42340));
-        assert_eq!(parse("RESETVAR 42340"), Ok(one));
-        let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
-        let refused = ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"];
-        let refused_reset = ["resetvar x", "resetvar 1 2", "resetvar -1"];
-        for refused in refused.into_iter().chain(refused_reset) {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn clock_reads_an_hour_or_an_hour_and_minute_of_the_day() {
-        let parse = |line: &str| clock_minute(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("0"), Ok(0));
-        assert_eq!(parse("7"), Ok(420));
-        assert_eq!(parse("06:30"), Ok(390));
-        assert_eq!(parse("23:59"), Ok(1439));
-        let usage = Err(format!("usage: {CLOCK_USAGE}"));
-        for refused in ["", "24", "12:60", "7:", ":30", "x", "-1", "7:30 2", "7.5"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
-        let index = index();
-        let names = Names { index: &index, lang: Lang::En };
-        let parse = |line: &str| talent_args(&super::args::tokenize(line).unwrap(), &names);
-
-        assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
-        assert_eq!(parse("UNLOCK bennett 0"), Ok((AvatarId(10000032), 0)));
-        assert_eq!(
-            parse("unlock 10000032 7"),
-            Err("count must be in 0..=6".to_owned())
-        );
-        assert_eq!(
-            parse("unlock 10000032 x"),
-            Err("count must be a number, got x".to_owned())
-        );
-        let usage = Err(format!("usage: {TALENT_USAGE}"));
-        for refused in [
-            "",
-            "unlock",
-            "unlock 10000032",
-            "lock 10000032 1",
-            "unlock 1 2 3",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn daily_takes_only_refresh() {
-        let parse = |line: &str| daily_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("refresh"), Ok(()));
-        assert_eq!(parse("REFRESH"), Ok(()));
-        let usage = Err(format!("usage: {DAILY_USAGE}"));
-        for refused in ["", "reset", "refresh now"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear() {
-        let parse = |line: &str| weather_args(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("rain"), Ok((Some(ClimateType(3)), 0)));
-        assert_eq!(parse("Thunderstorm"), Ok((Some(ClimateType(4)), 0)));
-        assert_eq!(parse("CLIMATE_SNOW 3"), Ok((Some(ClimateType(5)), 3)));
-        assert_eq!(parse("clear"), Ok((None, 0)));
-        let usage = Err(format!("usage: {WEATHER_USAGE}"));
-        for refused in [
-            "",
-            "none",
-            "climate_none",
-            "hail",
-            "3",
-            "rain x",
-            "rain -1",
-            "rain 3 4",
-            "clear 3",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[test]
-    fn lockpoint_relocks_the_listed_points_and_refuses_a_bad_line() {
-        use open_shen_ecs::prelude::{WorldKind, WorldOwner};
-        use open_shen_player_core::scene_progress::{is_point_unlocked, unlock_point};
-
-        let (mut world, player) = unborn_world();
-        world.insert_resource(WorldOwner { uid: Uid(100_000_001), kind: WorldKind::Big });
-        let (teyvat, waypoint) = (SceneId(3), PointId(1));
-        assert!(unlock_point(&mut world, player, teyvat, waypoint));
-        let run = |world: &mut World, line: &str| {
-            lock_point(world, player, &super::args::tokenize(line).unwrap())
-        };
-
-        let locked = run(&mut world, "3 1 1");
-        let again = run(&mut world, "3 1");
-        let unknown = run(&mut world, "3 1 404");
-
-        assert_eq!(
-            locked,
-            Ok(vec!["locked 1 of 1 points of scene 3".to_owned()])
-        );
-        assert_eq!(
-            again,
-            Ok(vec!["locked 0 of 1 points of scene 3".to_owned()])
-        );
-        assert!(!is_point_unlocked(&world, player, teyvat, waypoint));
-        let refused = "point 404 of scene 3 is unknown or open from the start";
-        assert_eq!(unknown, Err(refused.to_owned()));
-        for bad in ["", "3", "x 1", "3 y"] {
-            let usage = Err(format!("usage: {LOCKPOINT_USAGE}"));
-            assert_eq!(run(&mut world, bad), usage, "{bad}");
-        }
-    }
-
-    #[test]
-    fn chatban_sets_the_end_from_now_and_off_lifts_it() {
-        let (mut world, player) = unborn_world();
-        let run = |world: &mut World, line: &str| {
-            chat_ban(world, player, &super::args::tokenize(line).unwrap())
-        };
-
-        let banned = run(&mut world, "60");
-        let block = world.get::<ChatBlock>(player).copied();
-        let lifted = run(&mut world, "OFF");
-
-        let until = "banned 100000001 from chat until 1795003260".to_owned();
-        assert_eq!(banned, Ok(vec![until]));
-        assert_eq!(block, Some(ChatBlock { end_secs: 1_795_003_260 }));
-        let lift = "lifted the chat ban of 100000001".to_owned();
-        assert_eq!(lifted, Ok(vec![lift]));
-        assert_eq!(world.get::<ChatBlock>(player), Some(&ChatBlock::default()));
-        for bad in ["", "0", "-5", "x", "60 60"] {
-            let usage = Err(format!("usage: {CHATBAN_USAGE}"));
-            assert_eq!(run(&mut world, bad), usage, "{bad}");
-        }
-    }
-
-    #[test]
-    fn team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned() {
-        let (mut world, player) = avatar_world();
-        obtain(
-            &mut world,
-            player,
-            AvatarId(XINGQIU),
-            ActionReasonType::GM,
-            AddNotify::Skip,
-        );
-        let guid = |id| {
-            let avatar = by_id(&world, player, AvatarId(id)).unwrap();
-            world.get::<ObjectGuid>(avatar).unwrap().0
-        };
-
-        let words = |line: &str| super::args::tokenize(line).unwrap();
-
-        let ordered = team_guids(&world, player, &words("10000025 10000901"));
-        assert_eq!(ordered, Ok(vec![guid(XINGQIU), guid(TRAVELLER)]));
-        let missing = team_guids(&world, player, &words("10000901 10000030"));
-        assert_eq!(missing, Err("100000001 has no avatar 10000030".to_owned()));
-        let bad = team_guids(&world, player, &words("10000901 x"));
-        assert_eq!(bad, Err(format!("usage: {TEAM_USAGE}")));
-    }
-
-    #[test]
-    fn team_takes_set_and_at_least_one_avatar() {
-        let (mut world, player) = avatar_world();
-        for bad in ["", "set", "add 10000901"] {
-            let words = super::args::tokenize(bad).unwrap();
-            let usage = Err(format!("usage: {TEAM_USAGE}"));
-            assert_eq!(team(&mut world, player, &words), usage, "{bad}");
-        }
-    }
-
-    #[test]
-    fn questblock_unlock_marks_the_player_and_normal_clears_it() {
-        let (mut world, player) = unborn_world();
-        let run = |world: &mut World, line: &str| {
-            quest_block(world, player, &super::args::tokenize(line).unwrap())
-        };
-
-        let unlocked = run(&mut world, "unlock");
-        let marked = world.get::<QuestBlockUnlocked>(player).is_some();
-        let normal = run(&mut world, "NORMAL");
-
-        let unlock_line = "co-op of 100000001 now ignores its blocking quests".to_owned();
-        assert_eq!(unlocked, Ok(vec![unlock_line]));
-        assert!(marked);
-        let normal_line = "co-op of 100000001 honours its blocking quests again".to_owned();
-        assert_eq!(normal, Ok(vec![normal_line]));
-        assert!(world.get::<QuestBlockUnlocked>(player).is_none());
-        for bad in ["", "on", "unlock normal"] {
-            let usage = Err(format!("usage: {QUEST_BLOCK_USAGE}"));
-            assert_eq!(run(&mut world, bad), usage, "{bad}");
-        }
     }
 }

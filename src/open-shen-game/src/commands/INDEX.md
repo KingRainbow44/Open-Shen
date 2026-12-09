@@ -39,8 +39,13 @@ every frontend awaits (`Console`).
   avatar set to that percent of its max HP) and `serverbuff add|del <player> <buff>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
+- `coop.rs`: `questblock <player> unlock|normal` (coop's `unlock_quest_block` and
+  `normal_quest_block`) and `mpblock <player> <seconds>` (coop's `mp_block`, 0 lifting it), world
+  commands of the game's own.
 - `fishing.rs`: With feature-exploration, `fishing cast <player> <bait> [fish_entity_id]`
   (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait.
+- `gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's gacha `reload`
+  on this game.
 - `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
   `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
   `start_by_console`, and `hp <player> char <id>|card <guid> <hp>`, `dice` and `hand` as the multi
@@ -50,10 +55,11 @@ every frontend awaits (`Console`).
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
   reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
   editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
-  from node's table, with `suggest` and a caller's `lang_of`; `TargetMemory`, a frontend's
+  from node's table, with `suggest`; `TargetMemory`, a frontend's
   remembered target, and `TargetMemories`, the console's per uid; `NoPlayers`.
-- `handler.rs`: `Handler` (`Op`, `Account` and `World` for typed commands, a spec by index, or
-  another game's command), `OpBuilder`, `AccountBuilder`, the specs as `legacy` trees beside the
+- `handler.rs`: `Handler` (`Op`, `Account`, `Local` and `World` for typed commands, a spec by
+  index, or another game's command), `OpBuilder`, `AccountBuilder`, `LocalBuilder`, `LocalRun` (a
+  local spec's words or a typed local command's args), the specs as `legacy` trees beside the
   typed commands, `prepare` (a built op or account call, a world command's canonical words as a
   `CustomOp` with its tree hash, a spec's raw words routed or checked for a `LocalRun`).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
@@ -62,7 +68,7 @@ every frontend awaits (`Console`).
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
   the line's language with the pack's `GroupIndex`, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own.
-- `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
+- `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
 - `lookup/groups.rs`: `GroupIndex`, each listed scene group's `GroupFacts` (suites, monster and
@@ -75,42 +81,10 @@ every frontend awaits (`Console`).
   title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
-- `mod.rs`: The stock specs (`help`, `target`,
-  `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `mpblock`,
-  `clock`, `dailytask`, `daily`,
-  `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `train`, `abysswar`,
-  `gacha`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
-  report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
-  <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
-  and answering how many of the distinct points it found unlocked;
-  `dailytask set <daily_task_id...>` is custom, official GM `DAILYTASK CLEAR` then `ADD` through
-  player-quest's `daily::set_by_gm`, stamped as today's refresh, and `dailytask claim` its
-  `daily::claim_by_gm`, Katheryne's score talk; `daily refresh` is custom,
-  player-core's `daily::force_refresh`, past a saved reset on a later day; `openstate` runs as a
-  custom command, `all` as one
-  `OpenStateUpdateNotify` of every stored state, `reset` back to what a fresh login opens, client-opened states kept; `relog` (alias `reconnect`) is custom too and
-  sends the target a `ClientReconnectNotify`; `chatban <seconds> | off` is custom, setting
-  player-core's `ChatBlock` to now plus the seconds or clearing it; `questblock unlock|normal` is custom, official GM
-  `QUEST BLOCK UNLOCK|NORMAL` through coop's `unlock_quest_block` and `normal_quest_block`;
-  `talk finish <talk_id>` is custom, player-quest's `talk::on_talk` with no NPC entity; `team set <avatar_id...>`
-  is custom, the seam's `set_up_current_team` with the owned avatars in order; `avatar add <id>` is custom, player-core's `obtain`
-  with the add notify, taking a name in the caller's language or English too, refusing an unknown or already owned avatar
-  and a player still on the born screen; `avatar level <id> <level>` is custom, official GM `BREAK`
-  then `LEVEL` through player-core's `set_level_by_gm` on an owned avatar; `talent unlock <avatar_id> <count>` is custom, official
-  GM `TALENT UNLOCK` by count through player-core's `unlock_constellations`, refusing a count below
-  the unlocked ones; `clock <hour>[:<minute>]` is custom, official GM `PLAYER CHANGE_GAME_TIME`
-  through world-scene's `set_game_time_by_gm`, refused to a co-op guest;
-  `weather <climate> [forecasts]|clear` is custom, official
-  GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in
-  and `force_forecast` on that many of its forecasts,
-  then world-gadget's `on_weather_change` on the target's scene (official GM does not);
-  `train call` is custom, emitting world-ability's `PlayerTrainCalled` for the target;
-  `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
-  `gacha reload`, with feature-gacha, is local, the seam's gacha `reload` on this game.
-  The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`, `Local`, `Builtin`),
-  `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world resource, `CallerLang`
-  (the language of the op a world runs, which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
-  from the dispatcher.
+- `mod.rs`: The stock specs (`help`, `target`); `stock_commands`, the typed commands in name
+  order. The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`, `Local`, `Builtin`),
+  `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world resource;
+  `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
 - `play.rs`: With world-play, `sceneplay open|close <player> <play>` and `sceneplay battle <player>
   <play> <1|2|3> | 4 <progress>` (official GM `SCENEPLAY`, the seam's `open_by_gm`, `close_by_gm`,
@@ -120,6 +94,8 @@ every frontend awaits (`Console`).
   `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
 - `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish <player> <quest>`,
   `quest clear|finish-parent <player> <main_quest>`.
+- `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
+  `live_report`, the report it and a uid 0 `QuestReport` op both print.
 - `registry.rs`: `CommandRegistry` (the specs by name or alias in any case, `custom`, `visible_to`;
   every command as a tree, `typed`, `world_command`, `tree_hash`) and the build checks,
   `CommandError`.
@@ -147,11 +123,14 @@ every frontend awaits (`Console`).
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
-- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args
-  (and with `parsed_with_handler` the handler) a line parses to, a line's canonical form with its
-  target, `run_world` on a world for a world command, the check
-  that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
-  back to the same arguments.
+- `team.rs`: `team set <player> <avatar...>`, the seam's `set_up_current_team` with the owned
+  avatars in order, a world command of the game's own.
+- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command (a world
+  command's args, or run on a world), the args (and with `parsed_with_handler` the handler) a line
+  parses to, a line's canonical form with its target, `run_world` on a world for a world command,
+  the check that a batch's subcommand nodes match `SPLIT_COMMANDS` (for a built tree too), the
+  check that canonical lines parse back to the same arguments, and the avatar fixture pack with its
+  unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
   writes as the region's `clock/<region>` sdk setting.
 - `widget.rs`: With feature-widget, `widget clearcd <player>` (072's `cooldown::clear`), `widget

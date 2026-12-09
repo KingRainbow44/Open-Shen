@@ -90,7 +90,7 @@ mod tests {
     fn refused_as(held: &str, line: &str) -> Option<String> {
         match run_as(quest(), held, line) {
             Ran::Refused(lines) => lines.into_iter().next(),
-            Ran::Op(_) | Ran::Account(_) => None,
+            _ => None,
         }
     }
 

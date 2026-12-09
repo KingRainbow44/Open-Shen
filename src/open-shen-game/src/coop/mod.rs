@@ -26,7 +26,7 @@ pub(crate) use admit::{Admission, admit, arrived, arrived_home, has_pre_entered,
 pub use apply::matchjoin::{pre_approve, set_world_mp_mode};
 pub(crate) use home::{announced_homes, on_conflicting_homes, on_home_save_event, reachable};
 pub use leave::Dissolving;
-pub(crate) use leave::{MP_BLOCK_USAGE, dissolve, kick_by_play, left, mp_block};
+pub(crate) use leave::{dissolve, kick_by_play, left, mp_block};
 pub use service::{CoopService, start};
 
 use crate::config::CoopSection;

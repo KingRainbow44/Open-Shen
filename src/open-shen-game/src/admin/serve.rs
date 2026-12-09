@@ -8,7 +8,6 @@ use open_shen_commands::render::plain;
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
-use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
     QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, StyledLine, SuggestCommandReq,
@@ -26,7 +25,6 @@ use tracing::debug;
 use crate::admin::exec::exec;
 use crate::admin::recheck::recheck;
 use crate::commands;
-use crate::commands::CallerLang;
 use crate::commands::handle::Console;
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
@@ -94,9 +92,7 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
 }
 
 async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
-    let caller = request.message.caller.as_ref();
-    let lang = console.lang_of(language(caller));
-    let reply = match command(&console.env, lang, &request.message).await {
+    let reply = match command(&console.env, &request.message).await {
         Ok(output) => AdminCommandRsp {
             retcode: Retcode::SUCC.0,
             output,
@@ -110,13 +106,12 @@ async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCo
     }
 }
 
-/// Runs the op on the world holding `uid`, reading names in `lang`.
+/// Runs the op on the world holding `uid`.
 ///
 /// Refused first when the grants the caller sent lack a node the op needs.
 /// A player who left is `NotHere`, so the router locates again.
 pub(crate) async fn command(
     env: &RuntimeEnv,
-    lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<Vec<String>, AdminError> {
     recheck(&env.commands, &env.data, request)?;
@@ -132,7 +127,6 @@ pub(crate) async fn command(
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
-            cx.world.insert_resource(CallerLang(lang));
             exec(cx.world, player, &op).map_err(AdminError::from)
         })
         .await;
@@ -148,10 +142,10 @@ pub(crate) async fn command(
 async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String>, AdminError> {
     let main = (op.main_id != 0).then_some(MainQuestId(op.main_id));
     let (env, json) = (env.clone(), op.json);
-    let report = tokio::task::spawn_blocking(move || commands::quest_report(&env, json, main));
+    let report = tokio::task::spawn_blocking(move || commands::live_report(&env, json, main));
 
     match report.await {
-        Ok(report) => report.map_err(AdminError::BadArgument),
+        Ok(report) => report.map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
         Err(error) => Err(AdminError::Internal(format!("the report task: {error}"))),
     }
 }
@@ -336,10 +330,7 @@ mod tests {
             ..AdminCommandReq::default()
         };
 
-        assert_eq!(
-            command(&env, Lang::En, &request).await,
-            Err(AdminError::NotHere)
-        );
+        assert_eq!(command(&env, &request).await, Err(AdminError::NotHere));
     }
 
     #[tokio::test]
@@ -360,28 +351,7 @@ mod tests {
         };
 
         let denied = AdminError::PermissionDenied("command.give".to_owned());
-        assert_eq!(command(&env, Lang::En, &request).await, Err(denied));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_op_leaves_the_callers_language_for_the_world_to_read_names_in() {
-        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
-        harness.log_in_new(1, 100_000_001).await;
-        let env = harness.env.clone();
-        let request = AdminCommandReq {
-            uid: 100_000_001,
-            op: Some(AdminOp {
-                op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
-                ..AdminOp::default()
-            }),
-            ..AdminCommandReq::default()
-        };
-
-        let _ = command(&env, Lang::Chs, &request).await;
-
-        let world = env.login.locator.world_of(Uid(100_000_001)).unwrap();
-        let lang = world.run(|cx| cx.world.resource::<CallerLang>().0).await;
-        assert_eq!(lang.unwrap(), Lang::Chs);
+        assert_eq!(command(&env, &request).await, Err(denied));
     }
 
     /// Main 901 runs, main 902 waits on a finish content from a later client.
@@ -438,9 +408,7 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let text = command(&env, Lang::En, &report_request(false, 0))
-            .await
-            .unwrap();
+        let text = command(&env, &report_request(false, 0)).await.unwrap();
 
         assert_eq!(
             text[0],
@@ -457,13 +425,9 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let blocked = command(&env, Lang::En, &report_request(true, 902))
-            .await
-            .unwrap();
-        let running = command(&env, Lang::En, &report_request(false, 901))
-            .await
-            .unwrap();
-        let unknown = command(&env, Lang::En, &report_request(false, 903)).await;
+        let blocked = command(&env, &report_request(true, 902)).await.unwrap();
+        let running = command(&env, &report_request(false, 901)).await.unwrap();
+        let unknown = command(&env, &report_request(false, 903)).await;
 
         let [json] = blocked.as_slice() else {
             panic!("one json line expected, got {blocked:?}");
@@ -481,7 +445,7 @@ mod tests {
             running.last().unwrap(),
             "main 901: exec QUEST_EXEC_SET_QUEST_VAR failed 1 times"
         );
-        let missing = "main 903 is not in MainQuestExcelConfigData".to_owned();
+        let missing = "No main quest has the id 903.".to_owned();
         assert_eq!(unknown, Err(AdminError::BadArgument(missing)));
     }
 
