@@ -30,8 +30,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   unknown-key fallback, `Resolved` and `Candidate`.
 - `src/named.rs`: Named parameter words: `lv90`, `lv=90`, `level=90`.
 - `src/parse.rs`: `CommandTree::parse`, the walk: literals first, backtracking, furthest error,
-  the omitted target slot, named parameters, `Parsed` with its canonical line and its words as
-  typed (quotes kept) without the target; `command_name`.
+  the omitted target slot, named parameters, an unknown type passing the rest of the line as
+  typed, `Parsed` with its canonical line and its words as typed (quotes kept) without the target;
+  `command_name`.
 - `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait and `Caller`.
 - `src/reader.rs`: The tokenizer, byte for byte the game console's, with spans, partial reads,
   `quote` and `Word::typed`, a word written back as the line had it.

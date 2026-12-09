@@ -51,7 +51,7 @@ pub enum ArgType {
         element: Box<ArgType>,
         min: usize,
     },
-    /// A type from a newer game this build lacks; one word passes as typed.
+    /// A type from a newer game this build lacks; the line from here passes as typed.
     #[serde(other)]
     Unknown,
 }

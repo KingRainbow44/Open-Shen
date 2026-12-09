@@ -11,7 +11,7 @@ use crate::help::HelpLayout;
 use crate::lookup::{Lookup, LookupCx};
 use crate::named;
 use crate::player::{self, Caller, PlayerSpec, Players};
-use crate::reader::{self, Word};
+use crate::reader::{self, Word, quote};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, RunId, TargetRule};
 
 /// Who is asking and what the frontend can resolve for them.
@@ -427,7 +427,7 @@ impl<'a, H> Walk<'a, H> {
             };
 
             positional = true;
-            let read = match named {
+            let read = match named && *ty != ArgType::Unknown {
                 true => self.parameter_shaped(&state, id, name, ty),
                 false => self.argument(&state, id, name, ty),
             };
@@ -505,6 +505,10 @@ impl<'a, H> Walk<'a, H> {
                 NodeKind::Argument { name, ty } => (name, ty),
             };
 
+            if *ty == ArgType::Unknown {
+                return Ok(self.unchecked(&state, id, name));
+            }
+
             if *ty == ArgType::Player
                 && let Some(skipped) = self.skip_target(&state, id)
             {
@@ -571,6 +575,7 @@ impl<'a, H> Walk<'a, H> {
             ArgType::Player => self.player(state, id),
             ArgType::Greedy { max_chars } => self.greedy(state, id, name, *max_chars),
             ArgType::Repeat { min, .. } => self.repeat(state, id, name, ty, *min),
+            ArgType::Unknown => Ok(self.unchecked(state, id, name)),
             _ => {
                 let word = &self.words[state.pos];
                 let value = self.parse_value(ty, name, word, state).map_err(|kind| {
@@ -583,6 +588,36 @@ impl<'a, H> Walk<'a, H> {
                 self.walk(next)
             }
         }
+    }
+
+    /// Takes the rest of the line as typed, as this build can't tell how many words the type reads.
+    fn unchecked(&self, state: &State, id: NodeId, name: &str) -> State {
+        let rest = &self.words[state.pos..];
+        let mut next = state.enter(id, self.words.len());
+        next.canonical
+            .extend(rest.iter().map(|word| quote(&word.text, word.quoted)));
+        if let Some(first) = rest.first() {
+            next.args
+                .insert(name, ArgValue::Word(first.text.as_str().into()));
+        }
+
+        // The path stops here, so only the grants up to this node get checked before the game.
+        next.node = self.runnable_from(id);
+
+        next
+    }
+
+    fn runnable_from(&self, id: NodeId) -> NodeId {
+        if self.tree.node(id).run.is_some() {
+            return id;
+        }
+
+        let (child, _) = self
+            .tree
+            .children(id)
+            .next()
+            .expect("a node that can't run has children");
+        self.runnable_from(child)
     }
 
     pub(crate) fn parse_value(
@@ -1387,6 +1422,24 @@ mod tests {
         assert_eq!(audit(&typed_in), "spawn monster @100000002 21010101");
         assert_eq!(audit(&left_out), "kill @100000002 self");
         assert_eq!(audit(&untargeted), "announce 5 \"Hi\"");
+    }
+
+    #[test]
+    fn a_line_passes_unchecked_from_an_argument_of_unknown_type() {
+        let later = || {
+            command("later", "command.later").then(
+                arg("when", ArgType::Unknown).then(arg("count", ArgType::int(1, 9)).runs("later")),
+            )
+        };
+
+        let run = typed(later(), "later \"next week\" count=x 99");
+        assert_eq!(run.handler(), "later");
+        assert_eq!(
+            run.parsed.as_ref().unwrap().canonical_args(),
+            "\"next week\" count=x 99"
+        );
+        assert_eq!(typed(later(), "later").handler(), "later");
+        assert!(typed(testing::give(), "give @s mora 10 x").parsed.is_err());
     }
 
     #[test]
