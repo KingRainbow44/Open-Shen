@@ -1608,3 +1608,12 @@ recharge) under the feature each proves:
   share `check_running` with `buy`. Tests: feature-shop
   `using_the_hymn_item_unlocks_the_paid_track_as_a_purchase` and
   `a_hymn_item_the_pass_cannot_take_is_refused_and_kept`. In-game: FEA-430, not run.
+- [12-09-2026] (18:36:20) `fix/battle-pass-paid-display` (C-54 on PLT-295), read from the 7.2
+  client: the battle pass page context sets the "Unlock Gnostic Hymn" button active on the level
+  tab when closed function 23 is not listed, and reads nothing of the pass for it; its label is a
+  fixed text. The schedule apply copies `unlock_status` (13) into the pass data, where "free" is
+  `unlock_status == 1`, and keeps `paid_platform_flags` (7) on the module, where "paid on this
+  platform" is `flags & (1 << category)`, category 2 on PS4 and PS5 and 1 elsewhere. The admin
+  grant and the Hymn order share `unlock_paid`, which sends PAID and flag 2, so no server change;
+  PLT-295's and ACC-219's checks now expect the Hymn badge's lock gone and a paid claim, as
+  FEA-56's ticked console check does.
