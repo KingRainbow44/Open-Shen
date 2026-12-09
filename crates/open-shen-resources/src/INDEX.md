@@ -647,8 +647,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   unknown field failing the load; read as `DailyTaskTables::pool`.
 - `server/drop/chest.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
-  the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
-  starting at level 1 fails the load.
+  the highest `minLevel` not above a level and `tags`; optional, and a repeated tag and level or a
+  tag not starting at level 1 fails the load.
 - `server/drop/chest_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
