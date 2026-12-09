@@ -1,5 +1,7 @@
 //! The shop requests: the mall tabs, one shop's goods, buying one or a batch, activity sheets.
 
+use std::collections::HashSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props;
@@ -60,9 +62,13 @@ pub(crate) fn on_get_shop_batch(
     ctx: &HandlerCtx,
     req: GetShopBatchReq,
 ) -> GetShopBatchRsp {
-    let shops = req.shop_type_list.iter();
-    let shop_list = shops
-        .filter_map(|&shop_type| shop(world, ctx.player, shop_type).ok())
+    // The list has no cap, so a repeated type would rebuild its shop on the world thread.
+    let mut seen = HashSet::new();
+    let mut shop_types = req.shop_type_list;
+    shop_types.retain(|&shop_type| seen.insert(shop_type));
+    let shop_list = shop_types
+        .into_iter()
+        .filter_map(|shop_type| shop(world, ctx.player, shop_type).ok())
         .collect();
 
     GetShopBatchRsp { shop_list, ..GetShopBatchRsp::default() }
@@ -451,12 +457,12 @@ mod tests {
     }
 
     #[test]
-    fn a_shop_batch_lists_each_open_shop_in_order_and_leaves_out_the_refused() {
+    fn a_shop_batch_lists_each_open_shop_once_in_order_and_leaves_out_the_refused() {
         let mut harness = Harness::new();
         harness.close_open_state(CITY_OPEN_STATE);
         let ctx = harness.ctx();
         let req = GetShopBatchReq {
-            shop_type_list: vec![REST_SHOP, CITY, 4242, PAIMON],
+            shop_type_list: vec![REST_SHOP, CITY, 4242, PAIMON, REST_SHOP, PAIMON],
             ..GetShopBatchReq::default()
         };
 
@@ -464,6 +470,7 @@ mod tests {
 
         let types: Vec<u32> = rsp.shop_list.iter().map(|shop| shop.shop_type).collect();
         assert_eq!(types, [REST_SHOP, PAIMON]);
+
         let paimon = GetShopReq { shop_type: PAIMON, ..GetShopReq::default() };
         let alone = on_get_shop(&mut harness.world, &ctx, paimon).shop.unwrap();
         assert_eq!(rsp.shop_list[1], alone);
