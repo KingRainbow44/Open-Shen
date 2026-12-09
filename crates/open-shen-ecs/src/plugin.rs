@@ -94,6 +94,14 @@ pub type WorldExec = fn(&mut World, Entity, &Args) -> Result<Reply, Failure>;
 /// A command a plugin registers, run on the world of the player it targets.
 pub type WorldCommand = CommandDef<WorldExec>;
 
+/// The uid of a world command's target, for its reply.
+pub fn target_uid(world: &World, player: Entity) -> Result<Uid, Failure> {
+    world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .ok_or_else(|| Failure::not_found("The target is not a player."))
+}
+
 struct PlayerHook {
     plugin: &'static str,
     run: PlayerHookFn,
