@@ -18050,11 +18050,11 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [x] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
   - [x] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
-- [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
+- [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("Player <uid> is offline, so the items wait for their next login.").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
-  - [x] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
-  - [x] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
+  - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints `Player <uid> is offline, so the items wait for their next login.`; after logging in, Mora is 1000 higher.
+  - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI prints `Player <uid> is offline, so the items wait for their next login.`; log in; five Hero's Wit are in the bag.
 - [x] **PLT-205** `player tp <uid> <x> <y> <z> [--scene <id>]` moves an online player (scene 0 is the current one), printing the console's line.
   - unit-tested: cli `tp_takes_negative_coordinates`; admin `every_run_op_variant_converts_to_the_internal_op`
   - see also: ACC 1.39 to 1.44
