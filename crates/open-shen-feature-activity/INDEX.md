@@ -134,7 +134,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
   `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` (the
-  pick is `avatar/selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`.
+  pick is `avatar/selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`;
+  `BeyondActivityTakeWatcherRewardReq` and its batch answer `ACTIVITY_CLOSE` (no Beyond activity).
 - `src/handlers/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo

@@ -11,8 +11,9 @@ use open_shen_proto::game::{
     ActivitySelectAvatarCardRsp, ActivityTakeAllScoreRewardReq, ActivityTakeAllScoreRewardRsp,
     ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
     ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
-    GetActivityInfoReq, GetActivityInfoRsp, GetActivityScheduleReq, GetActivityScheduleRsp,
-    ItemParam,
+    BeyondActivityTakeWatcherRewardBatchReq, BeyondActivityTakeWatcherRewardBatchRsp,
+    BeyondActivityTakeWatcherRewardReq, BeyondActivityTakeWatcherRewardRsp, GetActivityInfoReq,
+    GetActivityInfoRsp, GetActivityScheduleReq, GetActivityScheduleRsp, ItemParam,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
@@ -166,6 +167,33 @@ pub(crate) fn on_take_watcher_reward_batch(
     };
 
     rsp
+}
+
+/// No Beyond activity is ever open here, so each claim gets the closed activity answer.
+pub(crate) fn on_take_beyond_watcher_reward(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: BeyondActivityTakeWatcherRewardReq,
+) -> BeyondActivityTakeWatcherRewardRsp {
+    BeyondActivityTakeWatcherRewardRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        activity_id: req.activity_id,
+        watcher_id: req.watcher_id,
+        ..BeyondActivityTakeWatcherRewardRsp::default()
+    }
+}
+
+/// No Beyond activity is ever open here, so each claim gets the closed activity answer.
+pub(crate) fn on_take_beyond_watcher_reward_batch(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: BeyondActivityTakeWatcherRewardBatchReq,
+) -> BeyondActivityTakeWatcherRewardBatchRsp {
+    BeyondActivityTakeWatcherRewardBatchRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        activity_id: req.activity_id,
+        ..BeyondActivityTakeWatcherRewardBatchRsp::default()
+    }
 }
 
 /// Other items as given, then materials summed by ascending id.
