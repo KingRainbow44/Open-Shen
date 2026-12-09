@@ -2777,3 +2777,25 @@ feature each proves:
 - [12-06-2026] `fix/game-avatar-level-gm` (C22 C-43): `set_level_by_gm` for 034's `avatar level`,
   official GM `BREAK` then `LEVEL` over the bodies `promote` and `extra_level` run after paying,
   now shared. Three tests, seen failing on `todo!()` first.
+- [12-09-2026] (04:48:28) `feat/player-core-artifact-set-recommendations` (ACC-176, ACC-177):
+  the 7.2 artifact set entry and sub stat weights mapped, the server's set answer left as it was.
+  - Recovered (static read of the 7.2 client): 9326 carries the set entries at 8 and the element
+    slots at 14 for the two travelers only, and the set entries at 2 and the plain slots at 5 for
+    everyone else. The client builds its own set entries and sub stat weights from
+    `AvatarRecommendDataExcelConfigData` when the set answer is refused or empty, so a server
+    answer built from that table adds nothing, sends `permillage` 0 and may switch the page to its
+    server label at 0% usage. Sets with usage figures need server data (079).
+  - Set entry: each set id of a combo at 4 (4 pieces for one set, 2 each for two), equip types 1
+    to 5 at 5 with their main stat fight prop types at 3 of the inner entry, the sub stat fight
+    prop types at 6. Sub stat pair: prop at 7, weight at 12, only when the two columns have the
+    same length.
+  - Protocol: base gains `GameplayRecommendationEquipMainProps`,
+    `GameplayRecommendationSubPropWeight` (`sub_prop_type`, guessed, apart from 7.2's other
+    `prop_type`), the set entry's maps and list, the slot responses' `sub_prop_weight_list` and
+    9326's two set responses; v72 pins them. Golden test
+    `v72_reliquary_recommendation_carries_its_set_entry_and_sub_stat_weights`.
+  - Design (orchestrator pick): the set variants and 9326 keep main's answer (no entries, the
+    same retcodes), and no slot carries sub stat weights, since both come from the client's own
+    table. 9326 now picks the element slots by traveler id instead of by the asked element.
+    `the_character_screen_gets_the_plain_slots_for_anyone_but_a_traveler` failed against the old
+    choice first. ACC-176's character screen check unticked, re-tickable by packet replay.

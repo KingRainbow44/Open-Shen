@@ -14,7 +14,9 @@ use open_shen_proto::game::{
     GetReliquaryRecommendationRsp, WeaponTier,
 };
 use open_shen_resources::{GameplayRecommendationRow, RecommendedMainProps, ResourcePack};
-use open_shen_types::Retcode;
+use open_shen_types::{AvatarId, Retcode};
+
+const TRAVELERS: [AvatarId; 2] = [AvatarId(10_000_005), AvatarId(10_000_007)];
 
 pub(crate) fn on_get_avatar_recommendation(
     _: &mut World,
@@ -33,7 +35,9 @@ pub(crate) fn on_get_reliquary_recommendation(
     reliquary_answer(&world.resource::<GameData>().0, &req)
 }
 
-/// 7.2 only: the character screen asks with an element only for the two travelers.
+/// Lists the row's slots, for the asked element on the two travelers and plain on the rest.
+///
+/// 7.2 only: the client reads the element lists for the travelers alone.
 fn reliquary_answer(
     data: &ResourcePack,
     req: &GetReliquaryRecommendationReq,
@@ -48,8 +52,7 @@ fn reliquary_answer(
         return rsp;
     };
 
-    let element = req.element_type;
-    if element == 0 {
+    if !TRAVELERS.contains(&AvatarId(req.avatar_id)) {
         for slot in &row.reliquaries {
             rsp.reliquary_response_list
                 .push(GameplayRecommendationReliquaryResponse {
@@ -61,6 +64,7 @@ fn reliquary_answer(
         return rsp;
     }
 
+    let element = req.element_type;
     let slots = row
         .element_reliquaries
         .iter()
@@ -153,7 +157,7 @@ fn recommendation(
             };
             rsp.detail = Some(Response::ElementReliquaryResponse(response));
         }
-        // 7.2 only. Its set entry maps nothing past `permillage`, so there is no set to name.
+        // 7.2 only. Left empty: the client then builds the sets from its own table.
         Some(Request::ReliquarySetRequest(_)) => {
             rsp.detail = Some(Response::ReliquarySetResponse(Default::default()));
         }
@@ -247,7 +251,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::basic::testing::{AETHER, OTHER_AVATAR, test_pack};
+    use crate::basic::testing::{AETHER, LUMINE, OTHER_AVATAR, test_pack};
 
     fn skill_req(avatar_id: u32, skill_depot_id: u32) -> GetGameplayRecommendationReq {
         let skill = GameplayRecommendationSkillRequest { skill_depot_id, ..Default::default() };
@@ -383,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn the_character_screen_gets_each_slots_main_props_plain_or_for_its_element() {
+    fn the_character_screen_gets_the_plain_slots_for_anyone_but_a_traveler() {
         let data = test_pack();
         let plain =
             GetReliquaryRecommendationReq { avatar_id: OTHER_AVATAR.0, ..Default::default() };
@@ -409,21 +413,32 @@ mod tests {
         };
 
         assert_eq!(plain, expected);
+        assert_eq!(
+            element,
+            GetReliquaryRecommendationRsp { element_type: 7, ..expected }
+        );
+    }
+
+    #[test]
+    fn the_character_screen_gets_a_travelers_slots_for_the_asked_element() {
+        let req = GetReliquaryRecommendationReq {
+            avatar_id: LUMINE.0,
+            element_type: 7,
+            ..Default::default()
+        };
         let elemental = GameplayRecommendationElementReliquaryResponse {
             main_prop_data_list: vec![share(10007, 1000)],
             equip_type: 4,
             element_type: 7,
             ..Default::default()
         };
-
         let expected = GetReliquaryRecommendationRsp {
-            avatar_id: OTHER_AVATAR.0,
+            avatar_id: LUMINE.0,
             element_type: 7,
             element_reliquary_response_list: vec![elemental],
             ..Default::default()
         };
-
-        assert_eq!(element, expected);
+        assert_eq!(reliquary_answer(&test_pack(), &req), expected);
     }
 
     #[test]
