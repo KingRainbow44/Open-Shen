@@ -22,7 +22,7 @@ pub enum CommandError {
     #[error("permission node {0} does not parse")]
     BadNode(&'static str),
     #[error("custom command {0} needs a target")]
-    CustomNeedsTarget(&'static str),
+    CustomNeedsTarget(String),
     #[error("command {0} needs a permission node")]
     MissingNode(&'static str),
     #[error("local command {0} runs without a target")]
@@ -47,6 +47,14 @@ impl CommandRegistry {
         }
 
         let trees = handler::trees(&specs, commands)?;
+        // The router won't route a custom op without a target, so it would never run.
+        let untargeted = trees
+            .commands()
+            .iter()
+            .find(|tree| is_world(tree) && tree.target() == open_shen_commands::TargetRule::None);
+        if let Some(tree) = untargeted {
+            return Err(CommandError::CustomNeedsTarget(tree.name().to_owned()));
+        }
 
         Ok(Self { specs, by_name, trees })
     }
@@ -137,7 +145,9 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     }
 
     match (&spec.kind, spec.target) {
-        (SpecKind::Custom(_), TargetRule::None) => Err(CommandError::CustomNeedsTarget(spec.name)),
+        (SpecKind::Custom(_), TargetRule::None) => {
+            Err(CommandError::CustomNeedsTarget(spec.name.to_owned()))
+        }
         (SpecKind::Local { .. }, TargetRule::Player | TargetRule::Online) => {
             Err(CommandError::NoTargetAllowed(spec.name))
         }
@@ -309,7 +319,8 @@ mod tests {
     fn a_custom_command_without_a_target_fails_the_build() {
         let built = CommandRegistry::new(vec![custom("rain", TargetRule::None)], Vec::new());
 
-        assert_eq!(built.err(), Some(CommandError::CustomNeedsTarget("rain")));
+        let refused = CommandError::CustomNeedsTarget("rain".to_owned());
+        assert_eq!(built.err(), Some(refused));
     }
 
     fn no_args(_: &mut ArgReader<'_>) -> Result<(), ArgError> {
@@ -413,6 +424,16 @@ mod tests {
         );
 
         assert!(matches!(built.err(), Some(CommandError::Tree(_))));
+    }
+
+    #[test]
+    fn a_world_command_without_a_target_fails_the_build() {
+        let rain = command("rain", "command.rain").runs(Handler::World(snow));
+
+        let built = CommandRegistry::new(Vec::new(), vec![rain]);
+
+        let refused = CommandError::CustomNeedsTarget("rain".to_owned());
+        assert_eq!(built.err(), Some(refused));
     }
 
     #[test]

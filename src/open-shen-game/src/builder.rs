@@ -397,7 +397,7 @@ mod tests {
         let built = GameBuilder::new().command(custom).build();
         assert!(matches!(
             built,
-            Err(BuildError::Command(CommandError::CustomNeedsTarget("rain")))
+            Err(BuildError::Command(CommandError::CustomNeedsTarget(name))) if name == "rain"
         ));
     }
 }
