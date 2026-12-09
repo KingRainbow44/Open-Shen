@@ -664,6 +664,8 @@ async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<App
         region: entry.region,
         target_uid: Some(Uid(entry.target_uid)).filter(|uid| uid.0 != 0),
         outcome: entry.outcome,
+        line: entry.line,
+        canonical_line: entry.canonical_line,
     };
 
     shared.sdk.audit.append(&row).await.map_err(internal)?;
@@ -688,6 +690,8 @@ async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAud
         region: row.region,
         target_uid: row.target_uid.map_or(0, |uid| uid.0),
         outcome: row.outcome,
+        line: row.line,
+        canonical_line: row.canonical_line,
         ..AuditEntry::default()
     });
 

@@ -165,6 +165,8 @@ fn entry(at_ms: u64, caller: &str, target_uid: u32) -> AppendAuditReq {
         region: "dev".into(),
         target_uid,
         outcome: "ok".into(),
+        line: "/give mora".into(),
+        canonical_line: "give @100000002 202".into(),
         ..AuditEntry::default()
     };
     AppendAuditReq { entry: Some(entry), ..AppendAuditReq::default() }
@@ -664,6 +666,13 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
     assert_eq!(at(&every), [4_000, 3_000, 2_000, 1_000]);
     assert_eq!(every.entries[3].target_uid, 0);
     assert_ne!(every.entries[0].id, 0);
+    assert_eq!(
+        (
+            every.entries[0].line.as_str(),
+            every.entries[0].canonical_line.as_str()
+        ),
+        ("/give mora", "give @100000002 202")
+    );
 
     let filtered = ListAuditReq {
         since_ms: 2_000,

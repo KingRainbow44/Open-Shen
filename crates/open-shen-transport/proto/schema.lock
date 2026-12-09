@@ -115,6 +115,8 @@ message AuditEntry
   field 5 region string implicit
   field 6 target_uid uint32 implicit
   field 7 outcome string implicit
+  field 8 line string implicit
+  field 9 canonical_line string implicit
 message AuditResult
   field 1 kind AuditKind implicit
   field 2 content string implicit

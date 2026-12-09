@@ -687,6 +687,8 @@ fn audit(at: u64, caller: &str, target: Option<u32>) -> AuditRow {
         region: "dev".into(),
         target_uid: target.map(Uid),
         outcome: "ok".into(),
+        line: "/ban \"bad actor\"".into(),
+        canonical_line: "ban @1 \"bad actor\"".into(),
     }
 }
 

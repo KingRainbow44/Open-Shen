@@ -269,6 +269,7 @@ MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and
 | 0010 | `0010_offline_op_trimmed_request.sql` | 029 (DDL here) | `offline_op_trimmed_request` |
 | 0011 | `0011_player_finished_res_collections.sql` | 029 | `player.finished_res_collections` |
 | 0012 | `0012_command_grants.sql` | 088 | `pending_data_migration` with its `command_grants` row, which the connect's account permission rewrite deletes |
+| 0013 | `0013_audit_command_line.sql` | 088 | `admin_audit.line`, `admin_audit.canonical_line` |
 
 ### Schema
 

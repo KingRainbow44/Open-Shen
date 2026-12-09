@@ -144,8 +144,10 @@ const DELETE_SETTING: &str = concat!(
 );
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
-    (at, caller, op, region, target_uid, outcome) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id";
-const LIST_AUDIT: &str = "SELECT id, at, caller, op, region, target_uid, outcome \
+    (at, caller, op, region, target_uid, outcome, line, canonical_line) \
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id";
+const LIST_AUDIT: &str = "SELECT id, at, caller, op, region, target_uid, outcome, line, \
+    canonical_line \
     FROM admin_audit WHERE ($1 IS NULL OR at >= $1) AND ($2 IS NULL OR at <= $2) \
     AND ($3 IS NULL OR caller = $3) AND ($4 IS NULL OR target_uid = $4) \
     ORDER BY at DESC, id DESC LIMIT $5";
@@ -702,6 +704,8 @@ where
             .bind(row.region.as_str())
             .bind(row.target_uid.map(|uid| i64::from(uid.0)))
             .bind(row.outcome.as_str())
+            .bind(row.line.as_str())
+            .bind(row.canonical_line.as_str())
             .fetch_one(&self.pool)
             .await?
             .try_get(0)?;
@@ -729,6 +733,8 @@ where
                 region: columns.text("region")?,
                 target_uid: columns.opt_u32("target_uid")?.map(Uid),
                 outcome: columns.text("outcome")?,
+                line: columns.opt_text("line")?.unwrap_or_default(),
+                canonical_line: columns.opt_text("canonical_line")?.unwrap_or_default(),
             });
         }
 

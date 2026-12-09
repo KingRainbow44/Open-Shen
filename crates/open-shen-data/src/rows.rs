@@ -179,6 +179,9 @@ pub struct AuditRow {
     pub region: String,
     pub target_uid: Option<Uid>,
     pub outcome: String,
+    /// A command line as typed; `""` for a call that was no line.
+    pub line: String,
+    pub canonical_line: String,
 }
 
 /// `None` is no bound, both time bounds inclusive.

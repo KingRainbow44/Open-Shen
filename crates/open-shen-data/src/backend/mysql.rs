@@ -100,8 +100,10 @@ const DELETE_SETTING: &str = "UPDATE setting SET value = '', updated_by = ?, \
 const SETTING_STAMP: &str = "SELECT updated_at FROM setting WHERE `key` = ?";
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
-    (at, caller, op, region, target_uid, outcome) VALUES (?, ?, ?, ?, ?, ?)";
-const LIST_AUDIT: &str = "SELECT id, at, caller, op, region, target_uid, outcome \
+    (at, caller, op, region, target_uid, outcome, line, canonical_line) \
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+const LIST_AUDIT: &str = "SELECT id, at, caller, op, region, target_uid, outcome, line, \
+    canonical_line \
     FROM admin_audit WHERE (? IS NULL OR at >= ?) AND (? IS NULL OR at <= ?) \
     AND (? IS NULL OR caller = ?) AND (? IS NULL OR target_uid = ?) \
     ORDER BY at DESC, id DESC LIMIT ?";
@@ -743,6 +745,8 @@ impl MySqlStore {
             .bind(row.region.as_str())
             .bind(row.target_uid.map(|uid| i64::from(uid.0)))
             .bind(row.outcome.as_str())
+            .bind(row.line.as_str())
+            .bind(row.canonical_line.as_str())
             .execute(&self.pool)
             .await?;
         Ok(appended.last_insert_id())
@@ -778,6 +782,8 @@ impl MySqlStore {
                 region: columns.text("region")?,
                 target_uid: columns.opt_u32("target_uid")?.map(Uid),
                 outcome: columns.text("outcome")?,
+                line: columns.opt_text("line")?.unwrap_or_default(),
+                canonical_line: columns.opt_text("canonical_line")?.unwrap_or_default(),
             });
         }
 
