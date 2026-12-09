@@ -10,7 +10,7 @@ use open_shen_commands::render::{message, plain};
 use open_shen_commands::text::counted;
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
-    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
+    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
@@ -648,7 +648,7 @@ impl<K: Hooks> Dispatcher<K> {
         let router = self.router.clone();
         match run.kind {
             RunKind::Route(request) => {
-                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.lines) })
+                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.texts()) })
             }
             RunKind::Local(local) => {
                 let local = self.hooks.run_local(local);
@@ -816,9 +816,9 @@ async fn account_call(
                 .set_permissions(&caller, &held, request, Some(line))
                 .await?;
             let (id, set) = (account.account_id, account.permissions);
-            let mut lines = vec![format!("Account {id} now holds {set}.")];
+            let mut lines = vec![Text::from(format!("Account {id} now holds {set}."))];
             if let Ok(stored) = PermissionSet::parse(&set) {
-                lines.extend(stored.exact_command_warnings());
+                lines.extend(stored.exact_command_warnings().into_iter().map(Text::from));
             }
 
             Ok(lines)
@@ -827,10 +827,10 @@ async fn account_call(
             let changed = router
                 .replace_permissions(&caller, &held, request, Some(line))
                 .await?;
-            Ok(vec![format!(
+            Ok(vec![Text::from(format!(
                 "Replaced the permission set on {}.",
                 counted(changed.into(), "account", "accounts")
-            )])
+            ))])
         }
     }
 }

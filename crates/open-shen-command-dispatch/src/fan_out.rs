@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use open_shen_commands::Reply;
 use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
+use open_shen_commands::{Reply, Text};
 use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
@@ -124,15 +124,15 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
             if !rest.is_empty() && rest.iter().all(|(_, lines)| lines == first) =>
         {
             for line in first {
-                reply = reply.line(line.as_str());
+                reply = reply.line(line.clone());
             }
         }
-        _ => details.extend(
-            replies
-                .iter()
-                .filter(|(_, lines)| !lines.is_empty())
-                .map(|(uid, lines)| about(*uid, &lines.join(" "))),
-        ),
+        _ => details.extend(replies.iter().filter(|(_, lines)| !lines.is_empty()).map(
+            |(uid, lines)| {
+                let words: Vec<String> = lines.iter().map(Text::to_plain).collect();
+                about(*uid, &words.join(" "))
+            },
+        )),
     }
 
     for detail in details.iter().take(SHOWN) {
@@ -204,11 +204,14 @@ mod tests {
     }
 
     fn healed(uid: u32) -> (Uid, Option<Ran>) {
-        (Uid(uid), Some(Ok(vec!["Healed 4 avatars.".to_owned()])))
+        (Uid(uid), Some(Ok(vec![Text::from("Healed 4 avatars.")])))
     }
 
     fn gave(uid: u32) -> (Uid, Option<Ran>) {
-        (Uid(uid), Some(Ok(vec![format!("Gave 1 Mora to {uid}.")])))
+        (
+            Uid(uid),
+            Some(Ok(vec![Text::from(format!("Gave 1 Mora to {uid}."))])),
+        )
     }
 
     /// Never answers when `stuck`, else answers after `after`.
@@ -262,14 +265,14 @@ mod tests {
         let slow_first = fan_out(vec![(Uid(2), 1), (Uid(1), 3)], |seconds| {
             Box::pin(async move {
                 tokio::time::sleep(Duration::from_secs(seconds)).await;
-                Ok(vec![seconds.to_string()])
+                Ok(vec![Text::from(seconds.to_string())])
             })
         })
         .await;
 
         let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
         assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
-        assert_eq!(slow_first[0], (Uid(1), Some(Ok(vec!["3".to_owned()]))));
+        assert_eq!(slow_first[0], (Uid(1), Some(Ok(vec![Text::from("3")]))));
     }
 
     #[tokio::test(start_paused = true)]

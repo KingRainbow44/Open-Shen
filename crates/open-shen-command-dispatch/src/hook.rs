@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use open_shen_commands::{Args, Lookup, Reply};
+use open_shen_commands::{Args, Lookup, Reply, Text};
 use open_shen_transport::admin::{AdminError, AdminOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
@@ -11,7 +11,7 @@ use open_shen_types::Uid;
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// A call's printed lines, or why it failed.
-pub type Ran = Result<Vec<String>, AdminError>;
+pub type Ran = Result<Vec<Text>, AdminError>;
 
 /// The process side of the dispatcher: what a handler makes, where it runs, who is online.
 pub trait Hooks: Send + Sync + 'static {
