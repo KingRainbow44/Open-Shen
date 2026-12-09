@@ -2800,6 +2800,7 @@ dependencies = [
  "base64 0.23.1",
  "open-shen-admin-api",
  "open-shen-bootstrap",
+ "open-shen-commands",
  "open-shen-common",
  "open-shen-transport",
  "open-shen-types",

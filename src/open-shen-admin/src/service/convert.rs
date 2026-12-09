@@ -1,12 +1,13 @@
 use std::net::IpAddr;
 
 use open_shen_admin_api::v1;
+use open_shen_commands::{Style, Text};
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
-    AdminError, AdminOp, AnnounceOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
-    GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, ProtoOp, QuestAction, QuestOp,
-    QuestReportOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op,
-    text_mail,
+    AdminError, AdminOp, AnnounceOp, CommandSuggestion, ExportedBlock, ExportedPlayer, GodmodeOp,
+    GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, ProtoOp, QuestAction,
+    QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, StyledLine,
+    SuggestCommandRsp, TeleportOp, UnlockMapOp, admin_op, text_mail,
 };
 use open_shen_transport::proto::{
     AccountInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult, BanAccountReq,
@@ -579,6 +580,46 @@ pub fn audit_row(entry: AuditEntry) -> v1::AuditRow {
         region: entry.region,
         target_uid: entry.target_uid,
         outcome: entry.outcome,
+        line: entry.line,
+        canonical_line: entry.canonical_line,
+    }
+}
+
+/// A style this build lacks reads as plain, as `Text` reads it.
+pub fn styled_line(line: &StyledLine) -> v1::StyledLine {
+    let span = |span: &open_shen_commands::Span| v1::StyledSpan {
+        text: span.text.clone(),
+        style: text_style(span.style).into(),
+    };
+
+    v1::StyledLine {
+        spans: Text::from(line).spans().iter().map(span).collect(),
+    }
+}
+
+fn text_style(style: Style) -> v1::TextStyle {
+    match style {
+        Style::Plain => v1::TextStyle::Plain,
+        Style::Muted => v1::TextStyle::Muted,
+        Style::Heading => v1::TextStyle::Heading,
+        Style::Command => v1::TextStyle::Command,
+        Style::Argument => v1::TextStyle::Argument,
+        Style::Value => v1::TextStyle::Value,
+        Style::Player => v1::TextStyle::Player,
+        Style::Success => v1::TextStyle::Success,
+        Style::Warning => v1::TextStyle::Warning,
+        Style::Error => v1::TextStyle::Error,
+    }
+}
+
+pub fn suggestions(rsp: SuggestCommandRsp) -> v1::SuggestCommandReply {
+    let item = |item: CommandSuggestion| v1::Suggestion { insert: item.insert, label: item.label };
+
+    v1::SuggestCommandReply {
+        start: rsp.start,
+        end: rsp.end,
+        items: rsp.items.into_iter().map(item).collect(),
+        hints: rsp.hints,
     }
 }
 
@@ -1224,6 +1265,58 @@ mod tests {
             (row.op.as_str(), row.region.as_str(), row.outcome.as_str()),
             ("kick", "dev", "ok")
         );
+    }
+
+    #[test]
+    fn an_audit_row_keeps_the_typed_and_the_canonical_line() {
+        let row = audit_row(AuditEntry {
+            line: "give 202 1".to_owned(),
+            canonical_line: "give @100000001 202 1".to_owned(),
+            ..AuditEntry::default()
+        });
+
+        assert_eq!(
+            (row.line.as_str(), row.canonical_line.as_str()),
+            ("give 202 1", "give @100000001 202 1")
+        );
+    }
+
+    #[test]
+    fn every_style_keeps_its_name_on_the_api() {
+        let mut text = Text::new();
+        for style in Style::ALL {
+            text.push(style, style.name());
+        }
+
+        let line = styled_line(&StyledLine::from(&text));
+
+        for (span, style) in line.spans.iter().zip(Style::ALL) {
+            let named = span.style().as_str_name().to_ascii_lowercase();
+            assert_eq!(named, format!("text_style_{}", style.name()), "{style:?}");
+            assert_eq!(span.text, style.name());
+        }
+        assert_eq!(line.spans.len(), Style::ALL.len());
+    }
+
+    #[test]
+    fn suggestions_keep_their_range_items_and_hints() {
+        let rsp = SuggestCommandRsp {
+            start: 5,
+            end: 7,
+            items: vec![CommandSuggestion {
+                insert: "\"Mystic Enhancement Ore\"".to_owned(),
+                label: "Mystic Enhancement Ore".to_owned(),
+                ..CommandSuggestion::default()
+            }],
+            hints: vec!["<count> (1 to 1,000,000)".to_owned()],
+            ..SuggestCommandRsp::default()
+        };
+
+        let reply = suggestions(rsp);
+
+        assert_eq!((reply.start, reply.end), (5, 7));
+        assert_eq!(reply.items[0].label, "Mystic Enhancement Ore");
+        assert_eq!(reply.hints, ["<count> (1 to 1,000,000)"]);
     }
 
     #[test]

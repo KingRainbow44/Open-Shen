@@ -218,6 +218,7 @@ mod tests {
     fn op(lines: &[&str]) -> Reply {
         Reply::Op(v1::OpReply {
             output: lines.iter().map(|line| (*line).to_owned()).collect(),
+            styled: Vec::new(),
         })
     }
 
@@ -333,6 +334,7 @@ mod tests {
                 region: "dev".to_owned(),
                 target_uid: 100_000_001,
                 outcome: "ok".to_owned(),
+                ..v1::AuditRow::default()
             }],
         });
 
