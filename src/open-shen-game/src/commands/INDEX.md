@@ -1,8 +1,7 @@
 # Index of `commands/`
 
-Admin commands on the game server: the typed commands on the tree, the specs not yet on it as
-legacy commands, the registry holding both, argument parsing with pack names, the dispatcher
-every frontend awaits (`Console`).
+Admin commands on the game server: the commands on the tree, the registry holding them, the pack
+lookup their arguments resolve through, the dispatcher every frontend awaits (`Console`).
 
 ## Notes
 
@@ -23,9 +22,6 @@ every frontend awaits (`Console`).
   [<parent>:<config>:<slot>...]` (the requests no 7.2 client sends); a pick or backup the training
   would skip without a word is refused first. The seam registers them with world-play's and
   feature-activity's plugins.
-- `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, flags, ids or pack
-  names through `Names`, the caller's language, else English), `ArgError`: the parsers of the
-  specs not yet on the tree.
 - `combat.rs`: World commands on the tree. `kill <player> self` (each living field avatar to 0 HP
   through world-combat's `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe
   is not revivable), `kill <player> <entity_id>` and `kill <player> config <config_id>` (one monster
@@ -63,12 +59,11 @@ every frontend awaits (`Console`).
   from node's table, with `suggest` and `lang_of`, a line naming no language sent in the
   console's; `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's
   per uid; `NoPlayers`.
-- `handler.rs`: `Handler` (`Op`, `Account`, `Local` and `World` for typed commands, a spec by
-  index, or another game's command), `OpBuilder`, `AccountBuilder`, `LocalBuilder`, `LocalRun` (a
-  local spec's words or a typed local command's args), the specs as `legacy` trees beside the
-  typed commands, `prepare` (a built op or account call, a world command's typed and canonical
-  words as a `CustomOp` with its tree hash, another game's with the hash that game sent, a spec's
-  raw words routed or checked for a `LocalRun`).
+- `handler.rs`: `Handler` (`Op`, `Account`, `Local` and `World` for this game's commands, or
+  another game's command), `OpBuilder`, `AccountBuilder`, `LocalBuilder`, `LocalRun` (a local
+  command's args), `prepare` (a built op or account call, a world command's typed and canonical
+  words as a `CustomOp` with its tree hash, another game's with the hash that game sent; for a
+  tree-less peer's command, `Remote(None)`, its raw words, kept for one release).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
@@ -88,9 +83,7 @@ every frontend awaits (`Console`).
   title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
-- `mod.rs`: The stock specs (`help`, `target`); `stock_commands`, the typed commands no plugin
-  gates, in name order. The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`,
-  `Local`, `Builtin`), `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world
+- `mod.rs`: `stock_commands`, the commands no plugin gates, in name order; the `Commands` world
   resource; `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
 - `play.rs`: With world-play, `sceneplay open|close <player> <play>` and `sceneplay battle <player>
@@ -105,11 +98,10 @@ every frontend awaits (`Console`).
   `quest clear|finish-parent <player> <main_quest>`.
 - `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
-- `registry.rs`: `CommandRegistry` (the specs by name or alias in any case, `custom`, `visible_to`;
-  every command as a tree, `typed`, `world_command`, `tree_hash` hashed once at build; `declare`
-  for the plugins' nodes checked outside any command) and the build checks, `CommandError`.
-- `remote.rs`: `command_info`, `reported` (every spec, and every typed command with its tree, for
-  node), the `TargetRule` to `CommandTargetRule` conversion.
+- `registry.rs`: `CommandRegistry` (every command as a tree, `world_command`, `tree_hash` hashed
+  once at build; `declare` for the plugins' nodes checked outside any command), `CommandError`.
+- `remote.rs`: `reported`, what node gets: the builtins without a tree, every command with its
+  tree.
 - `role_combat.rs`: With feature-role-combat, `rolecombat win|reset <player>`, a world command:
   `win` the seam's `win_act_by_gm`, a test hook settling the Theater act the player stands in,
   `reset` feature-role-combat's `reset_run`; the seam registers it with feature-role-combat's
@@ -151,9 +143,9 @@ every frontend awaits (`Console`).
   the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
   slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`); the seam
   registers it with feature-widget's and world-gadget's plugins.
-- `world.rs`: A plugin's world command routed here: parsed again with the target supplied
-  (`parse`, which the grant re-check shares), from the sender's canonical words when its tree hash
-  is ours, else from its typed words (quoted here when a frontend with no tree sent them plain)
-  in the caller's language, a line that doesn't parse answered by its error, naming the game when
-  another build sent it, then its `WorldExec` run; `uid_of`, the uid a world command's reply
-  names.
+- `world.rs`: A plugin's world command routed here: parsed again with the target supplied (`parse`,
+  which the grant re-check shares), from the sender's canonical words when its tree hash is ours,
+  else from its typed words (quoted here when a tree-less peer sent them plain, kept for one
+  release) in the caller's language, a line that doesn't parse answered by its error, naming the
+  game when another build sent it, then its `WorldExec` run; `uid_of`, the uid a world command's
+  reply names.

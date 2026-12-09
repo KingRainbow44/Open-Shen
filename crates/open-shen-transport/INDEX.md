@@ -111,7 +111,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
   legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
   `row_tree`, the `RowTree` every reader of node's table installs (a tree with no hash, or one
-  this build can't read or refuses, as raw words), the `FlatTree` proto conversions (an argument
+  this build can't read or refuses, as raw words; the empty-tree and raw-word paths serve
+  tree-less peers, kept for one release), the `FlatTree` proto conversions (an argument
   type with no kind this build knows reads as `Unknown`), `TargetRule` to `CommandTargetRule`,
   `CommandTreeError`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token

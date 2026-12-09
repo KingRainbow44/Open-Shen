@@ -1,6 +1,6 @@
 //! `GmTalkReq` from the GM mod: a console line, or one JSON request, answered with `GmTalkRsp`.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -844,29 +844,24 @@ fn localized(names: &NameIndex, kind: NameKind, lang: Lang, id: u32) -> &str {
 
 /// Every command, `allowed` where `help` would list it.
 fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntry> {
-    let holds = |node: &str| PermissionNode::parse(node).is_ok_and(|node| held.allows(&node));
-    let allowed: HashSet<&str> = registry.visible_to(holds).map(|spec| spec.name).collect();
+    let trees = registry.trees();
+    let builtins = trees.builtins().iter().map(|tree| entry(tree, true));
+    let typed = trees
+        .commands()
+        .iter()
+        .map(|tree| entry(tree, tree.allows_any(held)));
 
-    let specs = registry.specs().iter().map(|spec| CommandEntry {
-        name: spec.name.to_owned(),
-        aliases: spec
-            .aliases
-            .iter()
-            .map(|alias| (*alias).to_owned())
-            .collect(),
-        usage: spec.usage.to_owned(),
-        summary: spec.summary.to_owned(),
-        allowed: allowed.contains(spec.name),
-    });
-    let typed = registry.typed().map(|tree| CommandEntry {
+    builtins.chain(typed).collect()
+}
+
+fn entry<H>(tree: &CommandTree<H>, allowed: bool) -> CommandEntry {
+    CommandEntry {
         name: tree.name().to_owned(),
         aliases: tree.aliases().iter().map(ToString::to_string).collect(),
         usage: one_line_usage(tree),
         summary: tree.summary().to_owned(),
-        allowed: tree.allows_any(held),
-    });
-
-    specs.chain(typed).collect()
+        allowed,
+    }
 }
 
 /// The profile menu's picture sprite, else the head avatar's icon, else the team lead's.
@@ -1356,6 +1351,22 @@ mod tests {
         assert!(allowed("quest") && allowed("accept"));
         assert!(!allowed("clear"));
         assert!(entries[1].allowed.iter().all(|allowed| !allowed));
+    }
+
+    #[test]
+    fn the_command_list_names_the_builtins_and_marks_what_the_player_may_run() {
+        let registry = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+
+        let entries = commands(&registry, &held("command.give"));
+
+        let entry = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap();
+        assert_eq!(entries[0].name, "help");
+        assert_eq!(entries[1].name, "target");
+        assert_eq!(entry("target").aliases, ["t"]);
+        assert_eq!(entry("target").usage, "target <player> | target off");
+        assert_eq!(entry("give").usage, "give <player> <item> [count]");
+        assert!(entry("help").allowed && entry("target").allowed && entry("give").allowed);
+        assert!(!entry("kick").allowed);
     }
 
     #[test]

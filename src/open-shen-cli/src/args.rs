@@ -855,7 +855,7 @@ mod tests {
         ];
         let words = words.map(str::to_owned);
 
-        // Keep in sync with the game's `a_cli_run_line_splits_back_into_its_words`.
+        // Keep in sync with open-shen-commands' `a_cli_run_line_splits_back_into_its_words`.
         let line = r#"announce 60 "Maintenance soon" "" "say \"hi\"" "a b"\"#;
         assert_eq!(command_line(&words), line);
         assert_eq!(

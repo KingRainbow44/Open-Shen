@@ -942,3 +942,10 @@ None.
   `AvatarSatiationFull`, `ElementEnergyItemUsed`, `AiSyncAlerts`, world-ability's
   `AvatarSkillStarted`) keep `None`: packet-driven, they settle in their own wake. Tests written
   before the code and seen failing.
+- [12-09-2026] (10:18:56) on `refactor/game-remove-old-parsers` (plan 088): `CommandSpec`,
+  `SpecKind` and `GameBuilder::command` are removed, so they leave the contract that `PLUGIN_API`
+  versions; a plugin registers its commands through `Registrar::command` and its other permission
+  nodes through `Registrar::permission`. `PLUGIN_API` stays 1, as nothing was released: every change
+  sits under `[Unreleased]` in 022's `CHANGELOG.md`. The contract now also depends on `WorldCommand`
+  and `WorldExec`, and on `open-shen-commands`' `CommandDef`, `Args`, `Reply` and `Failure`, which
+  count as contract types.

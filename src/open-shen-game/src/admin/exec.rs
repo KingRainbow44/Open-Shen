@@ -3,7 +3,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use open_shen_commands::reader::read;
 use open_shen_commands::text::{counted, thousands};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
@@ -764,24 +763,10 @@ fn custom(
         .get_resource::<Commands>()
         .map(|commands| commands.0.clone())
         .ok_or_else(unknown)?;
-    if let Some(tree) = registry.world_command(&op.name) {
-        let hash = registry.tree_hash(&op.name);
-        let ran = commands::world::run(world, player, tree, hash, op, lang);
-        return ran.map_err(ExecError::Custom);
-    }
+    let tree = registry.world_command(&op.name).ok_or_else(unknown)?;
+    let hash = registry.tree_hash(&op.name);
 
-    let exec = registry.custom(&op.name).ok_or_else(unknown)?;
-    // A frontend that read the command from another build's tree sends its words quoted as typed.
-    let words = match op.tree_hash {
-        0 => op.args.clone(),
-        _ => read(&op.args.join(" "))
-            .map_err(|unclosed| ExecError::Custom(unclosed.to_string()))?
-            .into_iter()
-            .map(|word| word.text)
-            .collect(),
-    };
-
-    exec(world, player, &words).map_err(ExecError::Custom)
+    commands::world::run(world, player, tree, hash, op, lang).map_err(ExecError::Custom)
 }
 
 impl From<ExecError> for AdminError {
@@ -848,32 +833,39 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
+    use crate::commands::CommandRegistry;
     use crate::commands::handler::Handler;
-    use crate::commands::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
     use crate::runtime::testing::fixture_pack;
 
-    fn rain(_: &mut World, _: Entity, args: &[String]) -> Result<Vec<String>, String> {
-        match args {
-            [seconds] => Ok(vec![format!("raining for {seconds}s")]),
-            _ => Err("usage: rain <seconds>".to_owned()),
-        }
+    fn rain(
+        _: &mut World,
+        _: Entity,
+        args: &open_shen_commands::Args,
+    ) -> Result<open_shen_commands::Reply, open_shen_commands::Failure> {
+        let seconds = args.u32("seconds")?;
+
+        Ok(open_shen_commands::Reply::success(format!(
+            "It rains for {seconds} seconds."
+        )))
+    }
+
+    /// `rain <player> <seconds>`, a world command also called `drizzle`.
+    fn rain_command() -> open_shen_commands::CommandDef<Handler> {
+        use open_shen_commands::{ArgType, TargetRule, arg, command};
+
+        let seconds = arg("seconds", ArgType::int(1, 600)).runs(Handler::World(rain));
+        command("rain", "command.rain")
+            .alias("drizzle")
+            .target(TargetRule::Online)
+            .then(open_shen_commands::player().then(seconds))
     }
 
     fn world() -> (World, Entity) {
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
         world.insert_resource(GameData(Arc::new(fixture_pack())));
-        let spec = CommandSpec {
-            name: "rain",
-            aliases: &["drizzle"],
-            usage: "rain <seconds>",
-            summary: "",
-            node: Some("command.rain"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(rain),
-        };
 
-        let registry = CommandRegistry::new(vec![spec], Vec::new()).unwrap();
+        let registry = CommandRegistry::new(vec![rain_command()]).unwrap();
         world.insert_resource(Commands(Arc::new(registry)));
         let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
 
@@ -1955,34 +1947,14 @@ mod tests {
     }
 
     #[test]
-    fn a_custom_op_runs_its_registered_function() {
+    fn a_custom_op_runs_the_world_command_it_names() {
         let (mut world, player) = world();
 
         let ran = exec(&mut world, player, &custom("rain", &["30"]), Lang::En);
+        let bare = exec(&mut world, player, &custom("rain", &[]), Lang::En);
 
-        assert_eq!(ran, Ok(vec!["raining for 30s".to_owned()]));
-        assert_eq!(
-            exec(&mut world, player, &custom("rain", &[]), Lang::En),
-            Err(ExecError::Custom("usage: rain <seconds>".to_owned()))
-        );
-    }
-
-    #[test]
-    fn a_custom_op_read_from_another_builds_tree_runs_its_words_unquoted() {
-        let (mut world, player) = world();
-        let typed = AdminOp {
-            op: Some(admin_op::Op::Custom(CustomOp {
-                name: "rain".to_owned(),
-                args: vec![r#""30""#.to_owned()],
-                tree_hash: 7,
-                ..CustomOp::default()
-            })),
-            ..AdminOp::default()
-        };
-
-        let ran = exec(&mut world, player, &typed, Lang::En);
-
-        assert_eq!(ran, Ok(vec!["raining for 30s".to_owned()]));
+        assert_eq!(ran, Ok(vec!["It rains for 30 seconds.".to_owned()]));
+        assert!(matches!(bare, Err(ExecError::Custom(_))), "{bare:?}");
     }
 
     #[test]

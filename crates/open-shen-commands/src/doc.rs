@@ -25,10 +25,6 @@ Each section ends with the permission nodes of its command: the command's own no
 subcommands and of the words and named parameters that need their own grant, and `.others`, which
 a line aimed at another player needs. [Permissions](ADMINISTRATION.md#permissions) describes how
 nodes are granted.
-
-A command that is not yet on the command tree still reads its line with its previous parser, and
-its usage follows that parser's notation. It takes its player as `@<uid>`, `@s`, `@a` or `@w`
-anywhere in the line. A line with none runs on the player set with `target`, else on the caller.
 ";
 
 impl<H> CommandRegistry<H> {
@@ -60,10 +56,7 @@ impl<H> CommandRegistry<H> {
 }
 
 fn section<T>(tree: &CommandTree<T>) -> String {
-    let mut paragraphs = match tree.is_legacy() {
-        true => legacy_paragraphs(tree.name(), tree.summary()),
-        false => typed_paragraphs(tree),
-    };
+    let mut paragraphs = typed_paragraphs(tree);
 
     if !tree.aliases().is_empty() {
         let aliases: Vec<String> = tree.aliases().iter().map(|alias| code(alias)).collect();
@@ -110,45 +103,6 @@ fn typed_paragraphs<T>(tree: &CommandTree<T>) -> Vec<String> {
     paragraphs
 }
 
-/// The game writes a legacy command's summary as `<old usage>: <summary>`.
-fn legacy_paragraphs(name: &str, summary: &str) -> Vec<String> {
-    let (usage, summary) = summary.split_once(": ").unwrap_or(("", summary));
-    let mut paragraphs = Vec::new();
-    if !summary.is_empty() {
-        paragraphs.push(sentence(summary));
-    }
-
-    let mut note = "This command is not yet on the command tree.".to_owned();
-    if !usage.is_empty() {
-        let forms: Vec<String> = legacy_forms(name, usage)
-            .iter()
-            .map(|form| format!("- {}", code(form)))
-            .collect();
-        paragraphs.push(forms.join("\n"));
-        note.push_str(" The usage above is that of its previous parser.");
-    }
-    paragraphs.push(note);
-
-    paragraphs
-}
-
-/// `a x | a y <1 lose | 2 win>` as `a x` and `a y <1 lose | 2 win>`: a form starts with the name.
-fn legacy_forms(name: &str, usage: &str) -> Vec<String> {
-    let mut forms: Vec<String> = Vec::new();
-    for piece in usage.split(" | ") {
-        let starts_form = piece == name || piece.starts_with(&format!("{name} "));
-        match forms.last_mut() {
-            Some(form) if !starts_form => {
-                form.push_str(" | ");
-                form.push_str(piece);
-            }
-            _ => forms.push(piece.to_owned()),
-        }
-    }
-
-    forms
-}
-
 fn param_line(param: &NamedParam) -> String {
     let short = code(&format!("{}=<{}>", param.prefix, param.name));
     let forms = match param.prefix == param.name {
@@ -183,21 +137,6 @@ fn permissions<T>(tree: &CommandTree<T>) -> String {
     }
 }
 
-/// An old summary, `send the player back`, as a sentence.
-fn sentence(summary: &str) -> String {
-    let mut chars = summary.chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-
-    let mut sentence = prose(&format!("{}{}", first.to_uppercase(), chars.as_str()));
-    if !sentence.ends_with('.') {
-        sentence.push('.');
-    }
-
-    sentence
-}
-
 fn code(text: &str) -> String {
     format!("`{text}`")
 }
@@ -225,7 +164,7 @@ mod tests {
     use super::*;
     use crate::arg::ArgType;
     use crate::testing::{self, Handler};
-    use crate::tree::{CommandDef, TargetRule, arg, command, legacy, literal, param, player};
+    use crate::tree::{CommandDef, TargetRule, arg, command, literal, param, player};
 
     fn summon() -> CommandDef<Handler> {
         command("summon", "command.summon")
@@ -308,60 +247,6 @@ Permissions: `command.summon`, `command.summon.beast`, `command.summon.elite`, \
 
         assert!(
             section(&page, "target").ends_with("Any caller may run this command.\n"),
-            "{page}"
-        );
-    }
-
-    #[test]
-    fn a_legacy_command_shows_the_usage_its_summary_carries() {
-        let old = legacy("relog", "command.relog", TargetRule::Online, "relog")
-            .summary("relog [seconds]: send the player back to the login screen");
-
-        assert_eq!(
-            section(&reference(vec![old]), "relog"),
-            "## relog
-
-Send the player back to the login screen.
-
-- `relog [seconds]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
-
-Targets an online player.
-
-Permissions: `command.relog`, `command.relog.others`.
-"
-        );
-    }
-
-    #[test]
-    fn a_legacy_usage_gives_each_form_its_own_line() {
-        let old = legacy("play", "command.play", TargetRule::Online, "play")
-            .summary("play open <id> | play battle <id> <1 lose | 2 win>: open or drive a play");
-
-        let page = section(&reference(vec![old]), "play");
-
-        assert!(
-            page.contains(
-                "- `play open <id>`\n- `play battle <id> <1 lose | 2 win>`\n\nThis command is not \
-                 yet on the command tree. The usage above is that of its previous parser."
-            ),
-            "{page}"
-        );
-    }
-
-    #[test]
-    fn a_legacy_command_without_a_summary_or_usage_leaves_both_out() {
-        let bare = legacy("rain", "command.rain", TargetRule::None, "rain").summary(": ");
-        let quiet = legacy("snow", "command.snow", TargetRule::None, "snow").summary("snow: ");
-        let page = reference(vec![bare, quiet]);
-
-        assert_eq!(
-            section(&page, "rain"),
-            "## rain\n\nThis command is not yet on the command tree.\n\nPermissions: `command.rain`.\n"
-        );
-        assert!(
-            section(&page, "snow").starts_with("## snow\n\n- `snow`\n\nThis command"),
             "{page}"
         );
     }

@@ -33,9 +33,7 @@ impl Hooks for GameHooks {
     type Local = LocalRun;
 
     fn prepare(&self, call: &Call<'_, Handler>) -> Result<Prepared<LocalRun>, Reply> {
-        let commands = &self.env.commands;
-
-        handler::prepare(commands.specs(), call, commands.tree_hash(call.command))
+        handler::prepare(call, self.env.commands.tree_hash(call.command))
     }
 
     /// Off the async threads, since a quest report walks every main quest.

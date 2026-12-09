@@ -13,8 +13,7 @@ The game server: world tasks, login and save, offline operations.
   `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom: a plugin's world command first, in the caller's
-  language, else a custom spec,
+  spawn, prop, godmode, quest, heal, custom: a plugin's world command, in the caller's language,
   the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
   lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
@@ -35,19 +34,20 @@ The game server: world tasks, login and save, offline operations.
   `recharge battle-pass` grants the paid battle pass track.
 - `src/admin/recheck.rs`: `recheck`, a routed op's nodes against the grants its caller sent:
   `required_nodes` for a stock op, a world command's line parsed again as the world parses it
-  (`tree.required` plus `.others`), a legacy custom spec's own node; no grants sent runs it with a
-  throttled warning.
+  (`tree.required` plus `.others`; none for a line from another build, or from a tree-less peer
+  as kept for one release, that doesn't parse here); no grants sent runs it with a throttled
+  warning.
 - `src/admin/serve.rs`: `R.game.{id}.admin.command` (in the caller's language, else the
   console's; `recheck` first, a `QuestReport` op answered
   here before any player lookup), `R.game.{id}.admin.run` (with styled lines, `target_uid` the
   remembered target), `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command
   table refresh; `announce_notify`.
-- `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
+- `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
-  too; with `feature-activity`, `ExpeditionAssist`), the stock specs come before the builder's own
-  and the typed stock commands before the plugins' world commands, then `gacha` when its plugin is
+  too; with `feature-activity`, `ExpeditionAssist`), the stock commands before the plugins' world
+  commands, then `gacha` when its plugin is
   registered; `game-coop` registers between login and the seam; the test that a left-out plugin
   takes exactly its commands with it; the test that keeps `docs/wiki/COMMANDS.md` current, which
   runs only with the root crate's `full` features (`OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p
@@ -57,8 +57,8 @@ The game server: world tasks, login and save, offline operations.
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
   messages (`render::unity_rich`), a line that left its target out ending on the remembered one,
   `contact_profile`, `ChatFrontend`.
-- `src/commands/`: Admin commands: the typed commands, the specs as legacy command trees, the
-  registry, argument parsing, the dispatcher's hooks and `Console`, which every frontend awaits,
+- `src/commands/`: Admin commands: the commands on the tree, the registry, the pack lookup, the
+  dispatcher's hooks and `Console`, which every frontend awaits,
   a routed world command's run, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs

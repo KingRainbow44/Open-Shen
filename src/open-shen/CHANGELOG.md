@@ -43,7 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   game refuses to start on an unknown key or an empty or duplicate `version` there; a game
   deployed apart from dispatch needs the same entries in its own file.
 - The game builder: `GameBuilder` with `new` (the core `world-scene` and `player-core` only),
-  `stock` (plus `stock_plugins`), `add`, `without`, `command` and `build`, and `BuildError`
+  `stock` (plus `stock_plugins`), `add`, `without` and `build`, and `BuildError`
   (`CoreOmitted`, `OmittedButRequired`, `Command`, `Registry`); the game's own plugins and
   `game-seam` always register last.
 - `GameBuilder::offline_op` and `BuildError::DuplicateOfflineOp`; the stock builder registers
@@ -55,20 +55,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   player's queue.
 - `[dbgate]` `max_blocks_per_save` (1000) and
   `max_node_hold_ms` (1000, capped at `[broker] request_timeout_ms`), each refused at 0.
-- Game commands for the builder: `CommandSpec` (`node` is `None` only for a builtin),
-  `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `CustomExec`, `OpParser`, and
-  `CommandError::MissingNode`; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`
-  commands are in every registry, so a builder command can't reuse their names or aliases.
-- Game commands that run without a target: `SpecKind::Local { check, exec }` with `LocalCheck`
-  and `LocalExec`, `SpecKind::Account` with `AccountParser` and `AccountCall`, and
-  `CommandError::NoTargetAllowed` for either kind given a target. `SpecKind` is not
-  `#[non_exhaustive]`, so an exhaustive match on it breaks. The stock `unlockmap`,
-  `quest-report` (`questreport`), `kick`, `list` (`online`), `announce`, `mail` and `permission`
-  (`perm`) commands join every registry, so a builder command can't reuse those names either.
-- The stock `recharge` command joins every registry, so a builder command can't reuse its name.
-- The stock `avatar` command joins every registry, so a builder command can't reuse its name.
-- The stock `time`, `suite`, `leveltag` and `dungeon` commands join every registry, so a builder
-  command can't reuse their names.
+- Game commands from plugins (plugin API 1): `Registrar::command`, taking a `WorldCommand` (an
+  `open-shen-commands` tree whose runs are `WorldExec`) that runs on its target's world and exists
+  only while its plugin does, with `target_uid` for its reply; `Registrar::permission`, taking a
+  `&'static str` node the plugin checks outside any command and recording it as a
+  `DeclaredNode` (with the plugin's name) for `help` to list.
+  `BuildError::Command` holds a `CommandError`: `Tree` for a duplicate name or alias or a bad
+  tree, `WorldNeedsTarget` for a plugin command with no target, and `UnparsedDeclaredNode` or
+  `BadDeclaredNode` for a bad declared node.
+- These commands are in every registry, so a plugin command can't reuse their names or
+  aliases: the builtins `help` (`?`) and `target` (`t`), whose usage text comes from their
+  command trees; the stock `announce`, `give` (`g`), `godmode` (`god`), `heal` (`h`), `kick`,
+  `list` (`online`), `mail`, `mpblock`, `permission` (`perm`), `prop` (`setprop`), `quest`
+  (`q`), `quest-report`, `questblock`, `recharge`, `spawn`, `team`, `time`, `tp` (`teleport`)
+  and `unlockmap`; the core `player-core` plugin's `avatar`, `chatban`, `daily`, `lockpoint`,
+  `openstate`, `relog` and `talent`, and `world-scene`'s `clock`; and `game-seam`'s `leveltag`.
 - `GameServer::console`, `ConsoleHandle`, `run_stdin` (which takes the `ConsoleColor`) and
   `serve_with_stdin`: the game binary and the all-in-one read operator commands from stdin unless
   `[game.console] stdin = false`. SIGTTIN is ignored, so a server that is or later goes to a

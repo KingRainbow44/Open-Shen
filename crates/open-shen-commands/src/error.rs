@@ -152,6 +152,17 @@ pub enum ErrorKind {
          Write the target as @<uid> or @s."
     )]
     AmbiguousTarget { word: Box<str>, argument: Box<str> },
+    #[error(
+        "This server cannot read <{name}>, so it cannot find the target in this line. \
+         Name the target with target, or the request's target, and leave it out of the line."
+    )]
+    TargetPastUnknown { name: Box<str> },
+    #[error(
+        "\"{word}\" comes after <{name}>, which this server cannot read, so it cannot be the \
+         target. Quote it if it is not a player, or leave it out and name the target with \
+         target or the request's target."
+    )]
+    PlayerPastUnknown { word: Box<str>, name: Box<str> },
     #[error("\"{got}\" is not a valid uid.")]
     BadUid { got: Box<str> },
     #[error("No online player is called \"{name}\".")]
