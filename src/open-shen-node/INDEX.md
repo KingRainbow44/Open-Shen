@@ -31,6 +31,6 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   holds and pending expiry on `NodeStore`; each entry's nickname (`set_nickname`, from the
   holding game only, kept across a relogin) and `list_online` by a case-insensitive prefix.
 - `src/store/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`,
-  `RegisteredCommand`, `CommandMatch`; register, heartbeat, unregister, `mark_down`,
-  `forgive_stall`, list, the merged command table and `command_servers` (names only for a `Custom`
-  route) on `NodeStore`.
+  `RegisteredCommand`, `CommandMatch`, `CommandListing`; register, heartbeat, unregister,
+  `mark_down`, `forgive_stall`, list, the merged command table (stock rows on request, trees as
+  sent) and `command_servers` (names only for a `Custom` route) on `NodeStore`.

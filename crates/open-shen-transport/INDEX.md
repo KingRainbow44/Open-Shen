@@ -10,11 +10,12 @@ the `Broker` handle and its NATS, hub and in-process backends.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
-- `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
-  prop, quest, quest report, heal, kick, online count, announce, mail, custom, grant product,
-  unlock map, godmode, audit result, charge-back, rename verdict, rename reset), `AdminErrorCode`,
-  `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and
-  `ExportedBlock`.
+- `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's language), `AdminOp`
+  (grant, teleport, spawn, set prop, quest, quest report, heal, kick, online count, announce,
+  mail, custom with its tree hash, grant product, unlock map, godmode, audit result, charge-back,
+  rename verdict, rename reset), `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp`
+  (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`), `ServerAnnounce`, `ExportedPlayer`
+  and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
   history, multi's `MultiBlob` records.
@@ -37,8 +38,10 @@ the `Broker` handle and its NATS, hub and in-process backends.
   remove, confirm, member and sync calls, `MatchResultNotify`); the mail, calendar entry,
   blueprint, brief, friend and chat shapes are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
-  messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
-  `CommandInfo`; `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
+  messages (`CommandServersReq.names_only` for a `Custom` route, `ListCommandsReq.stock`),
+  `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
+  `CommandArgType`), summary and tree hash; `PlayerNickname`, `NicknameChangedNotify` and
+  `ListOnlineReq/Rsp`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -95,6 +98,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
   subject in `sdk::*`, `server::PING`.
+- `src/command_tree.rs`: `CommandInfo::with_tree` and `flat_tree` (an empty tree reads as a
+  legacy command, a builtin's row as none), the `FlatTree` proto conversions, `TargetRule` to
+  `CommandTargetRule`, `CommandTreeError`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
   and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
   the 10 MiB payload cap.
@@ -122,6 +128,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/settings/mod.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
   `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
+- `src/styled.rs`: `Text` to `StyledLine` and back, `Style` to `TextStyle`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
   key) and `TicketError`.
 - `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and

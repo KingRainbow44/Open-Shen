@@ -14,7 +14,7 @@ pub use store::online::{
     PlayerEntry, PlayerState, ReportedState, StatusUpdate,
 };
 pub use store::registry::{
-    CommandMatch, HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry,
+    CommandListing, CommandMatch, HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry,
 };
 pub use store::{
     AnnouncedHome, AnnouncedPlayer, DownReason, GameCount, Mode, NodeStore, OnlineCount,

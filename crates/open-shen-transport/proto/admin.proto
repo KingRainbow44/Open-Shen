@@ -12,6 +12,7 @@ message CallerInfo {
     uint32 console_server_id = 2;
     string token_name = 3;
   }
+  string language = 5; // a `Lang` suffix such as "EN"; empty: not sent
 }
 
 message GrantItemsOp {
@@ -90,6 +91,7 @@ message SendMailOp {
 message CustomOp {
   string name = 1;
   repeated string args = 2;
+  fixed64 tree_hash = 3; // CommandInfo.tree_hash of the tree the sender parsed with; 0: unchecked
 }
 
 enum ProductKind {
@@ -171,6 +173,30 @@ message AdminCommandRsp {
   int32 game_retcode = 3;
   string message = 4;
   repeated string output = 5;
+  repeated StyledLine styled = 6; // `output` with styles, line for line
+}
+
+enum TextStyle {
+  TEXT_STYLE_NONE = 0;
+  TEXT_STYLE_PLAIN = 1;
+  TEXT_STYLE_MUTED = 2;
+  TEXT_STYLE_HEADING = 3;
+  TEXT_STYLE_COMMAND = 4;
+  TEXT_STYLE_ARGUMENT = 5;
+  TEXT_STYLE_VALUE = 6;
+  TEXT_STYLE_PLAYER = 7;
+  TEXT_STYLE_SUCCESS = 8;
+  TEXT_STYLE_WARNING = 9;
+  TEXT_STYLE_ERROR = 10;
+}
+
+message StyledSpan {
+  string text = 1;
+  TextStyle style = 2;
+}
+
+message StyledLine {
+  repeated StyledSpan spans = 1;
 }
 
 // R.game.{id}.admin.run
@@ -187,6 +213,7 @@ message RunCommandRsp {
   string message = 3;
   repeated string output = 4;
   int32 game_retcode = 5;
+  repeated StyledLine styled = 6; // `output` with styles, line for line
 }
 
 // R.game.server.announce, a topic every game receives
