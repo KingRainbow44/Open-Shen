@@ -658,10 +658,14 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> 
         heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
     }
 
-    Ok(vec![match team.len() {
-        1 => text!("Healed {n:value} avatar.", n = 1),
-        healed => text!("Healed {healed:value} avatars.", healed),
-    }])
+    let healed = i64::try_from(team.len()).unwrap_or(i64::MAX);
+
+    Ok(vec![
+        Text::new()
+            .plain("Healed ")
+            .counted(healed, "avatar", "avatars")
+            .plain("."),
+    ])
 }
 
 /// Unlocks every scene's points and areas, quest doors aside, and the map areas.
