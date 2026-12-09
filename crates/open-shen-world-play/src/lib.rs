@@ -1,5 +1,6 @@
 //! Scene-bound minigames: galleries, their kinds and progress, seal battles and multistage plays.
 
+mod commands;
 pub mod error;
 pub mod events;
 pub mod gallery;
@@ -40,6 +41,7 @@ pub const PLUGIN: Plugin = Plugin { name: "world-play", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_dungeon::PLUGIN);
+    r.command(commands::gallery());
     r.init_world(init);
     r.react(|schedule| {
         schedule.add_systems(gallery::send_info_notifies.in_set(Phase::World));

@@ -39,6 +39,9 @@ list).
   (`try_refresh`, also past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept
   and cancel requests, the parent quest finish feed (`ReputationRequestFinished` after the reward)
   and `is_accepted_by_request`.
+- `src/commands.rs`: The plugin's commands: `grouplink register|unregister|activate|finish|clear
+  <player> ...` (official GM `GROUP_LINK`, only in the target's own world) and `areaexplore <player>
+  <area> <points>|<percent>%` (official GM `AREA_EXPLORE` through `set_points_by_gm`).
 - `src/conds/mod.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum`
   open state conds, and the quest conds asked of player-quest through player-core.
 - `src/conds/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read

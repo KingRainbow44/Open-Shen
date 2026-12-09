@@ -3098,6 +3098,7 @@ name = "open-shen-feature-exploration"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-player-core",
  "open-shen-player-quest",
@@ -4104,6 +4105,7 @@ name = "open-shen-world-play"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-lua",
  "open-shen-proto",

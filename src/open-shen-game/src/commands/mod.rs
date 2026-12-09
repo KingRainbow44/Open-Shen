@@ -2,12 +2,20 @@
 
 pub mod args;
 pub mod combat;
+#[cfg(feature = "feature-exploration")]
+mod fishing;
+#[cfg(feature = "feature-gcg")]
+mod gcg;
 mod give;
 pub(crate) mod handle;
 pub mod handler;
+#[cfg(feature = "feature-home")]
+mod home;
 mod hooks;
 pub mod lookup;
 mod permission;
+#[cfg(feature = "world-play")]
+mod play;
 mod player_ops;
 mod quest;
 pub mod registry;
@@ -18,6 +26,8 @@ mod spawn;
 #[cfg(test)]
 pub(crate) mod testing;
 mod time;
+#[cfg(feature = "feature-widget")]
+mod widget;
 pub(crate) mod world;
 
 use std::sync::Arc;
@@ -42,16 +52,8 @@ use open_shen_player_quest::exec::state::{ABYSS_WAR_STARTED, AbyssWarMap, set_ab
 use open_shen_player_quest::gate::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
-#[cfg(feature = "feature-gcg")]
-use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
 use open_shen_resources::{Lang, NameKind, ResourcePack};
 use open_shen_transport::admin::{AdminOp, admin_op};
-#[cfg(feature = "feature-gcg")]
-use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
-#[cfg(feature = "feature-widget")]
-use open_shen_types::MonsterId;
-#[cfg(feature = "feature-gcg")]
-use open_shen_types::Uid;
 use open_shen_types::{AvatarId, EntityId, Guid, MainQuestId, PointId, SceneId, TalkId};
 #[cfg(feature = "feature-activity")]
 use open_shen_types::{DungeonId, Retcode};
@@ -132,20 +134,32 @@ pub struct CallerLang(pub Lang);
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
+        #[cfg(feature = "feature-exploration")]
+        fishing::fishing(),
+        #[cfg(feature = "feature-gcg")]
+        gcg::gcg(),
         give::give(),
         player_ops::godmode(),
         player_ops::heal(),
+        #[cfg(feature = "feature-home")]
+        home::home(),
         player_ops::kick(),
         server::list(),
         give::mail(),
+        #[cfg(feature = "world-play")]
+        play::mpplay(),
         permission::permission(),
         player_ops::prop(),
         quest::quest(),
         give::recharge(),
+        #[cfg(feature = "world-play")]
+        play::sceneplay(),
         spawn::spawn(),
         time::time(),
         player_ops::tp(),
         player_ops::unlockmap(),
+        #[cfg(feature = "feature-widget")]
+        widget::widget(),
     ]
 }
 
@@ -158,10 +172,8 @@ pub fn stock() -> Vec<CommandSpec> {
     #[cfg_attr(
         not(any(
             feature = "feature-activity",
-            feature = "feature-exploration",
             feature = "feature-gacha",
-            feature = "feature-role-combat",
-            feature = "world-play"
+            feature = "feature-role-combat"
         )),
         expect(unused_mut)
     )]
@@ -436,36 +448,6 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(weather),
         },
-        #[cfg(feature = "feature-exploration")]
-        CommandSpec {
-            name: "grouplink",
-            aliases: &[],
-            usage: GROUP_LINK_USAGE,
-            summary: "register, unregister, activate or finish a group link bundle, or clear them",
-            node: Some("command.grouplink"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(group_link),
-        },
-        #[cfg(feature = "feature-exploration")]
-        CommandSpec {
-            name: "areaexplore",
-            aliases: &[],
-            usage: AREA_EXPLORE_USAGE,
-            summary: "set the explore points or percent of a level 1 area of the player's scene",
-            node: Some("command.areaexplore"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(area_explore),
-        },
-        #[cfg(feature = "feature-widget")]
-        CommandSpec {
-            name: "widget",
-            aliases: &[],
-            usage: WIDGET_USAGE,
-            summary: "clear every gadget cooldown of the player, or cast Linnea's net at an animal",
-            node: Some("command.widget"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(widget),
-        },
         CommandSpec {
             name: "train",
             aliases: &[],
@@ -484,26 +466,6 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(abyss_war),
         },
-        #[cfg(feature = "feature-gcg")]
-        CommandSpec {
-            name: "gcg",
-            aliases: &[],
-            usage: GCG_USAGE,
-            summary: "set up card game tests: weekly guests, a test deck, a duel, duel HP and dice",
-            node: Some("command.gcg"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(gcg),
-        },
-        #[cfg(feature = "feature-home")]
-        CommandSpec {
-            name: "home",
-            aliases: &[],
-            usage: HOME_USAGE,
-            summary: "unlock a Serenitea Pot realm, the first one also creating the home",
-            node: Some("command.home"),
-            target: TargetRule::Online,
-            kind: SpecKind::Custom(home),
-        },
     ];
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
@@ -514,16 +476,6 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
-    });
-    #[cfg(feature = "feature-exploration")]
-    specs.push(CommandSpec {
-        name: "fishing",
-        aliases: &[],
-        usage: crate::seam::exploration::fishing::FISHING_USAGE,
-        summary: "choose a pool fish for the target's next bite, as a cast at the pool would",
-        node: Some("command.fishing"),
-        target: TargetRule::Online,
-        kind: SpecKind::Custom(crate::seam::exploration::fishing::console),
     });
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
@@ -594,36 +546,6 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.rolecombat"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(role_combat),
-    });
-    #[cfg(feature = "world-play")]
-    specs.push(CommandSpec {
-        name: "sceneplay",
-        aliases: &[],
-        usage: SCENEPLAY_USAGE,
-        summary: "open or close one of the player's scene plays, or drive its battle",
-        node: Some("command.sceneplay"),
-        target: TargetRule::Online,
-        kind: SpecKind::Custom(scene_play),
-    });
-    #[cfg(feature = "world-play")]
-    specs.push(CommandSpec {
-        name: "mpplay",
-        aliases: &[],
-        usage: MPPLAY_USAGE,
-        summary: "open, close, clear or match the player's mp plays",
-        node: Some("command.mpplay"),
-        target: TargetRule::Online,
-        kind: SpecKind::Custom(mp_play),
-    });
-    #[cfg(feature = "world-play")]
-    specs.push(CommandSpec {
-        name: "gallery",
-        aliases: &[],
-        usage: GALLERY_USAGE,
-        summary: "start or stop a gallery in the player's scene",
-        node: Some("command.gallery"),
-        target: TargetRule::Online,
-        kind: SpecKind::Custom(gallery),
     });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
@@ -1170,100 +1092,6 @@ fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>
     Ok(guids)
 }
 
-#[cfg(feature = "feature-exploration")]
-const GROUP_LINK_USAGE: &str = "grouplink register <bundle_id> <activity_id> \
-    | grouplink unregister <bundle_id> [force] | grouplink activate|finish <bundle_id> \
-    | grouplink clear";
-
-/// Edits the group link bundles, which are the world owner's, so only in the target's own world.
-#[cfg(feature = "feature-exploration")]
-fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use open_shen_ecs::prelude::WorldOwner;
-    use open_shen_feature_exploration::open_world::group_link;
-
-    let usage = || format!("usage: {GROUP_LINK_USAGE}");
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    if world
-        .get_resource::<WorldOwner>()
-        .is_none_or(|owner| owner.uid != uid)
-    {
-        return Err(format!("{uid} is not in their own world"));
-    }
-
-    let [verb, rest @ ..] = args else {
-        return Err(usage());
-    };
-
-    let id = |word: &String| word.parse::<u32>().map_err(|_| usage());
-
-    let (done, ok) = match (verb.to_ascii_lowercase().as_str(), rest) {
-        ("clear", []) => {
-            group_link::clear(world, player);
-            return Ok(vec!["cleared every group link bundle".to_owned()]);
-        }
-        ("register", [bundle, activity]) => (
-            "registered",
-            group_link::register(world, player, id(bundle)?, id(activity)?),
-        ),
-        ("unregister", [bundle]) => (
-            "unregistered",
-            group_link::unregister(world, player, id(bundle)?, false),
-        ),
-        ("unregister", [bundle, force]) if force.eq_ignore_ascii_case("force") => (
-            "unregistered",
-            group_link::unregister(world, player, id(bundle)?, true),
-        ),
-        ("activate", [bundle]) => (
-            "activated",
-            group_link::activate(world, player, id(bundle)?),
-        ),
-        ("finish", [bundle]) => ("finished", group_link::finish(world, player, id(bundle)?)),
-        _ => return Err(usage()),
-    };
-
-    let bundle = &rest[0];
-
-    if ok {
-        Ok(vec![format!("{done} bundle {bundle}")])
-    } else {
-        Err(format!("bundle {bundle} refused"))
-    }
-}
-
-#[cfg(feature = "feature-exploration")]
-const AREA_EXPLORE_USAGE: &str = "areaexplore <area_id> <points>|<percent>%";
-
-/// Sets an area's explore points, which the client reads when a panel asks for them.
-#[cfg(feature = "feature-exploration")]
-fn area_explore(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let (area, to) = area_explore_arg(args)?;
-    let points =
-        open_shen_feature_exploration::city::explore::set_points_by_gm(world, player, area, to)
-            .map_err(|error| error.to_string())?;
-
-    Ok(vec![format!("area {area} set to {points} explore points")])
-}
-
-#[cfg(feature = "feature-exploration")]
-fn area_explore_arg(
-    args: &[String],
-) -> Result<(u32, open_shen_feature_exploration::city::explore::GmExplore), String> {
-    use open_shen_feature_exploration::city::explore::GmExplore;
-
-    let usage = || format!("usage: {AREA_EXPLORE_USAGE}");
-    let [area, amount] = args else {
-        return Err(usage());
-    };
-
-    let area = area.parse().map_err(|_| usage())?;
-    let to = match amount.strip_suffix('%') {
-        Some(percent) => GmExplore::Percent(percent.parse().map_err(|_| usage())?),
-        None => GmExplore::Points(amount.parse().map_err(|_| usage())?),
-    };
-
-    Ok((area, to))
-}
-
 #[cfg(feature = "feature-gacha")]
 const GACHA_USAGE: &str = "gacha reload";
 
@@ -1282,478 +1110,6 @@ fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
     Ok(vec![format!(
         "reloaded {rows} gacha banner rows into {worlds} worlds"
     )])
-}
-
-#[cfg(feature = "feature-widget")]
-const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id> | widget net <monster_id>";
-
-/// Linnea's `CaptureAnimalByAvatar` tags in the 7.2 data.
-#[cfg(feature = "feature-widget")]
-const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
-
-#[cfg(feature = "feature-widget")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WidgetOp {
-    ClearCooldowns,
-    Catch(MonsterId),
-    Net(MonsterId),
-}
-
-/// For a cooldown left by a rewound clock, or a catch tested without Linnea's arrow.
-#[cfg(feature = "feature-widget")]
-fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    match widget_arg(args)? {
-        WidgetOp::ClearCooldowns => {
-            let cleared = open_shen_feature_widget::cooldown::clear(world, player);
-
-            Ok(vec![format!("cleared {cleared} widget cooldown groups")])
-        }
-        WidgetOp::Catch(id) => avatar_catch(world, player, id),
-        WidgetOp::Net(id) => net_catch(world, player, id),
-    }
-}
-
-/// Linnea's arrow settled at once from the current avatar, at the nearest such monster in view.
-#[cfg(feature = "feature-widget")]
-fn avatar_catch(
-    world: &mut World,
-    player: Entity,
-    monster: MonsterId,
-) -> Result<Vec<String>, String> {
-    use open_shen_world_ability::AvatarCaptureRequested;
-    use open_shen_world_scene::team::current_avatar;
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let avatar = current_avatar(world, player).ok_or("no avatar on the field")?;
-    let avatar_id = world
-        .get::<open_shen_ecs::seam::Avatar>(avatar)
-        .ok_or("no avatar on the field")?
-        .avatar_id;
-    let target = nearest_in_view(world, player, avatar, monster)
-        .ok_or_else(|| format!("no monster {monster} in view"))?;
-
-    let requested = AvatarCaptureRequested {
-        uid,
-        avatar: avatar_id,
-        target,
-        capture_tags: AVATAR_NET_TAGS.to_vec(),
-    };
-
-    crate::seam::settle_avatar_catch(world, &requested)?;
-
-    Ok(vec![format!("{uid} caught monster {monster}")])
-}
-
-/// The slotted net's `WidgetCaptureAnimalReq`, as the client sends it once the net hits.
-#[cfg(feature = "feature-widget")]
-fn net_catch(world: &mut World, player: Entity, monster: MonsterId) -> Result<Vec<String>, String> {
-    use open_shen_feature_widget::slot::WidgetSlots;
-    use open_shen_proto::game::WidgetCaptureAnimalReq;
-    use open_shen_world_scene::ids::InScene;
-    use open_shen_world_scene::team::current_avatar;
-
-    let material = world
-        .get::<WidgetSlots>(player)
-        .and_then(|slots| slots.quick_use)
-        .ok_or("no gadget slotted")?;
-    let avatar = current_avatar(world, player).ok_or("no avatar on the field")?;
-    let target = nearest_in_view(world, player, avatar, monster)
-        .ok_or_else(|| format!("no monster {monster} in view"))?;
-    let entity_id = world.get::<InScene>(target).ok_or("the monster left")?.id;
-
-    let req = WidgetCaptureAnimalReq {
-        entity_id: entity_id.raw(),
-        material_id: material.0,
-        ..WidgetCaptureAnimalReq::default()
-    };
-
-    match crate::seam::capture_by_console(world, player, req) {
-        0 => Ok(vec![format!("net {} caught monster {monster}", material.0)]),
-        retcode => Err(format!("net {} refused: retcode {retcode}", material.0)),
-    }
-}
-
-/// The player's visible monster of that id closest to `avatar`.
-#[cfg(feature = "feature-widget")]
-fn nearest_in_view(
-    world: &World,
-    player: Entity,
-    avatar: Entity,
-    monster: MonsterId,
-) -> Option<Entity> {
-    use open_shen_world_gadget::monster::Monster;
-    use open_shen_world_scene::aoi::PlayerView;
-    use open_shen_world_scene::entity::Transform;
-
-    let from = world.get::<Transform>(avatar)?.pos;
-    let view = world.get::<PlayerView>(player)?;
-    let mut candidates = Vec::new();
-    for &entity in view.visible.keys() {
-        let is_it = world
-            .get::<Monster>(entity)
-            .is_some_and(|it| it.monster_id == monster);
-        if let (true, Some(at)) = (is_it, world.get::<Transform>(entity)) {
-            candidates.push((from.distance(at.pos), entity));
-        }
-    }
-
-    let nearest = candidates.into_iter().min_by(|a, b| a.0.total_cmp(&b.0));
-
-    nearest.map(|(_, entity)| entity)
-}
-
-#[cfg(feature = "feature-widget")]
-fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
-    let usage = || format!("usage: {WIDGET_USAGE}");
-    match args {
-        [action] if action.eq_ignore_ascii_case("clearcd") => Ok(WidgetOp::ClearCooldowns),
-        [action, monster] if action.eq_ignore_ascii_case("catch") => {
-            let monster: u32 = monster.parse().map_err(|_| usage())?;
-            if monster == 0 {
-                return Err(usage());
-            }
-            Ok(WidgetOp::Catch(MonsterId(monster)))
-        }
-        [action, monster] if action.eq_ignore_ascii_case("net") => {
-            let monster: u32 = monster.parse().map_err(|_| usage())?;
-            if monster == 0 {
-                return Err(usage());
-            }
-            Ok(WidgetOp::Net(MonsterId(monster)))
-        }
-        _ => Err(usage()),
-    }
-}
-
-#[cfg(feature = "feature-gcg")]
-const GCG_USAGE: &str = "gcg week <guest_id...> \
-    | gcg level <invokation_level> \
-    | gcg deck <char_id,char_id,char_id> [action_card_id...] \
-    | gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id] \
-    | gcg hp <char_id|card_guid> <hp> \
-    | gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...> \
-    | gcg hand <card_id>";
-
-#[cfg(feature = "feature-gcg")]
-#[derive(Debug, PartialEq, Eq)]
-enum GcgOp {
-    Week(Vec<u32>),
-    Level(u32),
-    Deck {
-        characters: Vec<u32>,
-        cards: Vec<u32>,
-    },
-    Duel {
-        level_type: GCGLevelType,
-        level_id: u32,
-        config_id: Option<u32>,
-    },
-    /// A character's guid or id, and its new HP.
-    Hp {
-        card: u32,
-        hp: u32,
-    },
-    /// `GCGDiceSideType` values.
-    Dice(Vec<u32>),
-    /// An action card id.
-    Hand(u32),
-}
-
-#[cfg(feature = "feature-gcg")]
-fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    match gcg_arg(args)? {
-        GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
-        GcgOp::Level(level) => gcg_level(world, player, uid, level),
-        GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
-        GcgOp::Duel { level_type, level_id, config_id } => {
-            gcg_duel(world, player, uid, level_type, level_id, config_id)
-        }
-        GcgOp::Hp { card, hp } => {
-            let hp = GcgGmHp { card, hp, ..GcgGmHp::default() };
-            gcg_change(world, player, uid, gcg_gm_req::Change::Hp(hp))
-        }
-        GcgOp::Dice(faces) => {
-            let dice = GcgGmDice { faces, ..GcgGmDice::default() };
-            gcg_change(world, player, uid, gcg_gm_req::Change::Dice(dice))
-        }
-        GcgOp::Hand(card_id) => {
-            let hand = GcgGmHand { card_id, ..GcgGmHand::default() };
-            gcg_change(world, player, uid, gcg_gm_req::Change::Hand(hand))
-        }
-    }
-}
-
-/// Sends a GM change to the target's running duel, only logging a refusal.
-#[cfg(feature = "feature-gcg")]
-fn gcg_change(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    change: gcg_gm_req::Change,
-) -> Result<Vec<String>, String> {
-    let active = world
-        .get::<open_shen_feature_gcg::model::GcgActiveDuel>(player)
-        .ok_or("no card game duel running")?;
-    let duel_id = active.duel_id;
-    let request = GcgGmReq {
-        duel_id,
-        verify_code: active.verify_code,
-        uid: uid.0,
-        change: Some(change),
-        ..GcgGmReq::default()
-    };
-
-    crate::multi::gcg::gm_duel(world, uid, request);
-
-    Ok(vec![format!(
-        "sent the change to duel {duel_id}; a refusal shows in the server log"
-    )])
-}
-
-/// Pins the weekly guests for a check that cannot wait on the roll, until the next Monday reset.
-#[cfg(feature = "feature-gcg")]
-fn gcg_week(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    ids: &[u32],
-) -> Result<Vec<String>, String> {
-    let unlocked = open_shen_feature_gcg::tavern::week::pin_guests(world, player, uid, ids)
-        .map_err(|error| error.to_string())?;
-
-    let unlocked: Vec<String> = unlocked.iter().map(u32::to_string).collect();
-    let unlocked = if unlocked.is_empty() {
-        "none".to_owned()
-    } else {
-        unlocked.join(", ")
-    };
-
-    Ok(vec![format!(
-        "pinned {} weekly guests, unlocked now: {unlocked}",
-        ids.len()
-    )])
-}
-
-/// Sets the Invokation level, so a weekly guest can be pinned at a lower level's duel.
-#[cfg(feature = "feature-gcg")]
-fn gcg_level(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    level: u32,
-) -> Result<Vec<String>, String> {
-    if !open_shen_feature_gcg::progress::gm_set_level(world, player, uid, level) {
-        return Err(format!("no Invokation level {level}"));
-    }
-
-    Ok(vec![format!("Invokation level set to {level}")])
-}
-
-#[cfg(feature = "feature-gcg")]
-fn gcg_deck(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    characters: &[u32],
-    cards: &[u32],
-) -> Result<Vec<String>, String> {
-    let set = open_shen_feature_gcg::deck::gm::set_deck(world, player, uid, characters, cards)
-        .map_err(|error| error.to_string())?;
-
-    let cards: Vec<String> = set.cards.iter().map(|card| card.0.to_string()).collect();
-    let valid = if set.valid { "valid" } else { "not valid" };
-
-    Ok(vec![format!(
-        "deck {} set and active ({valid}), {} cards given: {}",
-        set.slot.0,
-        set.given,
-        cards.join(" ")
-    )])
-}
-
-/// Starts a duel for a level the tester cannot reach by its cat or board, a boss needing no config.
-#[cfg(feature = "feature-gcg")]
-fn gcg_duel(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    level_type: GCGLevelType,
-    level_id: u32,
-    config_id: Option<u32>,
-) -> Result<Vec<String>, String> {
-    use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
-
-    let config_id = match config_id {
-        Some(config_id) => config_id,
-        None if level_type == GCGLevelType::BOSS => {
-            let data = world.resource::<GameData>().0.clone();
-            boss_of_level(data.gcg(), level_id)
-                .ok_or_else(|| format!("{level_id} is no boss level"))?
-        }
-        None => 0,
-    };
-
-    start_by_console(world, player, uid, level_type, level_id, config_id);
-
-    Ok(vec![format!(
-        "sent the duel start of level {level_id} (config {config_id}); a refusal shows on the client"
-    )])
-}
-
-#[cfg(feature = "feature-gcg")]
-fn gcg_level_type(name: &str) -> Option<GCGLevelType> {
-    let level_type = match name.to_ascii_lowercase().as_str() {
-        "const" => GCGLevelType::CONST,
-        "week" => GCGLevelType::WEEK,
-        "world" => GCGLevelType::WORLD,
-        "boss" => GCGLevelType::BOSS,
-        "character" => GCGLevelType::CHARACTER,
-        "quest" => GCGLevelType::QUEST,
-        "guide" => GCGLevelType::GUIDE_GROUP,
-        _ => return None,
-    };
-    Some(level_type)
-}
-
-#[cfg(feature = "feature-gcg")]
-fn gcg_die(name: &str) -> Option<u32> {
-    let side = match name.to_ascii_lowercase().as_str() {
-        "cryo" => GCGDiceSideType::CRYO,
-        "hydro" => GCGDiceSideType::HYDRO,
-        "pyro" => GCGDiceSideType::PYRO,
-        "electro" => GCGDiceSideType::ELECTRO,
-        "anemo" => GCGDiceSideType::ANEMO,
-        "geo" => GCGDiceSideType::GEO,
-        "dendro" => GCGDiceSideType::DENDRO,
-        "omni" => GCGDiceSideType::PAIMON,
-        _ => return None,
-    };
-
-    u32::try_from(side.0).ok()
-}
-
-#[cfg(feature = "feature-gcg")]
-fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
-    let usage = || format!("usage: {GCG_USAGE}");
-    let ids = |list: &[String]| -> Result<Vec<u32>, String> {
-        list.iter()
-            .map(|id| id.parse().map_err(|_| usage()))
-            .collect()
-    };
-
-    let Some((action, rest)) = args.split_first().filter(|(_, rest)| !rest.is_empty()) else {
-        return Err(usage());
-    };
-
-    if action.eq_ignore_ascii_case("week") {
-        return ids(rest).map(GcgOp::Week);
-    }
-
-    if action.eq_ignore_ascii_case("level") {
-        return match ids(rest)?[..] {
-            [level] => Ok(GcgOp::Level(level)),
-            _ => Err(usage()),
-        };
-    }
-
-    if action.eq_ignore_ascii_case("duel") {
-        let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
-        let level_type = gcg_level_type(level_type).ok_or_else(usage)?;
-        return match ids(numbers)?[..] {
-            [level_id] => Ok(GcgOp::Duel { level_type, level_id, config_id: None }),
-            [level_id, config_id] => {
-                Ok(GcgOp::Duel { level_type, level_id, config_id: Some(config_id) })
-            }
-            _ => Err(usage()),
-        };
-    }
-
-    if action.eq_ignore_ascii_case("hp") {
-        return match ids(rest)?[..] {
-            [card, hp] => Ok(GcgOp::Hp { card, hp }),
-            _ => Err(usage()),
-        };
-    }
-
-    if action.eq_ignore_ascii_case("dice") {
-        let faces: Option<Vec<u32>> = rest.iter().map(|name| gcg_die(name)).collect();
-        return faces.map(GcgOp::Dice).ok_or_else(usage);
-    }
-
-    if action.eq_ignore_ascii_case("hand") {
-        return match ids(rest)?[..] {
-            [card_id] => Ok(GcgOp::Hand(card_id)),
-            _ => Err(usage()),
-        };
-    }
-
-    if !action.eq_ignore_ascii_case("deck") {
-        return Err(usage());
-    }
-
-    let (characters, cards) = rest.split_first().ok_or_else(usage)?;
-    let characters: Vec<String> = characters.split(',').map(str::to_owned).collect();
-
-    Ok(GcgOp::Deck { characters: ids(&characters)?, cards: ids(cards)? })
-}
-
-#[cfg(feature = "feature-home")]
-const HOME_USAGE: &str = "home unlock_module <module_id> | home level <trust_rank>";
-
-#[cfg(feature = "feature-home")]
-#[derive(Debug, PartialEq, Eq)]
-enum HomeOp {
-    UnlockModule(open_shen_feature_home::unlock::HomeModuleId),
-    Level(u32),
-}
-
-/// Unlocks a home module without a module row check, or sets the player's home trust rank.
-#[cfg(feature = "feature-home")]
-fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use open_shen_feature_home::unlock::unlock_module;
-
-    match home_arg(args)? {
-        HomeOp::UnlockModule(module) => {
-            unlock_module(world, player, module, false);
-            Ok(vec![format!("unlocked home module {}", module.0)])
-        }
-        HomeOp::Level(level) => {
-            let data = world.resource::<GameData>().0.clone();
-            if data.home().levels.get(level).is_none() {
-                return Err(format!("no trust rank {level}"));
-            }
-
-            let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-            crate::seam::home::set_level_by_gm(world, player, level)
-                .map_err(|retcode| format!("trust rank {level} refused: {retcode:?}"))?;
-
-            Ok(vec![format!(
-                "trust rank {level} set on {uid}'s copy; an unloaded home is started first, \
-                 a failure there is only logged"
-            )])
-        }
-    }
-}
-
-#[cfg(feature = "feature-home")]
-fn home_arg(args: &[String]) -> Result<HomeOp, String> {
-    use open_shen_feature_home::unlock::HomeModuleId;
-
-    let usage = || format!("usage: {HOME_USAGE}");
-    let [action, id] = args else {
-        return Err(usage());
-    };
-
-    let id = id.parse().map_err(|_| usage())?;
-
-    if action.eq_ignore_ascii_case("unlock_module") {
-        Ok(HomeOp::UnlockModule(HomeModuleId(id)))
-    } else if action.eq_ignore_ascii_case("level") {
-        Ok(HomeOp::Level(id))
-    } else {
-        Err(usage())
-    }
 }
 
 const WEATHER_USAGE: &str =
@@ -2250,210 +1606,6 @@ fn role_combat_arg(args: &[String]) -> Result<RoleCombatAction, String> {
     }
 }
 
-#[cfg(feature = "world-play")]
-const SCENEPLAY_USAGE: &str = "sceneplay open <play_id> | sceneplay close <play_id> | \
-     sceneplay battle <play_id> <1 direct | 2 lose | 3 win | 4 <progress>>";
-
-#[cfg(feature = "world-play")]
-#[derive(Debug, PartialEq, Eq)]
-enum ScenePlayAction {
-    Open(u32),
-    Close(u32),
-    Battle(u32, crate::seam::play::scene::GmBattle),
-}
-
-/// Opens or closes a scene play, or settles its battle.
-///
-/// `open` creates, activates and opens it in one go.
-#[cfg(feature = "world-play")]
-fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use crate::seam::play::scene::{OpenEvent, battle_by_gm, close_by_gm, open_by_gm};
-
-    let line = match scene_play_arg(args)? {
-        ScenePlayAction::Open(play_id) => match open_by_gm(world, player, play_id)? {
-            OpenEvent::Raised => format!("opened scene play {play_id}"),
-            OpenEvent::Deferred => format!(
-                "opened scene play {play_id}; its open event waits for the main world scene"
-            ),
-        },
-        ScenePlayAction::Close(play_id) => {
-            close_by_gm(world, player, play_id)?;
-            format!("closed scene play {play_id}")
-        }
-        ScenePlayAction::Battle(play_id, op) => {
-            battle_by_gm(world, player, play_id, op)?;
-            format!("scene play {play_id} battle: {op:?}")
-        }
-    };
-
-    Ok(vec![line])
-}
-
-#[cfg(feature = "world-play")]
-fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
-    use crate::seam::play::scene::GmBattle;
-
-    let usage = || format!("usage: {SCENEPLAY_USAGE}");
-    let Some((action, rest)) = args.split_first() else {
-        return Err(usage());
-    };
-
-    if rest.is_empty() || rest.len() > 3 {
-        return Err(usage());
-    }
-
-    let mut reader = ArgReader::new(rest);
-    let play_id = reader.u32("play_id").map_err(|error| error.to_string())?;
-    let numbers: Vec<&str> = rest[1..].iter().map(String::as_str).collect();
-
-    let action = match (action.to_ascii_lowercase().as_str(), numbers.as_slice()) {
-        ("open", []) => ScenePlayAction::Open(play_id),
-        ("close", []) => ScenePlayAction::Close(play_id),
-        ("battle", ["1"]) => ScenePlayAction::Battle(play_id, GmBattle::Direct),
-        ("battle", ["2"]) => ScenePlayAction::Battle(play_id, GmBattle::Lose),
-        ("battle", ["3"]) => ScenePlayAction::Battle(play_id, GmBattle::Win),
-        ("battle", ["4", progress]) => {
-            let progress = progress.parse().map_err(|_| usage())?;
-            ScenePlayAction::Battle(play_id, GmBattle::Progress(progress))
-        }
-        _ => return Err(usage()),
-    };
-
-    Ok(action)
-}
-
-#[cfg(feature = "world-play")]
-const MPPLAY_USAGE: &str =
-    "mpplay open <play_id> | mpplay close <play_id> | mpplay clear | mpplay match <play_id>";
-
-#[cfg(feature = "world-play")]
-#[derive(Debug, PartialEq, Eq)]
-enum MpPlayAction {
-    Open(u32),
-    Close(u32),
-    Clear,
-    Match(u32),
-}
-
-/// Opens or closes an mp play, clears every one, or forces a match.
-#[cfg(feature = "world-play")]
-fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use open_shen_feature_match::play::mp_battle::force_match_by_gm;
-
-    use crate::seam::play::mp::{close, open};
-    use crate::seam::play::mp_battle::clear_by_gm;
-
-    let line = match mp_play_arg(args)? {
-        MpPlayAction::Open(play_id) => {
-            open(world, player, play_id)?;
-            format!("opened mp play {play_id}")
-        }
-        MpPlayAction::Close(play_id) => {
-            close(world, player, play_id)?;
-            format!("closed mp play {play_id}")
-        }
-        MpPlayAction::Clear => {
-            clear_by_gm(world, player);
-            "cleared every mp play".to_owned()
-        }
-        MpPlayAction::Match(play_id) => {
-            let retcode = force_match_by_gm(world, player, play_id);
-            if !retcode.is_success() {
-                return Err(format!(
-                    "mp play {play_id} did not match: retcode {}",
-                    retcode.0
-                ));
-            }
-            format!("matching mp play {play_id}")
-        }
-    };
-
-    Ok(vec![line])
-}
-
-#[cfg(feature = "world-play")]
-fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
-    let usage = || format!("usage: {MPPLAY_USAGE}");
-    let (action, rest) = args.split_first().ok_or_else(usage)?;
-    let action = action.to_ascii_lowercase();
-    if action == "clear" && rest.is_empty() {
-        return Ok(MpPlayAction::Clear);
-    }
-
-    let [play_id] = rest else {
-        return Err(usage());
-    };
-
-    let play_id = ArgReader::new(std::slice::from_ref(play_id))
-        .u32("play_id")
-        .map_err(|error| error.to_string())?;
-
-    match action.as_str() {
-        "open" => Ok(MpPlayAction::Open(play_id)),
-        "close" => Ok(MpPlayAction::Close(play_id)),
-        "match" => Ok(MpPlayAction::Match(play_id)),
-        _ => Err(usage()),
-    }
-}
-
-#[cfg(feature = "world-play")]
-const GALLERY_USAGE: &str = "gallery start <gallery_id> | gallery stop <gallery_id>";
-
-#[cfg(feature = "world-play")]
-#[derive(Debug, PartialEq, Eq)]
-enum GalleryAction {
-    Start(u32),
-    Stop(u32),
-}
-
-/// Starts or stops a gallery in the player's scene.
-///
-/// `start` initialises and starts it in one go.
-#[cfg(feature = "world-play")]
-fn gallery(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use open_shen_world_play::{GalleryId, StopReason, gallery};
-
-    let action = gallery_arg(args)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
-
-    let line = match action {
-        GalleryAction::Start(id) => {
-            gallery::start(world, scene, GalleryId(id)).map_err(|error| error.to_string())?;
-            format!("started gallery {id}")
-        }
-        GalleryAction::Stop(id) => {
-            let held = gallery::find(world, scene, GalleryId(id))
-                .ok_or_else(|| format!("gallery {id} is not running in the player's scene"))?;
-            gallery::stop(world, held, StopReason::None, false);
-            format!("stopped gallery {id}")
-        }
-    };
-
-    Ok(vec![line])
-}
-
-#[cfg(feature = "world-play")]
-fn gallery_arg(args: &[String]) -> Result<GalleryAction, String> {
-    let usage = || format!("usage: {GALLERY_USAGE}");
-    let [action, id] = args else {
-        return Err(usage());
-    };
-
-    let mut reader = ArgReader::new(std::slice::from_ref(id));
-    let id = reader
-        .u32("gallery_id")
-        .map_err(|error| error.to_string())?;
-
-    match action.to_ascii_lowercase().as_str() {
-        "start" => Ok(GalleryAction::Start(id)),
-        "stop" => Ok(GalleryAction::Stop(id)),
-        _ => Err(usage()),
-    }
-}
-
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const HIDEANDSEEK_USAGE: &str = "hideandseek start <map_id> | hideandseek match <map_id> \
      <match_id> | hideandseek endstage | hideandseek end";
@@ -2781,6 +1933,62 @@ mod tests {
         ];
 
         assert_canonical_round_trips(stock_commands(), &lines);
+    }
+
+    /// Every compiled plugin's commands, as the stock game registers them.
+    fn plugin_commands() -> Vec<CommandDef<Handler>> {
+        let built = crate::builder::GameBuilder::stock().assemble().unwrap();
+        let commands = built.registry.commands().iter().cloned();
+
+        commands
+            .map(|command| command.map_runs(Handler::World))
+            .collect()
+    }
+
+    #[test]
+    fn the_plugin_commands_split_as_the_grant_migration_lists() {
+        assert_split_as_listed(plugin_commands());
+    }
+
+    #[cfg(all(
+        feature = "feature-exploration",
+        feature = "feature-gcg",
+        feature = "feature-home",
+        feature = "feature-widget",
+        feature = "world-play"
+    ))]
+    #[test]
+    fn each_feature_commands_canonical_line_parses_back_to_the_same_args() {
+        let lines = [
+            "areaexplore @s 70 10%",
+            "fishing cast @s 111023 33554433",
+            "gallery START @s 89305",
+            "gallery stop Lumine 89305",
+            "gcg week @s 268 256",
+            "gcg level @s 4",
+            "gcg deck @s 1101,1201,1301 311101",
+            "gcg duel @s boss 220101",
+            "gcg duel @s GUIDE_GROUP 0 7066505",
+            "gcg hp @s char 1101 0",
+            "gcg hp @s card 7 3",
+            "gcg dice @s pyro omni",
+            "gcg hand @s 322033",
+            "grouplink register @s 20160112 2016",
+            "grouplink unregister @s 20160112 Force",
+            "grouplink clear @s",
+            "home unlock_module @s 1",
+            "home level @s 9",
+            "mpplay match @s 1",
+            "mpplay clear @s",
+            "sceneplay open @s 2",
+            "sceneplay battle @s 2 3",
+            "sceneplay battle @s 2 4 300",
+            "widget clearcd @s",
+            "widget net @s 28050101",
+        ];
+
+        let commands = stock_commands().into_iter().chain(plugin_commands());
+        assert_canonical_round_trips(commands.collect(), &lines);
     }
 
     fn index() -> NameIndex {
@@ -3253,80 +2461,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "world-play")]
-    #[test]
-    fn mpplay_parses_open_close_clear_and_match_and_refuses_a_bad_line() {
-        let parse = |line: &str| mp_play_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("open 1"), Ok(MpPlayAction::Open(1)));
-        assert_eq!(parse("CLOSE 1"), Ok(MpPlayAction::Close(1)));
-        assert_eq!(parse("clear"), Ok(MpPlayAction::Clear));
-        assert_eq!(parse("match 1"), Ok(MpPlayAction::Match(1)));
-        let usage = Err(format!("usage: {MPPLAY_USAGE}"));
-        for refused in ["", "open", "open 1 2", "clear 1", "match", "jump 1"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-
-        assert!(parse("open x").is_err());
-    }
-
-    #[cfg(feature = "world-play")]
-    #[test]
-    fn sceneplay_parses_each_action_and_refuses_a_bad_line() {
-        use crate::seam::play::scene::GmBattle;
-
-        let parse = |line: &str| scene_play_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("open 2"), Ok(ScenePlayAction::Open(2)));
-        assert_eq!(parse("CLOSE 2"), Ok(ScenePlayAction::Close(2)));
-        assert_eq!(
-            parse("battle 2 1"),
-            Ok(ScenePlayAction::Battle(2, GmBattle::Direct))
-        );
-        assert_eq!(
-            parse("battle 2 2"),
-            Ok(ScenePlayAction::Battle(2, GmBattle::Lose))
-        );
-        assert_eq!(
-            parse("battle 2 3"),
-            Ok(ScenePlayAction::Battle(2, GmBattle::Win))
-        );
-        assert_eq!(
-            parse("battle 2 4 300"),
-            Ok(ScenePlayAction::Battle(2, GmBattle::Progress(300)))
-        );
-        let usage = Err(format!("usage: {SCENEPLAY_USAGE}"));
-        for refused in [
-            "",
-            "open",
-            "open 2 3",
-            "battle 2",
-            "battle 2 5",
-            "battle 2 4",
-            "battle 2 1 9",
-            "create 2",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-
-        assert!(parse("open x").is_err());
-    }
-
-    #[cfg(feature = "world-play")]
-    #[test]
-    fn gallery_parses_start_and_stop_and_refuses_a_bad_line() {
-        let parse = |line: &str| gallery_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("start 89305"), Ok(GalleryAction::Start(89_305)));
-        assert_eq!(parse("STOP 89305"), Ok(GalleryAction::Stop(89_305)));
-        let usage = Err(format!("usage: {GALLERY_USAGE}"));
-        for refused in ["", "start", "stop", "start 1 2", "init 1", "89305"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-
-        assert!(parse("start x").is_err());
-    }
-
     #[cfg(feature = "feature-activity")]
     #[test]
     fn rankedmatch_parses_a_finish_and_refuses_a_bad_line() {
@@ -3376,36 +2510,6 @@ mod tests {
         }
 
         assert!(parse("start x").is_err());
-    }
-
-    #[cfg(feature = "feature-widget")]
-    #[test]
-    fn widget_takes_clearcd_or_catch_or_net_and_one_monster_id() {
-        let parse = |line: &str| widget_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
-        assert_eq!(parse("CLEARCD"), Ok(WidgetOp::ClearCooldowns));
-        let caught = Ok(WidgetOp::Catch(MonsterId(28021403)));
-        assert_eq!(parse("catch 28021403"), caught);
-        assert_eq!(parse("Catch 28021403"), caught);
-        let net = Ok(WidgetOp::Net(MonsterId(28050101)));
-        assert_eq!(parse("net 28050101"), net);
-        assert_eq!(parse("NET 28050101"), net);
-        let usage = Err(format!("usage: {WIDGET_USAGE}"));
-        for refused in [
-            "",
-            "clear",
-            "clearcd 1",
-            "catch",
-            "catch x",
-            "catch 0",
-            "catch 1 2",
-            "net",
-            "net 0",
-            "net 1 2",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
     }
 
     #[test]
@@ -3500,175 +2604,6 @@ mod tests {
         assert_eq!(parse("REFRESH"), Ok(()));
         let usage = Err(format!("usage: {DAILY_USAGE}"));
         for refused in ["", "reset", "refresh now"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_takes_week_and_one_or_more_guest_ids() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("week 268"), Ok(GcgOp::Week(vec![268])));
-        assert_eq!(parse("WEEK 268 256"), Ok(GcgOp::Week(vec![268, 256])));
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in ["", "week", "guests 268", "week x", "week 268 -1"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_level_takes_one_level() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("level 1"), Ok(GcgOp::Level(1)));
-        assert_eq!(parse("LEVEL 10"), Ok(GcgOp::Level(10)));
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in ["level", "level x", "level -1", "level 1 2"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-exploration")]
-    #[test]
-    fn areaexplore_takes_an_area_and_points_or_a_percent() {
-        use open_shen_feature_exploration::city::explore::GmExplore;
-
-        let parse = |line: &str| area_explore_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("32 120"), Ok((32, GmExplore::Points(120))));
-        assert_eq!(parse("32 10%"), Ok((32, GmExplore::Percent(10))));
-        let usage = Err(format!("usage: {AREA_EXPLORE_USAGE}"));
-        for refused in ["", "32", "32 x", "32 %", "32 10%%", "x 10", "32 10 1"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_duel_takes_a_level_type_a_level_and_an_optional_config() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-        let duel =
-            |level_type, level_id, config_id| Ok(GcgOp::Duel { level_type, level_id, config_id });
-
-        assert_eq!(
-            parse("duel boss 220101"),
-            duel(GCGLevelType::BOSS, 220101, None)
-        );
-        assert_eq!(
-            parse("DUEL World 11001 3"),
-            duel(GCGLevelType::WORLD, 11001, Some(3))
-        );
-        assert_eq!(
-            parse("duel guide 0 7066505"),
-            duel(GCGLevelType::GUIDE_GROUP, 0, Some(7066505))
-        );
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in [
-            "duel",
-            "duel boss",
-            "duel arena 1",
-            "duel boss x",
-            "duel boss 1 2 3",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("hp 1101 0"), Ok(GcgOp::Hp { card: 1101, hp: 0 }));
-        assert_eq!(parse("HP 7 12"), Ok(GcgOp::Hp { card: 7, hp: 12 }));
-        assert_eq!(
-            parse("dice pyro Omni ELECTRO dendro anemo"),
-            Ok(GcgOp::Dice(vec![3, 8, 4, 6, 7]))
-        );
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in [
-            "hp",
-            "hp 1101",
-            "hp 1101 x",
-            "hp 1101 1 2",
-            "dice",
-            "dice fire",
-            "dice 3",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_hand_takes_one_card_id() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(parse("hand 322033"), Ok(GcgOp::Hand(322033)));
-        assert_eq!(parse("HAND 311101"), Ok(GcgOp::Hand(311101)));
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in ["hand", "hand x", "hand 322033 322033"] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-gcg")]
-    #[test]
-    fn gcg_deck_takes_comma_separated_characters_then_action_cards() {
-        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
-        let deck = |characters: &[u32], cards: &[u32]| {
-            Ok(GcgOp::Deck {
-                characters: characters.to_vec(),
-                cards: cards.to_vec(),
-            })
-        };
-
-        assert_eq!(parse("deck 1101,1201,1301"), deck(&[1101, 1201, 1301], &[]));
-        assert_eq!(
-            parse("DECK 1101,1201,1301 311101 311101"),
-            deck(&[1101, 1201, 1301], &[311101, 311101])
-        );
-        let usage = Err(format!("usage: {GCG_USAGE}"));
-        for refused in [
-            "deck",
-            "deck 1101,,1301",
-            "deck 1101,x 311101",
-            "deck 1101 y",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-    }
-
-    #[cfg(feature = "feature-home")]
-    #[test]
-    fn home_takes_unlock_module_and_an_id_or_level_and_a_rank() {
-        use open_shen_feature_home::unlock::HomeModuleId;
-
-        let parse = |line: &str| home_arg(&super::args::tokenize(line).unwrap());
-
-        assert_eq!(
-            parse("unlock_module 1"),
-            Ok(HomeOp::UnlockModule(HomeModuleId(1)))
-        );
-        assert_eq!(
-            parse("UNLOCK_MODULE 4"),
-            Ok(HomeOp::UnlockModule(HomeModuleId(4)))
-        );
-        assert_eq!(parse("level 10"), Ok(HomeOp::Level(10)));
-        assert_eq!(parse("LEVEL 9"), Ok(HomeOp::Level(9)));
-        let usage = Err(format!("usage: {HOME_USAGE}"));
-        for refused in [
-            "",
-            "unlock_module",
-            "realm 1",
-            "unlock_module x",
-            "unlock_module 1 2",
-            "level",
-            "level x",
-            "level 9 10",
-        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
@@ -3809,60 +2744,6 @@ mod tests {
         for bad in ["", "on", "unlock normal"] {
             let usage = Err(format!("usage: {QUEST_BLOCK_USAGE}"));
             assert_eq!(run(&mut world, bad), usage, "{bad}");
-        }
-    }
-
-    #[cfg(feature = "feature-exploration")]
-    #[test]
-    fn grouplink_acts_only_in_the_targets_own_world() {
-        use open_shen_ecs::prelude::{WorldKind, WorldOwner};
-        use open_shen_feature_exploration::open_world::group_link::GroupLinkReads;
-
-        let (mut world, player) = unborn_world();
-        let run = |world: &mut World, line: &str| {
-            group_link(world, player, &super::args::tokenize(line).unwrap())
-        };
-
-        let refused = Err("100000001 is not in their own world".to_owned());
-        assert_eq!(run(&mut world, "clear"), refused);
-
-        world.insert_resource(WorldOwner { uid: Uid(100_000_001), kind: WorldKind::Big });
-        world.insert_resource(GroupLinkReads {
-            open_schedule: |_, _, _| Some(2016001),
-            ..GroupLinkReads::default()
-        });
-
-        let ok = |line: &str| Ok(vec![line.to_owned()]);
-        assert_eq!(
-            run(&mut world, "register 20160112 2016"),
-            ok("registered bundle 20160112")
-        );
-        let again = Err("bundle 20160112 refused".to_owned());
-        assert_eq!(run(&mut world, "REGISTER 20160112 2016"), again);
-        assert_eq!(
-            run(&mut world, "activate 20160112"),
-            ok("activated bundle 20160112")
-        );
-        assert_eq!(
-            run(&mut world, "unregister 20160112 force"),
-            ok("unregistered bundle 20160112")
-        );
-        assert_eq!(
-            run(&mut world, "clear"),
-            ok("cleared every group link bundle")
-        );
-        for bad in [
-            "",
-            "finish",
-            "register 20160112",
-            "unregister 1 now",
-            "activate x",
-        ] {
-            assert_eq!(
-                run(&mut world, bad),
-                Err(format!("usage: {GROUP_LINK_USAGE}")),
-                "{bad}"
-            );
         }
     }
 }

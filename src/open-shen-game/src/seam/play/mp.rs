@@ -11,7 +11,7 @@ use open_shen_types::GroupId;
 use open_shen_world_gadget::play::MpPlayRead;
 use tracing::warn;
 
-use super::scene::{entry, entry_of, load, unload};
+use super::scene::{NOT_A_PLAYER, entry, entry_of, load, unload};
 use crate::login::{LoginInfo, LoginKind};
 use crate::seam::quest::exec::own_world;
 
@@ -65,7 +65,7 @@ fn toggle_by_activity(world: &mut World, intent: ToggleMpPlay) {
 ///
 /// Its groups load only on the player's own main world.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     let play_type = world
         .resource::<GameData>()
         .0
@@ -73,8 +73,9 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
         .mp_play_matches
         .get(play_id)
         .map(|row| row.play_type)
-        .ok_or_else(|| format!("no mp play match row {play_id}"))?;
-    let entry = entry_of(world, play_id).ok_or_else(|| format!("no entry for {play_id}"))?;
+        .ok_or_else(|| format!("No mp play has the id {play_id}."))?;
+    let entry = entry_of(world, play_id)
+        .ok_or_else(|| format!("Mp play {play_id} has no group list in the pack."))?;
 
     let record = PlayRecord {
         entry_id: entry.entry_id,
@@ -94,7 +95,7 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
 ///
 /// Closed already or outside the own world, no group unloads.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     let Some(closed) = close_mp_play(world, player, play_id).map_err(refusal_text)? else {
         return Ok(());
     };
@@ -104,7 +105,8 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
         return Ok(());
     }
 
-    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
+    let entry = entry(world, entry_id)
+        .ok_or_else(|| format!("Mp play entry {entry_id} is not in the pack."))?;
     unload(world, uid, &play_groups(world, &entry));
 
     Ok(())
@@ -135,8 +137,8 @@ fn play_groups(world: &World, entry: &MpPlayGroupRow) -> Vec<GroupId> {
 
 fn refusal_text(refusal: MpPlayRefusal) -> String {
     match refusal {
-        MpPlayRefusal::TypeStillOpen(open) => format!("mp play {open} of its type is still open"),
-        MpPlayRefusal::NoSuchPlay => "no such mp play".to_owned(),
+        MpPlayRefusal::TypeStillOpen(open) => format!("Mp play {open} of its type is still open."),
+        MpPlayRefusal::NoSuchPlay => "The player has never opened that mp play.".to_owned(),
     }
 }
 
