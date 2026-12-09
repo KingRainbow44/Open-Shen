@@ -53,7 +53,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   master check waits on client recovery. Tests: DUN-85.
 - [ ] **CAT-3** (reworded for rerun) The 2016 coin A checks need 32000 and 40000, but the three
   bargains pay 16000 and official's other coin A sources hang on store and delivery requests the
-  7.2 client has no command for. No server change; the checks top coin A up with `give 148`,
+  7.2 client has no command for. No server change; the checks top coin A up with `give @<uid> 148`,
   which lands on the open vintage as official `addVirtualItem` does. Tests: FEA-356, FEA-336.
 
 - [ ] **L13-3** Dungeon 3001 (scene 30001, the only foggy maze) dropped the team from its born
@@ -92,7 +92,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   one enter fire was spent within its 24 h refresh. Both match official 3.4. A same-scene goto
   now leaves and enters regions again, as official (046, 11-27 entry). Rerun with 3151 closed
   and the spot in rain area 3017. Tests: WLD-173, WLD-136.
-- [ ] **L23-5** (fixed for rerun) `quest accept 7302525 --force` left the Vanarana dream stone
+- [ ] **L23-5** (fixed for rerun) `quest accept @<uid> 7302525 force` left the Vanarana dream stone
   locked: group 133301306's `EVENT_QUEST_START` trigger on 7302525 never ran. The check was wrong:
   official 3.4 raises quest start and finish on a group only through a `NOTIFY_GROUP_LUA` exec,
   and 7302525 has none on that group (official and the 7.2 data alike), while 7302506 does. The
@@ -212,7 +212,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   is official: `relog` is a reconnect inside the grace, which keeps a finished task's groups until
   the 1800 s or a logout; QST-117's check now logs out from the Paimon menu (060 daily state).
   Tests: QST-117, then WLD-116.
-- [ ] **B8** (not a server position bug) `tp 494 613 -1601` inside dungeon 1139 (scene 20134)
+- [ ] **B8** (not a server position bug) `tp @<uid> 494 613 -1601` inside dungeon 1139 (scene 20134)
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
   from the born point instead of `tp`. Tests: ACC-222, QST-108.
@@ -227,9 +227,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the hand raised: the play never reached the server. Two plays had filled the support zone, so
   the 7.2 client waited on its own pick of a support to replace. The check now starts with fewer
   than 4 supports out. Tests: GCG-71 (Lepine-Pauline).
-- [ ] **C-45** (reworded for rerun) `quest accept 102001 --force` below Adventure Rank 28 began
+- [ ] **C-45** (reworded for rerun) `quest accept @<uid> 102001 force` below Adventure Rank 28 began
   chapter 1103 instead of naming its level lock: the forced accept skips the chapter's level gate.
-  The check now accepts without `--force`. Tests: PRO-164.
+  The check now accepts without `force`. Tests: PRO-164.
 - [ ] **C-46** Group 133004163 (`dynamic_load` in block 3004) never loaded on a walk or a teleport
   onto it, so its `mark_flag` monster never appeared. Tests: WLD-430.
 - [ ] **C-47** Eula gained no Energy from Icetide Vortex or her Normal Attack with no Lightfall
@@ -375,7 +375,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (120 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337, FEA-349, FEA-415, PRO-335, PRO-319, FEA-357, WLD-342, WLD-345, WLD-346, QST-58, QST-273, FEA-245, FEA-247, FEA-254
 - [ ] **Batch 6** Serenitea Pot (own realm) (17 tests): WLD-333, WLD-174, WLD-77, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427, PRO-133
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (4 tests): GCG-5, GCG-10, GCG-13, GCG-41 (two of its checks need a pre-7.2 client), PRO-140, PRO-141, FEA-38, PRO-297
-- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (2 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
+- [ ] **Batch 8** Fishing (pool 1002, tp @<uid> 1850 196 -1271 3) (2 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate @<uid> 800 1) (6 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (13 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-141, FEA-143, FEA-148, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (26 tests): QST-148, QST-150, QST-151, QST-162, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, FEA-195, QST-292
