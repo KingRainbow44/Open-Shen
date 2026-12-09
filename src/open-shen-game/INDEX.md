@@ -65,6 +65,12 @@ The game server: world tasks, login and save, offline operations.
   `free_recharge`, on by default).
 - `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
+  On Unix, a foreground terminal gets the line editor instead: in-memory history, Tab completion
+  and grey hints through the dispatcher's `suggest` over players refreshed in the background, log
+  lines queued to a thread that prints them above the prompt, the remembered target in the
+  prompt, Ctrl-C clearing a typed line or else starting the shutdown, Ctrl-Z stopping the job
+  (`bg` turns the editor off), and the terminal mode restored on shutdown, at exit and on a panic
+  on `main`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
