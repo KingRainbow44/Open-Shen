@@ -673,7 +673,7 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::{MAX_NODE_LEN, PermissionSet};
+    use open_shen_types::PermissionSet;
 
     use super::*;
     use crate::line::LineOutcome;
@@ -746,7 +746,10 @@ mod tests {
     #[test]
     fn a_declared_node_is_refused_when_malformed_or_at_above_or_under_a_command_node() {
         let prefix = "testing.";
-        let too_long = format!("{prefix}{}", "a".repeat(MAX_NODE_LEN - prefix.len()));
+        let too_long = format!(
+            "{prefix}{}",
+            "a".repeat(PermissionNode::MAX_LEN - prefix.len())
+        );
         let malformed = [
             "testing.*",
             "*",

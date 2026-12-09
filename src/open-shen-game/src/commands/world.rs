@@ -12,6 +12,7 @@ use open_shen_types::{PermissionSet, Uid};
 use super::handle::NoPlayers;
 use super::handler::Handler;
 use super::lookup::PackLookup;
+use crate::multi::ServerCalls;
 
 /// Runs `op` on `player` with the handler `tree` parses it to.
 ///
@@ -24,9 +25,13 @@ pub(crate) fn run(
     op: &CustomOp,
 ) -> Result<Vec<String>, String> {
     if op.tree_hash != tree.flatten().hash() {
+        let game = world.get_resource::<ServerCalls>().map_or_else(
+            || "This game".to_owned(),
+            |calls| format!("Game {}", calls.server_id().get()),
+        );
         return Err(format!(
-            "This game runs another version of the {} command. Try again once every game runs \
-             the same build.",
+            "{game} runs another version of the {} command. Try again once every game runs the \
+             same build.",
             tree.name()
         ));
     }

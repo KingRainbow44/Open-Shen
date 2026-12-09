@@ -197,12 +197,35 @@ pub fn stock() -> Vec<CommandSpec> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::PlayerSpec;
+
     use super::*;
-    use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed};
+    use crate::commands::testing::{
+        LUMINE, assert_canonical_round_trips, assert_split_as_listed, target_remembering_lumine,
+    };
 
     #[test]
     fn the_stock_commands_split_as_the_grant_migration_lists() {
         assert_split_as_listed(stock_commands());
+    }
+
+    #[test]
+    fn a_known_bare_uid_that_reads_both_ways_in_a_stock_command_is_refused() {
+        let target = |line| target_remembering_lumine(stock_commands(), line);
+        let both = |slot| {
+            format!(
+                "Error: \"100000002\" reads both as the target and as {slot} for the remembered \
+                 target. Write the target as @<uid> or @s."
+            )
+        };
+
+        assert_eq!(target("mail 100000002 Hello Body"), Err(both("<title>")));
+        assert_eq!(target("tp 100000002 1 2 3"), Err(both("<x>")));
+        assert_eq!(
+            target("mail @100000002 Hello Body"),
+            Ok(Some(PlayerSpec::Uid(LUMINE)))
+        );
+        assert_eq!(target("tp @s 1 2 3"), Ok(Some(PlayerSpec::Caller)));
     }
 
     #[test]
@@ -369,6 +392,7 @@ mod tests {
             "gcg duel @s boss 220101",
             "gcg duel @s GUIDE_GROUP 0 7066505",
             "gcg hp @s char 1101 0",
+            "gcg hp @s char 1101 0 opponent",
             "gcg hp @s card 7 3",
             "gcg dice @s pyro omni",
             "gcg hand @s 322033",

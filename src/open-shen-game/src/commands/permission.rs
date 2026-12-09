@@ -49,7 +49,7 @@ fn replace_call(args: &Args) -> Result<AccountCall, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::testing::{Ran, refused, run};
+    use crate::commands::testing::{Ran, refused, run, run_as};
 
     fn call(line: &str) -> AccountCall {
         match run(permission(), line) {
@@ -74,6 +74,17 @@ mod tests {
 
         assert_eq!(call("permission set 7 command.*,-command.give.others"), set);
         assert_eq!(call(r#"perm replace "" command.give"#), replace);
+    }
+
+    #[test]
+    fn permission_set_runs_on_its_own_subcommand_node_without_replace() {
+        let held = "admin.account.permissions.set";
+
+        let set = run_as(permission(), held, "permission set 7 command.give");
+        let replace = run_as(permission(), held, r#"perm replace "" command.give"#);
+
+        assert!(matches!(set, Ran::Account(AccountCall::Set(_))));
+        assert!(matches!(replace, Ran::Refused(_)));
     }
 
     #[test]

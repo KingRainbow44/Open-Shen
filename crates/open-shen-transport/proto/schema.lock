@@ -430,6 +430,7 @@ message GcgGmHand
 message GcgGmHp
   field 1 card uint32 implicit
   field 2 hp uint32 implicit
+  field 3 lookup GcgGmHpLookup implicit
 message GcgGmReq
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit
@@ -1407,6 +1408,11 @@ enum CommitOutcome
   value 1 COMMIT_OUTCOME_COMMITTED
   value 2 COMMIT_OUTCOME_SUPERSEDED
   value 3 COMMIT_OUTCOME_NOT_PENDING
+enum GcgGmHpLookup
+  value 0 GCG_GM_HP_LOOKUP_GUID_OR_ID
+  value 1 GCG_GM_HP_LOOKUP_GUID
+  value 2 GCG_GM_HP_LOOKUP_ID
+  value 3 GCG_GM_HP_LOOKUP_OPPONENT_ID
 enum GcgPickAction
   value 0 GCG_PICK_ACTION_NONE
   value 1 GCG_PICK_ACTION_SELECT

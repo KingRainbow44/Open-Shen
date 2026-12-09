@@ -1,16 +1,16 @@
 use std::collections::BTreeSet;
 
-pub const MAX_NODE_LEN: usize = 64;
-const MAX_SET_LEN: usize = 64;
-
 /// `player.kick`, `player.*` or `*`, optionally negated with a leading `-`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PermissionNode(Box<str>);
 
 impl PermissionNode {
+    /// In bytes, the leading `-` included.
+    pub const MAX_LEN: usize = 64;
+
     pub fn parse(text: &str) -> Result<Self, PermissionError> {
-        if text.len() > MAX_NODE_LEN {
-            return Err(PermissionError::NodeTooLong(text.len()));
+        if text.len() > Self::MAX_LEN {
+            return Err(PermissionError::NodeTooLong(text.to_owned()));
         }
 
         let pattern = text.strip_prefix('-').unwrap_or(text);
@@ -78,6 +78,8 @@ fn is_valid_word(word: &str) -> bool {
 pub struct PermissionSet(BTreeSet<PermissionNode>);
 
 impl PermissionSet {
+    pub const MAX_NODES: usize = 64;
+
     pub fn empty() -> Self {
         Self::default()
     }
@@ -97,7 +99,7 @@ impl PermissionSet {
             .split(',')
             .map(|node| PermissionNode::parse(node.trim()))
             .collect::<Result<BTreeSet<_>, _>>()?;
-        if nodes.len() > MAX_SET_LEN {
+        if nodes.len() > Self::MAX_NODES {
             return Err(PermissionError::TooManyNodes(nodes.len()));
         }
 
@@ -146,7 +148,7 @@ impl PermissionSet {
     }
 
     pub fn insert(&mut self, node: PermissionNode) -> Result<bool, PermissionError> {
-        if self.0.len() >= MAX_SET_LEN && !self.0.contains(&node) {
+        if self.0.len() >= Self::MAX_NODES && !self.0.contains(&node) {
             return Err(PermissionError::TooManyNodes(self.0.len() + 1));
         }
         Ok(self.0.insert(node))
@@ -205,9 +207,9 @@ pub enum PermissionError {
         "permission node {0:?} is not dotted lowercase words with an optional - and trailing *"
     )]
     BadNode(String),
-    #[error("permission node is {0} bytes, over 64")]
-    NodeTooLong(usize),
-    #[error("permission set has {0} nodes, over 64")]
+    #[error("permission node is {} bytes, over {}", .0.len(), PermissionNode::MAX_LEN)]
+    NodeTooLong(String),
+    #[error("permission set has {} nodes, over {}", .0, PermissionSet::MAX_NODES)]
     TooManyNodes(usize),
 }
 
@@ -274,7 +276,7 @@ mod tests {
         let too_long = "a".repeat(65);
         assert_eq!(
             PermissionNode::parse(&too_long),
-            Err(PermissionError::NodeTooLong(65))
+            Err(PermissionError::NodeTooLong(too_long))
         );
     }
 

@@ -520,9 +520,9 @@ impl PermissionSet {
 pub enum PermissionError {
     #[error("permission node {0:?} is not dotted lowercase words with an optional - and trailing *")]
     BadNode(String),
-    #[error("permission node is {0} bytes, over 64")]
-    NodeTooLong(usize),
-    #[error("permission set has {0} nodes, over 64")]
+    #[error("permission node is {} bytes, over {}", .0.len(), PermissionNode::MAX_LEN)]
+    NodeTooLong(String),
+    #[error("permission set has {} nodes, over {}", .0, PermissionSet::MAX_NODES)]
     TooManyNodes(usize),
 }
 ```

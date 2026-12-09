@@ -258,16 +258,21 @@ pub(crate) fn prop() -> CommandDef<Handler> {
         )
 }
 
-/// `tp <player> <x> <y>`: floats.
+/// `tp <player> <x> <y> <z> [scene]`: floats, then a scene id.
 pub(crate) fn tp() -> CommandDef<Handler> {
-    command("tp", "command.tp")
-        .target(TargetRule::Online)
-        .then(
-            player().then(
-                arg("x", ArgType::float(-1e6, 1e6))
-                    .then(arg("y", ArgType::float(-1e6, 1e6)).runs("tp")),
+    let coordinate = |name| arg(name, ArgType::float(f32::MIN, f32::MAX));
+
+    command("tp", "command.tp").target(TargetRule::Online).then(
+        player().then(
+            coordinate("x").then(
+                coordinate("y").then(
+                    coordinate("z")
+                        .optional(arg("scene", ArgType::int(1, 99_999)))
+                        .runs("tp"),
+                ),
             ),
-        )
+        ),
+    )
 }
 
 /// `drop <player> <item>` with an `x` parameter beside the item slot.

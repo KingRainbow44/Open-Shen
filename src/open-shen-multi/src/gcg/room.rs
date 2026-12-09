@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTrees, PhaseKind, decide};
 use open_shen_gcg_engine::{
-    ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, DieFace, Duel, DuelSetup,
-    DuelTime, EndReason, GmChange, Msg, OpError, Operation, Outcome, Pack, SetupError,
+    ActionKind, CardCatalog, CardGuid, CardId, CardSnapshot, Controller, DeckId, DieFace, Duel,
+    DuelSetup, DuelTime, EndReason, GmChange, Msg, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -13,7 +13,9 @@ use open_shen_proto::game::{
     GCGOperation,
 };
 use open_shen_transport::ServerId;
-use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle, gcg_gm_req};
+use open_shen_transport::proto::{
+    GcgDuelStats, GcgGmHp, GcgGmHpLookup, GcgOperationAnswer, GcgSettle, gcg_gm_req,
+};
 use open_shen_types::{Retcode, Uid};
 use tracing::debug;
 
@@ -389,13 +391,11 @@ impl Room {
         Ok(deliveries)
     }
 
-    /// The engine's change, the card named as `Duel::character_named` reads it.
     fn gm_change(&self, who: Controller, change: &gcg_gm_req::Change) -> Option<GmChange> {
         let change = match change {
-            gcg_gm_req::Change::Hp(hp) => GmChange::SetHp {
-                character: self.duel.character_named(who, hp.card)?,
-                hp: hp.hp,
-            },
+            gcg_gm_req::Change::Hp(hp) => {
+                GmChange::SetHp { character: self.hp_character(who, hp)?, hp: hp.hp }
+            }
             gcg_gm_req::Change::Dice(dice) => GmChange::SetDice {
                 faces: dice
                     .faces
@@ -407,6 +407,19 @@ impl Room {
         };
 
         Some(change)
+    }
+
+    fn hp_character(&self, who: Controller, hp: &GcgGmHp) -> Option<CardGuid> {
+        let by_guid = || CardGuid::new(hp.card).and_then(|guid| self.duel.character_by_guid(guid));
+        let id = CardId(hp.card);
+
+        match hp.lookup {
+            GcgGmHpLookup::GUID => by_guid(),
+            GcgGmHpLookup::ID => self.duel.character_by_id(who, id),
+            GcgGmHpLookup::OPPONENT_ID => self.duel.character_on(who.other(), id),
+            GcgGmHpLookup::GUID_OR_ID => by_guid().or_else(|| self.duel.character_by_id(who, id)),
+            _ => None,
+        }
     }
 
     /// The board as `uid` sees it, after every pack already pushed.
@@ -968,7 +981,7 @@ pub(crate) mod tests {
         GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
     };
     use open_shen_resources::{GcgCardType, GcgDeckAiRow, GcgRuleAiRow, Table};
-    use open_shen_transport::proto::{GcgDuelChallenge, GcgGmDice, GcgGmHp};
+    use open_shen_transport::proto::{GcgDuelChallenge, GcgGmDice};
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -1085,8 +1098,12 @@ pub(crate) mod tests {
         gcg_gm_req::Change::Dice(GcgGmDice { faces, ..GcgGmDice::default() })
     }
 
-    pub(crate) fn gm_hp(card: u32, hp: u32) -> gcg_gm_req::Change {
-        gcg_gm_req::Change::Hp(GcgGmHp { card, hp, ..GcgGmHp::default() })
+    pub(crate) fn gm_hp(id: u32, hp: u32) -> gcg_gm_req::Change {
+        gm_hp_by(GcgGmHpLookup::ID, id, hp)
+    }
+
+    fn gm_hp_by(lookup: GcgGmHpLookup, card: u32, hp: u32) -> gcg_gm_req::Change {
+        gcg_gm_req::Change::Hp(GcgGmHp { card, hp, lookup, ..GcgGmHp::default() })
     }
 
     #[test]
@@ -1122,6 +1139,31 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_gm_hp_names_a_card_by_guid_or_an_id_on_the_opponents_side() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let id = TestCatalog::deck().characters[1];
+        let theirs = room.duel.field(Controller::A).characters[1];
+        let mine = room.duel.field(Controller::B).characters[1];
+
+        let by_guid = gm_hp_by(GcgGmHpLookup::GUID, theirs.get(), 5);
+        room.gm(Uid(2), &by_guid, &catalog, now).unwrap();
+        let opponent = gm_hp_by(GcgGmHpLookup::OPPONENT_ID, id.0, 3);
+        room.gm(Uid(2), &opponent, &catalog, now).unwrap();
+        let unset = gm_hp_by(GcgGmHpLookup::GUID_OR_ID, mine.get(), 2);
+        room.gm(Uid(2), &unset, &catalog, now).unwrap();
+
+        let set = |character, hp| {
+            (
+                Controller::B,
+                Operation::Gm(GmChange::SetHp { character, hp }),
+            )
+        };
+        assert_eq!(room.ops, [set(theirs, 5), set(theirs, 3), set(mine, 2)]);
+    }
+
+    #[test]
     fn a_gm_change_from_no_seat_naming_nothing_or_out_of_phase_is_refused_unlogged() {
         let catalog = CardCatalog::for_tests().build();
         let now = Instant::now();
@@ -1139,6 +1181,14 @@ pub(crate) mod tests {
         );
         assert_eq!(
             refused(1, gm_hp(999_999, 1)),
+            Some(Retcode::GCG_OPERATION_PARAM_ERROR)
+        );
+        assert_eq!(
+            refused(1, gm_hp_by(GcgGmHpLookup::GUID, id, 1)),
+            Some(Retcode::GCG_OPERATION_PARAM_ERROR)
+        );
+        assert_eq!(
+            refused(1, gm_hp_by(GcgGmHpLookup(9), id, 1)),
             Some(Retcode::GCG_OPERATION_PARAM_ERROR)
         );
         assert_eq!(

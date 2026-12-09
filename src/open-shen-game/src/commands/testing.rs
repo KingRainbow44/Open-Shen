@@ -7,7 +7,7 @@ use std::{env, fs, process, thread};
 use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{
     Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
-    LookupKey, OnlinePlayer, Players, Resolved, TargetSource, render,
+    LookupKey, OnlinePlayer, PlayerSpec, Players, Resolved, TargetSource, render,
 };
 use open_shen_ecs::prelude::{
     Entity, GameData, Outbox, PlayerIndex, SignalQueue, WallClock, World, WorldExec, spawn_player,
@@ -146,6 +146,26 @@ pub(crate) fn parsed_with_handler(
 
     match trees.run_line(line, &context(&held, TargetSource::None)) {
         LineOutcome::Run(dispatch) => Ok((*dispatch.handler, dispatch.parsed.args)),
+        LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => {
+            Err(first(render::plain(&reply)))
+        }
+        LineOutcome::Denied(denied) => Err(first(render::plain(&denied.reply()))),
+        LineOutcome::SetTarget(_) => panic!("{line} named the target builtin"),
+    }
+}
+
+/// The target `line` runs on through `commands` with Lumine remembered, else the reply's first line.
+pub(crate) fn target_remembering_lumine(
+    commands: Vec<CommandDef<Handler>>,
+    line: &str,
+) -> Result<Option<PlayerSpec>, String> {
+    let trees = CommandTrees::new(commands).expect("the commands build");
+    let held = PermissionSet::all();
+    let remembered = TargetSource::Remembered(PlayerSpec::Uid(LUMINE));
+    let first = |lines: Vec<String>| lines.into_iter().next().unwrap_or_default();
+
+    match trees.run_line(line, &context(&held, remembered)) {
+        LineOutcome::Run(run) => Ok(run.parsed.target),
         LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => {
             Err(first(render::plain(&reply)))
         }
