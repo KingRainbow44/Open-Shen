@@ -649,6 +649,7 @@ message ListAuditRsp
   field 1 retcode int32 implicit
   field 2 entries AuditEntry repeated
 message ListCommandsReq
+  field 1 stock bool implicit
 message ListCommandsRsp
   field 1 retcode int32 implicit
   field 2 commands RegisteredCommand repeated

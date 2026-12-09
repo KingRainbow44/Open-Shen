@@ -43,7 +43,7 @@ message CommandInfo {
   string usage = 3;
   string node = 4; // permission node
   CommandTargetRule target = 5;
-  bool stock = 6; // routes `run` lines only: never listed, never a Custom route
+  bool stock = 6; // routes `run` lines only: listed on request, never a Custom route
   repeated CommandTreeNode tree = 7; // index 0 the command's literal; empty from an older game
   string summary = 8;
   fixed64 tree_hash = 9; // FlatTree::hash as the game computed it; 0 with no tree
@@ -189,7 +189,9 @@ message ServerUnreachableNotify {
   fixed64 incarnation = 3; // 0: whichever incarnation node has registered for that id
 }
 
-message ListCommandsReq {}
+message ListCommandsReq {
+  bool stock = 1; // the stock commands' rows too
+}
 
 message RegisteredCommand {
   CommandInfo info = 1;

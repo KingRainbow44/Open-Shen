@@ -33,7 +33,7 @@ use crate::store::homes::HomeClaim;
 use crate::store::online::{
     CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
 };
-use crate::store::registry::{CommandMatch, HeartbeatOutcome, ServerRecord};
+use crate::store::registry::{CommandListing, CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
 
 /// How long startup waits for another node to answer `server.list`.
@@ -879,9 +879,14 @@ impl Node {
     }
 
     async fn on_commands_list(&mut self, request: Request<ListCommandsReq, ListCommandsRsp>) {
+        let listing = match request.message.stock {
+            true => CommandListing::WithStock,
+            false => CommandListing::Custom,
+        };
+
         let commands = self
             .store
-            .commands()
+            .commands(listing)
             .into_iter()
             .map(|row| CommandRow {
                 info: Some(row.info.clone()),

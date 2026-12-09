@@ -40,6 +40,13 @@ pub enum CommandMatch {
     NameOnly,
 }
 
+/// Whether `commands` lists stock rows, which otherwise only route `run` lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandListing {
+    Custom,
+    WithStock,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct RegisteredCommand<'a> {
     pub info: &'a CommandInfo,
@@ -249,13 +256,14 @@ impl NodeStore {
         records
     }
 
-    /// The region's merged custom command table, one row per name.
-    pub fn commands(&self) -> Vec<RegisteredCommand<'_>> {
+    /// The region's merged command table, one row per name, each as its lowest game sent it.
+    pub fn commands(&self, listing: CommandListing) -> Vec<RegisteredCommand<'_>> {
+        let listed = |info: &&CommandInfo| listing == CommandListing::WithStock || !info.stock;
         let mut rows: Vec<RegisteredCommand<'_>> = Vec::new();
         let mut by_name: HashMap<&str, usize> = HashMap::new();
         for game in self.servers.sorted_games() {
             let id = game.identity.id;
-            for info in game.commands.iter().filter(|info| !info.stock) {
+            for info in game.commands.iter().filter(listed) {
                 let Some(&index) = by_name.get(info.name.as_str()) else {
                     by_name.insert(&info.name, rows.len());
                     rows.push(RegisteredCommand { info, servers: vec![id] });
@@ -267,7 +275,7 @@ impl NodeStore {
                     continue;
                 }
 
-                if row.info != info {
+                if differs(row.info, info) {
                     warn_conflict(&info.name, row.servers[0], id);
                 }
 
@@ -341,6 +349,21 @@ impl NodeStore {
     }
 }
 
+/// Compares trees by hash, which leaves out summaries a newer build may reword.
+fn differs(listed: &CommandInfo, other: &CommandInfo) -> bool {
+    if listed.tree_hash == 0 || other.tree_hash == 0 {
+        return listed != other;
+    }
+
+    listed.tree_hash != other.tree_hash
+        || listed.name != other.name
+        || listed.aliases != other.aliases
+        || listed.usage != other.usage
+        || listed.node != other.node
+        || listed.target != other.target
+        || listed.stock != other.stock
+}
+
 fn warn_conflict(name: &str, listed: ServerId, other: ServerId) {
     static CONFLICTS: AtomicU32 = AtomicU32::new(0);
     let count = CONFLICTS.fetch_add(1, Ordering::Relaxed) + 1;
@@ -355,7 +378,10 @@ fn warn_conflict(name: &str, listed: ServerId, other: ServerId) {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_transport::proto::CommandTargetRule;
+    use open_shen_transport::proto::{
+        CommandArgType, CommandArgument, CommandLookupArg, CommandTargetRule, CommandTreeNode,
+        command_arg_type, command_tree_node,
+    };
     use open_shen_types::Uid;
 
     use super::*;
@@ -387,8 +413,8 @@ mod tests {
         game
     }
 
-    fn table(store: &NodeStore) -> Vec<(String, String, Vec<ServerId>)> {
-        let rows = store.commands();
+    fn table(store: &NodeStore, listing: CommandListing) -> Vec<(String, String, Vec<ServerId>)> {
+        let rows = store.commands(listing);
         let row = |row: RegisteredCommand<'_>| {
             let info = row.info;
             (info.name.clone(), info.usage.clone(), row.servers)
@@ -712,7 +738,7 @@ mod tests {
         game_with(&mut store, 3, vec![command("give", &["g"], "give <item>")]);
 
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [("give".into(), "give <item>".into(), vec![sid(3)])]
         );
     }
@@ -729,7 +755,7 @@ mod tests {
         game_with(&mut store, 1, vec![give]);
 
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [
                 ("give".into(), "give <item>".into(), vec![sid(1), sid(2)]),
                 ("heal".into(), "heal".into(), vec![sid(2)]),
@@ -772,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stock_command_routes_a_run_line_but_is_never_listed_or_a_custom_route() {
+    fn a_stock_command_routes_a_run_line_but_is_listed_only_on_request() {
         let mut store = serving(Instant::now());
         let stock = CommandInfo {
             stock: true,
@@ -787,8 +813,50 @@ mod tests {
         );
         assert_eq!(store.command_servers("give", CommandMatch::NameOnly), []);
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [("rain".into(), "rain".into(), vec![sid(1)])]
+        );
+        assert_eq!(
+            table(&store, CommandListing::WithStock),
+            [
+                ("give".into(), "give <item>".into(), vec![sid(1), sid(2)]),
+                ("rain".into(), "rain".into(), vec![sid(1)])
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tree_is_listed_as_its_game_sent_it() {
+        let mut store = serving(Instant::now());
+        let lookup = CommandLookupArg {
+            key: "furniture_suite".into(),
+            checked: true,
+            ..CommandLookupArg::default()
+        };
+        let suite = CommandArgument {
+            name: "suite".into(),
+            arg_type: Some(CommandArgType {
+                kind: Some(command_arg_type::Kind::Lookup(lookup)),
+                ..CommandArgType::default()
+            }),
+            ..CommandArgument::default()
+        };
+        let decorate = CommandInfo {
+            tree: vec![CommandTreeNode {
+                kind: Some(command_tree_node::Kind::Argument(suite)),
+                ..CommandTreeNode::default()
+            }],
+            tree_hash: 7,
+            stock: true,
+            ..command("decorate", &[], "decorate <suite>")
+        };
+        game_with(&mut store, 1, vec![decorate.clone()]);
+
+        let rows = store.commands(CommandListing::WithStock);
+
+        assert_eq!(
+            rows,
+            [RegisteredCommand { info: &decorate, servers: vec![sid(1)] }]
         );
     }
 
@@ -801,7 +869,7 @@ mod tests {
         store.register(game, Vec::new(), heal, Instant::now());
 
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [("heal".into(), "heal".into(), vec![sid(1)])]
         );
         assert_eq!(store.command_servers("give", CommandMatch::NameOrAlias), []);
@@ -816,7 +884,7 @@ mod tests {
         store.unregister(&sender(&game));
 
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [("heal".into(), "heal".into(), vec![sid(2)])]
         );
         assert_eq!(store.command_servers("give", CommandMatch::NameOrAlias), []);
@@ -831,7 +899,7 @@ mod tests {
         store.register(gate, Vec::new(), vec![command("give", &[], "give")], now);
 
         assert!(store.list(None)[0].commands.is_empty());
-        assert!(store.commands().is_empty());
+        assert!(store.commands(CommandListing::WithStock).is_empty());
     }
 
     #[test]
@@ -845,8 +913,34 @@ mod tests {
         game_with(&mut store, 1, vec![command("give", &[], "give <item>")]);
 
         assert_eq!(
-            table(&store),
+            table(&store, CommandListing::Custom),
             [("give".into(), "give <item>".into(), vec![sid(1), sid(2)])]
         );
+    }
+
+    #[test]
+    fn a_reworded_summary_is_no_conflict_but_another_tree_is() {
+        let tree = vec![CommandTreeNode {
+            summary: "Grant an item.".into(),
+            ..CommandTreeNode::default()
+        }];
+        let give = CommandInfo {
+            summary: "Grant an item.".into(),
+            tree: tree.clone(),
+            tree_hash: 7,
+            ..command("give", &[], "give <item>")
+        };
+        let reworded = CommandInfo {
+            summary: "Grant an item to a player.".into(),
+            tree: vec![CommandTreeNode {
+                summary: "Grant an item to a player.".into(),
+                ..tree[0].clone()
+            }],
+            ..give.clone()
+        };
+        let regrown = CommandInfo { tree_hash: 8, ..give.clone() };
+
+        assert!(!differs(&give, &reworded));
+        assert!(differs(&give, &regrown));
     }
 }
