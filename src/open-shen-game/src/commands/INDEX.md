@@ -1,8 +1,8 @@
 # Index of `commands/`
 
-Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the specs as legacy command trees, the dispatcher every frontend awaits (`Console`), the
-stock commands.
+Admin commands on the game server: the typed commands on the tree, the specs not yet on it as
+legacy commands, the registry holding both, argument parsing with pack names, the dispatcher
+every frontend awaits (`Console`).
 
 ## Notes
 
@@ -10,9 +10,9 @@ stock commands.
 
 ---
 
-- `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
-  ids or pack names through `Names` (the caller's language, else English), a sub quest id or a main quest title through `quest`),
-  `ArgError`.
+- `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, flags, ids or pack
+  names through `Names`, the caller's language, else English), `ArgError`: the parsers of the
+  specs not yet on the tree.
 - `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
   `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
   official GM `KILL SELF` keeps HP), `kill <entity_id>` and `kill config <config_id>` (one monster or
@@ -26,16 +26,19 @@ stock commands.
   that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
+- `give.rs`: `give <player> <item> [count]`, `mail <player> <title> <body> [<item_id>:<count>...]`
+  with the named `limit`, `recharge <player> mcoin|card <product> | battle-pass`: their op builders.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
   reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
   editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
   from node's table, with `suggest` and a caller's `lang_of`; `TargetMemory`, a frontend's
-  remembered target, and `TargetMemories`, the console's per uid.
-- `handler.rs`: `Handler` (a spec by index, or another game's command), `legacy_trees` (every
-  spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
-  parser over the raw words: an op to route, a `LocalRun`, an `AccountCall`).
-- `hooks.rs`: `GameHooks`, the dispatcher's hooks: the old parsers with pack names in the line's
-  language, `PackLookup` in it, local runs off the async threads, the audit tracker with the reply
+  remembered target, and `TargetMemories`, the console's per uid; `NoPlayers`.
+- `handler.rs`: `Handler` (`Op`, `Account` and `World` for typed commands, a spec by index, or
+  another game's command), `OpBuilder`, `AccountBuilder`, the specs as `legacy` trees beside the
+  typed commands, `prepare` (a built op or account call, a world command's canonical words as a
+  `CustomOp` with its tree hash, a spec's raw words routed or checked for a `LocalRun`).
+- `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
+  the line's language, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
@@ -46,12 +49,12 @@ stock commands.
   title resolves to its first sub quest.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
-- `mod.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
-  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
-  `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
+- `mod.rs`: The stock specs (`help`, `target`,
+  `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
+  `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
+  `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
-  `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
@@ -121,15 +124,20 @@ stock commands.
   local, the seam's gacha `reload` on this game; `rolecombat win | reset`, with
   feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
   Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
-  The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
-  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`,
-  `Builtin`, the `Commands` world resource, `CallerLang` (the language of the op a world runs,
-  which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
+  The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`, `Local`, `Builtin`),
+  `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world resource, `CallerLang`
+  (the language of the op a world runs, which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
   from the dispatcher.
-- `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
-  and the build checks, `CommandError`.
-- `remote.rs`: `command_info`, `reported` (every spec for node), the `TargetRule` to
-  `CommandTargetRule` conversion.
+- `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
+- `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
+  `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
+- `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish <player> <quest>`,
+  `quest clear|finish-parent <player> <main_quest>`.
+- `registry.rs`: `CommandRegistry` (the specs by name or alias in any case, `custom`, `visible_to`;
+  every command as a tree, `typed`, `world_command`, `tree_hash`) and the build checks,
+  `CommandError`.
+- `remote.rs`: `command_info`, `reported` (every spec, and every typed command with its tree, for
+  node), the `TargetRule` to `CommandTargetRule` conversion.
 - `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a
   group loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP
   REG`, world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
@@ -146,5 +154,12 @@ stock commands.
   (official GM `DUNGEON`, the seam's `enter_by_gm`), `dungeonteam <id>` (no official twin,
   world-dungeon's `enter::candidate::form_by_gm` on the host) and `randtask <id>` (official GM
   `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
-- `time.rs`: The `time set <RFC 3339> | time shift <+-duration> | time reset` parser into a
-  `Clock` op, which the router writes as the region's `clock/<region>` sdk setting.
+- `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
+- `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
+  <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
+- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, and the
+  check that a batch's subcommand nodes match `SPLIT_COMMANDS`.
+- `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
+  writes as the region's `clock/<region>` sdk setting.
+- `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
+  target supplied, a tree hash from another build refused, then its `WorldExec` run.

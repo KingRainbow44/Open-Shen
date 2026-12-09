@@ -4,14 +4,12 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestions};
-#[cfg(unix)]
 use open_shen_commands::{OnlinePlayer, Players};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
-use super::handler::legacy_trees;
 use super::hooks::{GameHooks, lang_of};
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
@@ -83,11 +81,9 @@ impl ConsoleHandle {
     }
 }
 
-/// Nobody online, what the console completes before its first gather.
-#[cfg(unix)]
+/// Nobody online: the console before its first gather, or a routed world command.
 pub(crate) struct NoPlayers;
 
-#[cfg(unix)]
 impl Players for NoPlayers {
     fn online(&self, _: &str) -> Vec<OnlinePlayer> {
         Vec::new()
@@ -164,8 +160,7 @@ pub(crate) fn not_serving() -> Executed {
 
 impl Console {
     pub(crate) fn new(env: RuntimeEnv, lang: Lang, reply_timeout: Duration) -> Self {
-        let trees = legacy_trees(&env.commands)
-            .expect("the game registry takes only specs that make valid legacy trees");
+        let trees = env.commands.trees().clone();
         let hooks = GameHooks::new(env.clone(), lang, reply_timeout);
         let dispatcher = Dispatcher::new(trees, hooks, env.broker.clone());
 
@@ -346,7 +341,7 @@ mod tests {
         let console = console(game, Duration::from_millis(50));
         let operator = Caller::Console { server: GAME };
 
-        let ran = spawn_line(&console, operator, "*", "give 202 @100000001");
+        let ran = spawn_line(&console, operator, "*", "heal @100000001");
         let executed = within(ran).await.unwrap();
 
         assert_eq!(
@@ -357,13 +352,10 @@ mod tests {
         let asked = within(locates.next()).await.unwrap();
         let _ = asked.reply(&LocatePlayersRsp::default()).await;
         let entry = next_row(&mut audits).await;
-        assert_eq!(
-            (entry.op.as_str(), entry.target_uid),
-            ("grant_items", 100_000_001)
-        );
+        assert_eq!((entry.op.as_str(), entry.target_uid), ("heal", 100_000_001));
         assert_eq!(
             (entry.line.as_str(), entry.canonical_line.as_str()),
-            ("give 202 @100000001", "give @100000001 202")
+            ("heal @100000001", "heal @100000001")
         );
     }
 
@@ -401,7 +393,7 @@ mod tests {
                 remembered: None,
                 language: Some("CHS"),
                 help: HelpLayout::Unpaged,
-                text: "give 202 @100000001",
+                text: "give @100000001 202",
             };
             console.execute(line).await
         });
@@ -423,25 +415,25 @@ mod tests {
         let console = console(game, Duration::from_secs(10));
         let player = Caller::Player(Uid(100_000_001));
 
-        let refused = spawn_line(&console, player, "", "give 202 1 @100000002");
+        let refused = spawn_line(&console, player, "", "HEAL @100000002");
         let entry = next_row(&mut audits).await;
 
         let executed = within(refused).await.unwrap();
-        let give = AdminError::PermissionDenied("command.give".to_owned());
-        assert_eq!(executed.error, Some(give));
+        let heal = AdminError::PermissionDenied("command.heal".to_owned());
+        assert_eq!(executed.error, Some(heal));
         assert_eq!(
             executed.lines()[0],
-            "Error: There is no command called \"give\". Type help to list the commands."
+            "Error: There is no command called \"HEAL\". Did you mean help?"
         );
         assert_eq!(
             (entry.op.as_str(), entry.line.as_str()),
-            ("give", "give 202 1 @100000002")
+            ("heal", "HEAL @100000002")
         );
         assert_eq!(
             (entry.target_uid, entry.canonical_line.as_str()),
-            (100_000_002, "give @100000002 202 1")
+            (100_000_002, "heal @100000002")
         );
-        assert_eq!(entry.outcome, "no permission: command.give");
+        assert_eq!(entry.outcome, "no permission: command.heal");
         no_more_rows(&mut audits).await;
     }
 
@@ -468,15 +460,15 @@ mod tests {
         let console = console(game, Duration::from_secs(10));
         let player = Caller::Player(Uid(100_000_001));
 
-        let refused = spawn_line(&console, player, "command.give", "give 202 @100000002");
+        let refused = spawn_line(&console, player, "command.heal", "heal @100000002");
         let entry = next_row(&mut audits).await;
 
         let executed = within(refused).await.unwrap();
-        let others = AdminError::PermissionDenied("command.give.others".to_owned());
+        let others = AdminError::PermissionDenied("command.heal.others".to_owned());
         assert_eq!(executed.error, Some(others));
         assert_eq!(
             (entry.target_uid, entry.canonical_line.as_str()),
-            (100_000_002, "give @100000002 202")
+            (100_000_002, "heal @100000002")
         );
     }
 
@@ -489,7 +481,7 @@ mod tests {
             caller: Some(CallerInfo::from(&Caller::Token("ops".to_owned()))),
             permissions: "command.give".to_owned(),
             target_uid: 100_000_001,
-            line: "give 202 1 @100000002".to_owned(),
+            line: "give @100000002 202 1".to_owned(),
             ..RunCommandReq::default()
         };
 
@@ -529,26 +521,6 @@ mod tests {
         assert!(inserts.contains(&"give"), "{inserts:?}");
         assert!(!inserts.contains(&"godmode"), "{inserts:?}");
         assert_eq!(suggested.range, 0..1);
-    }
-
-    #[tokio::test]
-    async fn a_flag_needs_its_own_grant_once_the_op_is_built() {
-        let (bus, game) = game_broker();
-        let mut audits = audits(&bus).await;
-        let console = console(game, Duration::from_secs(10));
-        let player = Caller::Player(Uid(100_000_001));
-
-        let forced = spawn_line(
-            &console,
-            player,
-            "command.quest",
-            "quest accept 35501 --force",
-        );
-        next_row(&mut audits).await;
-
-        let executed = within(forced).await.unwrap();
-        let force = AdminError::PermissionDenied("command.quest.force".to_owned());
-        assert_eq!(executed.error, Some(force));
     }
 
     #[tokio::test]
@@ -663,7 +635,7 @@ mod tests {
         };
 
         let player = Caller::Player(Uid(100_000_001));
-        let held = "admin.account.permissions,command.give";
+        let held = "admin.account.permissions.*,command.give";
 
         let refused = spawn_line(&console, player, held, "permission set 7 command.*");
         let asked = within(gets.next()).await.unwrap();
@@ -702,7 +674,7 @@ mod tests {
             (row.line.as_str(), row.canonical_line.as_str()),
             (
                 "permission set 7 command.quest",
-                "permission set 7 command.quest"
+                "permission set 7 \"command.quest\""
             )
         );
     }

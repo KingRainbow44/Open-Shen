@@ -2,17 +2,27 @@
 
 pub mod args;
 pub mod combat;
+mod give;
 pub(crate) mod handle;
 pub mod handler;
 mod hooks;
 pub mod lookup;
+mod permission;
+mod player_ops;
+mod quest;
 pub mod registry;
 pub mod remote;
 mod scene;
+mod server;
+mod spawn;
+#[cfg(test)]
+pub(crate) mod testing;
 mod time;
+pub(crate) mod world;
 
-use std::ops::RangeInclusive;
 use std::sync::Arc;
+
+use open_shen_commands::CommandDef;
 
 use open_shen_ecs::prelude::{
     Entity, GameData, ObjectGuid, PlayerUid, Recipient, Resource, WallClock, World, emit, send,
@@ -26,7 +36,6 @@ use open_shen_player_core::avatar::{
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
-use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::{claim_by_gm, reset_vars_by_gm, set_by_gm};
 use open_shen_player_quest::exec::state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
@@ -36,21 +45,14 @@ use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 #[cfg(feature = "feature-gcg")]
 use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
 use open_shen_resources::{Lang, NameKind, ResourcePack};
-use open_shen_transport::admin::{
-    AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
-    ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
-    UnlockMapOp, admin_op,
-};
+use open_shen_transport::admin::{AdminOp, admin_op};
 #[cfg(feature = "feature-gcg")]
 use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
-use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 #[cfg(feature = "feature-widget")]
 use open_shen_types::MonsterId;
 #[cfg(feature = "feature-gcg")]
 use open_shen_types::Uid;
-use open_shen_types::{
-    AvatarId, EntityId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId, TalkId,
-};
+use open_shen_types::{AvatarId, EntityId, Guid, MainQuestId, PointId, SceneId, TalkId};
 #[cfg(feature = "feature-activity")]
 use open_shen_types::{DungeonId, Retcode};
 use open_shen_world_ability::PlayerTrainCalled;
@@ -63,8 +65,10 @@ use open_shen_world_scene::world::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 pub use handle::ConsoleHandle;
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
 pub use registry::{CommandError, CommandRegistry};
+pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 
 use args::{ArgError, ArgReader, Names};
+use handler::Handler;
 
 use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::runtime::RuntimeEnv;
@@ -93,19 +97,13 @@ pub enum TargetRule {
 }
 
 pub enum SpecKind {
-    /// Parsed here into a stock op that `AdminRouter` sends wherever its owner is.
-    Op(OpParser),
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
     Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself.
     Builtin(Builtin),
-    /// An account call the frontend makes through the router, the caller's own set as `held`.
-    Account(AccountParser),
 }
-
-pub type OpParser = fn(&mut ArgReader<'_>, &Names<'_>) -> Result<AdminOp, ArgError>;
 
 pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
 
@@ -113,8 +111,6 @@ pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, S
 pub type LocalCheck = fn(&mut ArgReader<'_>) -> Result<(), ArgError>;
 
 pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
-
-pub type AccountParser = fn(&mut ArgReader<'_>) -> Result<AccountCall, ArgError>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
@@ -130,16 +126,33 @@ pub struct Commands(pub Arc<CommandRegistry>);
 #[derive(Resource, Clone, Copy)]
 pub struct CallerLang(pub Lang);
 
-const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
-const ANNOUNCE_SECONDS: RangeInclusive<u32> = 1..=3600;
-const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
-const MAIL_ATTACHMENTS: RangeInclusive<usize> = 0..=10;
-pub(crate) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
-pub(crate) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
-pub(crate) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
+/// The game's own commands on the tree, in name order.
+///
+/// Plugins register theirs.
+pub fn stock_commands() -> Vec<CommandDef<Handler>> {
+    vec![
+        server::announce(),
+        give::give(),
+        player_ops::godmode(),
+        player_ops::heal(),
+        player_ops::kick(),
+        server::list(),
+        give::mail(),
+        permission::permission(),
+        player_ops::prop(),
+        quest::quest(),
+        give::recharge(),
+        spawn::spawn(),
+        time::time(),
+        player_ops::tp(),
+        player_ops::unlockmap(),
+    ]
+}
 
-/// The client's prop names carry it, and `prop` takes a name with or without it.
-const PROP_PREFIX: &str = "PROP_";
+/// A stock op as a typed command's builder hands it to the router.
+fn stock_op(op: admin_op::Op) -> AdminOp {
+    AdminOp { op: Some(op), ..AdminOp::default() }
+}
 
 pub fn stock() -> Vec<CommandSpec> {
     #[cfg_attr(
@@ -172,52 +185,6 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Builtin(Builtin::Target),
         },
         CommandSpec {
-            name: "give",
-            aliases: &["g"],
-            usage: "give <item_id> [count]",
-            summary: "grant an item",
-            node: Some("command.give"),
-            target: TargetRule::Player,
-            kind: SpecKind::Op(give),
-        },
-        CommandSpec {
-            name: "tp",
-            aliases: &["teleport"],
-            usage: "tp <x> <y> <z> [scene_id]",
-            summary: "teleport to a position",
-            node: Some("command.tp"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(teleport),
-        },
-        CommandSpec {
-            name: "spawn",
-            aliases: &[],
-            usage: "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
-                | spawn gadget <id> [count] [--ahead <m>]",
-            summary: "spawn monsters or gadgets at the player",
-            node: Some("command.spawn"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(spawn),
-        },
-        CommandSpec {
-            name: "prop",
-            aliases: &["setprop"],
-            usage: "prop <prop_name> <value>",
-            summary: "set a player property",
-            node: Some("command.setprop"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(prop),
-        },
-        CommandSpec {
-            name: "unlockmap",
-            aliases: &[],
-            usage: "unlockmap",
-            summary: "unlock every waypoint, area and map fog",
-            node: Some("command.unlockmap"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(unlock_map),
-        },
-        CommandSpec {
             name: "lockpoint",
             aliases: &[],
             usage: LOCKPOINT_USAGE,
@@ -225,24 +192,6 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.lockpoint"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(lock_point),
-        },
-        CommandSpec {
-            name: "godmode",
-            aliases: &["god"],
-            usage: "godmode on|off",
-            summary: "make the player's avatars take no damage",
-            node: Some("command.godmode"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(godmode),
-        },
-        CommandSpec {
-            name: "quest",
-            aliases: &["q"],
-            usage: "quest accept|finish <quest_id> [--force] | quest clear|finish-parent <main_id>",
-            summary: "accept or finish a quest, restart or finish a main; --force skips the gate",
-            node: Some("command.quest"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(quest),
         },
         CommandSpec {
             name: "quest-report",
@@ -270,15 +219,6 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.talk"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(talk),
-        },
-        CommandSpec {
-            name: "heal",
-            aliases: &["h"],
-            usage: "heal",
-            summary: "revive the field team and refill its HP",
-            node: Some("command.heal"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(heal),
         },
         CommandSpec {
             name: "killall",
@@ -333,60 +273,6 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.serverbuff"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(combat::server_buff),
-        },
-        CommandSpec {
-            name: "kick",
-            aliases: &[],
-            usage: "kick",
-            summary: "disconnect the player",
-            node: Some("command.kick"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(kick),
-        },
-        CommandSpec {
-            name: "list",
-            aliases: &["online"],
-            usage: "list",
-            summary: "count the players online on each game",
-            node: Some("command.list"),
-            target: TargetRule::None,
-            kind: SpecKind::Op(online_count),
-        },
-        CommandSpec {
-            name: "announce",
-            aliases: &[],
-            usage: "announce <seconds> <text...>",
-            summary: "show a banner to every online player",
-            node: Some("command.announce"),
-            target: TargetRule::None,
-            kind: SpecKind::Op(announce),
-        },
-        CommandSpec {
-            name: "mail",
-            aliases: &[],
-            usage: "mail <title> <body> [item_id:count...] [--item-limit-type <type>]",
-            summary: "send a mail with up to 10 attachments",
-            node: Some("command.mail"),
-            target: TargetRule::Player,
-            kind: SpecKind::Op(mail),
-        },
-        CommandSpec {
-            name: "recharge",
-            aliases: &[],
-            usage: "recharge mcoin|card <config_id> | recharge battle-pass",
-            summary: "grant a recharge product as if it were bought",
-            node: Some("command.recharge"),
-            target: TargetRule::Online,
-            kind: SpecKind::Op(recharge),
-        },
-        CommandSpec {
-            name: "time",
-            aliases: &[],
-            usage: time::TIME_USAGE,
-            summary: "move the region's game clock, or put it back to real time",
-            node: Some("command.time"),
-            target: TargetRule::None,
-            kind: SpecKind::Op(time::parse),
         },
         CommandSpec {
             name: "clock",
@@ -486,15 +372,6 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.daily"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(daily),
-        },
-        CommandSpec {
-            name: "permission",
-            aliases: &["perm"],
-            usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",
-            summary: "set an account's permissions, or swap one set for another on every account",
-            node: Some("admin.account.permissions"),
-            target: TargetRule::None,
-            kind: SpecKind::Account(permission),
         },
         CommandSpec {
             name: "openstate",
@@ -1148,7 +1025,7 @@ fn caller_names<'a>(world: &World, data: &'a ResourcePack) -> Names<'a> {
         .get_resource::<CallerLang>()
         .map_or(Lang::En, |caller| caller.0);
 
-    Names { index: data.names(), lang, quests: data.quest() }
+    Names { index: data.names(), lang }
 }
 
 /// Adds an avatar to the roster.
@@ -2763,267 +2640,6 @@ fn act_dungeon_arg(args: &[String]) -> Result<ActivityDungeon, String> {
     })
 }
 
-fn op(op: admin_op::Op) -> AdminOp {
-    AdminOp { op: Some(op), ..AdminOp::default() }
-}
-
-fn give(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let item = args.id("item_id", NameKind::Item, names)?;
-    let count = args.opt_u32("count", 1, GIVE_COUNT)?;
-    let line = ItemCount { item: ItemId(item), count };
-
-    Ok(op(admin_op::Op::GrantItems(GrantItemsOp {
-        items: vec![line.into()],
-        ..GrantItemsOp::default()
-    })))
-}
-
-/// Scene 0 travels as "the current scene".
-fn teleport(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let (x, y, z) = (args.f32("x")?, args.f32("y")?, args.f32("z")?);
-    let scene_id = match args.has_more() {
-        true => args.id("scene_id", NameKind::Scene, names)?,
-        false => 0,
-    };
-
-    Ok(op(admin_op::Op::Teleport(TeleportOp {
-        scene_id,
-        x,
-        y,
-        z,
-        ..TeleportOp::default()
-    })))
-}
-
-/// A gadget has no level or affixes, so level 0 travels for it.
-fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let ahead_m = args.option_u32("ahead")?.unwrap_or_default();
-    if !SPAWN_AHEAD_M.contains(&ahead_m) {
-        return Err(ArgError::OutOfRange {
-            what: "ahead",
-            min: i64::from(*SPAWN_AHEAD_M.start()),
-            max: i64::from(*SPAWN_AHEAD_M.end()),
-        });
-    }
-
-    let (kind, name_kind, what) = match args.word("monster or gadget")? {
-        "monster" => (SpawnKind::MONSTER, NameKind::Monster, "monster_id"),
-        "gadget" => (SpawnKind::GADGET, NameKind::Gadget, "gadget_id"),
-        other => return Err(ArgError::UnknownChoice(other.to_owned())),
-    };
-
-    let id = args.id(what, name_kind, names)?;
-    let count = args.opt_u32("count", 1, SPAWN_COUNT)?;
-    let level = match kind {
-        SpawnKind::MONSTER => args.opt_u32("level", 1, MONSTER_LEVEL)?,
-        _ => 0,
-    };
-
-    let mut affixes = Vec::new();
-    while kind == SpawnKind::MONSTER && args.has_more() {
-        affixes.push(args.u32("affix_id")?);
-    }
-
-    Ok(op(admin_op::Op::Spawn(SpawnOp {
-        kind,
-        id,
-        count,
-        level,
-        affixes,
-        ahead_m,
-        ..SpawnOp::default()
-    })))
-}
-
-fn prop(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let name = args.word("prop_name")?;
-    let bare = strip_prefix_ignoring_case(name, PROP_PREFIX);
-    let prop = PlayerProp::from_name(bare)
-        .ok_or_else(|| ArgError::UnknownName { what: "prop", name: name.to_owned() })?;
-    let value = args.i64("value")?;
-
-    Ok(op(admin_op::Op::SetProp(SetPropOp {
-        prop: prop.name().to_owned(),
-        value,
-        ..SetPropOp::default()
-    })))
-}
-
-fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let on = match args.word("on or off")? {
-        "on" => true,
-        "off" => false,
-        other => return Err(ArgError::UnknownChoice(other.to_owned())),
-    };
-
-    Ok(op(admin_op::Op::Godmode(GodmodeOp {
-        on,
-        ..GodmodeOp::default()
-    })))
-}
-
-/// `--force` skips the startability gate, so it means nothing past `accept`.
-fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let force = args.flag("force");
-    let action = match args.word("accept, finish, clear or finish-parent")? {
-        "accept" => QuestAction::ACCEPT,
-        "finish" | "clear" | "finish-parent" if force => {
-            return Err(ArgError::TrailingArgs("--force".to_owned()));
-        }
-        "finish" => QuestAction::FINISH,
-        "clear" => QuestAction::CLEAR,
-        "finish-parent" => QuestAction::FINISH_PARENT,
-        other => return Err(ArgError::UnknownChoice(other.to_owned())),
-    };
-
-    let quest_id = match action {
-        QuestAction::CLEAR | QuestAction::FINISH_PARENT => {
-            args.id("main_id", NameKind::Quest, names)?
-        }
-        _ => args.quest(action, names)?,
-    };
-
-    Ok(op(admin_op::Op::Quest(QuestOp {
-        action,
-        quest_id,
-        force,
-        ..QuestOp::default()
-    })))
-}
-
-fn recharge(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let kind = match args.word("mcoin, card or battle-pass")? {
-        "mcoin" => ProductKind::MCOIN,
-        "card" => ProductKind::CARD,
-        "battle-pass" => ProductKind::BATTLE_PASS,
-        other => return Err(ArgError::UnknownChoice(other.to_owned())),
-    };
-
-    let config_id = match kind {
-        ProductKind::BATTLE_PASS => 0,
-        _ => args.u32("config_id")?,
-    };
-
-    Ok(op(admin_op::Op::GrantProduct(GrantProductOp {
-        kind,
-        config_id,
-        ..GrantProductOp::default()
-    })))
-}
-
-fn heal(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    Ok(op(admin_op::Op::Heal(HealOp::default())))
-}
-
-fn unlock_map(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    Ok(op(admin_op::Op::UnlockMap(UnlockMapOp::default())))
-}
-
-fn kick(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    Ok(op(admin_op::Op::Kick(KickOp::default())))
-}
-
-fn online_count(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    Ok(op(admin_op::Op::OnlineCount(OnlineCountOp::default())))
-}
-
-/// The rest of the line is the text, its words joined by one space.
-fn announce(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let seconds = within("seconds", args.u32("seconds")?, ANNOUNCE_SECONDS)?;
-    let text = args.rest().join(" ");
-    let length = text.chars().count();
-    if length == 0 {
-        return Err(ArgError::Missing("text"));
-    }
-
-    within("text length", length, ANNOUNCE_CHARS)?;
-
-    Ok(op(admin_op::Op::Announce(AnnounceOp {
-        text,
-        seconds,
-        ..AnnounceOp::default()
-    })))
-}
-
-/// Attachments are ids only (`202:1000`), and the sender is left blank as the CLI leaves it.
-fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let item_limit_type = args.option_u32("item-limit-type")?.unwrap_or_default();
-    let title = args.word("title")?.to_owned();
-    let content = args.word("body")?.to_owned();
-    let attachments = args.rest();
-    within("attachments", attachments.len(), MAIL_ATTACHMENTS)?;
-
-    let mut items = Vec::with_capacity(attachments.len());
-    for word in attachments {
-        items.push(attachment(word)?.into());
-    }
-
-    Ok(op(admin_op::Op::SendMail(SendMailOp {
-        title,
-        content,
-        items,
-        item_limit_type,
-        ..SendMailOp::default()
-    })))
-}
-
-fn attachment(word: &str) -> Result<ItemCount, ArgError> {
-    let not_a_number = |what, got: &str| ArgError::NotANumber { what, got: got.to_owned() };
-    let (item, count) = word
-        .split_once(':')
-        .ok_or_else(|| not_a_number("item_id:count", word))?;
-    let item = item.parse().map_err(|_| not_a_number("item_id", item))?;
-    let count = count.parse().map_err(|_| not_a_number("count", count))?;
-
-    Ok(ItemCount {
-        item: ItemId(item),
-        count: within("count", count, GIVE_COUNT)?,
-    })
-}
-
-/// The sets travel as typed, and the router parses them and refuses one that does not.
-fn permission(args: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
-    match args.word("set or replace")? {
-        "set" => {
-            let account_id = args.u32("account_id")?;
-            let permissions = args.word("permissions")?.to_owned();
-
-            Ok(AccountCall::Set(SetPermissionsReq {
-                account_id,
-                permissions,
-                ..SetPermissionsReq::default()
-            }))
-        }
-        "replace" => {
-            let from = args.word("from")?.to_owned();
-            let to = args.word("to")?.to_owned();
-
-            Ok(AccountCall::Replace(ReplacePermissionsReq {
-                from,
-                to,
-                ..ReplacePermissionsReq::default()
-            }))
-        }
-        other => Err(ArgError::UnknownChoice(other.to_owned())),
-    }
-}
-
-fn within<T>(what: &'static str, value: T, range: RangeInclusive<T>) -> Result<T, ArgError>
-where
-    T: Copy + PartialOrd + TryInto<i64>,
-{
-    if range.contains(&value) {
-        return Ok(value);
-    }
-
-    let bound = |end: T| end.try_into().unwrap_or(i64::MAX);
-    Err(ArgError::OutOfRange {
-        what,
-        min: bound(*range.start()),
-        max: bound(*range.end()),
-    })
-}
-
 #[derive(Debug, PartialEq, Eq)]
 struct ReportArgs {
     json: bool,
@@ -3121,13 +2737,19 @@ mod tests {
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::Packet;
     use open_shen_resources::{
-        Area, Lang, NameIndex, NameRow, PackDir, QuestTables, ResourcePack, ResourcesConfig,
+        Area, Lang, NameIndex, NameRow, PackDir, ResourcePack, ResourcesConfig,
     };
     use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
+    use crate::commands::testing::assert_split_as_listed;
     use crate::coop::availability::QuestBlockUnlocked;
     use crate::runtime::testing::copy_dir;
+
+    #[test]
+    fn the_stock_commands_split_as_the_grant_migration_lists() {
+        assert_split_as_listed(stock_commands());
+    }
 
     fn index() -> NameIndex {
         let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned(), alias: false };
@@ -3140,402 +2762,6 @@ mod tests {
         ];
 
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
-    }
-
-    fn parse(parser: super::OpParser, line: &str) -> Result<admin_op::Op, ArgError> {
-        let (index, quests) = (index(), QuestTables::default());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
-        let words = super::args::tokenize(line).unwrap();
-        let mut args = ArgReader::new(&words);
-        let parsed = parser(&mut args, &names)?;
-        args.finish()?;
-
-        Ok(parsed.op.unwrap())
-    }
-
-    fn grant(item: u32, count: u32) -> admin_op::Op {
-        admin_op::Op::GrantItems(GrantItemsOp {
-            items: vec![ItemCount { item: ItemId(item), count }.into()],
-            ..GrantItemsOp::default()
-        })
-    }
-
-    #[test]
-    fn give_parses_into_a_grant_of_one_item() {
-        assert_eq!(parse(give, "202 1000"), Ok(grant(202, 1000)));
-        assert_eq!(parse(give, "202"), Ok(grant(202, 1)));
-        assert_eq!(
-            parse(give, r#""mystic enhancement ore" 10"#),
-            Ok(grant(104013, 10))
-        );
-        let over = parse(give, "202 1000001");
-        assert!(matches!(over, Err(ArgError::OutOfRange { .. })), "{over:?}");
-        assert_eq!(parse(give, ""), Err(ArgError::Missing("item_id")));
-    }
-
-    #[test]
-    fn tp_parses_a_position_and_an_optional_scene() {
-        let teleport_to = |scene_id, x, y, z| {
-            admin_op::Op::Teleport(TeleportOp { scene_id, x, y, z, ..TeleportOp::default() })
-        };
-
-        assert_eq!(
-            parse(teleport, "2000 250 -1000"),
-            Ok(teleport_to(0, 2000.0, 250.0, -1000.0))
-        );
-        assert_eq!(
-            parse(teleport, "1.5 2 3 bigworld"),
-            Ok(teleport_to(3, 1.5, 2.0, 3.0))
-        );
-        let infinite = parse(teleport, "inf 0 0");
-        assert!(matches!(infinite, Err(ArgError::NotANumber { .. })));
-    }
-
-    #[test]
-    fn spawn_parses_monsters_with_a_level_and_gadgets_without() {
-        let spawn_of = |kind, id, count, level| {
-            admin_op::Op::Spawn(SpawnOp { kind, id, count, level, ..SpawnOp::default() })
-        };
-
-        assert_eq!(
-            parse(spawn, "monster hilichurl 3 20"),
-            Ok(spawn_of(SpawnKind::MONSTER, 21010101, 3, 20))
-        );
-        assert_eq!(
-            parse(spawn, "monster 21010101"),
-            Ok(spawn_of(SpawnKind::MONSTER, 21010101, 1, 1))
-        );
-        assert_eq!(
-            parse(spawn, "gadget chest 2"),
-            Ok(spawn_of(SpawnKind::GADGET, 70211101, 2, 0))
-        );
-        assert_eq!(
-            parse(spawn, "gadget 70211101 2 5"),
-            Err(ArgError::TrailingArgs("5".to_owned()))
-        );
-        assert_eq!(
-            parse(spawn, "npc 1"),
-            Err(ArgError::UnknownChoice("npc".to_owned()))
-        );
-        let crowd = parse(spawn, "monster 21010101 51");
-        assert!(matches!(crowd, Err(ArgError::OutOfRange { .. })));
-        let ahead = parse(spawn, "monster 28010101 --ahead 5 2");
-        let ahead_of = |op| match op {
-            Ok(admin_op::Op::Spawn(spawn)) => Some((spawn.count, spawn.ahead_m)),
-            _ => None,
-        };
-
-        assert_eq!(ahead_of(ahead), Some((2, 5)));
-        let far = parse(spawn, "gadget 70211101 --ahead 101");
-        assert!(matches!(far, Err(ArgError::OutOfRange { .. })));
-    }
-
-    #[test]
-    fn spawn_monster_takes_every_word_after_the_level_as_an_affix() {
-        let with_affixes = admin_op::Op::Spawn(SpawnOp {
-            kind: SpawnKind::MONSTER,
-            id: 21010101,
-            count: 1,
-            level: 1,
-            affixes: vec![8005, 4297],
-            ..SpawnOp::default()
-        });
-        assert_eq!(
-            parse(spawn, "monster hilichurl 1 1 8005 4297"),
-            Ok(with_affixes)
-        );
-        let named = parse(spawn, "monster 21010101 1 1 fire");
-        assert!(matches!(named, Err(ArgError::NotANumber { .. })));
-    }
-
-    #[test]
-    fn prop_takes_the_name_with_or_without_its_prefix() {
-        let level = |value| {
-            admin_op::Op::SetProp(SetPropOp {
-                prop: "PLAYER_LEVEL".to_owned(),
-                value,
-                ..SetPropOp::default()
-            })
-        };
-
-        assert_eq!(parse(prop, "player_level 60"), Ok(level(60)));
-        assert_eq!(parse(prop, "PROP_PLAYER_LEVEL 60"), Ok(level(60)));
-        assert_eq!(parse(prop, "prop_player_level -5"), Ok(level(-5)));
-        assert_eq!(
-            parse(prop, "player_height 60"),
-            Err(ArgError::UnknownName { what: "prop", name: "player_height".to_owned() })
-        );
-    }
-
-    #[test]
-    fn prop_parses_currency_and_stamina_props_too() {
-        let set = |prop: &str, value| {
-            admin_op::Op::SetProp(SetPropOp {
-                prop: prop.to_owned(),
-                value,
-                ..SetPropOp::default()
-            })
-        };
-        assert_eq!(
-            parse(prop, "player_scoin 1000000"),
-            Ok(set("PLAYER_SCOIN", 1_000_000))
-        );
-        assert_eq!(
-            parse(prop, "cur_persist_stamina 100"),
-            Ok(set("CUR_PERSIST_STAMINA", 100))
-        );
-    }
-
-    #[test]
-    fn godmode_parses_on_and_off_only() {
-        let toggle = |on| admin_op::Op::Godmode(GodmodeOp { on, ..GodmodeOp::default() });
-        assert_eq!(parse(godmode, "on"), Ok(toggle(true)));
-        assert_eq!(parse(godmode, "off"), Ok(toggle(false)));
-        assert_eq!(parse(godmode, ""), Err(ArgError::Missing("on or off")));
-        assert_eq!(
-            parse(godmode, "maybe"),
-            Err(ArgError::UnknownChoice("maybe".to_owned()))
-        );
-        assert_eq!(
-            parse(godmode, "on off"),
-            Err(ArgError::TrailingArgs("off".to_owned()))
-        );
-    }
-
-    #[test]
-    fn quest_parses_accept_and_finish_with_force_for_accept_only() {
-        let quest_op = |action, quest_id, force| {
-            admin_op::Op::Quest(QuestOp { action, quest_id, force, ..QuestOp::default() })
-        };
-
-        let accept = |force| quest_op(QuestAction::ACCEPT, 35501, force);
-        assert_eq!(parse(quest, "accept 35501"), Ok(accept(false)));
-        assert_eq!(parse(quest, "accept 35501 --force"), Ok(accept(true)));
-        assert_eq!(parse(quest, "--force accept 35501"), Ok(accept(true)));
-        assert_eq!(
-            parse(quest, "finish 35104"),
-            Ok(quest_op(QuestAction::FINISH, 35104, false))
-        );
-        assert_eq!(
-            parse(quest, "finish 35104 --force"),
-            Err(ArgError::TrailingArgs("--force".to_owned()))
-        );
-        assert_eq!(
-            parse(quest, "abandon 35104"),
-            Err(ArgError::UnknownChoice("abandon".to_owned()))
-        );
-        assert_eq!(
-            parse(quest, "clear 357"),
-            Ok(quest_op(QuestAction::CLEAR, 357, false))
-        );
-        assert_eq!(
-            parse(quest, "clear 357 --force"),
-            Err(ArgError::TrailingArgs("--force".to_owned()))
-        );
-        assert_eq!(parse(quest, "clear"), Err(ArgError::Missing("main_id")));
-        assert_eq!(
-            parse(quest, "finish-parent 70666"),
-            Ok(quest_op(QuestAction::FINISH_PARENT, 70666, false))
-        );
-        assert_eq!(
-            parse(quest, "finish-parent 70666 --force"),
-            Err(ArgError::TrailingArgs("--force".to_owned()))
-        );
-        let missing = ArgError::Missing("accept, finish, clear or finish-parent");
-        assert_eq!(parse(quest, ""), Err(missing));
-        assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
-    }
-
-    #[test]
-    fn recharge_parses_into_a_product_grant() {
-        let product = |kind, config_id| {
-            admin_op::Op::GrantProduct(GrantProductOp {
-                kind,
-                config_id,
-                ..GrantProductOp::default()
-            })
-        };
-
-        assert_eq!(
-            parse(recharge, "mcoin 1"),
-            Ok(product(ProductKind::MCOIN, 1))
-        );
-        assert_eq!(
-            parse(recharge, "card 101"),
-            Ok(product(ProductKind::CARD, 101))
-        );
-        assert_eq!(
-            parse(recharge, "battle-pass"),
-            Ok(product(ProductKind::BATTLE_PASS, 0))
-        );
-        assert_eq!(
-            parse(recharge, "battle-pass 1"),
-            Err(ArgError::TrailingArgs("1".to_owned()))
-        );
-        assert_eq!(
-            parse(recharge, "pass 1"),
-            Err(ArgError::UnknownChoice("pass".to_owned()))
-        );
-        let missing = ArgError::Missing("mcoin, card or battle-pass");
-        assert_eq!(parse(recharge, ""), Err(missing));
-        assert_eq!(parse(recharge, "card"), Err(ArgError::Missing("config_id")));
-        assert_eq!(
-            parse(recharge, "card 101 2"),
-            Err(ArgError::TrailingArgs("2".to_owned()))
-        );
-    }
-
-    #[test]
-    fn heal_takes_no_arguments() {
-        assert_eq!(parse(heal, ""), Ok(admin_op::Op::Heal(HealOp::default())));
-        assert_eq!(
-            parse(heal, "all"),
-            Err(ArgError::TrailingArgs("all".to_owned()))
-        );
-    }
-
-    #[test]
-    fn unlockmap_kick_and_list_take_no_arguments() {
-        assert_eq!(
-            parse(unlock_map, ""),
-            Ok(admin_op::Op::UnlockMap(UnlockMapOp::default()))
-        );
-        assert_eq!(parse(kick, ""), Ok(admin_op::Op::Kick(KickOp::default())));
-        assert_eq!(
-            parse(online_count, ""),
-            Ok(admin_op::Op::OnlineCount(OnlineCountOp::default()))
-        );
-        assert_eq!(
-            parse(kick, "now"),
-            Err(ArgError::TrailingArgs("now".to_owned()))
-        );
-    }
-
-    #[test]
-    fn announce_joins_its_text_and_bounds_the_seconds_and_length() {
-        let banner = |seconds, text: &str| {
-            admin_op::Op::Announce(AnnounceOp {
-                text: text.to_owned(),
-                seconds,
-                ..AnnounceOp::default()
-            })
-        };
-
-        let seconds = Err(ArgError::OutOfRange { what: "seconds", min: 1, max: 3600 });
-        let length = Err(ArgError::OutOfRange { what: "text length", min: 1, max: 500 });
-
-        assert_eq!(
-            parse(announce, "30 Restart in five minutes"),
-            Ok(banner(30, "Restart in five minutes"))
-        );
-        assert_eq!(
-            parse(announce, r#"3600 "two  spaces""#),
-            Ok(banner(3600, "two  spaces"))
-        );
-        assert_eq!(parse(announce, "0 hi"), seconds);
-        assert_eq!(parse(announce, "3601 hi"), seconds);
-        assert_eq!(parse(announce, "30"), Err(ArgError::Missing("text")));
-        let longest = "a".repeat(500);
-        assert_eq!(
-            parse(announce, &format!("30 {longest}")),
-            Ok(banner(30, &longest))
-        );
-        assert_eq!(parse(announce, &format!("30 {longest}a")), length);
-    }
-
-    #[test]
-    fn mail_attachments_parse_as_item_and_count_pairs() {
-        let item = |item, count| ItemCount { item: ItemId(item), count };
-        let sent = |items: Vec<ItemCount>| {
-            admin_op::Op::SendMail(SendMailOp {
-                title: "Hello".to_owned(),
-                content: "Welcome back".to_owned(),
-                items: items.into_iter().map(Into::into).collect(),
-                ..SendMailOp::default()
-            })
-        };
-
-        let not_a_number =
-            |what, got: &str| Err(ArgError::NotANumber { what, got: got.to_owned() });
-
-        assert_eq!(
-            parse(mail, r#"Hello "Welcome back" 202:1000 104013:5"#),
-            Ok(sent(vec![item(202, 1000), item(104013, 5)]))
-        );
-        assert_eq!(parse(mail, r#"Hello "Welcome back""#), Ok(sent(vec![])));
-        assert_eq!(parse(mail, "t b 202"), not_a_number("item_id:count", "202"));
-        assert_eq!(parse(mail, "t b ore:1"), not_a_number("item_id", "ore"));
-        assert_eq!(parse(mail, "t b 202:x"), not_a_number("count", "x"));
-        let zero = parse(mail, "t b 202:0");
-        assert!(matches!(zero, Err(ArgError::OutOfRange { .. })), "{zero:?}");
-        let eleven = format!("t b {}", ["202:1"; 11].join(" "));
-        assert_eq!(
-            parse(mail, &eleven),
-            Err(ArgError::OutOfRange { what: "attachments", min: 0, max: 10 })
-        );
-        assert_eq!(parse(mail, "t"), Err(ArgError::Missing("body")));
-    }
-
-    #[test]
-    fn mail_takes_an_item_limit_type_wherever_it_stands() {
-        let sent = |item_limit_type| {
-            Ok(admin_op::Op::SendMail(SendMailOp {
-                title: "t".to_owned(),
-                content: "b".to_owned(),
-                items: vec![ItemCount { item: ItemId(204), count: 300 }.into()],
-                item_limit_type,
-                ..SendMailOp::default()
-            }))
-        };
-
-        assert_eq!(parse(mail, "t b 204:300"), sent(0));
-        assert_eq!(parse(mail, "--item-limit-type 7 t b 204:300"), sent(7));
-        assert_eq!(parse(mail, "t b 204:300 --item-limit-type 7"), sent(7));
-        assert_eq!(
-            parse(mail, "t b --item-limit-type"),
-            Err(ArgError::Missing("item-limit-type"))
-        );
-    }
-
-    fn account(line: &str) -> Result<AccountCall, ArgError> {
-        let words = super::args::tokenize(line).unwrap();
-        let mut args = ArgReader::new(&words);
-        let call = permission(&mut args)?;
-        args.finish()?;
-
-        Ok(call)
-    }
-
-    #[test]
-    fn permission_set_parses_into_an_account_call() {
-        let set = AccountCall::Set(SetPermissionsReq {
-            account_id: 7,
-            permissions: "command.*,-command.give.others".to_owned(),
-            ..SetPermissionsReq::default()
-        });
-
-        let replace = AccountCall::Replace(ReplacePermissionsReq {
-            from: String::new(),
-            to: "command.give".to_owned(),
-            ..ReplacePermissionsReq::default()
-        });
-
-        assert_eq!(account("set 7 command.*,-command.give.others"), Ok(set));
-        assert_eq!(account(r#"replace "" command.give"#), Ok(replace));
-        assert_eq!(
-            account("grant 7 command.give"),
-            Err(ArgError::UnknownChoice("grant".to_owned()))
-        );
-        let seven = account("set seven command.give");
-        assert!(
-            matches!(seven, Err(ArgError::NotANumber { .. })),
-            "{seven:?}"
-        );
-        assert_eq!(account("set 7"), Err(ArgError::Missing("permissions")));
-        assert_eq!(
-            account("set 7 command.give command.tp"),
-            Err(ArgError::TrailingArgs("command.tp".to_owned()))
-        );
     }
 
     #[test]
@@ -4208,8 +3434,8 @@ mod tests {
 
     #[test]
     fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
-        let (index, quests) = (index(), QuestTables::default());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
+        let index = index();
+        let names = Names { index: &index, lang: Lang::En };
         let parse = |line: &str| talent_args(&super::args::tokenize(line).unwrap(), &names);
 
         assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
@@ -4606,13 +3832,5 @@ mod tests {
                 "{bad}"
             );
         }
-    }
-
-    #[test]
-    fn prop_and_setprop_are_one_command() {
-        let specs = stock();
-        let prop = specs.iter().find(|spec| spec.name == "prop").unwrap();
-        assert_eq!(prop.aliases, ["setprop"]);
-        assert_eq!(prop.node, Some("command.setprop"));
     }
 }

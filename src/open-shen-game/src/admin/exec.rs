@@ -47,7 +47,7 @@ use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::warn;
 
-use crate::commands::{Commands, MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+use crate::commands::{self, Commands, MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 use crate::coop::reachable;
 
 /// The 7.2 client acks too slowly for a whole map's events at once, and the gate then drops it.
@@ -661,11 +661,16 @@ fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<String>,
 
 /// By canonical name only: on this game the name may be another command's alias.
 fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
+    let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
         .get_resource::<Commands>()
-        .map(|commands| commands.0.clone());
-    let exec = registry.and_then(|registry| registry.custom(&op.name));
-    let exec = exec.ok_or_else(|| ExecError::UnknownCommand(op.name.clone()))?;
+        .map(|commands| commands.0.clone())
+        .ok_or_else(unknown)?;
+    if let Some(tree) = registry.world_command(&op.name) {
+        return commands::world::run(world, player, tree, op).map_err(ExecError::Custom);
+    }
+
+    let exec = registry.custom(&op.name).ok_or_else(unknown)?;
 
     exec(world, player, &op.args).map_err(ExecError::Custom)
 }
@@ -758,7 +763,7 @@ mod tests {
             kind: SpecKind::Custom(rain),
         };
 
-        let registry = CommandRegistry::new(vec![spec]).unwrap();
+        let registry = CommandRegistry::new(vec![spec], Vec::new()).unwrap();
         world.insert_resource(Commands(Arc::new(registry)));
         let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
 

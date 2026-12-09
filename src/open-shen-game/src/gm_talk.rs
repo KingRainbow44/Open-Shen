@@ -34,7 +34,7 @@ use tracing::debug;
 
 use crate::commands::Executed;
 use crate::commands::handle::{SharedTarget, not_serving};
-use crate::commands::registry::CommandRegistry;
+use crate::commands::registry::{CommandRegistry, one_line_usage};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, defer};
@@ -182,10 +182,10 @@ struct TreeEntry {
 
 #[derive(Debug, Serialize)]
 struct CommandEntry {
-    name: &'static str,
-    aliases: &'static [&'static str],
-    usage: &'static str,
-    summary: &'static str,
+    name: String,
+    aliases: Vec<String>,
+    usage: String,
+    summary: String,
     allowed: bool,
 }
 
@@ -833,17 +833,26 @@ fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntr
     let holds = |node: &str| PermissionNode::parse(node).is_ok_and(|node| held.allows(&node));
     let allowed: HashSet<&str> = registry.visible_to(holds).map(|spec| spec.name).collect();
 
-    registry
-        .specs()
-        .iter()
-        .map(|spec| CommandEntry {
-            name: spec.name,
-            aliases: spec.aliases,
-            usage: spec.usage,
-            summary: spec.summary,
-            allowed: allowed.contains(spec.name),
-        })
-        .collect()
+    let specs = registry.specs().iter().map(|spec| CommandEntry {
+        name: spec.name.to_owned(),
+        aliases: spec
+            .aliases
+            .iter()
+            .map(|alias| (*alias).to_owned())
+            .collect(),
+        usage: spec.usage.to_owned(),
+        summary: spec.summary.to_owned(),
+        allowed: allowed.contains(spec.name),
+    });
+    let typed = registry.typed().map(|tree| CommandEntry {
+        name: tree.name().to_owned(),
+        aliases: tree.aliases().iter().map(ToString::to_string).collect(),
+        usage: one_line_usage(tree),
+        summary: tree.summary().to_owned(),
+        allowed: tree.allows_any(held),
+    });
+
+    specs.chain(typed).collect()
 }
 
 /// The profile menu's picture sprite, else the head avatar's icon, else the team lead's.

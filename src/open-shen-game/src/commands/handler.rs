@@ -1,21 +1,32 @@
-//! The game's handler on the command tree: every spec as a legacy command, read by its old parser.
+//! The game's handler on the command tree: typed commands, and every spec as a legacy command.
 
-use open_shen_command_dispatch::{Call, Prepared};
-use open_shen_commands::{CommandDef, RAW_WORDS, RegistryError, Reply, legacy};
+use open_shen_command_dispatch::{AccountCall, Call, Prepared};
+use open_shen_commands::{Args, CommandDef, Failure, RAW_WORDS, RegistryError, Reply, legacy};
+use open_shen_ecs::prelude::WorldExec;
 use open_shen_transport::admin::{AdminOp, CustomOp, admin_op};
 
-use super::args::{ArgError, ArgReader, Names};
-use super::{CommandRegistry, CommandSpec, LocalExec, SpecKind, TargetRule};
+use super::args::{ArgError, ArgReader};
+use super::{CommandSpec, LocalExec, SpecKind, TargetRule};
 
 pub type CommandTrees = open_shen_commands::CommandRegistry<Handler>;
 
+/// Builds the op of a typed command, which the router sends wherever its owner is.
+pub type OpBuilder = fn(&Args) -> Result<AdminOp, Failure>;
+
+/// Builds the account call of a typed command, made with the caller's own set as `held`.
+pub type AccountBuilder = fn(&Args) -> Result<AccountCall, Failure>;
+
 /// What a line on the game's command tree runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Handler {
     /// A spec by its index in `CommandRegistry::specs`; its parser reads the line's raw words.
     Legacy(usize),
     /// Another game's command, routed by name with its raw words.
     Remote,
+    Op(OpBuilder),
+    Account(AccountBuilder),
+    /// A plugin's command: its canonical words travel as a `CustomOp` to the target's world.
+    World(WorldExec),
 }
 
 /// A local spec with its words, run on this process by the console.
@@ -24,12 +35,15 @@ pub struct LocalRun {
     pub words: Vec<String>,
 }
 
-/// Every spec but the builtins, which the tree answers itself.
-pub fn legacy_trees(registry: &CommandRegistry) -> Result<CommandTrees, RegistryError> {
-    let specs = registry.specs().iter().enumerate();
-    let defs = specs.filter_map(|(index, spec)| legacy_def(index, spec));
+/// The specs as legacy trees beside the typed commands, builtins left to the tree.
+pub(super) fn trees(
+    specs: &[CommandSpec],
+    commands: Vec<CommandDef<Handler>>,
+) -> Result<CommandTrees, RegistryError> {
+    let specs = specs.iter().enumerate();
+    let legacy = specs.filter_map(|(index, spec)| legacy_def(index, spec));
 
-    CommandTrees::new(defs.collect())
+    CommandTrees::new(legacy.chain(commands).collect())
 }
 
 fn legacy_def(index: usize, spec: &CommandSpec) -> Option<CommandDef<Handler>> {
@@ -52,41 +66,47 @@ fn legacy_def(index: usize, spec: &CommandSpec) -> Option<CommandDef<Handler>> {
     Some(def.summary(&summary))
 }
 
-/// What the old parser makes of a legacy line's words: an op to route, a local run, a call.
+/// What a parsed line makes: an op to route, a local run or an account call.
 pub fn prepare(
-    registry: &CommandRegistry,
+    specs: &[CommandSpec],
     call: &Call<'_, Handler>,
-    names: &Names<'_>,
+    tree_hash: u64,
 ) -> Result<Prepared<LocalRun>, Reply> {
-    let words: Vec<String> = call
-        .args
-        .strs(RAW_WORDS)
-        .unwrap_or_default()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    match *call.handler {
+        Handler::Op(build) => build(call.args)
+            .map(Prepared::Route)
+            .map_err(|failure| failure.reply()),
+        Handler::Account(build) => build(call.args)
+            .map(Prepared::Account)
+            .map_err(|failure| failure.reply()),
+        Handler::World(_) => {
+            let words = call.canonical.to_vec();
+            Ok(Prepared::Route(custom(call.command, words, tree_hash)))
+        }
+        Handler::Remote => Ok(Prepared::Route(custom(call.command, raw_words(call), 0))),
+        Handler::Legacy(index) => prepare_legacy(&specs[index], raw_words(call)),
+    }
+}
 
-    let Handler::Legacy(index) = *call.handler else {
-        return Ok(Prepared::Route(custom(call.command, words)));
-    };
+fn raw_words(call: &Call<'_, Handler>) -> Vec<String> {
+    let words = call.args.strs(RAW_WORDS).unwrap_or_default();
 
-    let spec = &registry.specs()[index];
-    let invalid =
-        |error: ArgError| Reply::error(format!("{error}.")).line(format!("Usage: {}", spec.usage));
+    words.into_iter().map(str::to_owned).collect()
+}
 
+/// Routes a custom spec's words as typed, or checks a local spec's before it runs.
+fn prepare_legacy(spec: &CommandSpec, words: Vec<String>) -> Result<Prepared<LocalRun>, Reply> {
     match spec.kind {
-        SpecKind::Op(parser) => {
-            let op = read_all(&words, |reader| parser(reader, names)).map_err(invalid)?;
-            Ok(Prepared::Route(op))
-        }
-        SpecKind::Custom(_) => Ok(Prepared::Route(custom(spec.name, words))),
+        SpecKind::Custom(_) => Ok(Prepared::Route(custom(spec.name, words, 0))),
         SpecKind::Local { check, exec } => {
-            read_all(&words, check).map_err(invalid)?;
+            let mut reader = ArgReader::new(&words);
+            check(&mut reader)
+                .and_then(|()| reader.finish())
+                .map_err(|error: ArgError| {
+                    Reply::error(format!("{error}.")).line(format!("Usage: {}", spec.usage))
+                })?;
+
             Ok(Prepared::Local(LocalRun { exec, words }))
-        }
-        SpecKind::Account(parser) => {
-            let account = read_all(&words, parser).map_err(invalid)?;
-            Ok(Prepared::Account(account))
         }
         SpecKind::Builtin(_) => unreachable!("builtins are never registered as legacy trees"),
     }
@@ -100,20 +120,14 @@ fn tree_rule(rule: TargetRule) -> open_shen_commands::TargetRule {
     }
 }
 
-fn read_all<T>(
-    words: &[String],
-    read: impl FnOnce(&mut ArgReader<'_>) -> Result<T, ArgError>,
-) -> Result<T, ArgError> {
-    let mut reader = ArgReader::new(words);
-    let value = read(&mut reader)?;
-    reader.finish()?;
-
-    Ok(value)
-}
-
 /// By canonical name: the target game matches names only.
-fn custom(name: &str, args: Vec<String>) -> AdminOp {
-    let op = CustomOp { name: name.to_owned(), args, ..CustomOp::default() };
+fn custom(name: &str, args: Vec<String>, tree_hash: u64) -> AdminOp {
+    let op = CustomOp {
+        name: name.to_owned(),
+        args,
+        tree_hash,
+        ..CustomOp::default()
+    };
 
     AdminOp {
         op: Some(admin_op::Op::Custom(op)),
@@ -123,50 +137,48 @@ fn custom(name: &str, args: Vec<String>) -> AdminOp {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use open_shen_command_dispatch::AccountCall;
     use open_shen_commands::{ArgValue, Args, reader};
-    use open_shen_resources::{Lang, NameIndex, NameKind, NameRow, QuestTables};
-    use open_shen_transport::proto::SetPermissionsReq;
 
     use super::*;
-    use crate::commands;
-
-    fn index() -> NameIndex {
-        let rows = vec![NameRow {
-            kind: NameKind::Item,
-            id: 104013,
-            name: "Mystic Enhancement Ore".to_owned(),
-            alias: false,
-        }];
-        NameIndex::from_rows(BTreeMap::from([(Lang::En, rows)]))
-    }
+    use crate::commands::{self, CommandRegistry};
 
     fn stock() -> CommandRegistry {
-        CommandRegistry::new(commands::stock()).unwrap()
+        CommandRegistry::new(commands::stock(), commands::stock_commands()).unwrap()
     }
 
-    /// The handler `name` registers as, given `line`'s words.
-    fn prepared(name: &str, line: &str) -> Result<Prepared<LocalRun>, Reply> {
+    /// What the first handler of `name` makes of `args` and `canonical`.
+    fn prepared_with(
+        name: &str,
+        args: &Args,
+        canonical: &[String],
+    ) -> Result<Prepared<LocalRun>, Reply> {
         let registry = stock();
-        let trees = legacy_trees(&registry).unwrap();
-        let tree = trees.commands().iter().find(|tree| tree.name() == name);
-        let handler = tree.unwrap().run(open_shen_commands::RunId(0));
-        let words = reader::read(line).unwrap().into_iter();
-        let words = words.map(|word| ArgValue::Word(word.text.into())).collect();
-        let args: Args = [(RAW_WORDS, ArgValue::List(words))].into_iter().collect();
+        let tree = registry
+            .trees()
+            .commands()
+            .iter()
+            .find(|tree| tree.name() == name);
+        let tree = tree.expect("a stock command");
+        let run = tree.nodes().iter().find_map(|node| node.run).unwrap();
         let call = Call {
             command: name,
-            handler,
-            args: &args,
+            handler: tree.run(run),
+            args,
+            canonical,
             target: None,
             language: None,
         };
-        let (index, quests) = (index(), QuestTables::default());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
 
-        prepare(&registry, &call, &names)
+        prepare(registry.specs(), &call, 0)
+    }
+
+    /// What a legacy `name` makes of `line`'s words.
+    fn prepared(name: &str, line: &str) -> Result<Prepared<LocalRun>, Reply> {
+        let words = reader::read(line).unwrap().into_iter();
+        let words = words.map(|word| ArgValue::Word(word.text.into())).collect();
+        let args: Args = [(RAW_WORDS, ArgValue::List(words))].into_iter().collect();
+
+        prepared_with(name, &args, &[])
     }
 
     fn routed(prepared: Result<Prepared<LocalRun>, Reply>) -> admin_op::Op {
@@ -184,39 +196,61 @@ mod tests {
     }
 
     #[test]
-    fn every_stock_spec_but_the_builtins_registers_as_a_legacy_tree() {
+    fn every_spec_but_the_builtins_registers_beside_the_typed_commands() {
         let registry = stock();
-
-        let trees = legacy_trees(&registry).unwrap();
 
         let builtins = registry
             .specs()
             .iter()
             .filter(|spec| matches!(spec.kind, SpecKind::Builtin(_)))
             .count();
-        assert_eq!(trees.commands().len(), registry.specs().len() - builtins);
-        assert!(trees.find("g").is_some());
+        let legacy = registry.specs().len() - builtins;
+        let typed = commands::stock_commands().len();
+        assert_eq!(registry.trees().commands().len(), legacy + typed);
+        assert_eq!(registry.typed().count(), typed);
+        assert!(registry.trees().find("g").is_some());
     }
 
     #[test]
-    fn an_op_spec_parses_its_words_with_pack_names() {
-        let op = routed(prepared("give", r#""mystic enhancement ore" 5"#));
+    fn a_typed_op_command_builds_its_op_from_the_args() {
+        let args: Args = [("item", ArgValue::Id(202)), ("count", ArgValue::Int(5))]
+            .into_iter()
+            .collect();
 
-        let admin_op::Op::GrantItems(grant) = op else {
+        let admin_op::Op::GrantItems(grant) = routed(prepared_with("give", &args, &[])) else {
             panic!("not a grant");
         };
-        assert_eq!((grant.items[0].item, grant.items[0].count), (104013, 5));
+        assert_eq!((grant.items[0].item, grant.items[0].count), (202, 5));
     }
 
     #[test]
-    fn a_parse_error_answers_with_the_specs_usage() {
-        assert_eq!(
-            plain(prepared("give", "202 ten")),
-            [
-                "Error: count must be a number, got ten.",
-                "Usage: give <item_id> [count]"
-            ]
-        );
+    fn a_builders_failure_is_the_reply() {
+        let args: Args = [("item", ArgValue::Word("mora".into()))]
+            .into_iter()
+            .collect();
+
+        let reply = plain(prepared_with("give", &args, &[]));
+
+        assert!(reply[0].starts_with("Error: The command read the argument item"));
+    }
+
+    #[test]
+    fn a_world_command_routes_its_canonical_words_with_its_tree_hash() {
+        let call = Call {
+            command: "snow",
+            handler: &Handler::World(|_, _, _| Ok(Reply::success("It snows."))),
+            args: &Args::default(),
+            canonical: &["30".to_owned(), "\"deep\"".to_owned()],
+            target: None,
+            language: None,
+        };
+
+        let admin_op::Op::Custom(custom) = routed(prepare(&[], &call, 7)) else {
+            panic!("not a custom op");
+        };
+        assert_eq!(custom.name, "snow");
+        assert_eq!(custom.args, ["30", "\"deep\""]);
+        assert_eq!(custom.tree_hash, 7);
     }
 
     #[test]
@@ -227,6 +261,7 @@ mod tests {
             panic!("not a custom op");
         };
         assert_eq!((custom.name.as_str(), custom.args.len()), ("relog", 0));
+        assert_eq!(custom.tree_hash, 0);
     }
 
     #[test]
@@ -242,20 +277,6 @@ mod tests {
     }
 
     #[test]
-    fn an_account_spec_parses_its_call() {
-        let set = SetPermissionsReq {
-            account_id: 7,
-            permissions: "command.give".to_owned(),
-            ..SetPermissionsReq::default()
-        };
-
-        let Ok(Prepared::Account(call)) = prepared("permission", "set 7 command.give") else {
-            panic!("expected an account call");
-        };
-        assert_eq!(call, AccountCall::Set(set));
-    }
-
-    #[test]
     fn another_games_command_routes_its_words_by_name() {
         let args: Args = [(RAW_WORDS, ArgValue::List(vec![ArgValue::Word("30".into())]))]
             .into_iter()
@@ -264,13 +285,12 @@ mod tests {
             command: "snow",
             handler: &Handler::Remote,
             args: &args,
+            canonical: &[],
             target: None,
             language: None,
         };
-        let (index, quests) = (index(), QuestTables::default());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
 
-        let op = routed(prepare(&stock(), &call, &names));
+        let op = routed(prepare(&[], &call, 0));
 
         let admin_op::Op::Custom(custom) = op else {
             panic!("not a custom op");

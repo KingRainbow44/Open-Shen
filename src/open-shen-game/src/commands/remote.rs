@@ -1,5 +1,8 @@
+use open_shen_commands::CommandTree;
 use open_shen_transport::proto::{CommandInfo, CommandTargetRule};
 
+use super::handler::Handler;
+use super::registry::{is_world, one_line_usage};
 use super::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
 
 /// Maps `None` to `SERVER`, as `CommandTargetRule::NONE` (0) is unset.
@@ -26,9 +29,22 @@ pub fn command_info(spec: &CommandSpec) -> CommandInfo {
     }
 }
 
-/// Every spec of `registry` for node to route `run` lines, though it lists only the custom ones.
+/// What a game reports to node for a command on the tree, the tree included.
+fn typed_info(tree: &CommandTree<Handler>) -> CommandInfo {
+    let info = CommandInfo {
+        usage: one_line_usage(tree),
+        stock: !is_world(tree),
+        ..CommandInfo::default()
+    };
+
+    info.with_tree(&tree.flatten())
+}
+
+/// Every command of `registry` for node to route `run` lines, though it lists only custom ones.
 pub fn reported(registry: &CommandRegistry) -> Vec<CommandInfo> {
-    registry.specs().iter().map(command_info).collect()
+    let specs = registry.specs().iter().map(command_info);
+
+    specs.chain(registry.typed().map(typed_info)).collect()
 }
 
 #[cfg(test)]
@@ -120,7 +136,7 @@ mod tests {
             ..custom
         };
 
-        let registry = CommandRegistry::new(vec![help, custom]).unwrap();
+        let registry = CommandRegistry::new(vec![help, custom], Vec::new()).unwrap();
 
         let reported: Vec<(String, bool)> = reported(&registry)
             .into_iter()
@@ -131,5 +147,35 @@ mod tests {
             reported,
             [("help".to_owned(), true), ("rain".to_owned(), false)]
         );
+    }
+
+    #[test]
+    fn a_typed_command_is_reported_with_its_tree_and_a_world_one_is_not_stock() {
+        use open_shen_commands::{ArgType, Args, Failure, Reply, arg, command, player};
+
+        fn snow(
+            _: &mut open_shen_ecs::prelude::World,
+            _: open_shen_ecs::prelude::Entity,
+            _: &Args,
+        ) -> Result<Reply, Failure> {
+            Ok(Reply::success("It snows."))
+        }
+
+        let snow = command("snow", "command.snow")
+            .target(open_shen_commands::TargetRule::Online)
+            .then(player().then(arg("depth", ArgType::int(1, 9)).runs(Handler::World(snow))));
+        let give = crate::commands::give::give();
+        let registry = CommandRegistry::new(Vec::new(), vec![snow, give]).unwrap();
+
+        let reported = reported(&registry);
+
+        let snow = reported.iter().find(|info| info.name == "snow").unwrap();
+        let give = reported.iter().find(|info| info.name == "give").unwrap();
+        assert!(!snow.stock && give.stock);
+        assert_eq!(give.usage, "give <player> <item> [count]");
+        assert_eq!(give.aliases, ["g"]);
+        assert_ne!(give.tree_hash, 0);
+        assert!(!snow.tree.is_empty());
+        assert_eq!(snow.node, "command.snow");
     }
 }

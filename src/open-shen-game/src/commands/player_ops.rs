@@ -1,0 +1,199 @@
+//! Stock ops on one online player: teleport, props, the map, godmode, healing and kicking.
+
+use open_shen_commands::{
+    ArgType, Args, CommandDef, Failure, LookupKey, TargetRule, arg, command, literal, player,
+};
+use open_shen_transport::admin::{
+    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, UnlockMapOp, admin_op,
+};
+
+use super::handler::Handler;
+use super::lookup::choices::{player_prop, player_prop_of};
+use super::stock_op;
+
+pub(super) fn tp() -> CommandDef<Handler> {
+    let coordinate = |name| arg(name, ArgType::float(f32::MIN, f32::MAX));
+
+    command("tp", "command.tp")
+        .alias("teleport")
+        .summary("Teleport a player to a position, in their scene or another.")
+        .target(TargetRule::Online)
+        .then(
+            player().then(
+                coordinate("x").then(
+                    coordinate("y").then(
+                        coordinate("z")
+                            .optional(arg("scene", ArgType::lookup(LookupKey::Scene)))
+                            .runs(Handler::Op(teleport_op)),
+                    ),
+                ),
+            ),
+        )
+}
+
+pub(super) fn prop() -> CommandDef<Handler> {
+    command("prop", "command.setprop")
+        .alias("setprop")
+        .summary("Set one of a player's properties.")
+        .target(TargetRule::Online)
+        .then(
+            player().then(
+                arg("prop", player_prop()).then(
+                    arg("value", ArgType::int(i64::MIN, i64::MAX)).runs(Handler::Op(prop_op)),
+                ),
+            ),
+        )
+}
+
+pub(super) fn unlockmap() -> CommandDef<Handler> {
+    command("unlockmap", "command.unlockmap")
+        .summary("Unlock every waypoint, area and map fog for a player.")
+        .target(TargetRule::Online)
+        .then(player().runs(Handler::Op(unlock_map_op)))
+}
+
+pub(super) fn godmode() -> CommandDef<Handler> {
+    command("godmode", "command.godmode")
+        .alias("god")
+        .summary("Make a player's avatars take no damage, or end it.")
+        .target(TargetRule::Online)
+        .then(
+            player()
+                .then(literal("on").value().runs(Handler::Op(godmode_on_op)))
+                .then(literal("off").value().runs(Handler::Op(godmode_off_op))),
+        )
+}
+
+pub(super) fn heal() -> CommandDef<Handler> {
+    command("heal", "command.heal")
+        .alias("h")
+        .summary("Revive a player's field team and refill its HP.")
+        .target(TargetRule::Online)
+        .then(player().runs(Handler::Op(heal_op)))
+}
+
+pub(super) fn kick() -> CommandDef<Handler> {
+    command("kick", "command.kick")
+        .summary("Disconnect a player.")
+        .target(TargetRule::Online)
+        .then(player().runs(Handler::Op(kick_op)))
+}
+
+/// Scene 0 travels as "the current scene".
+fn teleport_op(args: &Args) -> Result<AdminOp, Failure> {
+    Ok(stock_op(admin_op::Op::Teleport(TeleportOp {
+        scene_id: args.id_or("scene", 0)?,
+        x: args.f32("x")?,
+        y: args.f32("y")?,
+        z: args.f32("z")?,
+        ..TeleportOp::default()
+    })))
+}
+
+fn prop_op(args: &Args) -> Result<AdminOp, Failure> {
+    let choice = args.str("prop")?;
+    let prop = player_prop_of(choice)
+        .ok_or_else(|| Failure::internal(format!("{choice} is no player property.")))?;
+
+    Ok(stock_op(admin_op::Op::SetProp(SetPropOp {
+        prop: prop.name().to_owned(),
+        value: args.i64("value")?,
+        ..SetPropOp::default()
+    })))
+}
+
+fn unlock_map_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(stock_op(admin_op::Op::UnlockMap(UnlockMapOp::default())))
+}
+
+fn godmode_on_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(godmode_op(true))
+}
+
+fn godmode_off_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(godmode_op(false))
+}
+
+fn godmode_op(on: bool) -> AdminOp {
+    stock_op(admin_op::Op::Godmode(GodmodeOp {
+        on,
+        ..GodmodeOp::default()
+    }))
+}
+
+fn heal_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(stock_op(admin_op::Op::Heal(HealOp::default())))
+}
+
+fn kick_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(stock_op(admin_op::Op::Kick(KickOp::default())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{op, refused};
+
+    fn teleport(x: f32, y: f32, z: f32, scene_id: u32) -> admin_op::Op {
+        admin_op::Op::Teleport(TeleportOp { scene_id, x, y, z, ..TeleportOp::default() })
+    }
+
+    fn set(prop: &str, value: i64) -> admin_op::Op {
+        admin_op::Op::SetProp(SetPropOp {
+            prop: prop.to_owned(),
+            value,
+            ..SetPropOp::default()
+        })
+    }
+
+    #[test]
+    fn tp_takes_the_target_a_position_and_an_optional_scene() {
+        assert_eq!(op(tp(), "tp @s 1 2.5 -3"), teleport(1.0, 2.5, -3.0, 0));
+        assert_eq!(op(tp(), "teleport @s 1 2 3 5"), teleport(1.0, 2.0, 3.0, 5));
+        assert!(refused(tp(), "tp 1 2 3").starts_with("Error: "));
+        assert!(refused(tp(), "tp @s 1 2 inf").starts_with("Error: "));
+    }
+
+    #[test]
+    fn prop_takes_the_name_with_or_without_its_prefix() {
+        assert_eq!(
+            op(prop(), "prop @s PROP_PLAYER_LEVEL 60"),
+            set("PLAYER_LEVEL", 60)
+        );
+        assert_eq!(
+            op(prop(), "setprop @s player_level -1"),
+            set("PLAYER_LEVEL", -1)
+        );
+        assert!(refused(prop(), "prop @s PROP_NOT_A_PROP 1").starts_with("Error: "));
+        assert!(refused(prop(), "prop PLAYER_LEVEL 60").starts_with("Error: "));
+    }
+
+    #[test]
+    fn godmode_takes_the_target_then_on_or_off_in_any_case() {
+        let god = |on| admin_op::Op::Godmode(GodmodeOp { on, ..GodmodeOp::default() });
+
+        assert_eq!(op(godmode(), "godmode @s on"), god(true));
+        assert_eq!(op(godmode(), "god @s OFF"), god(false));
+        assert!(refused(godmode(), "godmode on").starts_with("Error: "));
+        assert!(refused(godmode(), "godmode @s maybe").starts_with("Error: "));
+    }
+
+    #[test]
+    fn the_player_ops_without_arguments_take_only_the_target() {
+        let unlock = admin_op::Op::UnlockMap(UnlockMapOp::default());
+
+        assert_eq!(op(unlockmap(), "unlockmap @s"), unlock);
+        assert_eq!(op(heal(), "h @s"), admin_op::Op::Heal(HealOp::default()));
+        assert_eq!(
+            op(kick(), "kick Lumine"),
+            admin_op::Op::Kick(KickOp::default())
+        );
+        for (command, line) in [
+            (unlockmap(), "unlockmap"),
+            (heal(), "heal"),
+            (kick(), "kick @s now"),
+        ] {
+            assert!(refused(command, line).starts_with("Error: "), "{line}");
+        }
+    }
+}
