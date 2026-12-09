@@ -1696,7 +1696,7 @@ Crates: game (`commands/`), player-quest. Plans: 034, 058. Milestone: M5.
   - [ ] **In-game:** at adventure rank 25 (under chapter 1203's 30), `tp @<uid> -3579 200 -2712 3`, `quest clear @<uid> 2009`, then `quest accept @<uid> 200908 force`; the gate trace shows `QuestListUpdateNotify` for 200908 with state 1 then state 2 in the same batch, and the client sends `QuestTransmitReq` for 200908 point 1 (D-22).
   - [ ] **In-game:** at adventure rank 25, `quest clear @<uid> 2009`, then `quest accept @<uid> 200908` without `force`; 200908 stays at state 1 and the server log says it waits for its chapter's level.
 - [x] **ACC-273** `quest finish <player> <id|title>` finishes a running sub quest; a title lists its sub quests, a quest not running is refused.
-  - unit-tested: game `finishing_a_quest_that_is_not_running_is_refused`, `finishing_by_quest_name_lists_the_sub_quests`
+  - unit-tested: game `finishing_a_quest_that_is_not_running_is_refused`, `a_quest_title_lists_its_steps_for_a_running_quest`
   - [ ] **In-game:** with a sub quest running, type `quest finish @<uid> <its id>` on stdin; the reply says it finished and the quest log moves on to the next step.
 - [x] **ACC-274** `quest clear <player> <main>` resets a main quest and starts it again, as official GM `QUEST CLEAR FATHER`.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`

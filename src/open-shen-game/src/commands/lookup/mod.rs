@@ -40,25 +40,23 @@ impl<'a> PackLookup<'a> {
             found => found,
         };
 
-        match found {
-            NameMatch::One(main) if key == LookupKey::Quest => match self.first_sub(main) {
-                Some(sub) => Resolved::One(sub),
-                None => Resolved::None { closest: Vec::new() },
-            },
-            NameMatch::One(id) => Resolved::One(id),
-            NameMatch::Many(fits) => {
-                let mut found: Vec<Candidate> = fits
-                    .iter()
-                    .filter_map(|(id, name)| self.candidate(key, *id, name))
-                    .collect();
-
-                match found.len() {
-                    0 => Resolved::None { closest: Vec::new() },
-                    1 => Resolved::One(found.remove(0).id),
-                    _ => Resolved::Many(found),
-                }
+        let mut found = match found {
+            NameMatch::One(id) => {
+                let name = names.name(kind, self.lang, id);
+                let name = name.or_else(|| names.name(kind, Lang::En, id));
+                self.candidates(key, id, name.unwrap_or(word))
             }
-            NameMatch::None => Resolved::None { closest: self.closest(key, kind, word) },
+            NameMatch::Many(fits) => fits
+                .iter()
+                .flat_map(|(id, name)| self.candidates(key, *id, name))
+                .collect(),
+            NameMatch::None => return Resolved::None { closest: self.closest(key, kind, word) },
+        };
+
+        match found.len() {
+            0 => Resolved::None { closest: Vec::new() },
+            1 => Resolved::One(found.remove(0).id),
+            _ => Resolved::Many(found),
         }
     }
 
@@ -74,23 +72,26 @@ impl<'a> PackLookup<'a> {
         names.prefixed(kind, lang, prefix)
     }
 
-    /// A quest name stands for its main's first sub quest.
-    fn candidate(&self, key: LookupKey, id: u32, name: &str) -> Option<Candidate> {
-        if key != LookupKey::Quest {
-            let detail = tables::detail(self.pack, key, id);
-            return Some(Candidate { id, name: name.into(), detail: detail.into() });
-        }
+    /// A quest name stands for its main's first sub quest, a running quest's for every one.
+    fn candidates(&self, key: LookupKey, id: u32, name: &str) -> Vec<Candidate> {
+        let subs = self.pack.quest().subs_of(MainQuestId(id));
+        let subs = match key {
+            LookupKey::Quest => &subs[..subs.len().min(1)],
+            LookupKey::RunningQuest => subs,
+            _ => {
+                let detail = tables::detail(self.pack, key, id);
+                return vec![Candidate { id, name: name.into(), detail: detail.into() }];
+            }
+        };
 
-        Some(Candidate {
-            id: self.first_sub(id)?,
-            name: name.into(),
-            detail: format!("main quest {id}").into(),
-        })
-    }
-
-    fn first_sub(&self, main: u32) -> Option<u32> {
-        let subs = self.pack.quest().subs_of(MainQuestId(main));
-        subs.first().map(|sub| sub.0)
+        let detail: Box<str> = format!("main quest {id}").into();
+        subs.iter()
+            .map(|sub| Candidate {
+                id: sub.0,
+                name: name.into(),
+                detail: detail.clone(),
+            })
+            .collect()
     }
 
     /// Edit distance as the core's own "did you mean" counts it, three at most.
@@ -121,7 +122,7 @@ impl<'a> PackLookup<'a> {
         scored
             .into_iter()
             .filter(|(_, entry)| seen.insert(entry.id))
-            .filter_map(|(_, entry)| self.candidate(key, entry.id, &entry.name))
+            .flat_map(|(_, entry)| self.candidates(key, entry.id, &entry.name))
             .take(MAX_CLOSEST)
             .collect()
     }
@@ -182,12 +183,10 @@ impl Lookup for PackLookup<'_> {
                 break;
             }
 
-            let Some(candidate) = self.candidate(key, entry.id, &entry.name) else {
-                continue;
-            };
-
-            if !found.contains(&candidate) {
-                found.push(candidate);
+            for candidate in self.candidates(key, entry.id, &entry.name) {
+                if !found.contains(&candidate) {
+                    found.push(candidate);
+                }
             }
         }
 
@@ -236,11 +235,12 @@ mod tests {
     const FIERY: u32 = 21010201;
     const PROLOGUE: u32 = 901;
     const PROLOGUE_FIRST: u32 = 90101;
+    const PROLOGUE_NEXT: u32 = 90102;
     const BOSS_NORMAL: u32 = 5017;
     const BOSS_HARD: u32 = 5021;
 
     /// An id each checked key's table holds: the fixture's, else one `rows_pack` adds.
-    const ROWS: [(LookupKey, u32); 40] = [
+    const ROWS: [(LookupKey, u32); 41] = [
         (LookupKey::Activity, 5001),
         (LookupKey::AmusementStage, 5002),
         (LookupKey::Avatar, 10000901),
@@ -276,6 +276,7 @@ mod tests {
         (LookupKey::ProductMcoin, 5020),
         (LookupKey::Quest, PROLOGUE_FIRST),
         (LookupKey::RandTask, 1),
+        (LookupKey::RunningQuest, PROLOGUE_FIRST),
         (LookupKey::Scene, 3),
         (LookupKey::ServerBuff, 90001),
         (LookupKey::SlabDungeon, 5012),
@@ -544,7 +545,7 @@ mod tests {
         let cx = LookupCx { target: None, parsed: &world };
         let named: Vec<(LookupKey, NameKind)> = LookupKey::ALL
             .iter()
-            .filter(|key| **key != LookupKey::Quest)
+            .filter(|key| !matches!(key, LookupKey::Quest | LookupKey::RunningQuest))
             .filter_map(|key| tables::name_kind(*key, &cx).map(|kind| (*key, kind)))
             .collect();
         let rows = named
@@ -658,6 +659,28 @@ mod tests {
                 "Fixture Prologue",
                 "main quest 901"
             )]
+        );
+    }
+
+    #[test]
+    fn a_quest_title_lists_its_steps_for_a_running_quest() {
+        let pack = pack();
+        let steps = vec![
+            candidate(PROLOGUE_FIRST, "Fixture Prologue", "main quest 901"),
+            candidate(PROLOGUE_NEXT, "Fixture Prologue", "main quest 901"),
+        ];
+
+        assert_eq!(
+            resolve(&pack, Lang::En, LookupKey::RunningQuest, "fixture prologue"),
+            Resolved::Many(steps.clone())
+        );
+        assert_eq!(
+            resolve(&pack, Lang::En, LookupKey::RunningQuest, "90102"),
+            Resolved::One(PROLOGUE_NEXT)
+        );
+        assert_eq!(
+            suggest(&pack, Lang::En, LookupKey::RunningQuest, "fix"),
+            steps
         );
     }
 

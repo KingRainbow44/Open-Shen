@@ -28,7 +28,7 @@ pub(super) fn quest() -> CommandDef<Handler> {
                 .then(player().then(accept)),
         )
         .then(
-            verb("finish", LookupKey::Quest, finish_op)
+            verb("finish", LookupKey::RunningQuest, finish_op)
                 .summary("Finish a running quest step, as its own finish would."),
         )
         .then(

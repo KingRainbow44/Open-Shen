@@ -46,7 +46,7 @@ every frontend awaits (`Console`).
 - `lookup/mod.rs`: `PackLookup`, the `open_shen_commands::Lookup` over the pack's `NameIndex` in the
   caller's language then English: checked decimal ids, `Many` with a detail, closest names,
   completion of names by prefix, and of ids by decimal prefix for keys without names; a quest
-  title resolves to its first sub quest.
+  title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
 - `mod.rs`: The stock specs (`help`, `target`,
