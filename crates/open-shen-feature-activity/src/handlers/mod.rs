@@ -169,7 +169,7 @@ pub(crate) fn on_take_watcher_reward_batch(
     rsp
 }
 
-/// No Beyond activity is ever open here, so each claim gets the closed activity answer.
+/// Refuses each claim: no Beyond activity is ever open here.
 pub(crate) fn on_take_beyond_watcher_reward(
     _: &mut World,
     _: &HandlerCtx,
@@ -183,7 +183,7 @@ pub(crate) fn on_take_beyond_watcher_reward(
     }
 }
 
-/// No Beyond activity is ever open here, so each claim gets the closed activity answer.
+/// Refuses each claim: no Beyond activity is ever open here.
 pub(crate) fn on_take_beyond_watcher_reward_batch(
     _: &mut World,
     _: &HandlerCtx,

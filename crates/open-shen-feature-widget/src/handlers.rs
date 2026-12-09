@@ -214,7 +214,7 @@ pub(crate) fn on_change_background(
     }
 }
 
-/// Not built: nothing keeps the settings, and base's `AllWidgetDataNotify` can't send them back.
+/// Refuses every setting: nothing keeps them, and base's `AllWidgetDataNotify` can't send them.
 pub(crate) fn on_set_widget_setting(
     _: &mut World,
     _: &HandlerCtx,

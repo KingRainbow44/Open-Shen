@@ -433,7 +433,7 @@ pub(crate) fn on_take_reward(
     rsp
 }
 
-/// No Beyond pass season runs here, so nothing is taken, as with no battle pass season.
+/// Refuses each claim, as the take requests do with no season running.
 pub(crate) fn on_take_beyond_mission_point(
     _: &mut World,
     _: &HandlerCtx,
@@ -445,7 +445,7 @@ pub(crate) fn on_take_beyond_mission_point(
     }
 }
 
-/// No Beyond pass season runs here, so nothing is taken, as with no battle pass season.
+/// Refuses each claim, as the take requests do with no season running.
 pub(crate) fn on_take_beyond_reward(
     _: &mut World,
     _: &HandlerCtx,

@@ -472,7 +472,7 @@ fn set_wish(
     })
 }
 
-/// No Beyond banner ever opens here, so every pull gets the no-open-banner answer.
+/// Refuses each pull: no Beyond banner ever opens here.
 pub(crate) fn on_beyond_do_gacha(
     _: &mut World,
     _: &HandlerCtx,

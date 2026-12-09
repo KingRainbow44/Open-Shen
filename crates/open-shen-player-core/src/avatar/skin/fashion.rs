@@ -377,7 +377,7 @@ pub(crate) fn worn_costume(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |costume| costume.0)
 }
 
-/// Beyond costume sets are not built, so none exists to delete.
+/// Refuses the delete: Beyond costume sets aren't built.
 pub(crate) fn on_beyond_del_costume_set(
     _: &mut World,
     _: &HandlerCtx,
@@ -391,7 +391,7 @@ pub(crate) fn on_beyond_del_costume_set(
     }
 }
 
-/// Beyond costume sets are not built, so none exists to rename.
+/// Refuses the rename: Beyond costume sets aren't built.
 pub(crate) fn on_beyond_rename_costume_set(
     _: &mut World,
     _: &HandlerCtx,
