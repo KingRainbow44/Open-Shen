@@ -3995,6 +3995,7 @@ name = "open-shen-world-ability"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-proto",
  "open-shen-resources",
