@@ -32,7 +32,7 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 12;
+const SCHEMA_VERSION: i64 = 13;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
@@ -664,6 +664,8 @@ impl MongoStore {
             "region": row.region.as_str(),
             "target_uid": row.target_uid.map(|uid| i64::from(uid.0)),
             "outcome": row.outcome.as_str(),
+            "line": row.line.as_str(),
+            "canonical_line": row.canonical_line.as_str(),
         };
         self.table(ADMIN_AUDIT).insert_one(audit).await?;
 
@@ -714,6 +716,8 @@ impl MongoStore {
                 region: fields.text("region")?,
                 target_uid: fields.opt_u32("target_uid")?.map(Uid),
                 outcome: fields.text("outcome")?,
+                line: fields.opt_text("line")?.unwrap_or_default(),
+                canonical_line: fields.opt_text("canonical_line")?.unwrap_or_default(),
             });
         }
 

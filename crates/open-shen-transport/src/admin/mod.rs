@@ -39,6 +39,15 @@ pub struct AdminRequest {
     /// `QuestReport`'s game. `None`: the lowest live one.
     pub server: Option<ServerId>,
     pub op: AdminOp,
+    /// Set when the op came from a command line, which its audit row then carries.
+    pub line: Option<CommandLine>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    pub typed: String,
+    /// With ids for names and the target written in: `give @100000001 202 10`.
+    pub canonical: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

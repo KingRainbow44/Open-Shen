@@ -13,6 +13,9 @@ in `src/`.
   and tonic code; shared by the admin server and the CLI only.
 - `open-shen-bootstrap/`: Process plumbing every server binary shares: TOML config with
   environment overlay, logging, metrics, signal shutdown, HTTP serving.
+- `open-shen-command-dispatch/`: Runs parsed command lines for every frontend: the target, the
+  router or a local run, the audit rows the router never writes, other games' commands; generic
+  over the game's handler through its hooks.
 - `open-shen-commands/`: The pure command tree: builder, parser, permissions, suggestions, usage,
   help, styled replies and the flat wire form; no game types.
 - `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to

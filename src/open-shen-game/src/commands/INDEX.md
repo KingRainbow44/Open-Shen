@@ -1,7 +1,7 @@
 # Index of `commands/`
 
 Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the shared line path, the command dispatch path (`Console`) every frontend awaits, the
+names, the specs as legacy command trees, the dispatcher every frontend awaits (`Console`), the
 stock commands.
 
 ## Notes
@@ -26,16 +26,14 @@ stock commands.
   that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
-- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
-  `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
-  rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
-  the reply deadline; `Local` specs run off the async threads with their own audit row, `Account`
-  calls go to the router with the caller's set as `held`).
-- `line.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
-  local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
-  `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
-  `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
-  caller holds (`testing.widget.ignore_cd` with feature-widget).
+- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `not_serving`
+  and `Console`, the game's `Dispatcher` every frontend awaits, refreshed from node's table.
+- `handler.rs`: `Handler` (a spec by index, or another game's command), `legacy_trees` (every
+  spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
+  parser over the raw words: an op to route, a `LocalRun`, an `AccountCall`).
+- `hooks.rs`: `GameHooks`, the dispatcher's hooks: the old parsers with pack names in the line's
+  language, `PackLookup` in it, `LocalPlayers` gathered per line, local runs off the async threads,
+  the audit tracker with the reply deadline.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
@@ -121,14 +119,15 @@ stock commands.
   feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
   Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
   The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
-  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`, `AccountCall`,
-  `Builtin`, the `Commands` world resource.
+  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`,
+  `Builtin`, the `Commands` world resource; `AccountCall`, `Executed` and `TargetChange` re-exported
+  from the dispatcher.
 - `players.rs`: `LocalPlayers`, the `open_shen_commands::Players` over the players this game hosts
   (`gather` reads their nicknames from their worlds); `known` is hosted only.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
   and the build checks, `CommandError`.
-- `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
-  `TargetRule` and `CommandTargetRule` conversions.
+- `remote.rs`: `command_info`, `reported` (every spec for node), the `TargetRule` to
+  `CommandTargetRule` conversion.
 - `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a
   group loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP
   REG`, world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the

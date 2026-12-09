@@ -13,8 +13,9 @@ use tracing::warn;
 
 use super::clock::{clock_lines, next_offset};
 use super::{
-    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp, ExportedBlock,
-    ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange, admin_op, check_grant,
+    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp, CommandLine,
+    ExportedBlock, ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange, admin_op,
+    check_grant,
 };
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::address::subject::SubjectError;
@@ -33,9 +34,9 @@ use crate::proto::{
     ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq, LoadBlocksReq,
     LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerNickname,
     PlayerPresence, PlayerRowSummary, PutSettingReq, RemoveCalendarEntriesReq,
-    ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq, SaveResult, SendGlobalMailReq,
-    SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidReq,
-    UidStandingRsp, find_player_req, get_account_req, offline_op,
+    ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq, RunCommandRsp, SaveResult,
+    SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq,
+    SetPermissionsReq, UidReq, UidStandingRsp, find_player_req, get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::wire::envelope::Context;
@@ -54,17 +55,20 @@ impl AdminRouter {
     pub async fn run(&self, request: AdminRequest) -> Result<AdminOutcome, AdminError> {
         let scope = self.scope(request.region.as_ref());
         let routed = self.route(&scope, &request).await;
-        let op = op_name(request.op.op.as_ref());
+        let op = match &request.op.op {
+            Some(admin_op::Op::Custom(custom)) => custom.name.as_str(),
+            op => op_name(op.as_ref()),
+        };
+
+        let (caller, target) = (&request.caller, request.target);
         let routed = self
-            .finish(&request.caller, op, &scope, request.target, routed)
+            .finish_line(caller, op, &scope, target, request.line, routed)
             .await;
 
         routed.map(|lines| AdminOutcome { lines })
     }
 
-    /// A raw line for a game that registered its first word.
-    ///
-    /// The game checks the permissions.
+    /// A raw line for a game that registered its first word, audited here only if none answers.
     pub async fn run_command(
         &self,
         caller: &Caller,
@@ -74,10 +78,21 @@ impl AdminRouter {
         let scope = self.scope(region.as_ref());
         let name = request.line.split_whitespace().next().unwrap_or_default();
         let op = format!("run {name}");
-        let target = (request.target_uid != 0).then_some(Uid(request.target_uid));
+        let target = Uid(request.target_uid);
+        let line = CommandLine {
+            typed: request.line.clone(),
+            canonical: String::new(),
+        };
 
-        let ran = self.run_line(caller, &scope, request).await;
-        let ran = self.finish(caller, &op, &scope, target, ran).await;
+        let ran = match self.ask_runner(caller, &scope, request).await {
+            Ok(rsp) => AdminError::from_run_rsp(target, rsp),
+            Err(error) => {
+                let target = (target.0 != 0).then_some(target);
+                let failed = Err(error);
+                self.finish_line(caller, &op, &scope, target, Some(line), failed)
+                    .await
+            }
+        };
 
         ran.map(|lines| AdminOutcome { lines })
     }
@@ -104,12 +119,14 @@ impl AdminRouter {
         caller: &Caller,
         held: &PermissionSet,
         request: SetPermissionsReq,
+        line: Option<CommandLine>,
     ) -> Result<AccountInfo, AdminError> {
         let op = format!("set_permissions {}", request.account_id);
         let changed = self.write_permissions(held, &request).await;
         let scope = self.broker.scope().clone();
 
-        self.finish(caller, &op, &scope, None, changed).await
+        self.finish_line(caller, &op, &scope, None, line, changed)
+            .await
     }
 
     pub async fn get_account(
@@ -555,12 +572,14 @@ impl AdminRouter {
         caller: &Caller,
         held: &PermissionSet,
         request: ReplacePermissionsReq,
+        line: Option<CommandLine>,
     ) -> Result<u32, AdminError> {
         let op = format!("replace_permissions [{}] [{}]", request.from, request.to);
         let replaced = self.replace(held, &request).await;
         let scope = self.broker.scope().clone();
 
-        self.finish(caller, &op, &scope, None, replaced).await
+        self.finish_line(caller, &op, &scope, None, line, replaced)
+            .await
     }
 
     fn scope(&self, region: Option<&Region>) -> Scope {
@@ -793,12 +812,12 @@ impl AdminRouter {
     }
 
     /// The target's game when it registered the command, else the lowest that did.
-    async fn run_line(
+    async fn ask_runner(
         &self,
         caller: &Caller,
         scope: &Scope,
         request: RunCommandReq,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<RunCommandRsp, AdminError> {
         let Some(name) = request.line.split_whitespace().next() else {
             return Err(AdminError::BadArgument(
                 "the command line is empty".to_owned(),
@@ -821,11 +840,9 @@ impl AdminRouter {
         let game = game.ok_or_else(|| AdminError::Internal("node listed game 0".to_owned()))?;
 
         let request = RunCommandReq { caller: Some(CallerInfo::from(caller)), ..request };
-        let rsp = self
-            .ask(game::ADMIN_RUN.to(scope, game), &request, "game")
-            .await?;
 
-        AdminError::from_run_rsp(target, rsp)
+        self.ask(game::ADMIN_RUN.to(scope, game), &request, "game")
+            .await
     }
 
     async fn create(
@@ -1819,8 +1836,8 @@ mod tests {
     use crate::address::identity::Identity;
     use crate::address::subject::{Delivery, QueueGroup};
     use crate::admin::{
-        CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp, ProductKind, QuestReportOp,
-        TeleportOp, UnlockMapOp,
+        CommandLine, CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp, ProductKind,
+        QuestReportOp, TeleportOp, UnlockMapOp,
     };
     use crate::broker::in_process::InProcessBus;
     use crate::broker::incoming::Service;
@@ -1905,6 +1922,7 @@ mod tests {
             target: Some(UID),
             server: None,
             op: AdminOp { op: Some(op), ..AdminOp::default() },
+            line: None,
         }
     }
 
@@ -2751,7 +2769,7 @@ mod tests {
         };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.*"), change)
+            .set_permissions(&token(), &set("command.*"), change, None)
             .await;
 
         assert_eq!(changed.unwrap().permissions, "command.give,command.tp");
@@ -2775,7 +2793,7 @@ mod tests {
         };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.give"), change)
+            .set_permissions(&token(), &set("command.give"), change, None)
             .await;
 
         assert_eq!(
@@ -2794,7 +2812,7 @@ mod tests {
         let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("command.*"), change)
+            .set_permissions(&token(), &set("command.*"), change, None)
             .await;
 
         assert_eq!(changed, Err(AdminError::PermissionDenied("*".to_owned())));
@@ -2809,7 +2827,7 @@ mod tests {
         let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
-            .set_permissions(&token(), &set("*"), change)
+            .set_permissions(&token(), &set("*"), change, None)
             .await;
 
         assert_eq!(changed, Err(AdminError::NotFound("account 7".to_owned())));
@@ -2965,6 +2983,71 @@ mod tests {
         assert_eq!(entry.target_uid, UID.0);
         assert_eq!(entry.outcome, "player 100000001 is offline");
         assert!(entry.at_ms > 0);
+    }
+
+    #[tokio::test]
+    async fn a_routed_command_is_audited_by_its_name_with_both_lines() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let mut audits = audits(&bus).await;
+        let router = router(&bus);
+        let line = CommandLine {
+            typed: "/drizzle 30".to_owned(),
+            canonical: "rain @100000001 30".to_owned(),
+        };
+        let rain = AdminRequest { line: Some(line), ..custom("rain") };
+
+        let run = tokio::spawn(async move { router.run(rain).await });
+        let append = audits.next().await.unwrap();
+        let entry = append.message.entry.clone().unwrap();
+        append.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        assert!(run.await.unwrap().is_err());
+        assert_eq!(
+            (
+                entry.op.as_str(),
+                entry.line.as_str(),
+                entry.canonical_line.as_str()
+            ),
+            ("rain", "/drizzle 30", "rain @100000001 30")
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_command_leaves_the_audit_row_to_the_game_it_reaches() {
+        let bus = InProcessBus::new();
+        let _asked = command_servers(&bus, vec![2]).await;
+        let _second = runner(&bus, 2).await;
+        let mut audits = audits(&bus).await;
+
+        let ran = router(&bus)
+            .run_command(&token(), None, run_line("rain 30", Uid(0)))
+            .await;
+
+        assert_eq!(ran.unwrap().lines, ["ran on 2"]);
+        let row = tokio::time::timeout(Duration::from_secs(1), audits.next()).await;
+        assert!(row.is_err(), "no row of its own");
+    }
+
+    #[tokio::test]
+    async fn run_command_audits_a_line_that_reaches_no_game() {
+        let bus = InProcessBus::new();
+        let _asked = command_servers(&bus, Vec::new()).await;
+        let mut audits = audits(&bus).await;
+        let router = router(&bus);
+        let line = run_line("frobnicate 1", Uid(0));
+
+        let run = tokio::spawn(async move { router.run_command(&token(), None, line).await });
+        let append = audits.next().await.unwrap();
+        let entry = append.message.entry.clone().unwrap();
+        append.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        let unknown = AdminError::UnknownCommand("frobnicate".to_owned());
+        assert_eq!(run.await.unwrap(), Err(unknown));
+        assert_eq!(
+            (entry.op.as_str(), entry.line.as_str()),
+            ("run frobnicate", "frobnicate 1")
+        );
     }
 
     #[tokio::test]
@@ -4202,6 +4285,7 @@ mod tests {
                 &token(),
                 &set("*"),
                 replace("command.give", "command.tp, command.give"),
+                None,
             )
             .await;
 
@@ -4221,6 +4305,7 @@ mod tests {
                 &token(),
                 &set("command.give"),
                 replace("command.give", "command.*"),
+                None,
             )
             .await;
 
@@ -4238,7 +4323,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
 
         let changed = router(&bus)
-            .replace_permissions(&token(), &set("command.*"), replace("admin.*", ""))
+            .replace_permissions(&token(), &set("command.*"), replace("admin.*", ""), None)
             .await;
 
         assert_eq!(

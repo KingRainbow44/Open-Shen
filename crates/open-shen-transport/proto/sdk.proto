@@ -141,6 +141,8 @@ message AuditEntry {
   string region = 5;
   uint32 target_uid = 6;      // 0: none
   string outcome = 7;         // "ok" or the error text
+  string line = 8;            // a command line as typed; "": not a command line
+  string canonical_line = 9;  // the same line with ids and its target filled in
 }
 message AppendAuditReq {
   AuditEntry entry = 1;       // id ignored

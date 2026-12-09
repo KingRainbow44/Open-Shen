@@ -24,6 +24,8 @@ fn row(at: UnixMillis) -> AuditRow {
         region: "dev".into(),
         target_uid: None,
         outcome: "ok".into(),
+        line: String::new(),
+        canonical_line: String::new(),
     }
 }
 

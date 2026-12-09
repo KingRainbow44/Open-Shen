@@ -847,6 +847,8 @@ async fn migration_0007_adds_the_setting_and_audit_tables() {
         region: "dev".into(),
         target_uid: None,
         outcome: "ok".into(),
+        line: String::new(),
+        canonical_line: String::new(),
     };
     assert!(store.append_audit(&audit).await.unwrap() > 0);
 

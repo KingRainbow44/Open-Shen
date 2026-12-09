@@ -1,16 +1,17 @@
 //! The chat frontend: lines a player sends the server contact, answered as lines from it.
 
-use open_shen_commands::render;
-use open_shen_commands::{Reply, Status, Text};
+use open_shen_command_dispatch::Line;
+use open_shen_commands::{HelpLayout, PlayerSpec, render};
 use open_shen_ecs::prelude::{Component, Entity, PlayerIndex, Resource, World};
 use open_shen_feature_social::chat::contact::{self, ContactMessage, ContactProfile};
 use open_shen_proto::game::LanguageType;
+use open_shen_resources::Lang;
 use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, Uid};
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tracing::debug;
 
-use crate::commands::handle::{Console, LineCall};
+use crate::commands::handle::{Console, not_serving};
 use crate::commands::{Executed, TargetChange};
 use crate::config::ConsoleConfig;
 use crate::login::LoginEpoch;
@@ -40,17 +41,17 @@ struct ChatLine {
 
 /// One player's remembered `target`, kept by that player's chat worker.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct TargetMemory(Option<Uid>);
+pub(crate) struct TargetMemory(Option<PlayerSpec>);
 
 impl TargetMemory {
-    pub(crate) fn get(self) -> Option<Uid> {
+    pub(crate) fn get(self) -> Option<PlayerSpec> {
         self.0
     }
 
     pub(crate) fn apply(&mut self, change: TargetChange) {
         match change {
             TargetChange::Keep => {}
-            TargetChange::Set(uid) => self.0 = Some(uid),
+            TargetChange::Set(target) => self.0 = Some(target),
             TargetChange::Clear => self.0 = None,
         }
     }
@@ -63,13 +64,6 @@ pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile {
         head_avatar_id: AvatarId(config.contact_avatar_id),
         name_card_id: config.contact_name_card_id,
     }
-}
-
-/// The console's plain lines as rich-text chat messages, so player text cannot open a tag.
-fn messages(lines: Vec<String>) -> Vec<String> {
-    let lines = lines.into_iter().map(Text::from).collect();
-
-    render::unity_rich(&Reply { status: Status::Info, lines, breaks: Vec::new() })
 }
 
 /// Queues the line for the player's worker, starting one for a first line or a dead worker.
@@ -137,10 +131,7 @@ async fn serve_lines(
     while let Some(line) = lines.recv().await {
         let executed = match env.console.get() {
             Some(console) => run_line(&console, uid, epoch, &line, target.get()).await,
-            None => Some(Executed {
-                lines: vec!["error: the game is not serving".to_owned()],
-                target: TargetChange::Keep,
-            }),
+            None => Some(not_serving()),
         };
 
         let Some(executed) = executed else {
@@ -149,7 +140,7 @@ async fn serve_lines(
         };
 
         target.apply(executed.target);
-        answer(&env, uid, epoch, messages(executed.lines)).await;
+        answer(&env, uid, epoch, render::unity_rich(&executed.reply)).await;
     }
 }
 
@@ -186,7 +177,7 @@ async fn run_line(
     uid: Uid,
     epoch: LoginEpoch,
     line: &ChatLine,
-    remembered: Option<Uid>,
+    remembered: Option<PlayerSpec>,
 ) -> Option<Executed> {
     let online = console.env.login.locator.get(uid);
     let online = online.filter(|online| online.epoch == epoch)?;
@@ -195,15 +186,16 @@ async fn run_line(
         .language
         .and_then(text_map)
         .filter(|lang| names.has(*lang));
-    let call = LineCall {
+    let line = Line {
         caller: Caller::Player(uid),
         permissions: &online.permissions,
         remembered,
-        lang,
-        line: &line.text,
+        language: lang.map(Lang::suffix),
+        help: HelpLayout::Chat,
+        text: &line.text,
     };
 
-    Some(console.execute(call).await)
+    Some(console.execute(line).await)
 }
 
 #[cfg(test)]
@@ -215,7 +207,6 @@ mod tests {
     use open_shen_feature_social::chat::contact::ContactChat;
     use open_shen_proto::Packet;
     use open_shen_proto::game::chat_info::Content;
-    use open_shen_resources::Lang;
     use open_shen_types::{PermissionSet, UnixMillis};
 
     use super::*;
@@ -273,12 +264,14 @@ mod tests {
     fn a_target_is_remembered_until_target_off() {
         let mut memory = TargetMemory::default();
 
-        memory.apply(TargetChange::Set(Uid(100_000_002)));
+        let other = PlayerSpec::Uid(Uid(100_000_002));
+
+        memory.apply(TargetChange::Set(other));
         memory.apply(TargetChange::Keep);
         let kept = memory.get();
         memory.apply(TargetChange::Clear);
 
-        assert_eq!(kept, Some(Uid(100_000_002)));
+        assert_eq!(kept, Some(other));
         assert_eq!(memory.get(), None);
     }
 
@@ -361,13 +354,14 @@ mod tests {
         let spawn = run_line(&console, UID, login, &spawn, None).await;
 
         let (help, others, spawn) = (help.unwrap(), others.unwrap(), spawn.unwrap());
-        assert!(help.lines.iter().any(|line| line.starts_with("give")));
-        assert!(!help.lines.iter().any(|line| line.starts_with("spawn")));
+        let (help, others, spawn) = (help.lines(), others.lines(), spawn.lines());
+        assert!(help.iter().any(|line| line.starts_with("give")));
+        assert!(!help.iter().any(|line| line.starts_with("spawn")));
+        assert!(others[0].contains("command.give.others"), "{others:?}");
         assert!(
-            others.lines[0].contains("command.give.others"),
-            "{others:?}"
+            spawn[0].contains("no command called \"spawn\""),
+            "{spawn:?}"
         );
-        assert!(spawn.lines[0].contains("command.spawn"));
     }
 
     /// The contact's lines to the player so far, once there are `count`.
@@ -406,14 +400,17 @@ mod tests {
             .run(|cx| {
                 cx.world.insert_resource(ChatFrontend { enabled: true });
                 spawn_player(cx.world, UID).unwrap();
-                on_contact_message(cx.world, message("target 100000002"));
+                on_contact_message(cx.world, message("target @100000002"));
                 on_contact_message(cx.world, message("give 202 1"));
             })
             .await
             .unwrap();
 
         let answers = answers(&world, 2).await;
-        assert_eq!(answers[0], "target set to 100000002");
+        assert_eq!(
+            answers[0],
+            "<color=#5DAE3B>Commands now aim at @100000002.</color>"
+        );
         assert!(answers[1].contains("command.give.others"), "{answers:?}");
     }
 
@@ -431,12 +428,15 @@ mod tests {
                 let player = spawn_player(cx.world, UID).unwrap();
                 let (dead, _) = mpsc::channel(QUEUED_LINES);
                 cx.world.entity_mut(player).insert(ContactLines(dead));
-                on_contact_message(cx.world, message("target 100000002"));
+                on_contact_message(cx.world, message("target @100000002"));
             })
             .await
             .unwrap();
 
-        assert_eq!(answers(&world, 1).await, ["target set to 100000002"]);
+        assert_eq!(
+            answers(&world, 1).await,
+            ["<color=#5DAE3B>Commands now aim at @100000002.</color>"]
+        );
     }
 
     #[tokio::test]
@@ -469,7 +469,7 @@ mod tests {
             .run(|cx| {
                 cx.world.insert_resource(ChatFrontend { enabled: true });
                 spawn_player(cx.world, UID).unwrap();
-                on_contact_message(cx.world, message("target 100000002"));
+                on_contact_message(cx.world, message("target @100000002"));
             })
             .await
             .unwrap();
@@ -480,11 +480,14 @@ mod tests {
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
                 on_login(cx.world, player);
-                on_contact_message(cx.world, message("target 100000003"));
+                on_contact_message(cx.world, message("target @100000003"));
             })
             .await
             .unwrap();
 
-        assert_eq!(answers(&world, 2).await[1], "target set to 100000003");
+        assert_eq!(
+            answers(&world, 2).await[1],
+            "<color=#5DAE3B>Commands now aim at @100000003.</color>"
+        );
     }
 }

@@ -34,11 +34,11 @@ pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
 
         match executed.target {
             TargetChange::Keep => {}
-            TargetChange::Set(uid) => target = Some(uid),
+            TargetChange::Set(spec) => target = Some(spec),
             TargetChange::Clear => target = None,
         }
 
-        for reply in executed.lines {
+        for reply in executed.lines() {
             println!("{reply}");
         }
     }

@@ -45,8 +45,8 @@ The game server: world tasks, login and save, offline operations.
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
   messages (`render::unity_rich`), `contact_profile`, `ChatFrontend`.
 - `src/commands/`: Admin commands: specs, registry, argument parsing, the region's command table,
-  the line path and the command dispatch path (`Console`) every frontend awaits, the stock
-  commands, indexed in `src/commands/INDEX.md`.
+  every spec as a legacy command tree, the dispatcher's hooks and `Console`, which every frontend
+  awaits, the stock commands, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and

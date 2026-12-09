@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use open_shen_command_dispatch::Line;
+use open_shen_commands::HelpLayout;
 use open_shen_ecs::prelude::{
     Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
 };
@@ -19,15 +21,14 @@ use open_shen_resources::{
     AvatarRow, AvatarTables, Lang, MainQuestRow, MainQuestType, NameIndex, NameKind, QualityType,
     QuestContent, QuestShowType, ResourcePack, SubQuestRow, TypeName,
 };
-use open_shen_transport::admin::{AdminOutcome, Caller};
+use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, QuestId, WeaponType};
 use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
 
-use crate::commands::handle::LineCall;
-use crate::commands::line::render;
+use crate::commands::handle::not_serving;
 use crate::commands::registry::CommandRegistry;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
@@ -597,20 +598,20 @@ async fn run_line(
     lang: Option<Lang>,
 ) -> (Vec<String>, bool) {
     let Some(console) = env.console.get() else {
-        return (vec!["error: the game is not serving".to_owned()], false);
+        return (not_serving().lines(), false);
     };
 
-    let call = LineCall {
+    let line = Line {
         caller: Caller::Player(uid),
         permissions: held,
         remembered: None,
-        lang,
-        line,
+        language: lang.map(Lang::suffix),
+        help: HelpLayout::Unpaged,
+        text: line,
     };
-    let (outcome, _) = console.outcome(call).await;
-    let ran = outcome.is_ok();
+    let executed = console.execute(line).await;
 
-    (render(outcome.map(|lines| AdminOutcome { lines })), ran)
+    (executed.lines(), executed.error.is_none())
 }
 
 /// `None` reads names in `[game.console] language`, as chat does.
@@ -1302,6 +1303,9 @@ mod tests {
         );
         assert!(!help.msg.contains("spawn"), "{help:?}");
         assert_eq!(spawn.retcode, RETCODE_FAILED);
-        assert!(spawn.msg.contains("command.spawn"), "{spawn:?}");
+        assert!(
+            spawn.msg.contains("no command called \"spawn\""),
+            "{spawn:?}"
+        );
     }
 }
