@@ -10,7 +10,7 @@ default = ["sqlite", "postgres", "mysql", "mongodb"]
 sqlite = ["sqlx/sqlite-bundled", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
 postgres = ["sqlx/postgres", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
 mysql = ["sqlx/mysql", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
-mongodb = ["dep:mongodb", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
+mongodb = ["dep:mongodb", "dep:metrics", "dep:rand", "dep:serde", "dep:tokio", "dep:tracing"]
 
 [dependencies]
 metrics = { workspace = true, optional = true }
@@ -26,6 +26,7 @@ sqlx = { workspace = true, optional = true, features = [
     "tls-rustls-ring-webpki",
 ] }
 thiserror = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["time"] }
 tracing = { workspace = true, optional = true }
 zstd = { workspace = true }
 

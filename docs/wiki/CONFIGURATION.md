@@ -164,7 +164,8 @@ strict_unsupported_cond = false   # the default
   level.
 - **`strict_unsupported_cond = true`.** Such a condition never holds, so the step is never accepted
   on its own. The step can still be started with `quest accept <id> --force`, typed on the game
-  server's console or sent to the Server contact in chat from an account holding `command.quest`.
+  server's console or sent to the Server contact in chat from an account holding `command.quest`
+  and `command.quest.force`.
 
 In both modes:
 

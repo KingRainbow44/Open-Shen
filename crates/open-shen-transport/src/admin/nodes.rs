@@ -188,22 +188,10 @@ pub fn check_grant(
     granted: &PermissionSet,
     current: &PermissionSet,
 ) -> Result<(), AdminError> {
-    let uncovered = granted
-        .iter()
-        .chain(current.iter())
-        .find(|node| !held.covers(&single(node)));
-    match uncovered {
+    match held.uncovered(granted).or_else(|| held.uncovered(current)) {
         Some(node) => Err(AdminError::PermissionDenied(node.as_str().to_owned())),
         None => Ok(()),
     }
-}
-
-fn single(node: &PermissionNode) -> PermissionSet {
-    let mut set = PermissionSet::empty();
-    set.insert(node.clone())
-        .expect("an empty set takes one node");
-
-    set
 }
 
 #[cfg(test)]
@@ -532,6 +520,34 @@ mod tests {
             denied,
             Err(AdminError::PermissionDenied("admin.*".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_delegated_admin_edits_an_account_whose_migrated_set_carries_their_denial() {
+        let held =
+            set("admin.account.permissions,command.quest,command.quest.*,-command.quest.others");
+        let current =
+            set("command.quest,command.quest.*,-command.quest.others,-command.quest.force");
+        assert_eq!(
+            check_grant(&held, &PermissionSet::empty(), &current),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn the_guard_refuses_a_wildcard_without_the_holders_denial() {
+        let held = set("command.quest,command.quest.*,-command.quest.others");
+        let denied = check_grant(&held, &set("command.quest.*"), &PermissionSet::empty());
+        assert_eq!(
+            denied,
+            Err(AdminError::PermissionDenied("command.quest.*".to_owned()))
+        );
+    }
+
+    #[test]
+    fn the_guard_passes_a_copy_of_the_holders_own_set() {
+        let held = set("command.*,-command.give.others,-command.quest.force");
+        assert_eq!(check_grant(&held, &held, &held), Ok(()));
     }
 
     #[test]

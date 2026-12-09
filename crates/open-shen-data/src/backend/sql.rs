@@ -13,8 +13,9 @@ use sqlx::{
 use tracing::warn;
 
 use crate::store::{
-    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
-    stored_bits, stored_ids, stored_millis, stored_u64, token_kind,
+    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
+    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
+    stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -108,6 +109,14 @@ const REPLACE_PERMISSIONS: &str = concat!(
     stamp!("$3"),
     " WHERE permissions = $1 RETURNING ",
     account_columns!()
+);
+const CLAIM_PENDING_STEP: &str =
+    "DELETE FROM pending_data_migration WHERE name = $1 RETURNING name";
+const ACCOUNT_PERMISSIONS: &str = "SELECT id, permissions FROM account ORDER BY id";
+const MIGRATE_PERMISSIONS: &str = concat!(
+    "UPDATE account SET permissions = $2, ",
+    stamp!("$3"),
+    " WHERE id = $1 AND permissions = $4 RETURNING id"
 );
 
 const INSERT_TOKEN: &str = "INSERT INTO account_token \
@@ -311,6 +320,53 @@ where
 {
     pub async fn close(&self) {
         self.pool.close().await;
+    }
+
+    /// Runs the command grant rewrite migration 0012 left pending, once.
+    ///
+    /// Deleting the pending row first claims it, so of several racing connects one rewrites.
+    pub(crate) async fn migrate_command_grants(
+        &self,
+        begin: &'static str,
+        now: UnixMillis,
+    ) -> Result<(), DataError> {
+        let mut step = self.pool.begin_with(begin).await?;
+        let claimed = sqlx::query(CLAIM_PENDING_STEP)
+            .bind(COMMAND_GRANTS_STEP)
+            .fetch_optional(&mut *step)
+            .await?;
+        if claimed.is_none() {
+            return Ok(());
+        }
+
+        let accounts = sqlx::query(ACCOUNT_PERMISSIONS)
+            .fetch_all(&mut *step)
+            .await?;
+        let mut changed = 0;
+        for account in &accounts {
+            let id: i64 = account.try_get("id")?;
+            let stored: String = account.try_get("permissions")?;
+            let Some(permissions) = migrated_grants(id, &stored) else {
+                continue;
+            };
+
+            let updated = sqlx::query(MIGRATE_PERMISSIONS)
+                .bind(id)
+                .bind(permissions)
+                .bind(stored_millis(now))
+                .bind(stored)
+                .fetch_optional(&mut *step)
+                .await?;
+            match updated {
+                Some(_) => changed += 1,
+                None => warn_raced_grants(id),
+            }
+        }
+
+        step.commit().await?;
+        log_command_grants(changed, accounts.len());
+
+        Ok(())
     }
 
     pub async fn create_account(

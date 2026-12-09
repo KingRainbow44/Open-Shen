@@ -120,19 +120,29 @@ impl PermissionSet {
         if required.is_wildcard() || required.is_negated() {
             return false;
         }
-        self.granted().any(|grant| grant.contains(required))
-            && !self.denied().any(|denial| denial.denies(required))
+        self.granted().any(|grant| grant.contains(required)) && !self.denies(required)
     }
 
     /// Whether a holder of `self` may hand out `other`.
     #[must_use]
     pub fn covers(&self, other: &PermissionSet) -> bool {
-        other.granted().all(|wanted| {
-            self.granted().any(|grant| grant.contains(wanted))
-                && !self
-                    .denied()
-                    .any(|denial| denial.denies(wanted) || wanted.contains(denial))
+        self.uncovered(other).is_none()
+    }
+
+    /// The first grant of `other` a holder of `self` may not hand out.
+    ///
+    /// A wanted wildcard may hold one of the holder's denials when `other` denies it too.
+    pub fn uncovered<'a>(&self, other: &'a PermissionSet) -> Option<&'a PermissionNode> {
+        other.granted().find(|wanted| {
+            !self.granted().any(|grant| grant.contains(wanted))
+                || self.denied().any(|denial| {
+                    denial.denies(wanted) || (wanted.contains(denial) && !other.denies(denial))
+                })
         })
+    }
+
+    pub(crate) fn denies(&self, node: &PermissionNode) -> bool {
+        self.denied().any(|denial| denial.denies(node))
     }
 
     pub fn insert(&mut self, node: PermissionNode) -> Result<bool, PermissionError> {
@@ -417,6 +427,19 @@ mod tests {
         let subcommands = set("command.quest.*,-command.quest.clear");
         assert!(subcommands.covers(&set("command.quest.accept")));
         assert!(!subcommands.covers(&set("command.quest.clear")));
+    }
+
+    #[test]
+    fn covers_accepts_a_wanted_wildcard_that_denies_what_the_holder_denies() {
+        let holder = set("command.quest,command.quest.*,-command.quest.others");
+        assert!(!holder.covers(&set("command.quest.*")));
+        assert!(holder.covers(&set("command.quest.*,-command.quest.others")));
+        assert!(holder.covers(&set("command.quest.*,-command.quest.*")));
+        assert!(!holder.covers(&set("command.quest.*,-command.quest.others.all")));
+
+        let own = set("command.*,-command.give.others,-command.quest");
+        assert!(own.covers(&own));
+        assert!(!own.covers(&set("command.*,-command.give.others")));
     }
 
     #[test]

@@ -10,14 +10,17 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
 ---
 
 - `backend/mod.rs`: Backend module list, each behind its feature.
-- `backend/mongo.rs`: `MongoStore`: a collection per table, the schema version stamp and the index
-  set made on connect, the offline op append and the player purge in transactions (none on a
-  standalone server, `Topology`), the blob size check.
+- `backend/mongo.rs`: `MongoStore`: a collection per table, the schema version stamp, the command
+  grant rewrite below stamp 12 under a lease in `counter` and the index set made on connect, the
+  offline op append and the player purge in transactions (none on a standalone server,
+  `Topology`), the blob size check.
 - `backend/mysql.rs`: `MySqlStore` and its own statements: update-then-insert saves, the trim mark
-  row lock in the offline op append, deadlock retries, the MySQL migrator and its named lock.
+  row lock in the offline op append, deadlock retries, the MySQL migrator and its named lock, the
+  command grant rewrite.
 - `backend/postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
 - `backend/sql.rs`: `SqlStore<DB>`, every operation's SQL shared by SQLite and Postgres (the
-  Postgres offline op append alone locks the trim mark row), and the column decoding into
+  Postgres offline op append alone locks the trim mark row), the one-time command grant rewrite
+  that claims migration 0012's `pending_data_migration` row, and the column decoding into
   `Corrupt` and the migration runner MySQL shares too.
 - `backend/sqlite.rs`: `SqliteStore` connect options (WAL, busy timeout) and the embedded SQLite
   migrator.
@@ -31,5 +34,5 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
 - `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `OfflineOpRequestId`,
   `MultiBlobKey` and `MultiBlobRecord`, `TokenKind`, `SaveOutcome`, `BAN_PERMANENT`.
 - `store.rs`: `Store` enum dispatching to a backend, `db_operation_seconds`, `db_errors_total` and
-  `db_saves_total` metrics, save outcome logging, and the limits and integer conversions every
-  backend shares.
+  `db_saves_total` metrics, save outcome logging, and the limits, integer conversions and
+  per-account command grant rewrite every backend shares.

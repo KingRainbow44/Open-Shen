@@ -15,8 +15,9 @@ use crate::backend::sql::{
     multi_blob_label, multi_blob_record, offline_op_row, uid_row,
 };
 use crate::store::{
-    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
-    stored_bits, stored_ids, stored_millis, stored_u64, token_kind,
+    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
+    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
+    stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
 use crate::{
     AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -79,6 +80,8 @@ const DELETE_DUE_ACCOUNT: &str = "DELETE FROM account WHERE id = ? AND purge_aft
 const ACCOUNTS_WITH_PERMISSIONS: &str = "SELECT id FROM account WHERE permissions = ?";
 const REPLACE_PERMISSIONS: &str = "UPDATE account SET permissions = ?, \
     updated_at = GREATEST(updated_at + 1, ?) WHERE id = ? AND permissions = ?";
+const CLAIM_PENDING_STEP: &str = "DELETE FROM pending_data_migration WHERE name = ?";
+const ACCOUNT_PERMISSIONS: &str = "SELECT id, permissions FROM account ORDER BY id";
 
 const INSERT_TOKEN: &str = "INSERT INTO account_token \
     (token_key, account_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)";
@@ -295,7 +298,53 @@ impl MySqlStore {
             .await?;
         drop(connection);
 
-        Ok((Self { pool }, applied))
+        let store = Self { pool };
+        store.migrate_command_grants(UnixMillis::now()).await?;
+
+        Ok((store, applied))
+    }
+
+    /// Runs the command grant rewrite migration 0012 left pending, once.
+    ///
+    /// Deleting the pending row first claims it, so of several racing connects one rewrites.
+    async fn migrate_command_grants(&self, now: UnixMillis) -> Result<(), DataError> {
+        let mut step = self.pool.begin().await?;
+        let claimed = sqlx::query(CLAIM_PENDING_STEP)
+            .bind(COMMAND_GRANTS_STEP)
+            .execute(&mut *step)
+            .await?;
+        if claimed.rows_affected() == 0 {
+            return Ok(());
+        }
+
+        let accounts = sqlx::query(ACCOUNT_PERMISSIONS)
+            .fetch_all(&mut *step)
+            .await?;
+        let mut changed = 0;
+        for account in &accounts {
+            let id: i64 = account.try_get("id")?;
+            let stored: String = account.try_get("permissions")?;
+            let Some(permissions) = migrated_grants(id, &stored) else {
+                continue;
+            };
+
+            let updated = sqlx::query(REPLACE_PERMISSIONS)
+                .bind(permissions)
+                .bind(stored_millis(now))
+                .bind(id)
+                .bind(stored)
+                .execute(&mut *step)
+                .await?;
+            match updated.rows_affected() {
+                0 => warn_raced_grants(id),
+                _ => changed += 1,
+            }
+        }
+
+        step.commit().await?;
+        log_command_grants(changed, accounts.len());
+
+        Ok(())
     }
 
     pub async fn close(&self) {

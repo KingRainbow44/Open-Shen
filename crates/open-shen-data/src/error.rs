@@ -27,6 +27,9 @@ pub enum DataError {
     #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
     MongoSchemaTooNew { stored: i64, known: i64 },
     #[cfg(feature = "mongodb")]
+    #[error("the mongodb command grant rewrite lease lapsed and another connect took it over")]
+    MongoGrantLeaseLost,
+    #[cfg(feature = "mongodb")]
     #[error("a {size} byte blob is over the {limit} bytes a mongodb document leaves it")]
     MongoBlobTooLarge { size: usize, limit: usize },
     #[cfg(feature = "mysql")]

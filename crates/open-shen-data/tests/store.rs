@@ -580,12 +580,20 @@ suite!(
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         migration_0009_claims_the_names_of_existing_accounts,
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
+        migration_0012_rewrites_the_exact_grants_of_split_commands,
+        the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
     ],
     server_sql: [
         concurrent_connects_to_a_fresh_database_all_migrate_it,
         an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
     ],
-    mongodb_only: [a_blob_over_the_mongodb_document_limit_is_refused_by_name],
+    mongodb_only: [
+        a_blob_over_the_mongodb_document_limit_is_refused_by_name,
+        a_mongodb_stamp_below_12_rewrites_the_command_grants_once,
+        a_mongodb_database_without_a_stamp_rewrites_the_command_grants,
+        a_mongodb_connect_waits_out_a_held_command_grant_lease_without_rewriting,
+        a_mongodb_connect_takes_over_a_lapsed_command_grant_lease,
+    ],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -2767,6 +2775,160 @@ async fn migration_0009_claims_the_names_of_existing_accounts(db: &TestDb) {
         matches!(error, Err(DataError::UsernameTaken(_))),
         "{error:?}"
     );
+}
+
+const QUEST_MIGRATED: &str =
+    "-command.quest.force,-command.quest.others,command.quest,command.quest.*";
+
+async fn permissions_of(store: &Store, id: AccountId) -> (String, UnixMillis) {
+    let row = store.account_by_id(id).await.unwrap().unwrap();
+    (row.permissions.to_db_string(), row.updated_at)
+}
+
+async fn migration_0012_rewrites_the_exact_grants_of_split_commands(db: &TestDb) {
+    let seed = "INSERT INTO account \
+        (username, email, password_hash, permissions, created_at, updated_at) VALUES \
+        ('quest', NULL, 'x', 'command.quest', 1, 1), ('give', NULL, 'x', 'command.give', 1, 1)";
+    db.migrate_up_to("0011_player_finished_res_collections.sql", seed)
+        .await;
+
+    let store = db.store().await;
+    let quest = store.account_by_username("quest").await.unwrap().unwrap();
+    assert_eq!(quest.permissions.to_db_string(), QUEST_MIGRATED);
+    assert!(quest.updated_at > UnixMillis(1));
+
+    let give = store.account_by_username("give").await.unwrap().unwrap();
+    assert_eq!(give.permissions.to_db_string(), "command.give");
+    assert_eq!(give.updated_at, UnixMillis(1));
+}
+
+async fn the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing(db: &TestDb) {
+    const PENDING: &str = "INSERT INTO pending_data_migration (name) VALUES ('command_grants')";
+
+    let store = db.store().await;
+    let id = account(&store, "nahida").await.id;
+    let quest = PermissionSet::parse("command.quest").unwrap();
+    store
+        .set_account_permissions(id, &quest, UnixMillis(2000))
+        .await
+        .unwrap();
+    store.close().await;
+
+    let again = db.store().await;
+    assert_eq!(permissions_of(&again, id).await.0, "command.quest");
+    again.close().await;
+
+    db.run(PENDING).await;
+    let rerun = db.store().await;
+    let migrated = permissions_of(&rerun, id).await;
+    assert_eq!(migrated.0, QUEST_MIGRATED);
+    rerun.close().await;
+
+    db.run(PENDING).await;
+    let twice = db.store().await;
+    assert_eq!(permissions_of(&twice, id).await, migrated);
+}
+
+/// A database an 11-stamped binary left, with an account it granted `command.quest`.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_stamp_below_12_rewrites_the_command_grants_once(db: &TestDb) {
+    let quest = PermissionSet::parse("command.quest").unwrap();
+    let id = mongodb_quest_holder_at_schema_11(db).await;
+
+    let again = db.store().await;
+    assert_eq!(permissions_of(&again, id).await.0, QUEST_MIGRATED);
+    again
+        .set_account_permissions(id, &quest, UnixMillis(3000))
+        .await
+        .unwrap();
+    again.close().await;
+
+    let stamped = db.store().await;
+    assert_eq!(permissions_of(&stamped, id).await.0, "command.quest");
+}
+
+/// A database from before the schema stamp, with an account it granted `command.quest`.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_database_without_a_stamp_rewrites_the_command_grants(db: &TestDb) {
+    let quest = PermissionSet::parse("command.quest").unwrap();
+    let store = db.store().await;
+    let id = account(&store, "nahida").await.id;
+    store
+        .set_account_permissions(id, &quest, UnixMillis(2000))
+        .await
+        .unwrap();
+    store.close().await;
+
+    let counter = db.mongo().await.collection::<Document>("counter");
+    counter.delete_one(doc! { "_id": "schema" }).await.unwrap();
+
+    let again = db.store().await;
+    assert_eq!(permissions_of(&again, id).await.0, QUEST_MIGRATED);
+}
+
+/// An account granted `command.quest` under schema 11, with the stamp set back to 11.
+#[cfg(feature = "mongodb")]
+async fn mongodb_quest_holder_at_schema_11(db: &TestDb) -> AccountId {
+    let quest = PermissionSet::parse("command.quest").unwrap();
+    let store = db.store().await;
+    let id = account(&store, "nahida").await.id;
+    store
+        .set_account_permissions(id, &quest, UnixMillis(2000))
+        .await
+        .unwrap();
+    store.close().await;
+
+    let counter = db.mongo().await.collection::<Document>("counter");
+    let older = doc! { "$set": { "version": 11_i64 } };
+    counter
+        .update_one(doc! { "_id": "schema" }, older)
+        .await
+        .unwrap();
+
+    id
+}
+
+/// Another server's rewrite is running, then stamps 12 and serves its post-rewrite grants.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_connect_waits_out_a_held_command_grant_lease_without_rewriting(db: &TestDb) {
+    const HELD_FOR: Duration = Duration::from_millis(2500);
+
+    let id = mongodb_quest_holder_at_schema_11(db).await;
+    let counter = db.mongo().await.collection::<Document>("counter");
+    let held = doc! { "_id": "command_grants_lease", "holder": "other", "expires_at": i64::MAX };
+    counter.insert_one(held).await.unwrap();
+
+    let started = std::time::Instant::now();
+    let finish_other = async {
+        tokio::time::sleep(HELD_FOR).await;
+        let stamp = doc! { "$set": { "version": 12_i64 } };
+        counter
+            .update_one(doc! { "_id": "schema" }, stamp)
+            .await
+            .unwrap();
+    };
+    let (store, ()) = tokio::join!(db.store(), finish_other);
+
+    assert!(started.elapsed() >= HELD_FOR);
+    assert_eq!(permissions_of(&store, id).await.0, "command.quest");
+}
+
+/// A server that died mid-rewrite left its lease behind.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_connect_takes_over_a_lapsed_command_grant_lease(db: &TestDb) {
+    let id = mongodb_quest_holder_at_schema_11(db).await;
+    let counter = db.mongo().await.collection::<Document>("counter");
+    let lapsed = doc! { "_id": "command_grants_lease", "holder": "dead", "expires_at": 0_i64 };
+    counter.insert_one(lapsed).await.unwrap();
+
+    let store = db.store().await;
+    assert_eq!(permissions_of(&store, id).await.0, QUEST_MIGRATED);
+
+    let lease = counter
+        .find_one(doc! { "_id": "command_grants_lease" })
+        .await
+        .unwrap();
+    assert_eq!(lease, None);
 }
 
 async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {

@@ -1,3 +1,4 @@
+use open_shen_types::UnixMillis;
 use sqlx::Postgres;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
@@ -19,6 +20,11 @@ impl PgStore {
             .await?;
         let applied = migrate(&MIGRATOR, &mut *pool.acquire().await?).await?;
 
-        Ok((Self { pool }, applied))
+        let store = Self { pool };
+        store
+            .migrate_command_grants("BEGIN", UnixMillis::now())
+            .await?;
+
+        Ok((store, applied))
     }
 }

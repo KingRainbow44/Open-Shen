@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use open_shen_types::UnixMillis;
 use sqlx::Sqlite;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
@@ -30,7 +31,12 @@ impl SqliteStore {
         let pool = pool.connect_with(options).await?;
         let applied = migrate(&MIGRATOR, &mut *pool.acquire().await?).await?;
 
-        Ok((Self { pool }, applied))
+        let store = Self { pool };
+        store
+            .migrate_command_grants("BEGIN IMMEDIATE", UnixMillis::now())
+            .await?;
+
+        Ok((store, applied))
     }
 }
 

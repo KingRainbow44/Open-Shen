@@ -280,7 +280,12 @@ impl Console {
                 AccountCall::Set(request) => {
                     let account = router.set_permissions(&caller, &held, request).await?;
                     let (id, set) = (account.account_id, account.permissions);
-                    Ok(vec![format!("account {id} now holds {set}")])
+                    let mut lines = vec![format!("account {id} now holds {set}")];
+                    if let Ok(stored) = PermissionSet::parse(&set) {
+                        lines.extend(stored.exact_command_warnings());
+                    }
+
+                    Ok(lines)
                 }
                 AccountCall::Replace(request) => {
                     let changed = router.replace_permissions(&caller, &held, request).await?;
