@@ -41,7 +41,7 @@ impl Many {
     }
 }
 
-/// The target a line aims at; a legacy line's first `@<uid>`, `@a` or `@w` leaves `words`.
+/// The target a line aims at; a legacy line's first `@<uid>`, `@s`, `@a` or `@w` leaves `words`.
 pub(crate) fn aim(
     rule: TargetRule,
     typed: Option<PlayerSpec>,
@@ -58,7 +58,10 @@ pub(crate) fn aim(
         Some(PlayerSpec::Uid(uid)) => Ok(Aim::One(uid)),
         Some(PlayerSpec::All) => Ok(Aim::Many(Many::All)),
         Some(PlayerSpec::World) => Ok(Aim::Many(Many::World)),
-        Some(PlayerSpec::Caller) | None => caller.uid().map(Aim::One).ok_or_else(|| {
+        Some(PlayerSpec::Caller) => caller.uid().map(Aim::One).ok_or_else(|| {
+            Reply::error("Only a player can target @s. Add @<uid> to the line instead.")
+        }),
+        None => caller.uid().map(Aim::One).ok_or_else(|| {
             Reply::error(
                 "This command needs a target. Add @<uid> to the line, or remember one with target.",
             )
@@ -102,9 +105,12 @@ fn take_selector(words: &mut Vec<String>) -> Option<PlayerSpec> {
     selector(&words.remove(at))
 }
 
-/// `@<uid>`, `@a` or `@w` in any case; a legacy line keeps `@s` as a word.
+/// `@<uid>`, `@s`, `@a` or `@w` in any case.
 fn selector(word: &str) -> Option<PlayerSpec> {
     let selector = word.strip_prefix('@')?;
+    if selector.eq_ignore_ascii_case("s") {
+        return Some(PlayerSpec::Caller);
+    }
     if selector.eq_ignore_ascii_case("a") {
         return Some(PlayerSpec::All);
     }
@@ -182,11 +188,33 @@ mod tests {
     }
 
     #[test]
-    fn a_word_that_only_looks_like_a_target_stays_a_word() {
-        let (aimed, words) = legacy_aim("@abc @ @s @all 202", None, Caller::Player(ME));
+    fn an_at_s_in_a_legacy_line_aims_at_the_player_who_typed_it() {
+        let remembered = Some(PlayerSpec::Uid(OTHER));
+
+        let (aimed, words) = legacy_aim("202 @S 5", remembered, Caller::Player(ME));
 
         assert_eq!(aimed, Ok(Aim::One(ME)));
-        assert_eq!(words, ["@abc", "@", "@s", "@all", "202"]);
+        assert_eq!(words, ["202", "5"]);
+    }
+
+    #[test]
+    fn an_at_s_from_the_console_is_refused() {
+        let (aimed, words) = legacy_aim("@s 202", None, Caller::Operator);
+
+        let refused = aimed.unwrap_err();
+        assert_eq!(
+            open_shen_commands::render::plain(&refused),
+            ["Error: Only a player can target @s. Add @<uid> to the line instead."]
+        );
+        assert_eq!(words, ["202"]);
+    }
+
+    #[test]
+    fn a_word_that_only_looks_like_a_target_stays_a_word() {
+        let (aimed, words) = legacy_aim("@abc @ @all 202", None, Caller::Player(ME));
+
+        assert_eq!(aimed, Ok(Aim::One(ME)));
+        assert_eq!(words, ["@abc", "@", "@all", "202"]);
     }
 
     #[test]
