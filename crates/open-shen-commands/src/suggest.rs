@@ -6,10 +6,10 @@ use open_shen_types::PermissionNode;
 
 use crate::arg::{ArgType, strip_prefix};
 use crate::grant::{SELECTOR_MANY, others};
-use crate::lookup::{Candidate, LookupCx, LookupKey, Resolved};
+use crate::lookup::{Candidate, LookupCx, LookupKey};
 use crate::named;
 use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
-use crate::player::{self, Caller, is_decimal};
+use crate::player::{self, Caller};
 use crate::reader::{Word, quote, read_partial};
 use crate::registry::{Builtin, CommandRegistry, Found};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind};
@@ -278,20 +278,10 @@ impl<H> Here<'_, H> {
             }
 
             let nickname = &player.nickname;
-            let lowered = nickname.to_lowercase();
-            let shared = online
-                .iter()
-                .filter(|other| other.nickname.to_lowercase() == lowered)
-                .count()
-                > 1;
-            let misread = is_decimal(nickname)
-                || nickname.starts_with('@')
-                || self.walk.is_parameter(nickname);
-
             let label = format!("{nickname} ({})", player.uid);
-            match shared || misread {
-                true => found.push(format!("@{}", player.uid), label),
-                false => found.push(quote(nickname, false), label),
+            match player.reads_back(&online, |word| self.walk.is_parameter(word)) {
+                true => found.push(quote(nickname, false), label),
+                false => found.push(format!("@{}", player.uid), label),
             }
         }
     }
@@ -372,20 +362,16 @@ impl<H> Here<'_, H> {
         for candidate in candidates {
             let name = &candidate.name;
             let quoted = quote(name, false);
+            let lookup = self.cx.lookup;
             // After `key=` no quote may open; a bare word shaped like a parameter ends a repeat.
-            let misread = is_decimal(name)
-                || match head.is_empty() {
-                    true => self.walk.is_parameter(name),
-                    false => quoted != name.as_ref(),
-                };
-
-            // A row the key leaves out, or one in another language, can claim the same name.
-            let reads_back = !misread
-                && match self.cx.lookup.resolve(key, name, lookup_cx) {
-                    Resolved::One(id) => id == candidate.id,
-                    Resolved::Word(_) => true,
-                    Resolved::Many(_) | Resolved::None { .. } => false,
-                };
+            let reads_back = match head.is_empty() {
+                true => candidate
+                    .reads_back(lookup, key, lookup_cx, |word| self.walk.is_parameter(word)),
+                false => {
+                    quoted == name.as_ref()
+                        && candidate.reads_back(lookup, key, lookup_cx, |_| false)
+                }
+            };
 
             match reads_back {
                 true => found.push(format!("{head}{quoted}"), name.to_string()),
