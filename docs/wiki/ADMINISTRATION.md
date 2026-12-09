@@ -209,8 +209,90 @@ An account's permissions are a comma-separated list of nodes:
   everything.
 - A leading `-` removes a node, regardless of what else grants it. `command.*,-command.give.others`
   grants every command, but `give` only on oneself.
+- An exact denial also removes every node below it: `-command.quest` removes
+  `command.quest.accept`, but never `command.questreport`.
 
 Quote the list in the shell, because the shell interprets `*`.
+
+### Subcommand nodes and the grant migration
+
+Commands with subcommands are moving to one node per subcommand: `quest accept` needs
+`command.quest.accept`, and `command.quest.*` grants every `quest` subcommand. A command without
+subcommands, such as `give`, keeps its single node.
+
+Stored grants are rewritten once, so that each account can run the same commands, on the same
+players, as before the upgrade. The exceptions are listed below. For each command that gains
+subcommand nodes, an exact grant such as `command.quest` becomes:
+
+```text
+command.quest,command.quest.*,-command.quest.others,-command.quest.force
+```
+
+The exact node stays for a rollback, the wildcard grants the subcommands, and a denial is added
+for each node below the command that the exact grant did not hold before. Commands that never
+target another player (`command.gacha`, `command.questreport`, `command.time` and
+`admin.account.permissions`) have no `.others` node, so they gain no `.others` denial.
+
+The other rewrites:
+
+- A denial `-command.quest.*` is replaced by denials of the nodes it removed before,
+  `-command.quest.others` and `-command.quest.force`, so that it does not deny the new subcommand
+  nodes.
+- A wildcard `command.quest.*` in a set that does not grant `command.quest` granted no subcommand
+  before. It is replaced by the nodes below the command it granted, `command.quest.others` and
+  `command.quest.force`.
+- An exact subcommand node, such as `command.quest.accept`, in a set that does not grant
+  `command.quest` is removed.
+- A set that denies the command, as `-command.quest` does, is left as written, because the denial
+  also denies every subcommand.
+
+Every other node is kept as written. Where and when the rewrite runs:
+
+- Account permissions are rewritten the first time `sdk` or `dbgate` connects to the database after
+  the upgrade: database migration 0012 on SQLite, PostgreSQL and MySQL, schema version 12 on
+  MongoDB. The log line `command grant rewrite changed N of M accounts' permissions` reports the
+  result. The rewrite runs once, so an exact grant set afterwards is stored as written.
+- An account whose rewritten set would hold more than 64 nodes keeps its set, and the log warns
+  with its account id. Shorten that set by hand.
+- Admin tokens (`[[admin.tokens]] permissions`) and `[sdk] default_permissions` are never
+  rewritten: the server reads them as written. After the upgrade, edit these strings by hand, using
+  the rewrites above as a guide. For example, `command.quest` keeps its former access as
+  `command.quest,command.quest.*,-command.quest.others,-command.quest.force`. A string may also
+  grant a single subcommand, such as `command.quest.accept`.
+- When the configuration is loaded, the server logs one warning for each exact node of a command
+  with subcommand nodes that a token or `default_permissions` holds without anything in the same
+  string granting one of its subcommands, for example `The node command.quest grants none of its
+  subcommands. Add command.quest.*,-command.quest.others,-command.quest.force to grant them and
+  nothing more.` The suggestion denies only the nodes below the command that the string does not
+  already grant. A string that denies every subcommand, as `-command.quest` does, gets no warning.
+- `permission set` stores the nodes it is given as written. When the set holds an exact node of a
+  command with subcommand nodes and nothing else in it grants those subcommands, the reply says so
+  and suggests the same nodes as the warning above.
+
+The commands that gain subcommand nodes, by node: `admin.account.permissions` (`permission`),
+`command.abysswar`, `command.actdungeon`, `command.activity`, `command.avatar`, `command.chess`,
+`command.daily`, `command.dailytask`, `command.dynamicgroup`, `command.expedition`,
+`command.fishing`, `command.fungus`, `command.fungustrain`, `command.gacha`, `command.gallery`,
+`command.gcg`, `command.group`, `command.grouplink`, `command.hideandseek`, `command.home`,
+`command.irodori`, `command.mpplay`, `command.quest`, `command.questreport` (`quest-report`),
+`command.rankedmatch`, `command.rolecombat`, `command.sceneplay`, `command.serverbuff`,
+`command.spawn`, `command.talent`, `command.talk`, `command.team`, `command.time`, `command.train`,
+`command.vintage`, `command.widget` and `command.wintercamp`.
+
+> [!IMPORTANT]
+> A binary from before the rewrite refuses the rewritten database: on SQLite, PostgreSQL and MySQL
+> it stops with `VersionMissing(12)`, and on MongoDB with `MongoSchemaTooNew`. There are two ways
+> back:
+>
+> - Restore the database backup taken before the upgrade.
+> - Undo the migration record by hand. On SQLite, PostgreSQL and MySQL, delete the row with
+>   version 12 from `_sqlx_migrations` and drop the table `pending_data_migration`. On MongoDB,
+>   set `version` in the `schema` document of the `counter` collection to 11.
+>
+> After the manual undo, the older binary keeps every holder's access, because the rewrite keeps
+> each exact node beside its wildcard. An older binary reads configuration strings as written, so a
+> string that relies on subcommand nodes, such as `command.quest.accept`, grants less there. Do not
+> remove the exact nodes while a rollback past the rewrite remains possible.
 
 ### Changing permissions
 
