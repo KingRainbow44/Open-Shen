@@ -5,8 +5,8 @@ use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
-    GachaInfo, GachaOpenWishNotify, GachaSimpleInfoNotify, GachaUpInfo, GachaWishReq, GachaWishRsp,
-    GetGachaInfoReq, GetGachaInfoRsp,
+    BeyondDoGachaReq, BeyondDoGachaRsp, GachaInfo, GachaOpenWishNotify, GachaSimpleInfoNotify,
+    GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq, GetGachaInfoRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
@@ -470,6 +470,21 @@ fn set_wish(
         gacha_schedule_id: req.gacha_schedule_id,
         ..GachaWishRsp::default()
     })
+}
+
+/// No Beyond banner ever opens here, so every pull gets the no-open-banner answer.
+pub(crate) fn on_beyond_do_gacha(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: BeyondDoGachaReq,
+) -> BeyondDoGachaRsp {
+    BeyondDoGachaRsp {
+        retcode: Retcode::GACHA_INAVAILABLE.0,
+        beyond_gacha_type: req.beyond_gacha_type,
+        schedule_id: req.schedule_id,
+        gacha_times: req.gacha_times,
+        ..BeyondDoGachaRsp::default()
+    }
 }
 
 #[cfg(test)]
