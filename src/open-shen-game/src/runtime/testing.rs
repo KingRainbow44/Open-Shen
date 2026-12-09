@@ -241,7 +241,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
     world
 }
 
-fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
+pub(crate) fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let scope = Scope::Region(Region::new("dev").unwrap());
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();

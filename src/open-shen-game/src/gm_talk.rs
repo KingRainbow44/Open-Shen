@@ -8,7 +8,7 @@ use open_shen_command_dispatch::{Hooks, Line};
 use open_shen_commands::grant::others;
 use open_shen_commands::{
     Args, Candidate, CommandRegistry as CommandTrees, CommandTree, FlatTree, HelpLayout, LookupCx,
-    LookupKey, OnlinePlayer, PlayerSpec, Players, Reply as Styled,
+    LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,
 };
 use open_shen_ecs::prelude::{
     Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
@@ -34,7 +34,6 @@ use tracing::debug;
 
 use crate::commands::Executed;
 use crate::commands::handle::{SharedTarget, not_serving};
-use crate::commands::players::LocalPlayers;
 use crate::commands::registry::CommandRegistry;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
@@ -747,11 +746,11 @@ async fn names(
             let others = console
                 .dispatcher()
                 .registry(|registry| sees_others(registry, held));
-            let players: Box<dyn Players + Send + Sync> = match others {
-                true => console.dispatcher().hooks().players().await,
-                false => Box::new(LocalPlayers::new(vec![myself(online, uid).await?])),
+            let players = match others {
+                true => console.dispatcher().online(&prefix).await,
+                false => myself(online, uid, &prefix).await?,
             };
-            return Ok(players.online(&prefix).into_iter().map(candidate).collect());
+            return Ok(players.into_iter().map(candidate).collect());
         }
     };
 
@@ -786,14 +785,21 @@ fn sees_others<H>(registry: &CommandTrees<H>, held: &PermissionSet) -> bool {
     bases.any(|base| held.allows(&others(base)))
 }
 
-/// The caller alone, read off their own world instead of asking every world.
-async fn myself(online: &OnlineEntry, uid: Uid) -> Result<OnlinePlayer, Failure> {
+/// The caller alone when their nickname starts with `prefix`, read off their own world.
+async fn myself(
+    online: &OnlineEntry,
+    uid: Uid,
+    prefix: &str,
+) -> Result<Vec<OnlinePlayer>, Failure> {
     let nickname = on_player(online, uid, |world, player| {
         let profile = world.get::<Profile>(player);
         profile.map(|profile| profile.nickname.as_str().into())
     });
+    let nickname: Box<str> = nickname.await?.unwrap_or_default();
+    let matches = nickname.to_lowercase().starts_with(&prefix.to_lowercase());
+    let me = OnlinePlayer { uid, nickname };
 
-    Ok(OnlinePlayer { uid, nickname: nickname.await?.unwrap_or_default() })
+    Ok(Vec::from_iter(matches.then_some(me)))
 }
 
 fn candidate(player: OnlinePlayer) -> Candidate {
@@ -1211,12 +1217,19 @@ mod tests {
     use open_shen_player_core::basic::profile::ProfilePictureId;
     use open_shen_proto::Packet;
     use open_shen_resources::{ItemTables, MaterialRow, NameRow, ProfilePictureRow, Table};
+    use open_shen_transport::catalogue::node;
+    use open_shen_transport::proto::{ListOnlineReq, ListOnlineRsp, PlayerNickname};
+    use open_shen_transport::{Broker, Delivery, InProcessBus, QueueGroup, Service, ServiceKind};
     use open_shen_types::ClientSeq;
     use serde_json::json;
 
     use super::*;
     use crate::commands::handle::Console;
-    use crate::runtime::testing::{big, empty_registry, env, fixture_pack, test_pack};
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{
+        big, broker, empty_registry, env, env_on, fixture_pack, game_broker, test_pack,
+    };
 
     const UID: Uid = Uid(100_000_001);
 
@@ -1632,7 +1645,13 @@ mod tests {
 
     /// An env whose console runs lines and resolves names over `pack`.
     fn serving(pack: ResourcePack) -> (RuntimeEnv, Arc<Console>) {
-        let mut env = env(empty_registry());
+        serving_on(pack, game_broker().1)
+    }
+
+    fn serving_on(pack: ResourcePack, broker: Broker) -> (RuntimeEnv, Arc<Console>) {
+        let config = RuntimeConfig::default();
+        let (mut env, _saves) =
+            env_on(empty_registry(), config, broker, LoginSaveConfig::default());
         env.data = Arc::new(pack);
         let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
         env.console.attach(&console);
@@ -1720,22 +1739,46 @@ mod tests {
         assert!(no_scene.unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn only_an_others_grant_lists_the_other_players_online() {
-        let (env, _console) = serving(test_pack());
-        let paimon = Uid(100_000_002);
-        let me = online(&env, "command.give");
-        let spawned = me.world.run(move |cx| {
-            for (uid, nickname) in [(UID, "Lumine"), (paimon, "Lumie")] {
-                let player = spawn_player(cx.world, uid).unwrap();
-                let nickname = nickname.to_owned();
-                let profile = Profile { nickname, ..Profile::default() };
-                cx.world.entity_mut(player).insert(profile);
+    /// Node's online table, answering every `ListOnline` with `players`.
+    async fn node_online(bus: &InProcessBus, players: &[(Uid, &str)]) {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let route = node.route(&node::PLAYER_ONLINE);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let mut asks: Service<ListOnlineReq, ListOnlineRsp> =
+            node.serve(&route, group).await.unwrap();
+        let players = players.iter().map(|&(uid, nickname)| PlayerNickname {
+            uid: uid.0,
+            nickname: nickname.to_owned(),
+            ..PlayerNickname::default()
+        });
+        let listed = ListOnlineRsp {
+            players: players.collect(),
+            ..ListOnlineRsp::default()
+        };
+
+        tokio::spawn(async move {
+            while let Some(asked) = asks.next().await {
+                let _ = asked.reply(&listed).await;
             }
         });
+    }
+
+    #[tokio::test]
+    async fn only_an_others_grant_lists_the_other_players_online() {
+        let (bus, game) = game_broker();
+        let (env, _console) = serving_on(test_pack(), game);
+        let paimon = Uid(100_000_002);
+        node_online(&bus, &[(UID, "Lumine"), (paimon, "Lumie")]).await;
+        let me = online(&env, "command.give");
+        let spawned = me.world.run(move |cx| {
+            let player = spawn_player(cx.world, UID).unwrap();
+            let profile = Profile {
+                nickname: "Lumine".to_owned(),
+                ..Profile::default()
+            };
+            cx.world.entity_mut(player).insert(profile);
+        });
         spawned.await.unwrap();
-        env.login.locator.insert(UID, me.clone());
-        env.login.locator.insert(paimon, online(&env, ""));
         let lu = || NameQuery {
             kind: NameSource::Player,
             prefix: "LU".to_owned(),

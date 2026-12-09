@@ -6,7 +6,6 @@ pub(crate) mod handle;
 pub mod handler;
 mod hooks;
 pub mod lookup;
-pub mod players;
 pub mod registry;
 pub mod remote;
 mod scene;

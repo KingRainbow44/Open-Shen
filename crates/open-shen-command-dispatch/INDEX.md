@@ -13,14 +13,21 @@ runs them on this process, and writes the audit rows the router never sees.
   canonical line.
 - `src/dispatch.rs`: `Dispatcher` (one `Line` in, one `Executed` out, `execute_audited` for
   `admin.run`, `suggest` at a cursor (`suggest_with` over `players` gathered beforehand), the
-  unknown-name refresh of other games' commands, a routed op carrying the line's language),
-  `TargetChange`, the refusal row of a line the caller may not run, the legacy line's canonical
-  form and arguments.
-- `src/expand.rs`: `aim`, a line's target down to one uid (a legacy line's `@<uid>` word, the
-  remembered target, the caller), and `refused`, the `.others` grant that adds.
-- `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track`, `remote`,
-  `lookup`, `players`), `Call`, `Prepared`, `AccountCall`.
+  unknown-name refresh of other games' commands, a routed op carrying the line's language, the
+  online table fetched again for a line naming a player it may lack, `online` by nickname prefix,
+  `@a` and `@w` asked of node and the hosting game), `TargetChange`, the refusal row of a line the
+  caller may not run, the legacy line's canonical form and arguments.
+- `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's
+  `@<uid>`, `@a` or `@w` word, the remembered target, the caller), `anchor`, the player whose
+  world `@w` means, and `refused`, the `.others` and `command.selector.many` grants that adds.
+- `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, and `fold`, their replies
+  as one line with the failures, cut to "...and N more."
+- `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
+  per-call deadline, `remote`, `lookup`), `Call`, `Prepared`, `AccountCall`.
 - `src/lib.rs`: The crate's public items.
+- `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
+  `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
+  fresh one: a miss, at most once a second, or a hit on a table 30 seconds old.
 - `src/outcome.rs`: A finished call's lines or error as a `Reply`.
 - `src/remote.rs`: Node's `ListCommandsRsp` as `legacy` trees, rows with no player target skipped
   and an alias already taken dropped.

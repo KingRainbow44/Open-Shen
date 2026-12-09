@@ -3,14 +3,13 @@
 use std::time::Duration;
 
 use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
-use open_shen_commands::{Lookup, Players, Reply};
+use open_shen_commands::{Lookup, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
 
 use super::args::Names;
 use super::handler::{self, Handler, LocalRun};
 use super::lookup::PackLookup;
-use super::players::LocalPlayers;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) struct GameHooks {
@@ -78,16 +77,6 @@ impl Hooks for GameHooks {
 
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {
         Box::new(PackLookup::new(&self.env.data, self.lang_of(language)))
-    }
-
-    fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>> {
-        let env = self.env.clone();
-
-        Box::pin(async move {
-            let players: Box<dyn Players + Send + Sync> =
-                Box::new(LocalPlayers::gather(&env).await);
-            players
-        })
     }
 }
 

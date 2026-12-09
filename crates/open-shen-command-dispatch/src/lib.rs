@@ -3,7 +3,9 @@
 mod audit;
 mod dispatch;
 mod expand;
+mod fan_out;
 mod hook;
+mod online;
 mod outcome;
 mod remote;
 

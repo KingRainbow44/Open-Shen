@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
-#[cfg(unix)]
-use open_shen_commands::Players;
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestions};
+#[cfg(unix)]
+use open_shen_commands::{OnlinePlayer, Players};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
@@ -13,8 +13,6 @@ use tracing::warn;
 
 use super::handler::legacy_trees;
 use super::hooks::{GameHooks, lang_of};
-#[cfg(unix)]
-use super::players::LocalPlayers;
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
@@ -80,8 +78,23 @@ impl ConsoleHandle {
     pub(crate) async fn players(&self) -> Box<dyn Players + Send + Sync> {
         match self.get() {
             Some(console) => console.dispatcher.players().await,
-            None => Box::new(LocalPlayers::new(Vec::new())),
+            None => Box::new(NoPlayers),
         }
+    }
+}
+
+/// Nobody online, what the console completes before its first gather.
+#[cfg(unix)]
+pub(crate) struct NoPlayers;
+
+#[cfg(unix)]
+impl Players for NoPlayers {
+    fn online(&self, _: &str) -> Vec<OnlinePlayer> {
+        Vec::new()
+    }
+
+    fn known(&self, _: Uid) -> bool {
+        false
     }
 }
 
@@ -203,8 +216,8 @@ mod tests {
     use open_shen_transport::catalogue::{game, node, sdk};
     use open_shen_transport::proto::{
         AccountInfo, AppendAuditRsp, AuditEntry, CommandInfo, CommandTargetRule, GetAccountRsp,
-        ListCommandsRsp, LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
-        SetPermissionsRsp,
+        ListCommandsRsp, ListOnlineReq, ListOnlineRsp, LocatePlayersRsp, PlayerLocation,
+        PlayerNickname, PlayerPresence, RegisteredCommand, SetPermissionsRsp,
     };
     use open_shen_transport::proto::{AppendAuditReq, ListCommandsReq};
     use open_shen_transport::{
@@ -692,6 +705,150 @@ mod tests {
                 "permission set 7 command.quest"
             )
         );
+    }
+
+    /// Node's online table, answering every `ListOnline` with `players` as uid and nickname.
+    async fn online(bus: &InProcessBus) -> Service<ListOnlineReq, ListOnlineRsp> {
+        let node = region(bus, ServiceKind::Node);
+        let route = node.route(&node::PLAYER_ONLINE);
+
+        node.serve(&route, group(ServiceKind::Node)).await.unwrap()
+    }
+
+    async fn answer_online(
+        online: &mut Service<ListOnlineReq, ListOnlineRsp>,
+        players: &[(u32, &str)],
+    ) {
+        let players = players
+            .iter()
+            .map(|&(uid, nickname)| PlayerNickname {
+                uid,
+                nickname: nickname.to_owned(),
+                ..PlayerNickname::default()
+            })
+            .collect();
+        let asked = within(online.next()).await.unwrap();
+        asked
+            .reply(&ListOnlineRsp { players, ..ListOnlineRsp::default() })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn target_with_a_nickname_or_a_bare_uid_remembers_the_online_players_uid() {
+        let (bus, game) = game_broker();
+        let mut online = online(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let operator = Caller::Console { server: GAME };
+
+        let by_name = spawn_line(&console, operator.clone(), "*", "target lUMINE");
+        answer_online(&mut online, &[(100_000_002, "Lumine")]).await;
+        let by_name = within(by_name).await.unwrap();
+        let by_uid = within(spawn_line(&console, operator, "*", "target 100000002"))
+            .await
+            .unwrap();
+
+        let lumine = TargetChange::Set(PlayerSpec::Uid(Uid(100_000_002)));
+        assert_eq!(by_name.target, lumine);
+        assert_eq!(by_uid.target, lumine);
+    }
+
+    #[tokio::test]
+    async fn at_a_runs_the_line_once_per_online_player_and_folds_the_replies() {
+        let (bus, game) = game_broker();
+        let mut online = online(&bus).await;
+        let node = region(&bus, ServiceKind::Node);
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let operator = Caller::Console { server: GAME };
+
+        let ran = spawn_line(&console, operator, "*", "heal @a");
+        answer_online(
+            &mut online,
+            &[(100_000_001, "Lumine"), (100_000_002, "Aether")],
+        )
+        .await;
+        for _ in 0..2 {
+            let asked = within(locates.next()).await.unwrap();
+            asked.reply(&LocatePlayersRsp::default()).await.unwrap();
+        }
+        let rows = [next_row(&mut audits).await, next_row(&mut audits).await];
+
+        let executed = within(ran).await.unwrap();
+        assert_eq!(
+            executed.lines(),
+            [
+                "Error: The command failed for all 2 players.",
+                "100000001: Player 100000001 is offline. This command needs an online player.",
+                "100000002: Player 100000002 is offline. This command needs an online player.",
+            ]
+        );
+        let mut targets: Vec<u32> = rows.iter().map(|row| row.target_uid).collect();
+        targets.sort_unstable();
+        assert_eq!(targets, [100_000_001, 100_000_002]);
+        assert!(rows.iter().all(|row| row.line == "heal @a"));
+        no_more_rows(&mut audits).await;
+    }
+
+    #[tokio::test]
+    async fn at_a_with_nobody_online_says_so_and_runs_nothing() {
+        let (bus, game) = game_broker();
+        let mut online = online(&bus).await;
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let operator = Caller::Console { server: GAME };
+
+        let ran = spawn_line(&console, operator, "*", "heal @a");
+        answer_online(&mut online, &[]).await;
+
+        let executed = within(ran).await.unwrap();
+        assert_eq!(executed.lines(), ["No player is online."]);
+        assert_eq!(executed.error, None);
+        no_more_rows(&mut audits).await;
+    }
+
+    #[tokio::test]
+    async fn at_a_reaching_other_players_needs_the_selector_grant() {
+        let (bus, game) = game_broker();
+        let mut online = online(&bus).await;
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let player = Caller::Player(Uid(100_000_001));
+
+        let held = "command.heal,command.heal.others";
+        let refused = spawn_line(&console, player, held, "heal @a");
+        answer_online(
+            &mut online,
+            &[(100_000_001, "Lumine"), (100_000_002, "Aether")],
+        )
+        .await;
+        let entry = next_row(&mut audits).await;
+
+        let executed = within(refused).await.unwrap();
+        let many = AdminError::PermissionDenied("command.selector.many".to_owned());
+        assert_eq!(executed.error, Some(many));
+        assert_eq!(
+            (entry.target_uid, entry.canonical_line.as_str()),
+            (0, "heal @a")
+        );
+        no_more_rows(&mut audits).await;
+    }
+
+    #[tokio::test]
+    async fn at_w_from_an_operator_needs_a_remembered_player() {
+        let (bus, game) = game_broker();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let operator = Caller::Console { server: GAME };
+
+        let executed = within(spawn_line(&console, operator, "*", "heal @w"))
+            .await
+            .unwrap();
+
+        assert!(matches!(executed.error, Some(AdminError::BadArgument(_))));
+        no_more_rows(&mut audits).await;
     }
 
     fn listing(names: &[&str]) -> ListCommandsRsp {
