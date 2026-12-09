@@ -1,30 +1,37 @@
 //! The terminal frontend: one operator line at a time, replies printed to stdout.
 
 use open_shen_commands::PlayerSpec;
+use open_shen_commands::render::{ColorDepth, ansi};
 use open_shen_transport::Broker;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::commands::{ConsoleHandle, TargetChange};
+use crate::config::ConsoleColor;
 use crate::{GameConfig, GameError, GameServer};
 
 /// Reads lines until EOF or `shutdown`, through the line editor when the terminal can hold one.
-pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
+pub async fn run_stdin(
+    handle: ConsoleHandle,
+    #[cfg_attr(not(unix), expect(unused_variables))] color: ConsoleColor,
+    shutdown: CancellationToken,
+) {
     ignore_sigttin();
 
     #[cfg(unix)]
-    if let Some(editor) = editor::start(&handle, &shutdown) {
+    if let Some(editor) = editor::start(&handle, color, &shutdown) {
         return editor.serve(&handle, &shutdown).await;
     }
 
-    serve_lines(&handle, read_lines(), &shutdown, |_| {}).await;
+    serve_lines(&handle, read_lines(), None, &shutdown, |_| {}).await;
 }
 
 /// Runs each line, keeping the remembered target for the process; `answered` hears it after each.
 async fn serve_lines(
     handle: &ConsoleHandle,
     mut lines: mpsc::Receiver<String>,
+    color: Option<ColorDepth>,
     shutdown: &CancellationToken,
     mut answered: impl FnMut(Option<PlayerSpec>),
 ) {
@@ -55,7 +62,11 @@ async fn serve_lines(
             TargetChange::Clear => target = None,
         }
 
-        for reply in executed.lines() {
+        let printed = match color {
+            Some(depth) => ansi(&executed.reply, depth),
+            None => executed.lines(),
+        };
+        for reply in printed {
             println!("{reply}");
         }
 
@@ -98,8 +109,10 @@ pub async fn serve_with_stdin(
     shutdown: CancellationToken,
 ) -> Result<(), GameError> {
     let stop = shutdown.child_token();
-    let stdin = config.game.console.stdin;
-    let reader = stdin.then(|| tokio::spawn(run_stdin(game.console(), stop.clone())));
+    let console = &config.game.console;
+    let reader = console
+        .stdin
+        .then(|| tokio::spawn(run_stdin(game.console(), console.color, stop.clone())));
 
     let served = game.run(config, broker, shutdown).await;
     stop.cancel();
@@ -126,6 +139,7 @@ fn ignore_sigttin() {}
 #[cfg(unix)]
 mod editor {
     use std::borrow::Cow;
+    use std::ffi::OsStr;
     use std::io::{self, IsTerminal, Write};
     use std::mem::MaybeUninit;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -153,6 +167,7 @@ mod editor {
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
     use crate::commands::players::LocalPlayers;
+    use crate::config::ConsoleColor;
 
     type LineEditor = rustyline::Editor<Completion, MemHistory>;
     type SharedPlayers = Arc<Mutex<Box<dyn Players + Send + Sync>>>;
@@ -171,20 +186,36 @@ mod editor {
         lines: mpsc::Receiver<String>,
         targets: std_mpsc::Sender<Option<PlayerSpec>>,
         players: SharedPlayers,
+        color: Option<ColorDepth>,
         thread: JoinHandle<()>,
         logs: PrinterGuard,
     }
 
     /// `None` leaves stdin to the plain reader: no terminal, a dumb one, or a background job.
-    pub(super) fn start(handle: &ConsoleHandle, shutdown: &CancellationToken) -> Option<Editor> {
+    pub(super) fn start(
+        handle: &ConsoleHandle,
+        color: ConsoleColor,
+        shutdown: &CancellationToken,
+    ) -> Option<Editor> {
         if !usable() {
             return None;
         }
 
         let saved = SavedMode::read()?;
+        let color = color_depth(
+            color,
+            std::env::var_os("NO_COLOR").as_deref(),
+            std::env::var_os("COLORTERM").as_deref(),
+        );
         let players: SharedPlayers = Arc::new(Mutex::new(Box::new(LocalPlayers::new(Vec::new()))));
         let suspended = Arc::new(AtomicBool::new(false));
-        let mut editor = match build(handle, players.clone(), suspended.clone()) {
+        let completion = Completion {
+            console: handle.clone(),
+            target: None,
+            players: players.clone(),
+            color,
+        };
+        let mut editor = match build(completion, suspended.clone()) {
             Ok(editor) => editor,
             Err(error) => {
                 debug!("no console editor: {error}");
@@ -225,14 +256,14 @@ mod editor {
 
         hold_terminal(saved);
 
-        Some(Editor { lines, targets, players, thread, logs })
+        Some(Editor { lines, targets, players, color, thread, logs })
     }
 
     impl Editor {
         /// Runs the editor's lines, then hands the terminal back as it was.
         pub(super) async fn serve(self, handle: &ConsoleHandle, shutdown: &CancellationToken) {
-            let Self { lines, targets, players, thread, logs } = self;
-            let served = serve_lines(handle, lines, shutdown, move |target| {
+            let Self { lines, targets, players, color, thread, logs } = self;
+            let served = serve_lines(handle, lines, color, shutdown, move |target| {
                 // Fails only once the editor thread has ended, and its lines close with it.
                 let _ = targets.send(target);
             });
@@ -329,11 +360,7 @@ mod editor {
         }
     }
 
-    fn build(
-        handle: &ConsoleHandle,
-        players: SharedPlayers,
-        suspended: Arc<AtomicBool>,
-    ) -> rustyline::Result<LineEditor> {
+    fn build(completion: Completion, suspended: Arc<AtomicBool>) -> rustyline::Result<LineEditor> {
         let config = Config::builder()
             .completion_type(CompletionType::List)
             .build();
@@ -341,11 +368,7 @@ mod editor {
         let ctrl_c = EventHandler::Conditional(Box::new(ClearTypedLine));
         let ctrl_z = EventHandler::Conditional(Box::new(Suspend(suspended)));
 
-        editor.set_helper(Some(Completion {
-            console: handle.clone(),
-            target: None,
-            players,
-        }));
+        editor.set_helper(Some(completion));
         editor.bind_sequence(KeyEvent::ctrl('C'), ctrl_c);
         editor.bind_sequence(KeyEvent::ctrl('Z'), ctrl_z);
 
@@ -401,6 +424,26 @@ mod editor {
         }
 
         foreground()
+    }
+
+    /// `NO_COLOR` counts only when set to something, as no-color.org asks.
+    fn color_depth(
+        color: ConsoleColor,
+        no_color: Option<&OsStr>,
+        colorterm: Option<&OsStr>,
+    ) -> Option<ColorDepth> {
+        let no_color = no_color.is_some_and(|value| !value.is_empty());
+        if color == ConsoleColor::Never || no_color {
+            return None;
+        }
+
+        let true_color = colorterm.is_some_and(|value| value == "truecolor" || value == "24bit");
+
+        Some(if true_color {
+            ColorDepth::TrueColor
+        } else {
+            ColorDepth::Indexed
+        })
     }
 
     fn usable() -> bool {
@@ -520,6 +563,7 @@ mod editor {
         console: ConsoleHandle,
         target: Option<PlayerSpec>,
         players: SharedPlayers,
+        color: Option<ColorDepth>,
     }
 
     impl Completion {
@@ -563,9 +607,13 @@ mod editor {
 
     impl Highlighter for Completion {
         fn highlight_hint<'h>(&self, hint: &'h str) -> Cow<'h, str> {
+            let Some(depth) = self.color else {
+                return Cow::Borrowed(hint);
+            };
+
             let muted = Reply::info(Text::new().muted(hint));
 
-            Cow::Owned(ansi(&muted, ColorDepth::Indexed).concat())
+            Cow::Owned(ansi(&muted, depth).concat())
         }
     }
 
@@ -735,6 +783,24 @@ mod editor {
             drop(release);
 
             assert!(refused > 0);
+        }
+
+        #[test]
+        fn color_follows_the_config_then_no_color_then_colorterm() {
+            let truecolor = Some(OsStr::new("truecolor"));
+            let empty = Some(OsStr::new(""));
+            let set = Some(OsStr::new("1"));
+
+            assert_eq!(
+                color_depth(ConsoleColor::Auto, None, None),
+                Some(ColorDepth::Indexed)
+            );
+            assert_eq!(
+                color_depth(ConsoleColor::Auto, empty, truecolor),
+                Some(ColorDepth::TrueColor)
+            );
+            assert_eq!(color_depth(ConsoleColor::Auto, set, truecolor), None);
+            assert_eq!(color_depth(ConsoleColor::Never, None, truecolor), None);
         }
 
         #[test]
