@@ -1972,7 +1972,7 @@ mod tests {
         let unlisted = unique(&lumine, &[]);
         let misread = ["1234", "@s", "x5"].map(|nickname| {
             let me = player(1, nickname);
-            unique(&me, &[me.clone()])
+            unique(&me, std::slice::from_ref(&me))
         });
 
         assert_eq!((alone, twinned, unlisted), (true, false, false));
