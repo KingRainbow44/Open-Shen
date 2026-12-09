@@ -210,15 +210,20 @@ pub fn refresh(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) ->
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PinError {
-    #[error("the weekly guests (open state 3308) are closed")]
+    #[error(
+        "The player has not unlocked the weekly guests (open state 3308). Open it with the \
+         openstate command first."
+    )]
     NotOpen,
-    #[error("no week refresh row for Invokation level {0}")]
+    #[error(
+        "Invokation level {0} has no weekly guest rotation. Set another level with gcg level first."
+    )]
     NoWeek(u32),
-    #[error("{0} is no weekly guest")]
+    #[error("{0} is not a weekly guest.")]
     NotAGuest(u32),
-    #[error("weekly guest {0} is given twice")]
+    #[error("Weekly guest {0} is named twice. Name each guest once.")]
     Repeated(u32),
-    #[error("the week holds at most {size} guests")]
+    #[error("The week holds at most {size} guests. Name fewer guests.")]
     TooMany { size: usize },
 }
 
