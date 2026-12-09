@@ -35,6 +35,7 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, debug, field, info_span, warn};
 
 pub use driver::LoginError;
+pub(crate) use enter::Grants;
 pub use enter::{ClientToken, LoginInfo, LoginKind};
 pub(crate) use node::run_save_events;
 pub use node::{PresenceTask, start_presence};
@@ -146,18 +147,18 @@ impl PlayerLocator {
             .collect()
     }
 
-    /// Returns how many online players of `account` now hold `permissions`.
+    /// Returns the online players of `account` that now hold `permissions`.
     pub(crate) fn set_permissions(
         &self,
         account: AccountId,
         permissions: &PermissionSet,
         updated_at: Option<u64>,
-    ) -> usize {
-        let mut updated = 0;
-        for entry in self.write().values_mut() {
+    ) -> Vec<Uid> {
+        let mut updated = Vec::new();
+        for (uid, entry) in self.write().iter_mut() {
             if entry.account == account && applies(&entry.account_updated_at, updated_at) {
                 entry.permissions = permissions.clone();
-                updated += 1;
+                updated.push(*uid);
             }
         }
 
@@ -458,13 +459,13 @@ impl LoginService {
         uids
     }
 
-    /// Logins still entering keep it for their attach, returning how many present players took it.
+    /// Logins still entering keep it for their attach; returns the present players that took it.
     pub(crate) fn set_permissions(
         &self,
         account: AccountId,
         permissions: &PermissionSet,
         updated_at: Option<u64>,
-    ) -> usize {
+    ) -> Vec<Uid> {
         for attempt in lock(&self.attempts)
             .iter()
             .filter(|attempt| attempt.account == account)

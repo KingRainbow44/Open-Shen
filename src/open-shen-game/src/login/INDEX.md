@@ -12,8 +12,8 @@ node bookkeeping, kicks, ping and the client language.
 - `account.rs`: sdk's `account.get` ban and delete check at login (a ban refused `BLACK_UID`, a
   delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked) that also reads the
   account's permission set; `kick_account`, the `AccountChangedNotify` ban and delete kicks and
-  the permissions refresh, each dropped for a login or player that already read a newer
-  `updated_at_ms`.
+  the permissions refresh (copied into each player's world `Grants` too), each dropped for a
+  login or player that already read a newer `updated_at_ms`.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
   response, then the offline ops the born screen held; `AutoBorn` (`[game.debug] auto_born`) and
@@ -29,7 +29,8 @@ node bookkeeping, kicks, ping and the client language.
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
   `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify`, then
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
-  `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`; both
+  `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`,
+  `Grants` (the locator's permissions, written at attach); both
   insert the session's `ProtocolVersion` from `TunnelSessionOpen.protocol_version`;
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
 - `hotfix.rs`: `with_versions`, `PlayerLoginRsp`'s version and resource fields from the session's
