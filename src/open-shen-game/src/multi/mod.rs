@@ -24,7 +24,7 @@ use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::ListServersReq;
-use open_shen_transport::{Broker, Context, PartitionRpc, PartitionTopic, ServiceKind};
+use open_shen_transport::{Broker, Context, PartitionRpc, PartitionTopic, ServiceKind, Topic};
 use open_shen_types::{Retcode, Uid};
 use tokio_util::task::TaskTracker;
 use tracing::debug;
@@ -137,6 +137,20 @@ impl ServerCalls {
     ) -> Result<(), String> {
         let context = Context::for_player(caller);
         let route = self.broker.topic_part(topic, PartitionMap::REGION.0);
+        let sent = self.broker.publish(&route, message, &context).await;
+
+        sent.map_err(|error| error.to_string())
+    }
+
+    /// `message` on a node topic, as `caller`'s context.
+    pub(crate) async fn publish_node<M: Message>(
+        &self,
+        caller: Uid,
+        topic: &Topic<M>,
+        message: &M,
+    ) -> Result<(), String> {
+        let context = Context::for_player(caller);
+        let route = self.broker.topic(topic);
         let sent = self.broker.publish(&route, message, &context).await;
 
         sent.map_err(|error| error.to_string())

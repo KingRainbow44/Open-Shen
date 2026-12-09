@@ -8,8 +8,8 @@ use open_shen_ecs::persist::mark_dirty;
 use open_shen_ecs::prelude::PlayerIndex;
 use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
-    Endpoint, KickPlayerNotify, LoginAbortNotify, PlayerPresence, PlayerStatus, PlayerStatusNotify,
-    ReannounceReq, ReannounceRsp, TunnelSessionTransfer,
+    Endpoint, KickPlayerNotify, LoginAbortNotify, NicknameChangedNotify, PlayerPresence,
+    PlayerStatus, PlayerStatusNotify, ReannounceReq, ReannounceRsp, TunnelSessionTransfer,
 };
 use open_shen_transport::tunnel::OutboundBatch;
 use open_shen_transport::{
@@ -24,7 +24,7 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
-use super::{LoginEpoch, PendingTransfer};
+use super::{LoginEpoch, PendingTransfer, nickname};
 use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
 use crate::save::queue::{AckOutcome, AfterAck, AggregateKey, SaveEvent};
@@ -426,8 +426,32 @@ async fn reannounce(env: &RuntimeEnv) {
         .request(&route, &request, &Context::new_trace())
         .await
     {
-        Ok(rsp) => on_reannounce_rsp(env, rsp),
+        Ok(rsp) => {
+            on_reannounce_rsp(env, rsp);
+            env.login.spawn(reannounce_nicknames(env.clone()));
+        }
         Err(error) => warn!("re-announce failed: {error}"),
+    }
+}
+
+/// Sends each world's nicknames as read, so a rename can only race the one publish.
+async fn reannounce_nicknames(env: RuntimeEnv) {
+    let route = env.broker.topic(&node::PLAYER_NICKNAME);
+    for world in env.directory.handles() {
+        let players = match world.run(|cx| nickname::nicknames(cx.world)).await {
+            Ok(players) if players.is_empty() => continue,
+            Ok(players) => players,
+            Err(error) => {
+                debug!("nicknames of a world not read: {error}");
+                continue;
+            }
+        };
+
+        let notify = NicknameChangedNotify { players, ..NicknameChangedNotify::default() };
+        let context = Context::new_trace();
+        if let Err(error) = env.broker.publish(&route, &notify, &context).await {
+            warn!("re-announced nicknames not published: {error}");
+        }
     }
 }
 

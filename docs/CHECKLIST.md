@@ -688,6 +688,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a server debug log of each hit's client number beside both creatures' fight props, levels and attack site, which only the server holds; then record a 7.2 session of hits for the golden test, 043 12-06): CMB-31
 - [ ] build (map 7.2 cmd 7097 in the protocol repository, the `ABC` page's start: packed repeated uint32 at 1, bool at 5, 074 12-06): GCG-65 (test)
 - [ ] build (map the 7.2 artifact set entry's maps at 4 and 5 and list at 6 and the reliquary pair's prop at 7 and weight at 12 in base and v72, then fill the set requests from `AvatarRecommendDataExcelConfigData`, 056 12-06): ACC-177 (test)
+- [ ] build (nickname targeting in the command dispatcher, which reads `player.online`): PLT-317 (test)
 - [ ] build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap, 045 12-06): CMB-109 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's list at 14; which of 9326's lists at 2 and 8 holds the per-element sets; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 056 12-06): ACC-177 (test)

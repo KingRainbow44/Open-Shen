@@ -8,6 +8,7 @@ mod enter;
 mod hotfix;
 pub mod language;
 mod load;
+pub(crate) mod nickname;
 pub(crate) mod node;
 pub mod ping;
 pub mod segment_crc;
