@@ -1,8 +1,7 @@
 //! Player-quest's admin commands: finish a talk, set daily tasks, start the Abyss war.
 
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, Style, TargetRule, Text, arg, command, literal,
-    player, text,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::plugin::Registrar;
 use open_shen_ecs::prelude::{Entity, GameData, World, WorldCommand, WorldExec, target_uid};
@@ -117,15 +116,14 @@ fn set_tasks(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
         )),
     })?;
 
-    let mut line = text!("Set the daily tasks of player {uid:player} to ", uid);
-    for (index, id) in ids.iter().enumerate() {
-        if index > 0 {
-            line.push(Style::Plain, ", ");
-        }
-        line.push(Style::Value, id);
-    }
+    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+    let line = text!(
+        "Set the daily tasks of player {uid:player} to {ids:value}.",
+        uid,
+        ids = ids.join(", ")
+    );
 
-    Ok(Reply::success(line.plain(".")))
+    Ok(Reply::success(line))
 }
 
 fn claim(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
