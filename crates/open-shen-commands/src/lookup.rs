@@ -116,6 +116,7 @@ pub trait Lookup {
     /// A name, or a decimal id to check against the table.
     fn resolve(&self, key: LookupKey, word: &str, cx: &LookupCx<'_>) -> Resolved;
 
+    /// Never capped between two rows of one name: completion counts them to spot a shared name.
     fn suggest(&self, key: LookupKey, prefix: &str, cx: &LookupCx<'_>) -> Vec<Candidate>;
 }
 
