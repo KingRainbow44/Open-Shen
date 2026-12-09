@@ -17,6 +17,7 @@ pub mod suggest;
 pub mod text;
 pub mod tree;
 pub mod usage;
+pub mod wire;
 
 #[cfg(test)]
 mod testing;
@@ -35,3 +36,4 @@ pub use tree::{
     CommandDef, CommandTree, NamedParam, Node, NodeDef, NodeId, NodeKind, RAW_WORDS, RunId,
     TargetRule, arg, command, legacy, literal, player,
 };
+pub use wire::{FlatNode, FlatTree, WireError};

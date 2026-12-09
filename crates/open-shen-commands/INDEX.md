@@ -41,3 +41,5 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/tree.rs`: `CommandTree`, its nodes and the builder: `command`, `literal`, `arg`, `player`,
   `legacy`.
 - `src/usage.rs`: Usage lines generated from a tree, for help and parse errors.
+- `src/wire.rs`: `FlatTree`, the serde form other servers receive, its stable hash and its
+  checked rebuild.
