@@ -4,6 +4,7 @@
 mod macros;
 
 mod codes;
+mod command_grants;
 mod ids;
 mod math;
 mod permission;
@@ -15,6 +16,7 @@ pub use codes::enums::{
 };
 pub use codes::fight_prop::FightProp;
 pub use codes::retcode::Retcode;
+pub use command_grants::{GrantMigration, SPLIT_COMMANDS, SplitCommand};
 pub use ids::entity::{EntityCategory, EntityId, EntityIdError};
 pub use ids::item::ItemCount;
 pub use ids::{

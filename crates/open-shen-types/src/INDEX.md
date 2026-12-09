@@ -14,6 +14,8 @@ retcodes, session values and permission sets.
 - `codes/fight_prop.rs`: `FightProp`, every Grasscutter fight property plus the HP debt props.
 - `codes/mod.rs`: Client code table module list.
 - `codes/retcode.rs`: `Retcode` newtype, the hand-kept `KNOWN` subset of `retcode.proto` names.
+- `command_grants.rs`: `SPLIT_COMMANDS`, every command with subcommand nodes and its subcommands,
+  and `PermissionSet::migrate_command_grants`, the one-time rewrite of grants stored before them.
 - `ids/entity.rs`: `EntityId` (neutral `category << 27 | index`), `EntityCategory`, `to_wire` and
   `from_wire` per client shift, `is_client_allocated`, `i64` conversions for Lua.
 - `ids/item.rs`: `ItemCount`, an item id with a count.
