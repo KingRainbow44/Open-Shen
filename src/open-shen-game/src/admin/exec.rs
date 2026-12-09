@@ -825,7 +825,8 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
-    use crate::commands::{self, CommandRegistry, CommandSpec, SpecKind, TargetRule};
+    use crate::commands::handler::Handler;
+    use crate::commands::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
     use crate::runtime::testing::fixture_pack;
 
     fn rain(_: &mut World, _: Entity, args: &[String]) -> Result<Vec<String>, String> {
@@ -1539,19 +1540,17 @@ mod tests {
         quests.run(QuestAction::ACCEPT, TALKED_STEP, false).unwrap();
         let player = quests.player;
         let mut run = |line: &str| {
-            let words = crate::commands::args::tokenize(line).unwrap();
-            commands::talk(&mut quests.world, player, &words)
+            let mut talk = open_shen_player_quest::commands::commands().into_iter();
+            let talk = talk.find(|command| command.name() == "talk").unwrap();
+            let talk = talk.map_runs(Handler::World);
+            crate::commands::testing::run_on(&mut quests.world, player, talk, line)
         };
 
-        let finished = run("finish 90401");
-        let unknown = run("finish 4242");
-        let bad_lines = ["", "finish", "start 90401", "finish x", "finish 90401 1"].map(run);
+        let finished = run("talk finish @s 90401");
+        let unknown = run("talk finish @s 4242");
 
-        assert_eq!(finished, Ok(vec!["finished talk 90401".to_owned()]));
-        assert_eq!(unknown, Err("no talk 4242".to_owned()));
-        for bad in bad_lines {
-            assert_eq!(bad, Err(format!("usage: {}", commands::TALK_USAGE)));
-        }
+        assert_eq!(finished, Ok("Finished talk 90401.".to_owned()));
+        assert_eq!(unknown, Err("No talk has the id 4242.".to_owned()));
 
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
         assert!(is_talk_finished(&quests.world, player, TALK));

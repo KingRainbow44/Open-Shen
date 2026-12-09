@@ -12,6 +12,11 @@ impl Retcode {
     pub const fn is_success(self) -> bool {
         self.0 == Self::SUCC.0
     }
+
+    /// `The game refused it (retcode 2034, RET_AVATAR_NOT_EXIST).`
+    pub fn refusal(self) -> String {
+        format!("The game refused it ({self}).")
+    }
 }
 
 /// `retcode -1, RET_FAIL`, or `retcode 987654` for a code with no known name.
@@ -645,6 +650,15 @@ mod tests {
     fn a_retcode_displays_its_name_when_it_has_one() {
         assert_eq!(Retcode::FAIL.to_string(), "retcode -1, RET_FAIL");
         assert_eq!(Retcode(987_654).to_string(), "retcode 987654");
+    }
+
+    #[test]
+    fn a_refusal_names_the_retcode_and_its_name_when_known() {
+        let known = Retcode::FAIL.refusal();
+        let unknown = Retcode(-77_777).refusal();
+
+        assert_eq!(known, "The game refused it (retcode -1, RET_FAIL).");
+        assert_eq!(unknown, "The game refused it (retcode -77777).");
     }
 
     #[test]

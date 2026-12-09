@@ -14,7 +14,8 @@ retcodes, session values and permission sets.
 - `codes/fight_prop.rs`: `FightProp`, every Grasscutter fight property plus the HP debt props.
 - `codes/mod.rs`: Client code table module list.
 - `codes/retcode.rs`: `Retcode` newtype, the hand-kept `KNOWN` subset of `retcode.proto` names,
-  and a `Display` that names a known code (`retcode -1, RET_FAIL`).
+  a `Display` that names a known code (`retcode -1, RET_FAIL`) and `refusal` (the reply sentence
+  naming a refused retcode).
 - `command_grants.rs`: `SPLIT_COMMANDS`, every command with subcommand nodes and its subcommands,
   `PermissionSet::migrate_command_grants`, the one-time rewrite of grants stored before them, and
   `PermissionSet::exact_command_warnings`, a warning per exact node that reaches no subcommand.

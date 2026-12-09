@@ -3483,6 +3483,7 @@ name = "open-shen-player-core"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-proto",
  "open-shen-protobuf",
@@ -3499,6 +3500,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "metrics",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-player-core",
  "open-shen-proto",
@@ -3993,6 +3995,7 @@ name = "open-shen-world-ability"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-ecs",
  "open-shen-proto",
  "open-shen-resources",
@@ -4044,6 +4047,7 @@ name = "open-shen-world-gadget"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-common",
  "open-shen-ecs",
  "open-shen-lua",
@@ -4127,6 +4131,7 @@ name = "open-shen-world-scene"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-common",
  "open-shen-ecs",
  "open-shen-proto",

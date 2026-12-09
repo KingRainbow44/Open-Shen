@@ -10,7 +10,7 @@ use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
-use super::hooks::{GameHooks, lang_of};
+use super::hooks::GameHooks;
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
@@ -188,11 +188,6 @@ impl Console {
     /// `execute` for `admin.run`, where a line that ran nothing gets a row too.
     pub(crate) async fn execute_audited(&self, line: Line<'_>) -> Executed {
         self.dispatcher.execute_audited(line).await
-    }
-
-    /// The language a caller's code names, else the console's.
-    pub(crate) fn lang_of(&self, code: Option<&str>) -> Lang {
-        code.and_then(lang_of).unwrap_or(self.lang)
     }
 
     pub(crate) async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
@@ -551,7 +546,7 @@ mod tests {
         let console = console(game, Duration::from_secs(10));
         let operator = Caller::Console { server: GAME };
 
-        let ran = spawn_line(&console, operator, "*", "quest-report --live");
+        let ran = spawn_line(&console, operator, "*", "quest-report live");
         let entry = next_row(&mut audits).await;
 
         let executed = within(ran).await.unwrap();
@@ -564,7 +559,7 @@ mod tests {
             (entry.op.as_str(), entry.target_uid, entry.outcome.as_str()),
             ("quest-report", 0, "ok")
         );
-        assert_eq!(entry.canonical_line, "quest-report --live");
+        assert_eq!(entry.canonical_line, "quest-report live");
         no_more_rows(&mut audits).await;
     }
 
@@ -575,13 +570,13 @@ mod tests {
         let console = console(game, Duration::from_secs(10));
         let operator = Caller::Console { server: GAME };
 
-        let ran = spawn_line(&console, operator, "*", "questreport --live");
+        let ran = spawn_line(&console, operator, "*", "questreport LIVE");
         let entry = next_row(&mut audits).await;
 
         within(ran).await.unwrap();
         assert_eq!(
             (entry.op.as_str(), entry.canonical_line.as_str()),
-            ("quest-report", "quest-report --live")
+            ("quest-report", "quest-report live")
         );
     }
 

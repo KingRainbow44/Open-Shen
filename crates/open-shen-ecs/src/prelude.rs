@@ -29,7 +29,7 @@ pub use crate::persist::{
 };
 pub use crate::plugin::{
     Handler, HandlerCtx, LoginRank, PLUGIN_API, Phase, PlayerPhase, Plugin, ReactSchedule,
-    Registrar, Registry, RegistryError, TickSchedule, WorldCommand, WorldExec,
+    Registrar, Registry, RegistryError, TickSchedule, WorldCommand, WorldExec, target_uid,
 };
 pub use crate::rng::WorldRng;
 pub use crate::seam::{

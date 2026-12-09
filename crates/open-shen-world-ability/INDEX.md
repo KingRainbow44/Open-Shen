@@ -11,6 +11,7 @@ authorities read.
 
 ---
 
+- `src/commands.rs`: The plugin's admin command `train call <player>`, `commands` and `register`.
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
   (`hp/mod.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy

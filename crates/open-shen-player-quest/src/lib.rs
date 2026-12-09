@@ -3,6 +3,7 @@
 pub mod analysis;
 pub mod api;
 mod chapter;
+pub mod commands;
 pub mod cond;
 mod config;
 pub mod content;
@@ -147,6 +148,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(story::coop::on_take_reward);
     registrar.on_request(story::coop::on_save_dialog);
     registrar.on_request(story::coop::on_set_viewed);
+    commands::register(registrar);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {

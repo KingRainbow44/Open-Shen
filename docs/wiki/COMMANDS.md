@@ -32,15 +32,14 @@ anywhere in the line. A line with none runs on the player set with `target`, els
 
 ## abysswar
 
-Start an Abyss war level or limit region for the player.
+Start an Abyss war level or limit region for a player.
 
-- `abysswar start <level|region> <id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `abysswar start <player> level <level>`
+- `abysswar start <player> region <region>`
 
 Targets an online player.
 
-Permissions: `command.abysswar`, `command.abysswar.others`.
+Permissions: `command.abysswar`, `command.abysswar.start`, `command.abysswar.others`.
 
 ## actdungeon
 
@@ -91,25 +90,21 @@ Permissions: `command.areaexplore`, `command.areaexplore.others`.
 
 ## avatar
 
-Give the player an avatar, or set an owned avatar's level.
+Give a player an avatar, or set the level of one they own.
 
-- `avatar add <avatar_id>`
-- `avatar level <avatar_id> <level>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `avatar add <player> <avatar>`: Give the player an avatar they do not own yet.
+- `avatar level <player> <avatar> <level>`: Set an owned avatar's level, raising its ascension as needed.
 
 Targets an online player.
 
-Permissions: `command.avatar`, `command.avatar.others`.
+Permissions: `command.avatar`, `command.avatar.add`, `command.avatar.level`, `command.avatar.others`.
 
 ## chatban
 
-Keep the player from world and private chat for a time, or lift it.
+Keep a player out of world and private chat for some seconds, or lift it.
 
-- `chatban <seconds>`
-- `chatban off`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `chatban <player> <seconds>`
+- `chatban <player> off`
 
 Targets an online player.
 
@@ -129,11 +124,9 @@ Permissions: `command.chess`, `command.chess.finishmap`, `command.chess.clearmap
 
 ## clock
 
-Move the player's in-world clock forward to a time of day.
+Move a player's in-world clock forward to a time of day.
 
-- `clock <hour>[:<minute>]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `clock <player> <time>`
 
 Targets an online player.
 
@@ -141,29 +134,25 @@ Permissions: `command.clock`, `command.clock.others`.
 
 ## daily
 
-Run the player's daily reset now, even before a saved reset on a later day.
+Run a player's daily reset now, even before a saved reset on a later day.
 
-- `daily refresh`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `daily refresh <player>`
 
 Targets an online player.
 
-Permissions: `command.daily`, `command.daily.others`.
+Permissions: `command.daily`, `command.daily.refresh`, `command.daily.others`.
 
 ## dailytask
 
-Replace the player's commissions, claim the score reward or zero task vars.
+Replace a player's daily tasks, claim their score reward or zero task variables.
 
-- `dailytask set <daily_task_id...>`
-- `dailytask claim`
-- `dailytask resetvar [daily_task_id]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `dailytask set <player> <tasks>...`: Replace the daily tasks, stamped as today's refresh.
+- `dailytask claim <player>`: Claim the daily score reward, as the talk with Katheryne does.
+- `dailytask resetvar <player> [task]`: Zero the variables of every daily task, or of one.
 
 Targets an online player.
 
-Permissions: `command.dailytask`, `command.dailytask.others`.
+Permissions: `command.dailytask`, `command.dailytask.set`, `command.dailytask.claim`, `command.dailytask.resetvar`, `command.dailytask.others`.
 
 ## dungeon
 
@@ -256,9 +245,7 @@ Read the pack's gacha tables again and swap them into every world on this game.
 
 - `gacha reload`
 
-This command is not yet on the command tree. The usage above is that of its previous parser.
-
-Permissions: `command.gacha`.
+Permissions: `command.gacha`, `command.gacha.reload`.
 
 ## gallery
 
@@ -469,9 +456,7 @@ Permissions: `command.list`.
 
 Lock scene points again, as before an unlock, until a quest opens them.
 
-- `lockpoint <scene_id> <point_id...>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `lockpoint <player> <scene> <points>...`
 
 Targets an online player.
 
@@ -493,11 +478,9 @@ Permissions: `command.mail`, `command.mail.others`.
 
 ## mpblock
 
-Block the player from co-op for some seconds, kicking its guests; 0 lifts it.
+Block a player from co-op for some seconds, kicking their guests; 0 lifts it.
 
-- `mpblock <seconds>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `mpblock <player> <seconds>`
 
 Targets an online player.
 
@@ -518,13 +501,11 @@ Permissions: `command.mpplay`, `command.mpplay.open`, `command.mpplay.close`, `c
 
 ## openstate
 
-Set an open state, open every one, or reset to what a fresh login opens.
+Set an open state, open every one, or go back to what a fresh login opens.
 
-- `openstate <id> [value]`
-- `openstate all`
-- `openstate reset`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `openstate <player> all`
+- `openstate <player> reset`
+- `openstate <player> <open_state> [value]`
 
 Targets an online player.
 
@@ -570,23 +551,24 @@ Permissions: `command.quest`, `command.quest.accept`, `command.quest.force`, `co
 
 ## quest-report
 
-List the main quests the gate blocks, with this game's failed execs.
+Report which main quests the quest gate blocks, with this game's failed execs.
 
-- `quest-report --live [--json] [--main <id>]`
+- `quest-report live [json] [m=<main>]`: Report on this game's pack and plugins; json prints it as JSON.
 
-This command is not yet on the command tree. The usage above is that of its previous parser.
+Named parameters:
+
+- `m=<main>` or `main=<main>`
 
 Aliases: `questreport`.
 
-Permissions: `command.questreport`.
+Permissions: `command.questreport`, `command.questreport.live`.
 
 ## questblock
 
-Let the player into co-op past its co-op blocking quests, or restore the block.
+Let a player into co-op past their co-op blocking quests, or restore the block.
 
-- `questblock unlock|normal`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `questblock <player> unlock`
+- `questblock <player> normal`
 
 Targets an online player.
 
@@ -626,11 +608,9 @@ Permissions: `command.recharge`, `command.recharge.others`.
 
 ## relog
 
-Send the player back to the login screen to log in again.
+Make a player's client reconnect and log in again by itself.
 
-- `relog`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `relog <player>`
 
 Aliases: `reconnect`.
 
@@ -702,27 +682,23 @@ Permissions: `command.suite`, `command.suite.others`.
 
 ## talent
 
-Unlock an owned avatar's constellations up to a count, free.
+Unlock an owned avatar's constellations up to a count, for free.
 
-- `talent unlock <avatar_id> <count>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `talent unlock <player> <avatar> <count>`
 
 Targets an online player.
 
-Permissions: `command.talent`, `command.talent.others`.
+Permissions: `command.talent`, `command.talent.unlock`, `command.talent.others`.
 
 ## talk
 
 Finish a talk as the client's talk request does: its execs, then its quests.
 
-- `talk finish <talk_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `talk finish <player> <talk>`
 
 Targets an online player.
 
-Permissions: `command.talk`, `command.talk.others`.
+Permissions: `command.talk`, `command.talk.finish`, `command.talk.others`.
 
 ## target
 
@@ -737,15 +713,13 @@ Any caller may run this command.
 
 ## team
 
-Replace the player's field team, the first avatar leading.
+Replace a player's field team, the first avatar leading it.
 
-- `team set <avatar_id...>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `team set <player> <avatars>...`
 
 Targets an online player.
 
-Permissions: `command.team`, `command.team.others`.
+Permissions: `command.team`, `command.team.set`, `command.team.others`.
 
 ## time
 
@@ -771,15 +745,13 @@ Permissions: `command.tp`, `command.tp.others`.
 
 ## train
 
-Call the player's Snezhnaya train where they stand.
+Call a player's Snezhnaya train to where they stand.
 
-- `train call`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `train call <player>`
 
 Targets an online player.
 
-Permissions: `command.train`, `command.train.others`.
+Permissions: `command.train`, `command.train.call`, `command.train.others`.
 
 ## unlockmap
 
@@ -804,12 +776,10 @@ Permissions: `command.vintage`, `command.vintage.booth`, `command.vintage.hunt`,
 
 ## weather
 
-Force the climate of the player's weather area, or clear it.
+Force the climate of the weather area a player stands in, or clear it.
 
-- `weather sunny|cloudy|rain|thunderstorm|snow|mist|desert [forecasts]`
-- `weather clear`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `weather <player> clear`
+- `weather <player> <climate> [forecasts]`
 
 Targets an online player.
 

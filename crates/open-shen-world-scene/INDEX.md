@@ -84,6 +84,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
   `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
   `resetCurClimateMeter`) move the meter for 045's climate actions.
+- `src/commands.rs`: The plugin's admin command `clock <player> <hour>[:<minute>]`, `commands` and
+  `register`.
 - `src/config.rs`: `WorldSceneConfig` (with `check_unexpected_pos`) and `SpeedCheckConfig`, the
   `[game.world]` switches (`keep_last_valid_across_console_tp` the only looser-than-official one).
 - `src/enter/handshake/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's

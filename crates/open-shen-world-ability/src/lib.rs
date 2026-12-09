@@ -1,5 +1,6 @@
 //! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
 
+pub mod commands;
 pub mod error;
 pub mod exec;
 pub mod grant;
@@ -110,6 +111,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<ClientAbilitiesInitFinishCombineNotify>(invoke::init::on_init_finish_combine);
     r.on_notify::<ClientAbilityChangeNotify>(invoke::init::on_ability_change);
     r.on_event(sync::on_transfer_finished);
+    commands::register(r);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {

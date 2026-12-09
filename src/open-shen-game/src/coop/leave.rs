@@ -1,8 +1,8 @@
 //! Leaving a co-op world: back to one's own world, the host's kick, and the dissolve.
 
 use open_shen_ecs::prelude::{
-    Entity, HandlerCtx, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock, World,
-    WorldKind, WorldOwner, emit, send,
+    Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
+    WorldOwner, emit, send,
 };
 use open_shen_feature_match::match_state::{MatchState, on_team_started};
 use open_shen_player_core::team::{selected_avatars, share_grown_field};
@@ -140,24 +140,11 @@ pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     kick(world, owner, target, QuitReason::KICK_BY_PLAY);
 }
 
-pub(crate) const MP_BLOCK_USAGE: &str = "mpblock <seconds>";
-
-/// Official `onServerBlockPlayerMpNotify` as the `mpblock <seconds>` command; 0 lifts the block.
-pub(crate) fn mp_block(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let usage = || format!("usage: {MP_BLOCK_USAGE}");
-    let [seconds] = args else {
-        return Err(usage());
-    };
-    let seconds = seconds.parse::<u32>().map_err(|_| usage())?;
-
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+/// Blocks `uid` from co-op for `seconds` (0 lifts it), kicking its guests or sending it home.
+pub(crate) fn mp_block(world: &mut World, player: Entity, uid: Uid, seconds: u32) {
     if seconds == 0 {
         world.entity_mut(player).insert(MpBlock(0));
-        return Ok(vec![format!("lifted the co-op block of {uid}")]);
+        return;
     }
 
     let now = u32::try_from(world.resource::<WallClock>().now().as_secs()).unwrap_or(u32::MAX);
@@ -191,8 +178,6 @@ pub(crate) fn mp_block(
         let notify = MpBlockNotify { end_time: end, ..MpBlockNotify::default() };
         send(world, Recipient::Player(uid), notify);
     }
-
-    Ok(vec![format!("blocked {uid} from co-op until {end}")])
 }
 
 /// The host asked for single mode with guests here.
@@ -703,7 +688,7 @@ mod tests {
         let end = coop
             .on(HOST, |world| {
                 let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
-                mp_block(world, guest, &["60".to_owned()]).unwrap();
+                mp_block(world, guest, GUEST, 60);
                 world.get::<MpBlock>(guest).unwrap().0
             })
             .await;

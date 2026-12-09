@@ -5,7 +5,6 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
 use open_shen_types::{ItemLimitType, shared_prefix};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_scene::weather::ClimateType;
 
 /// The hand list's name for `PAIMON`, which players know the die by.
 const OMNI: &str = "OMNI";
@@ -25,16 +24,6 @@ pub fn player_prop() -> ArgType {
 pub fn player_prop_of(choice: &str) -> Option<PlayerProp> {
     let bare = choice.strip_prefix(PROP_PREFIX).unwrap_or(choice);
     PlayerProp::from_name(bare)
-}
-
-/// `sunny` or `CLIMATE_SUNNY`; never `CLIMATE_NONE`.
-pub fn climate() -> ArgType {
-    let names: Vec<&str> = (1..).map_while(|code| ClimateType(code).name()).collect();
-    choice(&names)
-}
-
-pub fn climate_of(choice: &str) -> Option<ClimateType> {
-    ClimateType::from_name(choice).filter(|climate| *climate != ClimateType::NONE)
 }
 
 /// `quest_start` or `EVENT_QUEST_START`; never `EVENT_NONE`.
@@ -128,19 +117,13 @@ mod tests {
         prefix: Option<&'static str>,
     }
 
-    fn every_choice() -> [EnumChoice; 6] {
+    fn every_choice() -> [EnumChoice; 5] {
         [
             EnumChoice {
                 label: "prop",
                 ty: player_prop(),
                 reads: |name| player_prop_of(name).is_some(),
                 prefix: Some("PROP_"),
-            },
-            EnumChoice {
-                label: "climate",
-                ty: climate(),
-                reads: |name| climate_of(name).is_some(),
-                prefix: Some("CLIMATE_"),
             },
             EnumChoice {
                 label: "event",
@@ -211,8 +194,6 @@ mod tests {
             player_prop_of("PROP_PLAYER_LEVEL"),
             Some(PlayerProp::PlayerLevel)
         );
-        assert_eq!(climate_of("CLIMATE_SUNNY"), Some(ClimateType(1)));
-        assert_eq!(climate_of("CLIMATE_NONE"), None);
         assert_eq!(event_of("EVENT_QUEST_START"), Some(EventType::QuestStart));
         assert_eq!(event_of("EVENT_NONE"), None);
         assert_eq!(gcg_level_type_of("BOSS"), Some(GCGLevelType::BOSS));

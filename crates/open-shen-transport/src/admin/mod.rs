@@ -89,7 +89,7 @@ pub enum AdminError {
     NotFound(String),
     #[error("{0}")]
     BadArgument(String),
-    #[error("{}", refused(*.0))]
+    #[error("{}", .0.refusal())]
     Rejected(Retcode),
     /// A full sentence, since only the sender knows which game lacked the command.
     #[error("{0}")]
@@ -106,11 +106,6 @@ pub enum AdminError {
     Timeout(String),
     #[error("The server failed to finish the request: {0}.")]
     Internal(String),
-}
-
-/// `The game refused it (retcode 2034, RET_AVATAR_NOT_EXIST).`
-fn refused(retcode: Retcode) -> String {
-    format!("The game refused it ({retcode}).")
 }
 
 impl fmt::Display for Caller {
