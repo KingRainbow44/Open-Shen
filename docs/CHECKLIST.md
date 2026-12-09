@@ -417,7 +417,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.40** Item, prop and character commands (12 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
 - [ ] **ACC 1.41** World and combat commands (35 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (8 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329
-- [ ] **ACC 1.43** Session, server and clock commands (12 tests): ACC-236, ACC-237, ACC-238, ACC-239, ACC-240, ACC-275, ACC-294, ACC-325
+- [ ] **ACC 1.43** Session, server and clock commands (13 tests): ACC-236, ACC-237, ACC-238, ACC-239, ACC-240, ACC-275, ACC-294, ACC-325
 - [ ] **ACC 1.44** Feature commands (27 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323, ACC-345, ACC-278, ACC-300
 - [ ] **ACC 1.45** The seam: routes, facts and intents (1 test): ACC-283
 - [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5, WLD-12, WLD-10
