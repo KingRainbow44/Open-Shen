@@ -1,5 +1,6 @@
 //! The `time` command: moves the region's game clock through the router's `Clock` op.
 
+use open_shen_commands::arg::{BadDuration, duration_seconds};
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::admin::{AdminOp, ClockOp, admin_op, clock_op};
 
@@ -7,7 +8,7 @@ use super::handler::Handler;
 use super::stock_op;
 
 const INSTANT_EXAMPLE: &str = "2026-11-30T04:00:00Z";
-const SHIFT_EXAMPLE: &str = "+7d, -1d12h or 90m";
+const SHIFT_EXAMPLE: &str = "+7d, -1h30m or 90";
 
 pub(super) fn time() -> CommandDef<Handler> {
     command("time", "command.time")
@@ -61,46 +62,24 @@ fn instant_ms(word: &str) -> Result<u64, Failure> {
     u64::try_from(instant.as_millisecond()).map_err(|_| bad())
 }
 
-/// A signed sum of `<n>d`, `<n>h`, `<n>m` and `<n>s` groups, in milliseconds.
+/// An optional sign, then `duration_seconds`'s form, in milliseconds.
 fn shift_ms(word: &str) -> Result<i64, Failure> {
-    let bad = || {
-        Failure::invalid(format!(
-            "\"{word}\" is not a duration. Write it like {SHIFT_EXAMPLE}."
-        ))
-    };
-
-    let (sign, mut rest) = match word.strip_prefix('-') {
+    let (sign, magnitude) = match word.strip_prefix('-') {
         Some(rest) => (-1, rest),
         None => (1, word.strip_prefix('+').unwrap_or(word)),
     };
 
-    if rest.is_empty() {
-        return Err(bad());
-    }
+    let too_long = || Failure::invalid(format!("\"{word}\" is too long a shift for the clock."));
+    let seconds = duration_seconds(magnitude).map_err(|bad| match bad {
+        BadDuration::Malformed => Failure::invalid(format!(
+            "\"{word}\" is not a duration. Write it like {SHIFT_EXAMPLE}."
+        )),
+        BadDuration::Overflow => too_long(),
+    })?;
 
-    let mut total: i64 = 0;
-    while !rest.is_empty() {
-        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        let (number, tail) = rest.split_at(digits);
-        let mut tail = tail.chars();
-        let unit = tail.next().and_then(unit_ms).ok_or_else(bad)?;
-        let number: i64 = number.parse().map_err(|_| bad())?;
-        let group = number.checked_mul(unit).ok_or_else(bad)?;
-        total = total.checked_add(group).ok_or_else(bad)?;
-        rest = tail.as_str();
-    }
+    let ms = seconds.checked_mul(1_000).ok_or_else(too_long)?;
 
-    Ok(sign * total)
-}
-
-fn unit_ms(unit: char) -> Option<i64> {
-    match unit {
-        'd' => Some(86_400_000),
-        'h' => Some(3_600_000),
-        'm' => Some(60_000),
-        's' => Some(1_000),
-        _ => None,
-    }
+    Ok(sign * ms)
 }
 
 #[cfg(test)]
@@ -139,24 +118,47 @@ mod tests {
     }
 
     #[test]
-    fn time_shift_sums_day_hour_minute_and_second_groups() {
+    fn time_shift_signs_a_duration_and_moves_by_milliseconds() {
         let shift = |by: &str| change(&format!("time shift {by}"));
+        let cases = [
+            ("+7d", 604_800_000),
+            ("-1d12h", -129_600_000),
+            ("90m", 5_400_000),
+            ("1h30s", 3_630_000),
+            ("90", 90_000),
+            ("-90", -90_000),
+            ("+0", 0),
+            ("-1h30m", -5_400_000),
+            ("7D", 604_800_000),
+        ];
 
-        assert_eq!(shift("+7d"), clock_op::Change::ShiftMs(604_800_000));
-        assert_eq!(shift("-1d12h"), clock_op::Change::ShiftMs(-129_600_000));
-        assert_eq!(shift("90m"), clock_op::Change::ShiftMs(5_400_000));
-        assert_eq!(shift("1h30s"), clock_op::Change::ShiftMs(3_630_000));
+        for (by, ms) in cases {
+            assert_eq!(shift(by), clock_op::Change::ShiftMs(ms), "{by}");
+        }
     }
 
     #[test]
-    fn time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow() {
-        let overflow = "+106751991168d";
+    fn time_shift_refuses_a_malformed_duration_or_a_second_sign() {
         for bad in [
-            "7", "+", "-", "d", "7x", "7d7", "1h-2m", "+-1d", "7D", overflow,
+            "+", "-", "d", "7x", "7d7", "1h-2m", "+-1d", "--5", "30s1m", "1m1m",
         ] {
             assert_eq!(
                 refused(time(), &format!("time shift {bad}")),
                 format!("Error: \"{bad}\" is not a duration. Write it like {SHIFT_EXAMPLE}.")
+            );
+        }
+    }
+
+    #[test]
+    fn time_shift_refuses_more_than_the_clock_holds() {
+        for bad in [
+            "+106751991168d",
+            "-9223372036854775807",
+            "99999999999999999999s",
+        ] {
+            assert_eq!(
+                refused(time(), &format!("time shift {bad}")),
+                format!("Error: \"{bad}\" is too long a shift for the clock.")
             );
         }
     }

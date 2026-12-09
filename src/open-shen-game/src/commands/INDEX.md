@@ -144,7 +144,8 @@ every frontend awaits (`Console`).
   check that canonical lines parse back to the same arguments, and the avatar fixture pack with its
   unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
-  writes as the region's `clock/<region>` sdk setting.
+  writes as the region's `clock/<region>` sdk setting; a shift is an optional sign, then the
+  duration argument's own form (`90`, `1h30m`), in milliseconds.
 - `widget.rs`: With feature-widget, `widget clearcd <player>` (072's `cooldown::clear`), `widget
   catch <player> <monster>` (world-ability's `AvatarCaptureRequested` settled through the seam from
   the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
