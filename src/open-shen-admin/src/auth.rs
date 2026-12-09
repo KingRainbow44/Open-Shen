@@ -110,7 +110,9 @@ impl tonic::service::Interceptor for TokenAuth {
         }
 
         let Some(entry) = matched else {
-            return Err(Status::unauthenticated("invalid token"));
+            return Err(Status::unauthenticated(
+                "The token is missing or not valid.",
+            ));
         };
 
         request.extensions_mut().insert(TokenCaller {
@@ -203,7 +205,11 @@ mod tests {
         for header in refusals {
             let status = auth().call(request(header)).unwrap_err();
             assert_eq!(status.code(), tonic::Code::Unauthenticated, "{header:?}");
-            assert_eq!(status.message(), "invalid token", "{header:?}");
+            assert_eq!(
+                status.message(),
+                "The token is missing or not valid.",
+                "{header:?}"
+            );
         }
     }
 

@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 
 use open_shen_admin_api::v1;
+use open_shen_commands::render::without_controls;
 use open_shen_commands::{Style, Text};
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
@@ -30,9 +31,14 @@ pub fn region(name: &str) -> Result<Option<Region>, AdminError> {
     }
     let region = Region::new(name);
 
-    region
-        .map(Some)
-        .map_err(|error| AdminError::BadArgument(format!("region {name:?}: {error}")))
+    region.map(Some).map_err(|_| {
+        AdminError::BadArgument(format!(
+            "\"{}\" is not a region name. A region name is at most {} lowercase letters, \
+             digits and underscores, starts with a letter and is not \"global\".",
+            without_controls(name),
+            Region::MAX_LEN
+        ))
+    })
 }
 
 /// The internal op of a `RunOp`.
@@ -43,7 +49,7 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
 
     let Some(op) = &request.op else {
         return Err(AdminError::BadArgument(
-            "the request names no op".to_owned(),
+            "The request names no operation.".to_owned(),
         ));
     };
     let op = match op {
@@ -118,7 +124,7 @@ fn spawn_op(spawn: &v1::Spawn) -> Result<SpawnOp, AdminError> {
         v1::spawn::Kind::Gadget => SpawnKind::GADGET,
         v1::spawn::Kind::Unspecified => {
             return Err(AdminError::BadArgument(
-                "spawn needs a monster or gadget kind".to_owned(),
+                "A spawn needs a monster or gadget kind.".to_owned(),
             ));
         }
     };
@@ -139,7 +145,7 @@ fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> 
         v1::grant_product::Kind::BattlePass => ProductKind::BATTLE_PASS,
         v1::grant_product::Kind::Unspecified => {
             return Err(AdminError::BadArgument(
-                "recharge needs an mcoin, card or battle pass kind".to_owned(),
+                "The product kind must be mcoin, card or battle-pass.".to_owned(),
             ));
         }
     };
@@ -157,13 +163,13 @@ fn quest_op(quest: &v1::Quest) -> Result<QuestOp, AdminError> {
         v1::quest::Action::Accept => QuestAction::ACCEPT,
         v1::quest::Action::Finish if quest.force => {
             return Err(AdminError::BadArgument(
-                "force only applies to a quest accept".to_owned(),
+                "Force applies only to a quest accept. Drop force from the request.".to_owned(),
             ));
         }
         v1::quest::Action::Finish => QuestAction::FINISH,
         v1::quest::Action::Unspecified => {
             return Err(AdminError::BadArgument(
-                "quest needs an accept or finish action".to_owned(),
+                "A quest request needs an accept or finish action.".to_owned(),
             ));
         }
     };
@@ -181,7 +187,7 @@ fn audit_result(verdict: &v1::AuditResult) -> Result<AuditResult, AdminError> {
         v1::audit_result::Kind::Signature => AuditKind::SIGNATURE,
         v1::audit_result::Kind::Unspecified => {
             return Err(AdminError::BadArgument(
-                "audit result needs a nickname or signature kind".to_owned(),
+                "An audit result needs a nickname or signature kind.".to_owned(),
             ));
         }
     };
@@ -201,7 +207,7 @@ fn rename_reset(reset: &v1::ResetAvatarRename) -> Result<ResetAvatarRename, Admi
         v1::reset_avatar_rename::Reason::Active => ResetAvatarRenameReason::ACTIVE,
         v1::reset_avatar_rename::Reason::Unspecified => {
             return Err(AdminError::BadArgument(
-                "rename reset needs an ip black list, quest audit or active reason".to_owned(),
+                "A rename reset needs an IP black list, quest audit or active reason.".to_owned(),
             ));
         }
     };
@@ -311,8 +317,14 @@ pub fn server_kind(label: &str) -> Result<u32, AdminError> {
     }
     let kind = ServiceKind::from_label(label);
 
-    kind.map(|kind| u32::from(kind as u8))
-        .ok_or_else(|| AdminError::BadArgument(format!("no server kind is called {label:?}")))
+    kind.map(|kind| u32::from(kind as u8)).ok_or_else(|| {
+        let labels: Vec<&str> = ServiceKind::ALL.iter().map(|kind| kind.label()).collect();
+        AdminError::BadArgument(format!(
+            "No server kind is called \"{}\". The kinds are {}.",
+            without_controls(label),
+            labels.join(", ")
+        ))
+    })
 }
 
 pub fn server(info: ServerInfo) -> v1::Server {
@@ -358,7 +370,7 @@ pub fn player_export(player: ExportedPlayer, exported_at_ms: u64) -> v1::PlayerE
 pub fn exported_player(export: v1::PlayerExport) -> Result<ExportedPlayer, AdminError> {
     if export.format != EXPORT_FORMAT {
         return Err(AdminError::BadArgument(format!(
-            "export format {} is not {EXPORT_FORMAT}",
+            "The export is in format {}, but this server reads format {EXPORT_FORMAT}.",
             export.format
         )));
     }
@@ -545,9 +557,10 @@ pub fn maintenance_window(
 ) -> Result<StopServerWindow, AdminError> {
     let mut allow_ips = Vec::with_capacity(request.allow_ips.len());
     for text in &request.allow_ips {
-        let ip = text
-            .parse::<IpAddr>()
-            .map_err(|_| AdminError::BadArgument(format!("{text:?} is not an IP address")))?;
+        let ip = text.parse::<IpAddr>().map_err(|_| {
+            let text = without_controls(text);
+            AdminError::BadArgument(format!("\"{text}\" is not an IP address."))
+        })?;
         allow_ips.push(ip);
     }
 
@@ -864,6 +877,11 @@ mod tests {
         assert_eq!(region("").unwrap(), None);
         assert_eq!(region("east").unwrap(), Some(Region::new("east").unwrap()));
         assert!(matches!(region("global"), Err(AdminError::BadArgument(_))));
+        assert_eq!(
+            region("e\x1b[2J").unwrap_err().to_string(),
+            "\"e\u{fffd}[2J\" is not a region name. A region name is at most 32 lowercase \
+             letters, digits and underscores, starts with a letter and is not \"global\"."
+        );
     }
 
     #[test]

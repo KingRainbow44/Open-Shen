@@ -57,7 +57,7 @@ impl Admin {
             .await;
 
         Err(Status::permission_denied(format!(
-            "missing {}",
+            "You do not have the permission {}, which this request needs.",
             missing.as_str()
         )))
     }
@@ -199,7 +199,9 @@ impl Admin {
 
         match &self.scope {
             Scope::Region(region) => Ok(region.clone()),
-            Scope::Global => Err(Status::invalid_argument("name the region")),
+            Scope::Global => Err(Status::invalid_argument(
+                "This request needs a region. Name one.",
+            )),
         }
     }
 }
@@ -210,7 +212,7 @@ impl Admin {
 fn token<T>(request: &Request<T>) -> Result<TokenCaller, Status> {
     let token = request.extensions().get::<TokenCaller>().cloned();
 
-    token.ok_or_else(|| Status::unauthenticated("invalid token"))
+    token.ok_or_else(|| Status::unauthenticated("The token is missing or not valid."))
 }
 
 fn bad(error: AdminError) -> Status {

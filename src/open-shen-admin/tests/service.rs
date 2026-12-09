@@ -243,7 +243,10 @@ async fn a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated() {
 
     let denied = denied.unwrap_err();
     assert_eq!(denied.code(), Code::PermissionDenied);
-    assert_eq!(denied.message(), "missing command.give");
+    assert_eq!(
+        denied.message(),
+        "You do not have the permission command.give, which this request needs."
+    );
     assert_eq!(code(wrong), Code::Unauthenticated);
     running.stop().await;
 }
@@ -302,7 +305,10 @@ async fn a_request_refused_after_the_node_check_is_audited() {
         (import.op.as_str(), import.target_uid),
         ("import_player", UID)
     );
-    assert_eq!(import.outcome, "export format 2 is not 1");
+    assert_eq!(
+        import.outcome,
+        "The export is in format 2, but this server reads format 1."
+    );
     let set = rows
         .try_recv()
         .expect("the window's row lands before the reply");
@@ -310,7 +316,7 @@ async fn a_request_refused_after_the_node_check_is_audited() {
         (set.op.as_str(), set.region.as_str()),
         ("set_maintenance", "dev")
     );
-    assert_eq!(set.outcome, "\"not-an-ip\" is not an IP address");
+    assert_eq!(set.outcome, "\"not-an-ip\" is not an IP address.");
     running.stop().await;
 }
 
