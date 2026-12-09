@@ -32,7 +32,8 @@ stock commands.
   spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
   parser over the raw words: an op to route, a `LocalRun`, an `AccountCall`).
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: the old parsers with pack names in the line's
-  language, local runs off the async threads, the audit tracker with the reply deadline.
+  language, `PackLookup` in it, `LocalPlayers` gathered per line, local runs off the async threads,
+  the audit tracker with the reply deadline.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
@@ -143,7 +144,5 @@ stock commands.
   (official GM `DUNGEON`, the seam's `enter_by_gm`), `dungeonteam <id>` (no official twin,
   world-dungeon's `enter::candidate::form_by_gm` on the host) and `randtask <id>` (official GM
   `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
-- `stand_in.rs`: Stand-ins until the pack lookup lands: `NoNames` resolves nothing, `LocalPlayers`
-  knows only the players online on this game.
 - `time.rs`: The `time set <RFC 3339> | time shift <+-duration> | time reset` parser into a
   `Clock` op, which the router writes as the region's `clock/<region>` sdk setting.

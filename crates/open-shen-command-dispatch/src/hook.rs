@@ -33,7 +33,8 @@ pub trait Hooks: Send + Sync + 'static {
     /// Resolves names in `language`, a client language code such as `EN`.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_>;
 
-    fn players(&self) -> &dyn Players;
+    /// Who a line's `player` argument resolves against, gathered afresh for each line.
+    fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>>;
 }
 
 /// A parsed line on its way to its handler.

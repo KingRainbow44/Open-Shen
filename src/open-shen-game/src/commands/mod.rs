@@ -10,7 +10,6 @@ pub mod players;
 pub mod registry;
 pub mod remote;
 mod scene;
-mod stand_in;
 mod time;
 
 use std::ops::RangeInclusive;

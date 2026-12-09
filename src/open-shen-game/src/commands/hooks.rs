@@ -9,7 +9,8 @@ use open_shen_transport::admin::AdminError;
 
 use super::args::Names;
 use super::handler::{self, Handler, LocalRun};
-use super::stand_in::{LocalPlayers, NoNames};
+use super::lookup::PackLookup;
+use super::players::LocalPlayers;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) struct GameHooks {
@@ -17,14 +18,15 @@ pub(crate) struct GameHooks {
     /// `[game.console] language`, for a line that names none.
     lang: Lang,
     reply_timeout: Duration,
-    players: LocalPlayers,
 }
 
 impl GameHooks {
     pub(crate) fn new(env: RuntimeEnv, lang: Lang, reply_timeout: Duration) -> Self {
-        let players = LocalPlayers(env.login.clone());
+        Self { env, lang, reply_timeout }
+    }
 
-        Self { env, lang, reply_timeout, players }
+    fn lang_of(&self, language: Option<&str>) -> Lang {
+        language.and_then(lang_of).unwrap_or(self.lang)
     }
 }
 
@@ -33,7 +35,7 @@ impl Hooks for GameHooks {
     type Local = LocalRun;
 
     fn prepare(&self, call: &Call<'_, Handler>) -> Result<Prepared<LocalRun>, Reply> {
-        let lang = call.language.and_then(lang_of).unwrap_or(self.lang);
+        let lang = self.lang_of(call.language);
         let names = Names {
             index: self.env.data.names(),
             lang,
@@ -74,12 +76,18 @@ impl Hooks for GameHooks {
         Handler::Remote
     }
 
-    fn lookup(&self, _: Option<&str>) -> Box<dyn Lookup + '_> {
-        Box::new(NoNames)
+    fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {
+        Box::new(PackLookup::new(&self.env.data, self.lang_of(language)))
     }
 
-    fn players(&self) -> &dyn Players {
-        &self.players
+    fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>> {
+        let env = self.env.clone();
+
+        Box::pin(async move {
+            let players: Box<dyn Players + Send + Sync> =
+                Box::new(LocalPlayers::gather(&env).await);
+            players
+        })
     }
 }
 

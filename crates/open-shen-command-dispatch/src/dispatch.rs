@@ -8,7 +8,7 @@ use open_shen_commands::reader::{self, quote};
 use open_shen_commands::render::plain;
 use open_shen_commands::{
     ArgValue, Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout,
-    LineOutcome, Parsed, PlayerSpec, RAW_WORDS, Reply, TargetSource,
+    LineOutcome, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, TargetSource,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
@@ -182,10 +182,11 @@ impl<K: Hooks> Dispatcher<K> {
 
     /// The reply, and whether a row was written for it.
     async fn audited(&self, line: &Line<'_>) -> (Executed, bool) {
-        let mut step = self.plan(line);
+        let players = self.hooks.players().await;
+        let mut step = self.plan(line, &*players);
         if matches!(step, Step::Unknown(_)) && self.unknown_refresh.claim() {
             self.refresh().await;
-            step = self.plan(line);
+            step = self.plan(line, &*players);
         }
 
         match step {
@@ -233,7 +234,7 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// Everything up to the first await, under the registry's lock.
-    fn plan(&self, line: &Line<'_>) -> Step<K::Local> {
+    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Step<K::Local> {
         let lookup = self.hooks.lookup(line.language);
         let cx = Context {
             caller: caller_of(&line.caller),
@@ -242,7 +243,7 @@ impl<K: Hooks> Dispatcher<K> {
                 .remembered
                 .map_or(TargetSource::None, TargetSource::Remembered),
             lookup: lookup.as_ref(),
-            players: self.hooks.players(),
+            players,
             help: line.help,
         };
 
