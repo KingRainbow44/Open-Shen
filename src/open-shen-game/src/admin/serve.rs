@@ -188,6 +188,7 @@ fn run_rsp(reply: &Reply) -> RunCommandRsp {
         retcode: Retcode::SUCC.0,
         output: render::plain(reply),
         styled: styled_lines(&reply.lines),
+        status: reply.status.into(),
         ..RunCommandRsp::default()
     }
 }
@@ -377,7 +378,10 @@ mod tests {
         let ran = run_rsp(&reply);
         let routed = command_rsp(&reply);
 
-        for (output, styled) in [(&ran.output, &ran.styled), (&routed.output, &routed.styled)] {
+        for (output, styled, status) in [
+            (&ran.output, &ran.styled, ran.status),
+            (&routed.output, &routed.styled, routed.status),
+        ] {
             assert_eq!(
                 output,
                 &[
@@ -391,8 +395,8 @@ mod tests {
                 StyledLine::from(&Text::from("Expected a whole number."))
             );
             assert_eq!(styled[1], StyledLine::from(&bad));
+            assert_eq!(status, CommandStatus::ERROR);
         }
-        assert_eq!(routed.status, CommandStatus::ERROR);
     }
 
     #[tokio::test]

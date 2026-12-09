@@ -228,6 +228,7 @@ message RunCommandRsp {
   repeated string output = 4;     // plain, with `Error: ` and carets for older readers
   int32 game_retcode = 5;
   repeated StyledLine styled = 6; // the reply's lines, not `output`'s; none if all plain or huge
+  CommandStatus status = 7;       // a game older than the field sends 0, success
 }
 
 // R.game.{id}.admin.suggest; cursor and the reply's range are UTF-8 byte offsets into line

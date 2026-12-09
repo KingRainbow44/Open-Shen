@@ -302,7 +302,7 @@ impl AdminError {
         Self::from_command_rsp(uid, command)?;
 
         Ok(AdminOutcome {
-            status: Status::Success,
+            status: rsp.status.into(),
             lines: rsp.output,
             styled: rsp.styled,
         })
@@ -535,6 +535,21 @@ mod tests {
 
         assert_eq!(outcome.lines, ["Gave 1 Mora."]);
         assert_eq!(outcome.styled, styled);
+    }
+
+    #[test]
+    fn a_run_reply_keeps_the_status_the_game_sent_and_an_older_game_reads_as_success() {
+        let rsp = |status| RunCommandRsp {
+            output: vec!["Error: No snow is falling.".to_owned()],
+            status,
+            ..RunCommandRsp::default()
+        };
+
+        let newer = AdminError::from_run_rsp(UID, rsp(CommandStatus::ERROR)).unwrap();
+        let older = AdminError::from_run_rsp(UID, rsp(CommandStatus::default())).unwrap();
+
+        assert_eq!(newer.reply(), Reply::error("No snow is falling."));
+        assert_eq!(older.reply(), Reply::success("Error: No snow is falling."));
     }
 
     #[test]
