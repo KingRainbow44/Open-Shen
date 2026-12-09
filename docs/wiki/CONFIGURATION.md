@@ -146,8 +146,11 @@ Each product behaves as follows:
   and reward, or the upgrade from one to the other, for the current season.
 
 With `free_recharge = false`, every purchase is refused and nothing is granted. Products can still
-be granted with the `recharge` command or the admin API. Type `recharge` on the game server's
-console, or, with `[game.console] chat = true`, send it to the Server contact in chat from an account holding `command.recharge`.
+be granted with the `recharge` command or the admin API: `recharge <player> mcoin <product>`,
+`recharge <player> card <product>` or `recharge <player> battle-pass`. Type it on the game
+server's console, or, with `[game.console] chat = true`, send it to the Server contact in chat
+from an account holding `command.recharge`, and `command.recharge.others` to target another
+player.
 
 ## Quest conditions the server cannot read (`[game.quest]`)
 
@@ -163,9 +166,9 @@ strict_unsupported_cond = false   # the default
   once its other conditions hold. The server logs the condition's type once per process, at debug
   level.
 - **`strict_unsupported_cond = true`.** Such a condition never holds, so the step is never accepted
-  on its own. The step can still be started with `quest accept <id> --force`, typed on the game
-  server's console or sent to the Server contact in chat from an account holding `command.quest`
-  and `command.quest.force`.
+  on its own. The step can still be started with `quest accept <player> <id> force`, typed on
+  the game server's console or sent to the Server contact in chat from an account holding
+  `command.quest.accept` and `command.quest.force`.
 
 In both modes:
 

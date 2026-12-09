@@ -27,14 +27,16 @@ use open_shen_resources::{
 };
 use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, QuestId, WeaponType};
-use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
+use open_shen_types::{
+    ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, SPLIT_COMMANDS, Uid,
+};
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::Value;
 use tracing::debug;
 
 use crate::commands::Executed;
 use crate::commands::handle::{SharedTarget, not_serving};
-use crate::commands::registry::CommandRegistry;
+use crate::commands::registry::{CommandRegistry, one_line_usage};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, defer};
@@ -182,10 +184,10 @@ struct TreeEntry {
 
 #[derive(Debug, Serialize)]
 struct CommandEntry {
-    name: &'static str,
-    aliases: &'static [&'static str],
-    usage: &'static str,
-    summary: &'static str,
+    name: String,
+    aliases: Vec<String>,
+    usage: String,
+    summary: String,
     allowed: bool,
 }
 
@@ -573,14 +575,25 @@ fn check(op: &Op, held: &PermissionSet) -> Result<(), Failure> {
         return Ok(());
     }
 
-    let node = PermissionNode::parse(QUEST_NODE).expect("the quest node is a valid node");
-    match held.allows(&node) {
+    match holds_quest(held) {
         true => Ok(()),
         false => Err(Failure::new(
             Code::Permission,
             format!("no permission: {QUEST_NODE}"),
         )),
     }
+}
+
+/// Whether `held` reaches the quest command at all: its own node or any subcommand's.
+fn holds_quest(held: &PermissionSet) -> bool {
+    let split = SPLIT_COMMANDS.iter().find(|split| split.node == QUEST_NODE);
+    let subcommands = split.map_or(&[][..], |split| split.subcommands);
+    let nodes = std::iter::once(QUEST_NODE.to_owned())
+        .chain(subcommands.iter().map(|sub| format!("{QUEST_NODE}.{sub}")));
+
+    nodes
+        .filter_map(|node| PermissionNode::parse(&node).ok())
+        .any(|node| held.allows(&node))
 }
 
 async fn run_op(
@@ -833,17 +846,26 @@ fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntr
     let holds = |node: &str| PermissionNode::parse(node).is_ok_and(|node| held.allows(&node));
     let allowed: HashSet<&str> = registry.visible_to(holds).map(|spec| spec.name).collect();
 
-    registry
-        .specs()
-        .iter()
-        .map(|spec| CommandEntry {
-            name: spec.name,
-            aliases: spec.aliases,
-            usage: spec.usage,
-            summary: spec.summary,
-            allowed: allowed.contains(spec.name),
-        })
-        .collect()
+    let specs = registry.specs().iter().map(|spec| CommandEntry {
+        name: spec.name.to_owned(),
+        aliases: spec
+            .aliases
+            .iter()
+            .map(|alias| (*alias).to_owned())
+            .collect(),
+        usage: spec.usage.to_owned(),
+        summary: spec.summary.to_owned(),
+        allowed: allowed.contains(spec.name),
+    });
+    let typed = registry.typed().map(|tree| CommandEntry {
+        name: tree.name().to_owned(),
+        aliases: tree.aliases().iter().map(ToString::to_string).collect(),
+        usage: one_line_usage(tree),
+        summary: tree.summary().to_owned(),
+        allowed: tree.allows_any(held),
+    });
+
+    specs.chain(typed).collect()
 }
 
 /// The profile menu's picture sprite, else the head avatar's icon, else the team lead's.
@@ -1379,14 +1401,20 @@ mod tests {
     }
 
     #[test]
-    fn quests_need_command_quest_and_the_other_ops_need_nothing() {
+    fn quests_need_a_quest_node_and_the_other_ops_need_nothing() {
         let quests = check(&Op::Quests, &held("command.give"));
         let granted = check(&Op::Quests, &held("command.*"));
+        let every_sub = check(&Op::Quests, &held("command.quest.*"));
+        let one_sub = check(&Op::Quests, &held("command.quest.accept"));
+        let denied = check(&Op::Quests, &held("*,-command.quest"));
         let hello = check(&Op::Hello, &PermissionSet::empty());
         let items = check(&Op::Items(ItemQuery::default()), &PermissionSet::empty());
 
         assert_eq!(quests.unwrap_err().code, Code::Permission);
         assert_eq!(granted, Ok(()));
+        assert_eq!(every_sub, Ok(()));
+        assert_eq!(one_sub, Ok(()));
+        assert_eq!(denied.unwrap_err().code, Code::Permission);
         assert_eq!(hello, Ok(()));
         assert_eq!(items, Ok(()));
     }

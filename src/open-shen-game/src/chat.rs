@@ -310,25 +310,22 @@ mod tests {
     #[tokio::test]
     async fn a_chat_line_is_checked_against_the_players_online_permissions() {
         let env = env(empty_registry());
-        online(&env, 1, "command.give");
+        online(&env, 1, "command.heal");
         let console = Console::new(env, Lang::En, Duration::from_secs(10));
         let login = epoch(1);
 
         let help = run_line(&console, UID, login, &typed("help"), None).await;
-        let others = typed("give 202 5 @100000002");
+        let others = typed("heal @100000002");
         let others = run_line(&console, UID, login, &others, None).await;
-        let spawn = typed("spawn gadget 70210101");
-        let spawn = run_line(&console, UID, login, &spawn, None).await;
+        let kick = typed("kick @s");
+        let kick = run_line(&console, UID, login, &kick, None).await;
 
-        let (help, others, spawn) = (help.unwrap(), others.unwrap(), spawn.unwrap());
-        let (help, others, spawn) = (help.lines(), others.lines(), spawn.lines());
-        assert!(help.iter().any(|line| line.starts_with("give")));
-        assert!(!help.iter().any(|line| line.starts_with("spawn")));
-        assert!(others[0].contains("command.give.others"), "{others:?}");
-        assert!(
-            spawn[0].contains("no command called \"spawn\""),
-            "{spawn:?}"
-        );
+        let (help, others, kick) = (help.unwrap(), others.unwrap(), kick.unwrap());
+        let (help, others, kick) = (help.lines(), others.lines(), kick.lines());
+        assert!(help.iter().any(|line| line.starts_with("heal")));
+        assert!(!help.iter().any(|line| line.starts_with("kick")));
+        assert!(others[0].contains("command.heal.others"), "{others:?}");
+        assert!(kick[0].contains("no command called \"kick\""), "{kick:?}");
     }
 
     /// The contact's lines to the player so far, once there are `count`.

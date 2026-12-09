@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use open_shen_commands::text::{counted, thousands};
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -747,7 +748,7 @@ impl AdminRouter {
             return Err(AdminError::PlayerOffline(uid));
         }
 
-        Ok(vec![format!("kicked {uid}")])
+        Ok(vec![format!("Kicked player {uid}.")])
     }
 
     async fn online_count(&self, scope: &Scope) -> Result<Vec<String>, AdminError> {
@@ -757,10 +758,11 @@ impl AdminRouter {
             .await?;
         check(rsp.retcode)?;
 
-        let mut lines = vec![format!("{} online", rsp.total)];
+        let mut lines = vec![players_online(rsp.total)];
         for game in &rsp.games {
             let (id, online, saving) = (game.game_id, game.online, game.save_wait);
-            lines.push(format!("game {id}: {online} online, {saving} saving"));
+            let (online, saving) = (thousands(online.into()), thousands(saving.into()));
+            lines.push(format!("Game {id}: {online} online, {saving} saving."));
         }
 
         Ok(lines)
@@ -780,7 +782,10 @@ impl AdminRouter {
         let published = self.broker.publish(&route, &announce, &context).await;
         published.map_err(|error| broker_error("game", error))?;
 
-        Ok(vec!["announced".to_owned()])
+        Ok(vec![format!(
+            "Showed the announcement to every online player for {}.",
+            counted(op.seconds.into(), "second", "seconds")
+        )])
     }
 
     async fn send_mail(
@@ -800,7 +805,7 @@ impl AdminRouter {
         let rsp = self.ask(route, &request, "multi").await?;
 
         match Retcode(rsp.retcode) {
-            Retcode::SUCC => Ok(vec![format!("mail {} sent to {uid}", rsp.mail_id)]),
+            Retcode::SUCC => Ok(vec![format!("Sent mail {} to player {uid}.", rsp.mail_id)]),
             Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -823,7 +828,9 @@ impl AdminRouter {
         self.add_offline_op(scope, uid, op, fresh_request_id())
             .await?;
 
-        Ok(vec!["queued for next login".to_owned()])
+        Ok(vec![format!(
+            "Player {uid} is offline, so the items wait for their next login."
+        )])
     }
 
     /// Multi pushes it to the game an online player is on, else it applies at the next login.
@@ -837,7 +844,11 @@ impl AdminRouter {
             .add_offline_op(scope, uid, offline_op(op), fresh_request_id())
             .await?;
 
-        Ok(vec![format!("queued offline op {} for {uid}", added.seq)])
+        Ok(vec![format!(
+            "Queued change {} for player {uid}. It applies on their game now, or at their next \
+             login.",
+            added.seq
+        )])
     }
 
     /// A maybe-queued add is resent once under the same request id, which multi queues once.
@@ -909,7 +920,9 @@ impl AdminRouter {
 
         let games = self.command_servers(scope, name, false).await?;
         let Some(&lowest) = games.iter().min() else {
-            return Err(AdminError::UnknownCommand(name.to_owned()));
+            return Err(AdminError::UnknownCommand(format!(
+                "No game runs a command called {name}."
+            )));
         };
 
         let target = Uid(request.target_uid);
@@ -1141,7 +1154,7 @@ impl AdminRouter {
         let game = game.get();
 
         Err(AdminError::UnknownCommand(format!(
-            "{name} is not registered on game {game}"
+            "Game {game} has no command called {name}."
         )))
     }
 
@@ -1823,6 +1836,14 @@ pub fn text_mail(op: &SendMailOp) -> MailBody {
     }
 }
 
+/// `1 player is online.`, `3 players are online.`
+fn players_online(total: u32) -> String {
+    match total {
+        1 => "1 player is online.".to_owned(),
+        total => format!("{} players are online.", thousands(total.into())),
+    }
+}
+
 fn offline_op(op: offline_op::Op) -> OfflineOp {
     OfflineOp { op: Some(op), ..OfflineOp::default() }
 }
@@ -1956,6 +1977,8 @@ mod tests {
     };
 
     const UID: Uid = Uid(100_000_001);
+    const QUEUED_GRANT: &str =
+        "Player 100000001 is offline, so the items wait for their next login.";
 
     fn broker_in(bus: &InProcessBus, region: &str, kind: ServiceKind, id: u32) -> Broker {
         let scope = match kind.is_global() {
@@ -2317,7 +2340,7 @@ mod tests {
 
         let ran = router(&bus).run(give()).await;
 
-        assert_eq!(ran.unwrap().lines, ["queued for next login"]);
+        assert_eq!(ran.unwrap().lines, [QUEUED_GRANT]);
         let added = adds.recv().await.unwrap();
         assert_eq!(added.uid, UID.0);
         let Some(offline_op::Op::GrantItems(grant)) = added.op.unwrap().op else {
@@ -2383,11 +2406,7 @@ mod tests {
 
             let ran = router.run(give()).await;
 
-            assert_eq!(
-                ran.unwrap().lines,
-                ["queued for next login"],
-                "{unsettled:?}"
-            );
+            assert_eq!(ran.unwrap().lines, [QUEUED_GRANT], "{unsettled:?}");
             let ids = multi.await.unwrap();
             assert_ne!(ids[0], 0);
             assert_eq!(ids[1], ids[0], "{unsettled:?}");
@@ -2453,7 +2472,7 @@ mod tests {
         answer(&mut game, not_here()).await;
         answer(&mut game, not_here()).await;
 
-        assert_eq!(run.await.unwrap().unwrap().lines, ["queued for next login"]);
+        assert_eq!(run.await.unwrap().unwrap().lines, [QUEUED_GRANT]);
         assert_eq!(adds.recv().await.unwrap().uid, UID.0);
         assert!(adds.try_recv().is_err());
     }
@@ -2508,7 +2527,7 @@ mod tests {
 
         let ran = router(&bus).run(custom("rain")).await;
 
-        let unknown = AdminError::UnknownCommand("rain is not registered on game 2".to_owned());
+        let unknown = AdminError::UnknownCommand("Game 2 has no command called rain.".to_owned());
         assert_eq!(ran, Err(unknown));
     }
 
@@ -2551,7 +2570,7 @@ mod tests {
             .run(request(admin_op::Op::Kick(KickOp::default())))
             .await;
 
-        assert_eq!(ran.unwrap().lines, ["kicked 100000001"]);
+        assert_eq!(ran.unwrap().lines, ["Kicked player 100000001."]);
         let kick = kicks.recv().await.unwrap();
         assert_eq!(
             (kick.uid, kick.reason),
@@ -2604,7 +2623,7 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["3 online", "game 1: 3 online, 1 saving"]
+            ["3 players are online.", "Game 1: 3 online, 1 saving."]
         );
     }
 
@@ -2693,7 +2712,7 @@ mod tests {
 
         let ran = router(&bus).run(mail).await;
 
-        assert_eq!(ran.unwrap().lines, ["mail 5 sent to 100000001"]);
+        assert_eq!(ran.unwrap().lines, ["Sent mail 5 to player 100000001."]);
         let sent = mails.recv().await.unwrap();
         assert_eq!(sent.to_uid, UID.0);
         let body = sent.mail.unwrap();
@@ -2811,7 +2830,8 @@ mod tests {
             .run_command(&token(), None, run_line("rain 30", Uid(0)))
             .await;
 
-        assert_eq!(ran, Err(AdminError::UnknownCommand("rain".to_owned())));
+        let unknown = "No game runs a command called rain.".to_owned();
+        assert_eq!(ran, Err(AdminError::UnknownCommand(unknown)));
     }
 
     #[tokio::test]
@@ -3181,7 +3201,8 @@ mod tests {
         let entry = append.message.entry.clone().unwrap();
         append.reply(&AppendAuditRsp::default()).await.unwrap();
 
-        let unknown = AdminError::UnknownCommand("frobnicate".to_owned());
+        let unknown =
+            AdminError::UnknownCommand("No game runs a command called frobnicate.".to_owned());
         assert_eq!(run.await.unwrap(), Err(unknown));
         assert_eq!(
             (entry.op.as_str(), entry.line.as_str()),
@@ -3210,7 +3231,10 @@ mod tests {
         assert!(run.await.unwrap().is_err());
         assert_eq!(entry.caller, "token ops");
         assert_eq!(entry.op, "create_account alice");
-        assert_eq!(entry.outcome, "no permission: admin.*");
+        assert_eq!(
+            entry.outcome,
+            "You do not have the permission admin.*, which this request needs."
+        );
         assert!(!format!("{entry:?}").contains("hunter22"));
     }
 
@@ -3507,7 +3531,9 @@ mod tests {
 
         assert_eq!(
             audited.unwrap().lines,
-            ["queued offline op 0 for 100000001"]
+            [
+                "Queued change 0 for player 100000001. It applies on their game now, or at their next login."
+            ]
         );
         assert!(charged.is_ok());
         let first = adds.recv().await.unwrap();
@@ -4319,7 +4345,7 @@ mod tests {
             lines,
             [
                 "gate 1: no field SceneEntityInfo.entity_id",
-                "gate 2: gate is unavailable",
+                "gate 2: The gate is unavailable. Try again later.",
                 "gate 3: ok"
             ]
         );

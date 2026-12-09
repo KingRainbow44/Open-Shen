@@ -42,6 +42,10 @@ pub struct Call<'a, H> {
     pub command: &'a str,
     pub handler: &'a H,
     pub args: &'a Args,
+    /// The parsed line written back, without its target.
+    ///
+    /// Empty for a legacy line.
+    pub canonical: &'a [String],
     pub target: Option<Uid>,
     pub language: Option<&'a str>,
 }

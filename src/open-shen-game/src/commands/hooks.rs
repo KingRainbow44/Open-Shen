@@ -1,4 +1,4 @@
-//! What the dispatcher needs from the game: the old parsers, the env, the audit tracker.
+//! What the dispatcher needs from the game: the handlers, the env, the audit tracker.
 
 use std::time::Duration;
 
@@ -7,7 +7,6 @@ use open_shen_commands::{Lookup, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
 
-use super::args::Names;
 use super::handler::{self, Handler, LocalRun};
 use super::lookup::PackLookup;
 use crate::runtime::RuntimeEnv;
@@ -34,14 +33,9 @@ impl Hooks for GameHooks {
     type Local = LocalRun;
 
     fn prepare(&self, call: &Call<'_, Handler>) -> Result<Prepared<LocalRun>, Reply> {
-        let lang = self.lang_of(call.language);
-        let names = Names {
-            index: self.env.data.names(),
-            lang,
-            quests: self.env.data.quest(),
-        };
+        let commands = &self.env.commands;
 
-        handler::prepare(&self.env.commands, call, &names)
+        handler::prepare(commands.specs(), call, commands.tree_hash(call.command))
     }
 
     /// Off the async threads, since a quest report walks every main quest.
@@ -66,7 +60,7 @@ impl Hooks for GameHooks {
             match tokio::time::timeout(reply_timeout, run).await {
                 Ok(Ok(ran)) => ran,
                 Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
-                Err(_) => Err(AdminError::Timeout("the command".to_owned())),
+                Err(_) => Err(AdminError::Timeout("command".to_owned())),
             }
         })
     }

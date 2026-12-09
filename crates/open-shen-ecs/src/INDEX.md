@@ -17,7 +17,8 @@ are for the tick and react schedules only.
   `FLY_FAST`.
 - `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
 - `persist/`: Persistence registry, dirty tracking, restore and moves, indexed in `persist/INDEX.md`.
-- `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar`, `Registry` (`new_world`, schedules, handlers,
+- `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar` (`command` registers a `WorldCommand`, run by a
+  `WorldExec` on the target's world), `Registry` (`new_world`, schedules, handlers, `commands`,
   player hooks (each with its plugin's name, in a `hook` span, logged when it takes 10 ms or
   more), `run_login_burst`, `persist`, `restore_player`, `snapshot_player`,
   `extract_player`), `Phase`, `TickSchedule`, `ReactSchedule`, `PlayerPhase`,

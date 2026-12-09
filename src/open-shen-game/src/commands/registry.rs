@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 
+use open_shen_commands::{CommandDef, CommandTree, RegistryError, Text};
 use open_shen_types::PermissionNode;
 
+use super::handler::{self, CommandTrees, Handler};
 use super::{CommandSpec, CustomExec, SpecKind, TargetRule};
 
+/// The specs not yet on the tree, and every command as a tree, legacy specs included.
 pub struct CommandRegistry {
     specs: Vec<CommandSpec>,
     by_name: HashMap<&'static str, usize>,
+    trees: CommandTrees,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -18,15 +22,20 @@ pub enum CommandError {
     #[error("permission node {0} does not parse")]
     BadNode(&'static str),
     #[error("custom command {0} needs a target")]
-    CustomNeedsTarget(&'static str),
+    CustomNeedsTarget(String),
     #[error("command {0} needs a permission node")]
     MissingNode(&'static str),
-    #[error("local or account command {0} runs without a target")]
+    #[error("local command {0} runs without a target")]
     NoTargetAllowed(&'static str),
+    #[error("command tree: {0}")]
+    Tree(#[from] RegistryError),
 }
 
 impl CommandRegistry {
-    pub fn new(specs: Vec<CommandSpec>) -> Result<Self, CommandError> {
+    pub fn new(
+        specs: Vec<CommandSpec>,
+        commands: Vec<CommandDef<Handler>>,
+    ) -> Result<Self, CommandError> {
         let mut by_name = HashMap::new();
         for (index, spec) in specs.iter().enumerate() {
             check(spec)?;
@@ -37,11 +46,45 @@ impl CommandRegistry {
             }
         }
 
-        Ok(Self { specs, by_name })
+        let trees = handler::trees(&specs, commands)?;
+        // The router won't route a custom op without a target, so it would never run.
+        let untargeted = trees
+            .commands()
+            .iter()
+            .find(|tree| is_world(tree) && tree.target() == open_shen_commands::TargetRule::None);
+        if let Some(tree) = untargeted {
+            return Err(CommandError::CustomNeedsTarget(tree.name().to_owned()));
+        }
+
+        Ok(Self { specs, by_name, trees })
     }
 
     pub fn specs(&self) -> &[CommandSpec] {
         &self.specs
+    }
+
+    pub fn trees(&self) -> &CommandTrees {
+        &self.trees
+    }
+
+    /// The commands on the tree, legacy specs left out.
+    pub fn typed(&self) -> impl Iterator<Item = &CommandTree<Handler>> {
+        self.trees
+            .commands()
+            .iter()
+            .filter(|tree| !runs(tree).any(|handler| matches!(handler, Handler::Legacy(_))))
+    }
+
+    /// A plugin's command by its name only, as another game routes it.
+    pub fn world_command(&self, name: &str) -> Option<&CommandTree<Handler>> {
+        self.typed()
+            .find(|tree| tree.name() == name && is_world(tree))
+    }
+
+    /// The hash a `CustomOp` for `name` carries, so the target can tell another build's tree.
+    pub fn tree_hash(&self, name: &str) -> u64 {
+        self.world_command(name)
+            .map_or(0, |tree| tree.flatten().hash())
     }
 
     /// By name or alias, in any case.
@@ -67,6 +110,25 @@ impl CommandRegistry {
     }
 }
 
+/// Every path of the command on one line, as a spec's usage reads: `a | b`.
+pub(crate) fn one_line_usage<H>(tree: &CommandTree<H>) -> String {
+    let lines: Vec<String> = tree.usage().iter().map(Text::to_plain).collect();
+
+    lines.join(" | ")
+}
+
+fn runs(tree: &CommandTree<Handler>) -> impl Iterator<Item = &Handler> {
+    tree.nodes()
+        .iter()
+        .filter_map(|node| node.run)
+        .map(|run| tree.run(run))
+}
+
+/// A plugin's command, which the target's world runs.
+pub(super) fn is_world(tree: &CommandTree<Handler>) -> bool {
+    runs(tree).any(|handler| matches!(handler, Handler::World(_)))
+}
+
 fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     if !is_valid_name(spec.name) {
         return Err(CommandError::BadName(spec.name));
@@ -83,11 +145,12 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     }
 
     match (&spec.kind, spec.target) {
-        (SpecKind::Custom(_), TargetRule::None) => Err(CommandError::CustomNeedsTarget(spec.name)),
-        (
-            SpecKind::Local { .. } | SpecKind::Account(_),
-            TargetRule::Player | TargetRule::Online,
-        ) => Err(CommandError::NoTargetAllowed(spec.name)),
+        (SpecKind::Custom(_), TargetRule::None) => {
+            Err(CommandError::CustomNeedsTarget(spec.name.to_owned()))
+        }
+        (SpecKind::Local { .. }, TargetRule::Player | TargetRule::Online) => {
+            Err(CommandError::NoTargetAllowed(spec.name))
+        }
         _ => Ok(()),
     }
 }
@@ -125,14 +188,13 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::{Args, Failure, Reply, TargetRule as TreeRule, command, player};
     use open_shen_ecs::prelude::{Entity, World};
     use open_shen_types::PermissionSet;
 
-    use open_shen_transport::admin::AdminOp;
-
     use super::*;
-    use crate::commands::args::{ArgError, ArgReader, Names};
-    use crate::commands::{AccountCall, Builtin};
+    use crate::commands::Builtin;
+    use crate::commands::args::{ArgError, ArgReader};
     use crate::runtime::RuntimeEnv;
 
     fn spec(
@@ -165,10 +227,13 @@ mod tests {
 
     #[test]
     fn a_command_is_found_by_any_alias_in_any_case() {
-        let registry = CommandRegistry::new(vec![
-            spec("give", &["g", "item"], "command.give"),
-            spec("heal", &["h"], "command.heal"),
-        ])
+        let registry = CommandRegistry::new(
+            vec![
+                spec("give", &["g", "item"], "command.give"),
+                spec("heal", &["h"], "command.heal"),
+            ],
+            Vec::new(),
+        )
         .unwrap();
 
         for name in ["give", "G", "Item", "GIVE"] {
@@ -181,20 +246,26 @@ mod tests {
 
     #[test]
     fn a_duplicate_alias_fails_the_build() {
-        let built = CommandRegistry::new(vec![
-            spec("give", &["g"], "command.give"),
-            spec("godmode", &["g"], "command.godmode"),
-        ]);
+        let built = CommandRegistry::new(
+            vec![
+                spec("give", &["g"], "command.give"),
+                spec("godmode", &["g"], "command.godmode"),
+            ],
+            Vec::new(),
+        );
 
         assert_eq!(built.err(), Some(CommandError::Duplicate("g")));
     }
 
     #[test]
     fn an_alias_equal_to_another_name_fails_the_build() {
-        let built = CommandRegistry::new(vec![
-            spec("give", &[], "command.give"),
-            spec("item", &["give"], "command.item"),
-        ]);
+        let built = CommandRegistry::new(
+            vec![
+                spec("give", &[], "command.give"),
+                spec("item", &["give"], "command.item"),
+            ],
+            Vec::new(),
+        );
 
         assert_eq!(built.err(), Some(CommandError::Duplicate("give")));
     }
@@ -202,18 +273,21 @@ mod tests {
     #[test]
     fn a_name_outside_lowercase_ascii_fails_the_build() {
         for name in ["Give", "give me", "", "gíve", "?"] {
-            let built = CommandRegistry::new(vec![spec(name, &[], "command.give")]);
+            let built = CommandRegistry::new(vec![spec(name, &[], "command.give")], Vec::new());
             assert_eq!(built.err(), Some(CommandError::BadName(name)), "{name:?}");
         }
     }
 
     #[test]
     fn a_punctuation_alias_is_allowed_but_not_a_line_grammar_character() {
-        assert!(CommandRegistry::new(vec![spec("help", &["?"], "command.help")]).is_ok());
+        assert!(
+            CommandRegistry::new(vec![spec("help", &["?"], "command.help")], Vec::new()).is_ok()
+        );
         let refused: [&'static [&'static str]; 7] =
             [&["/"], &["!"], &["@"], &["\""], &["-"], &["G"], &["a b"]];
         for aliases in refused {
-            let built = CommandRegistry::new(vec![spec("help", aliases, "command.help")]);
+            let built =
+                CommandRegistry::new(vec![spec("help", aliases, "command.help")], Vec::new());
             assert_eq!(
                 built.err(),
                 Some(CommandError::BadName(aliases[0])),
@@ -233,19 +307,20 @@ mod tests {
             "*",
             "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         ] {
-            let built = CommandRegistry::new(vec![spec("give", &[], node)]);
+            let built = CommandRegistry::new(vec![spec("give", &[], node)], Vec::new());
             assert_eq!(built.err(), Some(CommandError::BadNode(node)), "{node:?}");
         }
 
         let longest = "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        assert!(CommandRegistry::new(vec![spec("give", &[], longest)]).is_ok());
+        assert!(CommandRegistry::new(vec![spec("give", &[], longest)], Vec::new()).is_ok());
     }
 
     #[test]
     fn a_custom_command_without_a_target_fails_the_build() {
-        let built = CommandRegistry::new(vec![custom("rain", TargetRule::None)]);
+        let built = CommandRegistry::new(vec![custom("rain", TargetRule::None)], Vec::new());
 
-        assert_eq!(built.err(), Some(CommandError::CustomNeedsTarget("rain")));
+        let refused = CommandError::CustomNeedsTarget("rain".to_owned());
+        assert_eq!(built.err(), Some(refused));
     }
 
     fn no_args(_: &mut ArgReader<'_>) -> Result<(), ArgError> {
@@ -256,44 +331,34 @@ mod tests {
         Ok(Vec::new())
     }
 
-    fn grant(_: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
-        Err(ArgError::Missing("account_id"))
-    }
-
     #[test]
-    fn a_local_or_account_command_with_a_target_fails_the_build() {
+    fn a_local_command_with_a_target_fails_the_build() {
         let local = |target| CommandSpec {
             target,
             kind: SpecKind::Local { check: no_args, exec: report },
             ..spec("report", &[], "command.report")
         };
 
-        let account = |target| CommandSpec {
-            target,
-            kind: SpecKind::Account(grant),
-            ..spec("grant", &[], "command.grant")
-        };
-
         for target in [TargetRule::Player, TargetRule::Online] {
-            let built = CommandRegistry::new(vec![local(target)]);
+            let built = CommandRegistry::new(vec![local(target)], Vec::new());
             assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("report")));
-            let built = CommandRegistry::new(vec![account(target)]);
-            assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("grant")));
         }
 
-        let server_wide = vec![local(TargetRule::None), account(TargetRule::None)];
-        assert!(CommandRegistry::new(server_wide).is_ok());
+        assert!(CommandRegistry::new(vec![local(TargetRule::None)], Vec::new()).is_ok());
     }
 
     #[test]
     fn a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias() {
-        let registry = CommandRegistry::new(vec![
-            CommandSpec {
-                aliases: &["drizzle"],
-                ..custom("rain", TargetRule::Online)
-            },
-            spec("give", &[], "command.give"),
-        ])
+        let registry = CommandRegistry::new(
+            vec![
+                CommandSpec {
+                    aliases: &["drizzle"],
+                    ..custom("rain", TargetRule::Online)
+                },
+                spec("give", &[], "command.give"),
+            ],
+            Vec::new(),
+        )
         .unwrap();
         let mut world = World::new();
         let player = world.spawn_empty().id();
@@ -309,40 +374,29 @@ mod tests {
         assert!(registry.custom("snow").is_none());
     }
 
-    fn give_op(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-        Ok(AdminOp::default())
-    }
-
     #[test]
     fn only_a_builtin_may_have_no_node() {
         let help = CommandSpec { node: None, ..spec("help", &[], "command.help") };
-        let give = CommandSpec {
-            node: None,
-            kind: SpecKind::Op(give_op),
-            ..spec("give", &[], "command.give")
-        };
-
         let rain = CommandSpec { node: None, ..custom("rain", TargetRule::Online) };
 
-        assert!(CommandRegistry::new(vec![help]).is_ok());
+        assert!(CommandRegistry::new(vec![help], Vec::new()).is_ok());
         assert_eq!(
-            CommandRegistry::new(vec![give]).err(),
-            Some(CommandError::MissingNode("give"))
-        );
-        assert_eq!(
-            CommandRegistry::new(vec![rain]).err(),
+            CommandRegistry::new(vec![rain], Vec::new()).err(),
             Some(CommandError::MissingNode("rain"))
         );
     }
 
     #[test]
     fn help_lists_only_commands_the_caller_may_run() {
-        let registry = CommandRegistry::new(vec![
-            spec("give", &[], "command.give"),
-            spec("heal", &[], "command.heal"),
-            spec("kick", &[], "command.kick"),
-            CommandSpec { node: None, ..spec("help", &["?"], "command.help") },
-        ])
+        let registry = CommandRegistry::new(
+            vec![
+                spec("give", &[], "command.give"),
+                spec("heal", &[], "command.heal"),
+                spec("kick", &[], "command.kick"),
+                CommandSpec { node: None, ..spec("help", &["?"], "command.help") },
+            ],
+            Vec::new(),
+        )
         .unwrap();
         let held = PermissionSet::parse("command.*,-command.heal").unwrap();
         let allowed = |node: &str| held.allows(&PermissionNode::parse(node).unwrap());
@@ -350,5 +404,52 @@ mod tests {
         let visible: Vec<_> = registry.visible_to(allowed).map(|spec| spec.name).collect();
 
         assert_eq!(visible, ["give", "kick", "help"]);
+    }
+
+    fn snow(_: &mut World, _: Entity, _: &Args) -> Result<Reply, Failure> {
+        Ok(Reply::success("It snows."))
+    }
+
+    fn snow_command() -> CommandDef<Handler> {
+        command("snow", "command.snow")
+            .target(TreeRule::Online)
+            .then(player().runs(Handler::World(snow)))
+    }
+
+    #[test]
+    fn a_typed_command_named_like_a_spec_fails_the_build() {
+        let built = CommandRegistry::new(
+            vec![custom("snow", TargetRule::Online)],
+            vec![snow_command()],
+        );
+
+        assert!(matches!(built.err(), Some(CommandError::Tree(_))));
+    }
+
+    #[test]
+    fn a_world_command_without_a_target_fails_the_build() {
+        let rain = command("rain", "command.rain").runs(Handler::World(snow));
+
+        let built = CommandRegistry::new(Vec::new(), vec![rain]);
+
+        let refused = CommandError::CustomNeedsTarget("rain".to_owned());
+        assert_eq!(built.err(), Some(refused));
+    }
+
+    #[test]
+    fn a_world_command_is_found_by_name_and_hashed_for_its_op() {
+        let registry = CommandRegistry::new(
+            vec![custom("rain", TargetRule::Online)],
+            vec![snow_command()],
+        )
+        .unwrap();
+
+        let snow = registry.world_command("snow").unwrap();
+
+        assert_eq!(registry.tree_hash("snow"), snow.flatten().hash());
+        assert!(registry.world_command("rain").is_none());
+        assert_eq!(registry.tree_hash("rain"), 0);
+        let typed: Vec<&str> = registry.typed().map(CommandTree::name).collect();
+        assert_eq!(typed, ["snow"]);
     }
 }

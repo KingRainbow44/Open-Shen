@@ -1,8 +1,6 @@
 use std::ops::RangeInclusive;
 
-use open_shen_resources::{Lang, NameIndex, NameKind, NameMatch, QuestTables};
-use open_shen_transport::admin::QuestAction;
-use open_shen_types::MainQuestId;
+use open_shen_resources::{Lang, NameIndex, NameKind, NameMatch};
 
 /// Candidates an ambiguous name lists before the caller has to type more.
 const MAX_CANDIDATES: usize = 5;
@@ -38,19 +36,12 @@ pub enum ArgError {
         name: String,
         candidates: Vec<String>,
     },
-    #[error("{name} is main quest {main}; finish one of its sub quests: {}", .subs.join(", "))]
-    MainQuestName {
-        name: String,
-        main: u32,
-        subs: Vec<String>,
-    },
 }
 
-/// The pack's name index, the language the caller reads, and the quest tables for quest names.
+/// The pack's name index and the language the caller reads.
 pub struct Names<'a> {
     pub index: &'a NameIndex,
     pub lang: Lang,
-    pub quests: &'a QuestTables,
 }
 
 /// Splits on ASCII whitespace.
@@ -130,15 +121,6 @@ impl<'a> ArgReader<'a> {
         Ok(value)
     }
 
-    /// Finite only: `inf` and `NaN` parse as floats but are no coordinate.
-    pub fn f32(&mut self, what: &'static str) -> Result<f32, ArgError> {
-        let word = self.word(what)?;
-        match word.parse::<f32>() {
-            Ok(value) if value.is_finite() => Ok(value),
-            _ => Err(not_a_number(what, word)),
-        }
-    }
-
     pub fn word(&mut self, what: &'static str) -> Result<&'a str, ArgError> {
         self.next().ok_or(ArgError::Missing(what))
     }
@@ -158,37 +140,6 @@ impl<'a> ArgReader<'a> {
         lookup(what, kind, names, word, |id| id.to_string())
     }
 
-    /// A sub quest id, or a main quest title as its first sub quest, which `finish` refuses.
-    pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError> {
-        let what = "quest_id";
-        let word = self.word(what)?;
-        if is_decimal(word) {
-            return number(what, word);
-        }
-
-        let shown = |main| match names.quests.subs_of(MainQuestId(main)).first() {
-            Some(first) => first.to_string(),
-            None => format!("main {main}"),
-        };
-
-        let main = lookup(what, NameKind::Quest, names, word, shown)?;
-
-        let subs = names.quests.subs_of(MainQuestId(main));
-        let Some(first) = subs.first() else {
-            return Err(ArgError::UnknownName { what, name: word.to_owned() });
-        };
-
-        if action == QuestAction::FINISH {
-            return Err(ArgError::MainQuestName {
-                name: word.to_owned(),
-                main,
-                subs: subs.iter().map(ToString::to_string).collect(),
-            });
-        }
-
-        Ok(first.0)
-    }
-
     /// Removes `--<name>` wherever it stands among the unread arguments.
     pub fn flag(&mut self, name: &'static str) -> bool {
         let (before, at) = (self.args.len(), self.at);
@@ -201,32 +152,8 @@ impl<'a> ArgReader<'a> {
         self.args.len() < before
     }
 
-    /// Removes `--<name> <value>` wherever it stands among the unread arguments.
-    pub fn option_u32(&mut self, name: &'static str) -> Result<Option<u32>, ArgError> {
-        let unread = &self.args[self.at..];
-        let Some(offset) = unread
-            .iter()
-            .position(|word| word.strip_prefix("--") == Some(name))
-        else {
-            return Ok(None);
-        };
-
-        let at = self.at + offset;
-        let word = *self.args.get(at + 1).ok_or(ArgError::Missing(name))?;
-        self.args.drain(at..=at + 1);
-
-        number(name, word).map(Some)
-    }
-
     pub fn has_more(&self) -> bool {
         self.at < self.args.len()
-    }
-
-    pub fn rest(&mut self) -> &[&'a str] {
-        let start = self.at;
-        self.at = self.args.len();
-
-        &self.args[start..]
     }
 
     pub fn finish(self) -> Result<(), ArgError> {
@@ -287,8 +214,7 @@ fn not_a_number(what: &'static str, word: &str) -> ArgError {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_resources::{MainQuestRow, NameRow, SubQuestRow, Table};
-    use open_shen_types::QuestId;
+    use open_shen_resources::NameRow;
 
     use super::*;
 
@@ -310,48 +236,14 @@ mod tests {
             row(NameKind::Item, 204, "Mora Delta"),
             row(NameKind::Item, 205, "Mora Epsilon"),
             row(NameKind::Item, 206, "Mora Zeta"),
-            row(NameKind::Quest, 351, "Bound for Mondstadt"),
-            row(NameKind::Quest, 352, "Twin Roads"),
-            row(NameKind::Quest, 353, "Twin Roads"),
-            row(NameKind::Quest, 354, "Road Without Steps"),
         ];
 
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
-    /// Main quest 351 with its steps listed out of order, 353 with one step, 352 and 354 none.
-    fn quests() -> QuestTables {
-        let sub = |id, main, order| SubQuestRow {
-            id: QuestId(id),
-            main: MainQuestId(main),
-            order,
-            ..SubQuestRow::default()
-        };
-
-        let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
-        let mains = vec![main(351), main(352), main(353), main(354)];
-        let subs = vec![sub(35102, 351, 2), sub(35101, 351, 1), sub(35301, 353, 1)];
-
-        QuestTables::new(
-            Table::from_rows("mains", mains).unwrap(),
-            Table::from_rows("subs", subs).unwrap(),
-            Table::default(),
-            Table::default(),
-        )
-    }
-
-    fn quest(line: &str, action: QuestAction) -> Result<u32, ArgError> {
-        let (index, quests) = (index(), quests());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
-        let args = words(line);
-
-        ArgReader::new(&args).quest(action, &names)
-    }
-
     fn resolve(arg: &str, kind: NameKind) -> Result<u32, ArgError> {
         let index = index();
-        let quests = quests();
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
+        let names = Names { index: &index, lang: Lang::En };
         let args = [arg.to_owned()];
 
         ArgReader::new(&args).id("item", kind, &names)
@@ -428,19 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn a_coordinate_must_be_finite() {
-        let args = words("1.5 -20 inf NaN");
-        let mut reader = ArgReader::new(&args);
-
-        assert_eq!(reader.f32("x"), Ok(1.5));
-        assert_eq!(reader.f32("y"), Ok(-20.0));
-        for got in ["inf", "NaN"] {
-            let refused = Err(ArgError::NotANumber { what: "z", got: got.to_owned() });
-            assert_eq!(reader.f32("z"), refused);
-        }
-    }
-
-    #[test]
     fn leftover_arguments_are_refused() {
         let args = words("202 5 extra more");
         let mut reader = ArgReader::new(&args);
@@ -476,39 +355,6 @@ mod tests {
         assert!(!reader.flag("json"));
         assert_eq!(reader.word("flag"), Ok("--main"));
         assert_eq!(reader.u32("main_id"), Ok(3));
-        assert_eq!(reader.finish(), Ok(()));
-    }
-
-    #[test]
-    fn a_valued_flag_is_read_wherever_it_stands_and_needs_its_value() {
-        let args = words("title --limit 7 body");
-        let mut reader = ArgReader::new(&args);
-
-        assert_eq!(reader.option_u32("limit"), Ok(Some(7)));
-        assert_eq!(reader.option_u32("limit"), Ok(None));
-        assert_eq!(reader.rest(), ["title", "body"]);
-
-        let missing = words("title --limit");
-        let bad = words("--limit x");
-
-        assert_eq!(
-            ArgReader::new(&missing).option_u32("limit"),
-            Err(ArgError::Missing("limit"))
-        );
-        assert_eq!(
-            ArgReader::new(&bad).option_u32("limit"),
-            Err(not_a_number("limit", "x"))
-        );
-    }
-
-    #[test]
-    fn rest_takes_every_unread_argument() {
-        let args = words("30 Restart in five minutes");
-        let mut reader = ArgReader::new(&args);
-        reader.u32("seconds").unwrap();
-
-        assert_eq!(reader.rest(), ["Restart", "in", "five", "minutes"]);
-        assert!(reader.rest().is_empty());
         assert_eq!(reader.finish(), Ok(()));
     }
 
@@ -559,8 +405,7 @@ mod tests {
     fn a_quoted_multi_word_name_resolves() {
         let args = words(r#""mystic  enhancement ore" 10"#);
         let index = index();
-        let quests = quests();
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
+        let names = Names { index: &index, lang: Lang::En };
         let mut reader = ArgReader::new(&args);
 
         assert_eq!(reader.id("item", NameKind::Item, &names), Ok(104013));
@@ -570,8 +415,7 @@ mod tests {
     #[test]
     fn a_name_the_callers_language_lacks_falls_back_to_english() {
         let index = index();
-        let quests = quests();
-        let names = Names { index: &index, lang: Lang::Fr, quests: &quests };
+        let names = Names { index: &index, lang: Lang::Fr };
         let args = words("hilichurl slime");
         let mut reader = ArgReader::new(&args);
 
@@ -583,52 +427,5 @@ mod tests {
             reader.id("monster", NameKind::Monster, &names),
             Err(ArgError::UnknownName { what: "monster", name: "slime".to_owned() })
         );
-    }
-
-    #[test]
-    fn a_quest_name_accepts_the_first_sub_quest_of_its_main() {
-        assert_eq!(quest("\"bound for\"", QuestAction::ACCEPT), Ok(35101));
-        assert_eq!(quest("35102", QuestAction::ACCEPT), Ok(35102));
-        assert_eq!(
-            quest("hilichurl", QuestAction::ACCEPT),
-            Err(ArgError::UnknownName { what: "quest_id", name: "hilichurl".to_owned() })
-        );
-        assert_eq!(
-            quest("\"twin roads\"", QuestAction::ACCEPT),
-            Err(ArgError::AmbiguousName {
-                name: "twin roads".to_owned(),
-                candidates: vec![
-                    "Twin Roads (main 352)".to_owned(),
-                    "Twin Roads (35301)".to_owned()
-                ]
-            })
-        );
-    }
-
-    #[test]
-    fn finishing_by_quest_name_lists_the_sub_quests() {
-        let refused = quest("\"bound for mondstadt\"", QuestAction::FINISH);
-
-        let listed = ArgError::MainQuestName {
-            name: "bound for mondstadt".to_owned(),
-            main: 351,
-            subs: vec!["35101".to_owned(), "35102".to_owned()],
-        };
-
-        assert_eq!(
-            listed.to_string(),
-            "bound for mondstadt is main quest 351; finish one of its sub quests: 35101, 35102"
-        );
-        assert_eq!(refused, Err(listed));
-        assert_eq!(quest("35102", QuestAction::FINISH), Ok(35102));
-        for action in [QuestAction::ACCEPT, QuestAction::FINISH] {
-            assert_eq!(
-                quest("\"road without steps\"", action),
-                Err(ArgError::UnknownName {
-                    what: "quest_id",
-                    name: "road without steps".to_owned()
-                })
-            );
-        }
     }
 }

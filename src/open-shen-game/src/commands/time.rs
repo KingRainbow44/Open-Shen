@@ -1,40 +1,60 @@
 //! The `time` command: moves the region's game clock through the router's `Clock` op.
 
+use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::admin::{AdminOp, ClockOp, admin_op, clock_op};
 
-use crate::commands::args::{ArgError, ArgReader, Names};
-
-pub(super) const TIME_USAGE: &str = "time set <RFC 3339> | time shift <+-duration> | time reset";
+use super::handler::Handler;
+use super::stock_op;
 
 const INSTANT_EXAMPLE: &str = "2026-11-30T04:00:00Z";
 const SHIFT_EXAMPLE: &str = "+7d, -1d12h or 90m";
 
-/// `set` takes the instant the clock reads now, `shift` days, hours, minutes and seconds.
-pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let verb = args.word("set|shift|reset")?.to_ascii_lowercase();
-    let change = match verb.as_str() {
-        "set" => clock_op::Change::SetUnixMs(instant_ms(args.word("time")?)?),
-        "shift" => clock_op::Change::ShiftMs(shift_ms(args.word("duration")?)?),
-        "reset" => clock_op::Change::Reset(true),
-        _ => return Err(ArgError::UnknownChoice(verb)),
-    };
+pub(super) fn time() -> CommandDef<Handler> {
+    command("time", "command.time")
+        .summary("Move the region's game clock, or put it back to real time.")
+        .then(
+            literal("set")
+                .summary("Set the clock to an RFC 3339 time.")
+                .then(arg("time", ArgType::word("<RFC 3339 time>")).runs(Handler::Op(set_op))),
+        )
+        .then(
+            literal("shift")
+                .summary("Move the clock by days, hours, minutes and seconds.")
+                .then(arg("duration", ArgType::word("<+-duration>")).runs(Handler::Op(shift_op))),
+        )
+        .then(
+            literal("reset")
+                .summary("Put the clock back to real time.")
+                .runs(Handler::Op(reset_op)),
+        )
+}
 
+fn set_op(args: &Args) -> Result<AdminOp, Failure> {
+    clock(clock_op::Change::SetUnixMs(instant_ms(args.str("time")?)?))
+}
+
+fn shift_op(args: &Args) -> Result<AdminOp, Failure> {
+    clock(clock_op::Change::ShiftMs(shift_ms(args.str("duration")?)?))
+}
+
+fn reset_op(_: &Args) -> Result<AdminOp, Failure> {
+    clock(clock_op::Change::Reset(true))
+}
+
+fn clock(change: clock_op::Change) -> Result<AdminOp, Failure> {
     let clock = ClockOp { change: Some(change), ..ClockOp::default() };
 
-    Ok(AdminOp {
-        op: Some(admin_op::Op::Clock(clock)),
-        ..AdminOp::default()
-    })
+    Ok(stock_op(admin_op::Op::Clock(clock)))
 }
 
 /// Unix millis of an RFC 3339 instant.
 ///
 /// One before 1970 is refused, as `UnixMillis` holds none.
-fn instant_ms(word: &str) -> Result<u64, ArgError> {
-    let bad = || ArgError::BadFormat {
-        what: "time",
-        example: INSTANT_EXAMPLE,
-        got: word.to_owned(),
+fn instant_ms(word: &str) -> Result<u64, Failure> {
+    let bad = || {
+        Failure::invalid(format!(
+            "\"{word}\" is not a time after 1970. Write it like {INSTANT_EXAMPLE}."
+        ))
     };
     let instant: jiff::Timestamp = word.parse().map_err(|_| bad())?;
 
@@ -42,11 +62,11 @@ fn instant_ms(word: &str) -> Result<u64, ArgError> {
 }
 
 /// A signed sum of `<n>d`, `<n>h`, `<n>m` and `<n>s` groups, in milliseconds.
-fn shift_ms(word: &str) -> Result<i64, ArgError> {
-    let bad = || ArgError::BadFormat {
-        what: "duration",
-        example: SHIFT_EXAMPLE,
-        got: word.to_owned(),
+fn shift_ms(word: &str) -> Result<i64, Failure> {
+    let bad = || {
+        Failure::invalid(format!(
+            "\"{word}\" is not a duration. Write it like {SHIFT_EXAMPLE}."
+        ))
     };
 
     let (sign, mut rest) = match word.strip_prefix('-') {
@@ -85,82 +105,67 @@ fn unit_ms(unit: char) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{Lang, NameIndex, QuestTables};
-
     use super::*;
-    use crate::commands::args::tokenize;
+    use crate::commands::testing::{op, refused};
 
-    fn change(line: &str) -> Result<clock_op::Change, ArgError> {
-        let (index, quests) = (NameIndex::default(), QuestTables::default());
-        let names = Names { index: &index, lang: Lang::En, quests: &quests };
-        let words = tokenize(line).unwrap();
-        let mut args = ArgReader::new(&words);
-
-        let parsed = parse(&mut args, &names)?;
-        args.finish()?;
-
-        let Some(admin_op::Op::Clock(ClockOp { change, .. })) = parsed.op else {
-            panic!("{line} parsed into another op");
+    fn change(line: &str) -> clock_op::Change {
+        let admin_op::Op::Clock(ClockOp { change, .. }) = op(time(), line) else {
+            panic!("{line} built another op");
         };
 
-        Ok(change.expect("a parsed clock op names its change"))
-    }
-
-    fn bad(what: &'static str, example: &'static str, got: &str) -> ArgError {
-        ArgError::BadFormat { what, example, got: got.to_owned() }
+        change.expect("a built clock op names its change")
     }
 
     #[test]
     fn time_set_takes_an_rfc_3339_instant_after_1970() {
-        let monday = Ok(clock_op::Change::SetUnixMs(1_796_011_200_000));
+        let monday = clock_op::Change::SetUnixMs(1_796_011_200_000);
 
-        assert_eq!(change("set 2026-11-30T04:00:00Z"), monday);
-        assert_eq!(change("SET 2026-11-30T12:00:00+08:00"), monday);
+        assert_eq!(change("time set 2026-11-30T04:00:00Z"), monday);
+        assert_eq!(change("time SET 2026-11-30T12:00:00+08:00"), monday);
         assert_eq!(
-            change("set 1970-01-01T00:00:00Z"),
-            Ok(clock_op::Change::SetUnixMs(0))
+            change("time set 1970-01-01T00:00:00Z"),
+            clock_op::Change::SetUnixMs(0)
         );
-        for refused in ["1969-12-31T23:59:59Z", "2026-11-30", "monday"] {
-            let expected = Err(bad("time", INSTANT_EXAMPLE, refused));
-            assert_eq!(change(&format!("set {refused}")), expected, "{refused}");
+        for bad in ["1969-12-31T23:59:59Z", "2026-11-30", "monday"] {
+            assert_eq!(
+                refused(time(), &format!("time set {bad}")),
+                format!(
+                    "Error: \"{bad}\" is not a time after 1970. Write it like {INSTANT_EXAMPLE}."
+                )
+            );
         }
 
-        assert_eq!(change("set"), Err(ArgError::Missing("time")));
+        assert!(refused(time(), "time set").starts_with("Error: "));
     }
 
     #[test]
     fn time_shift_sums_day_hour_minute_and_second_groups() {
-        let shift = |line: &str| change(&format!("shift {line}"));
+        let shift = |by: &str| change(&format!("time shift {by}"));
 
-        assert_eq!(shift("+7d"), Ok(clock_op::Change::ShiftMs(604_800_000)));
-        assert_eq!(shift("-1d12h"), Ok(clock_op::Change::ShiftMs(-129_600_000)));
-        assert_eq!(shift("90m"), Ok(clock_op::Change::ShiftMs(5_400_000)));
-        assert_eq!(shift("1h30s"), Ok(clock_op::Change::ShiftMs(3_630_000)));
-        assert_eq!(change("shift"), Err(ArgError::Missing("duration")));
+        assert_eq!(shift("+7d"), clock_op::Change::ShiftMs(604_800_000));
+        assert_eq!(shift("-1d12h"), clock_op::Change::ShiftMs(-129_600_000));
+        assert_eq!(shift("90m"), clock_op::Change::ShiftMs(5_400_000));
+        assert_eq!(shift("1h30s"), clock_op::Change::ShiftMs(3_630_000));
     }
 
     #[test]
     fn time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow() {
         let overflow = "+106751991168d";
-        for refused in [
+        for bad in [
             "7", "+", "-", "d", "7x", "7d7", "1h-2m", "+-1d", "7D", overflow,
         ] {
-            let expected = Err(bad("duration", SHIFT_EXAMPLE, refused));
-            assert_eq!(change(&format!("shift {refused}")), expected, "{refused}");
+            assert_eq!(
+                refused(time(), &format!("time shift {bad}")),
+                format!("Error: \"{bad}\" is not a duration. Write it like {SHIFT_EXAMPLE}.")
+            );
         }
     }
 
     #[test]
     fn time_reset_takes_no_arguments() {
-        assert_eq!(change("reset"), Ok(clock_op::Change::Reset(true)));
-        assert_eq!(
-            change("reset now"),
-            Err(ArgError::TrailingArgs("now".to_owned()))
-        );
-        assert_eq!(change(""), Err(ArgError::Missing("set|shift|reset")));
-        assert_eq!(
-            change("later"),
-            Err(ArgError::UnknownChoice("later".to_owned()))
-        );
+        assert_eq!(change("time reset"), clock_op::Change::Reset(true));
+        for line in ["time reset now", "time", "time later"] {
+            assert!(refused(time(), line).starts_with("Error: "), "{line}");
+        }
     }
 }

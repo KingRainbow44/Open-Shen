@@ -41,7 +41,7 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/testing.rs`: Test-only fixtures: a stub pack, online players and sample commands.
 - `src/text.rs`: `Style`, `Span`, `Text`, `Reply` with its chat `breaks`, and the `text!` macro.
 - `src/tree.rs`: `CommandTree`, its nodes and the builder: `command`, `literal`, `arg`, `param`,
-  `player`, `legacy`.
+  `player`, `legacy`, `CommandDef::map_runs`.
 - `src/usage.rs`: Usage lines generated from a tree, cut to the caller's grants, for help and
   parse errors.
 - `src/wire.rs`: `FlatTree`, the serde form other servers receive, its stable hash and its

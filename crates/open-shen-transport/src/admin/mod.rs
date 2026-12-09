@@ -78,28 +78,41 @@ pub enum ProtoOp {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum AdminError {
-    #[error("no permission: {0}")]
+    #[error("You do not have the permission {0}, which this request needs.")]
     PermissionDenied(String),
     #[error("Player {0} is offline. This command needs an online player.")]
     PlayerOffline(Uid),
-    #[error("{0} not found")]
+    /// `player 100000002`, `account 7`.
+    #[error("There is no {0}.")]
     NotFound(String),
     #[error("{0}")]
     BadArgument(String),
-    #[error("refused with retcode {}", .0.0)]
+    #[error("{}", refused(*.0))]
     Rejected(Retcode),
-    #[error("unknown command {0}")]
+    /// A full sentence, since only the sender knows which game lacked the command.
+    #[error("{0}")]
     UnknownCommand(String),
-    #[error("the game does not hold this player")]
+    #[error("This game server does not hold the player. Try again.")]
     NotHere,
-    #[error("op does not run there")]
+    #[error("This request does not run on this server.")]
     WrongServer,
-    #[error("{0} is unavailable")]
+    /// `gate`, `node or dbgate`.
+    #[error("The {0} is unavailable. Try again later.")]
     Unavailable(String),
-    #[error("{0} timed out")]
+    /// `node`, `command`.
+    #[error("The {0} did not answer in time. Try again later.")]
     Timeout(String),
-    #[error("internal: {0}")]
+    #[error("The server failed to finish the request: {0}.")]
     Internal(String),
+}
+
+/// `The game refused it (retcode 2034, RET_AVATAR_NOT_EXIST).`
+fn refused(retcode: Retcode) -> String {
+    let known = Retcode::KNOWN.iter().find(|(_, known)| *known == retcode);
+    match known {
+        Some((name, _)) => format!("The game refused it (retcode {}, RET_{name}).", retcode.0),
+        None => format!("The game refused it (retcode {}).", retcode.0),
+    }
 }
 
 impl fmt::Display for Caller {
@@ -285,6 +298,46 @@ mod tests {
         assert_eq!(Caller::Player(UID).to_string(), "player 100000001");
         assert_eq!(console.to_string(), "console 1");
         assert_eq!(Caller::Token("ops".to_owned()).to_string(), "token ops");
+    }
+
+    #[test]
+    fn a_refusal_names_its_retcode_where_it_is_known() {
+        let known = AdminError::Rejected(Retcode::FAIL).to_string();
+        let unknown = AdminError::Rejected(Retcode(987_654)).to_string();
+
+        assert_eq!(known, "The game refused it (retcode -1, RET_FAIL).");
+        assert_eq!(unknown, "The game refused it (retcode 987654).");
+    }
+
+    #[test]
+    fn every_error_reads_as_a_sentence() {
+        let errors = [
+            AdminError::PermissionDenied("command.give".to_owned()),
+            AdminError::PlayerOffline(UID),
+            AdminError::NotFound("player 100000002".to_owned()),
+            AdminError::BadArgument("The count must be from 1 to 50.".to_owned()),
+            AdminError::Rejected(Retcode::FAIL),
+            AdminError::UnknownCommand("No game runs a command called rain.".to_owned()),
+            AdminError::NotHere,
+            AdminError::WrongServer,
+            AdminError::Unavailable("node".to_owned()),
+            AdminError::Timeout("command".to_owned()),
+            AdminError::Internal("world gone".to_owned()),
+        ];
+
+        for error in errors {
+            let text = error.to_string();
+            let first = text.chars().next().unwrap();
+            assert!(first.is_uppercase() && text.ends_with('.'), "{text}");
+        }
+        assert_eq!(
+            AdminError::PermissionDenied("command.give".to_owned()).to_string(),
+            "You do not have the permission command.give, which this request needs."
+        );
+        assert_eq!(
+            AdminError::NotFound("player 100000002".to_owned()).to_string(),
+            "There is no player 100000002."
+        );
     }
 
     #[test]

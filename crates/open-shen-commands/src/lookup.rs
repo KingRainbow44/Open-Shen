@@ -77,6 +77,7 @@ lookup_keys! {
     ProductMcoin => "product_mcoin", "Genesis Crystal product", "Genesis Crystal products";
     Quest => "quest", "quest", "quests";
     RandTask => "rand_task", "random task", "random tasks";
+    RunningQuest => "running_quest", "quest", "quests";
     Scene => "scene", "scene", "scenes";
     ServerBuff => "server_buff", "server buff", "server buffs";
     SlabDungeon => "slab_dungeon", "slab dungeon", "slab dungeons";

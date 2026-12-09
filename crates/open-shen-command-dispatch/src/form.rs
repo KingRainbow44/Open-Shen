@@ -31,6 +31,14 @@ impl Form {
             Self::Legacy(words) => legacy_line(tree, target, words),
         }
     }
+
+    /// The parsed line's canonical words without its target; none for a legacy line.
+    pub(crate) fn words(&self) -> &[String] {
+        match self {
+            Self::Tree(parsed) => parsed.canonical_words(),
+            Self::Legacy(_) => &[],
+        }
+    }
 }
 
 pub(crate) fn aimed<H>(

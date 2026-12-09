@@ -13,7 +13,8 @@ The game server: world tasks, login and save, offline operations.
   `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom, the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
+  spawn, prop, godmode, quest, heal, custom: a plugin's world command first, else a custom spec,
+  the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
   lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
   target. `prop` sets every prop:
@@ -21,8 +22,8 @@ The game server: world tasks, login and save, offline operations.
   through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
   one) and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
-  skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
-  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
+  skipped with `force`) or `force_finish`, refused for a step that is not running, or for
+  `quest clear <player> <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
   `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`).
   `heal` revives and refills every field avatar of the player through world-combat's `revive` and
   `heal` under `AddGm`. `unlockmap` is
@@ -39,15 +40,16 @@ The game server: world tasks, login and save, offline operations.
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
-  too; with `feature-activity`, `ExpeditionAssist`), and the stock commands come before the
-  builder's own; `game-coop` registers between login and the seam.
+  too; with `feature-activity`, `ExpeditionAssist`), the stock specs come before the builder's own
+  and the typed stock commands before the plugins' world commands; `game-coop` registers between
+  login and the seam.
 - `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
   messages (`render::unity_rich`), `contact_profile`, `ChatFrontend`.
-- `src/commands/`: Admin commands: specs, registry, argument parsing, the region's command table,
-  every spec as a legacy command tree, the dispatcher's hooks and `Console`, which every frontend
-  awaits, the stock commands, indexed in `src/commands/INDEX.md`.
+- `src/commands/`: Admin commands: the typed commands, the specs as legacy command trees, the
+  registry, argument parsing, the dispatcher's hooks and `Console`, which every frontend awaits,
+  a routed world command's run, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
