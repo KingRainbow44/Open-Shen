@@ -220,7 +220,9 @@ impl AdminRouter {
         };
 
         let located = match uids.is_empty() {
-            true => Err(AdminError::BadArgument("no uid to look up".to_owned())),
+            true => Err(AdminError::BadArgument(
+                "Name at least one player to look up.".to_owned(),
+            )),
             false => self.statuses(&scope, &uids).await,
         };
 
@@ -387,9 +389,11 @@ impl AdminRouter {
         let scope = self.scope(region.as_ref());
         let uid = Uid(request.uid);
         let banned = match request.until_ms {
-            until_ms if until_ms != 0 && until_ms <= UnixMillis::now().0 => Err(
-                AdminError::BadArgument("the ban ends in the past".to_owned()),
-            ),
+            until_ms if until_ms != 0 && until_ms <= UnixMillis::now().0 => {
+                Err(AdminError::BadArgument(
+                    "The ban ends in the past. Give an end in the future.".to_owned(),
+                ))
+            }
             _ => {
                 let kick = Kick::After("banned");
                 self.uid_standing_call(&scope, &dbgate::PLAYER_BAN, &request, uid, kick)
@@ -694,7 +698,9 @@ impl AdminRouter {
         request: &AdminRequest,
     ) -> Result<Vec<String>, AdminError> {
         let Some(op) = &request.op.op else {
-            return Err(AdminError::BadArgument("the op is unset".to_owned()));
+            return Err(AdminError::BadArgument(
+                "The request names no operation.".to_owned(),
+            ));
         };
 
         match (op, request.target) {
@@ -703,7 +709,7 @@ impl AdminRouter {
             (admin_op::Op::QuestReport(_), _) => self.quest_report(scope, request).await,
             (admin_op::Op::Clock(clock), _) => self.set_clock(scope, &request.caller, clock).await,
             (_, None) => Err(AdminError::BadArgument(
-                "the op needs a target player".to_owned(),
+                "This operation needs a target player.".to_owned(),
             )),
             (admin_op::Op::Kick(_), Some(uid)) => self.kick(scope, uid).await,
             (admin_op::Op::SendMail(mail), Some(uid)) => self.send_mail(scope, uid, mail).await,
@@ -763,8 +769,11 @@ impl AdminRouter {
         let mut lines = vec![players_online(rsp.total)];
         for game in &rsp.games {
             let (id, online, saving) = (game.game_id, game.online, game.save_wait);
-            let (online, saving) = (thousands(online.into()), thousands(saving.into()));
-            lines.push(format!("Game {id}: {online} online, {saving} saving."));
+            let online = counted(online.into(), "player", "players");
+            let saving = thousands(saving.into());
+            lines.push(format!(
+                "Game {id} has {online} online and {saving} saving."
+            ));
         }
 
         Ok(lines)
@@ -916,7 +925,7 @@ impl AdminRouter {
     ) -> Result<RunCommandRsp, AdminError> {
         let Some(name) = request.line.split_whitespace().next() else {
             return Err(AdminError::BadArgument(
-                "the command line is empty".to_owned(),
+                "The command line is empty.".to_owned(),
             ));
         };
 
@@ -1008,7 +1017,7 @@ impl AdminRouter {
     async fn read_account(&self, request: &GetAccountReq) -> Result<AccountInfo, AdminError> {
         let Some(key) = account_key(request) else {
             return Err(AdminError::BadArgument(
-                "no account id or username".to_owned(),
+                "Name the account by its id or its username.".to_owned(),
             ));
         };
 
@@ -1272,13 +1281,13 @@ impl AdminRouter {
             let (kind, id) = (entry.kind, entry.id);
             if !CALENDAR_KINDS.contains(&kind) {
                 return Err(AdminError::BadArgument(format!(
-                    "entry {kind}/{id} has an unknown kind"
+                    "Calendar entry {kind}/{id} has an unknown kind."
                 )));
             }
 
             if entry.begin_ms >= entry.end_ms {
                 return Err(AdminError::BadArgument(format!(
-                    "entry {kind}/{id} does not end after it begins"
+                    "Calendar entry {kind}/{id} does not end after it begins."
                 )));
             }
         }
@@ -1332,7 +1341,7 @@ impl AdminRouter {
         let row = self.read_dead(scope, uid, seq).await?;
         let Ok(op) = OfflineOp::decode(&row.payload) else {
             return Err(AdminError::BadArgument(
-                "payload does not decode; discard it".to_owned(),
+                "The change does not decode. Discard it.".to_owned(),
             ));
         };
 
@@ -1362,7 +1371,7 @@ impl AdminRouter {
             let id = gate.get();
             match self.gate_op(scope, gate, op).await {
                 Ok(warnings) => {
-                    report.lines.push(format!("gate {id}: ok"));
+                    report.lines.push(format!("Gate {id} applied it."));
                     let indented = warnings.iter().map(|warning| format!("  {warning}"));
                     report.lines.extend(indented);
                 }
@@ -1371,7 +1380,7 @@ impl AdminRouter {
                         report.unreached += 1;
                     }
                     report.failed += 1;
-                    report.lines.push(format!("gate {id}: {error}"));
+                    report.lines.push(format!("Gate {id} failed: {error}"));
                 }
             }
         }
@@ -1414,7 +1423,7 @@ impl AdminRouter {
         let value_json = match window {
             Some(window) if window.begin_unix_secs >= window.end_unix_secs => {
                 return Err(AdminError::BadArgument(
-                    "the window does not end after it begins".to_owned(),
+                    "The maintenance window does not end after it begins.".to_owned(),
                 ));
             }
             Some(window) => serde_json::to_string(window)
@@ -1435,7 +1444,7 @@ impl AdminRouter {
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(()),
             Retcode::FAIL => Err(AdminError::BadArgument(
-                "sdk refused the maintenance setting".to_owned(),
+                "The SDK server refused the maintenance setting.".to_owned(),
             )),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -1450,13 +1459,13 @@ impl AdminRouter {
     ) -> Result<Vec<String>, AdminError> {
         let Scope::Region(region) = scope else {
             return Err(AdminError::BadArgument(
-                "the clock belongs to a region".to_owned(),
+                "The clock belongs to a region. Name one.".to_owned(),
             ));
         };
 
         let Some(change) = &op.change else {
             return Err(AdminError::BadArgument(
-                "the clock change is unset".to_owned(),
+                "The request names no clock change.".to_owned(),
             ));
         };
 
@@ -1532,7 +1541,7 @@ impl AdminRouter {
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(rsp.changed),
             Retcode::FAIL => Err(AdminError::BadArgument(
-                "sdk could not read the sets".to_owned(),
+                "The SDK server could not read the permission sets.".to_owned(),
             )),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -1617,7 +1626,7 @@ impl AdminRouter {
     ) -> Result<u32, AdminError> {
         if player.uid != uid.0 {
             return Err(AdminError::BadArgument(format!(
-                "the export holds player {}, not {uid}",
+                "The export holds player {}, not player {uid}.",
                 player.uid
             )));
         }
@@ -1700,10 +1709,10 @@ impl AdminRouter {
         match rsp.result {
             SaveResult::WRITTEN => Ok(rsp.stored_data_version),
             SaveResult::STALE => Err(AdminError::BadArgument(
-                "save changed since export; pass the current version".to_owned(),
+                "The save changed since the export. Pass its current version.".to_owned(),
             )),
             SaveResult::REJECTED => Err(AdminError::BadArgument(
-                "blob failed verification".to_owned(),
+                "The save failed verification, so nothing was written.".to_owned(),
             )),
             other => Err(AdminError::Internal(format!(
                 "dbgate answered the import with {other:?}"
@@ -1810,7 +1819,9 @@ fn account_key(request: &GetAccountReq) -> Option<String> {
 }
 
 fn parse_set(text: &str) -> Result<PermissionSet, AdminError> {
-    PermissionSet::parse(text).map_err(|error| AdminError::BadArgument(error.to_string()))
+    PermissionSet::parse(text).map_err(|error| {
+        AdminError::BadArgument(format!("The permission set is unreadable: {error}."))
+    })
 }
 
 fn answered(account: Option<AccountInfo>) -> Result<AccountInfo, AdminError> {
@@ -1868,12 +1879,12 @@ fn check_block_ids(blocks: &[ExportedBlock]) -> Result<(), AdminError> {
     let mut seen = HashSet::new();
     for block in blocks {
         if block.block_id == 0 {
-            let zero = "the export holds block id 0";
+            let zero = "The export holds a block with id 0.";
             return Err(AdminError::BadArgument(zero.to_owned()));
         }
 
         if !seen.insert(block.block_id) {
-            let twice = format!("the export holds block {} twice", block.block_id);
+            let twice = format!("The export holds block {} twice.", block.block_id);
             return Err(AdminError::BadArgument(twice));
         }
     }
@@ -1882,7 +1893,7 @@ fn check_block_ids(blocks: &[ExportedBlock]) -> Result<(), AdminError> {
 }
 
 fn must_be_offline() -> AdminError {
-    AdminError::BadArgument("player must be offline".to_owned())
+    AdminError::BadArgument("The player must be offline for this.".to_owned())
 }
 
 fn dead_missing(uid: Uid, seq: u64) -> AdminError {
@@ -2627,7 +2638,10 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["3 players are online.", "Game 1: 3 online, 1 saving."]
+            [
+                "3 players are online.",
+                "Game 1 has 3 players online and 1 saving."
+            ]
         );
     }
 
@@ -3752,7 +3766,9 @@ mod tests {
 
         let banned = router(&bus).ban_uid(&token(), None, ban).await;
 
-        let past = AdminError::BadArgument("the ban ends in the past".to_owned());
+        let past = AdminError::BadArgument(
+            "The ban ends in the past. Give an end in the future.".to_owned(),
+        );
         assert_eq!(banned, Err(past));
         assert!(bans.try_recv().is_err());
     }
@@ -4235,7 +4251,7 @@ mod tests {
 
         let replayed = router(&bus).replay_dead_op(&token(), None, UID, 4).await;
 
-        let refused = "payload does not decode; discard it".to_owned();
+        let refused = "The change does not decode. Discard it.".to_owned();
         assert_eq!(replayed, Err(AdminError::BadArgument(refused)));
         assert!(deletes.try_recv().is_err());
     }
@@ -4308,7 +4324,10 @@ mod tests {
 
         let ran = router(&bus).proto_op(&token(), None, remap()).await;
 
-        assert_eq!(ran.unwrap().lines, ["gate 1: ok", "gate 2: ok"]);
+        assert_eq!(
+            ran.unwrap().lines,
+            ["Gate 1 applied it.", "Gate 2 applied it."]
+        );
         assert_eq!(
             lists.recv().await.unwrap().kind,
             u32::from(ServiceKind::Gate as u8)
@@ -4346,7 +4365,7 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["gate 1: ok", "  Foo.bar has no number"]
+            ["Gate 1 applied it.", "  Foo.bar has no number"]
         );
     }
 
@@ -4373,9 +4392,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "gate 1: no field SceneEntityInfo.entity_id",
-                "gate 2: The gate is unavailable. Try again later.",
-                "gate 3: ok"
+                "Gate 1 failed: no field SceneEntityInfo.entity_id",
+                "Gate 2 failed: The gate is unavailable. Try again later.",
+                "Gate 3 applied it."
             ]
         );
         assert!(third.recv().await.is_some());
@@ -4396,8 +4415,8 @@ mod tests {
 
         let ran = router(&bus).proto_op(&token(), None, remap()).await;
 
-        let lines = "gate 1: no field SceneEntityInfo.entity_id; \
-                     gate 2: no field SceneEntityInfo.entity_id";
+        let lines = "Gate 1 failed: no field SceneEntityInfo.entity_id; \
+                     Gate 2 failed: no field SceneEntityInfo.entity_id";
         assert_eq!(ran, Err(AdminError::BadArgument(lines.to_owned())));
     }
 
@@ -4806,7 +4825,7 @@ mod tests {
             .import_player(&token(), None, UID, exported(UID, [1]), 4)
             .await;
 
-        let online = AdminError::BadArgument("player must be offline".to_owned());
+        let online = AdminError::BadArgument("The player must be offline for this.".to_owned());
         assert_eq!(imported, Err(online));
         assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
         assert!(stored.begins.try_recv().is_err());
@@ -4824,7 +4843,7 @@ mod tests {
                 .import_player(&token(), None, UID, exported(UID, [1]), 4)
                 .await;
 
-            let online = AdminError::BadArgument("player must be offline".to_owned());
+            let online = AdminError::BadArgument("The player must be offline for this.".to_owned());
             assert_eq!(imported, Err(online), "{presence:?}");
             assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
             assert!(stored.begins.try_recv().is_err());
@@ -4856,7 +4875,7 @@ mod tests {
             .import_player(&token(), None, UID, exported(UID, [1]), 4)
             .await;
 
-        let stale = "save changed since export; pass the current version".to_owned();
+        let stale = "The save changed since the export. Pass its current version.".to_owned();
         assert_eq!(imported, Err(AdminError::BadArgument(stale)));
         let begin = stored.begins.recv().await.unwrap();
         assert_eq!((begin.uid, begin.expected_data_version), (UID.0, 4));
@@ -4918,8 +4937,8 @@ mod tests {
     #[tokio::test]
     async fn an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step() {
         for (ids, error) in [
-            (vec![1, 0], "the export holds block id 0"),
-            (vec![1, 2, 1], "the export holds block 1 twice"),
+            (vec![1, 0], "The export holds a block with id 0."),
+            (vec![1, 2, 1], "The export holds block 1 twice."),
         ] {
             let bus = InProcessBus::new();
             let mut stored = stored(&bus, SaveResult::WRITTEN).await;
@@ -4954,7 +4973,9 @@ mod tests {
             .import_player(&token(), None, UID, exported(UID, 1..=48), 4)
             .await;
 
-        let rejected = AdminError::BadArgument("blob failed verification".to_owned());
+        let rejected = AdminError::BadArgument(
+            "The save failed verification, so nothing was written.".to_owned(),
+        );
         assert_eq!(imported, Err(rejected));
         let mut pages = 0;
         while let Ok(page) = stored.pages.try_recv() {

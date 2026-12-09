@@ -243,8 +243,9 @@ async fn suggest(
 }
 
 fn permissions(set: &str) -> Result<PermissionSet, AdminError> {
-    PermissionSet::parse(set)
-        .map_err(|error| AdminError::BadArgument(format!("permissions: {error}")))
+    PermissionSet::parse(set).map_err(|error| {
+        AdminError::BadArgument(format!("The caller's permissions are unreadable: {error}."))
+    })
 }
 
 fn remembered(target_uid: u32) -> Option<PlayerSpec> {
