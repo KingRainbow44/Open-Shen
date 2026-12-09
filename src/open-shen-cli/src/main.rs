@@ -92,8 +92,21 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Err(Failure::Status(status)) if matches!(cli.command, Command::Run { .. }) => {
+            refused_line(&status)
+        }
         Err(failure) => failed(failure),
     }
+}
+
+/// A refused `run` line prints as the shell prints it, with its caret and usage lines.
+fn refused_line(status: &Status) -> ExitCode {
+    let refusal = shell::refusal(status);
+    for line in output::styled(&refusal, output::color(&io::stderr())) {
+        eprintln!("{line}");
+    }
+
+    ExitCode::from(output::exit_code(status.code()))
 }
 
 fn failed(failure: Failure) -> ExitCode {

@@ -458,7 +458,7 @@ fn usage_line(usage: &str) -> Text {
 }
 
 /// A refused line as an error: the server's message, then its echoed line, carets and usage.
-fn refusal(status: &Status) -> Styled {
+pub(crate) fn refusal(status: &Status) -> Styled {
     let mut lines = status.message().lines();
     let mut reply = Styled::error(lines.next().unwrap_or_default());
     for line in lines {

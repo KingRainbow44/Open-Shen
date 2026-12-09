@@ -16,7 +16,7 @@ lines, for Compose deployments and shells on the host.
   quoted for the game's line grammar.
 - `src/main.rs`: Connect (TLS with the system roots plus `--ca`), the bearer token, one call per
   command, the password read from stdin, export files written and read as `PlayerExport`, a
-  banner payload file, exit codes.
+  banner payload file, a refused `run` line printed as `shell` prints it, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
   exit code of each gRPC status, a command's styled lines in ANSI color on a terminal and its
