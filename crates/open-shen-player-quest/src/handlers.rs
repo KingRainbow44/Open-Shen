@@ -110,6 +110,47 @@ pub(crate) fn on_get_game_time_locked_quest_list(
     wire::GetGameTimeLockedQuestListRsp { retcode: Retcode::SUCC.0, ..Default::default() }
 }
 
+/// Nothing ever puts a player in focus mode, so there is none to quit.
+pub(crate) fn on_focus_quit(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: wire::QuestFocusQuitReq,
+) -> wire::QuestFocusQuitRsp {
+    wire::QuestFocusQuitRsp {
+        retcode: Retcode::QUEST_NOT_IN_FOCUS_MODE.0,
+        reason: req.reason,
+        ..Default::default()
+    }
+}
+
+/// Quick launch is not built, so every launch is refused as closed.
+pub(crate) fn on_quick_launch(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: wire::QuestQuickLaunchReq,
+) -> wire::QuestQuickLaunchRsp {
+    wire::QuestQuickLaunchRsp {
+        retcode: Retcode::QUEST_QUICK_LAUNCH_OPENSTATE_OFF.0,
+        quest_id: req.quest_id,
+        is_enter_focus_mode: req.is_enter_focus_mode,
+        ..Default::default()
+    }
+}
+
+/// No external system unlocks quests yet.
+pub(crate) fn on_unlock_external_system(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: wire::UnlockExternalSystemQuestReq,
+) -> wire::UnlockExternalSystemQuestRsp {
+    wire::UnlockExternalSystemQuestRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        external_system_unlock_type: req.external_system_unlock_type,
+        parent_quest_id: req.parent_quest_id,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

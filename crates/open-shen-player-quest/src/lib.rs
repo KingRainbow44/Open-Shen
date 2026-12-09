@@ -111,6 +111,9 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(handlers::on_add_content_progress_batch);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
+    registrar.on_request(handlers::on_focus_quit);
+    registrar.on_request(handlers::on_quick_launch);
+    registrar.on_request(handlers::on_unlock_external_system);
     registrar.on_request(occupancy::on_get_lacking_resource);
     registrar.on_notify(pages::abyss_war::on_start_level);
     registrar.on_notify(pages::abyss_war::on_set_limit_region);

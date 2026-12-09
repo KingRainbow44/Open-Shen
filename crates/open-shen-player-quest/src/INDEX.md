@@ -323,7 +323,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's
   `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens;
-  `AddQuestContentProgressBatchReq`, each plot entry as the single request.
+  `AddQuestContentProgressBatchReq`, each plot entry as the single request; `QuestFocusQuitReq`
+  (`QUEST_NOT_IN_FOCUS_MODE`), `QuestQuickLaunchReq` (`QUEST_QUICK_LAUNCH_OPENSTATE_OFF`) and
+  `UnlockExternalSystemQuestReq` (`FEATURE_CLOSED`) refused.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `RefreshGroupMonster`, `CreatePatternGroup`, `RemovePatternGroup`,
   `RegisterDynamicGroup` with `InitSuite`,
