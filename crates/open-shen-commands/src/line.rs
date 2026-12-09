@@ -7,7 +7,7 @@ use crate::parse::{Context, Parsed, command_words, parse_words};
 use crate::player::PlayerSpec;
 use crate::reader::Word;
 use crate::registry::{Builtin, CommandRegistry, Found};
-use crate::text::Reply;
+use crate::text::{Reply, Text};
 use crate::tree::CommandTree;
 
 /// What a line came to; only `Run` reaches a handler.
@@ -55,7 +55,11 @@ impl<H> CommandRegistry<H> {
         };
 
         let Some(first) = words.first() else {
-            return LineOutcome::Reply(Reply::info("Type help to list the commands."));
+            let hint = Text::new()
+                .plain("Type ")
+                .command("help")
+                .plain(" to list the commands.");
+            return LineOutcome::Reply(Reply::info(hint));
         };
 
         match self.find(&first.text) {
@@ -187,6 +191,13 @@ mod tests {
     fn an_empty_line_points_at_help() {
         assert_eq!(run("  "), ["Type help to list the commands."]);
         assert_eq!(run("/"), ["Type help to list the commands."]);
+
+        let (held, registry) = (PermissionSet::all(), testing::registry());
+        let cx = testing::context(&held, TargetSource::None);
+        let LineOutcome::Reply(reply) = registry.run_line("", &cx) else {
+            panic!("an empty line runs nothing");
+        };
+        assert_eq!(reply.lines[0].spans()[1].style, crate::Style::Command);
     }
 
     #[test]
