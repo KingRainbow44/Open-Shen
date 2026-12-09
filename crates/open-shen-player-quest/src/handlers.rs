@@ -41,12 +41,22 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
+/// Each entry runs a full quest drain, so a longer batch is refused whole.
+const MAX_BATCH_ENTRIES: usize = 32;
+
 /// Moves every plot entry, and fails when any entry wasn't a plot.
 pub(crate) fn on_add_content_progress_batch(
     world: &mut World,
     ctx: &HandlerCtx,
     req: wire::AddQuestContentProgressBatchReq,
 ) -> wire::AddQuestContentProgressBatchRsp {
+    if req.progress_info_list.len() > MAX_BATCH_ENTRIES {
+        return wire::AddQuestContentProgressBatchRsp {
+            retcode: Retcode::FAIL.0,
+            ..Default::default()
+        };
+    }
+
     let mut retcode = Retcode::SUCC;
     for info in req.progress_info_list {
         match client_plot(info.content_type, info.param, info.add_progress) {
@@ -153,12 +163,16 @@ pub(crate) fn on_unlock_external_system(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::QuestId;
+
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{AES_KEY, Harness, MAIN, QUEST, TIME_MAIN, TIME_QUEST, VIDEO_KEY, plot};
+    use crate::testing::{
+        AES_KEY, Harness, MAIN, NEXT, QUEST, TIME_MAIN, TIME_QUEST, VIDEO_KEY, plot,
+    };
 
     fn req(kind: QuestContentType) -> wire::AddQuestContentProgressReq {
         wire::AddQuestContentProgressReq {
@@ -204,39 +218,72 @@ mod tests {
         );
     }
 
-    fn batch(kinds: &[QuestContentType]) -> wire::AddQuestContentProgressBatchReq {
-        let entry = |kind: &QuestContentType| wire::QuestProgressInfo {
+    fn batch(entries: &[(QuestContentType, QuestId)]) -> wire::AddQuestContentProgressBatchReq {
+        let entry = |&(kind, quest): &(QuestContentType, QuestId)| wire::QuestProgressInfo {
             content_type: kind.code(),
-            param: u32::try_from(plot(QUEST)).unwrap(),
+            param: u32::try_from(plot(quest)).unwrap(),
             add_progress: 1,
             ..Default::default()
         };
 
         wire::AddQuestContentProgressBatchReq {
-            progress_info_list: kinds.iter().map(entry).collect(),
+            progress_info_list: entries.iter().map(entry).collect(),
             ..Default::default()
         }
     }
 
     #[test]
-    fn a_batch_moves_each_plot_entry_and_fails_on_any_other() {
+    fn a_batch_moves_every_plot_entry() {
         let mut harness = Harness::with_live_quest();
         let ctx = harness.ctx();
 
-        let plots = batch(&[QuestContentType::NotFinishPlot]);
-        let plots = on_add_content_progress_batch(&mut harness.world, &ctx, plots);
-        assert_eq!(plots.retcode, Retcode::SUCC.0);
-        assert_eq!(
-            state(&harness.world, harness.player, QUEST),
-            QuestState::Unfinished
-        );
+        let plots = batch(&[
+            (QuestContentType::FinishPlot, QUEST),
+            (QuestContentType::FinishPlot, NEXT),
+        ]);
+        let rsp = on_add_content_progress_batch(&mut harness.world, &ctx, plots);
 
-        let mixed = batch(&[QuestContentType::TeamDead, QuestContentType::FinishPlot]);
-        let mixed = on_add_content_progress_batch(&mut harness.world, &ctx, mixed);
-        assert_eq!(mixed.retcode, Retcode::FAIL.0);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(
             state(&harness.world, harness.player, QUEST),
             QuestState::Finished
+        );
+        assert_eq!(
+            state(&harness.world, harness.player, NEXT),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_batch_with_a_non_plot_entry_fails_but_keeps_its_plots() {
+        let mut harness = Harness::with_live_quest();
+        let ctx = harness.ctx();
+
+        let mixed = batch(&[
+            (QuestContentType::FinishPlot, QUEST),
+            (QuestContentType::TeamDead, QUEST),
+        ]);
+        let rsp = on_add_content_progress_batch(&mut harness.world, &ctx, mixed);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_batch_past_the_cap_is_refused_without_moving_anything() {
+        let mut harness = Harness::with_live_quest();
+        let ctx = harness.ctx();
+
+        let entries = vec![(QuestContentType::FinishPlot, QUEST); MAX_BATCH_ENTRIES + 1];
+        let rsp = on_add_content_progress_batch(&mut harness.world, &ctx, batch(&entries));
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Unfinished
         );
     }
 
