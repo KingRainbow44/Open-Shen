@@ -480,7 +480,6 @@ pub(crate) fn on_beyond_do_gacha(
 ) -> BeyondDoGachaRsp {
     BeyondDoGachaRsp {
         retcode: Retcode::GACHA_INAVAILABLE.0,
-        beyond_gacha_type: req.beyond_gacha_type,
         schedule_id: req.schedule_id,
         gacha_times: req.gacha_times,
         ..BeyondDoGachaRsp::default()
