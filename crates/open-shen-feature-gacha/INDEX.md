@@ -35,6 +35,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   it shows) and `check_restrict` (the general daily limit, behind `GachaRules`); a banner whose
   times limit is spent is left out of the info list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
+  `BeyondDoGachaReq` answers `GACHA_INAVAILABLE`: no Beyond banner opens.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
   daily counts reset, the login burst's `GachaSimpleInfoNotify` at the game's `RANK_GACHA`, and
   `GachaRules` (the game's `general_restrict` switch).

@@ -167,6 +167,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   activity coins 7.2 avatar picks are priced in that no kind keeps (115, 127, 128, 137, 139,
   151, 152 and 190), which `count` reads; `count` reads roguelike coins A, B and C (132 to 134)
   through `RoguelikeCoinGrant`.
+- `star.rs`: `SetFoodStarStateReq` and `SetReliquaryStarStateReq`, answered `FEATURE_CLOSED`: no
+  starred state is kept.
 - `use_item/cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
   cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
   login burst's notify that drops the ended ones.

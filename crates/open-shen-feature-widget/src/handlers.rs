@@ -9,8 +9,8 @@ use open_shen_proto::game::{
     ChangeWidgetBackgroundActiveStateReq, ChangeWidgetBackgroundActiveStateRsp,
     GetWidgetQuickSlotListReq, GetWidgetQuickSlotListRsp, GetWidgetSlotReq, GetWidgetSlotRsp,
     LunchBoxData, LunchBoxSlotType, SetUpLunchBoxWidgetReq, SetUpLunchBoxWidgetRsp,
-    SetWidgetQuickSlotListReq, SetWidgetQuickSlotListRsp, SetWidgetSlotReq, SetWidgetSlotRsp,
-    WeatherWizardData, WidgetReportReq, WidgetReportRsp,
+    SetWidgetQuickSlotListReq, SetWidgetQuickSlotListRsp, SetWidgetSettingReq, SetWidgetSettingRsp,
+    SetWidgetSlotReq, SetWidgetSlotRsp, WeatherWizardData, WidgetReportReq, WidgetReportRsp,
 };
 use open_shen_resources::WidgetTables;
 use open_shen_types::{ItemId, Retcode};
@@ -211,6 +211,18 @@ pub(crate) fn on_change_background(
         material_id: req.material_id,
         retcode: changed.err().unwrap_or(Retcode::SUCC).0,
         ..ChangeWidgetBackgroundActiveStateRsp::default()
+    }
+}
+
+/// Refuses every setting: nothing keeps them, and base's `AllWidgetDataNotify` can't send them.
+pub(crate) fn on_set_widget_setting(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: SetWidgetSettingReq,
+) -> SetWidgetSettingRsp {
+    SetWidgetSettingRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        ..SetWidgetSettingRsp::default()
     }
 }
 

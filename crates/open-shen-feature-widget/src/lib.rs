@@ -82,6 +82,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_set_up_lunch_box);
     r.on_request(handlers::on_report);
     r.on_request(handlers::on_change_background);
+    r.on_request(handlers::on_set_widget_setting);
     r.on_request(widgets::fireworks::on_reform);
     r.on_request(widgets::fireworks::on_launch);
     r.on_request(widgets::attach_group::on_update_extra_cd);

@@ -186,7 +186,8 @@ the avatar save part and the avatar login notifies.
   per changed avatar; a glider an exclusive rule keeps off the login's platform refused with 169,
   `FLYCLOAK_PLATFORM_TYPE_ERR`), the login hook that silently puts 140001 back on an avatar
   wearing one (official `FashionComp::onLogin`), the owned and worn glider readers (140001 owned
-  and worn by default).
+  and worn by default). `BeyondDelCostumeSetReq` and `BeyondRenameCostumeSetReq` answer
+  `FEATURE_CLOSED`: Beyond costume sets are not built.
 - `skin/mod.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
   trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn
   ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and

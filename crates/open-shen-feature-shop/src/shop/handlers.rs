@@ -1,13 +1,16 @@
 //! The shop requests: the mall tabs, one shop's goods, buying one or a batch, activity sheets.
 
+use std::collections::HashSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props;
 use open_shen_player_core::item::exchange_mcoin;
 use open_shen_proto::game::{
     BatchBuyGoodsReq, BatchBuyGoodsRsp, BuyGoodsReq, BuyGoodsRsp, GetActivityShopSheetInfoReq,
-    GetActivityShopSheetInfoRsp, GetShopReq, GetShopRsp, GetShopmallDataReq, GetShopmallDataRsp,
-    ItemParam, McoinExchangeHcoinBuyGoodsReq, McoinExchangeHcoinBuyGoodsRsp, Shop, ShopGoods,
+    GetActivityShopSheetInfoRsp, GetShopBatchReq, GetShopBatchRsp, GetShopReq, GetShopRsp,
+    GetShopmallDataReq, GetShopmallDataRsp, ItemParam, McoinExchangeHcoinBuyGoodsReq,
+    McoinExchangeHcoinBuyGoodsRsp, Shop, ShopGoods,
 };
 use open_shen_resources::{RecommendCond, RecommendCondType, ShopGoodsRow};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
@@ -51,6 +54,24 @@ pub(crate) fn on_get_shop(world: &mut World, ctx: &HandlerCtx, req: GetShopReq) 
         Ok(shop) => GetShopRsp { shop: Some(shop), ..GetShopRsp::default() },
         Err(retcode) => GetShopRsp { retcode: retcode.0, ..GetShopRsp::default() },
     }
+}
+
+/// Lists each requested shop as `GetShopReq` builds it, leaving out the ones it refuses.
+pub(crate) fn on_get_shop_batch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetShopBatchReq,
+) -> GetShopBatchRsp {
+    // The list has no cap, so a repeated type would rebuild its shop on the world thread.
+    let mut seen = HashSet::new();
+    let mut shop_types = req.shop_type_list;
+    shop_types.retain(|&shop_type| seen.insert(shop_type));
+    let shop_list = shop_types
+        .into_iter()
+        .filter_map(|shop_type| shop(world, ctx.player, shop_type).ok())
+        .collect();
+
+    GetShopBatchRsp { shop_list, ..GetShopBatchRsp::default() }
 }
 
 /// The shop's visible goods, its own refresh time and its city.
@@ -433,6 +454,27 @@ mod tests {
 
         assert_eq!(get(&mut harness, CITY), Retcode::SHOP_NOT_OPEN.0);
         assert_eq!(get(&mut harness, 4242), Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_shop_batch_lists_each_open_shop_once_in_order_and_leaves_out_the_refused() {
+        let mut harness = Harness::new();
+        harness.close_open_state(CITY_OPEN_STATE);
+        let ctx = harness.ctx();
+        let req = GetShopBatchReq {
+            shop_type_list: vec![REST_SHOP, CITY, 4242, PAIMON, REST_SHOP, PAIMON],
+            ..GetShopBatchReq::default()
+        };
+
+        let rsp = on_get_shop_batch(&mut harness.world, &ctx, req);
+
+        let types: Vec<u32> = rsp.shop_list.iter().map(|shop| shop.shop_type).collect();
+        assert_eq!(types, [REST_SHOP, PAIMON]);
+
+        let paimon = GetShopReq { shop_type: PAIMON, ..GetShopReq::default() };
+        let alone = on_get_shop(&mut harness.world, &ctx, paimon).shop.unwrap();
+        assert_eq!(rsp.shop_list[1], alone);
+        assert_eq!(rsp.retcode, 0);
     }
 
     #[test]

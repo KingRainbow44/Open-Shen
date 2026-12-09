@@ -19,7 +19,9 @@ use open_shen_proto::game::{
     BattlePassUnlockStatus, BuyBattlePassLevelReq, BuyBattlePassLevelRsp, GetBattlePassProductReq,
     GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq, SetBattlePassViewedRsp,
     TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp, TakeBattlePassRewardReq,
-    TakeBattlePassRewardRsp,
+    TakeBattlePassRewardRsp, TakeBeyondBattlePassMissionPointReq,
+    TakeBeyondBattlePassMissionPointRsp, TakeBeyondBattlePassRewardReq,
+    TakeBeyondBattlePassRewardRsp,
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
@@ -429,6 +431,30 @@ pub(crate) fn on_take_reward(
     save(world, player);
 
     rsp
+}
+
+/// Refuses each claim, as the take requests do with no season running.
+pub(crate) fn on_take_beyond_mission_point(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: TakeBeyondBattlePassMissionPointReq,
+) -> TakeBeyondBattlePassMissionPointRsp {
+    TakeBeyondBattlePassMissionPointRsp {
+        retcode: Retcode::FAIL.0,
+        ..TakeBeyondBattlePassMissionPointRsp::default()
+    }
+}
+
+/// Refuses each claim, as the take requests do with no season running.
+pub(crate) fn on_take_beyond_reward(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: TakeBeyondBattlePassRewardReq,
+) -> TakeBeyondBattlePassRewardRsp {
+    TakeBeyondBattlePassRewardRsp {
+        retcode: Retcode::FAIL.0,
+        ..TakeBeyondBattlePassRewardRsp::default()
+    }
 }
 
 /// A granted selector chest with a pick is used at once.

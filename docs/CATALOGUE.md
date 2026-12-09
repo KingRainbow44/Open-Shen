@@ -851,6 +851,10 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     stamina wheel grows by 20.
   - [x] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
     `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
+- [x] **ACC-361** `SetFoodStarStateReq` (7.2 6831) answers `FEATURE_CLOSED` (142) with the food id echoed: starring foods is not built (no starred state is kept, and no `FoodStarNotify` is sent).
+  - plan: 081
+  - crates: player-core (`item/star.rs`)
+  - [ ] **In-game:** star a food in the bag; the gate trace shows `SetFoodStarStateRsp` (26565) with retcode 142, and the client shows a refusal instead of waiting.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon/mod.rs`, `item/weapon/awaken.rs`, `item/equipment.rs`), game (seam `avatar/item.rs`). Plans: 055. Milestone: M4.
@@ -906,6 +910,10 @@ Crates: player-core (`item/relic/mod.rs`, `item/relic/upgrade.rs`, `item/equipme
   - unit-tested: player-core `sixteen_thousand_three_hundred_exp_takes_a_five_star_artifact_from_0_to_4`, `unction_levels_an_artifact_and_rolls_a_sub_stat_at_plus_4`, `a_food_artifact_gives_its_base_exp_and_four_fifths_of_its_own`, `a_feed_reaching_the_max_without_its_largest_item_is_refused`, `with_four_stats_held_an_upgrade_picks_a_held_stat_by_upgrade_weight`, `the_power_up_walks_the_weights_and_is_1_without_any`
   - [x] **In-game:** level an artifact from +0 to +4 with Sanctifying Unction; the result screen shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
   - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the level bar rises.
+- [x] **ACC-360** `SetReliquaryStarStateReq` (7.2 4737) answers `FEATURE_CLOSED` (142) with the artifact's guid echoed: starring artifacts is not built (no starred state is kept, and base's `Reliquary` lacks the 7.2 `is_relic_starred`).
+  - plan: 081
+  - crates: player-core (`item/star.rs`)
+  - [ ] **In-game:** star an artifact on the artifact page; the gate trace shows `SetReliquaryStarStateRsp` (8599) with retcode 142, and the client shows a refusal instead of waiting.
 
 ### 1.19 Destroying, converting and expiring items
 Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/item/material_delete.rs`). Plans: 055. Milestones: M4, M8.
@@ -1139,6 +1147,10 @@ Crates: player-core (`avatar/skin/fashion.rs`, `avatar/skin/mod.rs`), game (seam
 - [x] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - unit-tested: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`, `owned_and_worn_weapon_skins_and_owned_poses_round_trip`, `every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry` (real pack); resources `a_photograph_pose_item_reads_its_unlock_op`, `a_fetter_row_drops_its_padding_conds`
   - [ ] **In-game:** with Amber owned, `give 318022`; the item is not kept in the bag, and photo mode's pose tab shows "Warm Greeting" unlocked at once and still after a relog.
+- [x] **ACC-362** `BeyondDelCostumeSetReq` (7.2 480) and `BeyondRenameCostumeSetReq` (7.2 28435) answer `FEATURE_CLOSED` (142) with the avatar guid and set index echoed: Miliastra Wonderland costume sets are not built.
+  - plan: 081
+  - [ ] **In-game:** delete, then rename, a Miliastra Wonderland costume set from its page; the gate trace shows `BeyondDelCostumeSetRsp` (21070) and `BeyondRenameCostumeSetRsp` (5511) with retcode 142, and the client shows a refusal instead of waiting.
+    - blocked: prerequisite (Miliastra Wonderland pages need `GetBeyond*InfoReq`, PRO-327)
 
 ### 1.27 Friendship
 Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
@@ -11389,6 +11401,10 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - see also: FEA-30
   - [ ] **In-game:** with a chronicled banner on the operator calendar, set a Chronicled Path item and pull until a five-star lands; the pity counts on the chronicled banner alone and the path follows official's chronicled rules.
     - waiting: server data (079 "Gacha banners and pools": the chronicled banner's rows, pool, pity and Chronicled Path rules)
+- [x] **FEA-421** `BeyondDoGachaReq` (7.2 21263) answers `GACHA_INAVAILABLE` (1401), the wish answer with no banner open, with its schedule and times echoed: no Miliastra Wonderland banner ever opens.
+  - plan: 081
+  - [ ] **In-game:** pull on a Miliastra Wonderland wish page; the gate trace shows `BeyondDoGachaRsp` (7137) with retcode 1401, nothing is spent, and the client shows a refusal instead of waiting.
+    - blocked: prerequisite (Miliastra Wonderland pages need `GetBeyond*InfoReq`, PRO-327)
 ### 10.2 Shops
 Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop watchers). Milestone: M8.
 
@@ -11516,6 +11532,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-404** Goods behind a bought-out precondition (`SHOP_PRECONDITION_SPECIFY`, `_REST`, `_SHEET_REST`: the souvenir shops' Mora goods, two of Paimon's Bargains', shop 1037's 1002010 and 1002025, the alchemy sim shop's chain and shop 15001's 15001124) are listed with the goods they wait on in `ShopGoods.pre_goods_id_list` (a `_SPECIFY` goods sends its `preconditionParam`, its check reads the list), and sold once each of those is bought to its limit, or once when unlimited, this cycle (official `checkPreconditionSatisfy`, `checkGoodsBoughtNumSatisfy` and `fillPreGoodsIdList`): `_SPECIFY` waits on the goods its list names, `_REST` on every other goods of its shop outside a sheet, `_SHEET_REST` on every other goods of its sheet.
   - unit-tested: feature-shop `rest_goods_wait_on_their_shops_goods_outside_a_sheet_and_sheet_rest_on_their_sheets`, `a_specify_goods_waits_on_the_goods_its_list_names_and_a_garbled_one_on_none`, `a_pre_goods_is_bought_out_at_its_limit_or_once_when_unlimited`, `a_pre_goods_bought_in_a_past_cycle_is_not_bought_out`, `bought_out_goods_name_their_pre_goods_and_sell_once_those_are_bought_out`, `a_specify_goods_shows_its_scalar_param_but_checks_its_list`, pack `the_7_2_souvenir_and_bargain_goods_wait_on_their_pre_goods`; resources `souvenir_and_bargain_rows_read_their_bought_out_preconditions`
   - [x] **In-game:** with quest 35901 finished, open Marjorie's souvenir shop (shop type 1002); the 1600 Mora goods 201013 is listed, locked behind the shop's other goods, and buying it is refused. Buy goods 201001 to 201012 up to their limits (`give 305 2000` first); goods 201013 then sells 1600 Mora for 2 of item 305.
+- [x] **FEA-420** `GetShopBatchReq` (7.2 24181) lists each requested shop once as `GetShopReq` builds it, in request order, leaving out a shop `GetShopReq` would refuse, and answers `SUCC` (a post-3.4 request: the skip is a guess).
+  - plan: 081
+  - unit-tested: feature-shop `a_shop_batch_lists_each_open_shop_once_in_order_and_leaves_out_the_refused`
+  - [ ] **In-game:** open the page that sends `GetShopBatchReq` (not identified; find it in the gate trace while opening the shop tabs); the trace shows `GetShopBatchRsp` (26236) with retcode 0 and each listed open shop's goods, and the page shows them.
+    - waiting: client recovery (static: the page that sends `GetShopBatchReq`)
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.
@@ -11667,6 +11688,10 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [ ] **In-game:** with a season set and open state 1301 open (`openstate 1301 1`), `time shift` past the schedule row's `mailDayCount` and relog; one battle pass reminder mail arrives, and no second one after another relog.
 - [x] **FEA-58** The pass (level, points, tracks, claims, plans, missions) is saved in the `feature-shop/battle-pass` save part; unknown track and status codes are dropped on load (relog checks: FEA-50, FEA-51).
   - unit-tested: feature-shop `each_part_round_trips`, `a_mission_of_unknown_status_is_dropped`
+- [x] **FEA-422** `TakeBeyondBattlePassMissionPointReq` (7.2 29102) and `TakeBeyondBattlePassRewardReq` (7.2 3847) answer `FAIL`, the battle pass answer with no season: no Miliastra Wonderland pass season runs.
+  - plan: 081
+  - [ ] **In-game:** claim a mission's points, then a level reward, on the Miliastra Wonderland pass page; the gate trace shows `TakeBeyondBattlePassMissionPointRsp` (20475) and `TakeBeyondBattlePassRewardRsp` (24413) with retcode -1, nothing is granted, and the client shows a refusal instead of waiting.
+    - blocked: prerequisite (Miliastra Wonderland pages need `GetBeyond*InfoReq`, PRO-327)
 
 ### 10.4 Top-up and recharge
 Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantProduct`), sdk (`listPriceTier`). Plans: 064, 034, 035, 024. Milestone: M8.
@@ -13121,6 +13146,9 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam
   - [ ] **In-game:** with 5011 open, find a spot with the detector, then take it off the quick-use slot; the find sends `SyncScenePlayTeamEntityNotify` for a play team entity of gadget 70500013 and the client stays in the scene without an error, and the slot clear sends `DelScenePlayTeamEntityNotify` for that entity id.
 - [x] **FEA-206** Widget state and fireworks are saved in the `feature-widget/widget` and `/fireworks` save parts.
   - unit-tested: feature-widget `widget_state_round_trips`, `an_empty_widget_part_round_trips_to_defaults`, `fireworks_round_trip_under_their_own_tag`, `schema_matches_the_lock_file`
+- [x] **FEA-423** `SetWidgetSettingReq` (7.2 268) answers `FEATURE_CLOSED` (142): gadget settings are not built (nothing keeps them, and base's `AllWidgetDataNotify` lacks the 7.2 `widget_setting_list` to send them back).
+  - plan: 081
+  - [ ] **In-game:** change a gadget setting on the gadget page; the gate trace shows `SetWidgetSettingRsp` (23149) with retcode 142, and the client shows a refusal instead of waiting.
 ### 10.17 Matching and drafts
 Crates: feature-match, game (`seam/play/draft.rs`, match glue), multi (matching, see MP 13.6). Plans: 071, 037, 033, 050, 051. Milestones: M6, M7 (matched domain entry), M8 (card game matching).
 
@@ -13622,6 +13650,10 @@ Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/
   - [x] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
   - [x] **In-game:** with Fischl in the party, run `open-shen-cli activity calendar set activity 2001001 2001 <sixteen days ago> <a week on>` and log in, so cond 2001304 closes the Aster content (day 15); relog with the gate trace on. No `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, and Fischl's `ability_control_block` in `SceneTeamUpdateNotify` does not list it.
   - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` with the gate trace on; at the set an `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Relog: the login `SceneTeamUpdateNotify` lists it in Fischl's `ability_control_block` (a login sends no `AbilityChangeNotify` for it). Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
+- [x] **FEA-424** `BeyondActivityTakeWatcherRewardReq` (7.2 31123) and its batch (7.2 39318) answer `ACTIVITY_CLOSE` (860) with the activity id (and the single claim's watcher id) echoed: no Miliastra Wonderland activity is ever open.
+  - plan: 081
+  - [ ] **In-game:** claim a Miliastra Wonderland event reward, then claim all; the gate trace shows `BeyondActivityTakeWatcherRewardRsp` (37882) and `BeyondActivityTakeWatcherRewardBatchRsp` (33224) with retcode 860, nothing is granted, and the client shows a refusal instead of waiting.
+    - blocked: prerequisite (Miliastra Wonderland pages need `GetBeyond*InfoReq`, PRO-327)
 
 ### 10.20 Sign-in, bonus and operation activities
 Crates: feature-activity (`activities/op/mod.rs`), resources (`excel/activity/op.rs`). Plans: 062, 018. Milestone: M8 (last).
@@ -19173,7 +19205,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base: all stay shared, and a shared enum number 7.2 lacks is reported as additive, not as a mismatch.
   - unit-tested: proto scripts (bun) "leaves out a marked type base shares and imports it instead", "reports a shared type the dump numbers differently from base"
   - partial: every such type stays shared and `sort.ts` imports base's / `sort.ts` lists a shared enum 7.2 lacks a number of with the types it numbers differently, not apart as additive; that report and its test were removed with `scripts/v72/`
-- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 71 have neither, 48 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, costumes, gacha, battle pass and watcher rewards; stranger chat, mutelist and friend brief; the LanV6 lantern cards; quest anecdotes, focus, quick launch and content progress; dungeon quick open, lower difficulty, team builder and first-pass reward; tower defense and the tower skip reward; shop batch, exchange, intelligence, widget setting and the food and artifact star states; and single ones such as `SceneChangeTagReq`, `EntityChangeAnimHashReq` and `GetStreamingVideoUrlReq`).
+- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 56 have neither, 33 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, chat, DLC, reports, profile tags and player detail, activity info and gacha info; stranger chat, mutelist and friend brief; the LanV6 lantern cards; quest anecdotes, focus, quick launch and content progress; dungeon quick open, lower difficulty, team builder and first-pass reward; tower defense and the tower skip reward; item exchange and intelligence, whose scan reply has no 7.2 id; and single ones such as `SceneChangeTagReq`, `EntityChangeAnimHashReq` and `GetStreamingVideoUrlReq`).
 
 ## 16. Roadmap, after the roadmap and shelved designs
 Crates: all (milestone exits), client (site guard). Plans: 002, 077, 081. Milestones: M0-M8, Final, After the roadmap.
