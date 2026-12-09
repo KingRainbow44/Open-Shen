@@ -202,11 +202,9 @@ Permissions: `command.dynamicgroup`, `command.dynamicgroup.reg`, `command.dynami
 
 ## energy
 
-Fill the field team's elemental burst energy.
+Fill the elemental burst energy of a player's field team.
 
-- `energy`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `energy <player>`
 
 Targets an online player.
 
@@ -405,11 +403,9 @@ Permissions: `command.home`, `command.home.unlock_module`, `command.home.level`,
 
 ## hp
 
-Set the living field team's HP to a percent of its max.
+Set a player's living field team to a percent of its max HP.
 
-- `hp <percent>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `hp <player> <percent>`
 
 Targets an online player.
 
@@ -439,11 +435,12 @@ Permissions: `command.kick`, `command.kick.others`.
 
 ## kill
 
-Let the field team fall as if a monster killed it, or kill one monster or gadget.
+Take a player's field team down, or kill one monster or gadget.
 
-- `kill self|<entity_id>|config <config_id>|gadget <gadget_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `kill <player> self`: Take the field team down, as if a monster killed it.
+- `kill <player> <entity_id>`: Kill one monster or gadget by its entity id.
+- `kill <player> config <config_id>`: Kill the one living monster or gadget of a group config.
+- `kill <player> gadget <gadget_id>`: Kill the living gadget of that id with the lowest entity id.
 
 Targets an online player.
 
@@ -451,11 +448,11 @@ Permissions: `command.kill`, `command.kill.others`.
 
 ## killall
 
-Kill the monsters in sight, or in the scene or one group; force past limbo.
+Kill the monsters a player sees, or those of the scene or one group.
 
-- `killall [all|group_id] [force]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `killall <player> [all] [force]`: Kill through abilities that keep a monster above 0 HP too.
+- `killall <player> [group] [force]`: Kill through abilities that keep a monster above 0 HP too.
+- `killall <player> [force]`: Kill through abilities that keep a monster above 0 HP too.
 
 Aliases: `kill_all_monster`.
 
@@ -686,15 +683,14 @@ Permissions: `command.sceneplay`, `command.sceneplay.open`, `command.sceneplay.c
 
 ## serverbuff
 
-Add a server buff to the current avatar or its team, or remove one.
+Add a server buff to a player's current avatar, or remove one.
 
-- `serverbuff add|del <buff_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `serverbuff add <player> <buff>`: Add a server buff for the buff's own time.
+- `serverbuff del <player> <buff>`: Remove a server buff.
 
 Targets an online player.
 
-Permissions: `command.serverbuff`, `command.serverbuff.others`.
+Permissions: `command.serverbuff`, `command.serverbuff.add`, `command.serverbuff.del`, `command.serverbuff.others`.
 
 ## spawn
 

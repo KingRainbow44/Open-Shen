@@ -5,6 +5,7 @@ use open_shen_commands::{
     Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
     LookupKey, OnlinePlayer, Players, Resolved, TargetSource, render,
 };
+use open_shen_ecs::prelude::{Entity, World};
 use open_shen_transport::admin::admin_op;
 use open_shen_types::{PermissionSet, SPLIT_COMMANDS, Uid};
 
@@ -129,6 +130,26 @@ pub(crate) fn parsed_with_handler(
         }
         LineOutcome::Denied(denied) => Err(first(render::plain(&denied.reply()))),
         LineOutcome::SetTarget(_) => panic!("{line} named the target builtin"),
+    }
+}
+
+/// What `line` does to `player` through `command`'s world handler, parsed as a frontend would.
+///
+/// An error is the reply's first line: `Error: ...` from the parse, the bare text from the handler.
+pub(crate) fn run_world(
+    command: CommandDef<Handler>,
+    world: &mut World,
+    player: Entity,
+    line: &str,
+) -> Result<Vec<String>, String> {
+    let (handler, args) = parsed_with_handler(command, line)?;
+    let Handler::World(exec) = handler else {
+        panic!("{line} runs no world handler");
+    };
+
+    match exec(world, player, &args) {
+        Ok(reply) => Ok(render::plain(&reply)),
+        Err(failure) => Err(failure.text.to_plain()),
     }
 }
 

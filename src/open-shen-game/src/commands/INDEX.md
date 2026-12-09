@@ -13,17 +13,17 @@ every frontend awaits (`Console`).
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, flags, ids or pack
   names through `Names`, the caller's language, else English), `ArgError`: the parsers of the
   specs not yet on the tree.
-- `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
-  `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
-  official GM `KILL SELF` keeps HP), `kill <entity_id>` and `kill config <config_id>` (one monster or
-  gadget, by runtime id or the nearest of a group config, through `killall`'s kill), `kill gadget
-  <gadget_id>` (official GM `KILL GADGET`: one a call, the scene's living one of that id with
-  the lowest entity id, refused without HP), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
-  or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
-  world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
-  `kill_monster` for one without HP), `energy` (field
-  team full, special energy gauges included), `hp <percent>` (each living field avatar set to
-  that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
+- `combat.rs`: World commands on the tree. `kill <player> self` (each living field avatar to 0 HP
+  through world-combat's `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe
+  is not revivable), `kill <player> <entity_id>` and `kill <player> config <config_id>` (one monster
+  or gadget, by runtime id or the one living member of a group config, through `killall`'s kill),
+  `kill <player> gadget <gadget_id>` (one a call, the scene's living one of that id with the
+  lowest entity id, refused without HP), `killall <player> [all | <group>] [force]` (`KillScope`,
+  `kill_monsters`: the monsters in the player's view, or in a dungeon, with `all` or a group the
+  scene's or that group's, partners spared, through world-combat's `kill`, under `SUB_KILL_SELF`
+  past limbo with `force`, or world-gadget's `kill_monster` for one without HP), `energy <player>`
+  (field team full, special energy gauges included), `hp <player> <percent>` (each living field
+  avatar set to that percent of its max HP) and `serverbuff add|del <player> <buff>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
 - `fishing.rs`: With feature-exploration, `fishing cast <player> <bait> [fish_entity_id]`
@@ -63,7 +63,7 @@ every frontend awaits (`Console`).
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
 - `mod.rs`: The stock specs (`help`, `target`,
-  `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
+  `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `mpblock`,
   `clock`, `dailytask`, `daily`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `train`, `abysswar`,
   `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
@@ -151,7 +151,8 @@ every frontend awaits (`Console`).
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
 - `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args
-  (and with `parsed_with_handler` the handler) a line parses to, the check
+  (and with `parsed_with_handler` the handler) a line parses to, `run_world` on a world for a world
+  command, the check
   that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
   back to the same arguments.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router

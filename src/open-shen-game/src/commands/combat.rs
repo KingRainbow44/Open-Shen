@@ -1,74 +1,163 @@
-//! The custom `killall`, `kill`, `energy`, `hp` and `serverbuff` commands.
+//! The world commands `killall`, `kill`, `energy`, `hp` and `serverbuff`.
 
+use open_shen_commands::text::counted;
+use open_shen_commands::{
+    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+};
 use open_shen_ecs::prelude::{Entity, Has, ObjectGuid, Or, SignalQueue, With, World};
 use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, LifeState, PlayerDieType};
+use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, Guid, LifeState, PlayerDieType};
+use open_shen_world_combat::kill as take_hp;
 use open_shen_world_combat::{
     Blocked, EnergyGain, FightProps, HpChange, HpOutcome, HpReason, Life, add_energy,
-    add_special_energy, all_avatars_dead, change_hp, kill, original_player, set_hp_ratio,
+    add_special_energy, all_avatars_dead, change_hp, original_player, set_hp_ratio,
 };
 use open_shen_world_gadget::{Gadget, Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::PlayerView;
-use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
-const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
-const SERVER_BUFF_USAGE: &str = "usage: serverbuff add|del <buff_id>";
-const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
-const KILL_USAGE: &str = "usage: kill self|<entity_id>|config <config_id>|gadget <gadget_id>";
+use super::handler::Handler;
+use super::lookup::GROUP_ARG;
+use super::scene::presence;
+
+const PERCENT_ARG: &str = "percent";
+const ENTITY_ARG: &str = "entity_id";
+const CONFIG_ARG: &str = "config_id";
+const GADGET_ARG: &str = "gadget_id";
+const BUFF_ARG: &str = "buff";
+
+pub(super) fn killall() -> CommandDef<Handler> {
+    let force = || {
+        literal("force")
+            .value()
+            .summary("Kill through abilities that keep a monster above 0 HP too.")
+    };
+    let all = literal("all")
+        .value()
+        .summary("Kill every monster of the scene.")
+        .runs(Handler::World(kill_all))
+        .optional(force());
+    let group = arg(GROUP_ARG, ArgType::lookup(LookupKey::Group))
+        .summary("Kill every monster of one group.")
+        .runs(Handler::World(kill_all))
+        .optional(force());
+
+    command("killall", "command.killall")
+        .alias("kill_all_monster")
+        .summary("Kill the monsters a player sees, or those of the scene or one group.")
+        .target(TargetRule::Online)
+        .then(
+            player()
+                .runs(Handler::World(kill_all))
+                .then(all)
+                .then(group)
+                .optional(force()),
+        )
+}
+
+pub(super) fn kill() -> CommandDef<Handler> {
+    let entity = arg(ENTITY_ARG, ArgType::int(1, u32::MAX.into()))
+        .summary("Kill one monster or gadget by its entity id.")
+        .runs(Handler::World(kill_entity));
+    let config = literal("config")
+        .value()
+        .summary("Kill the one living monster or gadget of a group config.")
+        .then(
+            arg(CONFIG_ARG, ArgType::lookup(LookupKey::GroupConfig))
+                .runs(Handler::World(kill_config)),
+        );
+    let gadget = literal("gadget")
+        .value()
+        .summary("Kill the living gadget of that id with the lowest entity id.")
+        .then(
+            arg(GADGET_ARG, ArgType::lookup(LookupKey::Gadget)).runs(Handler::World(kill_gadget)),
+        );
+    let team = literal("self")
+        .value()
+        .summary("Take the field team down, as if a monster killed it.")
+        .runs(Handler::World(kill_self));
+
+    command("kill", "command.kill")
+        .summary("Take a player's field team down, or kill one monster or gadget.")
+        .target(TargetRule::Online)
+        .then(player().then(team).then(entity).then(config).then(gadget))
+}
+
+pub(super) fn energy() -> CommandDef<Handler> {
+    command("energy", "command.energy")
+        .summary("Fill the elemental burst energy of a player's field team.")
+        .target(TargetRule::Online)
+        .then(player().runs(Handler::World(fill_energy)))
+}
+
+pub(super) fn hp() -> CommandDef<Handler> {
+    command("hp", "command.hp")
+        .summary("Set a player's living field team to a percent of its max HP.")
+        .target(TargetRule::Online)
+        .then(player().then(arg(PERCENT_ARG, ArgType::int(1, 100)).runs(Handler::World(set_hp))))
+}
+
+pub(super) fn serverbuff() -> CommandDef<Handler> {
+    let buff =
+        |build| arg(BUFF_ARG, ArgType::lookup(LookupKey::ServerBuff)).runs(Handler::World(build));
+
+    command("serverbuff", "command.serverbuff")
+        .summary("Add a server buff to a player's current avatar, or remove one.")
+        .target(TargetRule::Online)
+        .then(
+            literal("add")
+                .summary("Add a server buff for the buff's own time.")
+                .then(player().then(buff(add_server_buff))),
+        )
+        .then(
+            literal("del")
+                .summary("Remove a server buff.")
+                .then(player().then(buff(del_server_buff))),
+        )
+}
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KillScope {
-    /// Every monster of the scene: `killall all`, and `killall` in a dungeon.
+    /// Every monster of the scene: `killall <player> all`, and `killall <player>` in a dungeon.
     Scene,
-    /// Every monster of one group: `killall <group_id>`.
+    /// Every monster of one group: `killall <player> <group>`.
     Group(GroupId),
-    /// The monsters in this player's view: `killall` outside a dungeon.
+    /// The monsters in this player's view: `killall <player>` outside a dungeon.
     SeenBy(Entity),
 }
 
 /// Kills the monsters `killall` selects: the scene's, a group's or those the player sees.
-pub(super) fn kill_all(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
+fn kill_all(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     // `force` kills as a kill-self: limbo stops `SubGm` but never that.
-    let (args, reason) = match args {
-        [rest @ .., last] if last.eq_ignore_ascii_case("force") => (rest, HpReason::SubKillSelf),
-        _ => (args, HpReason::SubGm),
+    let reason = match args.has("force") {
+        true => HpReason::SubKillSelf,
+        false => HpReason::SubGm,
     };
 
-    let chosen = match args {
-        [] => None,
-        [word] if word.eq_ignore_ascii_case("all") => Some(KillScope::Scene),
-        [id] => {
-            let id = id.parse().map_err(|_| KILL_ALL_USAGE)?;
-            Some(KillScope::Group(GroupId(id)))
-        }
-        _ => return Err(KILL_ALL_USAGE.to_owned()),
-    };
-
-    let presence = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?;
-    let (scene, kind) = (presence.scene, presence.kind);
-
-    let scope = chosen.unwrap_or(if kind == SceneKind::Dungeon {
+    let presence = presence(world, player)?;
+    let scope = if args.has("all") {
+        KillScope::Scene
+    } else if args.has(GROUP_ARG) {
+        KillScope::Group(GroupId(args.id(GROUP_ARG)?))
+    } else if presence.kind == SceneKind::Dungeon {
         KillScope::Scene
     } else {
         KillScope::SeenBy(player)
-    });
+    };
 
     let killer = current_avatar(world, player);
-    let killed = kill_monsters(world, scene, scope, killer, reason);
+    let killed = kill_monsters(world, presence.scene, scope, killer, reason);
+    let killed = i64::try_from(killed).unwrap_or(i64::MAX);
 
-    Ok(vec![format!("killed {killed} monsters")])
+    Ok(Reply::success(format!(
+        "Killed {}.",
+        counted(killed, "monster", "monsters")
+    )))
 }
 
 /// `killall`'s kill, public for the group test.
@@ -107,7 +196,7 @@ pub fn kill_monsters(
             continue;
         }
 
-        match kill(world, monster, reason, killer) {
+        match take_hp(world, monster, reason, killer) {
             HpOutcome::Killed { .. } => killed += 1,
             // No HP to take: world-gadget's script kill runs the pipeline straight away.
             HpOutcome::Unchanged(Blocked::NotACreature) => {
@@ -122,15 +211,7 @@ pub fn kill_monsters(
 }
 
 /// Fills the energy of the whole field team once, without keeping it full.
-pub(super) fn energy(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    if !args.is_empty() {
-        return Err("usage: energy".to_owned());
-    }
-
+fn fill_energy(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let team = on_field(world, player);
     for &avatar in &team {
         // Clamped to the avatar's max energy; an avatar has an element's energy or a gauge.
@@ -139,24 +220,18 @@ pub(super) fn energy(
         add_special_energy(world, avatar, f32::MAX, PropChangeReason::GM);
     }
 
-    Ok(vec![format!("filled the energy of {} avatars", team.len())])
+    let filled = counted(
+        team.len().try_into().unwrap_or(i64::MAX),
+        "avatar",
+        "avatars",
+    );
+
+    Ok(Reply::success(format!("Filled the energy of {filled}.")))
 }
 
-/// Sets each living field avatar to `percent` of its max HP, at least 1, leaving the dead down.
-pub(super) fn hp(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let percent = match args {
-        [percent] => percent.parse::<u32>().ok(),
-        _ => None,
-    };
-
-    let percent = percent
-        .filter(|percent| (1..=100).contains(percent))
-        .ok_or(HP_USAGE)?;
-
+/// Sets each living field avatar to the percent of its max HP, at least 1, leaving the dead down.
+fn set_hp(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let percent = args.u32(PERCENT_ARG)?;
     let living: Vec<Entity> = on_field(world, player)
         .into_iter()
         .filter(|avatar| {
@@ -169,76 +244,34 @@ pub(super) fn hp(
         set_hp_ratio(world, avatar, percent as f32 / 100.0);
     }
 
-    Ok(vec![format!(
-        "set {} avatars to {percent}% of their max HP",
-        living.len()
-    )])
+    let set = counted(
+        living.len().try_into().unwrap_or(i64::MAX),
+        "avatar",
+        "avatars",
+    );
+
+    Ok(Reply::success(format!(
+        "Set {set} to {percent}% of their max HP."
+    )))
 }
 
-/// What `kill` takes down.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum KillTarget {
-    Team,
-    Entity(EntityId),
-    OfConfig(ConfigId),
-    OfGadget(GadgetId),
-}
-
-/// Kills the team, one entity, a config's one member or the first gadget of an id.
-pub(super) fn kill_creature(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (target, id) = match kill_target(args)? {
-        KillTarget::Team => return kill_team(world, player),
-        KillTarget::OfGadget(gadget_id) => return kill_first_gadget(world, player, gadget_id),
-        KillTarget::Entity(id) => {
-            let scene = world
-                .get::<ScenePresence>(player)
-                .ok_or("the player is in no scene")?
-                .scene;
-            let target = entity_by_id(world, scene, id)
-                .ok_or_else(|| format!("no entity {} in the player's scene", id.raw()))?;
-            (target, id)
-        }
-        KillTarget::OfConfig(config) => member_of_config(world, player, config)?,
-    };
+/// Kills one monster or gadget of the player's scene by its entity id.
+fn kill_entity(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = EntityId::from_raw(args.u32(ENTITY_ARG)?);
+    let scene = presence(world, player)?.scene;
+    let target = entity_by_id(world, scene, id).ok_or_else(|| {
+        Failure::not_found(format!("No entity {} is in the player's scene.", id.raw()))
+    })?;
 
     kill_one(world, player, target, id)
 }
 
-fn kill_target(args: &[String]) -> Result<KillTarget, String> {
-    let target = match args {
-        [word] if word.eq_ignore_ascii_case("self") => Some(KillTarget::Team),
-        [id] => id
-            .parse()
-            .ok()
-            .map(|id| KillTarget::Entity(EntityId::from_raw(id))),
-        [word, id] if word.eq_ignore_ascii_case("config") => {
-            id.parse().ok().map(|id| KillTarget::OfConfig(ConfigId(id)))
-        }
-        [word, id] if word.eq_ignore_ascii_case("gadget") => {
-            id.parse().ok().map(|id| KillTarget::OfGadget(GadgetId(id)))
-        }
-        _ => None,
-    };
-
-    target.ok_or_else(|| KILL_USAGE.to_owned())
-}
-
-/// The one living monster, or gadget with HP, of group config `config`.
+/// Kills the one living monster, or gadget with HP, of a group config.
 ///
 /// Several are listed for the caller to pick.
-fn member_of_config(
-    world: &mut World,
-    player: Entity,
-    config: ConfigId,
-) -> Result<(Entity, EntityId), String> {
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
+fn kill_config(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let config = ConfigId(args.id(CONFIG_ARG)?);
+    let scene = presence(world, player)?.scene;
 
     let mut members = world.query_filtered::<
         (Entity, &InScene, &FromGroup, Option<&Life>, Has<Monster>),
@@ -256,21 +289,21 @@ fn member_of_config(
     found.sort_unstable_by_key(|(id, ..)| *id);
 
     match found.as_slice() {
-        [] => Err(format!(
-            "no living monster or gadget of config {} in the player's scene",
+        [] => Err(Failure::not_found(format!(
+            "No living monster or gadget of config {} is in the player's scene.",
             config.0
-        )),
-        [(id, _, target)] => Ok((*target, *id)),
+        ))),
+        [(id, _, target)] => kill_one(world, player, *target, *id),
         several => {
             let listed: Vec<String> = several
                 .iter()
                 .map(|(id, group, _)| format!("{} (group {})", id.raw(), group.0))
                 .collect();
-            Err(format!(
-                "config {} matches entities {}; kill one by its id",
+            Err(Failure::invalid(format!(
+                "Config {} matches the entities {}. Kill one of them by its entity id.",
                 config.0,
                 listed.join(", ")
-            ))
+            )))
         }
     }
 }
@@ -281,48 +314,50 @@ fn kill_one(
     player: Entity,
     target: Entity,
     id: EntityId,
-) -> Result<Vec<String>, String> {
+) -> Result<Reply, Failure> {
     let id = id.raw();
     let is_monster = world.get::<Monster>(target).is_some();
     if !is_monster && world.get::<Gadget>(target).is_none() {
-        return Err(format!("entity {id} is not a monster or gadget"));
+        return Err(Failure::invalid(format!(
+            "Entity {id} is not a monster or a gadget."
+        )));
     }
 
     let killer = current_avatar(world, player);
-    match kill(world, target, HpReason::SubGm, killer) {
-        HpOutcome::Killed { .. } => {}
+    let refusal = match take_hp(world, target, HpReason::SubGm, killer) {
+        HpOutcome::Killed { .. } => None,
         // No HP to take: world-gadget's script kill runs the pipeline straight away.
         HpOutcome::Unchanged(Blocked::NotACreature) if is_monster => {
             let killer_uid = killer.and_then(|killer| original_player(world, killer));
             kill_monster(world, target, killer_uid);
+            None
         }
         HpOutcome::Unchanged(Blocked::NotACreature) => {
-            return Err(format!("gadget {id} has no HP to take"));
+            Some(format!("Gadget {id} has no HP, so it cannot be killed."))
         }
-        HpOutcome::Unchanged(Blocked::Dead) => {
-            return Err(format!("entity {id} is already dead"));
+        HpOutcome::Unchanged(Blocked::Dead) => Some(format!("Entity {id} is already dead.")),
+        HpOutcome::Changed { .. } | HpOutcome::Unchanged(Blocked::ZeroDelta) => Some(format!(
+            "Entity {id} has an ability that keeps it above 0 HP, so it did not die. \
+             Run killall with force to kill through it."
+        )),
+        HpOutcome::Unchanged(Blocked::GmInvincible) => {
+            Some(format!("Entity {id} is invincible and did not die."))
         }
-        HpOutcome::Changed { .. } | HpOutcome::Unchanged(Blocked::ZeroDelta) => {
-            return Err(format!("entity {id} stopped at its limbo floor"));
-        }
-        HpOutcome::Unchanged(blocked) => {
-            return Err(format!("entity {id} did not die: {blocked:?}"));
-        }
-    }
+        HpOutcome::Unchanged(Blocked::NotFinite) => Some(format!(
+            "Entity {id} has an HP that is not a number, so it did not die."
+        )),
+    };
 
-    Ok(vec![format!("killed entity {id}")])
+    match refusal {
+        Some(refusal) => Err(Failure::refused(refusal)),
+        None => Ok(Reply::success(format!("Killed entity {id}."))),
+    }
 }
 
-/// Kills the living gadget of `gadget_id` with the lowest entity id, one a call.
-fn kill_first_gadget(
-    world: &mut World,
-    player: Entity,
-    gadget_id: GadgetId,
-) -> Result<Vec<String>, String> {
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or("the player is in no scene")?
-        .scene;
+/// Kills the living gadget of that gadget id with the lowest entity id, one a call.
+fn kill_gadget(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let gadget_id = GadgetId(args.id(GADGET_ARG)?);
+    let scene = presence(world, player)?.scene;
 
     // The lowest entity id, so the pick is the same every call.
     let mut gadgets = world.query::<(Entity, &Gadget, &InScene, Option<&Life>)>();
@@ -335,20 +370,20 @@ fn kill_first_gadget(
         .map(|(entity, _, in_scene, _)| (in_scene.id, entity))
         .min_by_key(|(id, _)| *id);
     let Some((id, target)) = first else {
-        return Err(format!(
-            "no living gadget of gadget id {} in the player's scene",
+        return Err(Failure::not_found(format!(
+            "No living gadget {} is in the player's scene.",
             gadget_id.0
-        ));
+        )));
     };
 
     kill_one(world, player, target, id)
 }
 
 /// A real wipe at 0 HP: a team left with HP would just slip back in a dungeon.
-fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
+fn kill_self(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let current = current_avatar(world, player)
         .filter(|current| world.get::<InScene>(*current).is_some())
-        .ok_or("the player has no current avatar in a scene")?;
+        .ok_or_else(|| Failure::refused("The player has no current avatar in a scene."))?;
 
     // Last, so the current avatar's death is the one `AvatarDied` marks as the wipe.
     let mut field: Vec<Entity> = on_field(world, player)
@@ -369,52 +404,47 @@ fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
     }
 
     if !all_avatars_dead(world, player) {
-        return Err("godmode kept the field team alive".to_owned());
+        return Err(Failure::refused(
+            "Godmode kept the field team alive. Turn godmode off first.",
+        ));
     }
 
-    Ok(vec!["the field team is down".to_owned()])
+    Ok(Reply::success("The field team is down."))
 }
 
-/// Pushes player-core's `AddServerBuff` or `DelServerBuff` for the current avatar.
-pub(super) fn server_buff(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (change, id) = match args {
-        [action, id] if action.eq_ignore_ascii_case("add") => (BuffChange::Add, id),
-        [action, id] if action.eq_ignore_ascii_case("del") => (BuffChange::Del, id),
-        _ => return Err(SERVER_BUFF_USAGE.to_owned()),
-    };
+fn add_server_buff(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let buff_id = args.id(BUFF_ARG)?;
+    let avatar = current_guid(world, player)?;
 
-    let buff_id: u32 = id.parse().map_err(|_| SERVER_BUFF_USAGE)?;
+    // 0 takes the buff row's own time.
+    let intent = AddServerBuff { avatar, buff_id, secs: 0.0 };
+    world.resource_mut::<SignalQueue>().intent(intent);
 
-    let avatar = current_avatar(world, player).ok_or("the player has no current avatar")?;
+    Ok(Reply::success(format!(
+        "Asked to add server buff {buff_id} for the current avatar."
+    )))
+}
+
+fn del_server_buff(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let buff_id = args.id(BUFF_ARG)?;
+    let avatar = current_guid(world, player)?;
+
+    let intent = DelServerBuff { avatar, buff_id };
+    world.resource_mut::<SignalQueue>().intent(intent);
+
+    Ok(Reply::success(format!(
+        "Asked to remove server buff {buff_id} from the current avatar."
+    )))
+}
+
+fn current_guid(world: &World, player: Entity) -> Result<Guid, Failure> {
+    let avatar = current_avatar(world, player)
+        .ok_or_else(|| Failure::refused("The player has no current avatar."))?;
     let guid = world
         .get::<ObjectGuid>(avatar)
-        .ok_or("the current avatar has no guid")?
-        .0;
+        .ok_or_else(|| Failure::internal("The current avatar has no guid."))?;
 
-    let mut queue = world.resource_mut::<SignalQueue>();
-    let reply = match change {
-        BuffChange::Add => {
-            // 0 takes the buff row's own time.
-            queue.intent(AddServerBuff { avatar: guid, buff_id, secs: 0.0 });
-            format!("pushed server buff {buff_id} for avatar {guid}")
-        }
-        BuffChange::Del => {
-            queue.intent(DelServerBuff { avatar: guid, buff_id });
-            format!("pushed the removal of server buff {buff_id} from avatar {guid}")
-        }
-    };
-
-    Ok(vec![reply])
-}
-
-#[derive(Clone, Copy, Debug)]
-enum BuffChange {
-    Add,
-    Del,
+    Ok(guid.0)
 }
 
 #[cfg(test)]
@@ -439,6 +469,7 @@ mod tests {
     use open_shen_world_gadget::{GadgetType, Monster, MonsterDieHooks, MonsterDied, MonsterKind};
     use open_shen_world_group::group::{FromGroup, MemberKind};
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::ids::{EntityIndex, InScene, SCENE_ENTITY_ID};
     use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::kind::SceneKind;
@@ -447,12 +478,63 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
+    use crate::commands::scene::NOT_IN_A_SCENE;
+    use crate::commands::testing::{
+        assert_canonical_round_trips, assert_split_as_listed, run_world,
+    };
 
     const UID: Uid = Uid(100_000_001);
     const BURST: f32 = 80.0;
 
-    fn args(words: &[&str]) -> Vec<String> {
-        words.iter().map(|&word| word.to_owned()).collect()
+    fn combat() -> Vec<CommandDef<Handler>> {
+        vec![killall(), kill(), energy(), hp(), serverbuff()]
+    }
+
+    /// What `line` did to `player`, through the combat command it names.
+    fn ran(world: &mut World, player: Entity, line: &str) -> Result<Vec<String>, String> {
+        let command = match line.split(' ').next() {
+            Some("killall") => killall(),
+            Some("kill") => kill(),
+            Some("energy") => energy(),
+            Some("hp") => hp(),
+            Some("serverbuff") => serverbuff(),
+            other => panic!("{other:?} is no combat command"),
+        };
+
+        run_world(command, world, player, line)
+    }
+
+    fn said(line: &str) -> Result<Vec<String>, String> {
+        Ok(vec![line.to_owned()])
+    }
+
+    fn a_parse_error(result: Result<Vec<String>, String>) -> bool {
+        result.is_err_and(|error| error.starts_with("Error: "))
+    }
+
+    #[test]
+    fn the_combat_commands_split_as_the_grant_migration_lists() {
+        assert_split_as_listed(combat());
+    }
+
+    #[test]
+    fn each_combat_commands_canonical_line_parses_back_to_the_same_args() {
+        let lines = [
+            "killall @s",
+            "kill_all_monster @s ALL force",
+            "killall Lumine 133001275",
+            "killall @s force",
+            "kill @s self",
+            "kill @s 16777300",
+            "kill @s CONFIG 5",
+            "kill @100000002 gadget 70290204",
+            "energy @s",
+            "hp Lumine 50",
+            "serverbuff ADD @s 500301",
+            "serverbuff del @s 500301",
+        ];
+
+        assert_canonical_round_trips(combat(), &lines);
     }
 
     fn world() -> (World, Entity, Entity) {
@@ -524,12 +606,9 @@ mod tests {
         let off_field = avatar(&mut world, player, scene, 2, Some(1));
         let benched = avatar(&mut world, player, scene, 3, None);
 
-        let filled = energy(&mut world, player, &[]);
+        let filled = ran(&mut world, player, "energy @s");
 
-        assert_eq!(
-            filled,
-            Ok(vec!["filled the energy of 2 avatars".to_owned()])
-        );
+        assert_eq!(filled, said("Filled the energy of 2 avatars."));
         assert_eq!(charged(&world, current), BURST);
         assert_eq!(charged(&world, off_field), BURST);
         assert_eq!(charged(&world, benched), 0.0);
@@ -551,19 +630,18 @@ mod tests {
             .entity_mut(skirk)
             .insert((InScene { scene, id }, field, CurrentAvatar));
 
-        energy(&mut world, player, &[]).unwrap();
+        ran(&mut world, player, "energy @s").unwrap();
 
         let props = world.get::<FightProps>(skirk).unwrap();
         assert_eq!(props.special_energy(), Some((100.0, 100.0)));
     }
 
     #[test]
-    fn energy_takes_no_arguments() {
+    fn energy_takes_the_target_alone() {
         let (mut world, player, _) = world();
 
-        let refused = energy(&mut world, player, &args(&["all"]));
-
-        assert_eq!(refused, Err("usage: energy".to_owned()));
+        assert!(a_parse_error(ran(&mut world, player, "energy @s all")));
+        assert!(a_parse_error(ran(&mut world, player, "energy")));
     }
 
     fn hp_of(world: &World, avatar: Entity) -> f32 {
@@ -582,12 +660,9 @@ mod tests {
             .entity_mut(fallen)
             .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
 
-        let set = hp(&mut world, player, &args(&["5"]));
+        let set = ran(&mut world, player, "hp @s 5");
 
-        assert_eq!(
-            set,
-            Ok(vec!["set 2 avatars to 5% of their max HP".to_owned()])
-        );
+        assert_eq!(set, said("Set 2 avatars to 5% of their max HP."));
         assert_eq!(hp_of(&world, current), 50.0);
         assert_eq!(hp_of(&world, off_field), 50.0);
         assert_eq!(hp_of(&world, fallen), 1000.0);
@@ -596,13 +671,20 @@ mod tests {
     }
 
     #[test]
-    fn hp_takes_one_percent_from_1_to_100() {
+    fn hp_takes_the_target_then_one_percent_from_1_to_100() {
         let (mut world, player, scene) = world();
         let current = avatar(&mut world, player, scene, 1, Some(0));
-        let usage = Err("usage: hp <percent from 1 to 100>".to_owned());
 
-        for line in [&[][..], &["0"], &["101"], &["-5"], &["half"], &["5", "6"]] {
-            assert_eq!(hp(&mut world, player, &args(line)), usage);
+        for line in [
+            "hp @s",
+            "hp @s 0",
+            "hp @s 101",
+            "hp @s -5",
+            "hp @s half",
+            "hp @s 5 6",
+            "hp 5",
+        ] {
+            assert!(a_parse_error(ran(&mut world, player, line)), "{line}");
         }
 
         assert_eq!(hp_of(&world, current), 1000.0);
@@ -625,9 +707,9 @@ mod tests {
         let benched = avatar(&mut world, player, scene, 3, None);
         mark_avatars(&mut world, &[current, off_field, benched]);
 
-        let killed = kill_creature(&mut world, player, &args(&["self"]));
+        let killed = ran(&mut world, player, "kill @s self");
 
-        assert_eq!(killed, Ok(vec!["the field team is down".to_owned()]));
+        assert_eq!(killed, said("The field team is down."));
         for avatar in [current, off_field] {
             let life = world.get::<Life>(avatar).unwrap();
             assert_eq!(life.state, LifeState::Dead);
@@ -649,7 +731,7 @@ mod tests {
         let off_field = avatar(&mut world, player, scene, 2, Some(1));
         mark_avatars(&mut world, &[current, off_field]);
 
-        kill_creature(&mut world, player, &args(&["self"])).unwrap();
+        ran(&mut world, player, "kill @s self").unwrap();
 
         let wiped: Vec<(Guid, bool)> = events::<AvatarDied>(&mut world)
             .into_iter()
@@ -668,39 +750,42 @@ mod tests {
         mark_avatars(&mut world, &[current]);
         world.entity_mut(player).insert(GmInvincible);
 
-        let refused = kill_creature(&mut world, player, &args(&["self"]));
+        let refused = ran(&mut world, player, "kill @s self");
 
-        assert_eq!(refused, Err("godmode kept the field team alive".to_owned()));
+        assert_eq!(
+            refused,
+            Err("Godmode kept the field team alive. Turn godmode off first.".to_owned())
+        );
         assert!(alive(&world, current));
     }
 
     #[test]
     fn kill_takes_self_an_entity_id_a_config_or_a_gadget_id_and_self_needs_a_current_avatar() {
         let (mut world, player, scene) = world();
-        let usage = Err(KILL_USAGE.to_owned());
 
         for line in [
-            &[][..],
-            &["all"],
-            &["self", "self"],
-            &["config"],
-            &["config", "mage"],
-            &["gadget"],
-            &["gadget", "core"],
-            &["7", "8"],
-            &["-7"],
+            "kill @s",
+            "kill @s all",
+            "kill @s self self",
+            "kill @s config",
+            "kill @s config mage",
+            "kill @s gadget",
+            "kill @s gadget core",
+            "kill @s 7 8",
+            "kill @s -7",
+            "kill self",
         ] {
-            assert_eq!(kill_creature(&mut world, player, &args(line)), usage);
+            assert!(a_parse_error(ran(&mut world, player, line)), "{line}");
         }
 
-        let refused = kill_creature(&mut world, player, &args(&["SELF"]));
+        let refused = ran(&mut world, player, "kill @s SELF");
         assert_eq!(
             refused,
-            Err("the player has no current avatar in a scene".to_owned())
+            Err("The player has no current avatar in a scene.".to_owned())
         );
 
         let current = present(&mut world, player, scene, SceneKind::Dungeon);
-        assert!(kill_creature(&mut world, player, &args(&["SELF"])).is_ok());
+        assert!(ran(&mut world, player, "kill @s SELF").is_ok());
         assert!(!alive(&world, current));
     }
 
@@ -755,20 +840,25 @@ mod tests {
         let no_hp = gadget(&mut world, scene, 15);
         world.get_mut::<Gadget>(no_hp).unwrap().gadget_id = core;
 
-        let killed = kill_creature(&mut world, player, &args(&["GADGET", "70290204"]));
+        let killed = ran(&mut world, player, "kill @s GADGET 70290204");
         let spared = alive(&world, second);
-        let again = kill_creature(&mut world, player, &args(&["gadget", "70290204"]));
-        let stuck = kill_creature(&mut world, player, &args(&["gadget", "70290204"]));
-        let none = kill_creature(&mut world, player, &args(&["gadget", "70210102"]));
+        let again = ran(&mut world, player, "kill @s gadget 70290204");
+        let stuck = ran(&mut world, player, "kill @s gadget 70290204");
+        let none = ran(&mut world, player, "kill @s gadget 70210102");
 
-        let killed_id = |entity| Ok(vec![format!("killed entity {}", entity_id(&world, entity))]);
+        let killed_id = |entity| said(&format!("Killed entity {}.", entity_id(&world, entity)));
         assert_eq!((killed, again), (killed_id(first), killed_id(second)));
         assert!(spared);
         let no_hp_id = entity_id(&world, no_hp);
-        assert_eq!(stuck, Err(format!("gadget {no_hp_id} has no HP to take")));
+        assert_eq!(
+            stuck,
+            Err(format!(
+                "Gadget {no_hp_id} has no HP, so it cannot be killed."
+            ))
+        );
         assert_eq!(
             none,
-            Err("no living gadget of gadget id 70210102 in the player's scene".to_owned())
+            Err("No living gadget 70210102 is in the player's scene.".to_owned())
         );
         assert!(!alive(&world, first));
         assert!(!alive(&world, second));
@@ -801,17 +891,17 @@ mod tests {
         let elsewhere = world.spawn_empty().id();
         let other_scene = member(&mut world, elsewhere, 15, (7, 5));
 
-        let killed = kill_creature(&mut world, player, &args(&["CONFIG", "5"]));
-        let none = kill_creature(&mut world, player, &args(&["config", "4"]));
+        let killed = ran(&mut world, player, "kill @s CONFIG 5");
+        let none = ran(&mut world, player, "kill @s config 4");
 
         let id = entity_id(&world, target);
-        assert_eq!(killed, Ok(vec![format!("killed entity {id}")]));
+        assert_eq!(killed, said(&format!("Killed entity {id}.")));
         assert!(!alive(&world, target));
         assert!(alive(&world, other_config));
         assert!(alive(&world, other_scene));
         assert_eq!(
             none,
-            Err("no living monster or gadget of config 4 in the player's scene".to_owned())
+            Err("No living monster or gadget of config 4 is in the player's scene.".to_owned())
         );
     }
 
@@ -822,11 +912,12 @@ mod tests {
         let camp = member(&mut world, scene, 12, (8, 5));
         let other_camp = member(&mut world, scene, 11, (7, 5));
 
-        let refused = kill_creature(&mut world, player, &args(&["config", "5"]));
+        let refused = ran(&mut world, player, "kill @s config 5");
 
         let (first, second) = (entity_id(&world, other_camp), entity_id(&world, camp));
         let listed = format!(
-            "config 5 matches entities {first} (group 7), {second} (group 8); kill one by its id"
+            "Config 5 matches the entities {first} (group 7), {second} (group 8). Kill one of \
+             them by its entity id."
         );
         assert_eq!(refused, Err(listed));
         assert!(alive(&world, camp));
@@ -843,12 +934,12 @@ mod tests {
         alive_with(&mut world, crate_box, &[(FightProp::BaseHp, 100.0)]);
 
         let mage_id = entity_id(&world, mage);
-        let killed = kill_creature(&mut world, player, &args(&[&mage_id]));
+        let killed = ran(&mut world, player, &format!("kill @s {mage_id}"));
         let box_id = entity_id(&world, crate_box);
-        let broken = kill_creature(&mut world, player, &args(&[&box_id]));
+        let broken = ran(&mut world, player, &format!("kill @s {box_id}"));
 
-        assert_eq!(killed, Ok(vec![format!("killed entity {mage_id}")]));
-        assert_eq!(broken, Ok(vec![format!("killed entity {box_id}")]));
+        assert_eq!(killed, said(&format!("Killed entity {mage_id}.")));
+        assert_eq!(broken, said(&format!("Killed entity {box_id}.")));
         assert!(!alive(&world, mage));
         assert!(!alive(&world, crate_box));
         assert!(alive(&world, cicin));
@@ -867,21 +958,21 @@ mod tests {
             .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
 
         let avatar_id = entity_id(&world, current);
-        let avatar = kill_creature(&mut world, player, &args(&[&avatar_id]));
-        let unknown = kill_creature(&mut world, player, &args(&["16777300"]));
+        let avatar = ran(&mut world, player, &format!("kill @s {avatar_id}"));
+        let unknown = ran(&mut world, player, "kill @s 16777300");
         let fallen_id = entity_id(&world, fallen);
-        let dead = kill_creature(&mut world, player, &args(&[&fallen_id]));
+        let dead = ran(&mut world, player, &format!("kill @s {fallen_id}"));
 
         assert_eq!(
             avatar,
-            Err(format!("entity {avatar_id} is not a monster or gadget"))
+            Err(format!("Entity {avatar_id} is not a monster or a gadget."))
         );
         assert!(alive(&world, current));
         assert_eq!(
             unknown,
-            Err("no entity 16777300 in the player's scene".to_owned())
+            Err("No entity 16777300 is in the player's scene.".to_owned())
         );
-        assert_eq!(dead, Err(format!("entity {fallen_id} is already dead")));
+        assert_eq!(dead, Err(format!("Entity {fallen_id} is already dead.")));
     }
 
     #[test]
@@ -902,19 +993,27 @@ mod tests {
         world.entity_mut(boss).insert(guards);
 
         let scene_id = SCENE_ENTITY_ID.raw().to_string();
-        let the_scene = kill_creature(&mut world, player, &args(&[&scene_id]));
+        let the_scene = ran(&mut world, player, &format!("kill @s {scene_id}"));
         let chest_id = entity_id(&world, chest);
-        let no_hp = kill_creature(&mut world, player, &args(&[&chest_id]));
+        let no_hp = ran(&mut world, player, &format!("kill @s {chest_id}"));
         let boss_id = entity_id(&world, boss);
-        let floored = kill_creature(&mut world, player, &args(&[&boss_id]));
-        let again = kill_creature(&mut world, player, &args(&[&boss_id]));
+        let floored = ran(&mut world, player, &format!("kill @s {boss_id}"));
+        let again = ran(&mut world, player, &format!("kill @s {boss_id}"));
 
         assert_eq!(
             the_scene,
-            Err(format!("entity {scene_id} is not a monster or gadget"))
+            Err(format!("Entity {scene_id} is not a monster or a gadget."))
         );
-        assert_eq!(no_hp, Err(format!("gadget {chest_id} has no HP to take")));
-        let floor = Err(format!("entity {boss_id} stopped at its limbo floor"));
+        assert_eq!(
+            no_hp,
+            Err(format!(
+                "Gadget {chest_id} has no HP, so it cannot be killed."
+            ))
+        );
+        let floor = Err(format!(
+            "Entity {boss_id} has an ability that keeps it above 0 HP, so it did not die. \
+             Run killall with force to kill through it."
+        ));
         assert_eq!((floored, again), (floor.clone(), floor));
         assert!(alive(&world, boss));
     }
@@ -933,9 +1032,9 @@ mod tests {
         world.entity_mut(shell).remove::<(FightProps, Life)>();
 
         let shell_id = entity_id(&world, shell);
-        let killed = kill_creature(&mut world, player, &args(&[&shell_id]));
+        let killed = ran(&mut world, player, &format!("kill @s {shell_id}"));
 
-        assert_eq!(killed, Ok(vec![format!("killed entity {shell_id}")]));
+        assert_eq!(killed, said(&format!("Killed entity {shell_id}.")));
         let died: Vec<_> = events::<MonsterDied>(&mut world)
             .iter()
             .map(|died| (died.entity_id.raw().to_string(), died.killer))
@@ -1021,22 +1120,35 @@ mod tests {
     }
 
     #[test]
-    fn killall_takes_at_most_one_group_id_or_all() {
+    fn killall_takes_the_target_then_at_most_one_group_id_or_all() {
         let (mut world, player, _) = world();
-        let usage = Err("usage: killall [all|group_id] [force]".to_owned());
 
-        assert_eq!(kill_all(&mut world, player, &args(&["camp"])), usage);
-        assert_eq!(kill_all(&mut world, player, &args(&["7", "8"])), usage);
-        assert_eq!(kill_all(&mut world, player, &args(&["all", "7"])), usage);
-        assert_eq!(kill_all(&mut world, player, &args(&["force", "7"])), usage);
-        assert_eq!(
-            kill_all(&mut world, player, &args(&["force", "force"])),
-            usage
-        );
-        assert_eq!(
-            kill_all(&mut world, player, &args(&["7", "8", "force"])),
-            usage
-        );
+        for line in [
+            "killall @s camp",
+            "killall @s 7 8",
+            "killall @s all 7",
+            "killall @s force 7",
+            "killall @s force force",
+            "killall @s 7 8 force",
+            "killall all",
+            "killall force",
+        ] {
+            assert!(a_parse_error(ran(&mut world, player, line)), "{line}");
+        }
+    }
+
+    #[test]
+    fn killall_with_a_group_id_kills_that_groups_monsters_alone() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let camp = monster(&mut world, scene, 11, MonsterKind::Ordinary, 7);
+        let other_camp = monster(&mut world, scene, 12, MonsterKind::Ordinary, 8);
+
+        let killed = ran(&mut world, player, "killall @s 7");
+
+        assert_eq!(killed, said("Killed 1 monster."));
+        assert!(!alive(&world, camp));
+        assert!(alive(&world, other_camp));
     }
 
     /// `player` stands in `scene`, of `kind`, with a current avatar on the field.
@@ -1097,9 +1209,9 @@ mod tests {
         see(&mut world, player, near);
         see(&mut world, player, nearer);
 
-        let killed = kill_all(&mut world, player, &[]);
+        let killed = ran(&mut world, player, "killall @s");
 
-        assert_eq!(killed, Ok(vec!["killed 2 monsters".to_owned()]));
+        assert_eq!(killed, said("Killed 2 monsters."));
         assert!(!alive(&world, near));
         assert!(!alive(&world, nearer));
         assert!(alive(&world, unseen));
@@ -1125,11 +1237,11 @@ mod tests {
         monster(&mut dungeon, room, 11, MonsterKind::Ordinary, 7);
         monster(&mut dungeon, room, 12, MonsterKind::Ordinary, 0);
 
-        let all = kill_all(&mut world, player, &args(&["ALL"]));
-        let in_dungeon = kill_all(&mut dungeon, guest, &[]);
+        let all = ran(&mut world, player, "killall @s ALL");
+        let in_dungeon = ran(&mut dungeon, guest, "killall @s");
 
-        assert_eq!(all, Ok(vec!["killed 1 monsters".to_owned()]));
-        assert_eq!(in_dungeon, Ok(vec!["killed 2 monsters".to_owned()]));
+        assert_eq!(all, said("Killed 1 monster."));
+        assert_eq!(in_dungeon, said("Killed 2 monsters."));
     }
 
     #[test]
@@ -1142,13 +1254,13 @@ mod tests {
         world.entity_mut(boss).insert(guards);
         see(&mut world, player, boss);
 
-        let plain = kill_all(&mut world, player, &[]);
+        let plain = ran(&mut world, player, "killall @s");
         let floor = world.get::<FightProps>(boss).unwrap().cur_hp();
-        let forced = kill_all(&mut world, player, &args(&["FORCE"]));
+        let forced = ran(&mut world, player, "killall @s FORCE");
 
-        assert_eq!(plain, Ok(vec!["killed 0 monsters".to_owned()]));
+        assert_eq!(plain, said("Killed 0 monsters."));
         assert_eq!(floor, 1.0);
-        assert_eq!(forced, Ok(vec!["killed 1 monsters".to_owned()]));
+        assert_eq!(forced, said("Killed 1 monster."));
         assert!(!alive(&world, boss));
         let died = deaths(&mut world);
         assert_eq!(died.len(), 1);
@@ -1190,12 +1302,12 @@ mod tests {
         present(&mut world, player, scene, SceneKind::BigWorld);
         avatar(&mut world, player, scene, 2, Some(1));
 
-        let pushed = server_buff(&mut world, player, &args(&["ADD", "500301"]));
+        let pushed = ran(&mut world, player, "serverbuff ADD @s 500301");
 
         let guid = Guid::new(UID, 1);
         assert_eq!(
             pushed,
-            Ok(vec![format!("pushed server buff 500301 for avatar {guid}")])
+            said("Asked to add server buff 500301 for the current avatar.")
         );
         assert_eq!(server_buffs(&mut world), [(guid, 500301, 0.0)]);
     }
@@ -1232,36 +1344,35 @@ mod tests {
         present(&mut world, player, scene, SceneKind::BigWorld);
         avatar(&mut world, player, scene, 2, Some(1));
 
-        let pushed = server_buff(&mut world, player, &args(&["DEL", "500301"]));
+        let pushed = ran(&mut world, player, "serverbuff DEL @s 500301");
 
         let guid = Guid::new(UID, 1);
         assert_eq!(
             pushed,
-            Ok(vec![format!(
-                "pushed the removal of server buff 500301 from avatar {guid}"
-            )])
+            said("Asked to remove server buff 500301 from the current avatar.")
         );
         assert_eq!(server_buff_removals(&mut world), [(guid, 500301)]);
     }
 
     #[test]
-    fn serverbuff_takes_add_or_del_and_one_buff_id() {
+    fn serverbuff_takes_add_or_del_then_the_target_and_one_buff_id() {
         let (mut world, player, scene) = world();
         present(&mut world, player, scene, SceneKind::BigWorld);
         avatar(&mut world, player, scene, 2, Some(1));
         world.resource_mut::<SignalQueue>().clear();
-        let usage = Err("usage: serverbuff add|del <buff_id>".to_owned());
 
         for line in [
-            &[][..],
-            &["add"],
-            &["del"],
-            &["remove", "500301"],
-            &["add", "buff"],
-            &["del", "buff"],
-            &["add", "1", "2"],
+            "serverbuff",
+            "serverbuff add @s",
+            "serverbuff del @s",
+            "serverbuff remove @s 500301",
+            "serverbuff add @s buff",
+            "serverbuff del @s buff",
+            "serverbuff add @s 1 2",
+            "serverbuff @s add 500301",
+            "serverbuff add 500301",
         ] {
-            assert_eq!(server_buff(&mut world, player, &args(line)), usage);
+            assert!(a_parse_error(ran(&mut world, player, line)), "{line}");
         }
 
         assert!(world.resource::<SignalQueue>().is_empty());
@@ -1272,9 +1383,9 @@ mod tests {
         let (mut world, player, scene) = world();
         avatar(&mut world, player, scene, 1, Some(0));
 
-        let refused = server_buff(&mut world, player, &args(&["add", "500301"]));
+        let refused = ran(&mut world, player, "serverbuff add @s 500301");
 
-        assert_eq!(refused, Err("the player has no current avatar".to_owned()));
+        assert_eq!(refused, Err("The player has no current avatar.".to_owned()));
         assert!(server_buffs(&mut world).is_empty());
     }
 
@@ -1282,8 +1393,8 @@ mod tests {
     fn killall_outside_a_scene_is_refused() {
         let (mut world, player, _) = world();
 
-        let refused = kill_all(&mut world, player, &[]);
+        let refused = ran(&mut world, player, "killall @s");
 
-        assert_eq!(refused, Err("the player is in no scene".to_owned()));
+        assert_eq!(refused, Err(NOT_IN_A_SCENE.to_owned()));
     }
 }
