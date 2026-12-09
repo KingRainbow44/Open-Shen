@@ -97,6 +97,13 @@ pub(crate) fn command_words(line: &str) -> Result<Vec<Word>, ParseError> {
     Ok(words)
 }
 
+/// The command a line names, as `run_line` finds it; `None` for an empty or unreadable line.
+pub fn command_name(line: &str) -> Option<String> {
+    let words = command_words(line).ok()?;
+
+    words.into_iter().next().map(|word| word.text)
+}
+
 /// One leading `/` or `!` off the first word, and the word with it when nothing else is left.
 pub(crate) fn drop_command_mark(words: &mut Vec<Word>) {
     let Some(first) = words.first_mut() else {
@@ -875,6 +882,15 @@ mod tests {
     fn a_leading_slash_on_its_own_is_dropped() {
         assert_eq!(typed(testing::heal(), "/ heal @s").handler(), "heal");
         assert_eq!(typed(testing::heal(), "!h @s").handler(), "heal");
+    }
+
+    #[test]
+    fn a_lines_command_name_drops_an_unquoted_mark_only() {
+        assert_eq!(command_name("/give @s 202").as_deref(), Some("give"));
+        assert_eq!(command_name("! give").as_deref(), Some("give"));
+        assert_eq!(command_name(r#""/give" @s 202"#).as_deref(), Some("/give"));
+        assert_eq!(command_name("  "), None);
+        assert_eq!(command_name(r#"give "mora"#), None);
     }
 
     #[test]

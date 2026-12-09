@@ -20,7 +20,6 @@ runs them on this process, and writes the audit rows the router never sees.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track`, `remote`,
   `lookup`, `players`), `Call`, `Prepared`, `AccountCall`.
 - `src/lib.rs`: The crate's public items.
-- `src/outcome.rs`: A finished call's lines or error as a `Reply`, and a reply as one error
-  message for `admin.run`.
+- `src/outcome.rs`: A finished call's lines or error as a `Reply`.
 - `src/remote.rs`: Node's `ListCommandsRsp` as `legacy` trees, rows with no player target skipped
   and an alias already taken dropped.

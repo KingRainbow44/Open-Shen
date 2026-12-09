@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use open_shen_commands::reader::{self, quote};
-use open_shen_commands::render::plain;
+use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     ArgValue, Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout,
     LineOutcome, Lookup, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, Suggestions, TargetSource,
@@ -23,7 +23,7 @@ use tracing::warn;
 use crate::audit::Row;
 use crate::expand::{aim, refused};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
-use crate::outcome::{message, reply};
+use crate::outcome::reply;
 use crate::remote::legacy_trees;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
