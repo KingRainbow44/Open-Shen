@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
+#[cfg(unix)]
+use open_shen_commands::Players;
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestions};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
@@ -11,6 +13,8 @@ use tracing::warn;
 
 use super::handler::legacy_trees;
 use super::hooks::{GameHooks, lang_of};
+#[cfg(unix)]
+use super::players::LocalPlayers;
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
@@ -46,18 +50,54 @@ impl ConsoleHandle {
             return not_serving();
         };
 
-        let caller = Caller::Console { server: console.env.broker.identity().id };
         let all = PermissionSet::all();
-        let line = Line {
-            caller,
-            permissions: &all,
-            remembered,
-            language: Some(console.lang.suffix()),
-            help: HelpLayout::Terminal,
-            text: line,
-        };
+        let line = operator_line(&console, line, remembered, &all);
 
         console.execute(line).await
+    }
+
+    /// What the operator may type at `cursor`, a byte offset into `text`.
+    #[cfg(unix)]
+    pub(crate) fn suggest(
+        &self,
+        text: &str,
+        cursor: usize,
+        remembered: Option<PlayerSpec>,
+        players: &dyn Players,
+    ) -> Suggestions {
+        let Some(console) = self.get() else {
+            return Suggestions::default();
+        };
+
+        let all = PermissionSet::all();
+        let line = operator_line(&console, text, remembered, &all);
+
+        console.dispatcher.suggest_with(&line, cursor, players)
+    }
+
+    /// The players `suggest` completes now; nobody before `run` serves.
+    #[cfg(unix)]
+    pub(crate) async fn players(&self) -> Box<dyn Players + Send + Sync> {
+        match self.get() {
+            Some(console) => console.dispatcher.players().await,
+            None => Box::new(LocalPlayers::new(Vec::new())),
+        }
+    }
+}
+
+fn operator_line<'a>(
+    console: &Console,
+    text: &'a str,
+    remembered: Option<PlayerSpec>,
+    all: &'a PermissionSet,
+) -> Line<'a> {
+    Line {
+        caller: Caller::Console { server: console.env.broker.identity().id },
+        permissions: all,
+        remembered,
+        language: Some(console.lang.suffix()),
+        help: HelpLayout::Terminal,
+        text,
     }
 }
 

@@ -211,6 +211,8 @@ contact_avatar_id = 10000005
 contact_name_card_id = 210001
 reply_timeout_ms = 10000
 language = "EN"
+# "never" keeps the terminal console uncolored. A binary older than this key refuses to start.
+color = "auto"
 
 [game.mail]
 overflow_expire_days = 30

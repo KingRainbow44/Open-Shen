@@ -1,5 +1,6 @@
 use std::env::VarError;
 use std::io::{self, IsTerminal, Write};
+use std::sync::{Mutex, PoisonError};
 
 use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::filter::LevelFilter;
@@ -33,7 +34,7 @@ impl Drop for LogGuard {
     }
 }
 
-/// Logs to stdout only.
+/// Logs to stdout, or to the printer `print_logs_with` installs.
 ///
 /// A non-empty `RUST_LOG` replaces `level` entirely.
 pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
@@ -42,7 +43,7 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     let filter = EnvFilter::try_new(&directives)
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
 
-    let (writer, worker) = non_blocking(io::stdout());
+    let (writer, worker) = non_blocking(Output(io::stdout()));
     let dropped = writer.error_counter();
     let registry = tracing_subscriber::registry().with(filter);
     let installed = match config.format {
@@ -69,6 +70,51 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     installed.map_err(|_| LoggingError::AlreadySet)?;
 
     Ok(LogGuard { _worker: worker, dropped })
+}
+
+/// Takes one formatted log line, for a line editor that keeps its prompt below the log.
+///
+/// Runs under the log writer's lock, so it must never block.
+pub type LinePrinter = Box<dyn FnMut(String) -> io::Result<()> + Send>;
+
+static PRINTER: Mutex<Option<LinePrinter>> = Mutex::new(None);
+
+/// Sends log lines to `printer` until the guard drops, then to stdout again.
+pub fn print_logs_with(printer: LinePrinter) -> PrinterGuard {
+    *PRINTER.lock().unwrap_or_else(PoisonError::into_inner) = Some(printer);
+
+    PrinterGuard(())
+}
+
+#[must_use = "dropping the guard sends log lines to stdout again"]
+pub struct PrinterGuard(());
+
+impl Drop for PrinterGuard {
+    fn drop(&mut self) {
+        *PRINTER.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// Stdout, or the printer a line editor installed; a line it refuses goes to stdout.
+struct Output<W>(W);
+
+impl<W: Write> Write for Output<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut printer = PRINTER.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(print) = printer.as_mut()
+            && print(String::from_utf8_lossy(buf).into_owned()).is_ok()
+        {
+            return Ok(buf.len());
+        }
+
+        self.0.write_all(buf)?;
+
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
 }
 
 /// Lossy, so a full queue drops lines rather than stall the thread that logs.
@@ -146,6 +192,25 @@ mod tests {
         assert!(writer.error_counter().dropped_lines() > 0);
 
         drop(worker);
+    }
+
+    #[test]
+    fn log_lines_reach_the_printer_until_its_guard_drops_and_refused_ones_reach_stdout() {
+        let (lines, printed) = mpsc::channel();
+        let guard = print_logs_with(Box::new(move |line| match line.as_str() {
+            "refused\n" => Err(io::Error::other("the editor's queue is full")),
+            _ => lines.send(line).map_err(io::Error::other),
+        }));
+        let mut output = Output(Vec::new());
+
+        output.write_all(b"first\n").unwrap();
+        output.write_all(b"refused\n").unwrap();
+        drop(guard);
+        output.write_all(b"after\n").unwrap();
+
+        assert_eq!(printed.try_iter().collect::<Vec<_>>(), ["first\n"]);
+        assert_eq!(output.0, b"refused\nafter\n");
+        assert!(PRINTER.lock().unwrap().is_none());
     }
 
     #[test]

@@ -27,9 +27,10 @@ stock commands.
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
-  reads names in `[game.console] language`), `not_serving` and `Console`, the game's `Dispatcher`
-  every frontend awaits, refreshed from node's table, with `suggest` and a caller's `lang_of`;
-  `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's per uid.
+  reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
+  editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
+  from node's table, with `suggest` and a caller's `lang_of`; `TargetMemory`, a frontend's
+  remembered target, and `TargetMemories`, the console's per uid.
 - `handler.rs`: `Handler` (a spec by index, or another game's command), `legacy_trees` (every
   spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
   parser over the raw words: an op to route, a `LocalRun`, an `AccountCall`).

@@ -59,12 +59,20 @@ The game server: world tasks, login and save, offline operations.
   `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix
   `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
   `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
-  `reply_timeout_ms`), `SegmentCrcSection` (`[game.segment_crc] dir`, unset is off),
+  `reply_timeout_ms`; `ConsoleColor` turns the terminal console's colors off with `never`),
+  `SegmentCrcSection` (`[game.segment_crc] dir`, unset is off),
   `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
   timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
   `free_recharge`, on by default).
 - `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
+  On Unix, a foreground terminal gets the line editor instead: ANSI-colored replies and hints
+  unless `[game.console] color = "never"` or `NO_COLOR`, in-memory history, Tab completion
+  and grey hints through the dispatcher's `suggest` over players refreshed in the background, log
+  lines queued to a thread that prints them above the prompt, the remembered target in the
+  prompt, Ctrl-C clearing a typed line or else starting the shutdown, Ctrl-Z stopping the job
+  (`bg` turns the editor off), and the terminal mode restored on shutdown, at exit and on a panic
+  on `main`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain

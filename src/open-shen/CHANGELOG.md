@@ -69,12 +69,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The stock `avatar` command joins every registry, so a builder command can't reuse its name.
 - The stock `time`, `suite`, `leveltag` and `dungeon` commands join every registry, so a builder
   command can't reuse their names.
-- `GameServer::console`, `ConsoleHandle`, `run_stdin` and `serve_with_stdin`: the game binary and
-  the all-in-one read operator commands from stdin unless `[game.console] stdin = false`. SIGTTIN
-  is ignored, so a server that is or later goes to a shell's background stops reading instead of
-  stopping.
+- `GameServer::console`, `ConsoleHandle`, `run_stdin` (which takes the `ConsoleColor`) and
+  `serve_with_stdin`: the game binary and the all-in-one read operator commands from stdin unless
+  `[game.console] stdin = false`. SIGTTIN is ignored, so a server that is or later goes to a
+  shell's background stops reading instead of stopping.
 - `[game.console]`: `chat`, `stdin`, `contact_name`, `contact_avatar_id`, `contact_name_card_id`,
-  `reply_timeout_ms` and `language` (a text map suffix such as `EN`; an unknown one exits 2).
+  `reply_timeout_ms`, `language` (a text map suffix such as `EN`; an unknown one exits 2) and
+  `color` (`auto` or `never`, the terminal console's colors; `NO_COLOR` also turns them off).
 - Broker subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` and
   `R.game.server.announce`, and `CommandServersReq.names_only` on `R.node.command.servers`.
 - The `feature-social` Cargo feature (in `full` through the new `all-logic`) and plugin, and

@@ -595,6 +595,16 @@ pub struct ConsoleConfig {
     pub reply_timeout_ms: u64,
     /// The text map suffix names are read in when the caller has no client language: `EN`.
     pub language: String,
+    pub color: ConsoleColor,
+}
+
+/// `[game.console] color`: the line editor's replies and hints; `NO_COLOR` also turns it off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConsoleColor {
+    #[default]
+    Auto,
+    Never,
 }
 
 impl Default for ConsoleConfig {
@@ -609,6 +619,7 @@ impl Default for ConsoleConfig {
             contact_name_card_id: 210001,
             reply_timeout_ms: 10_000,
             language: "EN".to_owned(),
+            color: ConsoleColor::Auto,
         }
     }
 }
@@ -1102,7 +1113,8 @@ mod tests {
     #[test]
     fn the_console_section_defaults_and_reads_its_language() {
         let console = load("").unwrap().game.console;
-        let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();
+        let chinese =
+            load("[game.console]\nlanguage = \"chs\"\nstdin = false\ncolor = \"never\"\n").unwrap();
 
         assert!(!console.chat && console.stdin);
         assert_eq!(console.contact_name, "Server");
@@ -1112,11 +1124,17 @@ mod tests {
         assert_eq!(console.lang(), Some(Lang::En));
         assert_eq!(chinese.game.console.lang(), Some(Lang::Chs));
         assert!(!chinese.game.console.stdin);
+        assert_eq!(console.color, ConsoleColor::Auto);
+        assert_eq!(chinese.game.console.color, ConsoleColor::Never);
     }
 
     #[test]
-    fn an_unknown_console_language_or_a_zero_reply_timeout_is_a_config_error() {
-        for section in ["language = \"Klingon\"", "reply_timeout_ms = 0"] {
+    fn an_unknown_console_language_or_color_or_a_zero_reply_timeout_is_a_config_error() {
+        for section in [
+            "language = \"Klingon\"",
+            "reply_timeout_ms = 0",
+            "color = \"always\"",
+        ] {
             let loaded = load(&format!("[game.console]\n{section}\n"));
             assert!(loaded.is_err(), "{section}");
         }
