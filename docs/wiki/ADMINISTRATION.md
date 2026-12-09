@@ -256,9 +256,12 @@ Quote the list in the shell, because the shell interprets `*`.
 
 ### Subcommand nodes and the grant migration
 
-Commands with subcommands are moving to one node per subcommand: `quest accept` needs
-`command.quest.accept`, and `command.quest.*` grants every `quest` subcommand. A command without
-subcommands, such as `give`, keeps its single node.
+Commands with subcommands use one node per subcommand: `quest accept` needs
+`command.quest.accept`, and `command.quest.*` grants every `quest` subcommand. The wildcard also
+grants every other node below the command, such as `command.quest.others` (acting on other
+players) and `command.quest.force`. To grant the subcommands without those nodes, deny them:
+`command.quest.*,-command.quest.others,-command.quest.force`. A command without subcommands, such
+as `give`, keeps its single node.
 
 Stored grants are rewritten once, so that each account can run the same commands, on the same
 players, as before the upgrade. The exceptions are listed below. For each command that gains
@@ -288,9 +291,10 @@ The other rewrites:
 
 Every other node is kept as written. Where and when the rewrite runs:
 
-- Account permissions are rewritten the first time `sdk` or `dbgate` connects to the database after
-  the upgrade: database migration 0012 on SQLite, PostgreSQL and MySQL, schema version 12 on
-  MongoDB. The log line `command grant rewrite changed N of M accounts' permissions` reports the
+- Account permissions are rewritten the first time `sdk` or `dbgate` connects to the database
+  from a build that includes database migration 0012 on SQLite, PostgreSQL and MySQL, or schema
+  version 12 on MongoDB. This release is the first such build, so the rewrite runs on its first
+  start. The log line `command grant rewrite changed N of M accounts' permissions` reports the
   result. The rewrite runs once, so an exact grant set afterwards is stored as written.
 - An account whose rewritten set would hold more than 64 nodes keeps its set, and the log warns
   with its account id. Shorten that set by hand.
