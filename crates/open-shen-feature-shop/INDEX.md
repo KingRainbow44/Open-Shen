@@ -18,9 +18,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
   nothing was taken), `TakeBeyondBattlePassMissionPointReq` and `TakeBeyondBattlePassRewardReq`
   (`FAIL`: no Beyond pass season runs), `TakeBattlePassRewardReq` (each option on its own, from
-  the plans the schedule's options are drawn with, a level's track from one plan's list at most; the taken list
-  marks every other plan's reward of a taken level's track taken; with a pick, room for each
-  selector chest's pick is checked first and the chest used at once, the reply showing what it
+  the plans the schedule's options are drawn with, a level's track from one plan's list at most; the
+  taken list marks every other plan's reward of a taken level's track taken; with a pick, room for
+  each selector chest's pick is checked first and the chest used at once, the reply showing what it
   granted, or the chest itself when its use is refused),
   `SetBattlePassViewedReq` (both notifies' own `is_viewed` follows the schedule's),
   `BattlePassSetRewardPlanReq` (the plan goes to every tier the
@@ -79,7 +79,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
-  `GetShopBatchReq` (each listed shop as `GetShopReq` builds it, the refused ones left out),
+  `GetShopBatchReq` (each listed shop once as `GetShopReq` builds it, the refused ones left out),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop,
   Beyond exchange and realm depot only, stops at its first refusal) and
   `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).

@@ -3548,7 +3548,7 @@ Message, then every component that has it (row, or "(named)" only).
 - [12-09-2026] (02:24:00) On `feat/feature-shop-unanswered-requests` (PRO-327, the shop, gacha,
   battle pass, costume, watcher reward, exchange, intelligence, widget setting and star state
   share). Design:
-  - `GetShopBatchReq` (feature-shop, real): each listed shop type as `GetShopReq` builds it, in
+  - `GetShopBatchReq` (feature-shop, real): each listed shop type once as `GetShopReq` builds it, in
     request order; a shop `GetShopReq` would refuse is left out and the reply stays `SUCC`, so one
     closed tab doesn't blank the rest. Unit-tested; the request is post-3.4, so the skip is a guess.
   - Refusals, no state kept, the request's ids echoed where the reply has them:
@@ -3563,4 +3563,5 @@ Message, then every component that has it (row, or "(named)" only).
     `AllWidgetDataNotify.widget_setting_list`; `FoodStarNotify` exists).
   - Left: `IntelligenceScanReq` (its reply has no 7.2 id), `GetBeyondGachaInfoReq`,
     `ExchangeItemReq` and `IntelligenceBuyGoodsReq` (no 7.2 id).
-  - In-game: one check per answered request in the catalogue; refusals are not unit-tested.
+  - In-game: one check per catalogue feature (8 checks over the 11 requests); refusals are
+    not unit-tested.
