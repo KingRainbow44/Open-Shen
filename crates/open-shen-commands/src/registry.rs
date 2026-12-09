@@ -550,6 +550,7 @@ impl<H> CommandTree<H> {
         match ty {
             ArgType::Int { min, max } => min <= max,
             ArgType::Float { min, max } => min <= max,
+            ArgType::Duration { min, max } => 0 <= *min && min <= max,
             ArgType::Choice { names, .. } => !names.is_empty(),
             ArgType::Greedy { max_chars } => *max_chars > 0 && !has_children,
             ArgType::Repeat { element, min } => {
@@ -820,6 +821,22 @@ mod tests {
             assert_eq!(
                 built(vec![def]).err(),
                 Some(RegistryError::TargetMismatch(name.into()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_duration_below_zero_or_with_its_bounds_swapped_fails_the_build() {
+        for (min, max) in [(-1, 60), (60, 1)] {
+            let def = command("wait", "command.wait")
+                .then(arg("seconds", ArgType::duration(min, max)).runs("wait"));
+
+            assert!(
+                matches!(
+                    built(vec![def]).err(),
+                    Some(RegistryError::BadArgType { .. })
+                ),
+                "{min} to {max}"
             );
         }
     }

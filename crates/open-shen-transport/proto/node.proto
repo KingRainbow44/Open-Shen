@@ -92,6 +92,7 @@ message CommandArgType {
     CommandPlayerArg player = 6;
     CommandGreedyArg greedy = 7;
     CommandRepeatArg repeat = 8;
+    CommandDurationArg duration = 9;
   }
 }
 
@@ -103,6 +104,11 @@ message CommandIntArg {
 message CommandFloatArg {
   float min = 1;
   float max = 2;
+}
+
+message CommandDurationArg {
+  sint64 min_seconds = 1;
+  sint64 max_seconds = 2;
 }
 
 message CommandWordArg {

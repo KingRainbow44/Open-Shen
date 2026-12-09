@@ -7,10 +7,10 @@ use open_shen_commands::{
 use open_shen_types::{PermissionError, PermissionNode};
 
 use crate::proto::{
-    CommandArgType, CommandArgument, CommandChoiceArg, CommandFloatArg, CommandGreedyArg,
-    CommandInfo, CommandIntArg, CommandLiteral, CommandLookupArg, CommandNamedParam,
-    CommandPlayerArg, CommandRepeatArg, CommandTargetRule, CommandTreeNode, CommandWordArg,
-    command_arg_type, command_tree_node,
+    CommandArgType, CommandArgument, CommandChoiceArg, CommandDurationArg, CommandFloatArg,
+    CommandGreedyArg, CommandInfo, CommandIntArg, CommandLiteral, CommandLookupArg,
+    CommandNamedParam, CommandPlayerArg, CommandRepeatArg, CommandTargetRule, CommandTreeNode,
+    CommandWordArg, command_arg_type, command_tree_node,
 };
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -224,6 +224,13 @@ impl From<&ArgType> for CommandArgType {
                 max: *max,
                 ..CommandFloatArg::default()
             }),
+            ArgType::Duration { min, max } => {
+                command_arg_type::Kind::Duration(CommandDurationArg {
+                    min_seconds: *min,
+                    max_seconds: *max,
+                    ..CommandDurationArg::default()
+                })
+            }
             ArgType::Word { hint } => command_arg_type::Kind::Word(CommandWordArg {
                 hint: hint.to_string(),
                 ..CommandWordArg::default()
@@ -250,7 +257,7 @@ impl From<&ArgType> for CommandArgType {
                     ..CommandRepeatArg::default()
                 }))
             }
-            // No wire form: the receiver reads it as unset, same as a newer game's type.
+            // No wire form: the receiver reads it as unset, so as `Unknown` again.
             ArgType::Unknown => return Self::default(),
         };
 
@@ -317,11 +324,20 @@ fn permission(text: &str, index: usize) -> Result<Option<PermissionNode>, Comman
         .map_err(|error| CommandTreeError::Permission { node: index, error })
 }
 
-/// `None` when the type, or an element at any depth, is unset or from a newer game.
+/// `None` when the type, or an element at any depth, is missing.
+///
+/// A kind this build lacks, or none, reads as `Unknown`, so it costs that argument's checks only.
 fn arg_type(ty: Option<&CommandArgType>) -> Option<ArgType> {
-    let ty = match ty?.kind.as_ref()? {
+    let Some(kind) = ty?.kind.as_ref() else {
+        return Some(ArgType::Unknown);
+    };
+
+    let ty = match kind {
         command_arg_type::Kind::Int(int) => ArgType::int(int.min, int.max),
         command_arg_type::Kind::Float(float) => ArgType::float(float.min, float.max),
+        command_arg_type::Kind::Duration(duration) => {
+            ArgType::duration(duration.min_seconds, duration.max_seconds)
+        }
         command_arg_type::Kind::Word(word) => ArgType::word(&word.hint),
         command_arg_type::Kind::Choice(choice) => ArgType::Choice {
             names: choice
@@ -363,11 +379,13 @@ mod tests {
     use open_shen_commands::{
         ArgType, CommandRegistry, FlatNode, LookupKey, NamedParam, NodeKind, RAW_WORDS,
     };
+    use open_shen_protobuf::Message;
     use open_shen_types::PermissionNode;
 
     use super::*;
     use crate::proto::{
-        CommandArgType, CommandArgument, CommandLookupArg, command_arg_type, command_tree_node,
+        CommandArgType, CommandArgument, CommandLookupArg, CommandRepeatArg, command_arg_type,
+        command_tree_node,
     };
 
     fn permission(node: &str) -> Option<PermissionNode> {
@@ -411,7 +429,7 @@ mod tests {
                 summary: "Spawn something.".into(),
                 ..node(
                     literal("spawn", &["sp", "summon"]),
-                    &[1, 2, 3, 4, 5, 6, 7, 8],
+                    &[1, 2, 3, 4, 5, 6, 7, 8, 9],
                 )
             },
             FlatNode {
@@ -446,6 +464,7 @@ mod tests {
                 ),
                 &[],
             ),
+            node(argument("for", ArgType::duration(0, 3600)), &[]),
         ];
 
         FlatTree { target: TargetRule::Online, nodes }
@@ -543,6 +562,54 @@ mod tests {
 
         let unknown = ArgType::Lookup { key: LookupKey::Unknown, checked: true };
         assert_eq!(tree.nodes[5].kind, argument("suite", unknown));
+    }
+
+    #[test]
+    fn an_argument_type_this_build_lacks_reads_as_unknown() {
+        // Field 15 of `CommandArgType`, empty: a kind some newer game added.
+        let newer = CommandArgType::decode(&[0x7A, 0x00][..]).unwrap();
+        let mut info = info("spawn").with_tree(&every_shape());
+        let Some(command_tree_node::Kind::Argument(slot)) = &mut info.tree[2].kind else {
+            panic!("node 2 is an argument");
+        };
+        slot.arg_type = Some(newer.clone());
+
+        let Some(command_tree_node::Kind::Argument(slot)) = &mut info.tree[8].kind else {
+            panic!("node 8 is an argument");
+        };
+        slot.arg_type = Some(CommandArgType {
+            kind: Some(command_arg_type::Kind::Repeat(Box::new(CommandRepeatArg {
+                element: Some(Box::new(newer)),
+                min: 1,
+                ..CommandRepeatArg::default()
+            }))),
+            ..CommandArgType::default()
+        });
+
+        let tree = info.flat_tree().unwrap().unwrap();
+
+        assert_eq!(tree.nodes[2].kind, argument("x", ArgType::Unknown));
+        let repeat = ArgType::repeat(ArgType::Unknown, 1);
+        assert_eq!(tree.nodes[8].kind, argument("affixes", repeat));
+        assert_eq!(
+            tree.nodes[3].kind,
+            argument("clock", ArgType::word("<H[:M]>"))
+        );
+    }
+
+    #[test]
+    fn an_unknown_argument_type_survives_the_proto_and_back() {
+        let tree = FlatTree {
+            target: TargetRule::None,
+            nodes: vec![
+                node(literal("later", &[]), &[1]),
+                node(argument("what", ArgType::Unknown), &[]),
+            ],
+        };
+
+        let info = info("later").with_tree(&tree);
+
+        assert_eq!(info.flat_tree(), Ok(Some(tree)));
     }
 
     #[test]

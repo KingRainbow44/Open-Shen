@@ -81,7 +81,11 @@ fn build(r: &mut Registrar) {
     reunion_brief::register(r);
     scene::weather_lock::register(r);
     phlogiston::register(r);
+    r.command(crate::commands::leveltag());
     if r.has(open_shen_world_combat::PLUGIN.name) {
+        r.command(crate::commands::energy());
+        r.command(crate::commands::hp());
+        r.command(crate::commands::serverbuff());
         scene::climate::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             scene::climate::register_quest(r);
@@ -92,7 +96,14 @@ fn build(r: &mut Registrar) {
         play::draft::register(r);
         play::matched::register(r);
     }
+    if r.has(open_shen_world_group::PLUGIN.name) {
+        r.command(crate::commands::dynamicgroup());
+        r.command(crate::commands::group());
+        r.command(crate::commands::suite());
+    }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
+        r.command(crate::commands::dungeon());
+        r.command(crate::commands::dungeonteam());
         dungeon::register(r);
         dungeon::entry::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
@@ -100,6 +111,9 @@ fn build(r: &mut Registrar) {
         }
     }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
+        r.command(crate::commands::kill());
+        r.command(crate::commands::killall());
+        r.command(crate::commands::worktop());
         interact::register(r);
         monster_drop::register(r);
         tree::register(r);
@@ -112,6 +126,7 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_group::PLUGIN.name) {
             quest::exec::register_groups(r);
             quest::transmit::register(r);
+            r.command(crate::commands::randtask());
             quest::rand_task::register(r);
             if r.has(open_shen_world_gadget::PLUGIN.name) {
                 quest::entity::register(r);
@@ -204,6 +219,8 @@ fn build(r: &mut Registrar) {
         char_amusement::register(r);
         if r.has(open_shen_feature_match::PLUGIN.name) && r.has(open_shen_world_group::PLUGIN.name)
         {
+            r.command(crate::commands::sceneplay());
+            r.command(crate::commands::mpplay());
             play::scene::register(r);
             play::mp::register(r);
             play::mp_battle::register(r);
@@ -225,6 +242,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_feature_exploration::PLUGIN.name)
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
+        r.command(crate::commands::fishing());
         exploration::register(r);
         exploration::fishing::register(r);
         exploration::hunting::register(r);
@@ -249,6 +267,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-gcg")]
     if r.has(open_shen_feature_gcg::PLUGIN.name) {
+        r.command(crate::commands::gcg());
         crate::multi::gcg::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_gcg(r);
@@ -268,6 +287,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
+        r.command(crate::commands::home());
         home::register(r);
     }
     #[cfg(feature = "feature-reunion")]
@@ -294,6 +314,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-widget")]
     if r.has(open_shen_feature_widget::PLUGIN.name) && r.has(open_shen_world_gadget::PLUGIN.name) {
+        r.command(crate::commands::widget());
         widget::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             widget::register_quest(r);

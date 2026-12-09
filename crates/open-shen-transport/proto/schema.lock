@@ -186,12 +186,16 @@ message CommandArgType
   field 6 player CommandPlayerArg implicit oneof kind
   field 7 greedy CommandGreedyArg implicit oneof kind
   field 8 repeat CommandRepeatArg implicit oneof kind
+  field 9 duration CommandDurationArg implicit oneof kind
 message CommandArgument
   field 1 name string implicit
   field 2 arg_type CommandArgType implicit
 message CommandChoiceArg
   field 1 names string repeated
   field 2 prefix string optional
+message CommandDurationArg
+  field 1 min_seconds sint64 implicit
+  field 2 max_seconds sint64 implicit
 message CommandFloatArg
   field 1 min float implicit
   field 2 max float implicit

@@ -93,6 +93,18 @@ pub enum ErrorKind {
     NotANumber { name: Box<str>, got: Box<str> },
     #[error("Expected a number for {name}, but got \"{got}\".")]
     NotAFloat { name: Box<str>, got: Box<str> },
+    #[error(
+        "Expected a duration for {name}, such as {}, but got \"{got}\".",
+        duration_examples(*.min, *.max)
+    )]
+    NotADuration {
+        name: Box<str>,
+        got: Box<str>,
+        min: i64,
+        max: i64,
+    },
+    #[error("\"{got}\" is longer than the allowed {} seconds.", thousands(*.max))]
+    DurationTooLong { got: Box<str>, max: i64 },
     #[error("The {name} must be from {} to {}, but got {}.", thousands(*.min), thousands(*.max), thousands(*.got))]
     OutOfRange {
         name: Box<str>,
@@ -205,6 +217,20 @@ fn expected_message(expected: &[Expectation], got: Option<&str>) -> String {
     match got {
         Some(got) => format!("Expected {}, but got \"{got}\".", either(expected)),
         None => format!("Expected {} at the end of the line.", either(expected)),
+    }
+}
+
+/// Our duration forms that fit the slot, or its minimum when none do.
+fn duration_examples(min: i64, max: i64) -> String {
+    let fits: Vec<&str> = [("90", 90), ("1m30s", 90), ("2h", 7_200)]
+        .into_iter()
+        .filter(|(_, seconds)| (min..=max).contains(seconds))
+        .map(|(form, _)| form)
+        .collect();
+
+    match fits.is_empty() {
+        true => min.to_string(),
+        false => either(&fits),
     }
 }
 

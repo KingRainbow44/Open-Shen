@@ -7,7 +7,7 @@ use tracing::warn;
 use super::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
-pub(super) fn gacha() -> CommandDef<Handler> {
+pub(crate) fn gacha() -> CommandDef<Handler> {
     command("gacha", "command.gacha")
         .summary("Read the pack's gacha tables again and swap them into every world on this game.")
         .then(literal("reload").runs(Handler::Local(reload)))

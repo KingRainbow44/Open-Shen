@@ -1,17 +1,15 @@
 //! `home`: unlock a player's Serenitea Pot realm module, or set their home trust rank.
 
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_home::unlock::{HomeModuleId, unlock_module};
 use open_shen_proto::game::Retcode as ProtoRetcode;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::Retcode;
 
-use super::handler::Handler;
-
-pub(super) fn home() -> CommandDef<Handler> {
+pub(crate) fn home() -> WorldCommand {
     // Official GM `HOME UNLOCK_MODULE` checks no module row, so an id passes unchecked too.
     let module = arg("module", ArgType::lookup_unchecked(LookupKey::HomeModule));
     let rank = arg("rank", ArgType::int(0, i64::from(u32::MAX)));
@@ -22,12 +20,12 @@ pub(super) fn home() -> CommandDef<Handler> {
         .then(
             literal("unlock_module")
                 .summary("Unlock a realm module; the first one also creates the home.")
-                .then(player().then(module.runs(Handler::World(unlock)))),
+                .then(player().then(module.runs(unlock as WorldExec))),
         )
         .then(
             literal("level")
                 .summary("Set the trust rank of the player's own home.")
-                .then(player().then(rank.runs(Handler::World(level)))),
+                .then(player().then(rank.runs(level as WorldExec))),
         )
 }
 
@@ -63,8 +61,14 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use open_shen_commands::CommandDef;
+
+    use crate::commands::handler::Handler;
     use crate::commands::testing::parsed;
+
+    fn home() -> CommandDef<Handler> {
+        super::home().map_runs(Handler::World)
+    }
 
     #[test]
     fn home_takes_the_verb_then_the_target_then_a_module_or_a_rank() {

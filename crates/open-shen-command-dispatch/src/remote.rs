@@ -111,9 +111,7 @@ fn is_local<H>(registry: &CommandRegistry<H>, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{ArgType, CommandDef, FlatTree, Found, arg, command, legacy, player};
-    use open_shen_transport::proto::{
-        CommandArgType, CommandTargetRule, RegisteredCommand, command_tree_node,
-    };
+    use open_shen_transport::proto::{CommandTargetRule, RegisteredCommand, command_tree_node};
 
     use super::*;
 
@@ -185,7 +183,7 @@ mod tests {
         let Some(command_tree_node::Kind::Argument(depth)) = &mut info.tree[2].kind else {
             panic!("snow's third node is not its depth");
         };
-        depth.arg_type = Some(CommandArgType::default());
+        depth.arg_type = None;
 
         newer
     }

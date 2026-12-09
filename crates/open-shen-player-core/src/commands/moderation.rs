@@ -20,7 +20,7 @@ pub(super) fn chatban() -> WorldCommand {
         .target(TargetRule::Online)
         .then(
             player()
-                .then(arg("seconds", ArgType::int(1, i64::from(u32::MAX))).runs(ban))
+                .then(arg("seconds", ArgType::duration(1, i64::from(u32::MAX))).runs(ban))
                 .then(literal("off").value().runs(lift)),
         )
 }

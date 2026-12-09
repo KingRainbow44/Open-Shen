@@ -2,9 +2,9 @@
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Avatar, Entity, PlayerUid, World};
+use open_shen_ecs::prelude::{Avatar, Entity, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_proto::game::WidgetCaptureAnimalReq;
 use open_shen_transport::admin::AdminError;
@@ -16,12 +16,10 @@ use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::current_avatar;
 
-use super::handler::Handler;
-
 /// Linnea's `CaptureAnimalByAvatar` tags in the 7.2 data.
 const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
 
-pub(super) fn widget() -> CommandDef<Handler> {
+pub(crate) fn widget() -> WorldCommand {
     let monster = || arg("monster", ArgType::lookup(LookupKey::Monster));
 
     command("widget", "command.widget")
@@ -30,17 +28,17 @@ pub(super) fn widget() -> CommandDef<Handler> {
         .then(
             literal("clearcd")
                 .summary("Clear every gadget cooldown, as after a rewound clock.")
-                .then(player().runs(Handler::World(clear_cooldowns))),
+                .then(player().runs(clear_cooldowns as WorldExec)),
         )
         .then(
             literal("catch")
                 .summary("Settle Linnea's net from the current avatar at the nearest such monster.")
-                .then(player().then(monster().runs(Handler::World(avatar_catch)))),
+                .then(player().then(monster().runs(avatar_catch as WorldExec))),
         )
         .then(
             literal("net")
                 .summary("Send the slotted gadget net's catch at the nearest such monster.")
-                .then(player().then(monster().runs(Handler::World(net_catch)))),
+                .then(player().then(monster().runs(net_catch as WorldExec))),
         )
 }
 
@@ -149,8 +147,14 @@ fn nearest_in_view(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use open_shen_commands::CommandDef;
+
+    use crate::commands::handler::Handler;
     use crate::commands::testing::parsed;
+
+    fn widget() -> CommandDef<Handler> {
+        super::widget().map_runs(Handler::World)
+    }
 
     #[test]
     fn widget_takes_clearcd_or_a_net_with_the_target_then_one_monster() {

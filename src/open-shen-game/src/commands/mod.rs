@@ -51,13 +51,29 @@ use open_shen_transport::admin::{AdminOp, admin_op};
 pub(crate) use activity::act_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) use activity_play::commands as activity_play_commands;
+pub(crate) use combat::{energy, hp, kill, killall, serverbuff};
+#[cfg(feature = "feature-exploration")]
+pub(crate) use fishing::fishing;
+#[cfg(feature = "feature-gacha")]
+pub(crate) use gacha::gacha;
+#[cfg(feature = "feature-gcg")]
+pub(crate) use gcg::gcg;
 pub use handle::ConsoleHandle;
+#[cfg(feature = "feature-home")]
+pub(crate) use home::home;
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
+#[cfg(feature = "world-play")]
+pub(crate) use play::{mpplay, sceneplay};
 pub(crate) use quest_report::live_report;
 pub use registry::{CommandError, CommandRegistry};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
+pub(crate) use scene::{
+    dungeon, dungeonteam, dynamicgroup, group, leveltag, randtask, suite, worktop,
+};
 pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+#[cfg(feature = "feature-widget")]
+pub(crate) use widget::widget;
 
 use args::{ArgError, ArgReader};
 use handler::Handler;
@@ -113,57 +129,28 @@ pub enum Builtin {
 #[derive(Resource, Clone)]
 pub struct Commands(pub Arc<CommandRegistry>);
 
-/// The game's own commands on the tree, in name order.
-///
-/// Plugins register theirs.
+/// The game's commands no plugin gates, in name order.
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
-        scene::dungeon(),
-        scene::dungeonteam(),
-        scene::dynamicgroup(),
-        combat::energy(),
-        #[cfg(feature = "feature-exploration")]
-        fishing::fishing(),
-        #[cfg(feature = "feature-gcg")]
-        gcg::gcg(),
-        #[cfg(feature = "feature-gacha")]
-        gacha::gacha(),
         give::give(),
         player_ops::godmode(),
-        scene::group(),
         player_ops::heal(),
-        #[cfg(feature = "feature-home")]
-        home::home(),
-        combat::hp(),
         player_ops::kick(),
-        combat::kill(),
-        combat::killall(),
-        scene::leveltag(),
         server::list(),
         give::mail(),
-        #[cfg(feature = "world-play")]
-        play::mpplay(),
         coop::mpblock(),
         permission::permission(),
         player_ops::prop(),
         quest::quest(),
         quest_report::quest_report(),
         coop::questblock(),
-        scene::randtask(),
         give::recharge(),
-        #[cfg(feature = "world-play")]
-        play::sceneplay(),
-        combat::serverbuff(),
         spawn::spawn(),
-        scene::suite(),
         team::team(),
         time::time(),
         player_ops::tp(),
         player_ops::unlockmap(),
-        #[cfg(feature = "feature-widget")]
-        widget::widget(),
-        scene::worktop(),
     ]
 }
 
@@ -207,6 +194,8 @@ mod tests {
     #[test]
     fn the_stock_commands_split_as_the_grant_migration_lists() {
         assert_split_as_listed(stock_commands());
+        #[cfg(feature = "feature-gacha")]
+        assert_split_as_listed(vec![gacha()]);
     }
 
     #[test]
@@ -267,7 +256,7 @@ mod tests {
 
         assert_canonical_round_trips(stock_commands(), &lines);
         #[cfg(feature = "feature-gacha")]
-        assert_canonical_round_trips(stock_commands(), &["gacha RELOAD"]);
+        assert_canonical_round_trips(vec![gacha()], &["gacha RELOAD"]);
     }
 
     /// Every compiled plugin's commands, as the stock game registers them.
@@ -300,6 +289,7 @@ mod tests {
             "avatar add @s 10000025",
             "avatar LEVEL @s 10000901 80",
             "chatban @s 60",
+            "chatban @s 1m30s",
             "chatban Lumine OFF",
             "clock @s 6:30",
             "daily refresh @s",
@@ -361,12 +351,14 @@ mod tests {
         use crate::commands::testing::world_args;
 
         let weather = world_args(plugin("weather"), "weather @s rain 3");
+        let chatban = world_args(plugin("chatban"), "chatban @s 2h");
         let clock = world_args(plugin("clock"), "clock @s 06:30");
         let set = world_args(plugin("dailytask"), "dailytask set @s 43211 43060");
         let state = world_args(plugin("openstate"), "openstate @s 2");
 
         assert_eq!(weather.str("climate"), Ok("CLIMATE_RAIN"));
         assert_eq!(weather.u32("forecasts"), Ok(3));
+        assert_eq!(chatban.u32("seconds"), Ok(7_200));
         assert_eq!(clock.str("time"), Ok("06:30"));
         assert_eq!(set.ids("tasks"), Ok(vec![43211, 43060]));
         assert_eq!((state.id("open_state"), state.get("value")), (Ok(2), None));
@@ -376,6 +368,7 @@ mod tests {
         feature = "feature-exploration",
         feature = "feature-gcg",
         feature = "feature-home",
+        feature = "feature-match",
         feature = "feature-widget",
         feature = "world-play"
     ))]

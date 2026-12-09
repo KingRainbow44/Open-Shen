@@ -789,4 +789,15 @@ mod tests {
         assert!(found.items.is_empty());
         assert_eq!(found.hints, ["<count> (1 to 1,000,000)"]);
     }
+
+    #[test]
+    fn a_duration_slot_gives_its_hint() {
+        let found = at("*", "announce ");
+
+        assert!(found.items.is_empty());
+        assert_eq!(
+            found.hints,
+            ["<seconds> (1 to 3,600 seconds, for example 90 or 1m30s)"]
+        );
+    }
 }

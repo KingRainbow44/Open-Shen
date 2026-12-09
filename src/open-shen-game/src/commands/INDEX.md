@@ -38,20 +38,23 @@ every frontend awaits (`Console`).
   (field team full, special energy gauges included), `hp <player> <percent>` (each living field
   avatar set to that percent of its max HP) and `serverbuff add|del <player> <buff>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
-  `DelServerBuff`).
+  `DelServerBuff`). The seam registers `energy`, `hp` and `serverbuff` with world-combat's plugin,
+  `kill` and `killall` with world-gadget's.
 - `coop.rs`: `questblock <player> unlock|normal` (coop's `unlock_quest_block` and
   `normal_quest_block`) and `mpblock <player> <seconds>` (coop's `mp_block`, 0 lifting it), world
   commands of the game's own.
 - `fishing.rs`: With feature-exploration, `fishing cast <player> <bait> [fish_entity_id]`
-  (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait.
+  (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait; the seam
+  registers it with feature-exploration's and world-gadget's plugins.
 - `gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's gacha `reload`
-  on this game.
+  on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered.
 - `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
   `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
   `start_by_console`, and `hp <player> char <id> <hp> [opponent]|card <guid> <hp>` (the
   character of the id on the target's side, the opponent's when it fields none, or with `opponent`
   the opponent's only), `dice` and `hand` as
-  the multi GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`.
+  the multi GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`; the seam registers it
+  with feature-gcg's plugin.
 - `give.rs`: `give <player> <item> [count]`, `mail <player> <title> <body> [<item_id>:<count>...]`
   with the named `limit`, `recharge <player> mcoin|card <product> | battle-pass`: their op builders.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
@@ -68,7 +71,7 @@ every frontend awaits (`Console`).
   raw words routed or checked for a `LocalRun`).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
-  `home::set_level_by_gm`).
+  `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
   the line's language with the pack's `GroupIndex`, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own.
@@ -85,15 +88,17 @@ every frontend awaits (`Console`).
   title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
-- `mod.rs`: The stock specs (`help`, `target`); `stock_commands`, the typed commands in name
-  order. The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`, `Local`, `Builtin`),
-  `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world resource;
-  `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
+- `mod.rs`: The stock specs (`help`, `target`); `stock_commands`, the typed commands no plugin
+  gates, in name order. The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`,
+  `Local`, `Builtin`), `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world
+  resource; `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
 - `play.rs`: With world-play, `sceneplay open|close <player> <play>` and `sceneplay battle <player>
   <play> <1|2|3> | 4 <progress>` (official GM `SCENEPLAY`, the seam's `open_by_gm`, `close_by_gm`,
   `battle_by_gm`) and `mpplay open|close|match <player> <play> | clear <player>` (official GM
-  `MPPLAY`, the seam's mp plays and feature-match's `force_match_by_gm`).
+  `MPPLAY`, the seam's mp plays and feature-match's `force_match_by_gm`); the seam registers both
+  with world-play's, feature-match's and world-group's plugins, as feature-match holds and saves
+  the play records, so a build with world-play but no feature-match has neither command.
 - `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
   `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
 - `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish <player> <quest>`,
@@ -123,7 +128,10 @@ every frontend awaits (`Console`).
   <player> <level_tag>` (no cooldown, the target's own world only), `dungeon <player> <dungeon>`
   (the seam's `enter_by_gm`), `dungeonteam <player> <dungeon>` (world-dungeon's
   `enter::candidate::form_by_gm` on the host) and `randtask <player> <rand_task>` (the seam's
-  `create_rand_task_by_gm`); `presence` and `NOT_IN_A_SCENE`, shared with `combat.rs`.
+  `create_rand_task_by_gm`); `presence` and `NOT_IN_A_SCENE`, shared with `combat.rs`. The seam
+  registers `leveltag` always, `suite`, `dynamicgroup` and `group` with world-group's plugin,
+  `randtask` with world-group's and player-quest's, `worktop` with world-gadget's and `dungeon`
+  and `dungeonteam` with world-dungeon's.
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
@@ -136,11 +144,13 @@ every frontend awaits (`Console`).
   check that canonical lines parse back to the same arguments, and the avatar fixture pack with its
   unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
-  writes as the region's `clock/<region>` sdk setting.
+  writes as the region's `clock/<region>` sdk setting; a shift is an optional sign, then the
+  duration argument's own form (`90`, `1h30m`), in milliseconds.
 - `widget.rs`: With feature-widget, `widget clearcd <player>` (072's `cooldown::clear`), `widget
   catch <player> <monster>` (world-ability's `AvatarCaptureRequested` settled through the seam from
   the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
-  slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`).
+  slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`); the seam
+  registers it with feature-widget's and world-gadget's plugins.
 - `world.rs`: A plugin's world command routed here: parsed again with the target supplied
   (`parse`, which the grant re-check shares), from the sender's canonical words when its tree hash
   is ours, else from its typed words (quoted here when a frontend with no tree sent them plain)

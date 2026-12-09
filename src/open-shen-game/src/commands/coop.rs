@@ -25,11 +25,9 @@ pub(super) fn mpblock() -> CommandDef<Handler> {
     command("mpblock", "command.mpblock")
         .summary("Block a player from co-op for some seconds, kicking their guests; 0 lifts it.")
         .target(TargetRule::Online)
-        .then(
-            player().then(
-                arg("seconds", ArgType::int(0, i64::from(u32::MAX))).runs(Handler::World(block)),
-            ),
-        )
+        .then(player().then(
+            arg("seconds", ArgType::duration(0, i64::from(u32::MAX))).runs(Handler::World(block)),
+        ))
 }
 
 /// Lasts until `normal` or a relog.
@@ -110,6 +108,10 @@ mod tests {
             world_args(mpblock(), "mpblock Lumine 90").u32("seconds"),
             Ok(90)
         );
+        assert_eq!(
+            world_args(mpblock(), "mpblock Lumine 1m30s").u32("seconds"),
+            Ok(90)
+        );
     }
 
     #[test]
@@ -121,7 +123,7 @@ mod tests {
         ] {
             assert!(refused(questblock(), line).starts_with("Error: "), "{line}");
         }
-        for line in ["mpblock 60", "mpblock @s -1", "mpblock @s 1m"] {
+        for line in ["mpblock 60", "mpblock @s -1", "mpblock @s 1x"] {
             assert!(refused(mpblock(), line).starts_with("Error: "), "{line}");
         }
     }

@@ -215,7 +215,7 @@ pub(crate) fn mail() -> CommandDef<Handler> {
 
 pub(crate) fn announce() -> CommandDef<Handler> {
     command("announce", "command.announce").then(
-        arg("seconds", ArgType::int(1, 3600))
+        arg("seconds", ArgType::duration(1, 3600))
             .then(arg("text", ArgType::greedy(500)).runs("announce")),
     )
 }
