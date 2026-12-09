@@ -1076,6 +1076,10 @@ Crates: player-core (`avatar/props/mod.rs`, `avatar/info.rs`, `avatar/force/mod.
   - unit-tested: player-core `an_anim_hash_rides_in_the_avatar_info_and_the_scene_info`, `a_trial_avatar_takes_an_anim_hash_too`, `an_unknown_guid_is_can_not_find_avatar_with_the_guid_echoed`, `the_focus_mark_round_trips_and_the_anim_hash_does_not`
   - [ ] **In-game:** do what makes the 7.2 client send `AvatarChangeAnimHashReq` (26420) for the field character, then teleport to another waypoint; the gate trace shows 26420 answered on 22911 with `retcode` 0 and the hash echoed, and the character's `SceneAvatarInfo` in the next appear carries the same `anim_hash`.
     - waiting: client recovery (a runtime read of the 7.2 client: walking, sprinting, a party swap and a co-op domain send nothing (12-06 trace); trace the builder, RVA 0xBDB6C30, during an avatar route (`MoveAvatarByPointArray`, WLD-183's region), the mode whose move step sends the animator's state hash, 009 12-06)
+- [x] **ACC-354** A character's animation hash by scene entity (`EntityChangeAnimHashReq` 7280, answered on 28149): the player's avatar, trial and mirror ones included, whose scene entity id is the one sent takes the hash as ACC-297 does; the ids are echoed; an id of no avatar of the player (0, off field or another entity) is `ENTITY_NOT_EXIST` with nothing changed.
+  - unit-tested: player-core `a_field_avatar_takes_an_anim_hash_by_its_entity_id`, `an_entity_id_of_no_avatar_is_entity_not_exist_with_the_id_echoed`
+  - plan: 089
+  - [ ] **In-game:** do what makes the 7.2 client send `EntityChangeAnimHashReq` (7280) for the field character, then teleport to another waypoint; the gate trace shows 7280 answered on 28149 with `retcode` 0 and the entity id and hash echoed, and the character's `SceneAvatarInfo` in the next appear carries the same `anim_hash`.
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/skill/depot.rs`), game (seam `quest/exec.rs`). Plans: 056, 059. Milestone: M5.
@@ -3260,6 +3264,11 @@ Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498 and 1500 go
     off with no terrain reload, point 1476 unlocks, and no other level tag is dropped from
     `LevelTagDataNotify`. Its dynamic group 133508481 has no script in the 7.2 pack.
+- [x] **WLD-434** A client's `SceneChangeTagReq` (7.2 9987) adds (`is_add`) or removes a scene tag of the owner's own world, on the scene the tag's row names, with WLD-96's checks and notifies; a tag with no row is `NOT_FOUND_CONFIG` and a guest's change is `FAIL`, nothing changed.
+  - unit-tested: world-scene `a_client_tag_add_notifies_the_scene_with_the_tag`, `a_client_tag_remove_drops_a_default_tag`, `a_client_change_of_a_tag_with_no_row_is_not_found_config`, `a_guest_cannot_change_the_hosts_tags`
+  - partial: answered on base commands / no client version names `scene_tag_id` (7.2 leaves fields 6 and 13 unnamed), so a 7.2 request reads tag 0 and is refused, and 7.2 names no `SceneChangeTagRsp`, so the gate drops the reply; both need the protocol to name them
+  - plan: 089
+  - [ ] **In-game:** do what makes the 7.2 client send `SceneChangeTagReq` (9987); the gate trace shows it decoded and the server log names its refusal or the tag change, never an unhandled command.
 
 ### 2.14 Cutscenes and avatar routes
 Crates: world-scene (`scene/cutscene.rs`, `movement/route.rs`). Plans: 039, 041, 053. Milestones: M2, M5.
@@ -10656,6 +10665,10 @@ Crates: player-quest (`story/personal_line.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `rewarded_commissions_count_up_to_one_key_and_redeem_it`, `a_redeem_at_the_key_cap_is_refused_and_keeps_the_count`, `a_commission_counts_nothing_while_the_lines_are_closed`; player-core `check_grant_refuses_legendary_keys_past_the_configured_limit`
   - see also: PRO-166
   - [ ] **In-game:** with eight rewarded commissions counted, redeem a story key on a story quest page; the gate trace shows `RedeemLegendaryKeyReq` (21489) answered on 25939, and the story key count rises by one.
+- [x] **QST-302** A streaming video's link (`GetStreamingVideoUrlReq` 27510, answered on 1249) answers `FEATURE_CLOSED` with the video id echoed and no url, since the links point at the official CDN.
+  - crates: player-core (`basic/video.rs`)
+  - plan: 089
+  - [ ] **In-game:** play a streamed video from the client (a character or world video page); the gate trace shows 27510 answered on 1249 with `retcode` 142 and the id echoed, the client shows it cannot play, and nothing hangs.
 
 ### 9.18 The watcher engine
 Crates: player-watcher (`api.rs`, `state/mod.rs`, `input/mod.rs`, `table/mod.rs`, `persist.rs`, `client/mod.rs`, `report.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M8.
@@ -11937,6 +11950,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
   - [x] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
 - **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
+- [x] **FEA-413** Miliastra Wonderland stranger chat is not carried: `PullStrangerChatReq` (1838, answered on 23428) lists no lines with the target echoed; `StrangerChatReq` (21544, on 20909) with the target echoed and `PlayerSetStrangerChatSettingReq` (5553, on 406) answer `FEATURE_CLOSED`, nothing sent or kept.
+  - plan: 089
+  - [ ] **In-game:** in a Miliastra Wonderland lobby, open a stranger's chat and send a line; the gate trace shows 1838 answered on 23428 with no lines and 21544 answered on 20909 with `retcode` 142, the client shows the send failed, and nothing hangs.
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
 
@@ -13367,6 +13383,10 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
     and delete a saved one; the gate trace shows `GetUgcBriefInfoReq` on 26369, `CheckUgcUpdateReq`
     on 23153 and `DelUgcReq` on 7662 decoded, the search shows its not found message, the beatmap
     plays, and the delete shows the refusal toast with the beatmap kept.
+- [x] **FEA-414** A beatmap vote (`UgcVoteReq` 4341, answered on 26007) answers `UGC_NOT_OPEN` with the guid and type echoed and no vote kept, since no beatmap is ever published here.
+  - unit-tested: feature-ugc `a_beatmap_vote_answers_ugc_not_open_with_the_ids_echoed`
+  - plan: 089
+  - [ ] **In-game:** after playing a beatmap from the music arranger page's search, rate it; the gate trace shows 4341 answered on 26007 with the not-open retcode, the client shows a refusal, and nothing hangs.
 ### 10.19 The activity calendar and the events menu
 Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/mod.rs`, `info/mod.rs`, `record.rs`, `kind.rs`, `handlers/stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity/mod.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 
@@ -13606,6 +13626,11 @@ Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/
   - unit-tested: feature-activity `every_cmd_activity_request_has_a_handler_or_a_stub`, `a_stub_answers_activity_close`
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
+- [x] **FEA-415** The activity requests base keeps outside `cmd_activity.proto` answer `RET_ACTIVITY_CLOSE` too: the lantern card favourite (`LanV6CardSetFavoriteReq` 6307, answered on 28308), the adventurer statue combination edit (28663) and the week active reward and avatar pick (7117 on 21971, 3586 on 20725).
+  - unit-tested: feature-activity `every_cmd_activity_request_has_a_handler_or_a_stub`
+  - partial: answered / 7.2 names no `AdventurerStatueEditStatueCombinationRsp`, so the gate drops that reply; the lantern card create, like and NPC like (28956, 2043, 22905) have no reply in base and stay unanswered
+  - plan: 089
+  - [ ] **In-game:** with the 7.2 Lantern Rite card activity scheduled, favourite a lantern card; the gate trace shows 6307 answered on 28308 with `retcode` 860, the client shows the activity-closed message, and nothing hangs.
 - [x] **FEA-239** A dungeon or gallery settle reaches the open activity that lists the dungeon (`on_play_settled`); a settle no open activity owns is dropped. Its in-game checks are FEA-249's stage finish time and FEA-252's dungeon 7100 watcher.
   - unit-tested: feature-activity `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`, `a_settle_no_open_activity_owns_is_dropped`
 - [x] **FEA-240** A lending kind's lent mirrors leave at settle and drop.
@@ -15168,6 +15193,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands; its settle info rides `DungeonSettleNotify` (26907) at 1352, 009 12-01)
 - [ ] **FEA-374** Brick breaker (3.x limited event, 7.2 activities 2018 and 5261): `SingleStartBrickBreakerReq` checks the chosen avatars and skills and starts the world or dungeon level, as official `BrickBreakerActivity`.
   - blocked: prerequisite (the 7.2 client never sends 5980: only the quest module's receive dispatchers take it, keeping its uint32 at 10, and no 7.2 command has `SingleStartBrickBreakerRsp`'s shape, 009 12-01 second pass)
+- [x] **FEA-416** The wisp cage's item delivery is not built: `WispCageDeliverItemReq` (4260, answered on 4182) answers `FEATURE_CLOSED` and takes nothing.
+  - crates: feature-exploration (`wisp_cage.rs`)
+  - plan: 089
+  - [ ] **In-game:** at a wisp cage, deliver an item; the gate trace shows 4260 answered on 4182 with `retcode` 142, the bag keeps the item, and nothing hangs.
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`progress/exhibition.rs`, `progress/watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -19171,7 +19200,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base: all stay shared, and a shared enum number 7.2 lacks is reported as additive, not as a mismatch.
   - unit-tested: proto scripts (bun) "leaves out a marked type base shares and imports it instead", "reports a shared type the dump numbers differently from base"
   - partial: every such type stays shared and `sort.ts` imports base's / `sort.ts` lists a shared enum 7.2 lacks a number of with the types it numbers differently, not apart as additive; that report and its test were removed with `scripts/v72/`
-- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 71 have neither, 48 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, costumes, gacha, battle pass and watcher rewards; stranger chat, mutelist and friend brief; the LanV6 lantern cards; quest anecdotes, focus, quick launch and content progress; dungeon quick open, lower difficulty, team builder and first-pass reward; tower defense and the tower skip reward; shop batch, exchange, intelligence, widget setting and the food and artifact star states; and single ones such as `SceneChangeTagReq`, `EntityChangeAnimHashReq` and `GetStreamingVideoUrlReq`).
+- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 59 have neither, 36 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, costumes, gacha, battle pass and watcher rewards; mutelist and friend brief; the LanV6 lantern card create, like and NPC like, which have no reply in base; quest anecdotes, focus, quick launch and content progress; dungeon quick open, lower difficulty, team builder and first-pass reward; tower defense and the tower skip reward; shop batch, exchange, intelligence, widget setting and the food and artifact star states). Answered since: FEA-413, FEA-414, FEA-415, FEA-416, ACC-354, WLD-434, QST-302 (plan 089).
 
 ## 16. Roadmap, after the roadmap and shelved designs
 Crates: all (milestone exits), client (site guard). Plans: 002, 077, 081. Milestones: M0-M8, Final, After the roadmap.
