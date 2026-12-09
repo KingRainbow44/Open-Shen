@@ -63,18 +63,23 @@ pub(crate) fn run(command: CommandDef<Handler>, line: &str) -> Ran {
     run_as(command, "*", line)
 }
 
+/// Me holding `held`, with the stub lookup and players.
+fn context(held: &PermissionSet, target: TargetSource) -> Context<'_> {
+    Context {
+        caller: Caller::Player(ME),
+        permissions: held,
+        target,
+        lookup: &Ids,
+        players: &Two,
+        help: HelpLayout::Unpaged,
+    }
+}
+
 /// `run` by me holding `held`, a permission set as an account stores it.
 pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ran {
     let trees = CommandTrees::new(vec![command]).expect("the command builds");
     let held = PermissionSet::parse(held).expect("a valid set");
-    let cx = Context {
-        caller: Caller::Player(ME),
-        permissions: &held,
-        target: TargetSource::None,
-        lookup: &Ids,
-        players: &Two,
-        help: HelpLayout::Unpaged,
-    };
+    let cx = context(&held, TargetSource::None);
 
     let dispatch = match trees.run_line(line, &cx) {
         LineOutcome::Run(dispatch) => dispatch,
@@ -95,7 +100,9 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
     built.unwrap_or_else(|failure| Ran::Refused(render::plain(&failure.reply())))
 }
 
-/// The op `line` builds; panics with the reply when it builds none.
+/// The op `line` builds.
+///
+/// Panics with the reply when it builds none.
 pub(crate) fn op(command: CommandDef<Handler>, line: &str) -> admin_op::Op {
     match run(command, line) {
         Ran::Op(op) => op,
@@ -110,6 +117,29 @@ pub(crate) fn refused(command: CommandDef<Handler>, line: &str) -> String {
         Ran::Refused(lines) => lines.into_iter().next().unwrap_or_default(),
         Ran::Op(op) => panic!("{line} built {op:?}"),
         Ran::Account(call) => panic!("{line} made the account call {call:?}"),
+    }
+}
+
+/// Each line's canonical form, as a target game gets it, parses back to the same run and args.
+pub(crate) fn assert_canonical_round_trips(commands: Vec<CommandDef<Handler>>, lines: &[&str]) {
+    let trees = CommandTrees::new(commands).expect("the commands build");
+    let held = PermissionSet::all();
+    for line in lines {
+        let LineOutcome::Run(first) = trees.run_line(line, &context(&held, TargetSource::None))
+        else {
+            panic!("{line} does not run");
+        };
+
+        let canonical = first.parsed.canonical_line(first.command);
+        let target = first
+            .parsed
+            .target
+            .map_or(TargetSource::None, TargetSource::Supplied);
+        let again = first.command.parse(&canonical, &context(&held, target));
+        let again = again.unwrap_or_else(|error| panic!("{canonical} from {line}: {error:?}"));
+
+        assert_eq!(again.run, first.parsed.run, "{canonical}");
+        assert_eq!(again.args, first.parsed.args, "{canonical}");
     }
 }
 

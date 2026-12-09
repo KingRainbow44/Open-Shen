@@ -2742,13 +2742,45 @@ mod tests {
     use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
-    use crate::commands::testing::assert_split_as_listed;
+    use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed};
     use crate::coop::availability::QuestBlockUnlocked;
     use crate::runtime::testing::copy_dir;
 
     #[test]
     fn the_stock_commands_split_as_the_grant_migration_lists() {
         assert_split_as_listed(stock_commands());
+    }
+
+    #[test]
+    fn each_stock_commands_canonical_line_parses_back_to_the_same_args() {
+        let lines = [
+            r#"announce 60 Say "hi" now"#,
+            "g @s mora 10",
+            "god Lumine off",
+            "h @100000002",
+            "kick Lumine",
+            "online",
+            r#"mail @s "Hello there" Body 202:10 104013:2 LIMIT=gm"#,
+            "mail @s Hi Body",
+            "perm set 7 command.*,-command.give.others",
+            r#"permission replace "" command.give"#,
+            "setprop @s player_level -1",
+            "q ACCEPT @s 35104 Force",
+            "quest finish @s 35104",
+            "quest finish-parent Lumine 351",
+            "recharge @s mcoin 5001",
+            "recharge @s battle-pass",
+            "spawn Monster @s 21010101 7 8 x5 lv=90 ahead=3",
+            "spawn gadget @s 70211101 ah5 count=2",
+            "time set 2026-11-30T12:00:00+08:00",
+            "time shift +1d",
+            "time reset",
+            "teleport @s -1.5 2e3 7 3",
+            "tp Lumine 1 2 3",
+            "unlockmap @s",
+        ];
+
+        assert_canonical_round_trips(stock_commands(), &lines);
     }
 
     fn index() -> NameIndex {

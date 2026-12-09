@@ -157,8 +157,9 @@ every frontend awaits (`Console`).
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
-- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, and the
-  check that a batch's subcommand nodes match `SPLIT_COMMANDS`.
+- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the check
+  that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
+  back to the same arguments.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
   writes as the region's `clock/<region>` sdk setting.
 - `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
