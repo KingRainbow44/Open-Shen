@@ -32,7 +32,10 @@ pub(crate) fn run(
         .map_err(|error| refusal(world, tree, hash, op, &error))?;
 
     let Handler::World(exec) = *tree.run(parsed.run) else {
-        return Err(format!("{} does not run on a world.", tree.name()));
+        return Err(format!(
+            "The {} command does not run on a world.",
+            tree.name()
+        ));
     };
 
     let reply = exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())?;
@@ -104,7 +107,7 @@ pub(crate) fn parse(
 pub(crate) fn uid_of(world: &World, player: Entity) -> Result<Uid, Failure> {
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
 
-    uid.ok_or_else(|| Failure::internal("The target is no player."))
+    uid.ok_or_else(|| Failure::internal("The target is not a player."))
 }
 
 #[cfg(test)]

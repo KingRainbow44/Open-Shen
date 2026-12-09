@@ -367,7 +367,7 @@ mod tests {
         );
         assert_eq!(plain[1], star[1]);
         assert!(!plain.iter().any(|line| line.starts_with("Permission")));
-        assert!(aliased.iter().any(|line| line == "Aliases: questreport"));
+        assert!(aliased.iter().any(|line| line == "Aliases: questreport."));
     }
 
     #[test]

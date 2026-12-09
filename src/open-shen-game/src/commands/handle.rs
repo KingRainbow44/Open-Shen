@@ -155,7 +155,13 @@ impl TargetMemories {
 pub(crate) fn not_serving() -> Executed {
     let error = AdminError::Unavailable("game".to_owned());
 
-    Executed::failed(Reply::error("The game is not serving."), error)
+    Executed::failed(
+        Reply::error(
+            "The game is not accepting commands right now. Wait until the game is running, \
+             then try again.",
+        ),
+        error,
+    )
 }
 
 impl Console {

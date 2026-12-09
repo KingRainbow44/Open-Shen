@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use open_shen_admin_api::v1;
 use open_shen_commands::Reply as Styled;
 use open_shen_commands::render::{self, ColorDepth};
+use open_shen_commands::text::counted;
 use open_shen_commands::{Status, Style, Text};
 use tonic::Code;
 
@@ -25,12 +26,14 @@ pub enum Reply {
     Standing(v1::PlayerStandingReply),
     Replaced(v1::ReplacePermissionsReply),
     GlobalMail(v1::GlobalMailReply),
-    /// The page and the limit it was asked with.
-    DeadOps(v1::ListDeadOpsReply, u32),
+    /// The page, then the uid filter and the limit it was asked with.
+    DeadOps(v1::ListDeadOpsReply, Option<u32>, u32),
     DeadOp(v1::DeadOpJson),
-    Replayed(v1::ReplayDeadOpReply),
+    /// The reply, then the uid and seq of the dead op it replayed.
+    Replayed(v1::ReplayDeadOpReply, u32, u64),
     Audit(v1::ListAuditReply),
-    Empty(v1::Empty),
+    /// A call that answers nothing, with the sentence saying what it changed.
+    Done(v1::Empty, String),
 }
 
 /// Usage errors are clap's own exit 2.
@@ -67,11 +70,11 @@ impl Reply {
             Self::Standing(reply) => serde_json::to_string_pretty(reply),
             Self::Replaced(reply) => serde_json::to_string_pretty(reply),
             Self::GlobalMail(reply) => serde_json::to_string_pretty(reply),
-            Self::DeadOps(reply, _) => serde_json::to_string_pretty(reply),
+            Self::DeadOps(reply, ..) => serde_json::to_string_pretty(reply),
             Self::DeadOp(reply) => serde_json::to_string_pretty(reply),
-            Self::Replayed(reply) => serde_json::to_string_pretty(reply),
+            Self::Replayed(reply, ..) => serde_json::to_string_pretty(reply),
             Self::Audit(reply) => serde_json::to_string_pretty(reply),
-            Self::Empty(reply) => serde_json::to_string_pretty(reply),
+            Self::Done(reply, _) => serde_json::to_string_pretty(reply),
         };
 
         json.expect("generated messages always serialize")
@@ -87,18 +90,25 @@ impl Reply {
             Self::Exported(export, file) => vec![export_line(export, file)],
             Self::Imported(uid, reply) => {
                 vec![format!(
-                    "imported {uid}, data version {}",
+                    "Imported player {uid} with data version {}.",
                     reply.data_version
                 )]
             }
             Self::Standing(reply) => vec![standing_line(reply)],
-            Self::Replaced(reply) => vec![format!("{} accounts changed", reply.changed)],
-            Self::GlobalMail(reply) => vec![format!("global mail {} sent", reply.id)],
-            Self::DeadOps(reply, limit) => dead_page(reply, *limit),
+            Self::Replaced(reply) if reply.changed == 0 => {
+                vec!["No account held that permission set, so nothing changed.".to_owned()]
+            }
+            Self::Replaced(reply) => vec![format!(
+                "Replaced the permission set on {}.",
+                counted(reply.changed.into(), "account", "accounts")
+            )],
+            Self::GlobalMail(reply) => vec![format!("Sent global mail {}.", reply.id)],
+            Self::DeadOps(reply, uid, limit) => dead_page(reply, *uid, *limit),
             Self::DeadOp(reply) => vec![reply.json.clone()],
-            Self::Replayed(reply) => vec![replayed_line(reply)],
+            Self::Replayed(reply, uid, seq) => vec![replayed_line(reply, *uid, *seq)],
+            Self::Audit(reply) if reply.rows.is_empty() => vec!["No audit rows match.".to_owned()],
             Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
-            Self::Empty(_) => vec!["ok".to_owned()],
+            Self::Done(_, done) => vec![done.clone()],
         }
     }
 }
@@ -129,10 +139,14 @@ impl ExportSummary {
 
 fn export_line(export: &v1::PlayerExport, file: &Path) -> String {
     let v1::PlayerExport { uid, data_version, blocks, .. } = export;
-    let count = blocks.len();
+    let blocks = counted(
+        i64::try_from(blocks.len()).unwrap_or(i64::MAX),
+        "block",
+        "blocks",
+    );
 
     format!(
-        "exported {uid} at data version {data_version} with {count} blocks to {}",
+        "Exported player {uid} at data version {data_version}, with {blocks}, to {}.",
         file.display()
     )
 }
@@ -156,23 +170,33 @@ fn dead_line(op: &v1::DeadOp) -> String {
 }
 
 /// A full page may have more after it, so its last row is printed as the next cursor.
-fn dead_page(reply: &v1::ListDeadOpsReply, limit: u32) -> Vec<String> {
+fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<String> {
+    if reply.ops.is_empty() {
+        return vec!["No dead ops match.".to_owned()];
+    }
+
     let mut lines: Vec<String> = reply.ops.iter().map(dead_line).collect();
 
     if let Some(last) = reply.ops.last()
         && reply.ops.len() == limit as usize
     {
-        let (uid, seq) = (last.uid, last.seq);
-        lines.push(format!("more: --after-uid {uid} --after-seq {seq}"));
+        let filter = uid.map(|uid| format!(" --uid {uid}")).unwrap_or_default();
+        let (after_uid, after_seq) = (last.uid, last.seq);
+        lines.push(format!(
+            "There may be more dead ops. For the next page, run open-shen-cli offline-op dead \
+             list{filter} --limit {limit} --after-uid {after_uid} --after-seq {after_seq} with \
+             the same global options."
+        ));
     }
 
     lines
 }
 
-fn replayed_line(reply: &v1::ReplayDeadOpReply) -> String {
+fn replayed_line(reply: &v1::ReplayDeadOpReply, uid: u32, seq: u64) -> String {
+    let change = reply.seq;
     match reply.duplicate {
-        true => format!("already queued as seq {}", reply.seq),
-        false => format!("queued as seq {}", reply.seq),
+        true => format!("Dead op {seq} for player {uid} is already queued as change {change}."),
+        false => format!("Queued dead op {seq} again as change {change} for player {uid}."),
     }
 }
 
@@ -353,6 +377,16 @@ mod tests {
     }
 
     #[test]
+    fn json_output_of_a_call_that_answers_nothing_is_an_empty_object() {
+        let done = Reply::Done(
+            v1::Empty {},
+            "Cleared the maintenance of region dev.".to_owned(),
+        );
+
+        assert_eq!(done.render(Output::Json, None), "{}");
+    }
+
+    #[test]
     fn text_output_is_one_line_per_result() {
         let reply = Reply::Players(v1::FindPlayersReply {
             players: vec![v1::PlayerRow {
@@ -500,7 +534,7 @@ mod tests {
 
         assert_eq!(
             text,
-            "exported 100000001 at data version 4 with 3 blocks to save.bin"
+            "Exported player 100000001 at data version 4, with 3 blocks, to save.bin."
         );
         assert_eq!(json["blocks"], 3);
         assert!(json.get("player_blob").is_none());
@@ -516,18 +550,25 @@ mod tests {
             parked_at_ms: 20,
             ..v1::DeadOp::default()
         };
-        let full = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3), op(4)] }, 2);
-        let short = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, 2);
+        let full = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3), op(4)] }, Some(7), 2);
+        let unfiltered = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, None, 1);
+        let short = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, None, 2);
 
         assert_eq!(
             full.render(Output::Text, None),
             "7  3  kind 6  parked at 20  gone\n7  4  kind 6  parked at 20  gone\n\
-             more: --after-uid 7 --after-seq 4"
+             There may be more dead ops. For the next page, run open-shen-cli offline-op dead \
+             list --uid 7 --limit 2 --after-uid 7 --after-seq 4 with the same global options."
         );
+        assert!(unfiltered.render(Output::Text, None).ends_with(
+            "dead list --limit 1 --after-uid 7 --after-seq 3 with the same global options."
+        ));
         assert_eq!(
             short.render(Output::Text, None),
             "7  3  kind 6  parked at 20  gone"
         );
+        let empty = Reply::DeadOps(v1::ListDeadOpsReply { ops: Vec::new() }, None, 2);
+        assert_eq!(empty.render(Output::Text, None), "No dead ops match.");
     }
 
     #[test]
@@ -549,6 +590,8 @@ mod tests {
             reply.render(Output::Text, None),
             "1800000000000  token ops  kick  dev  100000001  ok"
         );
+        let empty = Reply::Audit(v1::ListAuditReply { rows: Vec::new() });
+        assert_eq!(empty.render(Output::Text, None), "No audit rows match.");
     }
 
     #[test]

@@ -267,8 +267,8 @@ fn register(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
 /// A script event on a group loaded in the player's scene, with its params and `source_name`.
 fn raise_event(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     let name = args.str(EVENT_ARG)?;
-    let kind =
-        event_of(name).ok_or_else(|| Failure::internal(format!("{name} is no script event.")))?;
+    let kind = event_of(name)
+        .ok_or_else(|| Failure::internal(format!("{name} is not a script event.")))?;
     let [param1, param2, param3] = PARAM_ARGS.map(|param| args.i64_or(param, 0));
 
     let uid = player_uid(world, player)?;
@@ -414,7 +414,7 @@ fn select(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
     })?;
     if selected.group_id.0 == 0 {
         return Ok(Reply::success(format!(
-            "Selected option {option} on worktop {worktop}, which is in no group, so no event \
+            "Selected option {option} on worktop {worktop}, which is not in a group, so no event \
              was raised."
         )));
     }
@@ -535,7 +535,7 @@ fn player_uid(world: &World, player: Entity) -> Result<Uid, Failure> {
     world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
-        .ok_or_else(|| Failure::internal("The target is no player."))
+        .ok_or_else(|| Failure::internal("The target is not a player."))
 }
 
 #[cfg(test)]

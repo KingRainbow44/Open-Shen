@@ -563,7 +563,9 @@ fn parse_item(text: &str) -> Result<ItemArg, String> {
         .split_once(':')
         .and_then(|(id, count)| Some((id.parse().ok()?, count.parse().ok()?)));
     let Some((item_id, count)) = parsed else {
-        return Err(format!("{text:?} is not ID:COUNT"));
+        return Err(format!(
+            "\"{text}\" is not an item stack. Write it as ID:COUNT, as in 202:1000."
+        ));
     };
 
     Ok(ItemArg { item_id, count })
@@ -571,15 +573,20 @@ fn parse_item(text: &str) -> Result<ItemArg, String> {
 
 /// RFC 3339, as in `2026-11-20T18:00:00Z`.
 fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
-    OffsetDateTime::parse(text, &Rfc3339)
-        .map_err(|error| format!("{text:?} is not RFC 3339: {error}"))
+    OffsetDateTime::parse(text, &Rfc3339).map_err(|error| {
+        format!(
+            "\"{text}\" is not an RFC 3339 time ({error}). Write it as in \
+                 2026-11-20T18:00:00Z."
+        )
+    })
 }
 
 /// `KIND:P,...`, as in `3:20,1`.
 ///
 /// `KIND:` takes no params.
 fn parse_condition(text: &str) -> Result<ConditionArg, String> {
-    let malformed = || format!("{text:?} is not KIND:P,...");
+    let malformed =
+        || format!("\"{text}\" is not a condition. Write it as KIND:P,..., as in 3:20,1.");
     let (kind, params) = text.split_once(':').ok_or_else(malformed)?;
     let kind = kind.parse().map_err(|_| malformed())?;
     let params = params
@@ -596,7 +603,12 @@ fn parse_condition(text: &str) -> Result<ConditionArg, String> {
 ///
 /// The message is everything before the last dot.
 fn parse_remap(text: &str) -> Result<RemapArg, String> {
-    let malformed = || format!("{text:?} is not <Message>.<field>=<number>");
+    let malformed = || {
+        format!(
+            "\"{text}\" is not a remap. Write it as <Message>.<field>=<number>, as in \
+             SceneEntityInfo.entity_id=9."
+        )
+    };
     let (path, number) = text.split_once('=').ok_or_else(malformed)?;
     let (message, field) = path.rsplit_once('.').ok_or_else(malformed)?;
     if message.is_empty() || field.is_empty() {
@@ -618,21 +630,27 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
 pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
     let uri: Uri = endpoint
         .parse()
-        .map_err(|error| format!("endpoint {endpoint}: {error}"))?;
+        .map_err(|error| format!("The endpoint \"{endpoint}\" is not a valid URL ({error})."))?;
     let authority = uri.authority().map(Authority::as_str).unwrap_or_default();
 
     if authority.contains('@') {
-        return Err(format!("endpoint {endpoint} carries userinfo"));
+        return Err(
+            "The endpoint carries a user name or password, which hides the real host. Pass the \
+             token with --token instead."
+                .to_owned(),
+        );
     }
 
     match uri.scheme_str() {
         Some("https") => Ok(()),
         Some("http") if uri.host().is_some_and(is_loopback) => Ok(()),
         Some("http") => Err(format!(
-            "endpoint {endpoint} would send the token in clear; use https:// for a remote host"
+            "The endpoint \"{endpoint}\" would send the token in the clear. Use https:// for \
+             a remote host."
         )),
         _ => Err(format!(
-            "endpoint {endpoint} is neither http:// nor https://"
+            "The endpoint \"{endpoint}\" starts with neither http:// nor https://. Start it \
+             with https://."
         )),
     }
 }

@@ -213,7 +213,10 @@ async fn run_requested(command: Result<ProtoCommand, ProtoOpError>) -> Outcome {
 
     let result = match ran {
         Ok(result) => result.map_err(|error| error.to_string()),
-        Err(error) => Err(format!("the command task failed: {error}")),
+        Err(error) => {
+            warn!("proto operation task failed: {error}");
+            Err("The command task failed on the gate. The gate log has the reason.".to_owned())
+        }
     };
 
     match result {

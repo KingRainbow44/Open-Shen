@@ -93,7 +93,7 @@ fn teleport_op(args: &Args) -> Result<AdminOp, Failure> {
 fn prop_op(args: &Args) -> Result<AdminOp, Failure> {
     let choice = args.str("prop")?;
     let prop = player_prop_of(choice)
-        .ok_or_else(|| Failure::internal(format!("{choice} is no player property.")))?;
+        .ok_or_else(|| Failure::internal(format!("{choice} is not a player property.")))?;
 
     Ok(stock_op(admin_op::Op::SetProp(SetPropOp {
         prop: prop.name().to_owned(),

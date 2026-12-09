@@ -121,9 +121,7 @@ fn week(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     let uid = uid_of(world, player)?;
     let ids = args.ids("guests")?;
     let unlocked = open_shen_feature_gcg::tavern::week::pin_guests(world, player, uid, &ids)
-        .map_err(|error| {
-            Failure::refused(format!("The weekly guests were not pinned: {error}."))
-        })?;
+        .map_err(|error| Failure::refused(format!("The weekly guests were not pinned. {error}")))?;
 
     let guests = counted(
         i64::try_from(ids.len()).unwrap_or(i64::MAX),
@@ -163,7 +161,7 @@ fn deck(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     };
 
     let set = open_shen_feature_gcg::deck::gm::set_deck(world, player, uid, &characters, &cards)
-        .map_err(|error| Failure::refused(format!("The deck was not written: {error}.")))?;
+        .map_err(|error| Failure::refused(format!("The deck was not written. {error}")))?;
 
     let cards: Vec<u32> = set.cards.iter().map(|card| card.0).collect();
     let given = i64::try_from(set.given).unwrap_or(i64::MAX);

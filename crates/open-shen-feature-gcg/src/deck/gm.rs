@@ -14,25 +14,28 @@ use crate::watchers;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GmDeckError {
-    #[error("the deck system (open state 3304) is not open")]
+    #[error(
+        "The player has not unlocked card game decks (open state 3304). Open that state \
+         with the openstate command first."
+    )]
     NotOpen,
-    #[error("no deck slot is unlocked")]
+    #[error("The player has no unlocked deck slot.")]
     NoSlot,
-    #[error("a deck takes {0} characters")]
+    #[error("A deck takes {0} characters. Name exactly {0}.")]
     CharacterCount(usize),
-    #[error("character {0} is named twice")]
+    #[error("Character {0} is named twice. Name each character once.")]
     RepeatedCharacter(u32),
-    #[error("{0} is no character card")]
+    #[error("{0} is not a character card.")]
     NotCharacter(u32),
-    #[error("{0} is no action card")]
+    #[error("{0} is not an action card.")]
     NotActionCard(u32),
-    #[error("a deck takes at most {0} action cards")]
+    #[error("A deck takes at most {0} action cards. Name fewer cards.")]
     TooManyCards(usize),
-    #[error("card {0} is named more than {1} times")]
+    #[error("Card {0} is named more than {1} times. Name it at most {1} times.")]
     TooManyCopies(u32, usize),
-    #[error("talent {0} needs character {1} in the deck")]
+    #[error("Talent {0} needs character {1} in the deck. Add character {1}.")]
     TalentWithoutCharacter(u32, u32),
-    #[error("{0} more cards needed than the legal fillers hold")]
+    #[error("The deck needs {0} more cards than the legal fillers hold. Name more action cards.")]
     NotEnoughFillers(usize),
 }
 

@@ -4,7 +4,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::address::subject::{SubjectError, is_word};
 
-const MAX_REGION_LEN: usize = 32;
 /// The 44 bits above hold start milliseconds, which run out in the year 2527.
 const INCARNATION_RANDOM_BITS: u32 = 20;
 
@@ -15,11 +14,13 @@ const INCARNATION_RANDOM_BITS: u32 = 20;
 pub struct Region(Arc<str>);
 
 impl Region {
+    pub const MAX_LEN: usize = 32;
+
     pub fn new(name: &str) -> Result<Self, SubjectError> {
         if name == "global" {
             return Err(SubjectError::ReservedRegion);
         }
-        if name.len() > MAX_REGION_LEN || !is_word(name) {
+        if name.len() > Self::MAX_LEN || !is_word(name) {
             return Err(SubjectError::BadToken(name.to_owned()));
         }
 

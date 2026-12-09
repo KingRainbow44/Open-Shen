@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use open_shen_command_dispatch::{Hooks, Line};
 use open_shen_commands::grant::others;
+use open_shen_commands::text::thousands;
 use open_shen_commands::{
     Args, Candidate, CommandRegistry as CommandTrees, CommandTree, FlatTree, HelpLayout, LookupCx,
     LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,
@@ -32,14 +33,15 @@ use open_shen_types::{
 };
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::Value;
-use tracing::debug;
+use tokio::task::JoinError;
+use tracing::{debug, warn};
 
 use crate::commands::Executed;
 use crate::commands::handle::{SharedTarget, not_serving};
 use crate::commands::registry::{CommandRegistry, one_line_usage};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
-use crate::runtime::{RuntimeEnv, defer};
+use crate::runtime::{RuntimeEnv, WorldError, defer};
 
 const PROTOCOL_VERSION: u32 = 1;
 const RETCODE_OK: i32 = 0;
@@ -324,7 +326,9 @@ impl<'de> Deserialize<'de> for NameSource {
 
         match LookupKey::ALL.iter().find(|key| key.name() == name) {
             Some(key) => Ok(Self::Lookup(*key)),
-            None => Err(de::Error::custom(format!("unknown kind {name:?}"))),
+            None => Err(de::Error::custom(format!(
+                "No lookup kind is called \"{name}\"."
+            ))),
         }
     }
 }
@@ -512,7 +516,12 @@ fn json_rsp(mut reply: Reply) -> GmTalkRsp {
     }
 
     if msg.len() > MAX_REPLY_BYTES {
-        let message = format!("the reply is {} bytes, over {MAX_REPLY_BYTES}", msg.len());
+        let bytes = |len: usize| thousands(i64::try_from(len).unwrap_or(i64::MAX));
+        let message = format!(
+            "The reply is {} bytes, over the limit of {} bytes. Narrow the request.",
+            bytes(msg.len()),
+            bytes(MAX_REPLY_BYTES)
+        );
         let failed = Reply::new(reply.id.clone(), Err(Failure::new(Code::Internal, message)));
         msg = serde_json::to_string(&failed).expect("replies have string keys only");
         ok = false;
@@ -554,7 +563,13 @@ fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
 
     let envelope = Envelope::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?;
     if let Some(v) = envelope.v.filter(|v| *v != PROTOCOL_VERSION) {
-        let failure = Failure::new(Code::BadRequest, format!("unsupported v {v}"));
+        let failure = Failure::new(
+            Code::BadRequest,
+            format!(
+                "The request uses protocol version {v}, but the game takes version \
+                 {PROTOCOL_VERSION}. Use a panel built for protocol version {PROTOCOL_VERSION}."
+            ),
+        );
         return Err((id, failure));
     }
 
@@ -567,7 +582,12 @@ fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
 }
 
 fn bad(error: serde_json::Error) -> Failure {
-    Failure::new(Code::BadRequest, error.to_string())
+    let error = error.to_string().replace('`', "");
+
+    Failure::new(
+        Code::BadRequest,
+        format!("The request is not valid: {error}."),
+    )
 }
 
 /// Ops that run a console line check its own node there instead.
@@ -580,7 +600,7 @@ fn check(op: &Op, held: &PermissionSet) -> Result<(), Failure> {
         true => Ok(()),
         false => Err(Failure::new(
             Code::Permission,
-            format!("no permission: {QUEST_NODE}"),
+            format!("You do not have the permission {QUEST_NODE}, which this request needs."),
         )),
     }
 }
@@ -661,9 +681,7 @@ async fn run_op(
         Op::Items(query) => {
             let data = env.data.clone();
             let page = tokio::task::spawn_blocking(move || search_items(&data, lang, &query));
-            let mut page = page
-                .await
-                .map_err(|error| Failure::new(Code::Internal, format!("the search: {error}")))?;
+            let mut page = page.await.map_err(|error| search_failed("item", &error))?;
             let page = on_player(online, uid, move |world, player| {
                 fill_owned(world, player, &mut page.items);
                 page
@@ -678,9 +696,7 @@ async fn run_op(
                 Some(snapshot) => quests(&data, lang, snapshot),
                 None => QuestList::default(),
             });
-            let list = list.await.map_err(|error| {
-                Failure::new(Code::Internal, format!("the quest list: {error}"))
-            })?;
+            let list = list.await.map_err(|error| search_failed("quest", &error))?;
             Ok(Data::Quests(list))
         }
     }
@@ -702,8 +718,18 @@ async fn on_player<T: Send + 'static>(
 
     match ran {
         Ok(Some(value)) => Ok(value),
-        Ok(None) => Err(Failure::new(Code::Internal, "the player left the world")),
-        Err(error) => Err(Failure::new(Code::Internal, error.to_string())),
+        Ok(None) => Err(Failure::new(
+            Code::Internal,
+            "The player is not in a world right now.",
+        )),
+        Err(error) => {
+            warn!(%uid, %error, "GM talk read on a world failed");
+            let text = match error {
+                WorldError::Gone(_) => "The world stopped before the request finished.",
+                WorldError::Panicked(_) => "The request failed in the world.",
+            };
+            Err(Failure::new(Code::Internal, text))
+        }
     }
 }
 
@@ -749,7 +775,10 @@ async fn names(
     query: NameQuery,
 ) -> Result<Vec<Candidate>, Failure> {
     let Some(console) = env.console.get() else {
-        return Err(Failure::new(Code::Internal, "the game is not serving"));
+        return Err(Failure::new(
+            Code::Internal,
+            "The game is not accepting requests right now.",
+        ));
     };
 
     let NameQuery { kind, prefix, args, target } = query;
@@ -774,9 +803,14 @@ async fn names(
         lookup.suggest(key, &prefix, &cx)
     });
 
-    search
-        .await
-        .map_err(|error| Failure::new(Code::Internal, format!("the search: {error}")))
+    search.await.map_err(|error| search_failed("name", &error))
+}
+
+/// A panicked search's dump goes to the log, never into the panel.
+fn search_failed(search: &str, error: &JoinError) -> Failure {
+    warn!(search, %error, "GM talk search failed");
+
+    Failure::new(Code::Internal, "The search failed on the server.")
 }
 
 /// Every command but `help` and `target`, which the panel brings its own of.
@@ -1271,6 +1305,11 @@ mod tests {
         assert_eq!(broken, (Value::Null, Code::BadRequest));
         assert_eq!(no_line, (json!("a"), Code::BadRequest));
         assert_eq!(newer, (json!(8), Code::BadRequest));
+        let (_, missing) = parse_request(r#"{"v": 1, "id": "a", "op": "run"}"#).unwrap_err();
+        assert_eq!(
+            missing.message,
+            "The request is not valid: missing field line."
+        );
     }
 
     #[test]
@@ -1443,7 +1482,10 @@ mod tests {
             target: None,
         };
         let ran = json_rsp(Reply::new(json!(7), Ok(Data::Run(lines))));
-        let refused = Failure::new(Code::Permission, "no permission: command.quest");
+        let refused = Failure::new(
+            Code::Permission,
+            "You do not have the permission command.quest, which this request needs.",
+        );
         let refused = json_rsp(Reply::new(json!(8), Err(refused)));
         let avatar = AvatarEntry {
             id: 10_000_002,
@@ -1490,7 +1532,7 @@ mod tests {
         assert_eq!(
             (refused.msg.as_str(), refused.retcode),
             (
-                r#"{"v":1,"id":8,"ok":false,"error":{"code":"permission","message":"no permission: command.quest"}}"#,
+                r#"{"v":1,"id":8,"ok":false,"error":{"code":"permission","message":"You do not have the permission command.quest, which this request needs."}}"#,
                 1
             )
         );

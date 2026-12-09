@@ -21,7 +21,7 @@ use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::admin::exec::exec;
 use crate::admin::recheck::recheck;
@@ -137,7 +137,12 @@ pub(crate) async fn command(
     match ran {
         Ok(outcome) => outcome,
         Err(WorldError::Gone(_)) => Err(AdminError::NotHere),
-        Err(error) => Err(AdminError::Internal(error.to_string())),
+        Err(error @ WorldError::Panicked(_)) => {
+            warn!(%uid, %error, "admin command failed in the world");
+            Err(AdminError::Internal(
+                "the command failed in the world".to_owned(),
+            ))
+        }
     }
 }
 
@@ -149,7 +154,12 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String
 
     match report.await {
         Ok(report) => report.map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
-        Err(error) => Err(AdminError::Internal(format!("the report task: {error}"))),
+        Err(error) => {
+            warn!(%error, "quest report task failed");
+            Err(AdminError::Internal(
+                "the quest report stopped before it answered".to_owned(),
+            ))
+        }
     }
 }
 
