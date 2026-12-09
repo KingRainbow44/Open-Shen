@@ -3,6 +3,7 @@
 use open_shen_commands::text::thousands;
 use open_shen_commands::{
     ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    text,
 };
 use open_shen_ecs::prelude::{Entity, PlayerUid, World, WorldCommand, WorldExec, WorldOwner};
 use open_shen_types::Uid;
@@ -94,8 +95,9 @@ fn register(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Registered group link bundle {bundle}."
+    Ok(Reply::success(text!(
+        "Registered group link bundle {bundle:value}.",
+        bundle
     )))
 }
 
@@ -106,8 +108,9 @@ fn unregister(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
         return Err(not_held(bundle));
     }
 
-    Ok(Reply::success(format!(
-        "Unregistered group link bundle {bundle}."
+    Ok(Reply::success(text!(
+        "Unregistered group link bundle {bundle:value}.",
+        bundle
     )))
 }
 
@@ -121,8 +124,9 @@ fn activate(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Activated group link bundle {bundle}."
+    Ok(Reply::success(text!(
+        "Activated group link bundle {bundle:value}.",
+        bundle
     )))
 }
 
@@ -133,8 +137,9 @@ fn finish(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
         return Err(not_held(bundle));
     }
 
-    Ok(Reply::success(format!(
-        "Finished group link bundle {bundle}."
+    Ok(Reply::success(text!(
+        "Finished group link bundle {bundle:value}.",
+        bundle
     )))
 }
 
@@ -158,9 +163,10 @@ fn set_explore(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
     let points =
         set_points_by_gm(world, player, area, to).map_err(|error| explore_refused(&error))?;
 
-    Ok(Reply::success(format!(
-        "Set the explore points of area {area} to {}.",
-        thousands(i64::from(points))
+    Ok(Reply::success(text!(
+        "Set the explore points of area {area:value} to {points:value}.",
+        area,
+        points = thousands(i64::from(points))
     )))
 }
 
@@ -256,6 +262,10 @@ mod tests {
         line: &str,
         lookup: &dyn Lookup,
     ) -> Result<Vec<String>, String> {
+        replied(harness, line, lookup).map(|reply| render::plain(&reply))
+    }
+
+    fn replied(harness: &mut Harness, line: &str, lookup: &dyn Lookup) -> Result<Reply, String> {
         let trees = CommandRegistry::new(vec![grouplink(), areaexplore()]).unwrap();
         let held = PermissionSet::all();
         let cx = Context {
@@ -276,9 +286,7 @@ mod tests {
         let exec = tree.run(parsed.run);
 
         let reply = exec(&mut harness.world, harness.player, &parsed.args);
-        reply
-            .map(|reply| render::plain(&reply))
-            .map_err(|failure| failure.text.to_plain())
+        reply.map_err(|failure| failure.text.to_plain())
     }
 
     fn ran(lines: &[&str]) -> Result<Vec<String>, String> {
@@ -381,6 +389,22 @@ mod tests {
         assert_eq!(
             elsewhere,
             "Area 99 is not a level 1 area of the player's current scene."
+        );
+    }
+
+    #[test]
+    fn areaexplore_styles_the_area_and_its_points_as_values() {
+        let mut harness = in_the_city();
+
+        let set = replied(&mut harness, &format!("areaexplore @s {AREA_1} 1234"), &Ids);
+
+        assert_eq!(
+            set.unwrap().lines[0],
+            text!(
+                "Set the explore points of area {area:value} to {points:value}.",
+                area = 1,
+                points = "1,234"
+            )
         );
     }
 
