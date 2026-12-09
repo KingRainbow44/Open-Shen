@@ -758,9 +758,9 @@ pub struct Reply {
 }
 ```
 
-- Handlers never write color codes; they pick a `Style`. Player-supplied text (nicknames, mail
-  titles) is always `Plain`, and the rich-text renderer neutralises any `<` in it, so it cannot
-  open a tag.
+- Handlers never write color codes; they pick a `Style`. A nickname may carry the `Player` style
+  and a mail title stays `Plain`; the renderers neutralise `<` and control characters in every
+  span, so player-supplied text cannot open a tag whatever its style.
 - `Text` is built with builder methods or a format-like macro (question 26), which produce the
   same value:
 
