@@ -726,9 +726,7 @@ async fn on_player<T: Send + 'static>(
             warn!(%uid, %error, "GM talk read on a world failed");
             let text = match error {
                 WorldError::Gone(_) => "The world stopped before the request finished.",
-                WorldError::Panicked(_) => {
-                    "The request failed in the world. The world keeps running."
-                }
+                WorldError::Panicked(_) => "The request failed in the world.",
             };
             Err(Failure::new(Code::Internal, text))
         }
