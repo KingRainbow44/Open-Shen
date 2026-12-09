@@ -43,20 +43,26 @@ impl Duel {
         Ok(self.take_log())
     }
 
-    /// A character's guid, else a character id on `who`'s side, then on the other side.
-    pub fn character_named(&self, who: Controller, number: u32) -> Option<CardGuid> {
-        let by_guid = CardGuid::new(number).filter(|guid| self.character(*guid).is_some());
-        let by_id = |side: Controller| {
-            let characters = &self.fields[side.index()].characters;
-            characters
-                .iter()
-                .copied()
-                .find(|guid| self.cards[guid].id == CardId(number))
-        };
+    /// The character card with this guid, on either side.
+    pub fn character_by_guid(&self, guid: CardGuid) -> Option<CardGuid> {
+        self.character(guid).is_some().then_some(guid)
+    }
 
-        by_guid
-            .or_else(|| by_id(who))
-            .or_else(|| by_id(who.other()))
+    /// The character with this card id on `side`, defeated or not.
+    pub fn character_on(&self, side: Controller, id: CardId) -> Option<CardGuid> {
+        self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .find(|guid| self.cards[guid].id == id)
+    }
+
+    /// As `character_on` on `who`'s side, or the other side's when `who` fields no copy.
+    ///
+    /// A defeated own copy is still the one named, so setting its HP is refused.
+    pub fn character_by_id(&self, who: Controller, id: CardId) -> Option<CardGuid> {
+        self.character_on(who, id)
+            .or_else(|| self.character_on(who.other(), id))
     }
 
     /// At 0 the defeat runs, then the turn reopens as after a card.
@@ -389,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn a_character_is_named_by_guid_then_by_id_on_the_own_side_first() {
+    fn a_character_is_found_by_its_guid_or_by_its_id_on_the_own_side_first() {
         let catalog = CardCatalog::for_tests().build();
         let duel = in_main(&catalog, [0, 0]);
         let own = duel.field(Controller::A).characters[1];
@@ -397,13 +403,46 @@ mod tests {
         let id = duel.card(own).unwrap().id;
         let hand_card = duel.field(Controller::A).hand[0];
 
+        assert_eq!(duel.character_by_guid(other), Some(other));
+        assert_eq!(duel.character_by_guid(hand_card), None);
+        assert_eq!(duel.character_by_id(Controller::A, id), Some(own));
+        assert_eq!(duel.character_by_id(Controller::B, id), Some(other));
+        assert_eq!(duel.character_on(Controller::B, id), Some(other));
         assert_eq!(
-            duel.character_named(Controller::A, other.get()),
-            Some(other)
+            duel.character_by_id(Controller::A, CardId(other.get())),
+            None
         );
-        assert_eq!(duel.character_named(Controller::A, id.0), Some(own));
-        assert_eq!(duel.character_named(Controller::B, id.0), Some(other));
-        assert_eq!(duel.character_named(Controller::A, hand_card.get()), None);
-        assert_eq!(duel.character_named(Controller::A, 999_999), None);
+        assert_eq!(duel.character_by_id(Controller::A, CardId(999_999)), None);
+    }
+
+    #[test]
+    fn a_defeated_own_copy_of_a_mirror_character_is_named_and_refused_as_defeated() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters[1];
+        let other = duel.field(Controller::B).characters[1];
+        let id = duel.card(own).unwrap().id;
+        duel.character_mut(own).unwrap().life = Life::Defeated;
+        let set = Operation::Gm(GmChange::SetHp { character: own, hp: 3 });
+
+        assert_eq!(duel.character_by_id(Controller::A, id), Some(own));
+        assert_eq!(
+            duel.apply(&catalog, Controller::A, set, T0),
+            Err(OpError::Defeated)
+        );
+        assert_eq!(duel.character_on(Controller::B, id), Some(other));
+    }
+
+    #[test]
+    fn an_id_the_own_side_does_not_field_is_found_on_the_other_side() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters[1];
+        let other = duel.field(Controller::B).characters[1];
+        let id = duel.card(own).unwrap().id;
+        duel.cards.get_mut(&own).unwrap().id = CardId(999_998);
+
+        assert_eq!(duel.character_on(Controller::A, id), None);
+        assert_eq!(duel.character_by_id(Controller::A, id), Some(other));
     }
 }

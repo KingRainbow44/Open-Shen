@@ -48,8 +48,10 @@ every frontend awaits (`Console`).
   on this game.
 - `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
   `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
-  `start_by_console`, and `hp <player> char <id>|card <guid> <hp>`, `dice` and `hand` as the multi
-  GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`.
+  `start_by_console`, and `hp <player> char <id> <hp> [opponent]|card <guid> <hp>` (the
+  character of the id on the target's side, the opponent's when it fields none, or with `opponent`
+  the opponent's only), `dice` and `hand` as
+  the multi GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`.
 - `give.rs`: `give <player> <item> [count]`, `mail <player> <title> <body> [<item_id>:<count>...]`
   with the named `limit`, `recharge <player> mcoin|card <product> | battle-pass`: their op builders.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line

@@ -76,8 +76,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   the max HP, 0 only in a Main wait, defeating as a hit does, then the turn reopens as after a
   played card), `SetDice` (official GM `DICE`, at most 16, sorted) and `AddHand` (official GM
   `HAND`, a new hand card, refused for an unknown id or a full hand), each with
-  `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait; `Duel::character_named`, a character's
-  guid or else its id, own side first.
+  `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait; `Duel::character_by_guid`,
+  `Duel::character_on` (a character of an id on one side, defeated or not) and
+  `Duel::character_by_id` (the same on the own side, the other side only when it fields none).
 - `src/ops/mod.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and

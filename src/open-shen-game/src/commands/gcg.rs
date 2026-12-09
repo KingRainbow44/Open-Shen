@@ -5,11 +5,13 @@ use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command,
     literal, player,
 };
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldExec};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
 use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
 use open_shen_feature_gcg::model::GcgActiveDuel;
 use open_shen_proto::game::GCGLevelType;
-use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
+use open_shen_transport::proto::{
+    GcgGmDice, GcgGmHand, GcgGmHp, GcgGmHpLookup, GcgGmReq, gcg_gm_req,
+};
 use open_shen_types::Uid;
 
 use super::handler::Handler;
@@ -85,9 +87,10 @@ fn duel_level() -> NodeDef<Handler> {
     arg(LEVEL_TYPE_ARG, gcg_level_type()).then(level)
 }
 
-/// `<player> char <char_id> <hp>` or `<player> card <guid> <hp>`.
+/// `<player> char <char_id> <hp> [opponent]` or `<player> card <guid> <hp>`.
 fn hp_card() -> NodeDef<Handler> {
-    let hp = |exec: WorldExec| arg("hp", whole()).runs(Handler::World(exec));
+    let hp = || arg("hp", whole()).runs(Handler::World(set_hp));
+    let opponent = literal("opponent").value();
     let character = arg("character", ArgType::lookup(LookupKey::GcgChar));
     let guid = arg("guid", whole());
 
@@ -95,10 +98,18 @@ fn hp_card() -> NodeDef<Handler> {
         .then(
             literal("char")
                 .value()
-                .summary("A character id; a card whose guid equals it is set instead.")
-                .then(character.then(hp(hp_of_character))),
+                .summary(
+                    "Set the HP of a character by its id on the target's side, else the \
+                     other side; opponent looks on the other side only.",
+                )
+                .then(character.then(hp().optional(opponent))),
         )
-        .then(literal("card").value().then(guid.then(hp(hp_of_card))))
+        .then(
+            literal("card")
+                .value()
+                .summary("Set the HP of a character card by its guid in the duel.")
+                .then(guid.then(hp())),
+        )
 }
 
 fn uid_of(world: &World, player: Entity) -> Result<Uid, Failure> {
@@ -212,25 +223,23 @@ fn duel(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     )))
 }
 
-fn hp_of_character(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
-    let hp = GcgGmHp {
-        card: args.id("character")?,
-        hp: args.u32("hp")?,
-        ..GcgGmHp::default()
-    };
-
-    change(world, player, gcg_gm_req::Change::Hp(hp))
+fn set_hp(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    change(world, player, gcg_gm_req::Change::Hp(hp_change(args)?))
 }
 
-/// The duel tries a guid before a character id, so both forms send the same field.
-fn hp_of_card(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
-    let hp = GcgGmHp {
-        card: args.u32("guid")?,
-        hp: args.u32("hp")?,
-        ..GcgGmHp::default()
+fn hp_change(args: &Args) -> Result<GcgGmHp, Failure> {
+    let (card, lookup) = match (args.has("character"), args.has("opponent")) {
+        (true, true) => (args.id("character")?, GcgGmHpLookup::OPPONENT_ID),
+        (true, false) => (args.id("character")?, GcgGmHpLookup::ID),
+        (false, _) => (args.u32("guid")?, GcgGmHpLookup::GUID),
     };
 
-    change(world, player, gcg_gm_req::Change::Hp(hp))
+    Ok(GcgGmHp {
+        card,
+        hp: args.u32("hp")?,
+        lookup,
+        ..GcgGmHp::default()
+    })
 }
 
 fn set_dice(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -377,22 +386,27 @@ mod tests {
 
     #[test]
     fn gcg_hp_names_a_character_card_by_id_or_a_card_by_guid() {
-        let by_id = parsed(gcg(), "gcg hp @s char 1101 0").unwrap();
-        let by_guid = parsed(gcg(), "gcg hp @s CARD 7 12").unwrap();
+        let change = |line| hp_change(&parsed(gcg(), line).unwrap());
+        let hp = |card, hp, lookup| Ok(GcgGmHp { card, hp, lookup, ..GcgGmHp::default() });
 
         assert_eq!(
-            (by_id.id("character").unwrap(), by_id.u32("hp").unwrap()),
-            (1101, 0)
+            change("gcg hp @s char 1101 0"),
+            hp(1101, 0, GcgGmHpLookup::ID)
         );
         assert_eq!(
-            (by_guid.u32("guid").unwrap(), by_guid.u32("hp").unwrap()),
-            (7, 12)
+            change("gcg hp @s char 1101 0 Opponent"),
+            hp(1101, 0, GcgGmHpLookup::OPPONENT_ID)
+        );
+        assert_eq!(
+            change("gcg hp @s CARD 7 12"),
+            hp(7, 12, GcgGmHpLookup::GUID)
         );
         for line in [
             "gcg hp @s 1101 0",
             "gcg hp 1101 0",
             "gcg hp @s char 1101",
             "gcg hp char @s 1 1",
+            "gcg hp @s card 7 12 opponent",
         ] {
             assert!(refused(line).starts_with("Error: "), "{line}");
         }

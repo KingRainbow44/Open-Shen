@@ -369,6 +369,7 @@ mod tests {
             "gcg duel @s boss 220101",
             "gcg duel @s GUIDE_GROUP 0 7066505",
             "gcg hp @s char 1101 0",
+            "gcg hp @s char 1101 0 opponent",
             "gcg hp @s card 7 3",
             "gcg dice @s pyro omni",
             "gcg hand @s 322033",

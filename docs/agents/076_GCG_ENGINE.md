@@ -402,8 +402,11 @@ official `setDice`; the opponent's copy, its dice hidden, names no slot. `AddHan
 `onGMCreateHand`) puts a new card of the id into the operator's hand with `NewCard` and
 `AddCards`; an id that is no action card (official takes any known card) or a full hand is
 `OpError::CannotAdd`. All send `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait.
-`Duel::character_named` reads a console's number as a character guid, else a character id on the
-caller's side, then the other.
+`Duel::character_by_guid` finds a character card by its guid; `Duel::character_on` finds the
+character of an id on one side, defeated or not, and `Duel::character_by_id` the same on the
+caller's side, looking on the other side only when the caller fields no copy, so a defeated own
+copy is refused as `Defeated`. Multi picks one by `GcgGmHp.lookup`: its zero, which a game older
+than the field sends, reads a guid and else an id; a value multi does not know is refused.
 
 ### Resolution
 

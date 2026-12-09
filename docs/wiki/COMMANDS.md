@@ -266,8 +266,8 @@ Drive a player's card game: weekly guests, level, deck, duels and duel changes.
 - `gcg level <player> <level>`: Set the Invokation level, its experience at 0.
 - `gcg deck <player> <characters> [cards...]`: Write and activate a test deck, filled with legal cards.
 - `gcg duel <player> <level_type> <level> [config]`: Start a duel as its cat, board or guest would.
-- `gcg hp <player> char <character> <hp>`: A character id; a card whose guid equals it is set instead.
-- `gcg hp <player> card <guid> <hp>`: Set the HP of a character card in the running duel.
+- `gcg hp <player> char <character> <hp> [opponent]`: Set the HP of a character by its id on the target's side, else the other side; opponent looks on the other side only.
+- `gcg hp <player> card <guid> <hp>`: Set the HP of a character card by its guid in the duel.
 - `gcg dice <player> <dice>...`: Replace the dice in the running duel.
 - `gcg hand <player> <card>`: Add an action card to the hand in the running duel.
 
