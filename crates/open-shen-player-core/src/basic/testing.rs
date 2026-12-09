@@ -550,6 +550,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
 #[allow(clippy::needless_update)]
 pub(crate) fn avatar_tables() -> AvatarTables {
     let hero = |avatar_id: AvatarId| AvatarHeroEntityRow { avatar_id, ..Default::default() };
+    let lumine = GameplayRecommendationRow { avatar_id: LUMINE, ..recommendation() };
     AvatarTables {
         avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
         skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
@@ -585,7 +586,8 @@ pub(crate) fn avatar_tables() -> AvatarTables {
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
         inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
         exclusive_rules: Table::from_rows("exclusive rules", psn_rules()).unwrap(),
-        recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
+        recommendations: Table::from_rows("recommendations", vec![recommendation(), lumine])
+            .unwrap(),
         ..Default::default()
     }
 }
