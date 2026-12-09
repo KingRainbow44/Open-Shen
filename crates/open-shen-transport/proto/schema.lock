@@ -146,6 +146,7 @@ message CallerInfo
   field 1 player_uid uint32 implicit oneof who
   field 2 console_server_id uint32 implicit oneof who
   field 3 token_name string implicit oneof who
+  field 5 language string implicit
 message ChargeBack
   field 1 currency uint32 implicit
   field 2 amount uint32 implicit

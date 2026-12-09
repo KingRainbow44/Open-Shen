@@ -12,6 +12,7 @@ message CallerInfo {
     uint32 console_server_id = 2;
     string token_name = 3;
   }
+  string language = 5; // a `Lang` suffix such as "EN"; empty: not sent
 }
 
 message GrantItemsOp {
