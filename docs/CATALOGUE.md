@@ -9583,6 +9583,10 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
 - [x] **QST-29** The client may report plot progress itself (`AddQuestContentProgressReq`), for plot content types only.
   - unit-tested: player-quest `only_plot_contents_are_accepted_from_the_client`
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair page's button once; the page plays its repair, shows its complete button and sends no second `AddQuestContentProgressReq`.
+- [x] **QST-310** The client's batched plot reports (`AddQuestContentProgressBatchReq`, 7.2 4942) move each plot entry as QST-29 does; any other content type in the batch is refused, the reply failing while the plot entries still move.
+  - unit-tested: player-quest `a_batch_moves_each_plot_entry_and_fails_on_any_other`
+  - partial: 7.2 maps no `AddQuestContentProgressBatchRsp` (7.0's is 1797), so the reply is dropped at the gate
+  - [ ] **In-game:** play quests with the gate trace on until the client sends `AddQuestContentProgressBatchReq` (4942); each `FINISH_PLOT` entry's step finishes, and the client carries on without waiting on a reply.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
@@ -18593,6 +18597,12 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-324** The anecdote messages decode on their 7.2 ids: `AnecdoteGetDataReq` (29625) answered on 20976 (retcode 10, infos 7, area 2, reward 8, wish 14), `AnecdoteInfoUpdateNotify` (7200, infos 2), `AnecdoteFinishNotify` (28396, entries 13) and `AnecdoteDelNotify` (3545, ids 14, reason 3), with `AnecdoteInfo` (id 13, state 9, finish count 6). Behaviour: QST-301.
   - partial: `AnecdoteWishInfo`'s NPC and time (6, 14) are told apart by a guess, and `AnecdoteRewardInfo` maps only its list at 1
   - [x] **In-game:** log in with the gate trace on; `AnecdoteGetDataReq` (29625) is answered on 20976, never undecodable, and the client shows no error.
+- [x] **PRO-330** `QuestFocusQuitReq` (700) is answered on 27014 with `QUEST_NOT_IN_FOCUS_MODE` (418) and the reason echoed: the server never puts a player in quest focus mode.
+  - [ ] **In-game:** with the gate trace on, leave a quest's focus mode if the client offers one; `QuestFocusQuitReq` (700) is answered on 27014 with retcode 418 and the client does not hang.
+- [x] **PRO-331** `QuestQuickLaunchReq` (20326) is answered on 1657 with `QUEST_QUICK_LAUNCH_OPENSTATE_OFF` (425), quest and focus flag echoed: quick launch is not built.
+  - [ ] **In-game:** press a quest's quick launch in the quest menu (a `QuestQuickLaunch` row, such as 500001 for Natlan); `QuestQuickLaunchReq` (20326) is answered on 1657 with retcode 425, the client shows a refusal and does not hang.
+- [x] **PRO-332** `UnlockExternalSystemQuestReq` (5776) is answered on 21513 with `FEATURE_CLOSED` (142), both ids echoed: no external system unlocks quests.
+  - [ ] **In-game:** whenever the client sends `UnlockExternalSystemQuestReq` (5776), it is answered on 21513 with retcode 142 and the client does not hang.
 
 ### 15.13 Map, exploration, reputation and commissions
 Crates: proto, feature-exploration, script-feature-exploration, player-core, player-quest, world-play, game. Plans: 009, 060, 069, 051. Milestones: M5, M8.
@@ -18781,6 +18791,14 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; four accounts each start matching for hide and seek (match 1001, four players, FEA-382); at the prompt three accept and one declines; every account sees `PlayerGeneralMatchConfirmNotify` (26973) for each answer, the decline with `is_agree` false, then `PlayerGeneralMatchDismissNotify` (26019), none undecodable.
 - [x] **PRO-262** The rest of the gallery draft messages decode on their 7.2 ids: `DraftGuestReplyInviteNotify` (25009), `DraftGuestReplyTwiceConfirmNotify` (27137), `DraftOwnerInviteNotify` (26352), `DraftOwnerStartInviteReq` (27831), `DraftOwnerStartInviteRsp` (6369), `DraftOwnerTwiceConfirmNotify` (9495). Behaviour: FEA-218.
   - [ ] **In-game:** in co-op, the host starts a gallery draft; the gate trace shows `DraftOwnerStartInviteReq` (27831) answered on 6369, `DraftOwnerInviteNotify` (26352) and `DraftGuestReplyInviteNotify` (25009), none undecodable.
+- [x] **PRO-333** `DungeonQuickOpenReq` (24777) is answered on 539 with `FEATURE_CLOSED` (142) and the entry echoed: domain quick open is not built.
+  - [ ] **In-game:** open a domain from the handbook's quick open, if the client offers it; `DungeonQuickOpenReq` (24777) is answered on 539 with retcode 142 and the client does not hang.
+- [x] **PRO-334** `DungeonLowerDifficultyReq` (7120) is answered on 3121 with `FEATURE_CLOSED` (142) and the dungeon echoed: lowering a domain's difficulty is not built.
+  - [ ] **In-game:** pick the lower difficulty offer in a domain that makes one; `DungeonLowerDifficultyReq` (7120) is answered on 3121 with retcode 142 and the client does not hang.
+- [x] **PRO-335** `TowerDefenseEnterDungeonReq` (2703) is answered on 3364 with `ACTIVITY_CLOSE` (860), level, skills and restart flag echoed: the tower defense activity has no module.
+  - [ ] **In-game:** start a tower defense level from its activity page (an open calendar row needed); `TowerDefenseEnterDungeonReq` (2703) is answered on 3364 with retcode 860 and the client does not hang.
+- [x] **PRO-336** `TowerDefenseOperationReq` (1648) is answered on 4188 with `ACTIVITY_CLOSE` (860): the tower defense activity has no module.
+  - [ ] **In-game:** with a tower defense level open, place a tower; `TowerDefenseOperationReq` (1648) is answered on 4188 with retcode 860 and the client does not hang.
 
 ### 15.16 Crafting and fishing
 Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 069 (fishing). Milestones: M4, M8.
@@ -19171,7 +19189,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base: all stay shared, and a shared enum number 7.2 lacks is reported as additive, not as a mismatch.
   - unit-tested: proto scripts (bun) "leaves out a marked type base shares and imports it instead", "reports a shared type the dump numbers differently from base"
   - partial: every such type stays shared and `sort.ts` imports base's / `sort.ts` lists a shared enum 7.2 lacks a number of with the types it numbers differently, not apart as additive; that report and its test were removed with `scripts/v72/`
-- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 71 have neither, 48 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, costumes, gacha, battle pass and watcher rewards; stranger chat, mutelist and friend brief; the LanV6 lantern cards; quest anecdotes, focus, quick launch and content progress; dungeon quick open, lower difficulty, team builder and first-pass reward; tower defense and the tower skip reward; shop batch, exchange, intelligence, widget setting and the food and artifact star states; and single ones such as `SceneChangeTagReq`, `EntityChangeAnimHashReq` and `GetStreamingVideoUrlReq`).
+- [ ] **PRO-327** The requests the grown base added outside `cmd_activity.proto` get a handler or a stub: 63 have neither, 40 of them with a 7.2 cmd id, so a 7.2 client sending one gets no reply (the Beyond halls, costumes, gacha, battle pass and watcher rewards; stranger chat, mutelist and friend brief; the LanV6 lantern cards; the quest anecdotes, the dungeon team builder (no reply, its notifies unbuilt), the dungeon first-pass reward status and the tower skip reward; shop batch, exchange, intelligence, widget setting and the food and artifact star states; and single ones such as `SceneChangeTagReq`, `EntityChangeAnimHashReq` and `GetStreamingVideoUrlReq`).
 
 ## 16. Roadmap, after the roadmap and shelved designs
 Crates: all (milestone exits), client (site guard). Plans: 002, 077, 081. Milestones: M0-M8, Final, After the roadmap.

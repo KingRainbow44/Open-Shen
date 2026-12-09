@@ -360,7 +360,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **PRO 15.22** The message catalogue: PRO-148 (no field audit re-runs since `scripts/v72/` was removed), PRO-149 (a shared enum number 7.2 lacks is no longer reported apart as additive), PRO-327 (71 requests the grown base added answer nothing, 48 of them sendable by a 7.2 client)
+- [ ] **PRO 15.22** The message catalogue: PRO-148 (no field audit re-runs since `scripts/v72/` was removed), PRO-149 (a shared enum number 7.2 lacks is no longer reported apart as additive), PRO-327 (63 requests the grown base added answer nothing, 40 of them sendable by a 7.2 client)
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
 
@@ -491,7 +491,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (12 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297
-- [ ] **QST 9.2** The quest log, variables and quest notifies (7 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
+- [ ] **QST 9.2** The quest log, variables and quest notifies (8 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29, QST-310
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (12 tests): QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
@@ -567,10 +567,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36, PRO-37
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (5 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (8 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324, PRO-330, PRO-331, PRO-332
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
-- [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
+- [ ] **PRO 15.15** Dungeons, tower and matching (9 tests): PRO-113, PRO-333, PRO-334, PRO-335, PRO-336
 - [ ] **PRO 15.17** Shops, wishes, battle pass and top-up (1 test): PRO-122
 
 ## 4. Blocked and waiting
