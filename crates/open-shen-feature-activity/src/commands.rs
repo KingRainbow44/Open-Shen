@@ -32,16 +32,7 @@ pub fn all() -> Vec<WorldCommand> {
 
 /// `The game refused to start the dungeon (retcode 9184, RET_CHESS_TEACH_MAP_UNFINISHED).`
 pub fn refused(action: impl Display, retcode: Retcode) -> Failure {
-    let known = Retcode::KNOWN.iter().find(|(_, known)| *known == retcode);
-    let text = match known {
-        Some((name, _)) => format!(
-            "The game refused to {action} (retcode {}, RET_{name}).",
-            retcode.0
-        ),
-        None => format!("The game refused to {action} (retcode {}).", retcode.0),
-    };
-
-    Failure::refused(text)
+    Failure::refused(format!("The game refused to {action} ({retcode})."))
 }
 
 /// Any value a `u32` holds; the activity checks it against its own rows.

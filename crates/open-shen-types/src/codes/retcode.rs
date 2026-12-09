@@ -1,3 +1,5 @@
+use std::fmt;
+
 /// Client-visible result code.
 ///
 /// Numbers come from `retcode.proto` in `open-shen-proto`.
@@ -9,6 +11,17 @@ pub struct Retcode(pub i32);
 impl Retcode {
     pub const fn is_success(self) -> bool {
         self.0 == Self::SUCC.0
+    }
+}
+
+/// `retcode -1, RET_FAIL`, or `retcode 987654` for a code with no known name.
+impl fmt::Display for Retcode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let known = Self::KNOWN.iter().find(|(_, known)| known == self);
+        match known {
+            Some((name, _)) => write!(f, "retcode {}, RET_{name}", self.0),
+            None => write!(f, "retcode {}", self.0),
+        }
     }
 }
 
@@ -626,6 +639,12 @@ mod tests {
         assert_eq!(names.len(), Retcode::KNOWN.len());
         assert!(Retcode::KNOWN.contains(&("SUCC", Retcode::SUCC)));
         assert!(Retcode::KNOWN.contains(&("GCG_BAN_MATCH", Retcode(12147))));
+    }
+
+    #[test]
+    fn a_retcode_displays_its_name_when_it_has_one() {
+        assert_eq!(Retcode::FAIL.to_string(), "retcode -1, RET_FAIL");
+        assert_eq!(Retcode(987_654).to_string(), "retcode 987654");
     }
 
     #[test]
