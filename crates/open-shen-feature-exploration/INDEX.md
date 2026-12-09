@@ -53,6 +53,8 @@ list).
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
   `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
+- `src/intelligence_scan.rs`: `IntelligenceScanReq`, not built: answered `FEATURE_CLOSED`, no
+  scan counted.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.

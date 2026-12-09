@@ -5,6 +5,7 @@ pub mod city;
 mod conds;
 mod daily;
 pub mod events;
+mod intelligence_scan;
 pub mod investigation;
 pub mod natlan;
 pub mod offering;
@@ -152,6 +153,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(investigation::on_take_target_reward);
     registrar.on_request(open_world::region_search::on_take_reward);
     registrar.on_request(wisp_cage::on_deliver_item);
+    registrar.on_request(intelligence_scan::on_scan);
     registrar.on_notify(open_world::blossom::on_open_guide);
     registrar.on_notify(investigation::on_mark_target_monster);
     registrar.on_notify(investigation::on_read_daily_notify);
