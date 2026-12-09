@@ -67,7 +67,7 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
     let mut editor = match Editor::with_history(config, MemHistory::new()) {
         Ok(editor) => editor,
         Err(error) => {
-            eprintln!("error: starting the line editor: {error}");
+            eprintln!("Error: The line editor did not start: {error}.");
             return ExitCode::FAILURE;
         }
     };
@@ -91,7 +91,7 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
             Err(ReadlineError::Interrupted) => continue,
             Err(ReadlineError::Eof) => return ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("error: reading a line: {error}");
+                eprintln!("Error: Could not read a line: {error}.");
                 return ExitCode::FAILURE;
             }
         };

@@ -56,7 +56,7 @@ enum Failure {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     if let Err(error) = args::check_endpoint(&cli.endpoint) {
-        eprintln!("error: {error}");
+        eprintln!("Error: {error}");
         return ExitCode::from(output::USAGE);
     }
 
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
     let runtime = match runtime {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("error: tokio runtime: {error}");
+            eprintln!("Error: The async runtime did not start: {error}.");
             return ExitCode::FAILURE;
         }
     };
@@ -74,7 +74,7 @@ fn main() -> ExitCode {
     // The shell blocks on each call from inside the editor, so it runs outside `block_on`.
     if let Command::Shell { uid } = cli.command {
         if cli.output == Output::Json {
-            eprintln!("error: shell prints text only; use run for JSON");
+            eprintln!("Error: The shell prints text only. Use run for JSON output.");
             return ExitCode::from(output::USAGE);
         }
 
@@ -112,15 +112,15 @@ fn refused_line(status: &Status) -> ExitCode {
 fn failed(failure: Failure) -> ExitCode {
     match failure {
         Failure::Usage(error) => {
-            eprintln!("error: {error}");
+            eprintln!("Error: {error}");
             ExitCode::from(output::USAGE)
         }
         Failure::Connect(error) => {
-            eprintln!("error: {error}");
+            eprintln!("Error: {error}");
             ExitCode::from(output::exit_code(Code::Unavailable))
         }
         Failure::Status(status) => {
-            eprintln!("error: {}", status.message());
+            eprintln!("Error: {}", status.message());
             ExitCode::from(output::exit_code(status.code()))
         }
     }
@@ -172,24 +172,34 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
 /// Connects up front, so a refused connection is exit 4 before any call or prompt.
 async fn connect(cli: &Cli) -> Result<Client, Failure> {
     let token = format!("Bearer {}", cli.token).parse();
-    let token = token.map_err(|_| Failure::Usage("the token is not printable ASCII".into()))?;
+    let token = token.map_err(|_| {
+        Failure::Usage("The token must be printable ASCII. Check it for stray characters.".into())
+    })?;
     let endpoint = Endpoint::from_shared(cli.endpoint.clone());
-    let mut endpoint = endpoint.map_err(|error| Failure::Usage(error.to_string()))?;
+    let mut endpoint = endpoint.map_err(|error| {
+        Failure::Usage(format!(
+            "The endpoint is not a valid URL: {}.",
+            chain(&error)
+        ))
+    })?;
 
     if cli.endpoint.starts_with("https://") {
         let mut tls = ClientTlsConfig::new().with_native_roots();
         if let Some(path) = &cli.ca {
-            let pem = std::fs::read(path)
-                .map_err(|error| Failure::Usage(format!("reading {}: {error}", path.display())))?;
+            let pem = std::fs::read(path).map_err(|error| usage_io("read", path, &error))?;
             tls = tls.ca_certificate(Certificate::from_pem(pem));
         }
         endpoint = endpoint
             .tls_config(tls)
-            .map_err(|error| Failure::Usage(error.to_string()))?;
+            .map_err(|error| Failure::Usage(format!("The TLS setup failed: {}.", chain(&error))))?;
     }
 
     let channel = endpoint.connect().await.map_err(|error| {
-        Failure::Connect(format!("connecting to {}: {}", cli.endpoint, chain(&error)))
+        Failure::Connect(format!(
+            "Could not connect to {}: {}. Check the endpoint and that the server is running.",
+            cli.endpoint,
+            chain(&error)
+        ))
     })?;
     let client = AdminServiceClient::with_interceptor(channel, Bearer(token))
         .max_decoding_message_size(MAX_MESSAGE_BYTES)
@@ -263,10 +273,14 @@ async fn read_password() -> Result<String, Failure> {
     let mut line = String::new();
     let mut stdin = BufReader::new(tokio::io::stdin());
     let read = stdin.read_line(&mut line).await;
-    read.map_err(|error| Failure::Usage(format!("reading the password from stdin: {error}")))?;
+    read.map_err(|error| {
+        Failure::Usage(format!("Could not read the password from stdin: {error}."))
+    })?;
     let password = line.trim_end_matches(['\r', '\n']);
     if password.is_empty() {
-        return Err(Failure::Usage("no password on stdin".to_owned()));
+        return Err(Failure::Usage(
+            "Standard input held no password. Pipe the password in on one line.".to_owned(),
+        ));
     }
 
     Ok(password.to_owned())
@@ -429,13 +443,16 @@ async fn player(
             let request = v1::ExportPlayerRequest { region, uid: *uid };
             let export = client.export_player(request).await?.into_inner();
             let written = std::fs::write(file, export.encode_to_vec());
-            written.map_err(|error| usage_io("writing", file, &error))?;
+            written.map_err(|error| usage_io("write", file, &error))?;
             return Ok(Reply::Exported(export, file.clone()));
         }
         PlayerCommand::Import { uid, file, expected_version } => {
-            let bytes = std::fs::read(file).map_err(|error| usage_io("reading", file, &error))?;
+            let bytes = std::fs::read(file).map_err(|error| usage_io("read", file, &error))?;
             let export = v1::PlayerExport::decode(bytes.as_slice()).map_err(|error| {
-                Failure::Usage(format!("{} is not an export: {error}", file.display()))
+                Failure::Usage(format!(
+                    "{} is not a player export ({error}). Pass a file that player export wrote.",
+                    file.display()
+                ))
             })?;
             let request = v1::ImportPlayerRequest {
                 region,
@@ -532,7 +549,8 @@ async fn global_mail(
         }
         GlobalMailCommand::Revoke { id } => {
             let request = v1::RevokeGlobalMailRequest { region, id: *id };
-            Reply::Empty(client.revoke_global_mail(request).await?.into_inner())
+            let reply = client.revoke_global_mail(request).await?.into_inner();
+            Reply::Done(reply, format!("Revoked global mail {id}."))
         }
     };
 
@@ -544,29 +562,56 @@ async fn calendar(
     region: String,
     command: &CalendarCommand,
 ) -> Result<Reply, Failure> {
-    let entry = match command {
+    let (entry, done) = match command {
         CalendarCommand::Remove { kind, id } => {
             let key = v1::CalendarKey { kind: calendar_kind(*kind) as i32, id: *id };
             let request = v1::RemoveCalendarEntriesRequest { region, keys: vec![key] };
-            let reply = client.remove_calendar_entries(request).await?;
-            return Ok(Reply::Empty(reply.into_inner()));
+            let reply = client.remove_calendar_entries(request).await?.into_inner();
+            let done = format!("Removed {} {id} from the calendar.", calendar_noun(*kind));
+            return Ok(Reply::Done(reply, done));
         }
-        CalendarCommand::Set(set) => calendar_entry(set)?,
+        CalendarCommand::Set(set) => (calendar_entry(set)?, calendar_set_line(set)),
         CalendarCommand::DisableBanner { schedule_id, banner_id } => {
             let now = millis(OffsetDateTime::now_utc())?;
-            banner_switch(*schedule_id, *banner_id, 0, now)
+            let done = format!("Disabled banner {banner_id} on banner schedule {schedule_id}.");
+            (banner_switch(*schedule_id, *banner_id, 0, now), done)
         }
         CalendarCommand::EnableBanner { schedule_id, banner_id, end } => {
             let now = millis(OffsetDateTime::now_utc())?;
             let end = end.map_or(Ok(ENABLED_UNTIL_MS), millis)?;
-            banner_switch(*schedule_id, *banner_id, now, end)
+            let done = format!("Enabled banner {banner_id} on banner schedule {schedule_id}.");
+            (banner_switch(*schedule_id, *banner_id, now, end), done)
         }
     };
 
     let request = v1::SetCalendarEntriesRequest { region, entries: vec![entry] };
     let reply = client.set_calendar_entries(request).await?;
 
-    Ok(Reply::Empty(reply.into_inner()))
+    Ok(Reply::Done(reply.into_inner(), done))
+}
+
+fn calendar_set_line(set: &CalendarSet) -> String {
+    match set {
+        CalendarSet::Activity { schedule_id, activity_id, .. } => {
+            format!(
+                "Set activity schedule {schedule_id} for activity {activity_id} on the calendar."
+            )
+        }
+        CalendarSet::Banner { schedule_id, banner_id, .. } => {
+            format!("Set banner schedule {schedule_id} for banner {banner_id} on the calendar.")
+        }
+        CalendarSet::BattlePass { season_id, schedule_row, .. } => format!(
+            "Set battle pass season {season_id} with schedule {schedule_row} on the calendar."
+        ),
+    }
+}
+
+fn calendar_noun(kind: CalendarKind) -> &'static str {
+    match kind {
+        CalendarKind::Activity => "activity schedule",
+        CalendarKind::Banner => "banner schedule",
+        CalendarKind::BattlePass => "battle pass season",
+    }
 }
 
 fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
@@ -592,7 +637,7 @@ fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
         } => {
             let payload = match payload {
                 Some(path) => {
-                    std::fs::read(path).map_err(|error| usage_io("reading", path, &error))?
+                    std::fs::read(path).map_err(|error| usage_io("read", path, &error))?
                 }
                 None => Vec::new(),
             };
@@ -668,7 +713,7 @@ async fn dead_op(
                 limit: *limit,
             };
             let listed = client.list_dead_ops(request).await?.into_inner();
-            return Ok(Reply::DeadOps(listed, *limit));
+            return Ok(Reply::DeadOps(listed, *uid, *limit));
         }
         DeadCommand::Show { uid, seq }
         | DeadCommand::Replay { uid, seq }
@@ -680,9 +725,12 @@ async fn dead_op(
     let reply = match command {
         DeadCommand::Show { .. } => Reply::DeadOp(client.show_dead_op(request).await?.into_inner()),
         DeadCommand::Replay { .. } => {
-            Reply::Replayed(client.replay_dead_op(request).await?.into_inner())
+            Reply::Replayed(client.replay_dead_op(request).await?.into_inner(), uid, seq)
         }
-        _ => Reply::Empty(client.discard_dead_op(request).await?.into_inner()),
+        _ => {
+            let reply = client.discard_dead_op(request).await?.into_inner();
+            Reply::Done(reply, format!("Discarded dead op {seq} of player {uid}."))
+        }
     };
 
     Ok(reply)
@@ -722,7 +770,7 @@ async fn proto(
 }
 
 async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Result<Reply, Failure> {
-    let reply = match command {
+    let (reply, done) = match command {
         MaintenanceCommand::Set { region, begin, end, message, url, allow_ips } => {
             let request = v1::SetMaintenanceRequest {
                 region: region.clone(),
@@ -732,15 +780,17 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
                 message: message.clone(),
                 allow_ips: allow_ips.iter().map(ToString::to_string).collect(),
             };
-            client.set_maintenance(request).await?
+            let done = format!("Scheduled maintenance for region {region}.");
+            (client.set_maintenance(request).await?, done)
         }
         MaintenanceCommand::Clear { region } => {
             let request = v1::RegionRequest { region: region.clone() };
-            client.clear_maintenance(request).await?
+            let done = format!("Cleared the maintenance of region {region}.");
+            (client.clear_maintenance(request).await?, done)
         }
     };
 
-    Ok(Reply::Empty(reply.into_inner()))
+    Ok(Reply::Done(reply.into_inner(), done))
 }
 
 /// Unix milliseconds.
@@ -748,7 +798,11 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
 /// A time before 1970 is a usage error.
 fn millis(time: OffsetDateTime) -> Result<u64, Failure> {
     let millis = time.unix_timestamp_nanos() / 1_000_000;
-    u64::try_from(millis).map_err(|_| Failure::Usage(format!("{time} is before 1970")))
+    u64::try_from(millis).map_err(|_| {
+        Failure::Usage(format!(
+            "The time {time} is before 1970. Pass a later time."
+        ))
+    })
 }
 
 /// 0 when left out, which every API field reads as unset.
@@ -765,7 +819,7 @@ fn player_id(region: String, uid: u32) -> v1::PlayerIdRequest {
 }
 
 fn usage_io(doing: &str, path: &Path, error: &std::io::Error) -> Failure {
-    Failure::Usage(format!("{doing} {}: {error}", path.display()))
+    Failure::Usage(format!("Could not {doing} {}: {error}.", path.display()))
 }
 
 /// tonic's own text is only "transport error".
