@@ -57,13 +57,15 @@ every frontend awaits (`Console`).
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
   reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
   editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
-  from node's table, with `suggest`; `TargetMemory`, a frontend's
-  remembered target, and `TargetMemories`, the console's per uid; `NoPlayers`.
+  from node's table, with `suggest` and `lang_of`, a line naming no language sent in the
+  console's; `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's
+  per uid; `NoPlayers`.
 - `handler.rs`: `Handler` (`Op`, `Account`, `Local` and `World` for typed commands, a spec by
   index, or another game's command), `OpBuilder`, `AccountBuilder`, `LocalBuilder`, `LocalRun` (a
   local spec's words or a typed local command's args), the specs as `legacy` trees beside the
-  typed commands, `prepare` (a built op or account call, a world command's canonical words as a
-  `CustomOp` with its tree hash, a spec's raw words routed or checked for a `LocalRun`).
+  typed commands, `prepare` (a built op or account call, a world command's typed and canonical
+  words as a `CustomOp` with its tree hash, another game's with the hash that game sent, a spec's
+  raw words routed or checked for a `LocalRun`).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`).
@@ -139,6 +141,9 @@ every frontend awaits (`Console`).
   catch <player> <monster>` (world-ability's `AvatarCaptureRequested` settled through the seam from
   the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
   slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`).
-- `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
-  target supplied (`canonical`, which the grant re-check shares), a tree hash from another build or
-  none refused, then its `WorldExec` run; `uid_of`, the uid a world command's reply names.
+- `world.rs`: A plugin's world command routed here: parsed again with the target supplied
+  (`parse`, which the grant re-check shares), from the sender's canonical words when its tree hash
+  is ours, else from its typed words (quoted here when a frontend with no tree sent them plain)
+  in the caller's language, a line that doesn't parse answered by its error, naming the game when
+  another build sent it, then its `WorldExec` run; `uid_of`, the uid a world command's reply
+  names.

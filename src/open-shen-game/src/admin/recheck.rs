@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_commands::{CommandTree, PlayerSpec};
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::{
     AdminCommandReq, AdminError, Caller, CustomOp, admin_op, op_name, required_nodes,
 };
@@ -16,12 +16,13 @@ use crate::commands::world;
 
 static UNCHECKED: AtomicU32 = AtomicU32::new(0);
 
-/// Fails with the first node the op needs that its caller's grants lack.
+/// Fails with the first node the op needs that its caller's grants lack, reading names in `lang`.
 ///
 /// A frontend older than the grants sends none: the op runs, with a throttled warning.
 pub(crate) fn recheck(
     commands: &CommandRegistry,
     pack: &ResourcePack,
+    lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<(), AdminError> {
     let info = request.caller.clone().unwrap_or_default();
@@ -44,7 +45,7 @@ pub(crate) fn recheck(
     let target = (request.uid != 0).then_some(Uid(request.uid));
     let required = match op {
         Some(admin_op::Op::Custom(custom)) => {
-            custom_required(commands, pack, custom, &caller, target)?
+            custom_required(commands, pack, lang, custom, &caller, target)?
         }
         Some(op) => required_nodes(&caller, op, target),
         None => Vec::new(),
@@ -58,10 +59,11 @@ pub(crate) fn recheck(
 
 /// The nodes the frontend checked for the command `custom` names, aimed at `target`.
 ///
-/// An unknown command or another build's tree needs none: the world refuses those itself.
+/// An unknown command or another build's line we can't parse needs none: the world refuses those.
 fn custom_required(
     commands: &CommandRegistry,
     pack: &ResourcePack,
+    lang: Lang,
     custom: &CustomOp,
     caller: &Caller,
     target: Option<Uid>,
@@ -71,12 +73,12 @@ fn custom_required(
     };
 
     if let Some(tree) = commands.world_command(&custom.name) {
-        if custom.tree_hash != tree.flatten().hash() {
-            return Ok(Vec::new());
-        }
-
-        let parsed = world::canonical(tree, &custom.args, uid, pack)
-            .map_err(|error| AdminError::BadArgument(error.kind.to_string()))?;
+        let hash = commands.tree_hash(&custom.name);
+        let parsed = match world::parse(tree, hash, custom, uid, pack, lang) {
+            Ok(parsed) => parsed,
+            Err(_) if custom.tree_hash != hash => return Ok(Vec::new()),
+            Err(error) => return Err(AdminError::BadArgument(error.kind.to_string())),
+        };
 
         return Ok([tree.required(&parsed), aimed(tree, caller, uid)].concat());
     }
@@ -171,11 +173,17 @@ mod tests {
     }
 
     fn snow_fall(depth: &str) -> admin_op::Op {
-        let hash = registry().world_command("snow").unwrap().flatten().hash();
+        let hash = registry().tree_hash("snow");
+
+        snow_fall_hashed(depth, hash)
+    }
+
+    fn snow_fall_hashed(depth: &str, tree_hash: u64) -> admin_op::Op {
         admin_op::Op::Custom(CustomOp {
             name: "snow".to_owned(),
-            args: vec!["fall".to_owned(), depth.to_owned()],
-            tree_hash: hash,
+            args: vec!["FALL".to_owned(), depth.to_owned()],
+            tree_hash,
+            canonical: vec!["fall".to_owned(), depth.to_owned()],
             ..CustomOp::default()
         })
     }
@@ -189,7 +197,12 @@ mod tests {
     }
 
     fn rechecked(request: &AdminCommandReq) -> Result<(), AdminError> {
-        recheck(&registry(), &ResourcePack::for_tests("7.2.0"), request)
+        recheck(
+            &registry(),
+            &ResourcePack::for_tests("7.2.0"),
+            Lang::En,
+            request,
+        )
     }
 
     fn denied(node: &str) -> Result<(), AdminError> {
@@ -245,7 +258,16 @@ mod tests {
     }
 
     #[test]
-    fn a_world_line_from_another_build_or_with_no_target_needs_no_node() {
+    fn another_builds_world_line_is_refused_on_the_node_its_typed_words_parse_to() {
+        let exact = request(console(), Some("command.snow"), snow_fall_hashed("30", 1));
+        let unhashed = request(console(), Some("command.snow"), snow_fall_hashed("30", 0));
+
+        assert_eq!(rechecked(&exact), denied("command.snow.fall"));
+        assert_eq!(rechecked(&unhashed), denied("command.snow.fall"));
+    }
+
+    #[test]
+    fn a_world_line_from_another_build_we_cannot_parse_or_with_no_target_needs_no_node() {
         let stale = request(console(), Some("command.tp"), custom("snow", 1));
         let untargeted = AdminCommandReq {
             uid: 0,

@@ -27,12 +27,12 @@ pub type LocalBuilder = fn(&RuntimeEnv, Args) -> Result<Reply, Failure>;
 pub enum Handler {
     /// A spec by its index in `CommandRegistry::specs`; its parser reads the line's raw words.
     Legacy(usize),
-    /// Another game's command, routed by name with its raw words.
-    Remote,
+    /// Another game's command: typed and canonical words with its game's hash, else plain words.
+    Remote(Option<u64>),
     Op(OpBuilder),
     Account(AccountBuilder),
     Local(LocalBuilder),
-    /// A plugin's command: its canonical words travel as a `CustomOp` to the target's world.
+    /// A plugin's command: its typed and canonical words travel as a `CustomOp` to the target.
     World(WorldExec),
 }
 
@@ -102,11 +102,12 @@ pub fn prepare(
             exec,
             args: call.args.clone(),
         })),
-        Handler::World(_) => {
-            let words = call.canonical.to_vec();
-            Ok(Prepared::Route(custom(call.command, words, tree_hash)))
+        Handler::World(_) => Ok(Prepared::Route(typed(call, tree_hash))),
+        Handler::Remote(Some(sent)) => Ok(Prepared::Route(typed(call, sent))),
+        Handler::Remote(None) => {
+            let op = custom(call.command, raw_words(call), Vec::new(), 0);
+            Ok(Prepared::Route(op))
         }
-        Handler::Remote => Ok(Prepared::Route(custom(call.command, raw_words(call), 0))),
         Handler::Legacy(index) => prepare_legacy(&specs[index], raw_words(call)),
     }
 }
@@ -120,7 +121,7 @@ fn raw_words(call: &Call<'_, Handler>) -> Vec<String> {
 /// Routes a custom spec's words as typed, or checks a local spec's before it runs.
 fn prepare_legacy(spec: &CommandSpec, words: Vec<String>) -> Result<Prepared<LocalRun>, Reply> {
     match spec.kind {
-        SpecKind::Custom(_) => Ok(Prepared::Route(custom(spec.name, words, 0))),
+        SpecKind::Custom(_) => Ok(Prepared::Route(custom(spec.name, words, Vec::new(), 0))),
         SpecKind::Local { check, exec } => {
             let mut reader = ArgReader::new(&words);
             check(&mut reader)
@@ -144,11 +145,12 @@ fn tree_rule(rule: TargetRule) -> open_shen_commands::TargetRule {
 }
 
 /// By canonical name: the target game matches names only.
-fn custom(name: &str, args: Vec<String>, tree_hash: u64) -> AdminOp {
+fn custom(name: &str, args: Vec<String>, canonical: Vec<String>, tree_hash: u64) -> AdminOp {
     let op = CustomOp {
         name: name.to_owned(),
         args,
         tree_hash,
+        canonical,
         ..CustomOp::default()
     };
 
@@ -156,6 +158,13 @@ fn custom(name: &str, args: Vec<String>, tree_hash: u64) -> AdminOp {
         op: Some(admin_op::Op::Custom(op)),
         ..AdminOp::default()
     }
+}
+
+/// The words as typed, which an older target reads, and the canonical ones beside the hash.
+fn typed(call: &Call<'_, Handler>, tree_hash: u64) -> AdminOp {
+    let (raw, canonical) = (call.raw.to_vec(), call.canonical.to_vec());
+
+    custom(call.command, raw, canonical, tree_hash)
 }
 
 #[cfg(test)]
@@ -232,6 +241,7 @@ mod tests {
             handler: tree.run(run),
             args,
             canonical,
+            raw: &[],
             target: None,
             language: None,
         };
@@ -251,6 +261,7 @@ mod tests {
             handler: &Handler::Legacy(index),
             args: &args,
             canonical: &[],
+            raw: &[],
             target: None,
             language: None,
         };
@@ -312,12 +323,13 @@ mod tests {
     }
 
     #[test]
-    fn a_world_command_routes_its_canonical_words_with_its_tree_hash() {
+    fn a_world_command_routes_its_raw_and_canonical_words_with_its_tree_hash() {
         let call = Call {
             command: "snow",
             handler: &Handler::World(|_, _, _| Ok(Reply::success("It snows."))),
             args: &Args::default(),
-            canonical: &["30".to_owned(), "\"deep\"".to_owned()],
+            canonical: &["30".to_owned(), "\"deep snow\"".to_owned()],
+            raw: &["d=30".to_owned(), "\"deep snow\"".to_owned()],
             target: None,
             language: None,
         };
@@ -326,7 +338,8 @@ mod tests {
             panic!("not a custom op");
         };
         assert_eq!(custom.name, "snow");
-        assert_eq!(custom.args, ["30", "\"deep\""]);
+        assert_eq!(custom.args, ["d=30", "\"deep snow\""]);
+        assert_eq!(custom.canonical, ["30", "\"deep snow\""]);
         assert_eq!(custom.tree_hash, 7);
     }
 
@@ -369,15 +382,37 @@ mod tests {
     }
 
     #[test]
-    fn another_games_command_routes_its_words_by_name() {
+    fn another_games_typed_command_routes_its_words_with_the_hash_it_came_with() {
+        let call = Call {
+            command: "snow",
+            handler: &Handler::Remote(Some(42)),
+            args: &Args::default(),
+            canonical: &["202".to_owned()],
+            raw: &["Mora".to_owned()],
+            target: None,
+            language: None,
+        };
+
+        let admin_op::Op::Custom(custom) = routed(prepare(&[], &call, 7)) else {
+            panic!("not a custom op");
+        };
+        assert_eq!(custom.name, "snow");
+        assert_eq!(custom.args, ["Mora"]);
+        assert_eq!(custom.canonical, ["202"]);
+        assert_eq!(custom.tree_hash, 42);
+    }
+
+    #[test]
+    fn another_games_command_without_a_tree_routes_its_raw_words_by_name() {
         let args: Args = [(RAW_WORDS, ArgValue::List(vec![ArgValue::Word("30".into())]))]
             .into_iter()
             .collect();
         let call = Call {
             command: "snow",
-            handler: &Handler::Remote,
+            handler: &Handler::Remote(None),
             args: &args,
             canonical: &[],
+            raw: &["30".to_owned()],
             target: None,
             language: None,
         };

@@ -42,10 +42,10 @@ impl Many {
 }
 
 /// The target a line aims at; a legacy line's first `@<uid>`, `@s`, `@a` or `@w` leaves `words`.
-pub(crate) fn aim(
+pub(crate) fn aim<W: AsRef<str>>(
     rule: TargetRule,
     typed: Option<PlayerSpec>,
-    words: &mut Vec<String>,
+    words: &mut Vec<W>,
     remembered: Option<PlayerSpec>,
     caller: Caller,
 ) -> Result<Aim, Reply> {
@@ -99,10 +99,12 @@ pub(crate) fn refused<H>(
         .find(|node| !held.allows(node))
 }
 
-fn take_selector(words: &mut Vec<String>) -> Option<PlayerSpec> {
-    let at = words.iter().position(|word| selector(word).is_some())?;
+fn take_selector<W: AsRef<str>>(words: &mut Vec<W>) -> Option<PlayerSpec> {
+    let at = words
+        .iter()
+        .position(|word| selector(word.as_ref()).is_some())?;
 
-    selector(&words.remove(at))
+    selector(words.remove(at).as_ref())
 }
 
 /// `@<uid>`, `@s`, `@a` or `@w` in any case.
@@ -263,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_typed_player_slot_is_used_as_parsed() {
-        let mut words = Vec::new();
+        let mut words: Vec<String> = Vec::new();
         let typed = Some(PlayerSpec::Caller);
 
         let aimed = aim(

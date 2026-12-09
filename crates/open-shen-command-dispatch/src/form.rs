@@ -1,5 +1,7 @@
 //! What a parsed line's handler and audit rows go by: its target, args and canonical form.
 
+use std::borrow::Cow;
+
 use open_shen_commands::reader::quote;
 use open_shen_commands::{ArgValue, Args, CommandTree, Parsed, PlayerSpec, RAW_WORDS, Reply};
 
@@ -18,7 +20,19 @@ pub(crate) struct Aimed {
 /// What a line's canonical form is built from: its parse, or a legacy line's words.
 pub(crate) enum Form {
     Tree(Parsed),
-    Legacy(Vec<String>),
+    Legacy(Vec<LegacyWord>),
+}
+
+/// A legacy line's word as its handler reads it, and as typed, quotes kept.
+pub(crate) struct LegacyWord {
+    plain: String,
+    typed: String,
+}
+
+impl AsRef<str> for LegacyWord {
+    fn as_ref(&self) -> &str {
+        &self.plain
+    }
 }
 
 impl Form {
@@ -41,6 +55,14 @@ impl Form {
             Self::Legacy(_) => &[],
         }
     }
+
+    /// The words as typed after the command's name, quotes kept, without its target.
+    pub(crate) fn raw(&self) -> Cow<'_, [String]> {
+        match self {
+            Self::Tree(parsed) => Cow::Borrowed(parsed.raw_words()),
+            Self::Legacy(words) => words.iter().map(|word| word.typed.clone()).collect(),
+        }
+    }
 }
 
 pub(crate) fn aimed<H>(
@@ -49,10 +71,13 @@ pub(crate) fn aimed<H>(
     line: &Line<'_>,
     caller: open_shen_commands::Caller,
 ) -> Result<Aimed, Reply> {
-    let mut words: Vec<String> = parsed.args.strs(RAW_WORDS).map_or_else(
-        |_| Vec::new(),
-        |words| words.into_iter().map(str::to_owned).collect(),
-    );
+    let plain = parsed.args.strs(RAW_WORDS).unwrap_or_default();
+    // A legacy tree's raw words are its only argument, so they pair up one to one.
+    let mut words: Vec<LegacyWord> = plain
+        .into_iter()
+        .zip(parsed.raw_words())
+        .map(|(plain, typed)| LegacyWord { plain: plain.to_owned(), typed: typed.clone() })
+        .collect();
     let typed = parsed.target.filter(|_| !parsed.target_left_out());
     let before = words.len();
     let aim = aim(tree.target(), typed, &mut words, line.remembered, caller)?;
@@ -69,19 +94,23 @@ pub(crate) fn aimed<H>(
     Ok(Aimed { aim, args, form, remembered })
 }
 
-fn legacy_args(words: &[String]) -> Args {
+fn legacy_args(words: &[LegacyWord]) -> Args {
     let words = words
         .iter()
-        .map(|word| ArgValue::Word(word.as_str().into()))
+        .map(|word| ArgValue::Word(word.plain.as_str().into()))
         .collect();
 
     [(RAW_WORDS, ArgValue::List(words))].into_iter().collect()
 }
 
 /// `give @100000001 202 10`: the name, the target, then the words as the handler gets them.
-fn legacy_line<H>(tree: &CommandTree<H>, target: Option<PlayerSpec>, words: &[String]) -> String {
+fn legacy_line<H>(
+    tree: &CommandTree<H>,
+    target: Option<PlayerSpec>,
+    words: &[LegacyWord],
+) -> String {
     let target = target.map(|target| target.to_string());
-    let words = words.iter().map(|word| quote(word, false));
+    let words = words.iter().map(|word| quote(&word.plain, false));
 
     std::iter::once(tree.name().to_owned())
         .chain(target)
@@ -97,12 +126,21 @@ mod tests {
 
     use super::*;
 
+    fn plain(words: &[&str]) -> Vec<LegacyWord> {
+        let word = |word: &&str| LegacyWord {
+            plain: (*word).to_owned(),
+            typed: quote(word, false),
+        };
+
+        words.iter().map(word).collect()
+    }
+
     #[test]
     fn a_legacy_line_reads_back_with_its_target_first_and_its_words_quoted() {
         let registry =
             CommandRegistry::new(vec![legacy("mail", "command.mail", TargetRule::Player, ())])
                 .unwrap();
-        let words = ["hi there".to_owned(), "202".to_owned()];
+        let words = plain(&["hi there", "202"]);
         let target = Some(PlayerSpec::Uid(Uid(100_000_002)));
 
         let line = legacy_line(&registry.commands()[0], target, &words);
@@ -112,7 +150,7 @@ mod tests {
 
     #[test]
     fn legacy_args_hand_the_words_over_in_order() {
-        let words = ["a".to_owned(), "b c".to_owned()];
+        let words = plain(&["a", "b c"]);
 
         assert_eq!(legacy_args(&words).strs(RAW_WORDS), Ok(vec!["a", "b c"]));
     }

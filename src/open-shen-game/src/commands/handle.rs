@@ -10,7 +10,7 @@ use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
-use super::hooks::GameHooks;
+use super::hooks::{GameHooks, lang_of};
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
@@ -182,12 +182,24 @@ impl Console {
 
     /// The one path every frontend awaits.
     pub(crate) async fn execute(&self, line: Line<'_>) -> Executed {
-        self.dispatcher.execute(line).await
+        self.dispatcher.execute(self.spoken(line)).await
     }
 
     /// `execute` for `admin.run`, where a line that ran nothing gets a row too.
     pub(crate) async fn execute_audited(&self, line: Line<'_>) -> Executed {
-        self.dispatcher.execute_audited(line).await
+        self.dispatcher.execute_audited(self.spoken(line)).await
+    }
+
+    /// The language a caller's code names, else the console's.
+    pub(crate) fn lang_of(&self, code: Option<&str>) -> Lang {
+        code.and_then(lang_of).unwrap_or(self.lang)
+    }
+
+    /// The line in the console's language when it names none, so a routed op carries one.
+    fn spoken<'a>(&self, line: Line<'a>) -> Line<'a> {
+        let language = line.language.or(Some(self.lang.suffix()));
+
+        Line { language, ..line }
     }
 
     pub(crate) async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
@@ -202,21 +214,28 @@ impl Console {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::admin::{AdminCommandReq, AdminCommandRsp, CallerInfo, RunCommandReq};
+    use open_shen_commands::{ArgType, CommandTree, TargetRule, arg, command, literal, player};
+    use open_shen_transport::admin::{
+        AdminCommandReq, AdminCommandRsp, CallerInfo, RunCommandReq, admin_op,
+    };
     use open_shen_transport::catalogue::{game, node, sdk};
     use open_shen_transport::proto::{
         AccountInfo, AppendAuditRsp, AuditEntry, CommandInfo, CommandTargetRule, GetAccountRsp,
         ListCommandsRsp, ListOnlineReq, ListOnlineRsp, LocatePlayersRsp, PlayerLocation,
         PlayerNickname, PlayerPresence, RegisteredCommand, SetPermissionsRsp,
     };
-    use open_shen_transport::proto::{AppendAuditReq, ListCommandsReq};
+    use open_shen_transport::proto::{
+        AppendAuditReq, CommandServersReq, CommandServersRsp, ListCommandsReq,
+    };
     use open_shen_transport::{
         Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
         ServerId, Service, ServiceKind,
     };
-    use open_shen_types::Uid;
+    use open_shen_types::{PermissionNode, Uid};
 
     use super::*;
+    use crate::commands::handler::{CommandTrees, Handler};
+    use crate::commands::world;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
     use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, within};
@@ -957,6 +976,107 @@ mod tests {
             (entry.op.as_str(), entry.canonical_line.as_str()),
             ("rain", "rain @100000001 30")
         );
+    }
+
+    /// `snow fall <player> <depth>` as a game runs it; `deepest` tells two builds apart.
+    fn snow_fall(deepest: i64) -> CommandTree<Handler> {
+        let snow = command("snow", "command.snow")
+            .target(TargetRule::Online)
+            .then(
+                literal("fall").then(
+                    player().then(
+                        arg("depth", ArgType::int(0, deepest))
+                            .runs(Handler::World(|_, _, _| Ok(Reply::success("Snowed.")))),
+                    ),
+                ),
+            );
+
+        CommandTrees::new(vec![snow]).unwrap().commands()[0].clone()
+    }
+
+    #[tokio::test]
+    async fn another_games_typed_command_routes_both_its_words_and_another_build_reparses_them() {
+        let (bus, game) = game_broker();
+        let node = region(&bus, ServiceKind::Node);
+        let list = node.route(&node::COMMANDS_LIST);
+        let mut lists: Service<ListCommandsReq, ListCommandsRsp> =
+            node.serve(&list, group(ServiceKind::Node)).await.unwrap();
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let registered = node.route(&node::COMMAND_SERVERS);
+        let mut servers: Service<CommandServersReq, CommandServersRsp> = node
+            .serve(&registered, group(ServiceKind::Node))
+            .await
+            .unwrap();
+        let other = ServerId::new(2).unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let identity = Identity::new(dev, ServiceKind::Game, other).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let target = Broker::in_process(&bus, identity, &config);
+        let route = target.route_to(&game::ADMIN_COMMAND, other);
+        let mut commands: Service<AdminCommandReq, AdminCommandRsp> =
+            target.serve(&route, Delivery::Fanout).await.unwrap();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let sent = snow_fall(100).flatten();
+        let snow = ListCommandsRsp {
+            commands: vec![RegisteredCommand {
+                info: Some(CommandInfo::default().with_tree(&sent)),
+                server_ids: vec![other.get()],
+                ..RegisteredCommand::default()
+            }],
+            ..ListCommandsRsp::default()
+        };
+        let located = LocatePlayersRsp {
+            players: vec![PlayerLocation {
+                uid: 100_000_001,
+                presence: PlayerPresence::ONLINE,
+                game_id: other.get(),
+                ..PlayerLocation::default()
+            }],
+            ..LocatePlayersRsp::default()
+        };
+
+        let refresh = tokio::spawn({
+            let console = console.clone();
+            async move { console.refresh().await }
+        });
+        let asked = within(lists.next()).await.unwrap();
+        asked.reply(&snow).await.unwrap();
+        within(refresh).await.unwrap();
+        let operator = Caller::Console { server: GAME };
+        let ran = spawn_line(&console, operator, "*", "snow FALL @100000001 30");
+        let asked = within(locates.next()).await.unwrap();
+        asked.reply(&located).await.unwrap();
+        let asked = within(servers.next()).await.unwrap();
+        let game_two = CommandServersRsp {
+            server_ids: vec![other.get()],
+            ..Default::default()
+        };
+        asked.reply(&game_two).await.unwrap();
+        let routed = within(commands.next()).await.unwrap();
+        let op = routed.message.op.clone().and_then(|op| op.op);
+        let caller = routed.message.caller.clone().unwrap_or_default();
+        routed.reply(&AdminCommandRsp::default()).await.unwrap();
+        let entry = next_row(&mut audits).await;
+
+        assert_eq!(within(ran).await.unwrap().error, None);
+        let Some(admin_op::Op::Custom(custom)) = op else {
+            panic!("not a custom op: {op:?}");
+        };
+        assert_eq!(custom.args, ["FALL", "30"]);
+        assert_eq!(custom.canonical, ["fall", "30"]);
+        assert_eq!(custom.tree_hash, sent.hash());
+        assert_eq!(entry.canonical_line, "snow fall @100000001 30");
+        assert_eq!(caller.language, "EN");
+
+        let newer = snow_fall(200);
+        let (uid, hash) = (Uid(100_000_001), newer.flatten().hash());
+        let data = &console.env.data;
+        let parsed = world::parse(&newer, hash, &custom, uid, data, Lang::En).unwrap();
+        assert_eq!(parsed.args.u32("depth"), Ok(30));
+        let fall = PermissionNode::parse("command.snow.fall").unwrap();
+        assert!(newer.required(&parsed).contains(&fall));
     }
 
     #[tokio::test]
