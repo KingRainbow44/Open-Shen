@@ -228,7 +228,8 @@ impl GameBuilder {
         let plugins = registry.commands().iter().cloned();
         let mut commands = crate::commands::stock_commands();
         commands.extend(plugins.map(|command| command.map_runs(Handler::World)));
-        let commands = CommandRegistry::new(specs, commands)?;
+        let mut commands = CommandRegistry::new(specs, commands)?;
+        commands.declare(registry.permissions())?;
 
         let mut offline_ops = OfflineOpTable::new();
         for (kind, handler) in self.offline_ops {
@@ -346,6 +347,72 @@ mod tests {
         assert!(matches!(
             built,
             Err(BuildError::Command(CommandError::Duplicate("rain")))
+        ));
+    }
+
+    #[cfg(feature = "feature-widget")]
+    const IGNORE_CD: &str = "Permission: testing.widget.ignore_cd";
+
+    /// The last `help` page a `*` holder gets in `layout`, as plain lines.
+    #[cfg(feature = "feature-widget")]
+    fn last_help_page(builder: GameBuilder, layout: open_shen_commands::HelpLayout) -> Vec<String> {
+        let commands = builder.assemble().unwrap().commands;
+        let held = open_shen_types::PermissionSet::all();
+
+        // An unpaged list answers any page; a paged one names its last when asked past it.
+        let last = match commands.trees().page(&held, layout, u32::MAX) {
+            Err(open_shen_commands::ErrorKind::NoSuchPage { pages, .. }) => pages,
+            _ => 1,
+        };
+
+        let page = commands.trees().page(&held, layout, last).unwrap();
+        open_shen_commands::render::plain(&page)
+    }
+
+    #[cfg(feature = "feature-widget")]
+    #[test]
+    fn help_lists_the_widget_cooldown_node_to_a_star_holder() {
+        let lines = last_help_page(
+            GameBuilder::stock(),
+            open_shen_commands::HelpLayout::Unpaged,
+        );
+
+        assert!(lines.contains(&IGNORE_CD.to_owned()), "{lines:?}");
+    }
+
+    #[cfg(feature = "feature-widget")]
+    #[test]
+    fn the_last_chat_help_page_lists_the_widget_cooldown_node() {
+        let lines = last_help_page(GameBuilder::stock(), open_shen_commands::HelpLayout::Chat);
+
+        assert!(lines.contains(&IGNORE_CD.to_owned()), "{lines:?}");
+    }
+
+    #[cfg(feature = "feature-widget")]
+    #[test]
+    fn leaving_the_widget_plugin_out_drops_its_declared_node() {
+        let builder = GameBuilder::stock().without(open_shen_feature_widget::PLUGIN);
+
+        let lines = last_help_page(builder, open_shen_commands::HelpLayout::Unpaged);
+
+        assert!(!lines.contains(&IGNORE_CD.to_owned()), "{lines:?}");
+    }
+
+    #[test]
+    fn a_plugin_declaring_a_malformed_node_is_a_build_error_naming_it() {
+        const BAD_NODE: Plugin = Plugin {
+            name: "test-bad-node",
+            api: PLUGIN_API,
+            build: |r| r.permission("not a node"),
+        };
+
+        let built = GameBuilder::new().add(BAD_NODE).build();
+        assert!(matches!(
+            built,
+            Err(BuildError::Command(CommandError::BadDeclaredNode {
+                plugin: "test-bad-node",
+                node: "not a node",
+            }))
         ));
     }
 
