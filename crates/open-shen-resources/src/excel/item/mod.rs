@@ -518,6 +518,9 @@ pub enum ItemUseOp {
     /// Param 0 is a comma list of `item:count`. The request's `option_idx` picks one, 1-based.
     #[serde(rename = "ITEM_USE_CHEST_SELECT_ITEM")]
     ChestSelectItem,
+    /// The count used at once, then the item it makes and how many.
+    #[serde(rename = "ITEM_USE_COMBINE_ITEM")]
+    CombineItem,
     /// Param 0 is a comma list of reward ids, picked as `ChestSelectItem` picks.
     #[serde(rename = "ITEM_USE_GRANT_SELECT_REWARD")]
     GrantSelectReward,
