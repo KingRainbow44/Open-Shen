@@ -27,6 +27,8 @@ game's chat commands talk through.
   line first, then each conversation's), `ReadPrivateChatReq`, the chat push, and the emoji
   favourites (`EmojiCollection`, `GetChatEmojiCollectionReq`, `SetChatEmojiCollectionReq` with
   official 3.4's `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` check).
+- `src/chat/stranger.rs`: Miliastra Wonderland stranger chat, not carried: `PullStrangerChatReq`
+  answered empty, `StrangerChatReq` and `PlayerSetStrangerChatSettingReq` `FEATURE_CLOSED`.
 - `src/friends/cache.rs`: `SocialCache` (friend, asker and blacklist uids, runtime only, fetched on
   every spawn, again after a failed fetch, and a stale fetch dropped by `generation`), `CacheState`,
   `is_friend`, `is_blocked`, `blacklist`.
