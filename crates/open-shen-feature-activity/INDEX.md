@@ -94,6 +94,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads, and
   `ActivityCalendar::schedule_ended` for the `ACTIVITY_END` quest cond (a schedule the calendar
   lacks has ended once a calendar arrived).
+- `src/commands.rs`: The commands the plugin registers, run on the target's world: `activity
+  score|setscorelimit`, `chess finishmap|clearmap|level`, `expedition start|recall|reward`,
+  `fungus capture|cultivate`, `irodori flowerfinish` and `rankedmatch finish`, each `<subcommand>
+  <player> ...`; `refused`, a retcode refusal worded as a sentence; `number`, any `u32`.
 - `src/cond/exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
@@ -166,7 +170,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   hilichurl, fungus fighter, gacha activity, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
   and the type code lookup; a type with no 3.4 code runs on the base.
-- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin,
+- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and commands, the burst rank pin,
   `MAIN_WORLD_SCENE` (the big world, 3) and `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/play/level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
   play level watcher kinds on assumed readings (play, level, then the kind's check or the

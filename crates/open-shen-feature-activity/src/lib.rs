@@ -4,6 +4,7 @@ pub mod activities;
 pub mod activity_drop;
 pub mod avatar;
 pub mod calendar;
+pub mod commands;
 pub mod cond;
 pub mod dungeon_context;
 pub mod event;
