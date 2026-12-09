@@ -413,12 +413,12 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
-- [ ] **ACC 1.39** Consoles, targets and permissions (43 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
-- [ ] **ACC 1.40** Item, prop and character commands (13 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
-- [ ] **ACC 1.41** World and combat commands (36 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
-- [ ] **ACC 1.42** Quest commands (8 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329
-- [ ] **ACC 1.43** Session, server and clock commands (13 tests): ACC-236, ACC-237, ACC-238, ACC-239, ACC-240, ACC-275, ACC-294, ACC-325
-- [ ] **ACC 1.44** Feature commands (29 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-277, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323, ACC-345, ACC-278, ACC-300
+- [ ] **ACC 1.39** Consoles, targets and permissions (20 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
+- [ ] **ACC 1.40** Item, prop and character commands (9 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
+- [ ] **ACC 1.41** World and combat commands (22 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
+- [ ] **ACC 1.42** Quest commands (7 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329
+- [ ] **ACC 1.43** Session, server and clock commands (9 tests): ACC-236, ACC-237, ACC-238, ACC-239, ACC-240, ACC-275, ACC-294, ACC-325
+- [ ] **ACC 1.44** Feature commands (28 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-277, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323, ACC-345, ACC-278, ACC-300
 - [ ] **ACC 1.45** The seam: routes, facts and intents (1 test): ACC-283
 - [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5, WLD-12, WLD-10
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
