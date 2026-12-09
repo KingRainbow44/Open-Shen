@@ -2,7 +2,7 @@
 
 use open_shen_transport::admin::{AdminOp, ClockOp, admin_op, clock_op};
 
-use crate::console::args::{ArgError, ArgReader, Names};
+use crate::commands::args::{ArgError, ArgReader, Names};
 
 pub(super) const TIME_USAGE: &str = "time set <RFC 3339> | time shift <+-duration> | time reset";
 
@@ -88,7 +88,7 @@ mod tests {
     use open_shen_resources::{Lang, NameIndex, QuestTables};
 
     use super::*;
-    use crate::console::args::tokenize;
+    use crate::commands::args::tokenize;
 
     fn change(line: &str) -> Result<clock_op::Change, ArgError> {
         let (index, quests) = (NameIndex::default(), QuestTables::default());

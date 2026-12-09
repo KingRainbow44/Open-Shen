@@ -12,12 +12,41 @@ The game server: world tasks, login and save, offline operations.
 - `proto/save.proto`: Save envelopes `PlayerData`, `PartData`, `GroupData`, `BlockData`,
   `HomeData`, and the game's own parts `OfflineOpCursorBin` and `MpBlockBin`; pinned by
   `proto/schema.lock`.
+- `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
+  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. The
+  grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
+  lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
+  target. `prop` sets every prop:
+  a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
+  through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
+  one) and temporary stamina as given. `godmode` inserts or removes
+  world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
+  skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
+  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
+  `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`).
+  `heal` revives and refills every field avatar of the player through world-combat's `revive` and
+  `heal` under `AddGm`. `unlockmap` is
+  player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
+  point and area event in its own deferred call so the settle guard never drops one, then
+  `open_all` on the map areas.
+  `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
+  `recharge battle-pass` grants the paid battle pass track.
+- `src/admin/serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any
+  player lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table
+  refresh; `announce_notify`.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
   too; with `feature-activity`, `ExpeditionAssist`), and the stock commands come before the
   builder's own; `game-coop` registers between login and the seam.
+- `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
+  ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
+  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
+  messages, at most 10), `contact_profile`, `ChatFrontend`.
+- `src/commands/`: Admin commands: specs, registry, argument parsing, the region's command table,
+  the line path and the command dispatch path (`Console`) every frontend awaits, the stock
+  commands, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
@@ -33,20 +62,22 @@ The game server: world tasks, login and save, offline operations.
   `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
   timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
   `free_recharge`, on by default).
-- `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
-  the executor, the admin subjects, the stdin and chat consoles and the GM talk packets, indexed
-  in `src/console/INDEX.md`.
+- `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
+  game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
+- `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
+  console line as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in
+  `GmTalkRsp`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
   order: logins, worlds (up to the save drain timeout, a world still running past it logged and
   left), save flush with the audit `POST`s in flight up to the same deadline,
-  readers), `GameError`, `GameServer::commands`, `GameServer::console`; the console's admin
-  subjects, the co-op service and multi's push subscriptions stop before the logins do; after the
-  pack load it logs one `quest gate` line with the main, startable and recovered counts. With
-  `[game.world] world_spawns` on, the pack load also reads `Area::WorldSpawns` and builds
+  readers), `GameError`, `GameServer::commands`, `GameServer::console`; the admin subjects
+  (`src/admin/serve.rs`), the co-op service and multi's push subscriptions stop before the logins
+  do; after the pack load it logs one `quest gate` line with the main, startable and recovered
+  counts. With `[game.world] world_spawns` on, the pack load also reads `Area::WorldSpawns` and builds
   world-gadget's `overlay_groups` into `GroupScripts::overlays`.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.

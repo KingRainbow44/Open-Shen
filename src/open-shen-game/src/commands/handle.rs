@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use super::args::Names;
-use super::frontend::{LineInput, LineResult, render, run_line};
+use super::line::{LineInput, LineResult, render, run_line};
 use super::remote::RemoteCommands;
 use super::{AccountCall, LocalExec};
 use crate::runtime::RuntimeEnv;

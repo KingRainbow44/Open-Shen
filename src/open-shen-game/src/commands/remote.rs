@@ -152,7 +152,7 @@ mod tests {
     use open_shen_transport::proto::RegisteredCommand;
 
     use super::*;
-    use crate::console::Builtin;
+    use crate::commands::Builtin;
 
     fn sid(id: u32) -> ServerId {
         ServerId::new(id).unwrap()

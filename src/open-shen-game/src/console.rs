@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::console::{ConsoleHandle, TargetChange};
+use crate::commands::{ConsoleHandle, TargetChange};
 use crate::{GameConfig, GameError, GameServer};
 
 /// Reads lines until EOF or `shutdown`, keeping the remembered target for the process.

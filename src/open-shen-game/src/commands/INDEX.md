@@ -1,8 +1,8 @@
-# Index of `console/`
+# Index of `commands/`
 
 Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the shared line path, the executor, the admin subjects, the stdin, chat and GM talk
-frontends.
+names, the shared line path, the command dispatch path (`Console`) every frontend awaits, the
+stock commands.
 
 ## Notes
 
@@ -13,7 +13,7 @@ frontends.
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
   ids or pack names through `Names`, a sub quest id or a main quest title through `quest`),
   `ArgError`.
-- `commands/combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
+- `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
   `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
   official GM `KILL SELF` keeps HP), `kill <entity_id>` and `kill config <config_id>` (one monster or
   gadget, by runtime id or the nearest of a group config, through `killall`'s kill), `kill gadget
@@ -26,7 +26,17 @@ frontends.
   that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
-- `commands/mod.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
+- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
+  `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
+  rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
+  the reply deadline; `Local` specs run off the async threads with their own audit row, `Account`
+  calls go to the router with the caller's set as `held`).
+- `line.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
+  local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
+  `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
+  `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
+  caller holds (`testing.widget.ignore_cd` with feature-widget).
+- `mod.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `serverbuff`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
@@ -102,7 +112,14 @@ frontends.
   local, the seam's gacha `reload` on this game; `rolecombat win | reset`, with
   feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
   Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
-- `commands/scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a
+  The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
+  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`, `AccountCall`,
+  `Builtin`, the `Commands` world resource.
+- `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
+  and the build checks, `CommandError`.
+- `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
+  `TargetRule` and `CommandTargetRule` conversions.
+- `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a
   group loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP
   REG`, world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
   target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a script event raised
@@ -118,53 +135,5 @@ frontends.
   (official GM `DUNGEON`, the seam's `enter_by_gm`), `dungeonteam <id>` (no official twin,
   world-dungeon's `enter::candidate::form_by_gm` on the host) and `randtask <id>` (official GM
   `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
-- `commands/time.rs`: The `time set <RFC 3339> | time shift <+-duration> | time reset` parser into a
+- `time.rs`: The `time set <RFC 3339> | time shift <+-duration> | time reset` parser into a
   `Clock` op, which the router writes as the region's `clock/<region>` sdk setting.
-- `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. The
-  grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
-  lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
-  target. `prop` sets every prop:
-  a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
-  through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
-  one) and temporary stamina as given. `godmode` inserts or removes
-  world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
-  skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
-  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
-  `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`).
-  `heal` revives and refills every field avatar of the player through world-combat's `revive` and
-  `heal` under `AddGm`. `unlockmap` is
-  player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
-  point and area event in its own deferred call so the settle guard never drops one, then
-  `open_all` on the map areas.
-  `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
-  `recharge battle-pass` grants the paid battle pass track.
-- `frontend/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
-  ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
-  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
-  messages, at most 10), `contact_profile`, `ChatFrontend`.
-- `frontend/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
-  console line as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in
-  `GmTalkRsp`.
-- `frontend/mod.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
-  local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
-  `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
-  `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
-  caller holds (`testing.widget.ignore_cd` with feature-widget).
-- `frontend/serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any
-  player lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table
-  refresh; `announce_notify`.
-- `frontend/stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
-  game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
-- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
-  `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
-  rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
-  the reply deadline; `Local` specs run off the async threads with their own audit row, `Account`
-  calls go to the router with the caller's set as `held`).
-- `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
-  `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`, `AccountCall`,
-  `Builtin`, the `Commands` world resource.
-- `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)
-  and the build checks, `CommandError`.
-- `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
-  `TargetRule` and `CommandTargetRule` conversions.

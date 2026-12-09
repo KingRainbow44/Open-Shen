@@ -62,8 +62,8 @@ use super::{
     Route, RuntimeClock, RuntimeConfig, RuntimeEnv, SessionRef, SessionTable, WorldDirectory,
     WorldHandle, WorldKey, run_tunnel_reader,
 };
+use crate::commands::CommandRegistry;
 use crate::config::{GameSections, LoginSaveConfig};
-use crate::console::CommandRegistry;
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
@@ -96,7 +96,7 @@ pub(crate) fn env_on(
     );
     let env = RuntimeEnv {
         registry: Arc::new(registry),
-        commands: Arc::new(CommandRegistry::new(crate::console::commands::stock()).unwrap()),
+        commands: Arc::new(CommandRegistry::new(crate::commands::stock()).unwrap()),
         offline_ops: Arc::default(),
         data: Arc::new(test_pack()),
         config,
@@ -109,7 +109,7 @@ pub(crate) fn env_on(
         preset: Arc::default(),
         http: crate::seam::audit::http_client().unwrap(),
         audits: TaskTracker::new(),
-        console: crate::console::ConsoleHandle::default(),
+        console: crate::commands::ConsoleHandle::default(),
         shutdown: CancellationToken::new(),
         home_pending: Arc::default(),
         homes: Arc::default(),

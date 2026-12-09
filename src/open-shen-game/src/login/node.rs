@@ -358,7 +358,7 @@ pub async fn start_presence(
         ..Endpoint::default()
     }];
 
-    let commands = crate::console::remote::reported(&env.commands);
+    let commands = crate::commands::remote::reported(&env.commands);
     let (load, load_rx) = watch::channel(LoadReport::default());
     let (presence, mut events) =
         Presence::start(broker, region, endpoints, commands, load_rx, heartbeat);

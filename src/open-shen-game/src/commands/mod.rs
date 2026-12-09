@@ -1,13 +1,19 @@
-//! The stock command specs and their parsers.
+//! Admin commands: specs, the registry, the shared line path and the stock commands.
 
+pub mod args;
 pub mod combat;
+pub(crate) mod handle;
+pub mod line;
+pub mod registry;
+pub mod remote;
 mod scene;
 mod time;
 
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use open_shen_ecs::prelude::{
-    Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
+    Entity, GameData, ObjectGuid, PlayerUid, Recipient, Resource, WallClock, World, emit, send,
 };
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::{ActivityDungeon, DungeonStart};
@@ -52,18 +58,84 @@ use open_shen_world_scene::weather::forecast::force_forecast;
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 use open_shen_world_scene::world::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 
-use super::args::{ArgError, ArgReader, Names};
-use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
+pub use handle::{ConsoleHandle, Executed, LineCall, TargetChange};
+pub use registry::{CommandError, CommandRegistry};
+
+use args::{ArgError, ArgReader, Names};
+
 use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::runtime::RuntimeEnv;
+
+pub struct CommandSpec {
+    /// `[a-z0-9_-]`, unique across every name and alias.
+    pub name: &'static str,
+    pub aliases: &'static [&'static str],
+    /// `"give <item_id> [count]"`
+    pub usage: &'static str,
+    pub summary: &'static str,
+    /// A `PermissionNode` checked when the registry is built, `None` only for a builtin.
+    pub node: Option<&'static str>,
+    pub target: TargetRule,
+    pub kind: SpecKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetRule {
+    /// Server-wide: list, announce.
+    None,
+    /// Any existing player, with offline targets going through the offline queue.
+    Player,
+    /// The target must be online somewhere in the region.
+    Online,
+}
+
+pub enum SpecKind {
+    /// Parsed here into a stock op that `AdminRouter` sends wherever its owner is.
+    Op(OpParser),
+    /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
+    Custom(CustomExec),
+    /// Runs on the game process that read the line, with no target: quest-report.
+    Local { check: LocalCheck, exec: LocalExec },
+    /// Answered by the frontend itself.
+    Builtin(Builtin),
+    /// An account call the frontend makes through the router, the caller's own set as `held`.
+    Account(AccountParser),
+}
+
+pub type OpParser = fn(&mut ArgReader<'_>, &Names<'_>) -> Result<AdminOp, ArgError>;
+
+pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+
+/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
+pub type LocalCheck = fn(&mut ArgReader<'_>) -> Result<(), ArgError>;
+
+pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
+
+pub type AccountParser = fn(&mut ArgReader<'_>) -> Result<AccountCall, ArgError>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AccountCall {
+    Set(SetPermissionsReq),
+    Replace(ReplacePermissionsReq),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    Help,
+    Target,
+}
+
+/// The registry in every world, for the executor's custom commands.
+#[derive(Resource, Clone)]
+pub struct Commands(pub Arc<CommandRegistry>);
 
 const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
 const ANNOUNCE_SECONDS: RangeInclusive<u32> = 1..=3600;
 const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
 const MAIL_ATTACHMENTS: RangeInclusive<usize> = 0..=10;
-pub(super) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
-pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
-pub(super) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
+pub(crate) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
+pub(crate) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
+pub(crate) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
 
 /// The client's prop names carry it, and `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
@@ -837,10 +909,10 @@ fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Err(usage())
 }
 
-pub(super) const TALK_USAGE: &str = "talk finish <talk_id>";
+pub(crate) const TALK_USAGE: &str = "talk finish <talk_id>";
 
 /// `NpcTalkReq`'s `on_talk` with no NPC, so a talk setting its gadget's state fails.
-pub(super) fn talk(
+pub(crate) fn talk(
     world: &mut World,
     player: Entity,
     args: &[String],
@@ -3069,10 +3141,10 @@ mod tests {
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
-    fn parse(parser: super::super::OpParser, line: &str) -> Result<admin_op::Op, ArgError> {
+    fn parse(parser: super::OpParser, line: &str) -> Result<admin_op::Op, ArgError> {
         let (index, quests) = (index(), QuestTables::default());
         let names = Names { index: &index, lang: Lang::En, quests: &quests };
-        let words = super::super::args::tokenize(line).unwrap();
+        let words = super::args::tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
         let parsed = parser(&mut args, &names)?;
         args.finish()?;
@@ -3425,7 +3497,7 @@ mod tests {
     }
 
     fn account(line: &str) -> Result<AccountCall, ArgError> {
-        let words = super::super::args::tokenize(line).unwrap();
+        let words = super::args::tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
         let call = permission(&mut args)?;
         args.finish()?;
@@ -3565,7 +3637,7 @@ mod tests {
     }
 
     fn add(world: &mut World, player: Entity, line: &str) -> Result<Vec<String>, String> {
-        let words = super::super::args::tokenize(line).unwrap();
+        let words = super::args::tokenize(line).unwrap();
         avatar(world, player, &words)
     }
 
@@ -3695,7 +3767,7 @@ mod tests {
     fn actdungeon_parses_each_kind_and_refuses_a_bad_line() {
         use open_shen_feature_activity::ActivityDungeon;
 
-        let parse = |line: &str| act_dungeon_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| act_dungeon_arg(&super::args::tokenize(line).unwrap());
 
         let effigy = ActivityDungeon::Effigy {
             challenge_id: 1,
@@ -3747,7 +3819,7 @@ mod tests {
             assert!(parse(refused).is_err(), "{refused}");
         }
 
-        let fungus = |line: &str| fungus_dungeon_arg(&super::super::args::tokenize(line).unwrap());
+        let fungus = |line: &str| fungus_dungeon_arg(&super::args::tokenize(line).unwrap());
         let dungeon = open_shen_types::DungeonId;
         assert_eq!(fungus("fungus 8101"), Ok(Some((dungeon(8101), None))));
         let picks = Some(vec![1, 5, 9, 10]);
@@ -3772,7 +3844,7 @@ mod tests {
     fn expedition_parses_start_recall_and_reward_and_refuses_a_bad_line() {
         use open_shen_feature_activity::activities::expedition::path::PathStart;
 
-        let parse = |line: &str| expedition_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| expedition_arg(&super::args::tokenize(line).unwrap());
 
         let start = PathStart {
             path_id: 11,
@@ -3805,7 +3877,7 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn fungus_parses_capture_and_cultivate_and_refuses_a_bad_line() {
-        let parse = |line: &str| fungus_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| fungus_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(
             parse("capture 4"),
@@ -3834,7 +3906,7 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn activity_parses_score_and_setscorelimit_and_refuses_a_bad_line() {
-        let parse = |line: &str| activity_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| activity_arg(&super::args::tokenize(line).unwrap());
 
         let score = ActivityAction::Score { activity_id: 2027, amount: 500 };
         assert_eq!(parse("score 2027 500"), Ok(score));
@@ -3860,7 +3932,7 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn chess_parses_each_action_and_refuses_a_bad_line() {
-        let parse = |line: &str| chess_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| chess_arg(&super::args::tokenize(line).unwrap());
 
         let finish = ChessAction::FinishMap { map_id: 9999 };
         assert_eq!(parse("finishmap 9999"), Ok(finish));
@@ -3884,7 +3956,7 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn irodori_parses_flowerfinish_and_refuses_a_bad_line() {
-        let parse = |line: &str| irodori_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| irodori_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("flowerfinish 3"), Ok(3));
         assert_eq!(parse("FLOWERFINISH 1"), Ok(1));
@@ -3899,7 +3971,7 @@ mod tests {
     #[cfg(feature = "feature-role-combat")]
     #[test]
     fn rolecombat_takes_win_or_reset() {
-        let parse = |line: &str| role_combat_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| role_combat_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("win"), Ok(RoleCombatAction::Win));
         assert_eq!(parse("WIN"), Ok(RoleCombatAction::Win));
@@ -3913,7 +3985,7 @@ mod tests {
     #[cfg(feature = "world-play")]
     #[test]
     fn mpplay_parses_open_close_clear_and_match_and_refuses_a_bad_line() {
-        let parse = |line: &str| mp_play_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| mp_play_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("open 1"), Ok(MpPlayAction::Open(1)));
         assert_eq!(parse("CLOSE 1"), Ok(MpPlayAction::Close(1)));
@@ -3932,7 +4004,7 @@ mod tests {
     fn sceneplay_parses_each_action_and_refuses_a_bad_line() {
         use crate::seam::play::scene::GmBattle;
 
-        let parse = |line: &str| scene_play_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| scene_play_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("open 2"), Ok(ScenePlayAction::Open(2)));
         assert_eq!(parse("CLOSE 2"), Ok(ScenePlayAction::Close(2)));
@@ -3972,7 +4044,7 @@ mod tests {
     #[cfg(feature = "world-play")]
     #[test]
     fn gallery_parses_start_and_stop_and_refuses_a_bad_line() {
-        let parse = |line: &str| gallery_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gallery_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("start 89305"), Ok(GalleryAction::Start(89_305)));
         assert_eq!(parse("STOP 89305"), Ok(GalleryAction::Stop(89_305)));
@@ -3987,7 +4059,7 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn rankedmatch_parses_a_finish_and_refuses_a_bad_line() {
-        let parse = |line: &str| ranked_match_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| ranked_match_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("finish 90402 4000"), Ok((90_402, 4000)));
         assert_eq!(parse("FINISH 90606 0"), Ok((90_606, 0)));
@@ -4009,7 +4081,7 @@ mod tests {
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     #[test]
     fn hideandseek_parses_each_action_and_refuses_a_bad_line() {
-        let parse = |line: &str| hide_and_seek_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| hide_and_seek_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(
             parse("start 1001039"),
@@ -4038,7 +4110,7 @@ mod tests {
     #[cfg(feature = "feature-widget")]
     #[test]
     fn widget_takes_clearcd_or_catch_or_net_and_one_monster_id() {
-        let parse = |line: &str| widget_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| widget_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
         assert_eq!(parse("CLEARCD"), Ok(WidgetOp::ClearCooldowns));
@@ -4067,7 +4139,7 @@ mod tests {
 
     #[test]
     fn abysswar_takes_start_a_map_and_one_id() {
-        let parse = |line: &str| abyss_war_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| abyss_war_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("start level 10"), Ok((AbyssWarMap::Level, 10)));
         let region = Ok((AbyssWarMap::LimitRegion, 20238015));
@@ -4089,7 +4161,7 @@ mod tests {
 
     #[test]
     fn dailytask_takes_set_with_task_ids_or_a_bare_claim() {
-        let parse = |line: &str| daily_task_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| daily_task_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("set 43211"), Ok(DailyTaskAction::Set(vec![43211])));
         let two = DailyTaskAction::Set(vec![43211, 43060]);
@@ -4109,7 +4181,7 @@ mod tests {
 
     #[test]
     fn clock_reads_an_hour_or_an_hour_and_minute_of_the_day() {
-        let parse = |line: &str| clock_minute(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| clock_minute(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("0"), Ok(0));
         assert_eq!(parse("7"), Ok(420));
@@ -4125,7 +4197,7 @@ mod tests {
     fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
         let (index, quests) = (index(), QuestTables::default());
         let names = Names { index: &index, lang: Lang::En, quests: &quests };
-        let parse = |line: &str| talent_args(&super::super::args::tokenize(line).unwrap(), &names);
+        let parse = |line: &str| talent_args(&super::args::tokenize(line).unwrap(), &names);
 
         assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
         assert_eq!(parse("UNLOCK bennett 0"), Ok((AvatarId(10000032), 0)));
@@ -4151,7 +4223,7 @@ mod tests {
 
     #[test]
     fn daily_takes_only_refresh() {
-        let parse = |line: &str| daily_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| daily_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("refresh"), Ok(()));
         assert_eq!(parse("REFRESH"), Ok(()));
@@ -4164,7 +4236,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_takes_week_and_one_or_more_guest_ids() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("week 268"), Ok(GcgOp::Week(vec![268])));
         assert_eq!(parse("WEEK 268 256"), Ok(GcgOp::Week(vec![268, 256])));
@@ -4177,7 +4249,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_level_takes_one_level() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("level 1"), Ok(GcgOp::Level(1)));
         assert_eq!(parse("LEVEL 10"), Ok(GcgOp::Level(10)));
@@ -4192,7 +4264,7 @@ mod tests {
     fn areaexplore_takes_an_area_and_points_or_a_percent() {
         use open_shen_feature_exploration::city::explore::GmExplore;
 
-        let parse = |line: &str| area_explore_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| area_explore_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("32 120"), Ok((32, GmExplore::Points(120))));
         assert_eq!(parse("32 10%"), Ok((32, GmExplore::Percent(10))));
@@ -4205,7 +4277,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_duel_takes_a_level_type_a_level_and_an_optional_config() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
         let duel =
             |level_type, level_id, config_id| Ok(GcgOp::Duel { level_type, level_id, config_id });
 
@@ -4236,7 +4308,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("hp 1101 0"), Ok(GcgOp::Hp { card: 1101, hp: 0 }));
         assert_eq!(parse("HP 7 12"), Ok(GcgOp::Hp { card: 7, hp: 12 }));
@@ -4261,7 +4333,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_hand_takes_one_card_id() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("hand 322033"), Ok(GcgOp::Hand(322033)));
         assert_eq!(parse("HAND 311101"), Ok(GcgOp::Hand(311101)));
@@ -4274,7 +4346,7 @@ mod tests {
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_deck_takes_comma_separated_characters_then_action_cards() {
-        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| gcg_arg(&super::args::tokenize(line).unwrap());
         let deck = |characters: &[u32], cards: &[u32]| {
             Ok(GcgOp::Deck {
                 characters: characters.to_vec(),
@@ -4303,7 +4375,7 @@ mod tests {
     fn home_takes_unlock_module_and_an_id_or_level_and_a_rank() {
         use open_shen_feature_home::unlock::HomeModuleId;
 
-        let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| home_arg(&super::args::tokenize(line).unwrap());
 
         assert_eq!(
             parse("unlock_module 1"),
@@ -4332,7 +4404,7 @@ mod tests {
 
     #[test]
     fn weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear() {
-        let parse = |line: &str| weather_args(&super::super::args::tokenize(line).unwrap());
+        let parse = |line: &str| weather_args(&super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("rain"), Ok((Some(ClimateType(3)), 0)));
         assert_eq!(parse("Thunderstorm"), Ok((Some(ClimateType(4)), 0)));
@@ -4364,7 +4436,7 @@ mod tests {
         let (teyvat, waypoint) = (SceneId(3), PointId(1));
         assert!(unlock_point(&mut world, player, teyvat, waypoint));
         let run = |world: &mut World, line: &str| {
-            lock_point(world, player, &super::super::args::tokenize(line).unwrap())
+            lock_point(world, player, &super::args::tokenize(line).unwrap())
         };
 
         let locked = run(&mut world, "3 1 1");
@@ -4392,7 +4464,7 @@ mod tests {
     fn chatban_sets_the_end_from_now_and_off_lifts_it() {
         let (mut world, player) = unborn_world();
         let run = |world: &mut World, line: &str| {
-            chat_ban(world, player, &super::super::args::tokenize(line).unwrap())
+            chat_ban(world, player, &super::args::tokenize(line).unwrap())
         };
 
         let banned = run(&mut world, "60");
@@ -4426,7 +4498,7 @@ mod tests {
             world.get::<ObjectGuid>(avatar).unwrap().0
         };
 
-        let words = |line: &str| super::super::args::tokenize(line).unwrap();
+        let words = |line: &str| super::args::tokenize(line).unwrap();
 
         let ordered = team_guids(&world, player, &words("10000025 10000901"));
         assert_eq!(ordered, Ok(vec![guid(XINGQIU), guid(TRAVELLER)]));
@@ -4440,7 +4512,7 @@ mod tests {
     fn team_takes_set_and_at_least_one_avatar() {
         let (mut world, player) = avatar_world();
         for bad in ["", "set", "add 10000901"] {
-            let words = super::super::args::tokenize(bad).unwrap();
+            let words = super::args::tokenize(bad).unwrap();
             let usage = Err(format!("usage: {TEAM_USAGE}"));
             assert_eq!(team(&mut world, player, &words), usage, "{bad}");
         }
@@ -4450,7 +4522,7 @@ mod tests {
     fn questblock_unlock_marks_the_player_and_normal_clears_it() {
         let (mut world, player) = unborn_world();
         let run = |world: &mut World, line: &str| {
-            quest_block(world, player, &super::super::args::tokenize(line).unwrap())
+            quest_block(world, player, &super::args::tokenize(line).unwrap())
         };
 
         let unlocked = run(&mut world, "unlock");
@@ -4477,7 +4549,7 @@ mod tests {
 
         let (mut world, player) = unborn_world();
         let run = |world: &mut World, line: &str| {
-            group_link(world, player, &super::super::args::tokenize(line).unwrap())
+            group_link(world, player, &super::args::tokenize(line).unwrap())
         };
 
         let refused = Err("100000001 is not in their own world".to_owned());

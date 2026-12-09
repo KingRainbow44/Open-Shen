@@ -40,7 +40,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::irodori_master::{check_can_start, group_point_dest};
-use crate::console::args::ArgReader;
+use crate::commands::args::ArgReader;
 
 pub(super) const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
 /// The main world scene.

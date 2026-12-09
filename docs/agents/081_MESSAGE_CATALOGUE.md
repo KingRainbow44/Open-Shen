@@ -262,7 +262,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `SceneKickPlayerRsp` | S->C | 7699 | target_uid, retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerNotify` | S->C | 9299 | kicker_uid, target_uid | mapped | id and fields: dump name | src/coop/leave.rs `kick` |
 | `PlayerQuitFromMpNotify` | S->C | 6906 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit`, `go_home`, `quit_now` |
-| `ClientReconnectNotify` | S->C | 25625 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit_now`; src/console/commands/mod.rs `relog` sends it with no field set |
+| `ClientReconnectNotify` | S->C | 25625 | reason | mapped | id and fields: dump name | src/coop/leave.rs `quit_now`; src/commands/mod.rs `relog` sends it with no field set |
 | `PlayerQuitFromHomeNotify` | S->C | 731 | reason | mapped | id and fields: dump name | src/coop/home/mod.rs `leave_home` |
 | `TryEnterHomeRsp` | S->C | 21603 | retcode, target_uid, param_list | mapped | id and fields: dump name | src/coop/home/entry.rs `answer` |
 | `GetWorldMpInfoReq` | C->S | 3966 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/coop/search.rs `on_world_info` |
@@ -287,7 +287,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `PlayerChatReq` | C->S | 8841 | channel_id, chat_info | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat`, `chat` |
 | `PlayerChatRsp` | S->C | 996 | retcode | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat` |
 | `PlayerChatNotify` | S->C | 21635 | chat_info, channel_id | mapped | id and fields: dump name | src/coop/chat/mod.rs `world_line`, `hint`; src/coop/chat/world.rs `chat`; system hints from src/coop/admit.rs `deliver_lines`, `entered` and src/coop/leave.rs `left` |
-| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/console/frontend/chat.rs `on_contact_message` via feature-social `contact::reply` |
+| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/chat.rs `on_contact_message` via feature-social `contact::reply` |
 | `PlayerChatCDNotify` | S->C | 21023 | over_time | mapped | id and fields: dump name | src/coop/chat/world.rs `chat` |
 | `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | src/coop/availability.rs, via player-core `set_prop_and_notify` for prop 10018 |
 | `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | src/coop/apply/matchjoin.rs `join_host_world`, `answered`; built by feature-match `agreed_result` |
@@ -305,7 +305,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `PlayerLogoutReq` | C->S | 22252 | none | mapped | id: dump name | src/save/mod.rs `on_logout`; no response |
 | `PlayerForceExitReq` | C->S | 22134 | none | mapped | id: logged packets | src/save/mod.rs `on_force_exit` |
 | `PlayerForceExitRsp` | S->C | 6417 | none | mapped | id: dump name | src/save/mod.rs `on_force_exit` (empty ack) |
-| `ServerAnnounceNotify` | S->C | 2228 | announce_data_list | mapped | id and fields: dump name | src/console/frontend/serve.rs `announce_notify`, `announce_to_all` |
+| `ServerAnnounceNotify` | S->C | 2228 | announce_data_list | mapped | id and fields: dump name | src/admin/serve.rs `announce_notify`, `announce_to_all` |
 | `GCGAskDuelRsp` | S->C | 27205 | retcode | mapped | id: cmd id getter; fields: dump name (retcode, by the name translation) | src/multi/gcg.rs `ask_answer` |
 | `MailChangeNotify` | S->C | 1675 | mail_list | mapped | id and fields: dump name | src/multi/push.rs `deliver_mail`; built by feature-mail `reply::on_new_mail` |
 | `ClientNewMailNotify` | S->C | 1412 | not_got_attachment_num*, not_read_num*, AABECKMMEAC | partial | id: dump name; fields: writer tags, field shape (AABECKMMEAC); not mapped: not_got_attachment_num, not_read_num; the 7.2 client draws the red dot from `AABECKMMEAC` alone | src/multi/push.rs `deliver_mail`; built by feature-mail `reply::on_new_mail` |

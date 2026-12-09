@@ -7,7 +7,7 @@ use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
 use open_shen_feature_activity::{ActivityKind, ActivityKinds};
 
 use crate::GameServer;
-use crate::console::{CommandError, CommandRegistry, CommandSpec};
+use crate::commands::{CommandError, CommandRegistry, CommandSpec};
 use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
 
 const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
@@ -222,7 +222,7 @@ impl GameBuilder {
             return Err(BuildError::OmittedButRequired(pulled.name));
         }
 
-        let mut commands = crate::console::commands::stock();
+        let mut commands = crate::commands::stock();
         commands.extend(self.commands);
         let commands = CommandRegistry::new(commands)?;
 
@@ -260,7 +260,7 @@ mod tests {
     use open_shen_ecs::prelude::{Entity, PLUGIN_API, World};
 
     use super::*;
-    use crate::console::{Builtin, SpecKind, TargetRule};
+    use crate::commands::{Builtin, SpecKind, TargetRule};
 
     const LEAF: Plugin = Plugin { name: "test-leaf", api: PLUGIN_API, build: |_| {} };
 
