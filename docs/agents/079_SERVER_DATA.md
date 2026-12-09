@@ -6408,12 +6408,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Missing:** the run around Automatic Artistry's battles: how many battles a run holds and when
   it ends (wins and remaining defeats), the reward offers before each battle (which characters,
   supports, equipment and events, from which pools, at which battle), the other players' lineups
-  each battle is fought against, the battle's action cap and the discover refresh count. Today one
-  duel is one battle between the two seated decks, with one refresh a side and a 500 action cap.
+  each battle is fought against, the battle's action cap and the discover refresh count, and the
+  server's answer to the page's start and pick (`GCGAutoBattleCardChooseReq`, 7.2 7097): its
+  reply's retcode on 26937 and what is sent after it before the run's first battle. Today one
+  duel is one battle between the two seated decks, with one refresh a side and a 500 action cap,
+  and 7097 is answered `FEATURE_CLOSED`.
 - **Why server-side:** the 7.2 client holds `ActivityGCGPVPABCOverallExcelConfigData` and
   `ActivityGCGPVPABCResultConfigData` with unnamed columns; the pools, the lineup records
   (`RETCODE_GCG_AUTO_BATTLE_CARD_PLATFORM_RECORD_NOT_FIND`) and the run state live on the server.
-- **Packets:** `GCGMessagePackNotify` (down, 24089) through an Automatic Artistry run: its
+- **Packets:** `GCGAutoBattleCardChooseReq` (up, 7097) with `GCGAutoBattleCardChooseRsp` (down,
+  26937) and every packet down until the run's first battle starts; `GCGMessagePackNotify`
+  (down, 24089) through an Automatic Artistry run: its
   `Discover` phase changes (the offer's guids, kind and effect), `discover_refresh_count` (1137),
   `change_character_index` (248), each phase change between `AUTO_BATTLE_CARD_START` (13),
   `_PRE_MAIN` (15) and `_MAIN` (14), and the `game_over`; the duel snapshot (`GCGDuel`, the

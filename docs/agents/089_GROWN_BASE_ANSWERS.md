@@ -84,3 +84,12 @@ drops those replies for a 7.2 client until the protocol names them.
 - [12-09-2026] (03:05:00) Review fixes: `SceneChangeTagReq` needs a sub quest the owner runs
   and, for a non-zero talk, a talk of its parent (world-scene `QuestTalkHook`, set by
   script-player-quest); QST-302 moved to ACC-385; recount 55 unanswered, 32 with a 7.2 cmd id.
+- [12-09-2026] (03:55:00) Protocol recovery: 7.2 `SceneChangeTagReq` is taken to read
+  `scene_tag_id` at 6 (guessed; 13 as the talk action's resource op type, `unknown_1`), with a
+  runtime read of quest 7030's talk action 535 left to confirm it (WLD-434); its only sender is a
+  talk's change scene tag action. `AddQuestContentProgressBatchRsp` is 24279 (7500 is
+  `SceneCreateEntityRsp`, which 24279 was wrongly pinned as) and `IntelligenceScanRsp` 27508;
+  `IntelligenceScanReq` is refused `FEATURE_CLOSED` (FEA-431), and so is the new base
+  `GCGAutoBattleCardChooseReq` (7097, feature-gcg, PRO-319). The 7.2 `SceneChangeTagRsp` stays
+  unplaced: six retcode-only replies of the quest module share its shape. Recount: 35 unanswered,
+  12 with a 7.2 cmd id.
