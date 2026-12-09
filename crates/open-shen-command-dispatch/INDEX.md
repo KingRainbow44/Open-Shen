@@ -15,7 +15,7 @@ runs them on this process, and writes the audit rows the router never sees.
   `admin.run`, `suggest` at a cursor (`suggest_with` over `players` gathered beforehand), the
   unknown-name refresh of other games' commands, a routed op carrying the line's grants and
   language, the online table fetched again for a line naming a player it may lack, one fetch
-  shared by overlapping lines, `online` by nickname prefix, `@a` and `@w` asked of node and the
+  shared by overlapping lines, `online` by nickname prefix (`online_cached` without fetching), `@a` and `@w` asked of node and the
   hosting game, a holder of a node under a raw-words tree's own let through for its game to
   check, a warning per command on each power-of-two refresh), `TargetChange`, the refusal row of
   a line the caller may not run.
