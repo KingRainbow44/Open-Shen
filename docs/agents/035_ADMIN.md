@@ -335,27 +335,27 @@ pub struct AdminOutcome { pub lines: Vec<String> }
 
 #[derive(Debug, thiserror::Error)]
 pub enum AdminError {
-    #[error("no permission: {0}")]
+    #[error("You do not have the permission {0}, which this request needs.")]
     PermissionDenied(String),
-    #[error("player {0} is offline")]
+    #[error("Player {0} is offline. This command needs an online player.")]
     PlayerOffline(Uid),
-    #[error("{0} not found")]
+    #[error("There is no {0}.")]
     NotFound(String),
     #[error("{0}")]
     BadArgument(String),
-    #[error("refused with retcode {0:?}")]
+    #[error("{}", .0.refusal())]
     Rejected(Retcode),
-    #[error("unknown command {0}")]
+    #[error("{0}")]
     UnknownCommand(String),
-    #[error("the game does not hold this player")]
+    #[error("This game server does not hold the player. Try again.")]
     NotHere,
-    #[error("op does not run there")]
+    #[error("This request does not run on this server.")]
     WrongServer,
-    #[error("{0} is unavailable")]
+    #[error("The {0} is unavailable. Try again later.")]
     Unavailable(String),
-    #[error("{0} timed out")]
+    #[error("The {0} did not answer in time. Try again later.")]
     Timeout(String),
-    #[error("internal: {0}")]
+    #[error("The server failed to finish the request: {0}.")]
     Internal(String),
 }
 
@@ -993,9 +993,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool;
 
 The interceptor reads `authorization: Bearer <token>`, compares against every entry (all of them,
 whatever matched first), and inserts the `TokenCaller`. Missing or malformed header and no match
-are `Status::unauthenticated("invalid token")`, the same text for both. Each method then runs
-`required_nodes` against the token's set; a miss is `Status::permission_denied("missing
-<node>")` and an audit line.
+are `Status::unauthenticated("The token is missing or not valid.")`, the same text for both. Each
+method then runs `required_nodes` against the token's set; a miss is
+`Status::permission_denied("You do not have the permission <node>, which this request needs.")`
+and an audit line.
 
 Status mapping (`status.rs`):
 

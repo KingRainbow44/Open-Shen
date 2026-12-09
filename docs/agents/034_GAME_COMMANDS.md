@@ -858,7 +858,7 @@ pub fn required(spec: &CommandSpec, caller: &Caller, target: Option<Uid>) -> Vec
 - The same set is the `held` set an `Account` spec passes to `AdminRouter::set_permissions` or
   `replace_permissions`, so 035's grant guard lets a caller grant only nodes it holds; the console
   may grant anything.
-- A refusal replies `no permission: <node>`.
+- A refusal replies `You do not have the permission <node>, which this command needs.`
 
 Audit: every chat, stdin and `RunCommand` line that reaches a decision leaves one row in 035's
 audit table. A routed op or account call is recorded by the router method itself. A permission
@@ -1473,7 +1473,7 @@ None.
   line on shutdown and is not started in a shell's background job (SIGTTIN would stop the
   server); `prop` refuses currency and stamina props in the parser (new Open question);
   `RuntimeEnv.console` is the `ConsoleHandle`, weak since `Console` holds the env, and lines
-  outside `run` answer "the game is not serving". The Tasks list is split into built and open
+  outside `run` answer `The game is not accepting commands right now.` The Tasks list is split into built and open
   parts.
 - [11-19-2026] (00:33:58) Review fixes: `Console::route` spawns the router call on
   `RuntimeEnv.audits`, so shutdown's audit drain also waits for a routed op's row; the stdin
