@@ -272,6 +272,7 @@ message CreateGcgDuelRsp
 message CustomOp
   field 1 name string implicit
   field 2 args string repeated
+  field 3 tree_hash fixed64 implicit
 message DeadLetter
   field 1 seq uint64 implicit
   field 2 reason string implicit

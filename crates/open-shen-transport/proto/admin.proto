@@ -91,6 +91,7 @@ message SendMailOp {
 message CustomOp {
   string name = 1;
   repeated string args = 2;
+  fixed64 tree_hash = 3; // CommandInfo.tree_hash of the tree the sender parsed with; 0: unchecked
 }
 
 enum ProductKind {
