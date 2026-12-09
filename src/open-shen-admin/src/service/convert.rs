@@ -1,7 +1,7 @@
 use std::net::IpAddr;
 
 use open_shen_admin_api::v1;
-use open_shen_commands::{Style, Text};
+use open_shen_commands::{Status, Style, Text};
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
     AdminError, AdminOp, AnnounceOp, CommandSuggestion, ExportedBlock, ExportedPlayer, GodmodeOp,
@@ -614,6 +614,15 @@ pub fn styled_line(line: &StyledLine) -> v1::StyledLine {
 
     v1::StyledLine {
         spans: Text::from(line).spans().iter().map(span).collect(),
+    }
+}
+
+pub fn command_status(status: Status) -> v1::CommandStatus {
+    match status {
+        Status::Success => v1::CommandStatus::Success,
+        Status::Info => v1::CommandStatus::Info,
+        Status::Warning => v1::CommandStatus::Warning,
+        Status::Error => v1::CommandStatus::Error,
     }
 }
 
@@ -1330,6 +1339,23 @@ mod tests {
             assert_eq!(span.text, style.name());
         }
         assert_eq!(line.spans.len(), Style::ALL.len());
+    }
+
+    #[test]
+    fn every_status_keeps_its_name_on_the_api() {
+        let statuses = [
+            Status::Success,
+            Status::Info,
+            Status::Warning,
+            Status::Error,
+        ];
+        for status in statuses {
+            let named = command_status(status).as_str_name().to_ascii_lowercase();
+            assert_eq!(
+                named,
+                format!("command_status_{status:?}").to_ascii_lowercase()
+            );
+        }
     }
 
     #[test]

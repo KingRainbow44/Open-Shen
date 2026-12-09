@@ -19,7 +19,7 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/service/convert.rs`: `v1` requests to the transport admin messages and the replies back: ops,
   accounts, player rows, presence, servers, region names, server kind labels, the export file,
   bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows,
-  audit rows with their command lines, styled lines and suggestions.
+  audit rows with their command lines, styled lines, command statuses and suggestions.
 - `src/service/mod.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
   call; a refusal before the router (a missing node, a bad export or maintenance window, a `run`
   line that cannot parse, or node failing the check) is audited. `ListCommands` and `SuggestCommand` need `admin.run`.

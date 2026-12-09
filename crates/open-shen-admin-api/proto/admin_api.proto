@@ -322,8 +322,18 @@ message RunCommandRequest {
 }
 
 message OpReply {
-  repeated string output = 1;
-  repeated StyledLine styled = 2;   // the reply's lines with styles, no carets; empty if none sent
+  repeated string output = 1;       // plain, with `Error: ` and carets for older readers
+  repeated StyledLine styled = 2;   // the reply's lines, not `output`'s; none if all plain or huge
+  CommandStatus status = 3;
+}
+
+// unspecified: a server older than the field, read as success
+enum CommandStatus {
+  COMMAND_STATUS_UNSPECIFIED = 0;
+  COMMAND_STATUS_SUCCESS = 1;
+  COMMAND_STATUS_INFO = 2;
+  COMMAND_STATUS_WARNING = 3;
+  COMMAND_STATUS_ERROR = 4;
 }
 
 enum TextStyle {
