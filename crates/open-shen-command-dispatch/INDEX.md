@@ -24,9 +24,9 @@ runs them on this process, and writes the audit rows the router never sees.
 - `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, the late ones timed out at
   `FAN_OUT_DEADLINE`, and `fold`, a count line, then the replies once when alike, else a line per
   failure and per reply, cut to "...and N more."
-- `src/form.rs`: `aimed`, a parsed line's `Aim`, the args its handler gets and its `Form`, the
-  canonical line with any target written in, and its words for a routed world command; a legacy
-  line's words as args and as a line.
+- `src/form.rs`: `aimed`, a parsed line's `Aim`, the remembered target it fell back on, the args
+  its handler gets and its `Form`, the canonical line with any target written in, and its words
+  for a routed world command; a legacy line's words as args and as a line.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
   per-call deadline, `remote`, `lookup`), `Call` (with the canonical words a routed world command
   carries), `Prepared`, `AccountCall`.

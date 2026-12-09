@@ -51,7 +51,7 @@ The game server: world tasks, login and save, offline operations.
 - `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
-  messages (`render::unity_rich`), `contact_profile`, `ChatFrontend`.
+  messages (`render::unity_rich`) ending on the remembered target, `contact_profile`, `ChatFrontend`.
 - `src/commands/`: Admin commands: the typed commands, the specs as legacy command trees, the
   registry, argument parsing, the dispatcher's hooks and `Console`, which every frontend awaits,
   a routed world command's run, indexed in `src/commands/INDEX.md`.

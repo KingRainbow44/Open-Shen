@@ -121,7 +121,12 @@ pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
         .is_empty()
         .then(|| AdminError::BadArgument(message(&reply)));
 
-    Executed { reply, error, target: TargetChange::Keep }
+    Executed {
+        reply,
+        error,
+        target: TargetChange::Keep,
+        remembered: None,
+    }
 }
 
 /// `text` alone when it already names the player, else after the player's uid.

@@ -38,7 +38,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   targets, arguments and parameters.
 - `src/render.rs`: The palette (`Style::color`) and the renderers: `plain` with `Error: ` and
   carets, `message` (one string, no `Error: `), `ansi` in 24-bit or 256 colors, `spans` with colors for GM talk and the admin API, and
-  `unity_rich`, chat messages packed by whole lines with player text unable to open a tag.
+  `unity_rich`, chat messages packed by whole lines with player text unable to open a tag
+  (`unity_rich_ending` adds a closing line where it fits).
 - `src/suggest.rs`: `CommandRegistry::suggest`, completion at a cursor within the caller's
   grants: commands, literals, players, names, parameters and their values, hints.
 - `src/testing.rs`: Test-only fixtures: a stub pack, online players and sample commands.

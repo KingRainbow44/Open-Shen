@@ -47,9 +47,15 @@ pub struct Parsed {
     canonical: Vec<String>,
     /// Where in `canonical` the target slot sits, typed or not.
     target_at: Option<usize>,
+    target_left_out: bool,
 }
 
 impl Parsed {
+    /// Did the remembered target fill a slot the line left out?
+    pub fn target_left_out(&self) -> bool {
+        self.target_left_out
+    }
+
     /// Ids, lowercase literals and `name=value`, target left out: it travels as the uid.
     pub fn canonical_args(&self) -> String {
         self.canonical.join(" ")
@@ -155,6 +161,7 @@ pub(crate) fn parse_words<H>(
         path: done.path,
         canonical: done.canonical,
         target_at: done.target_at,
+        target_left_out: done.target_left_out,
     })
 }
 
@@ -167,6 +174,7 @@ pub(crate) struct State {
     pub(crate) path: Vec<NodeId>,
     canonical: Vec<String>,
     target_at: Option<usize>,
+    target_left_out: bool,
 }
 
 impl State {
@@ -180,6 +188,7 @@ impl State {
             path: vec![root],
             canonical: Vec::new(),
             target_at: None,
+            target_left_out: false,
         }
     }
 
@@ -780,7 +789,10 @@ impl<'a, H> Walk<'a, H> {
             TargetSource::Remembered(target) => target,
         };
 
-        Some(state.aim(id, state.pos, target))
+        let mut next = state.aim(id, state.pos, target);
+        next.target_left_out = matches!(self.cx.target, TargetSource::Remembered(_));
+
+        Some(next)
     }
 
     fn not_a_parameter(&self, state: &State, word: &Word, scope: &[&NamedParam]) -> Fail {
@@ -1115,6 +1127,15 @@ mod tests {
             remembered(testing::heal(), "heal").target(),
             Some(PlayerSpec::Uid(LUMINE))
         );
+    }
+
+    #[test]
+    fn only_a_line_that_leaves_its_target_out_says_so() {
+        let left_out = remembered(testing::give(), "give mora 10");
+        let typed = remembered(testing::give(), "give @s mora 10");
+
+        assert!(left_out.parsed.unwrap().target_left_out());
+        assert!(!typed.parsed.unwrap().target_left_out());
     }
 
     #[test]
