@@ -1,0 +1,19 @@
+[package]
+name = "open-shen-command-dispatch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+open-shen-commands = { workspace = true }
+open-shen-transport = { workspace = true }
+open-shen-types = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

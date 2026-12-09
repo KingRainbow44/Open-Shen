@@ -2881,6 +2881,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-command-dispatch"
+version = "0.1.0"
+dependencies = [
+ "open-shen-commands",
+ "open-shen-transport",
+ "open-shen-types",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-commands"
 version = "0.1.0"
 dependencies = [
