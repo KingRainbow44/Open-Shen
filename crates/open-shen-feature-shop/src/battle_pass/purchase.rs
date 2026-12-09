@@ -1,10 +1,14 @@
-//! The battle pass products a recharge order delivers.
+//! The battle pass products a recharge order or a Gnostic Hymn item delivers.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, check_grant};
-use open_shen_proto::game::{ActionReasonType, BattlePassBuySuccNotify, ItemParam};
-use open_shen_resources::{BattlePassScheduleRow, ProductPlayType, reward};
+use open_shen_proto::game::{
+    ActionReasonType, BattlePassBuySuccNotify, ItemParam, Retcode as ProtoRetcode,
+};
+use open_shen_resources::{BattlePassScheduleRow, ItemUseOp, ProductPlayType, reward};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode};
+use tracing::warn;
 
 use super::Track;
 use super::handlers::{current, save, send_cur_schedule, unlock_paid};
@@ -55,8 +59,7 @@ pub(crate) fn buy(
     player: Entity,
     play_type: ProductPlayType,
 ) -> Result<(), Retcode> {
-    let (_, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
-    check_purchase(world, player, season.schedule_id, play_type)?;
+    check_running(world, player, play_type)?;
     match play_type {
         ProductPlayType::BattlePassNormal => unlock_paid(world, player),
         ProductPlayType::BattlePassExtra | ProductPlayType::BattlePassUpgrade => {
@@ -65,6 +68,42 @@ pub(crate) fn buy(
         ProductPlayType::BattlePassNormalDiscount
         | ProductPlayType::BattlePassExtraDiscount
         | ProductPlayType::Other => Err(Retcode::FAIL),
+    }
+}
+
+/// Refuses a Gnostic Hymn item as buying the normal track is refused.
+pub(crate) fn check_hymn_item(world: &mut World, player: Entity) -> Result<(), ProtoRetcode> {
+    let checked = check_running(world, player, ProductPlayType::BattlePassNormal);
+    checked.map_err(|code| ProtoRetcode(code.0))
+}
+
+fn check_running(
+    world: &mut World,
+    player: Entity,
+    play_type: ProductPlayType,
+) -> Result<(), Retcode> {
+    let (_, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
+    check_purchase(world, player, season.schedule_id, play_type)
+}
+
+/// Buys the normal track for a used Gnostic Hymn item, which `check_hymn_item` let through.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemUsed { item, .. } = event.kind else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+
+    let hymn = ItemUseOp::UnlockPaidBattlePassNormal;
+    if !row.item_use.iter().any(|item_use| item_use.use_op == hymn) {
+        return;
+    }
+
+    if let Err(retcode) = buy(world, event.player, ProductPlayType::BattlePassNormal) {
+        warn!("item {item} used but its paid track failed: {retcode:?}");
     }
 }
 
@@ -137,8 +176,61 @@ fn item_params(items: &[ItemCount]) -> Vec<ItemParam> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::{ItemStacks, UseTargets, check_use, consume};
+    use open_shen_proto::Packet;
+
     use super::*;
     use crate::testing::*;
+
+    fn use_hymn(harness: &mut Harness) -> Result<(), ProtoRetcode> {
+        let player = harness.player;
+        let stacks = harness.world.get::<ItemStacks>(player).unwrap();
+        let guid = stacks.stack(HYMN_ITEM).unwrap().guid;
+        let targets = UseTargets::default();
+        let plan = check_use(&mut harness.world, player, guid, 1, 0, &targets, Ok(()))?;
+        consume(&mut harness.world, plan);
+        harness.settle();
+
+        Ok(())
+    }
+
+    #[test]
+    fn using_the_hymn_item_unlocks_the_paid_track_as_a_purchase() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.give(HYMN_ITEM, 1);
+        harness.sent();
+
+        use_hymn(&mut harness).unwrap();
+
+        assert_eq!(harness.pass().track, Track::Paid);
+        assert_eq!(harness.count(HYMN_ITEM), 0);
+
+        let bought = harness.sent().into_iter().find_map(|packet| match packet {
+            Packet::BattlePassBuySuccNotify(bought) => Some(bought.product_play_type),
+            _ => None,
+        });
+
+        assert_eq!(bought, Some(ProductPlayType::BattlePassNormal.code()));
+    }
+
+    #[test]
+    fn a_hymn_item_the_pass_cannot_take_is_refused_and_kept() {
+        let mut unopened = Harness::new();
+        unopened.give(HYMN_ITEM, 1);
+
+        let mut paid = Harness::new();
+        paid.open_season(SEASON, SCHEDULE);
+        paid.pass_mut().track = Track::Paid;
+        paid.give(HYMN_ITEM, 1);
+
+        let no_season = use_hymn(&mut unopened);
+        let already_paid = use_hymn(&mut paid);
+
+        assert_eq!(no_season, Err(ProtoRetcode::BATTLE_PASS_NO_SCHEDULE));
+        assert_eq!(already_paid, Err(ProtoRetcode::BATTLE_PASS_HAS_BUYED));
+        assert_eq!((unopened.count(HYMN_ITEM), paid.count(HYMN_ITEM)), (1, 1));
+    }
 
     #[test]
     fn a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail() {
