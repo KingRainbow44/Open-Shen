@@ -18154,7 +18154,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** make an offline op fail to apply, then `open-shen-cli offline-op dead list`, `offline-op dead show <uid> <seq>`, and `offline-op dead replay <uid> <seq>` after fixing the cause; the next login applies it and the list no longer shows it.
 - [x] **PLT-215** `proto remap|clear|load` applies a live protocol fix on every gate of the region.
   - unit-tested: cli `proto_remap_entries_parse_as_message_field_and_number`; admin `proto_requests_become_their_gate_ops`; transport `proto_remap_and_schema_load_need_separate_nodes`
-  - [ ] **In-game:** with two gates up, `open-shen-cli proto remap v72 SceneEntityInfo.entity_id=9`, then `proto clear v72`; each answers SUCC from both gates, both gate logs show the commands, and a login works after the clear.
+  - [ ] **In-game:** with two gates up, `open-shen-cli proto remap v72 SceneEntityInfo.entity_id=9`, then `proto clear v72`; the remap prints `Gate <id> applied the remaps for v72.` and the clear `Gate <id> cleared the remaps for v72.`, once for each gate and with no `Gate <id> could not` line, both gate logs show the commands, and a login works after the clear.
 - [x] **PLT-216** A named region routes every call to that region's servers.
   - unit-tested: transport `a_named_region_routes_every_call_to_that_region`; admin `a_region_name_must_be_a_valid_region`
   - [ ] **In-game:** with regions dev and eu up, `open-shen-cli --region eu server list` lists only eu's servers.
