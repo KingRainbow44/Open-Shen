@@ -137,6 +137,7 @@ pub(crate) fn on_lower_difficulty(
     DungeonLowerDifficultyRsp {
         retcode: Retcode::FEATURE_CLOSED.0,
         dungeon_id: req.dungeon_id,
+        unknown_1: req.unknown_1,
         ..DungeonLowerDifficultyRsp::default()
     }
 }
