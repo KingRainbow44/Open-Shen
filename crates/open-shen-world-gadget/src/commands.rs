@@ -54,8 +54,8 @@ fn climate_of(choice: &str) -> Option<ClimateType> {
 /// With a count, that many of the area's forecasts take the climate too.
 fn force(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     let choice = args.str("climate")?;
-    let climate =
-        climate_of(choice).ok_or_else(|| Failure::internal(format!("{choice} is no climate.")))?;
+    let climate = climate_of(choice)
+        .ok_or_else(|| Failure::internal(format!("{choice} is not a climate.")))?;
     let count = args.u32_or("forecasts", 0)? as usize;
     let name = choice.trim_start_matches(CLIMATE_PREFIX).to_lowercase();
 
