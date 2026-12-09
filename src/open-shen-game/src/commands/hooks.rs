@@ -70,7 +70,9 @@ impl Hooks for GameHooks {
     }
 
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {
-        Box::new(PackLookup::new(&self.env.data, self.lang_of(language)))
+        let lookup = PackLookup::new(&self.env.data, self.lang_of(language));
+
+        Box::new(lookup.with_groups(self.env.preset.group_index()))
     }
 }
 

@@ -47,11 +47,15 @@ every frontend awaits (`Console`).
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`).
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
-  the line's language, local runs off the async threads, the audit tracker with the reply
+  the line's language with the pack's `GroupIndex`, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
+- `lookup/groups.rs`: `GroupIndex`, each listed scene group's `GroupFacts` (suites, monster and
+  gadget configs, variables) read at pack load, so `group` completes (any decimal id resolves, rand
+  task and world spawn groups being unlisted) and `suite`, `group_config` and `group_var` check and
+  complete against the line's `GROUP_ARG` when the index lists it.
 - `lookup/mod.rs`: `PackLookup`, the `open_shen_commands::Lookup` over the pack's `NameIndex` in the
   caller's language then English: checked decimal ids, `Many` with a detail, closest names,
   completion of names by prefix, and of ids by decimal prefix for keys without names; a quest
