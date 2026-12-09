@@ -42,8 +42,8 @@ The game server: world tasks, login and save, offline operations.
   builder's own; `game-coop` registers between login and the seam.
 - `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
-  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
-  messages, at most 10), `contact_profile`, `ChatFrontend`.
+  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
+  messages (`render::unity_rich`), `contact_profile`, `ChatFrontend`.
 - `src/commands/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the line path and the command dispatch path (`Console`) every frontend awaits, the stock
   commands, indexed in `src/commands/INDEX.md`.

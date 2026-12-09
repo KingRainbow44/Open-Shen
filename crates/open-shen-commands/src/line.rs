@@ -2,7 +2,7 @@
 
 use open_shen_types::PermissionNode;
 
-use crate::error::ParseError;
+use crate::error::{ErrorKind, ParseError};
 use crate::parse::{Context, Parsed, command_words, parse_words};
 use crate::player::PlayerSpec;
 use crate::reader::Word;
@@ -90,16 +90,32 @@ impl<H> CommandRegistry<H> {
             Builtin::Help if args.has("command") => {
                 let command = args.str("command").unwrap_or_default();
                 let subcommands = args.strs("subcommands").unwrap_or_default();
-                match self.describe(command, &subcommands, cx.permissions) {
-                    Ok(reply) => LineOutcome::Reply(reply),
-                    Err(kind) => {
-                        let end = words.last().map_or(line.len(), |word| word.span.end);
-                        let error = ParseError { kind, span: words[1].span.start..end, node: None };
-                        LineOutcome::Invalid(error.reply(line, &[]))
-                    }
-                }
+                let described = self.describe_in(command, &subcommands, cx.permissions, cx.help);
+                help_outcome(described, words, line)
             }
-            Builtin::Help => LineOutcome::Reply(self.list(cx.permissions)),
+            Builtin::Help => {
+                let page = args
+                    .u32_or("page", 1)
+                    .expect("help's page is a whole number");
+                help_outcome(self.page(cx.permissions, cx.help, page), words, line)
+            }
+        }
+    }
+}
+
+/// A help error marks every word after `help`.
+fn help_outcome<'r, H>(
+    reply: Result<Reply, ErrorKind>,
+    words: &[Word],
+    line: &str,
+) -> LineOutcome<'r, H> {
+    match reply {
+        Ok(reply) => LineOutcome::Reply(reply),
+        Err(kind) => {
+            let start = words.get(1).map_or(line.len(), |word| word.span.start);
+            let end = words.last().map_or(line.len(), |word| word.span.end);
+            let error = ParseError { kind, span: start..end.max(start), node: None };
+            LineOutcome::Invalid(error.reply(line, &[]))
         }
     }
 }
@@ -145,6 +161,7 @@ mod tests {
     use open_shen_types::PermissionSet;
 
     use super::*;
+    use crate::help::HelpLayout;
     use crate::parse::TargetSource;
     use crate::render::plain;
     use crate::testing::{self, Handler, LUMINE};
@@ -187,7 +204,7 @@ mod tests {
         );
         assert_eq!(
             outcome(&registry, "command.heal", "gvie @s mora")[0],
-            "Error: There is no command called \"gvie\"."
+            "Error: There is no command called \"gvie\". Type help to list the commands."
         );
     }
 
@@ -202,7 +219,9 @@ mod tests {
         ] {
             assert_eq!(
                 outcome(&registry, "", line)[0],
-                format!("Error: There is no command called \"{name}\"."),
+                format!(
+                    "Error: There is no command called \"{name}\". Type help to list the commands."
+                ),
                 "{line}"
             );
         }
@@ -288,8 +307,46 @@ mod tests {
             [
                 "give <player> <item> [count]  Give an item to a player.",
                 "heal <player>",
-                "help [command] [subcommands...]  List the commands you may run, or describe one.",
+                "help [page]  List the commands you may run, or describe one.",
                 "target <player>|off  Remember a target for the commands that follow, or forget it.",
+            ]
+        );
+    }
+
+    fn paged(layout: HelpLayout, line: &str) -> Reply {
+        let registry = testing::registry();
+        let held = PermissionSet::all();
+        let cx = Context {
+            help: layout,
+            ..testing::context(&held, TargetSource::None)
+        };
+
+        match registry.run_line(line, &cx) {
+            LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => reply,
+            _ => panic!("help answers with a reply"),
+        }
+    }
+
+    #[test]
+    fn help_pages_for_the_frontend_that_asked() {
+        let terminal = paged(HelpLayout::Terminal, "help");
+        let chat = paged(HelpLayout::Chat, "? 1");
+
+        assert_eq!(terminal.lines[0].to_plain(), "Commands (page 1 of 1)");
+        assert!(terminal.breaks.is_empty());
+        assert_eq!(chat.breaks, (1..chat.lines.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn help_past_the_last_page_marks_the_page() {
+        let reply = paged(HelpLayout::Terminal, "help 9");
+
+        assert_eq!(
+            plain(&reply),
+            [
+                "Error: There is no page 9. Type help 1 for the last page.",
+                "help 9",
+                "     ^",
             ]
         );
     }

@@ -74,7 +74,7 @@ impl Display for Expectation {
 pub enum ErrorKind {
     #[error("The quote that starts here is never closed.")]
     UnclosedQuote,
-    #[error("There is no command called \"{name}\".{}", did_you_mean(.closest))]
+    #[error("There is no command called \"{name}\".{}", did_you_mean_or_help(.closest))]
     UnknownCommand {
         name: Box<str>,
         closest: Vec<Box<str>>,
@@ -177,6 +177,8 @@ pub enum ErrorKind {
         first: Box<str>,
         second: Box<str>,
     },
+    #[error("There is no page {page}. Type help {pages} for the last page.")]
+    NoSuchPage { page: u32, pages: u32 },
 }
 
 /// `a`, `a or b`, `a, b or c`.
@@ -210,6 +212,13 @@ fn did_you_mean(closest: &[Box<str>]) -> String {
     match closest.is_empty() {
         true => String::new(),
         false => format!(" Did you mean {}?", either(closest)),
+    }
+}
+
+fn did_you_mean_or_help(closest: &[Box<str>]) -> String {
+    match closest.is_empty() {
+        true => " Type help to list the commands.".to_owned(),
+        false => did_you_mean(closest),
     }
 }
 
@@ -346,6 +355,31 @@ mod tests {
     #[test]
     fn nothing_close_offers_nothing() {
         assert!(closest("xyzzy", ["give", "heal"]).is_empty());
+    }
+
+    #[test]
+    fn an_unknown_command_with_nothing_close_points_at_help() {
+        let kind = ErrorKind::UnknownCommand { name: "xyzzy".into(), closest: Vec::new() };
+
+        assert_eq!(
+            kind.to_string(),
+            "There is no command called \"xyzzy\". Type help to list the commands."
+        );
+    }
+
+    #[test]
+    fn did_you_mean_offers_at_most_three_names() {
+        let names = ["gave", "give", "gibe", "gyve"];
+
+        let kind = ErrorKind::UnknownCommand {
+            name: "gove".into(),
+            closest: closest("gove", names),
+        };
+
+        assert_eq!(
+            kind.to_string(),
+            "There is no command called \"gove\". Did you mean gave, give or gyve?"
+        );
     }
 
     #[test]

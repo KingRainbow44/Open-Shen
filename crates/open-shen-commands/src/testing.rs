@@ -3,6 +3,7 @@
 use open_shen_types::{PermissionSet, Uid};
 
 use crate::arg::ArgType;
+use crate::help::HelpLayout;
 use crate::lookup::{Candidate, Lookup, LookupCx, LookupKey, Resolved};
 use crate::parse::{Context, TargetSource};
 use crate::player::{Caller, OnlinePlayer, Players};
@@ -102,6 +103,7 @@ pub(crate) fn context(permissions: &PermissionSet, target: TargetSource) -> Cont
         target,
         lookup: &Pack,
         players: &Online,
+        help: HelpLayout::Unpaged,
     }
 }
 

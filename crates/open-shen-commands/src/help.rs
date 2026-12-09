@@ -1,12 +1,40 @@
-//! `help`: the commands a caller may run, or one command in full; unpaged.
+//! `help`: the commands a caller may run, a page at a time, or one command in full.
 
 use open_shen_types::{PermissionNode, PermissionSet};
 
 use crate::error::{ErrorKind, Expectation, closest};
 use crate::grant::others;
-use crate::registry::{CommandRegistry, Found};
+use crate::registry::{CommandRegistry, Found, is_below};
 use crate::text::{Reply, Status, Text};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule};
+
+/// How `help` lays the command list out for the frontend that asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelpLayout {
+    Terminal,
+    /// Each command its own message, between a header and a footer message.
+    Chat,
+    /// Every command at once, for GM talk.
+    Unpaged,
+}
+
+impl HelpLayout {
+    /// Chat's 8 with a header and a footer fill the 10 messages a reply may send.
+    const fn commands_per_page(self) -> Option<usize> {
+        match self {
+            Self::Terminal => Some(15),
+            Self::Chat => Some(8),
+            Self::Unpaged => None,
+        }
+    }
+
+    const fn max_paths(self) -> usize {
+        match self {
+            Self::Chat => 8,
+            Self::Terminal | Self::Unpaged => usize::MAX,
+        }
+    }
+}
 
 impl<H> CommandRegistry<H> {
     /// One line per command `held` may run, alphabetical: name, shortest usage, summary.
@@ -30,6 +58,49 @@ impl<H> CommandRegistry<H> {
         }
     }
 
+    /// `help [page]`: one page of `list`, between a header and a footer.
+    pub fn page(
+        &self,
+        held: &PermissionSet,
+        layout: HelpLayout,
+        page: u32,
+    ) -> Result<Reply, ErrorKind> {
+        let mut list = self.list(held);
+        let others = self.other_nodes(held).into_iter().map(permission_line);
+        let Some(per_page) = layout.commands_per_page() else {
+            list.lines.extend(others);
+            return Ok(list);
+        };
+
+        let pages = list.lines.len().div_ceil(per_page);
+        let index = usize::try_from(page).unwrap_or(usize::MAX);
+        if !(1..=pages).contains(&index) {
+            let pages = u32::try_from(pages).unwrap_or(u32::MAX);
+            return Err(ErrorKind::NoSuchPage { page, pages });
+        }
+
+        let mut lines = vec![Text::new().heading(format!("Commands (page {page} of {pages})"))];
+        lines.extend(
+            list.lines
+                .into_iter()
+                .skip((index - 1) * per_page)
+                .take(per_page),
+        );
+
+        // The footer shares the last message with the node lines, so chat stays at 10.
+        let breaks = match layout {
+            HelpLayout::Chat => (1..=lines.len()).collect(),
+            HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
+        };
+
+        if index == pages {
+            lines.extend(others);
+        }
+        lines.push(footer(index, pages));
+
+        Ok(Reply { status: Status::Info, lines, breaks })
+    }
+
     /// `help <command> [subcommand...]`: the paths `held` may run there, and what they need.
     pub fn describe(
         &self,
@@ -37,11 +108,46 @@ impl<H> CommandRegistry<H> {
         subcommands: &[&str],
         held: &PermissionSet,
     ) -> Result<Reply, ErrorKind> {
+        self.describe_in(command, subcommands, held, HelpLayout::Unpaged)
+    }
+
+    pub(crate) fn describe_in(
+        &self,
+        command: &str,
+        subcommands: &[&str],
+        held: &PermissionSet,
+        layout: HelpLayout,
+    ) -> Result<Reply, ErrorKind> {
+        let max_paths = layout.max_paths();
         match self.find(command) {
-            Some(Found::Builtin(tree)) => tree.describe(subcommands, held),
-            Some(Found::Command(tree)) if tree.allows_any(held) => tree.describe(subcommands, held),
+            Some(Found::Builtin(tree)) => tree.describe(subcommands, held, max_paths),
+            Some(Found::Command(tree)) if tree.allows_any(held) => {
+                tree.describe(subcommands, held, max_paths)
+            }
             _ => Err(self.unknown_command(command, held)),
         }
+    }
+
+    /// For a `*` holder, the nodes commands require that sit under no command's own node.
+    fn other_nodes(&self, held: &PermissionSet) -> Vec<&PermissionNode> {
+        if !holds_star(held) {
+            return Vec::new();
+        }
+
+        let mut nodes: Vec<&PermissionNode> = Vec::new();
+        for tree in self.every_command() {
+            let others = tree
+                .extra_nodes()
+                .filter(|node| tree.permission().is_none_or(|own| !is_below(node, own)));
+            for node in others {
+                if !nodes.contains(&node) {
+                    nodes.push(node);
+                }
+            }
+        }
+
+        nodes.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        nodes
     }
 
     /// No command is called `name`; the closest that `held` may run are offered.
@@ -60,16 +166,22 @@ impl<H> CommandRegistry<H> {
 }
 
 impl<H> CommandTree<H> {
-    fn describe(&self, subcommands: &[&str], held: &PermissionSet) -> Result<Reply, ErrorKind> {
+    fn describe(
+        &self,
+        subcommands: &[&str],
+        held: &PermissionSet,
+        max_paths: usize,
+    ) -> Result<Reply, ErrorKind> {
         let allowed = self.allowed_nodes(held);
         let mut node = Self::ROOT;
         for word in subcommands {
             node = self.subcommand(node, word, &allowed)?;
         }
 
+        let paths = self.paths_under(node, held);
         let mut reply = Reply::info(self.heading());
-        for path in self.paths_under(node, held) {
-            reply = reply.line(self.path_line(&path, held));
+        for path in paths.iter().take(max_paths) {
+            reply = reply.line(self.path_line(path, held));
         }
 
         for param in self.params_around(node, &allowed, held) {
@@ -85,13 +197,34 @@ impl<H> CommandTree<H> {
             reply = reply.line(Text::new().muted(target));
         }
 
-        if held.iter().any(|node| node.as_str() == "*") {
+        if holds_star(held) {
             for granted in self.nodes_around(node) {
-                reply = reply.line(Text::new().muted(format!("Permission: {}", granted.as_str())));
+                reply = reply.line(permission_line(&granted));
             }
         }
 
+        if paths.len() > max_paths {
+            let narrows = !self.literals(node, &allowed).is_empty();
+            reply = reply.line(self.narrow_down(subcommands, max_paths, paths.len(), narrows));
+        }
+
         Ok(reply)
+    }
+
+    /// `Showing 8 of 12 paths. Type help quest <subcommand> to narrow them down.`
+    fn narrow_down(&self, subcommands: &[&str], shown: usize, paths: usize, narrows: bool) -> Text {
+        let showing = format!("Showing {shown} of {paths} paths.");
+        if !narrows {
+            return Text::new().muted(showing);
+        }
+
+        let typed = std::iter::once(self.name()).chain(subcommands.iter().copied());
+
+        Text::new()
+            .muted(format!("{showing} Type "))
+            .command(format!("help {}", typed.collect::<Vec<_>>().join(" ")))
+            .argument(" <subcommand>")
+            .muted(" to narrow them down.")
     }
 
     fn heading(&self) -> Text {
@@ -120,19 +253,23 @@ impl<H> CommandTree<H> {
         }
     }
 
+    /// The allowed literal children of `node`, the words `help` can step into.
+    fn literals(&self, node: NodeId, allowed: &[bool]) -> Vec<(NodeId, &NodeKind)> {
+        self.children(node)
+            .filter(|(id, child)| {
+                allowed[id.0 as usize] && matches!(child.kind, NodeKind::Literal { .. })
+            })
+            .map(|(id, child)| (id, &child.kind))
+            .collect()
+    }
+
     pub(crate) fn subcommand(
         &self,
         node: NodeId,
         word: &str,
         allowed: &[bool],
     ) -> Result<NodeId, ErrorKind> {
-        let literals: Vec<(NodeId, &NodeKind)> = self
-            .children(node)
-            .filter(|(id, child)| {
-                allowed[id.0 as usize] && matches!(child.kind, NodeKind::Literal { .. })
-            })
-            .map(|(id, child)| (id, &child.kind))
-            .collect();
+        let literals = self.literals(node, allowed);
 
         if let Some((id, _)) = literals.iter().find(|(_, kind)| kind.matches_literal(word)) {
             return Ok(*id);
@@ -248,6 +385,30 @@ impl<H> CommandTree<H> {
     }
 }
 
+/// `Type help 3 for the next page, or help <command> for details.`
+fn footer(page: usize, pages: usize) -> Text {
+    let footer = Text::new().muted("Type ");
+    let footer = match page < pages {
+        true => footer
+            .command(format!("help {}", page + 1))
+            .muted(" for the next page, or "),
+        false => footer,
+    };
+
+    footer
+        .command("help")
+        .argument(" <command>")
+        .muted(" for details.")
+}
+
+fn holds_star(held: &PermissionSet) -> bool {
+    held.iter().any(|node| node.as_str() == "*")
+}
+
+fn permission_line(node: &PermissionNode) -> Text {
+    Text::new().muted(format!("Permission: {}", node.as_str()))
+}
+
 impl NamedParam {
     fn help_line(&self) -> Text {
         let line = Text::new()
@@ -275,7 +436,7 @@ impl TargetRule {
 mod tests {
     use super::*;
     use crate::arg::ArgType;
-    use crate::render::plain;
+    use crate::render::{plain, unity_rich};
     use crate::testing::{self, Handler};
     use crate::tree::{CommandDef, arg, command, literal, param, player};
 
@@ -341,6 +502,179 @@ mod tests {
     #[test]
     fn a_command_with_no_summary_gets_a_bare_heading() {
         assert_eq!(describe("*", &["heal"])[0], "heal");
+    }
+
+    const NAMES: [&str; 20] = [
+        "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13",
+        "c14", "c15", "c16", "c17", "c18", "c19", "c20",
+    ];
+
+    /// Twenty commands and the two builtins: two terminal pages, three chat pages.
+    fn crowded() -> CommandRegistry<Handler> {
+        let commands = NAMES
+            .iter()
+            .map(|name| command(name, &format!("command.{name}")).runs(*name))
+            .collect();
+
+        CommandRegistry::new(commands).unwrap()
+    }
+
+    fn page(layout: HelpLayout, page: u32) -> Result<Reply, ErrorKind> {
+        crowded().page(&PermissionSet::all(), layout, page)
+    }
+
+    #[test]
+    fn a_terminal_page_holds_15_commands_between_a_header_and_a_footer() {
+        let lines = plain(&page(HelpLayout::Terminal, 1).unwrap());
+
+        assert_eq!(lines.len(), 17);
+        assert_eq!(lines[0], "Commands (page 1 of 2)");
+        assert_eq!(lines[1], "c01");
+        assert_eq!(lines[15], "c15");
+        assert_eq!(
+            lines[16],
+            "Type help 2 for the next page, or help <command> for details."
+        );
+    }
+
+    #[test]
+    fn the_last_page_points_only_at_help_on_one_command() {
+        let lines = plain(&page(HelpLayout::Terminal, 2).unwrap());
+
+        assert_eq!(lines[0], "Commands (page 2 of 2)");
+        assert_eq!(lines[1..lines.len() - 1].len(), 7);
+        assert_eq!(lines[lines.len() - 1], "Type help <command> for details.");
+    }
+
+    #[test]
+    fn a_chat_page_sends_each_command_as_its_own_message() {
+        let reply = page(HelpLayout::Chat, 2).unwrap();
+
+        let messages = unity_rich(&reply);
+
+        assert_eq!(messages.len(), 10);
+        assert!(
+            messages[0].contains("Commands (page 2 of 3)"),
+            "{messages:?}"
+        );
+        assert_eq!(messages[1], "<color=#3D9BE9>c09</color>");
+        assert!(messages[9].contains("help 3"), "{messages:?}");
+    }
+
+    #[test]
+    fn a_page_past_the_last_names_the_last() {
+        let error = page(HelpLayout::Chat, 4).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "There is no page 4. Type help 3 for the last page."
+        );
+        assert!(page(HelpLayout::Terminal, 0).is_err());
+    }
+
+    /// `widget` requires a node of another plan's and one of its own.
+    fn with_other_nodes() -> CommandRegistry<Handler> {
+        let widget = command("widget", "command.widget").then(
+            arg("id", ArgType::int(1, 9))
+                .param(
+                    param("c", "cooldown", ArgType::int(0, 1)).requires("testing.widget.ignore_cd"),
+                )
+                .param(param("f", "fast", ArgType::int(0, 1)).requires("command.widget.fast"))
+                .runs("widget"),
+        );
+
+        CommandRegistry::new(vec![widget]).unwrap()
+    }
+
+    #[test]
+    fn the_last_page_lists_other_plans_nodes_to_a_star_holder() {
+        let registry = with_other_nodes();
+
+        let terminal = plain(
+            &registry
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+        let chat = registry
+            .page(&PermissionSet::all(), HelpLayout::Chat, 1)
+            .unwrap();
+
+        assert_eq!(
+            terminal[terminal.len() - 2..],
+            [
+                "Permission: testing.widget.ignore_cd",
+                "Type help <command> for details.",
+            ]
+        );
+        assert_eq!(unity_rich(&chat).len(), 5);
+    }
+
+    #[test]
+    fn the_last_page_hides_other_plans_nodes_from_everyone_else() {
+        let held = PermissionSet::parse("command.widget,testing.widget.ignore_cd").unwrap();
+
+        let lines = plain(
+            &with_other_nodes()
+                .page(&held, HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+
+        assert!(
+            !lines.iter().any(|line| line.starts_with("Permission:")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn an_unpaged_list_holds_every_command_and_no_header() {
+        let reply = page(HelpLayout::Unpaged, 1).unwrap();
+
+        assert_eq!(reply.lines.len(), 22);
+        assert_eq!(reply.lines[0].to_plain(), "c01");
+    }
+
+    #[test]
+    fn help_on_one_command_in_chat_shows_8_paths_and_how_to_narrow_them() {
+        let mut wide = command("wide", "command.wide");
+        for name in &NAMES[..10] {
+            wide = wide.then(literal(name).runs(*name));
+        }
+        let registry = CommandRegistry::new(vec![wide]).unwrap();
+        let held = PermissionSet::all();
+
+        let chat = registry
+            .describe_in("wide", &[], &held, HelpLayout::Chat)
+            .unwrap();
+        let terminal = registry.describe("wide", &[], &held).unwrap();
+
+        let lines = plain(&chat);
+        assert_eq!(lines[1..9].len(), 8);
+        assert_eq!(lines[8], "wide c08");
+        assert_eq!(
+            lines[lines.len() - 1],
+            "Showing 8 of 10 paths. Type help wide <subcommand> to narrow them down."
+        );
+        assert!(plain(&terminal).iter().any(|line| line == "wide c10"));
+    }
+
+    #[test]
+    fn paths_that_branch_after_the_player_slot_are_not_narrowed_by_subcommand() {
+        let mut slot = player();
+        for name in &NAMES[..9] {
+            slot = slot.then(literal(name).runs(*name));
+        }
+        let kill = command("kill", "command.kill")
+            .target(TargetRule::Online)
+            .then(slot);
+        let registry = CommandRegistry::new(vec![kill]).unwrap();
+
+        let lines = plain(
+            &registry
+                .describe_in("kill", &[], &PermissionSet::all(), HelpLayout::Chat)
+                .unwrap(),
+        );
+
+        assert_eq!(lines[lines.len() - 1], "Showing 8 of 9 paths.");
     }
 
     #[test]

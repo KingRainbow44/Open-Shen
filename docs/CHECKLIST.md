@@ -413,7 +413,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
-- [ ] **ACC 1.39** Consoles, targets and permissions (8 tests): ACC-210, ACC-347
+- [ ] **ACC 1.39** Consoles, targets and permissions (10 tests): ACC-209, ACC-210, ACC-347
 - [ ] **ACC 1.41** World and combat commands (1 test): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239, ACC-325
@@ -690,6 +690,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (map the 7.2 artifact set entry's maps at 4 and 5 and list at 6 and the reliquary pair's prop at 7 and weight at 12 in base and v72, then fill the set requests from `AvatarRecommendDataExcelConfigData`, 056 12-06): ACC-177 (test)
 - [ ] build (nickname targeting in the command dispatcher, which reads `player.online`): PLT-317 (test)
 - [ ] build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap, 045 12-06): CMB-109 (test)
+- [ ] build (the frontends on the new command line path, 088 phase C0): ACC-349
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's list at 14; which of 9326's lists at 2 and 8 holds the per-element sets; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 056 12-06): ACC-177 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the enter step runs on a console-spawned `AirflowField` and passes every 2 s, but sends `WatcherEventTypeNotify` type 5 only while the watcher trigger table holds type 5; read that table's keys (+0x38 of the global at +0xA9C0) while 1026 is listed, 009 12-06, request noted for lane B 12-06): QST-151 (test)
