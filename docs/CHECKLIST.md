@@ -413,7 +413,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
-- [ ] **ACC 1.39** Consoles, targets and permissions (37 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
+- [ ] **ACC 1.39** Consoles, targets and permissions (40 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
 - [ ] **ACC 1.40** Item, prop and character commands (12 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
 - [ ] **ACC 1.41** World and combat commands (36 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (8 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329
@@ -695,6 +695,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the run the `ABC` page's start and pick ask for with `GCGAutoBattleCardChooseReq`, 7.2 7097, refused `FEATURE_CLOSED` until then; what follows it is server data, 079 "Automatic Artistry runs", 074 12-09): GCG-65 (test), PRO-319 (test)
 - [ ] build (nickname targeting in the command dispatcher, which reads `player.online`): PLT-317 (test)
 - [ ] build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap, 045 12-06): CMB-109 (test)
+- [ ] build (the quest book branch's `quest var`, `quest global` and `quest rollback` on the command tree): ACC-347 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's list at 14; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 056 12-06): ACC-177 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the enter step runs on a console-spawned `AirflowField` and passes every 2 s, but sends `WatcherEventTypeNotify` type 5 only while the watcher trigger table holds type 5; read that table's keys (+0x38 of the global at +0xA9C0) while 1026 is listed, 009 12-06, request noted for lane B 12-06): QST-151 (test)
