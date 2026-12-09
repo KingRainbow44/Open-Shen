@@ -27,8 +27,9 @@ use open_shen_proto::game::{
     SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SpiceActivityProcessFoodReq,
     SpiceActivityProcessFoodRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
     StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
-    SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UseTreasureKeyReq,
-    UseTreasureKeyRsp,
+    SumoSwitchTeamRsp, TowerDefenseEnterDungeonReq, TowerDefenseEnterDungeonRsp,
+    TowerDefenseOperationReq, TowerDefenseOperationRsp, TriggerRoguelikeRuneReq,
+    TriggerRoguelikeRuneRsp, UseTreasureKeyReq, UseTreasureKeyRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -98,6 +99,39 @@ activity_stubs! {
     // The game seam answers it only with world-dungeon; this covers the builds without.
     TriggerRoguelikeRuneReq => TriggerRoguelikeRuneRsp,
     UseTreasureKeyReq => UseTreasureKeyRsp,
+}
+
+/// Tower defense is an activity with no module whose requests live in `cmd_tower.proto`.
+pub(crate) fn register_tower_defense_stubs(r: &mut Registrar) {
+    r.on_request_fallback(on_tower_defense_enter);
+    r.on_request_fallback(on_tower_defense_operation);
+}
+
+fn on_tower_defense_enter(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: TowerDefenseEnterDungeonReq,
+) -> TowerDefenseEnterDungeonRsp {
+    stubbed("TowerDefenseEnterDungeonReq");
+    TowerDefenseEnterDungeonRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        level_id: req.level_id,
+        skill_id_list: req.skill_id_list,
+        is_restart: req.is_restart,
+        ..TowerDefenseEnterDungeonRsp::default()
+    }
+}
+
+fn on_tower_defense_operation(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: TowerDefenseOperationReq,
+) -> TowerDefenseOperationRsp {
+    stubbed("TowerDefenseOperationReq");
+    TowerDefenseOperationRsp {
+        retcode: Retcode::ACTIVITY_CLOSE.0,
+        ..TowerDefenseOperationRsp::default()
+    }
 }
 
 /// One `debug!` per request name per process.

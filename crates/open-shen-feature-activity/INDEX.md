@@ -140,7 +140,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
   3.4 arena start, buoyant combat start, Aster mid difficulty and the fleur fair music start and
-  minigame replay are stubbed too for builds without world-play.
+  minigame replay are stubbed too for builds without world-play; the tower defense enter and
+  operation requests (`cmd_tower.proto`) answer `RET_ACTIVITY_CLOSE` too.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,
