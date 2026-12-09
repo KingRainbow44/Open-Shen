@@ -1,9 +1,9 @@
-//! Fixtures the command tests share: a stub lookup, two players and a line runner.
+//! Fixtures the command tests share: a stub lookup, two players and line runners.
 
 use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{
     Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
-    LookupKey, OnlinePlayer, Players, Reply, Resolved, TargetSource, render,
+    LookupKey, OnlinePlayer, Players, Resolved, TargetSource, render,
 };
 use open_shen_transport::admin::admin_op;
 use open_shen_types::{PermissionSet, SPLIT_COMMANDS, Uid};
@@ -14,13 +14,17 @@ pub(crate) const ME: Uid = Uid(100_000_001);
 pub(crate) const LUMINE: Uid = Uid(100_000_002);
 pub(crate) const MORA: u32 = 202;
 
-/// Any decimal id of any table, and Mora by name.
+/// Any decimal id of any table, any word of a keyed-by-name one, and Mora by name.
 struct Ids;
 
 impl Lookup for Ids {
     fn resolve(&self, key: LookupKey, word: &str, _: &LookupCx<'_>) -> Resolved {
         if key == LookupKey::Item && word.eq_ignore_ascii_case("mora") {
             return Resolved::One(MORA);
+        }
+
+        if matches!(key, LookupKey::DropTag | LookupKey::GroupVar) {
+            return Resolved::Word(word.into());
         }
 
         match word.parse() {
@@ -103,26 +107,27 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
 /// What `line` parses to through `command` alone, typed by me holding every node.
 ///
 /// The reply's first line when it runs nothing, as a world command's line never builds here.
-// Every world command on the tree so far is feature-gated.
-#[cfg_attr(
-    not(any(
-        feature = "feature-exploration",
-        feature = "feature-gcg",
-        feature = "feature-home",
-        feature = "feature-widget",
-        feature = "world-play"
-    )),
-    allow(dead_code)
-)]
 pub(crate) fn parsed(command: CommandDef<Handler>, line: &str) -> Result<Args, String> {
+    parsed_with_handler(command, line).map(|(_, args)| args)
+}
+
+/// The handler and args `line` parses to through `command`, typed by me holding every node.
+///
+/// A refusal is the reply's first line.
+pub(crate) fn parsed_with_handler(
+    command: CommandDef<Handler>,
+    line: &str,
+) -> Result<(Handler, Args), String> {
     let trees = CommandTrees::new(vec![command]).expect("the command builds");
     let held = PermissionSet::all();
-    let first = |reply: &Reply| render::plain(reply).into_iter().next().unwrap_or_default();
+    let first = |lines: Vec<String>| lines.into_iter().next().unwrap_or_default();
 
     match trees.run_line(line, &context(&held, TargetSource::None)) {
-        LineOutcome::Run(dispatch) => Ok(dispatch.parsed.args.clone()),
-        LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => Err(first(&reply)),
-        LineOutcome::Denied(denied) => Err(first(&denied.reply())),
+        LineOutcome::Run(dispatch) => Ok((*dispatch.handler, dispatch.parsed.args)),
+        LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => {
+            Err(first(render::plain(&reply)))
+        }
+        LineOutcome::Denied(denied) => Err(first(render::plain(&denied.reply()))),
         LineOutcome::SetTarget(_) => panic!("{line} named the target builtin"),
     }
 }

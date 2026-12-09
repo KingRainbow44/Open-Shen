@@ -64,8 +64,7 @@ every frontend awaits (`Console`).
   card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
 - `mod.rs`: The stock specs (`help`, `target`,
   `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
-  `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
-  `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`,
+  `clock`, `dailytask`, `daily`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `train`, `abysswar`,
   `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
@@ -133,27 +132,26 @@ every frontend awaits (`Console`).
   `CommandError`.
 - `remote.rs`: `command_info`, `reported` (every spec, and every typed command with its tree, for
   node), the `TargetRule` to `CommandTargetRule` conversion.
-- `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a
-  group loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP
-  REG`, world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
-  target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a script event raised
-  on such a group, no official twin), `group droptag <group_id> <config_id> <drop_tag> [level]` (no
-  official twin, world-gadget's `set_chest_drop_tag` on a standing common chest of such a group),
-  `group setvar <group_id> <name> <value>` (official GM `GROUP SETVAR`, world-group's
-  `set_variable`), `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`: `unload_group`
-  then `find_or_load_group`), `group suite <group_id> <suite_id>` (official GM `GROUP REFRESH`,
-  world-group's `refresh` to that suite, script `RefreshGroup`'s path), `worktop
-  <config_id|entity_id> <option_id>` (world-gadget's `select_by_gm`, every check of
-  `SelectWorktopOptionReq`; a config id must be unique among the scene's worktops), `leveltag <id>`
-  (official GM `LEVEL_TAG CHANGE`, no cooldown, the target's own world only), `dungeon <id>`
-  (official GM `DUNGEON`, the seam's `enter_by_gm`), `dungeonteam <id>` (no official twin,
-  world-dungeon's `enter::candidate::form_by_gm` on the host) and `randtask <id>` (official GM
-  `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
+- `scene.rs`: World commands on the tree. `suite <player> <group> <suite>` (an extra suite on a
+  group loaded in the target's scene), `dynamicgroup reg <player> <group>` (world-group's
+  `register_dynamic_group` on a `dynamic_load` group of the target's scene, the target as owner),
+  `group event <player> <group> <event> [param1 [param2 [param3 [source]]]]` (a script event
+  raised on such a group), `group droptag <player> <group> <config_id> <drop_tag> [level]`
+  (world-gadget's `set_chest_drop_tag` on a standing common chest of such a group), `group setvar
+  <player> <group> <variable> <value>` (world-group's `set_variable`), `group reload <player>
+  <group>` (`unload_group` then `find_or_load_group`), `group suite <player> <group> <suite>`
+  (world-group's `refresh` to that suite, script `RefreshGroup`'s path), `worktop <player>
+  <config_id|entity_id> <option>` (`WorktopRef`, world-gadget's `select_by_gm`, every check of
+  `SelectWorktopOptionReq`; a config id must be unique among the scene's worktops), `leveltag
+  <player> <level_tag>` (no cooldown, the target's own world only), `dungeon <player> <dungeon>`
+  (the seam's `enter_by_gm`), `dungeonteam <player> <dungeon>` (world-dungeon's
+  `enter::candidate::form_by_gm` on the host) and `randtask <player> <rand_task>` (the seam's
+  `create_rand_task_by_gm`); `presence` and `NOT_IN_A_SCENE`, shared with `combat.rs`.
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
-- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args a
-  world command's line parses to, the check
+- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args
+  (and with `parsed_with_handler` the handler) a line parses to, the check
   that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
   back to the same arguments.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
