@@ -230,6 +230,9 @@ message CommandServersReq
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated
+message CommandSuggestion
+  field 1 insert string implicit
+  field 2 label string implicit
 message CommandTreeNode
   field 1 literal CommandLiteral implicit oneof kind
   field 2 argument CommandArgument implicit oneof kind
@@ -1054,6 +1057,7 @@ message RegisterServerRsp
 message RegisteredCommand
   field 1 info CommandInfo implicit
   field 2 server_ids uint32 repeated
+  field 3 differs bool implicit
 message ReleaseHomeNotify
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
@@ -1241,6 +1245,18 @@ message StyledLine
 message StyledSpan
   field 1 text string implicit
   field 2 style TextStyle implicit
+message SuggestCommandReq
+  field 1 caller CallerInfo implicit
+  field 2 permissions string implicit
+  field 3 target_uid uint32 implicit
+  field 4 line string implicit
+  field 5 cursor uint32 implicit
+message SuggestCommandRsp
+  field 1 retcode int32 implicit
+  field 2 start uint32 implicit
+  field 3 end uint32 implicit
+  field 4 items CommandSuggestion repeated
+  field 5 hints string repeated
 message SyncMatchUnitReq
   field 1 uid uint32 implicit
   field 2 players MatchPlayerInfo repeated

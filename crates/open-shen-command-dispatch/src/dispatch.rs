@@ -341,6 +341,7 @@ impl<K: Hooks> Dispatcher<K> {
                     server: None,
                     op,
                     line: Some(row.line(line)),
+                    language: line.language.map(str::to_owned),
                 })
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),

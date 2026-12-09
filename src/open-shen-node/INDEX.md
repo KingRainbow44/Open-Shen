@@ -33,4 +33,4 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/store/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`,
   `RegisteredCommand`, `CommandMatch`, `CommandListing`; register, heartbeat, unregister,
   `mark_down`, `forgive_stall`, list, the merged command table (stock rows on request, trees as
-  sent) and `command_servers` (names only for a `Custom` route) on `NodeStore`.
+  sent, a name games sent otherwise marked) and `command_servers` (names only for a `Custom` route) on `NodeStore`.

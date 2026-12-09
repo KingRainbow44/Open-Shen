@@ -196,6 +196,7 @@ message ListCommandsReq {
 message RegisteredCommand {
   CommandInfo info = 1;
   repeated uint32 server_ids = 2;
+  bool differs = 3; // another of server_ids sent this name with another row or tree
 }
 
 message ListCommandsRsp {

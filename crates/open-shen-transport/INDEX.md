@@ -14,7 +14,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (grant, teleport, spawn, set prop, quest, quest report, heal, kick, online count, announce,
   mail, custom with its tree hash, grant product, unlock map, godmode, audit result, charge-back,
   rename verdict, rename reset), `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp`
-  (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`), `ServerAnnounce`, `ExportedPlayer`
+  (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`), `SuggestCommandReq/Rsp` with
+  `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
   and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
@@ -65,14 +66,16 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
-- `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from), `AdminOutcome`, `AdminError` and its reply codes,
+- `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
+  language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes,
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
   `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
   `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
   the uid's multi partition, a named region), `run_command` (audited here only when no game
-  answers), `list_online` (no audit row), the account calls behind the grant guard
+  answers), `list_online`, `commands` (node's table with the stock rows) and `suggest` (on the
+  target's game, else the lowest live one), none of them audited, the account calls behind the grant guard
   (`replace_permissions` too, a typed line's row carrying it), `find_players`, `player_status`,
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
@@ -92,7 +95,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
-  `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
+  `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::ADMIN_SUGGEST`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
   `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::HOME_OWNER_FACTS`, `game::MAIL_GLOBAL`,
   `game::MATCH_RESULT`,
   `game::MP_APPLY`, `game::MP_APPLY_RESULT`, `game::MP_MATCH_JOIN`, `game::PLAYER_KICK`,

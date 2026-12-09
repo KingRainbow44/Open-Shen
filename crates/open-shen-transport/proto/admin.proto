@@ -213,7 +213,29 @@ message RunCommandRsp {
   string message = 3;
   repeated string output = 4;
   int32 game_retcode = 5;
-  repeated StyledLine styled = 6; // `output` with styles, line for line
+  repeated StyledLine styled = 6; // the reply's lines with styles; `output` adds caret lines
+}
+
+// R.game.{id}.admin.suggest; cursor and the reply's range are UTF-8 byte offsets into line
+message SuggestCommandReq {
+  CallerInfo caller = 1;
+  string permissions = 2;   // PermissionSet::to_db_string
+  uint32 target_uid = 3;    // 0: none
+  string line = 4;
+  uint32 cursor = 5;
+}
+
+message SuggestCommandRsp {
+  int32 retcode = 1;
+  uint32 start = 2;         // an item replaces start..end
+  uint32 end = 3;
+  repeated CommandSuggestion items = 4;
+  repeated string hints = 5;
+}
+
+message CommandSuggestion {
+  string insert = 1;
+  string label = 2;
 }
 
 // R.game.server.announce, a topic every game receives

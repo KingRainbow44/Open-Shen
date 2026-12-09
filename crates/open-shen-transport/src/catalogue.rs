@@ -78,7 +78,8 @@ pub mod game {
         GlobalMailNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq, HomeOwnerFactsRsp,
         KickPlayerNotify, MatchResultNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
         MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
-        RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
+        RunCommandRsp, ServerAnnounce, SocialPushNotify, SuggestCommandReq, SuggestCommandRsp,
+        TunnelOpenReq, TunnelOpenRsp,
     };
 
     /// `R.game.activity.changed`, fan-out: every game refetches the calendar once.
@@ -90,6 +91,9 @@ pub mod game {
     /// `R.game.{id}.admin.run`, a raw command line parsed by the game the router picked.
     pub const ADMIN_RUN: InstanceRpc<RunCommandReq, RunCommandRsp> =
         InstanceRpc::new(ServiceKind::Game, "admin.run");
+    /// `R.game.{id}.admin.suggest`, completion of a line through the game's names and players.
+    pub const ADMIN_SUGGEST: InstanceRpc<SuggestCommandReq, SuggestCommandRsp> =
+        InstanceRpc::new(ServiceKind::Game, "admin.suggest");
 
     /// `R.game.{id}.home.drop`, from node when a re-announce gave the home to another game.
     pub const HOME_DROP: InstanceTopic<DropHomeNotify> =
@@ -443,6 +447,7 @@ mod tests {
         subjects.push(game::ACTIVITY_CHANGED.to(&dev).unwrap().subject);
         subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
+        subjects.push(game::ADMIN_SUGGEST.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
         subjects.push(game::HOME_ENTER.to(&dev, id).unwrap().subject);
@@ -659,11 +664,13 @@ mod tests {
         let subjects = [
             game::ADMIN_COMMAND.to(&dev, id).unwrap().subject,
             game::ADMIN_RUN.to(&dev, id).unwrap().subject,
+            game::ADMIN_SUGGEST.to(&dev, id).unwrap().subject,
             game::SERVER_ANNOUNCE.to(&dev).unwrap().subject,
         ];
         let table = [
             "dev.game.3.admin.command",
             "dev.game.3.admin.run",
+            "dev.game.3.admin.suggest",
             "dev.game.server.announce",
         ];
         assert_eq!(subjects.map(|subject| subject.as_str().to_owned()), table);
