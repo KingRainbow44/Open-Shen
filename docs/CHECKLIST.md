@@ -372,7 +372,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (12 tests): ACC-221, ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
 - [ ] **Batch 3** Needs a pack edit (50 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22, FEA-349
 - [ ] **Batch 4** Needs time shift / reset (32 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266, FEA-77, FEA-57
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (86 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337, FEA-349, FEA-415, PRO-335
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (87 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337, FEA-349, FEA-415, PRO-335, PRO-319
 - [ ] **Batch 6** Serenitea Pot (own realm) (17 tests): WLD-333, WLD-174, WLD-77, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427, PRO-133
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (4 tests): GCG-5, GCG-10, GCG-13, GCG-41 (two of its checks need a pre-7.2 client), PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (2 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -691,8 +691,7 @@ queued: builds, client recovery by method, then server data.
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a server debug log of each hit's client number beside both creatures' fight props, levels and attack site, which only the server holds; then record a 7.2 session of hits for the golden test, 043 12-06): CMB-31
-- [ ] build (map 7.2 cmd 7097 in the protocol repository, the `ABC` page's start: packed repeated uint32 at 1, bool at 5, 074 12-06): GCG-65 (test)
-- [ ] build (name `SceneChangeTagReq`'s scene tag (7.2 field 6 or 13, unnamed in every version) and the 7.2 `SceneChangeTagRsp` in the protocol repository, then find what sends 9987, 089 12-09): WLD-434 (test)
+- [ ] build (the run the `ABC` page's start and pick ask for with `GCGAutoBattleCardChooseReq`, 7.2 7097, refused `FEATURE_CLOSED` until then; what follows it is server data, 079 "Automatic Artistry runs", 074 12-09): GCG-65 (test), PRO-319 (test)
 - [ ] build (nickname targeting in the command dispatcher, which reads `player.online`): PLT-317 (test)
 - [ ] build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap, 045 12-06): CMB-109 (test)
 - [ ] build (the frontends on the new command line path, 088 phase C0): ACC-349
@@ -719,9 +718,12 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick; the duel's PVE info panel carries a reinforcement tip, `MonoGcgUIActiveProxyPveInfo.PveTipsReinforce`, the read noted for lane C 12-06): GCG-16 (test), GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the page that sends `ActivityTakeWatcherRewardBatchReq` (24101), R12-1; 5177's page claims its one watcher alone, FEA-337): FEA-338 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client; noted for lane A 12-06): FEA-7
-- [ ] client recovery (static: the reply to 7.2 cmd 7097, the `ABC` page's start, and the match it leads to; the page itself needs only `is_mode_open`, 074 12-06): GCG-65 (test), PRO-319 (test)
 - [ ] client recovery (static: the page that sends `GetShopBatchReq`): FEA-420 (test)
-- [ ] client recovery (static: which 7.2 UI sends 4942): QST-310 (test)
+- [ ] client recovery (static: which 7.2 quest's client Lua calls `ActorUtils.FinishQuestWithParam`, the 4942 sender): QST-310 (test)
+- [ ] client recovery (static: which 7.2 talk carries a change scene tag action, the only 9987 sender): WLD-434 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: quest 7030's talk action 535 carries sceneTagId 2143, which must sit at config +0x60 for field 6 to be the tag): WLD-434 (test)
+- [ ] client recovery (static: which of the quest module's six retcode-only replies is SceneChangeTagRsp): WLD-434 (test)
+- [ ] client recovery (static: which 7.2 avatar or gadget drives the scan manager that sends 8727): FEA-431 (test)
 - [ ] client recovery (static: which 7.2 UI sends 5776): PRO-332 (test)
 - [ ] client recovery (static: which 7.2 UI sends 24777): PRO-333 (test)
 - [ ] client recovery (static: which 7.2 UI sends 7120): PRO-334 (test)
@@ -753,7 +755,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
 - [ ] server data (079 "Avatar extra props"): ACC-299 (test)
-- [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test)
+- [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test), PRO-319 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Boss and blossom chests": the drop rows): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132

@@ -3993,3 +3993,11 @@ proves:
   `the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose`, seen failing on
   `todo!()` first. GCG-67's two Marjorie checks now start with `gcg level 1` and `gcg week 102`;
   not run.
+- [12-09-2026] (03:55:00) The `ABC` page's 7.2 cmd 7097 is mapped as `GCGAutoBattleCardChooseReq`
+  (base 2354; `choose_list` at 1, filled only by the pick page, and `is_continue` at 5, false from
+  the page's start and true from the settle page's continue; both names guessed) with its reply
+  `GCGAutoBattleCardChooseRsp` on 26937 (retcode at 12; its handler posts `GcgAbcPickFailed` on
+  12158, `GCG_AUTO_BATTLE_CARD_CHOOSE_LIST_ERROR`). The same module fires `GcgAbcGiveUp` from the
+  24960 reply and `GcgAbcShowSettle` from 28354. The server refuses 7097 `FEATURE_CLOSED`
+  (feature-gcg `auto_battle.rs`, PRO-319) so the page never waits; GCG-65's waiting lines name the
+  run's build and what follows 7097 (079 "Automatic Artistry runs").
