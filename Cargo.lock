@@ -4131,6 +4131,7 @@ name = "open-shen-world-scene"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-commands",
  "open-shen-common",
  "open-shen-ecs",
  "open-shen-proto",

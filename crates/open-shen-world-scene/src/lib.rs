@@ -4,6 +4,7 @@ pub mod aoi;
 pub mod area;
 pub mod authority;
 pub mod climate;
+pub mod commands;
 pub mod config;
 pub mod enter;
 pub mod entity;

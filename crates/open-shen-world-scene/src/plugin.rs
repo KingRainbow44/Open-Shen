@@ -113,6 +113,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::OWNED_WORLD);
 
     guard::register(r);
+    crate::commands::register(r);
 }
 
 fn init(world: &mut World, init: &WorldInit) {
