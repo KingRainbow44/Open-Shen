@@ -171,20 +171,20 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
   login burst's notify that drops the ended ones.
 - `use_item/mod.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets`
-  (the
-  seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
-  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, the seam's `allowed` verdict, held count, the use target, the
-  satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
-  an unlock item whose param names no recipe, forge, combine or furniture suite row is `FAIL`), `consume` (pays, runs
-  `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR`
-  target (none is `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for
-  `ADD_AVATAR_EXTRA_PROPERTY`, returns `ItemEffect`s for
-  the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
-  satiation fill, and `Picked` with what a selector chest's pick granted,
-  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick lines under
-  each op's limit, as a battle pass claim checks them), `UseOpClaims` and `claim_use_op`. An item
-  with any other
-  op or target answers `ITEM_NOT_USABLE` and is kept.
+  (the seam's view of the field, the current, the chosen and the born screen's avatar), `check_use`
+  (count, a weapon or artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, the seam's
+  `allowed` verdict, held count, the use target, the satiation filter, then each op's own check, the
+  revive dish's and the craft unlocks' included: an unlock item whose param names no recipe, forge,
+  combine or furniture suite row is `FAIL`), `consume` (pays, runs `ADD_ITEM`, `COMBINE_ITEM`
+  (exactly its param 0 at once, else `ITEM_COMBINE_COUNT_NOT_ENOUGH`, for one fixed line),
+  `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR` target (none is
+  `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for `ADD_AVATAR_EXTRA_PROPERTY`, returns
+  `ItemEffect`s for the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`,
+  `MAKE_GADGET` ops and the satiation fill, and `Picked` with what a selector chest's pick granted,
+  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick lines under each
+  op's limit, as a battle pass claim checks them), `UseOpClaims`, `claim_use_op` and
+  `claim_checked_use_op` (a claiming feature's own refusal, run before the item is taken). An item
+  with any other op or target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon/awaken.rs`: Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and
   `weaponAwaken` on the 7.2 shape (copies in `item_guid_list`, the `awakenMaterial` count):
   `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it

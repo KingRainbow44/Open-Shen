@@ -851,6 +851,9 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     stamina wheel grows by 20.
   - [x] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
     `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
+- [x] **ACC-380** A combine item (`ITEM_USE_COMBINE_ITEM`, 7.2's 101501-101506, 120068-120073, 120858, 120912, 120914, 121103, 121105, 121107 and 121376) is used only in exactly its param 0 count at once, else `UseItemRsp` retcode `ITEM_COMBINE_COUNT_NOT_ENOUGH` (700) with the bag count unchanged, and makes its param 1 item, param 2 of them whatever the count, under the use item limit; an item the bag can't hold refuses the use before anything is paid, as official `checkItemUseConfig` and `internalUseItem`. The outputs are 101507-101512; 101507 is use-on-gain (a codex unlock) and never lands in the bag.
+  - unit-tested: player-core `a_combine_item_takes_exactly_its_count_and_makes_its_item`, `a_combine_whose_item_the_bag_cannot_hold_keeps_its_pieces`
+  - [ ] **In-game:** `give 120858 3`, then use 3 from the bag; `UseItemRsp` carries retcode 0, the three leave and one 120859 is stored. `give 101501 10` and use 10; the ten leave, codex entry 50030001 unlocks (`CodexDataUpdateNotify`) and no 101507 is stored.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon/mod.rs`, `item/weapon/awaken.rs`, `item/equipment.rs`), game (seam `avatar/item.rs`). Plans: 055. Milestone: M4.
@@ -11665,6 +11668,12 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [ ] **In-game:** with a season set and open state 1301 open (`openstate 1301 1`), `time shift` past the schedule row's `mailDayCount` and relog; one battle pass reminder mail arrives, and no second one after another relog.
 - [x] **FEA-58** The pass (level, points, tracks, claims, plans, missions) is saved in the `feature-shop/battle-pass` save part; unknown track and status codes are dropped on load (relog checks: FEA-50, FEA-51).
   - unit-tested: feature-shop `each_part_round_trips`, `a_mission_of_unknown_status_is_dropped`
+- [x] **FEA-430** Using Gnostic Hymn - Old Notes (1201, `ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL`) unlocks the running season's paid track as buying it does; with no season or a paid track already it is refused (`BATTLE_PASS_NO_SCHEDULE`, `BATTLE_PASS_HAS_BUYED`) and kept, as official `checkCanBuyBattlePass`.
+  - plan: 055
+  - crates: feature-shop (`battle_pass/purchase.rs`, `lib.rs`), player-core (`item/use_item/mod.rs`), resources (`ItemUseOp`)
+  - unit-tested: player-core `a_claimed_op_whose_check_refuses_keeps_the_item`, `a_check_survives_unchecked_claims_of_its_op_on_either_side`; feature-shop `using_the_hymn_item_unlocks_the_paid_track_as_a_purchase`, `a_hymn_item_the_pass_cannot_take_is_refused_and_kept`
+  - see also: FEA-56
+  - [ ] **In-game:** with a season set and the free track, `give 1201 1`, then use it from the bag; the Battle Pass shows the paid track unlocked without a relog. `give 1201 1` again and use it; `UseItemRsp` carries retcode 1542 (`BATTLE_PASS_HAS_BUYED`) and the bag count of 1201 is unchanged.
 
 ### 10.4 Top-up and recharge
 Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantProduct`), sdk (`listPriceTier`). Plans: 064, 034, 035, 024. Milestone: M8.

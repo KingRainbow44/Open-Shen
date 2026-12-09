@@ -87,7 +87,8 @@ src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifi
 src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
 src/item/relic.rs      artifact stat rolls: pure math
 src/item/relic_upgrade.rs  artifact upgrade: exp walk and handler
-src/item/use_item.rs   UsePlan, check_use, consume, ItemEffect, UseOpClaims, claim_use_op
+src/item/use_item.rs   UsePlan, check_use, consume, ItemEffect, UseOpClaims, claim_use_op,
+                       claim_checked_use_op
 src/item/destroy.rs    DestroyMaterialReq, destroy returns
 src/item/cooldown.rs   ItemCooldowns
 src/item/expire.rs     MaterialDeletes, DeleteReturns, expiry timer, TakeMaterialDeleteReturnReq
@@ -1233,9 +1234,14 @@ pub enum ItemEffect {
 }
 
 #[derive(Resource, Default)]
-pub struct UseOpClaims(Vec<ItemUseOp>);
+pub struct UseOpClaims(Vec<(ItemUseOp, Option<UseOpCheck>)>);
+pub type UseOpCheck = fn(&mut World, Entity) -> Result<(), Retcode>;
 pub fn claim_use_op(world: &mut World, op: ItemUseOp);
+pub fn claim_checked_use_op(world: &mut World, op: ItemUseOp, check: UseOpCheck);
 ```
+
+A claim made with a check keeps it when the op is claimed again without one, in either order;
+two checks on one op fail a debug assertion.
 
 The game seam handles `UseItemReq` (official `onUseItemReq`): `isCurAvatarOnScene`
 (`AVATAR_NOT_ON_SCENE`), then echoes `guid`, `target_guid` and `option_idx`, builds `UseTargets`
@@ -1284,6 +1290,12 @@ is set on success.
    `CHEST_SELECT_ITEM` and `ADD_SELECT_ITEM` then check the pick as `ADD_ITEM` does (an item no
    table has is `FAIL`); `GRANT_SELECT_REWARD` needs the reward's row (`FAIL`) and checks its
    items with reason `NONE` under `USE_ITEM_REWARD` (official `checkGrantReward`).
+   `COMBINE_ITEM` (`[count, item, made]`) takes exactly param 0 at once, fewer or more being
+   `ITEM_COMBINE_COUNT_NOT_ENOUGH` (700), and checks its one line of `made` items as `ADD_ITEM`
+   does, so an item the bag can't hold is refused before anything is paid.
+7. A claimed op's own check, when its feature claimed it with `claim_checked_use_op` (agent: the
+   Gnostic Hymn item's `ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL` runs 064's purchase check, so a
+   refused unlock keeps the item); its retcode is answered and nothing is paid.
 
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
@@ -1296,7 +1308,8 @@ the count, on the targets),
 buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing), and the selector
 chests: `CHEST_SELECT_ITEM` (the picked `item:count`, the count times the uses) and
 `ADD_SELECT_ITEM` (one of the picked item whatever the used count, as official) under the
-`USE_ITEM` limit, `GRANT_SELECT_REWARD` (the picked reward once whatever the used count, through
+`USE_ITEM` limit, `COMBINE_ITEM` (param 2 of param 1 whatever the used count, under `USE_ITEM`),
+`GRANT_SELECT_REWARD` (the picked reward once whatever the used count, through
 `check_and_record_reward` under `USE_ITEM_REWARD`, official `grantReward`). A row with two or
 more `satiationParams` then fills the targets' satiation (official `afterUseItem`). Then
 `ItemUsed { item, count }` and the cooldown (`ItemCooldowns`, official `item_cd_map_` in the
@@ -2838,3 +2851,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `used_unlocks_survive_a_relog` and
   `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`. In-game: ACC-344, not
   run.
+- [12-09-2026] (03:01:21) `feat/player-core-item-use-ops` (ACC-380, FEA-430): `UseOpClaims`
+  carries an optional check per op, `claim_checked_use_op` adds one and `check_use` runs it after
+  each op's own check (rule 7); a re-claim keeps a check. `COMBINE_ITEM` is built (rule 6 and
+  `consume`). Tests: player-core `a_claimed_op_whose_check_refuses_keeps_the_item`,
+  `a_check_survives_unchecked_claims_of_its_op_on_either_side`,
+  `a_combine_item_takes_exactly_its_count_and_makes_its_item` and
+  `a_combine_whose_item_the_bag_cannot_hold_keeps_its_pieces`. In-game: ACC-380, not run.
