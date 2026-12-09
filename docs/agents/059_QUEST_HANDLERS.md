@@ -3959,14 +3959,16 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     entries from a view model whose source module is untraced.
   - Not built: the scenery notify needs the protocol repository (outside this task) and the
     field order above; the rest still waits on client recovery.
-- [12-09-2026] (02:30:00) `feat/player-quest-unanswered-requests`, PRO-327's quest requests that
+- [12-09-2026] (02:26:19) `feat/player-quest-unanswered-requests`, PRO-327's quest requests that
   a 7.2 client can send (design, before the tests):
   - `AddQuestContentProgressBatchReq` (7.2 4942): each `QuestProgressInfo` goes through the same
     filter as `AddQuestContentProgressReq` (`client_plot(content_type, param, add) ->
     Option<ContentEvent>`, `FINISH_PLOT` and `NOT_FINISH_PLOT` only), and every plot entry moves
-    its content. The reply is `FAIL` when any entry was refused, `SUCC` otherwise. 7.2 has no
-    mapped reply (7.0's is 1797), so the gate drops it. Unit test:
-    `a_batch_moves_each_plot_entry_and_fails_on_any_other`.
+    its content. The reply is `FAIL` when any entry was refused, `SUCC` otherwise. A batch of
+    more than 32 entries is refused whole, as each entry runs a full drain. The 7.2 reply id is
+    unrecovered (7.0's is 1797), so the gate drops it. Unit tests:
+    `a_batch_moves_every_plot_entry`, `a_batch_with_a_non_plot_entry_fails_but_keeps_its_plots`,
+    `a_batch_past_the_cap_is_refused_without_moving_anything`.
   - `QuestFocusQuitReq` (700, reply 27014): the server never enters focus mode, so the answer is
     `QUEST_NOT_IN_FOCUS_MODE` (418) with the reason echoed.
   - `QuestQuickLaunchReq` (20326, reply 1657): quick launch is not built (the pack's
