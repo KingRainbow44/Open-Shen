@@ -1195,7 +1195,12 @@ mod tests {
         let materials = vec![material(101), material(102), material(202)];
         let materials = Table::from_rows("materials", materials).unwrap();
         pack.set_item(ItemTables { materials, ..ItemTables::default() });
-        let name = |id, name: &str| NameRow { kind: NameKind::Item, id, name: name.to_owned() };
+        let name = |id, name: &str| NameRow {
+            kind: NameKind::Item,
+            id,
+            name: name.to_owned(),
+            alias: false,
+        };
         let names = vec![name(101, "Fixture Ore"), name(102, "Fixture Ore Chunk")];
         pack.set_names(NameIndex::from_rows(BTreeMap::from([(Lang::En, names)])));
 

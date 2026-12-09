@@ -7,6 +7,9 @@ use crate::error::PackError;
 use crate::json::read_json;
 use crate::pack::PackDir;
 
+/// The first pack minor that writes every kind below and marks aliases.
+const NAME_KINDS_MINOR: u32 = 25;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum NameKind {
@@ -16,6 +19,36 @@ pub enum NameKind {
     Avatar,
     Quest,
     Scene,
+    Dungeon,
+    Activity,
+    Gallery,
+    GroupLink,
+    DailyTask,
+    RandTask,
+    AbyssWarLevel,
+    HomeModule,
+    ExpeditionPath,
+    GcgChar,
+    GcgCard,
+    /// Keyed by the card game level id, not the world level row's.
+    GcgWorldLevel,
+    /// Keyed by the level 1 area id.
+    ExploreArea,
+    EffigyChallenge,
+    Effigy2Level,
+    SlabDungeon,
+    AmusementStage,
+    ChessMap,
+    MpPlay,
+    HideAndSeekMap,
+    ProductMcoin,
+    ProductCard,
+    LevelTag,
+    MonsterAffix,
+    /// Ability and modifier names, the same in every language.
+    ServerBuff,
+    /// The client's `OPEN_STATE_*` enum names, the same in every language.
+    OpenState,
     /// A kind a newer pack added. Its rows are dropped when the index is built.
     #[serde(other)]
     Unknown,
@@ -98,6 +131,9 @@ pub struct NameRow {
     pub kind: NameKind,
     pub id: u32,
     pub name: String,
+    /// Is this a hand-written alias or a code name rather than a display name?
+    #[serde(default)]
+    pub alias: bool,
 }
 
 #[derive(Debug, Default)]
@@ -107,7 +143,7 @@ pub struct NameIndex {
 
 /// `entries` sorted by normalised name, then id.
 ///
-/// `by_id` indexes them by kind, id, then name.
+/// `by_id` indexes them by kind, id, display names before aliases, then name.
 #[derive(Debug)]
 struct LangNames {
     entries: Box<[NameEntry]>,
@@ -119,6 +155,7 @@ pub struct NameEntry {
     pub kind: NameKind,
     pub id: u32,
     pub name: Box<str>,
+    pub alias: bool,
     key: Box<str>,
 }
 
@@ -135,6 +172,14 @@ impl NameIndex {
     ///
     /// A missing language is not an error.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let minor = pack.manifest().format_minor;
+        if minor < NAME_KINDS_MINOR {
+            warn!(
+                "Index/Names: pack format_minor {minor} predates {NAME_KINDS_MINOR}, names of \
+                 dungeons, activities, open states and the other command kinds find nothing"
+            );
+        }
+
         let mut languages = BTreeMap::new();
         let mut errors = Vec::new();
         for lang in Lang::ALL {
@@ -194,7 +239,7 @@ impl NameIndex {
         )
     }
 
-    /// The id's least name in `lang` by plain string order. Never another language's.
+    /// The id's least display name in `lang`, else its least alias. Never another language's.
     pub fn name(&self, kind: NameKind, lang: Lang, id: u32) -> Option<&str> {
         let names = self.by_lang.get(&lang)?;
         let at = names
@@ -228,6 +273,7 @@ impl LangNames {
                 id: row.id,
                 key: normalise(&row.name).into(),
                 name: row.name.into(),
+                alias: row.alias,
             })
             .collect();
         entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
@@ -235,7 +281,7 @@ impl LangNames {
         let mut by_id: Vec<usize> = (0..entries.len()).collect();
         by_id.sort_by(|&a, &b| {
             let (a, b) = (&entries[a], &entries[b]);
-            (a.id_key(), &a.name).cmp(&(b.id_key(), &b.name))
+            (a.id_key(), a.alias, &a.name).cmp(&(b.id_key(), b.alias, &b.name))
         });
 
         Self { entries: entries.into(), by_id: by_id.into() }
@@ -255,17 +301,20 @@ fn normalise(text: &str) -> String {
         .join(" ")
 }
 
+/// Each fitting id once, by its least fitting display name, else its least fitting alias.
 fn fits<'a>(kind: NameKind, entries: impl Iterator<Item = &'a NameEntry>) -> NameMatch {
-    let mut fits: Vec<(u32, String)> = entries
-        .filter(|entry| entry.kind == kind)
-        .map(|entry| (entry.id, entry.name.to_string()))
-        .collect();
-    fits.sort();
+    let mut fits: Vec<&NameEntry> = entries.filter(|entry| entry.kind == kind).collect();
+    fits.sort_by_key(|entry| (entry.id, entry.alias, &entry.name));
+    fits.dedup_by_key(|entry| entry.id);
 
     match fits.as_slice() {
         [] => NameMatch::None,
-        [(id, _), ..] if fits.iter().all(|(other, _)| other == id) => NameMatch::One(*id),
-        _ => NameMatch::Many(fits),
+        [one] => NameMatch::One(one.id),
+        _ => NameMatch::Many(
+            fits.iter()
+                .map(|entry| (entry.id, entry.name.to_string()))
+                .collect(),
+        ),
     }
 }
 
@@ -277,7 +326,11 @@ mod tests {
     use crate::config::ResourcesConfig;
 
     fn row(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow { kind, id, name: name.to_owned() }
+        NameRow { kind, id, name: name.to_owned(), alias: false }
+    }
+
+    fn alias(kind: NameKind, id: u32, name: &str) -> NameRow {
+        NameRow { alias: true, ..row(kind, id, name) }
     }
 
     fn english(rows: Vec<NameRow>) -> NameIndex {
@@ -342,19 +395,20 @@ mod tests {
     }
 
     #[test]
-    fn a_many_lists_every_fitting_name_of_each_id() {
+    fn a_many_lists_each_id_once_by_its_display_name() {
         let index = english(vec![
-            row(NameKind::Scene, 5, "Fixture Isle"),
-            row(NameKind::Scene, 3, "Fixture Worldmap"),
-            row(NameKind::Scene, 3, "Fixture World"),
+            row(NameKind::Avatar, 10000005, "Traveler"),
+            row(NameKind::Avatar, 10000007, "Traveler"),
+            alias(NameKind::Avatar, 10000005, "Traveler (male)"),
+            alias(NameKind::Avatar, 10000007, "Traveler (female)"),
+            row(NameKind::Avatar, 10000007, "Traveler Twin"),
         ]);
 
         assert_eq!(
-            index.lookup(NameKind::Scene, Lang::En, "fix"),
+            index.lookup(NameKind::Avatar, Lang::En, "trav"),
             NameMatch::Many(vec![
-                (3, "Fixture World".to_owned()),
-                (3, "Fixture Worldmap".to_owned()),
-                (5, "Fixture Isle".to_owned()),
+                (10000005, "Traveler".to_owned()),
+                (10000007, "Traveler".to_owned()),
             ])
         );
     }
@@ -418,7 +472,7 @@ mod tests {
         let rows: Vec<NameRow> = serde_json::from_str(
             r#"[
                 {"kind": "ITEM", "id": 101, "name": "Iron Chunk"},
-                {"kind": "FURNITURE", "id": 102, "name": "Iron Chair"}
+                {"kind": "NEWER_KIND", "id": 102, "name": "Iron Chair"}
             ]"#,
         )
         .unwrap();
@@ -429,6 +483,83 @@ mod tests {
         assert_eq!(
             index.lookup(NameKind::Unknown, Lang::En, "iron"),
             NameMatch::None
+        );
+    }
+
+    #[test]
+    fn every_kind_the_pack_tool_writes_reads_back_as_that_kind() {
+        let kinds = [
+            ("ITEM", NameKind::Item),
+            ("MONSTER", NameKind::Monster),
+            ("GADGET", NameKind::Gadget),
+            ("AVATAR", NameKind::Avatar),
+            ("QUEST", NameKind::Quest),
+            ("SCENE", NameKind::Scene),
+            ("DUNGEON", NameKind::Dungeon),
+            ("ACTIVITY", NameKind::Activity),
+            ("GALLERY", NameKind::Gallery),
+            ("GROUP_LINK", NameKind::GroupLink),
+            ("DAILY_TASK", NameKind::DailyTask),
+            ("RAND_TASK", NameKind::RandTask),
+            ("ABYSS_WAR_LEVEL", NameKind::AbyssWarLevel),
+            ("HOME_MODULE", NameKind::HomeModule),
+            ("EXPEDITION_PATH", NameKind::ExpeditionPath),
+            ("GCG_CHAR", NameKind::GcgChar),
+            ("GCG_CARD", NameKind::GcgCard),
+            ("GCG_WORLD_LEVEL", NameKind::GcgWorldLevel),
+            ("EXPLORE_AREA", NameKind::ExploreArea),
+            ("EFFIGY_CHALLENGE", NameKind::EffigyChallenge),
+            ("EFFIGY2_LEVEL", NameKind::Effigy2Level),
+            ("SLAB_DUNGEON", NameKind::SlabDungeon),
+            ("AMUSEMENT_STAGE", NameKind::AmusementStage),
+            ("CHESS_MAP", NameKind::ChessMap),
+            ("MP_PLAY", NameKind::MpPlay),
+            ("HIDE_AND_SEEK_MAP", NameKind::HideAndSeekMap),
+            ("PRODUCT_MCOIN", NameKind::ProductMcoin),
+            ("PRODUCT_CARD", NameKind::ProductCard),
+            ("LEVEL_TAG", NameKind::LevelTag),
+            ("MONSTER_AFFIX", NameKind::MonsterAffix),
+            ("SERVER_BUFF", NameKind::ServerBuff),
+            ("OPEN_STATE", NameKind::OpenState),
+        ];
+        let rows: Vec<serde_json::Value> = kinds
+            .iter()
+            .map(|(label, _)| serde_json::json!({"kind": label, "id": 7, "name": label}))
+            .collect();
+
+        let rows: Vec<NameRow> = serde_json::from_value(rows.into()).unwrap();
+        let index = english(rows);
+
+        assert_eq!(index.len(), kinds.len());
+        for (label, kind) in kinds {
+            assert_eq!(
+                index.lookup(kind, Lang::En, label),
+                NameMatch::One(7),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_alias_leaves_the_display_name_alone() {
+        let rows: Vec<NameRow> = serde_json::from_str(
+            r#"[
+                {"kind": "AVATAR", "id": 10000007, "name": "Traveler"},
+                {"kind": "AVATAR", "id": 10000007, "name": "Lumine", "alias": true},
+                {"kind": "MONSTER", "id": 28010101, "name": "Animal_Boar_01", "alias": true}
+            ]"#,
+        )
+        .unwrap();
+
+        let index = english(rows);
+
+        assert_eq!(
+            index.name(NameKind::Avatar, Lang::En, 10000007),
+            Some("Traveler")
+        );
+        assert_eq!(
+            index.name(NameKind::Monster, Lang::En, 28010101),
+            Some("Animal_Boar_01")
         );
     }
 
