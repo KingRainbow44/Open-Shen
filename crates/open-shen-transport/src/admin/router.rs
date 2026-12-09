@@ -618,11 +618,11 @@ impl AdminRouter {
                 Err(AdminError::BadArgument(lines.join(" ")))
             }
             report => {
-                let reply = Reply {
-                    status: Status::Success,
-                    lines: report.lines,
-                    breaks: Vec::new(),
+                let status = match report.failed {
+                    0 => Status::Success,
+                    _ => Status::Warning,
                 };
+                let reply = Reply { status, lines: report.lines, breaks: Vec::new() };
 
                 Ok(AdminOutcome::from_reply(&reply))
             }
@@ -4509,9 +4509,10 @@ mod tests {
         let outcome = append.message.entry.clone().unwrap().outcome;
         append.reply(&AppendAuditRsp::default()).await.unwrap();
 
-        let lines = run.await.unwrap().unwrap().lines;
+        let ran = run.await.unwrap().unwrap();
+        assert_eq!(ran.status, Status::Warning);
         assert_eq!(
-            lines,
+            ran.lines,
             [
                 "Gate 1 could not apply the remaps for v72: no field SceneEntityInfo.entity_id.",
                 "Gate 2 could not apply the remaps for v72. The gate is unavailable. Try again \
