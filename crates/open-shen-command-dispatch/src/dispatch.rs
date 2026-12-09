@@ -214,12 +214,8 @@ impl<K: Hooks> Dispatcher<K> {
     /// What the line's caller may type at `cursor`, a byte offset into its text.
     pub async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
         let players = self.hooks.players().await;
-        let lookup = self.hooks.lookup(line.language);
-        let cx = context(line, lookup.as_ref(), &*players);
 
-        let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
-
-        registry.suggest(line.text, cursor, &cx)
+        self.suggest_with(line, cursor, &*players)
     }
 
     /// Replaces the other games' commands, keeping the previous ones on a failed fetch.
@@ -251,6 +247,25 @@ impl<K: Hooks> Dispatcher<K> {
         for rejected in rejected {
             warn!("node's command table: {rejected}");
         }
+    }
+
+    /// Who `player` arguments resolve against now, for a frontend that completes without waiting.
+    pub fn players(&self) -> BoxFuture<Box<dyn Players + Send + Sync>> {
+        self.hooks.players()
+    }
+
+    /// `suggest` over players gathered beforehand, for a frontend that cannot await.
+    pub fn suggest_with(
+        &self,
+        line: &Line<'_>,
+        cursor: usize,
+        players: &dyn Players,
+    ) -> Suggestions {
+        let lookup = self.hooks.lookup(line.language);
+        let cx = context(line, lookup.as_ref(), players);
+        let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
+
+        registry.suggest(line.text, cursor, &cx)
     }
 
     /// Everything up to the first await, under the registry's lock.
@@ -643,9 +658,62 @@ fn legacy_line<H>(tree: &CommandTree<H>, target: Option<Uid>, words: &[String]) 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_commands::{TargetRule, legacy};
+    use open_shen_commands::{
+        ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, Resolved, TargetRule, arg, command,
+        legacy, player,
+    };
 
     use super::*;
+
+    const LUMINE: Uid = Uid(100_000_002);
+
+    struct Mora;
+
+    impl Lookup for Mora {
+        fn resolve(&self, _: LookupKey, _: &str, _: &LookupCx<'_>) -> Resolved {
+            Resolved::One(202)
+        }
+
+        fn suggest(&self, _: LookupKey, _: &str, _: &LookupCx<'_>) -> Vec<Candidate> {
+            vec![Candidate { id: 202, name: "Mora".into(), detail: "".into() }]
+        }
+    }
+
+    struct Lumine;
+
+    impl Players for Lumine {
+        fn online(&self, _: &str) -> Vec<OnlinePlayer> {
+            vec![OnlinePlayer { uid: LUMINE, nickname: "Lumine".into() }]
+        }
+
+        fn known(&self, uid: Uid) -> bool {
+            uid == LUMINE
+        }
+    }
+
+    fn give() -> CommandRegistry<()> {
+        let give = command("give", "command.give")
+            .target(TargetRule::Player)
+            .then(player().then(arg("item", ArgType::lookup(LookupKey::Item)).runs(())));
+
+        CommandRegistry::new(vec![give]).unwrap()
+    }
+
+    fn labels_after_give(remembered: Option<PlayerSpec>) -> Vec<String> {
+        let all = PermissionSet::all();
+        let line = Line {
+            caller: Caller::Player(Uid(100_000_001)),
+            permissions: &all,
+            remembered,
+            language: None,
+            help: HelpLayout::Terminal,
+            text: "give ",
+        };
+
+        let found = give().suggest(line.text, line.text.len(), &context(&line, &Mora, &Lumine));
+
+        found.items.into_iter().map(|item| item.label).collect()
+    }
 
     #[tokio::test(start_paused = true)]
     async fn unknown_names_fetch_the_command_table_at_most_once_per_gap() {
@@ -691,6 +759,25 @@ mod tests {
         let line = legacy_line(&registry.commands()[0], Some(Uid(100_000_002)), &words);
 
         assert_eq!(line, r#"mail @100000002 "hi there" 202"#);
+    }
+
+    #[test]
+    fn a_remembered_target_lets_completion_offer_the_slot_after_the_player() {
+        let unaimed = labels_after_give(None);
+        let aimed = labels_after_give(Some(PlayerSpec::Uid(LUMINE)));
+
+        assert!(
+            unaimed.iter().any(|label| label.contains("Lumine")),
+            "{unaimed:?}"
+        );
+        assert!(
+            !unaimed.iter().any(|label| label.contains("Mora")),
+            "{unaimed:?}"
+        );
+        assert!(
+            aimed.iter().any(|label| label.contains("Mora")),
+            "{aimed:?}"
+        );
     }
 
     #[test]
