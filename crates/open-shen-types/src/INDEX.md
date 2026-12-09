@@ -18,7 +18,8 @@ retcodes, session values and permission sets.
   naming a refused retcode).
 - `command_grants.rs`: `SPLIT_COMMANDS`, every command with subcommand nodes and its subcommands,
   `PermissionSet::migrate_command_grants`, the one-time rewrite of grants stored before them, and
-  `PermissionSet::exact_command_warnings`, a warning per exact node that reaches no subcommand.
+  `PermissionSet::exact_command_warnings`, a warning per exact node that reaches no subcommand
+  (`exact_command_gaps`, each such node with the grant it suggests).
 - `ids/entity.rs`: `EntityId` (neutral `category << 27 | index`), `EntityCategory`, `to_wire` and
   `from_wire` per client shift, `is_client_allocated`, `i64` conversions for Lua.
 - `ids/item.rs`: `ItemCount`, an item id with a count.

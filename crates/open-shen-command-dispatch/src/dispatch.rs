@@ -168,7 +168,7 @@ impl Executed {
     fn target(target: Option<PlayerSpec>) -> Self {
         let (reply, target) = match target {
             Some(spec) => (
-                Reply::success(format!("Commands now aim at {spec}.")),
+                Reply::success(text!("Commands now aim at {spec:player}.", spec = &spec)),
                 TargetChange::Set(spec),
             ),
             None => (
@@ -818,8 +818,13 @@ async fn account_call(
             let mut reply =
                 Reply::success(text!("Account {id:value} now holds {set:value}.", id, set));
             if let Ok(stored) = PermissionSet::parse(&set) {
-                for warning in stored.exact_command_warnings() {
-                    reply = reply.line(warning);
+                for (node, grant) in stored.exact_command_gaps() {
+                    reply = reply.line(text!(
+                        "The node {node:value} grants none of its subcommands. Add {grant:value} \
+                         to grant them and nothing more.",
+                        node,
+                        grant
+                    ));
                 }
             }
 

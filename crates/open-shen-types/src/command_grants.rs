@@ -181,6 +181,19 @@ impl PermissionSet {
     ///
     /// None when the set denies every subcommand, since the wildcard would grant nothing.
     pub fn exact_command_warnings(&self) -> Vec<String> {
+        self.exact_command_gaps()
+            .into_iter()
+            .map(|(node, grant)| {
+                format!(
+                    "The node {node} grants none of its subcommands. Add {grant} to grant them \
+                     and nothing more."
+                )
+            })
+            .collect()
+    }
+
+    /// Each node `exact_command_warnings` warns about, with the grant it suggests.
+    pub fn exact_command_gaps(&self) -> Vec<(&'static str, String)> {
         SPLIT_COMMANDS
             .iter()
             .filter(|command| self.holds(&node(command.node)))
@@ -189,14 +202,7 @@ impl PermissionSet {
                 !subcommands.iter().any(|sub| self.allows(sub))
                     && subcommands.iter().any(|sub| !self.denies(sub))
             })
-            .map(|command| {
-                format!(
-                    "The node {} grants none of its subcommands. Add {} to grant them and nothing \
-                     more.",
-                    command.node,
-                    self.subcommand_grant(command)
-                )
-            })
+            .map(|command| (command.node, self.subcommand_grant(command)))
             .collect()
     }
 
