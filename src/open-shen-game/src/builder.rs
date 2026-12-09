@@ -392,6 +392,8 @@ mod tests {
     #[test]
     fn leaving_the_widget_plugin_out_drops_its_declared_node() {
         let builder = GameBuilder::stock().without(open_shen_feature_widget::PLUGIN);
+        #[cfg(feature = "script-feature-widget")]
+        let builder = builder.without(open_shen_script_feature_widget::PLUGIN);
 
         let lines = last_help_page(builder, open_shen_commands::HelpLayout::Unpaged);
 
