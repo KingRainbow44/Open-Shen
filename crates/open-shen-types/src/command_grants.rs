@@ -177,6 +177,43 @@ impl PermissionSet {
         (dropped, added)
     }
 
+    /// One warning per exact command node in the set that nothing in it lets reach a subcommand.
+    ///
+    /// None when the set denies every subcommand, since the wildcard would grant nothing.
+    pub fn exact_command_warnings(&self) -> Vec<String> {
+        SPLIT_COMMANDS
+            .iter()
+            .filter(|command| self.holds(&node(command.node)))
+            .filter(|command| {
+                let subcommands = command.subcommand_nodes();
+                !subcommands.iter().any(|sub| self.allows(sub))
+                    && subcommands.iter().any(|sub| !self.denies(sub))
+            })
+            .map(|command| {
+                format!(
+                    "The node {} grants none of its subcommands. Add {} to grant them and nothing \
+                     more.",
+                    command.node,
+                    self.subcommand_grant(command)
+                )
+            })
+            .collect()
+    }
+
+    /// The wildcard plus a denial of each node below the command this set doesn't allow yet.
+    fn subcommand_grant(&self, command: &SplitCommand) -> String {
+        let denials = command
+            .nodes_below()
+            .into_iter()
+            .filter(|below| !self.allows(below))
+            .map(|below| negated(&below).as_str().to_owned());
+
+        std::iter::once(format!("{}.*", command.node))
+            .chain(denials)
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
     fn holds(&self, node: &PermissionNode) -> bool {
         self.iter().any(|held| held == node)
     }
@@ -190,6 +227,13 @@ impl SplitCommand {
             .into_iter()
             .chain(self.extra)
             .map(|below| node(&format!("{}.{below}", self.node)))
+            .collect()
+    }
+
+    fn subcommand_nodes(&self) -> Vec<PermissionNode> {
+        self.subcommands
+            .iter()
+            .map(|subcommand| node(&format!("{}.{subcommand}", self.node)))
             .collect()
     }
 
@@ -395,6 +439,61 @@ mod tests {
         nodes.push("command.quest".to_owned());
 
         assert_eq!(migrated(&nodes.join(",")), GrantMigration::OverCap(66));
+    }
+
+    #[test]
+    fn an_exact_node_warning_names_the_grant_that_adds_only_the_subcommands() {
+        assert_eq!(
+            set("command.give,command.quest").exact_command_warnings(),
+            [
+                "The node command.quest grants none of its subcommands. Add \
+                 command.quest.*,-command.quest.others,-command.quest.force to grant them and \
+                 nothing more."
+            ]
+        );
+        assert_eq!(
+            set("command.quest,command.quest.others,command.time").exact_command_warnings(),
+            [
+                "The node command.quest grants none of its subcommands. Add \
+                 command.quest.*,-command.quest.force to grant them and nothing more.",
+                "The node command.time grants none of its subcommands. Add command.time.* to \
+                 grant them and nothing more."
+            ]
+        );
+    }
+
+    #[test]
+    fn exact_nodes_warn_as_the_table_says() {
+        let cases: &[(&str, &[&str])] = &[
+            (
+                "command.quest,command.spawn",
+                &["command.quest", "command.spawn"],
+            ),
+            ("command.quest,-command.quest.accept", &["command.quest"]),
+            ("command.quest,-command.quest.*", &[]),
+            ("*,command.quest,-command.quest.*", &[]),
+            ("command.quest,-command.quest", &[]),
+            ("admin.account.permissions", &["admin.account.permissions"]),
+            ("command.quest,command.quest.*", &[]),
+            ("command.quest,command.quest.accept", &[]),
+            ("command.*,command.quest", &[]),
+            ("*,command.quest", &[]),
+            ("command.give,-command.quest", &[]),
+            ("command.quest.*", &[]),
+            ("command.quest.accept", &[]),
+            ("command.give,command.kill", &[]),
+            ("", &[]),
+        ];
+
+        for (text, warned) in cases {
+            let warnings = set(text).exact_command_warnings();
+            let named: Vec<_> = warnings
+                .iter()
+                .filter_map(|warning| warning.strip_prefix("The node "))
+                .filter_map(|rest| rest.split_once(' ').map(|(node, _)| node))
+                .collect();
+            assert_eq!(named, *warned, "{text:?}");
+        }
     }
 
     #[test]
