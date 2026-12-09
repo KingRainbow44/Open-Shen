@@ -157,7 +157,7 @@ fn recommendation(
             };
             rsp.detail = Some(Response::ElementReliquaryResponse(response));
         }
-        // 7.2 only. Its set entry maps nothing past `permillage`, so there is no set to name.
+        // 7.2 only. Left empty: the client then builds the sets from its own table.
         Some(Request::ReliquarySetRequest(_)) => {
             rsp.detail = Some(Response::ReliquarySetResponse(Default::default()));
         }
