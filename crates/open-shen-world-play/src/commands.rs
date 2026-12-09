@@ -50,8 +50,9 @@ fn not_started(id: u32, error: &PlayError) -> Failure {
     match error {
         PlayError::UnknownGallery(_) => Failure::not_found(format!("No gallery has the id {id}.")),
         PlayError::GalleryRefused { code, .. } => Failure::refused(format!(
-            "Gallery {id} did not start ({code}). It must not be running already, no player \
-             may be in another gallery, and the player must stand in its scene, outside a home."
+            "Gallery {id} did not start ({code}). Check that it is not running already and \
+             that the player is in its scene, outside a home and in no other gallery, then try \
+             again."
         )),
         other => {
             warn!(%other, "gallery {id} did not start");
