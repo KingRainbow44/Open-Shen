@@ -11,7 +11,8 @@ the avatar save part and the avatar login notifies.
 
 - `anim.rs`: `AnimHash` (official `Avatar::anim_hash`, runtime only, never saved) and the
   `AvatarChangeAnimHashReq` handler (any avatar of the player, trial and mirror ones too; the guid
-  echoed either way), the hash written into `AvatarInfo` and `AvatarSceneInfo`.
+  echoed either way), the hash written into `AvatarInfo` and `AvatarSceneInfo`; the 7.2
+  `EntityChangeAnimHashReq` (the avatar by scene entity id, `ENTITY_NOT_EXIST` for none).
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a fallen avatar refused through the view's

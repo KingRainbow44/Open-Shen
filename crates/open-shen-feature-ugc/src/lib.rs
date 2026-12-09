@@ -26,6 +26,7 @@ fn build(r: &mut Registrar) {
     r.on_request(music::get_brief);
     r.on_request(music::publish_ugc);
     r.on_request(music::del_ugc);
+    r.on_request(music::vote);
     r.on_request(custom::get_custom_dungeon);
     r.on_request(custom::get_recommend);
     r.on_request(custom::get_store);

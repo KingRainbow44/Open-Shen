@@ -190,6 +190,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(expedition::on_get_reward);
     registrar.on_request(expedition::on_start);
     registrar.on_request(anim::on_change_anim_hash);
+    registrar.on_request(anim::on_entity_change_anim_hash);
     registrar.on_request(skin::fashion::on_avatar_change_costume);
     registrar.on_request(skin::fashion::on_avatar_wear_flycloak);
     registrar.on_request(skin::fashion::on_beyond_del_costume_set);

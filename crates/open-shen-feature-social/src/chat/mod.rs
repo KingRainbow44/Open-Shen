@@ -1,6 +1,7 @@
 //! Private chat: lines to the server contact stay here, lines to players go through multi.
 
 pub mod contact;
+pub(crate) mod stranger;
 
 use open_shen_common::ChatPace;
 use open_shen_common::proto::{ChatMessageBin, chat_message_bin};

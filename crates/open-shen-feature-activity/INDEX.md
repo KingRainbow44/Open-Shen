@@ -137,7 +137,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   pick is `avatar/selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`;
   `BeyondActivityTakeWatcherRewardReq` and its batch answer `ACTIVITY_CLOSE` (no Beyond activity).
 - `src/handlers/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
-  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
+  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the lantern card
+  favourite, adventurer statue edit and week active pairs of other files too; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
   3.4 arena start, buoyant combat start, Aster mid difficulty and the fleur fair music start and

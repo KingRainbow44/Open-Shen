@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{EntityId, Retcode, SceneId, SceneType, Uid};
+use open_shen_types::{EntityId, QuestId, Retcode, SceneId, SceneType, TalkId, Uid};
 
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 
@@ -29,6 +29,10 @@ pub enum SceneError {
     NotSceneOwner(Uid),
     #[error("tag {tag:?} does not belong to scene {scene}")]
     ForeignTag { scene: SceneId, tag: SceneTagId },
+    #[error("scene tag {0:?} has no row")]
+    UnknownTag(SceneTagId),
+    #[error("quest {quest} isn't running, or talk {talk} isn't its parent's")]
+    QuestNotRunning { quest: QuestId, talk: TalkId },
     #[error("scene {0} has no tags the owner can reach")]
     UnreachableTags(SceneId),
     #[error("level tag {tag:?} does not belong to scene {scene}")]
@@ -52,6 +56,7 @@ impl SceneError {
         match self {
             Self::UnknownScene(_) => Retcode::INVALID_SCENE_ID,
             Self::NotInScene(_) => Retcode::CUR_SCENE_IS_NULL,
+            Self::UnknownTag(_) => Retcode::NOT_FOUND_CONFIG,
             _ => Retcode::FAIL,
         }
     }
@@ -75,6 +80,7 @@ mod tests {
             ),
             (Retcode::CUR_SCENE_IS_NULL, WireRetcode::CUR_SCENE_IS_NULL),
             (Retcode::POINT_TOO_FAR, WireRetcode::POINT_TOO_FAR),
+            (Retcode::NOT_FOUND_CONFIG, WireRetcode::NOT_FOUND_CONFIG),
         ];
         for (ours, wire) in pairs {
             assert_eq!(ours.0, wire.0, "{wire:?}");

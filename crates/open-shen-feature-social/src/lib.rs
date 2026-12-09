@@ -47,5 +47,8 @@ fn build(r: &mut Registrar) {
     r.on_request(chat::on_read_private_chat);
     r.on_request(chat::on_get_emoji_collection);
     r.on_request(chat::on_set_emoji_collection);
+    r.on_request(chat::stranger::on_set_setting);
+    r.on_request(chat::stranger::on_pull);
+    r.on_request(chat::stranger::on_chat);
     r.on_event::<WallClockRewound>(chat::on_clock_rewound);
 }

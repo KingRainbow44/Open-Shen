@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     CheckUgcStateReq, CheckUgcStateRsp, CheckUgcUpdateReq, CheckUgcUpdateRsp, DelUgcReq, DelUgcRsp,
     GetUgcBriefInfoReq, GetUgcBriefInfoRsp, GetUgcReq, GetUgcRsp, PublishUgcReq, PublishUgcRsp,
-    SaveUgcReq, SaveUgcRsp, UgcNotify,
+    SaveUgcReq, SaveUgcRsp, UgcNotify, UgcVoteReq, UgcVoteRsp,
 };
 use open_shen_types::Retcode;
 
@@ -68,6 +68,16 @@ pub(crate) fn del_ugc(_: &mut World, _: &HandlerCtx, req: DelUgcReq) -> DelUgcRs
         retcode: Retcode::UGC_NOT_OPEN.0,
         ugc_guid: req.ugc_guid,
         ..DelUgcRsp::default()
+    }
+}
+
+/// No UGC of any type is ever published here, so there is nothing to vote on.
+pub(crate) fn vote(_: &mut World, _: &HandlerCtx, req: UgcVoteReq) -> UgcVoteRsp {
+    UgcVoteRsp {
+        ugc_guid: req.ugc_guid,
+        ugc_type: req.ugc_type,
+        retcode: Retcode::UGC_NOT_OPEN.0,
+        ..UgcVoteRsp::default()
     }
 }
 

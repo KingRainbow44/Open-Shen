@@ -78,3 +78,5 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `PlayerSetPauseReq`, the `Changed<WorldFacts>` system that resumes a clock in co-op,
   `on_clock_shifted` (login's `ServerTimeNotify` and `PlayerTimeNotify` to every player again)
   and the `PlayerTimeNotify` resend every 10 s of running player clock, started at `Login`.
+- `video.rs`: `GetStreamingVideoUrlReq`, answered `FEATURE_CLOSED` with the id echoed: the links
+  point at the official CDN.

@@ -14,6 +14,7 @@ pub mod resin;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod time;
+mod video;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -96,6 +97,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(level::on_adjust_world_level);
     registrar.on_request(level::on_take_level_reward);
     registrar.on_request(resin::on_buy_resin);
+    registrar.on_request(video::on_get_streaming_url);
     registrar.on_event::<PlayerEvent>(resin::on_player_event);
     registrar.on_event::<WallClockRewound>(resin::on_clock_rewound);
     registrar.on_event::<WallClockShifted>(time::on_clock_shifted);
