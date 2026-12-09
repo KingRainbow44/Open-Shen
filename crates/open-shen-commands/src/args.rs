@@ -1,10 +1,13 @@
 //! `Args`: a parsed line's values by argument name, read with `?` and never a panic.
 
+use serde::{Deserialize, Serialize};
+
 use crate::arg::ArgValue;
 use crate::error::Failure;
 
 /// A handler that panics takes its whole world down, so every getter returns a `Failure`.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Args {
     values: Vec<(Box<str>, ArgValue)>,
     literals: Vec<Box<str>>,
@@ -186,6 +189,27 @@ mod tests {
         assert_eq!(args.str("title"), Ok("Hi"));
         assert!(args.has("force"));
         assert!(!args.has("json"));
+    }
+
+    #[test]
+    fn args_survive_json_with_their_literals() {
+        let args = args();
+
+        let json = serde_json::to_value(&args).unwrap();
+
+        assert_eq!(
+            json["values"][0],
+            serde_json::json!(["count", { "int": 10 }])
+        );
+        assert_eq!(json["literals"], serde_json::json!(["force"]));
+        assert_eq!(serde_json::from_value::<Args>(json).unwrap(), args);
+    }
+
+    #[test]
+    fn an_empty_json_object_reads_as_no_args() {
+        let args: Args = serde_json::from_str("{}").unwrap();
+
+        assert_eq!(args, Args::default());
     }
 
     #[test]
