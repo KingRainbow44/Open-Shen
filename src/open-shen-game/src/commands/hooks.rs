@@ -92,7 +92,7 @@ impl Hooks for GameHooks {
 }
 
 /// The language a dispatcher line names by its code, `Lang::suffix`.
-fn lang_of(code: &str) -> Option<Lang> {
+pub(super) fn lang_of(code: &str) -> Option<Lang> {
     Lang::ALL
         .into_iter()
         .find(|lang| lang.suffix().eq_ignore_ascii_case(code))

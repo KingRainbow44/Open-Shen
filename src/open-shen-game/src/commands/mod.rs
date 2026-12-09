@@ -127,6 +127,10 @@ pub enum Builtin {
 #[derive(Resource, Clone)]
 pub struct Commands(pub Arc<CommandRegistry>);
 
+/// The language of the op the world runs now, set by the admin executor before each op.
+#[derive(Resource, Clone, Copy)]
+pub struct CallerLang(pub Lang);
+
 const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
 const ANNOUNCE_SECONDS: RangeInclusive<u32> = 1..=3600;
 const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
@@ -1139,13 +1143,13 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     }
 }
 
-/// The world never learns the caller's language, so names are English.
-fn english_names(data: &ResourcePack) -> Names<'_> {
-    Names {
-        index: data.names(),
-        lang: Lang::En,
-        quests: data.quest(),
-    }
+/// Names in the language the admin executor set for the op, else English.
+fn caller_names<'a>(world: &World, data: &'a ResourcePack) -> Names<'a> {
+    let lang = world
+        .get_resource::<CallerLang>()
+        .map_or(Lang::En, |caller| caller.0);
+
+    Names { index: data.names(), lang, quests: data.quest() }
 }
 
 /// Adds an avatar to the roster.
@@ -1153,7 +1157,7 @@ fn english_names(data: &ResourcePack) -> Names<'_> {
 /// An owned id is refused, not turned into constellation items.
 fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
-    let names = english_names(&data);
+    let names = caller_names(world, &data);
     let id = ArgReader::new(&args[1..])
         .id("avatar_id", NameKind::Avatar, &names)
         .map_err(|error| error.to_string())?;
@@ -1182,7 +1186,7 @@ fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
 /// Breaks through and levels an owned avatar for free, from `<avatar_id> <level>`.
 fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
-    let names = english_names(&data);
+    let names = caller_names(world, &data);
     let mut reader = ArgReader::new(args);
     let id = reader
         .id("avatar_id", NameKind::Avatar, &names)
@@ -1214,7 +1218,7 @@ const MAX_CONSTELLATIONS: u32 = 6;
 /// Unlocks the first `count` talents of the avatar's current skill depot.
 fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
-    let names = english_names(&data);
+    let names = caller_names(world, &data);
     let (id, count) = talent_args(args, &names)?;
 
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
@@ -1230,7 +1234,7 @@ fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     )])
 }
 
-/// The avatar, by id or English name, and the constellation count of `unlock <avatar> <count>`.
+/// The avatar, by id or name, and the constellation count of `unlock <avatar> <count>`.
 fn talent_args(args: &[String], names: &Names<'_>) -> Result<(AvatarId, usize), String> {
     let usage = || format!("usage: {TALENT_USAGE}");
     let [unlock, rest @ ..] = args else {
@@ -3668,6 +3672,18 @@ mod tests {
         assert_eq!(added, Ok(vec!["added avatar 10000025".to_owned()]));
         assert_eq!(added_notify(&mut world), Some(XINGQIU));
         assert_eq!(owned, Err("avatar 10000901 is already owned".to_owned()));
+    }
+
+    #[test]
+    fn names_follow_the_callers_language_and_default_to_english() {
+        let (mut world, _) = avatar_world();
+        let data = world.resource::<GameData>().0.clone();
+
+        let english = caller_names(&world, &data).lang;
+        world.insert_resource(CallerLang(Lang::Chs));
+        let chinese = caller_names(&world, &data).lang;
+
+        assert_eq!((english, chinese), (Lang::En, Lang::Chs));
     }
 
     #[test]

@@ -11,7 +11,7 @@ stock commands.
 ---
 
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
-  ids or pack names through `Names`, a sub quest id or a main quest title through `quest`),
+  ids or pack names through `Names` (the caller's language, else English), a sub quest id or a main quest title through `quest`),
   `ArgError`.
 - `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
   `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
@@ -26,8 +26,9 @@ stock commands.
   that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
-- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `not_serving`
-  and `Console`, the game's `Dispatcher` every frontend awaits, refreshed from node's table;
+- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
+  reads names in `[game.console] language`), `not_serving` and `Console`, the game's `Dispatcher`
+  every frontend awaits, refreshed from node's table, with `suggest` and a caller's `lang_of`;
   `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's per uid.
 - `handler.rs`: `Handler` (a spec by index, or another game's command), `legacy_trees` (every
   spec but the builtins as a `legacy` tree, its usage in the summary), `prepare` (the spec's old
@@ -64,7 +65,7 @@ stock commands.
   `QUEST BLOCK UNLOCK|NORMAL` through coop's `unlock_quest_block` and `normal_quest_block`;
   `talk finish <talk_id>` is custom, player-quest's `talk::on_talk` with no NPC entity; `team set <avatar_id...>`
   is custom, the seam's `set_up_current_team` with the owned avatars in order; `avatar add <id>` is custom, player-core's `obtain`
-  with the add notify, taking an English name too, refusing an unknown or already owned avatar
+  with the add notify, taking a name in the caller's language or English too, refusing an unknown or already owned avatar
   and a player still on the born screen; `avatar level <id> <level>` is custom, official GM `BREAK`
   then `LEVEL` through player-core's `set_level_by_gm` on an owned avatar; `talent unlock <avatar_id> <count>` is custom, official
   GM `TALENT UNLOCK` by count through player-core's `unlock_constellations`, refusing a count below
@@ -121,7 +122,8 @@ stock commands.
   Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
   The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Local`, `Builtin`,
   `Account`), `OpParser`, `CustomExec`, `LocalCheck`, `LocalExec`, `AccountParser`,
-  `Builtin`, the `Commands` world resource; `AccountCall`, `Executed` and `TargetChange` re-exported
+  `Builtin`, the `Commands` world resource, `CallerLang` (the language of the op a world runs,
+  which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
   from the dispatcher.
 - `players.rs`: `LocalPlayers`, the `open_shen_commands::Players` over the players this game hosts
   (`gather` reads their nicknames from their worlds); `known` is hosted only.
