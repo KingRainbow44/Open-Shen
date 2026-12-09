@@ -165,7 +165,7 @@ impl<H> CommandTree<H> {
 
         if !self.aliases().is_empty() {
             reply =
-                reply.line(Text::new().muted(format!("Aliases: {}", self.aliases().join(", "))));
+                reply.line(Text::new().muted(format!("Aliases: {}.", self.aliases().join(", "))));
         }
 
         if let Some(target) = self.target().description() {
