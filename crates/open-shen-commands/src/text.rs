@@ -153,6 +153,16 @@ impl Text {
         self.with(Style::Error, text)
     }
 
+    /// What `counted` writes, the count as a value and its noun plain.
+    pub fn counted(self, count: i64, one: &str, many: &str) -> Self {
+        let noun = match count {
+            1 => one,
+            _ => many,
+        };
+
+        self.value(thousands(count)).plain(" ").plain(noun)
+    }
+
     /// What `text!` expands to; an unknown `{name}` or style panics in debug, else stays as typed.
     pub fn template(template: &str, args: &[(&str, &dyn Display)]) -> Self {
         let mut text = Self::new();
@@ -427,5 +437,16 @@ mod tests {
         assert_eq!(counted(1, "point", "points"), "1 point");
         assert_eq!(counted(0, "point", "points"), "0 points");
         assert_eq!(counted(2345, "point", "points"), "2,345 points");
+    }
+
+    #[test]
+    fn a_counted_text_styles_only_the_count_and_reads_as_counted() {
+        for count in [0, 1, 2345] {
+            let text = Text::new().counted(count, "point", "points");
+
+            assert_eq!(text.to_plain(), counted(count, "point", "points"));
+            assert_eq!(text.spans()[0].style, Style::Value);
+            assert_eq!(text.spans()[1].style, Style::Plain);
+        }
     }
 }
