@@ -1507,3 +1507,10 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   - STALE, removed: "Record the in-game checks in `docs/CATALOGUE.md` and run them" and "Full
     gate": the checks are recorded under those features, where running them is tracked, and
     every change merged to main runs the gate.
+- [12-09-2026] (10:18:56) on `refactor/game-remove-old-parsers` (plan 088): `CommandSpec`,
+  `SpecKind` and `GameBuilder::command` are removed from the builder and its kept-stable extension
+  types; a plugin registers its commands through `Registrar::command` and its other permission nodes
+  through `Registrar::permission`. `PLUGIN_API` stays 1, as nothing was released: every change sits
+  under `[Unreleased]` in `CHANGELOG.md`. The plugin contract now also depends on `WorldCommand` and
+  `WorldExec`, and on `open-shen-commands`' `CommandDef`, `Args`, `Reply` and `Failure`, which count
+  as contract types.

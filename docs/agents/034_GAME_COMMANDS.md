@@ -2203,3 +2203,6 @@ None.
   `avatar_level_raises_an_owned_avatar_and_the_promote_level_it_needs` and
   `avatar_level_refuses_an_unowned_avatar_a_level_past_the_cap_and_a_bad_line`, seen failing on
   `todo!()` first. ACC-346 added with an unticked check; not run.
+- [12-09-2026] (09:30:33) Plan 088 removed `CommandSpec`, `SpecKind`, `ArgReader` and
+  `commands/args.rs`: every command is a `CommandDef` on the command tree, its words parsed by
+  `open-shen-commands`.

@@ -1548,3 +1548,5 @@ feature each proves:
   `an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step`,
   `a_bad_blob_in_the_last_page_is_refused_before_any_block_is_written`,
   `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`.
+- [12-09-2026] (09:30:33) Plan 088 removed `CommandSpec`: a custom command's node is its tree's,
+  checked by the frontend's line path and again by the target game.
