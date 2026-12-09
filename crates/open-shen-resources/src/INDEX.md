@@ -536,8 +536,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Index/PathHash.json`, with a public `from_rows`.
 - `index/names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`,
   exact then prefix lookup listing each fitting id once, `name` (an id's least display name in one
-  language, else its least alias); rows of an unknown kind are dropped, and a pack before
-  `format_minor` 25 logs a warning.
+  language, else its least alias), `prefixed` (every name of a kind by prefix, for completion);
+  rows of an unknown kind are dropped, and a pack before `format_minor` 25 logs a warning.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path

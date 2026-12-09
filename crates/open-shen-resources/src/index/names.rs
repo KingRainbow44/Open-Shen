@@ -250,6 +250,26 @@ impl NameIndex {
         (entry.id_key() == (kind, id)).then_some(&*entry.name)
     }
 
+    /// Every name of `kind` starting with `prefix` in any case, aliases too, in name order.
+    pub fn prefixed<'a>(
+        &'a self,
+        kind: NameKind,
+        lang: Lang,
+        prefix: &str,
+    ) -> impl Iterator<Item = &'a NameEntry> + 'a {
+        let key = normalise(prefix);
+        let entries = self
+            .by_lang
+            .get(&lang)
+            .map_or(&[][..], |names| &names.entries[..]);
+        let start = entries.partition_point(|entry| *entry.key < *key);
+
+        entries[start..]
+            .iter()
+            .take_while(move |entry| entry.key.starts_with(&key))
+            .filter(move |entry| entry.kind == kind)
+    }
+
     pub fn has(&self, lang: Lang) -> bool {
         self.by_lang.contains_key(&lang)
     }
@@ -618,6 +638,33 @@ mod tests {
             assert_eq!(index.name(NameKind::Avatar, Lang::En, 6), Some("Lumine"));
             assert_eq!(index.name(NameKind::Item, Lang::En, 7), Some("Apple"));
         }
+    }
+
+    #[test]
+    fn prefixed_lists_every_fitting_name_of_the_kind_in_name_order() {
+        let index = english(vec![
+            row(NameKind::Item, 102, "Iron Chunk Plus"),
+            row(NameKind::Item, 101, "Iron Chunk"),
+            alias(NameKind::Item, 101, "iron ore"),
+            row(NameKind::Monster, 103, "Iron Golem"),
+            row(NameKind::Item, 104, "Sweet Flower"),
+        ]);
+
+        let found: Vec<(u32, &str)> = index
+            .prefixed(NameKind::Item, Lang::En, "IRON")
+            .map(|entry| (entry.id, &*entry.name))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                (101, "Iron Chunk"),
+                (102, "Iron Chunk Plus"),
+                (101, "iron ore")
+            ]
+        );
+        assert_eq!(index.prefixed(NameKind::Item, Lang::En, "").count(), 4);
+        assert_eq!(index.prefixed(NameKind::Item, Lang::De, "").count(), 0);
     }
 
     #[test]
