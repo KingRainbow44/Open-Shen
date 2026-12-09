@@ -1,15 +1,18 @@
 mod convert;
 mod status;
+mod tree;
 
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_server::AdminService;
+use open_shen_commands::parse::command_name;
+use open_shen_commands::render::message;
 use open_shen_transport::admin::{
-    AdminError, AdminNode, AdminRequest, AdminRouter, Caller, ProtoOp, StandingChange, op_name,
-    required_nodes,
+    AdminError, AdminNode, AdminOutcome, AdminRequest, AdminRouter, Caller, ProtoOp,
+    StandingChange, SuggestCommandReq, op_name, required_nodes,
 };
 use open_shen_transport::proto::{AuditEntry, RevokeGlobalMailReq, RunCommandReq};
 use open_shen_transport::{Region, Scope, ServerId};
-use open_shen_types::{AccountId, PermissionNode, Uid, UnixMillis};
+use open_shen_types::{AccountId, PermissionNode, PermissionSet, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
 
 use crate::auth::TokenCaller;
@@ -50,7 +53,7 @@ impl Admin {
         };
 
         let refused = AdminError::PermissionDenied(missing.as_str().to_owned());
-        self.audit_refusal(&caller, op, region, target, &refused)
+        self.audit_refusal(&caller, op, region, target, &refused, None)
             .await;
 
         Err(Status::permission_denied(format!(
@@ -60,6 +63,8 @@ impl Admin {
     }
 
     /// The row of a call refused before the router ran, which would have written it.
+    ///
+    /// `line` is a command line as typed, which the row then carries.
     async fn audit_refusal(
         &self,
         caller: &Caller,
@@ -67,6 +72,7 @@ impl Admin {
         region: Option<&Region>,
         target: Option<Uid>,
         refused: &AdminError,
+        line: Option<&str>,
     ) {
         let region = region.map_or(self.scope.as_str(), Region::as_str);
         let entry = AuditEntry {
@@ -76,9 +82,40 @@ impl Admin {
             region: region.to_owned(),
             target_uid: target.map_or(0, |uid| uid.0),
             outcome: refused.to_string(),
+            line: line.unwrap_or_default().to_owned(),
             ..AuditEntry::default()
         };
         self.router.audit(entry).await;
+    }
+
+    /// Refuses, and audits, a line no game would parse, before it is routed.
+    ///
+    /// Without node's table the line fails here, as the router would fail asking node too.
+    async fn check_line(
+        &self,
+        caller: &Caller,
+        region: Option<&Region>,
+        target: Option<Uid>,
+        held: &PermissionSet,
+        line: &str,
+    ) -> Result<(), Status> {
+        let refused = match self.router.commands(region.cloned()).await {
+            Ok(rows) => {
+                let registry = tree::node_registry(tree::agreed(&rows));
+                match tree::check_line(&registry, line, target, held) {
+                    Ok(()) => return Ok(()),
+                    Err(reply) => AdminError::BadArgument(message(&reply)),
+                }
+            }
+            Err(error) => error,
+        };
+
+        let name = command_name(line).unwrap_or_default();
+        let op = format!("run {name}");
+        self.audit_refusal(caller, &op, region, target, &refused, Some(line))
+            .await;
+
+        Err(bad(refused))
     }
 
     async fn account_standing(
@@ -151,9 +188,7 @@ impl Admin {
             .await?;
         let ran = self.router.proto_op(&call.caller, region, op).await;
 
-        let output = ran.map_err(bad)?.lines;
-
-        Ok(Response::new(v1::OpReply { output }))
+        Ok(Response::new(op_reply(ran.map_err(bad)?)))
     }
 
     /// `""` is the admin server's own region, which a scope always names here.
@@ -200,6 +235,13 @@ fn standing_op(change: StandingChange, on: &str) -> String {
         StandingChange::Reactivate => "reactivate",
     };
     format!("{verb}_{on}")
+}
+
+fn op_reply(outcome: AdminOutcome) -> v1::OpReply {
+    v1::OpReply {
+        output: outcome.lines,
+        styled: outcome.styled.iter().map(convert::styled_line).collect(),
+    }
 }
 
 fn account_reply(
@@ -319,10 +361,11 @@ impl AdminService for Admin {
             server,
             op,
             line: None,
+            language: None,
         };
         let ran = self.router.run(run).await.map_err(bad)?;
 
-        Ok(Response::new(v1::OpReply { output: ran.lines }))
+        Ok(Response::new(op_reply(ran)))
     }
 
     async fn run_command(
@@ -341,17 +384,65 @@ impl AdminService for Admin {
                 &[node],
             )
             .await?;
+        let line = request.into_inner().line;
+        let held = &call.token.permissions;
+        self.check_line(
+            &call.caller,
+            region.as_ref(),
+            target(target_uid),
+            held,
+            &line,
+        )
+        .await?;
+
         let run = RunCommandReq {
             permissions: call.token.permissions.to_db_string(),
             target_uid,
-            line: request.into_inner().line,
+            line,
             ..RunCommandReq::default()
         };
         let ran = self.router.run_command(&call.caller, region, run).await;
 
-        let output = ran.map_err(bad)?.lines;
+        Ok(Response::new(op_reply(ran.map_err(bad)?)))
+    }
 
-        Ok(Response::new(v1::OpReply { output }))
+    async fn list_commands(
+        &self,
+        request: Request<v1::ListCommandsRequest>,
+    ) -> Result<Response<v1::ListCommandsReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::Run.node();
+        let call = self
+            .check(&request, "list_commands", region.as_ref(), None, &[node])
+            .await?;
+        let rows = self.router.commands(region).await.map_err(bad)?;
+
+        let registry = tree::node_registry(tree::every(&rows));
+        let commands = tree::listed(&registry, &call.token.permissions);
+
+        Ok(Response::new(v1::ListCommandsReply { commands }))
+    }
+
+    async fn suggest_command(
+        &self,
+        request: Request<v1::SuggestCommandRequest>,
+    ) -> Result<Response<v1::SuggestCommandReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::Run.node();
+        let call = self
+            .check(&request, "suggest_command", region.as_ref(), None, &[node])
+            .await?;
+        let request = request.into_inner();
+        let suggest = SuggestCommandReq {
+            permissions: call.token.permissions.to_db_string(),
+            target_uid: request.target_uid,
+            line: request.line,
+            cursor: request.cursor,
+            ..SuggestCommandReq::default()
+        };
+        let suggested = self.router.suggest(&call.caller, region, suggest).await;
+
+        Ok(Response::new(convert::suggestions(suggested.map_err(bad)?)))
     }
 
     async fn list_servers(
@@ -417,8 +508,15 @@ impl AdminService for Admin {
             Ok(player) => player,
             Err(refused) => {
                 let region = region.as_ref();
-                self.audit_refusal(&call.caller, "import_player", region, Some(uid), &refused)
-                    .await;
+                self.audit_refusal(
+                    &call.caller,
+                    "import_player",
+                    region,
+                    Some(uid),
+                    &refused,
+                    None,
+                )
+                .await;
                 return Err(bad(refused));
             }
         };
@@ -738,8 +836,15 @@ impl AdminService for Admin {
             Ok(window) => window,
             Err(refused) => {
                 let region = Some(&region);
-                self.audit_refusal(&call.caller, "set_maintenance", region, None, &refused)
-                    .await;
+                self.audit_refusal(
+                    &call.caller,
+                    "set_maintenance",
+                    region,
+                    None,
+                    &refused,
+                    None,
+                )
+                .await;
                 return Err(bad(refused));
             }
         };

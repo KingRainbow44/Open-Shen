@@ -14,8 +14,8 @@ use tracing::warn;
 use super::clock::{clock_lines, next_offset};
 use super::{
     AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp, CommandLine,
-    ExportedBlock, ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange, admin_op,
-    check_grant,
+    ExportedBlock, ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange,
+    SuggestCommandReq, SuggestCommandRsp, admin_op, check_grant,
 };
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::address::subject::SubjectError;
@@ -31,12 +31,13 @@ use crate::proto::{
     AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
     DeadOfflineOp, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq, GrantItems, HoldLoginsReq,
     ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickOutcome, KickPlayerReq, ListAuditReq,
-    ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq, LoadBlocksReq,
-    LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerNickname,
-    PlayerPresence, PlayerRowSummary, PutSettingReq, RemoveCalendarEntriesReq,
-    ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq, RunCommandRsp, SaveResult,
-    SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq,
-    SetPermissionsReq, UidReq, UidStandingRsp, find_player_req, get_account_req, offline_op,
+    ListCommandsReq, ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq,
+    LoadBlocksReq, LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation,
+    PlayerNickname, PlayerPresence, PlayerRowSummary, PutSettingReq, RegisteredCommand,
+    RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq,
+    RunCommandRsp, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
+    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
+    get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::wire::envelope::Context;
@@ -65,7 +66,7 @@ impl AdminRouter {
             .finish_line(caller, op, &scope, target, request.line, routed)
             .await;
 
-        routed.map(|lines| AdminOutcome { lines })
+        routed.map(|lines| AdminOutcome { lines, styled: Vec::new() })
     }
 
     /// A raw line for a game that registered its first word, audited here only if none answers.
@@ -84,17 +85,60 @@ impl AdminRouter {
             canonical: String::new(),
         };
 
-        let ran = match self.ask_runner(caller, &scope, request).await {
+        match self.ask_runner(caller, &scope, request).await {
             Ok(rsp) => AdminError::from_run_rsp(target, rsp),
             Err(error) => {
                 let target = (target.0 != 0).then_some(target);
-                let failed = Err(error);
+                let failed: Result<AdminOutcome, _> = Err(error);
                 self.finish_line(caller, &op, &scope, target, Some(line), failed)
                     .await
             }
+        }
+    }
+
+    /// Node's command table with the stock rows, each with its tree.
+    ///
+    /// Writes no audit row, as completion and the line check read it on every call.
+    pub async fn commands(
+        &self,
+        region: Option<Region>,
+    ) -> Result<Vec<RegisteredCommand>, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let request = ListCommandsReq { stock: true, ..ListCommandsReq::default() };
+        let rsp = self
+            .ask(node::COMMANDS_LIST.to(&scope), &request, "node")
+            .await?;
+        check(rsp.retcode)?;
+
+        Ok(rsp.commands)
+    }
+
+    /// What may come at the cursor, asked of the target's game, else the lowest live one.
+    ///
+    /// Writes no audit row, as completion asks on every keystroke.
+    pub async fn suggest(
+        &self,
+        caller: &Caller,
+        region: Option<Region>,
+        request: SuggestCommandReq,
+    ) -> Result<SuggestCommandRsp, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let holding = match request.target_uid {
+            0 => None,
+            uid => self.locate(&scope, Uid(uid)).await?,
+        };
+        let game = match holding {
+            Some(game) => game,
+            None => self.lowest_live_game(&scope).await?,
         };
 
-        ran.map(|lines| AdminOutcome { lines })
+        let request = SuggestCommandReq { caller: Some(CallerInfo::from(caller)), ..request };
+        let rsp = self
+            .ask(game::ADMIN_SUGGEST.to(&scope, game), &request, "game")
+            .await?;
+        check(rsp.retcode)?;
+
+        Ok(rsp)
     }
 
     /// `held` is the caller's own set.
@@ -527,7 +571,7 @@ impl AdminRouter {
             report if report.failed == report.gates => {
                 Err(AdminError::BadArgument(report.lines.join("; ")))
             }
-            report => Ok(AdminOutcome { lines: report.lines }),
+            report => Ok(AdminOutcome { lines: report.lines, styled: Vec::new() }),
         }
     }
 
@@ -1063,9 +1107,13 @@ impl AdminRouter {
         uid: Uid,
         request: &AdminRequest,
     ) -> Result<Vec<String>, AdminError> {
+        let caller = CallerInfo {
+            language: request.language.clone().unwrap_or_default(),
+            ..CallerInfo::from(&request.caller)
+        };
         let command = AdminCommandReq {
             uid: uid.0,
-            caller: Some(CallerInfo::from(&request.caller)),
+            caller: Some(caller),
             op: Some(request.op.clone()),
             ..AdminCommandReq::default()
         };
@@ -1846,16 +1894,16 @@ mod tests {
     use crate::proto::{
         AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
         AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
-        CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp, DeleteDeadOfflineOpReq,
-        DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp, GetAccountRsp, HoldLoginsReq,
-        HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp,
-        ListAuditRsp, ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq,
-        LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp,
-        ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq,
-        PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
-        ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
-        SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
-        online_count_rsp,
+        CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CreateAccountRsp,
+        DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp,
+        GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq,
+        ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp, ListDeadOfflineOpsRsp,
+        ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
+        LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq,
+        ProtoRemapRsp, PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp,
+        ReplacePermissionsRsp, ResetAvatarRename, ResetAvatarRenameReason, RevokeGlobalMailRsp,
+        RunCommandRsp, SaveResult, SendGlobalMailRsp, SendMailRsp, ServerStatus,
+        SetCalendarEntriesRsp, SetPermissionsRsp, UidReq, online_count_rsp,
     };
 
     const UID: Uid = Uid(100_000_001);
@@ -1923,6 +1971,7 @@ mod tests {
             server: None,
             op: AdminOp { op: Some(op), ..AdminOp::default() },
             line: None,
+            language: None,
         }
     }
 
@@ -3169,6 +3218,89 @@ mod tests {
             run.await.unwrap().unwrap().lines,
             ["unlocked 312 points, 94 areas"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_routed_op_carries_the_callers_language() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let unlock = AdminRequest {
+            language: Some("CHS".to_owned()),
+            ..request(admin_op::Op::UnlockMap(UnlockMapOp::default()))
+        };
+
+        let run = tokio::spawn(async move { router.run(unlock).await });
+        let asked = answer(&mut game, output("unlocked")).await;
+
+        assert_eq!(asked.caller.unwrap().language, "CHS");
+        assert_eq!(run.await.unwrap().unwrap().lines, ["unlocked"]);
+    }
+
+    #[tokio::test]
+    async fn suggestions_come_from_the_targets_game_else_the_lowest_live_one() {
+        let bus = InProcessBus::new();
+        let games = vec![
+            server_info(ServiceKind::Game, 2, ServerStatus::DRAINING),
+            server_info(ServiceKind::Game, 3, ServerStatus::LIVE),
+        ];
+        let _servers = listed(&bus, games).await;
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 4)]).await;
+        let mut asked = Vec::new();
+        for id in [3, 4] {
+            let game = broker(&bus, ServiceKind::Game, id);
+            let pick = move |game: &Broker| {
+                game.route_to(&game::ADMIN_SUGGEST, ServerId::new(id).unwrap())
+            };
+            let answer = move |_: &SuggestCommandReq| SuggestCommandRsp {
+                hints: vec![format!("game {id}")],
+                ..SuggestCommandRsp::default()
+            };
+            asked.push(fake(game, pick, answer).await);
+        }
+        let suggest = |target_uid| SuggestCommandReq {
+            target_uid,
+            line: "gi".to_owned(),
+            cursor: 2,
+            ..SuggestCommandReq::default()
+        };
+
+        let untargeted = router(&bus).suggest(&token(), None, suggest(0)).await;
+        let targeted = router(&bus).suggest(&token(), None, suggest(UID.0)).await;
+
+        assert_eq!(untargeted.unwrap().hints, ["game 3"]);
+        assert_eq!(targeted.unwrap().hints, ["game 4"]);
+        let sent = asked[0].recv().await.unwrap();
+        assert_eq!((sent.line.as_str(), sent.cursor), ("gi", 2));
+        assert_eq!(Caller::try_from(sent.caller.as_ref().unwrap()), Ok(token()));
+    }
+
+    #[tokio::test]
+    async fn the_command_table_is_asked_with_its_stock_rows() {
+        let bus = InProcessBus::new();
+        let give = CommandInfo {
+            name: "give".to_owned(),
+            stock: true,
+            ..CommandInfo::default()
+        };
+        let answer = move |_: &ListCommandsReq| ListCommandsRsp {
+            commands: vec![RegisteredCommand {
+                info: Some(give.clone()),
+                server_ids: vec![2],
+                ..RegisteredCommand::default()
+            }],
+            ..ListCommandsRsp::default()
+        };
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let mut asked = fake(node, |node| node.route(&node::COMMANDS_LIST), answer).await;
+
+        let listed = router(&bus).commands(None).await.unwrap();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].info.as_ref().unwrap().name, "give");
+        assert!(asked.recv().await.unwrap().stock);
     }
 
     #[tokio::test]

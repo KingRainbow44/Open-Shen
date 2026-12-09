@@ -1,15 +1,18 @@
-//! The game's admin subjects: ops for its players, raw lines, announcements, the table refresh.
+//! The game's admin subjects: ops for its players, raw lines and their completion, announcements.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
-use open_shen_commands::{HelpLayout, PlayerSpec};
+use open_shen_commands::render::plain;
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
+use open_shen_resources::Lang;
 use open_shen_transport::admin::{
-    AdminCommandReq, AdminCommandRsp, AdminError, Caller, QuestReportOp, RunCommandReq,
-    RunCommandRsp, ServerAnnounce, admin_op,
+    AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
+    QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, StyledLine, SuggestCommandReq,
+    SuggestCommandRsp, admin_op,
 };
 use open_shen_transport::catalogue::game;
 use open_shen_transport::{BrokerError, Delivery, Request, Service, Subscription};
@@ -22,6 +25,7 @@ use tracing::debug;
 
 use crate::admin::exec::exec;
 use crate::commands;
+use crate::commands::CallerLang;
 use crate::commands::handle::Console;
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
@@ -31,6 +35,7 @@ const REFRESH_EVERY: Duration = Duration::from_secs(30);
 struct Subjects {
     commands: Service<AdminCommandReq, AdminCommandRsp>,
     runs: Service<RunCommandReq, RunCommandRsp>,
+    suggests: Service<SuggestCommandReq, SuggestCommandRsp>,
     announces: Subscription<ServerAnnounce>,
 }
 
@@ -43,10 +48,12 @@ pub(crate) async fn start(
     let id = broker.identity().id;
     let commands = broker.route_to(&game::ADMIN_COMMAND, id);
     let runs = broker.route_to(&game::ADMIN_RUN, id);
+    let suggests = broker.route_to(&game::ADMIN_SUGGEST, id);
     let announces = broker.topic(&game::SERVER_ANNOUNCE);
     let subjects = Subjects {
         commands: broker.serve(&commands, Delivery::Fanout).await?,
         runs: broker.serve(&runs, Delivery::Fanout).await?,
+        suggests: broker.serve(&suggests, Delivery::Fanout).await?,
         announces: broker.subscribe(&announces, Delivery::Fanout).await?,
     };
 
@@ -64,10 +71,13 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
         tokio::select! {
             () = stop.cancelled() => break,
             Some(request) = subjects.commands.next() => {
-                tasks.spawn(async move { on_command(&console.env, request).await });
+                tasks.spawn(async move { on_command(&console, request).await });
             }
             Some(request) = subjects.runs.next() => {
                 tasks.spawn(async move { on_run(&console, request).await });
+            }
+            Some(request) = subjects.suggests.next() => {
+                tasks.spawn(async move { on_suggest(&console, request).await });
             }
             Some(announce) = subjects.announces.next() => {
                 tasks.spawn(async move { announce_to_all(&console.env, &announce.message).await });
@@ -82,8 +92,10 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
     tasks.wait().await;
 }
 
-async fn on_command(env: &RuntimeEnv, request: Request<AdminCommandReq, AdminCommandRsp>) {
-    let reply = match command(env, &request.message).await {
+async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
+    let caller = request.message.caller.as_ref();
+    let lang = console.lang_of(language(caller));
+    let reply = match command(&console.env, lang, &request.message).await {
         Ok(output) => AdminCommandRsp {
             retcode: Retcode::SUCC.0,
             output,
@@ -97,11 +109,12 @@ async fn on_command(env: &RuntimeEnv, request: Request<AdminCommandReq, AdminCom
     }
 }
 
-/// Runs the op on the world holding `uid`.
+/// Runs the op on the world holding `uid`, reading names in `lang`.
 ///
 /// A player who left is `NotHere`, so the router locates again.
 pub(crate) async fn command(
     env: &RuntimeEnv,
+    lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<Vec<String>, AdminError> {
     let uid = Uid(request.uid);
@@ -115,6 +128,7 @@ pub(crate) async fn command(
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
+            cx.world.insert_resource(CallerLang(lang));
             exec(cx.world, player, &op).map_err(AdminError::from)
         })
         .await;
@@ -140,9 +154,10 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String
 
 async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp>) {
     let reply = match run(console, &request.message).await {
-        Ok(output) => RunCommandRsp {
+        Ok(reply) => RunCommandRsp {
             retcode: Retcode::SUCC.0,
-            output,
+            output: plain(&reply),
+            styled: reply.lines.iter().map(StyledLine::from).collect(),
             ..RunCommandRsp::default()
         },
         Err(error) => error.to_run_rsp(),
@@ -154,20 +169,17 @@ async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp
 }
 
 /// The line is checked against the set the router carried, the token's own.
-pub(crate) async fn run(
-    console: &Console,
-    request: &RunCommandReq,
-) -> Result<Vec<String>, AdminError> {
+///
+/// `target_uid` is the line's remembered target, so a target the line types wins.
+pub(crate) async fn run(console: &Console, request: &RunCommandReq) -> Result<Reply, AdminError> {
     let caller_info = request.caller.clone().unwrap_or_default();
     let caller = Caller::try_from(&caller_info)?;
-    let permissions = PermissionSet::parse(&request.permissions)
-        .map_err(|error| AdminError::BadArgument(format!("permissions: {error}")))?;
-    let remembered = (request.target_uid != 0).then_some(PlayerSpec::Uid(Uid(request.target_uid)));
+    let permissions = permissions(&request.permissions)?;
     let line = Line {
         caller,
         permissions: &permissions,
-        remembered,
-        language: None,
+        remembered: remembered(request.target_uid),
+        language: language(Some(&caller_info)),
         help: HelpLayout::Terminal,
         text: &request.line,
     };
@@ -175,8 +187,77 @@ pub(crate) async fn run(
     let executed = console.execute_audited(line).await;
     match executed.error {
         Some(error) => Err(error),
-        None => Ok(executed.lines()),
+        None => Ok(executed.reply),
     }
+}
+
+async fn on_suggest(console: &Console, request: Request<SuggestCommandReq, SuggestCommandRsp>) {
+    let reply = match suggest(console, &request.message).await {
+        Ok(reply) => reply,
+        Err(error) => {
+            debug!("admin suggestion refused: {error}");
+            SuggestCommandRsp {
+                retcode: Retcode::FAIL.0,
+                ..SuggestCommandRsp::default()
+            }
+        }
+    };
+
+    if let Err(error) = request.reply(&reply).await {
+        debug!("admin suggestion reply dropped: {error}");
+    }
+}
+
+/// What the token may type at the cursor, as `run` would read the line.
+async fn suggest(
+    console: &Console,
+    request: &SuggestCommandReq,
+) -> Result<SuggestCommandRsp, AdminError> {
+    let caller_info = request.caller.clone().unwrap_or_default();
+    let caller = Caller::try_from(&caller_info)?;
+    let permissions = permissions(&request.permissions)?;
+    let line = Line {
+        caller,
+        permissions: &permissions,
+        remembered: remembered(request.target_uid),
+        language: language(Some(&caller_info)),
+        help: HelpLayout::Terminal,
+        text: &request.line,
+    };
+    let cursor = usize::try_from(request.cursor).unwrap_or(usize::MAX);
+
+    let suggestions = console.suggest(&line, cursor).await;
+    let offset = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+    let item = |item: Suggestion| CommandSuggestion {
+        insert: item.insert,
+        label: item.label,
+        ..CommandSuggestion::default()
+    };
+
+    Ok(SuggestCommandRsp {
+        retcode: Retcode::SUCC.0,
+        start: offset(suggestions.range.start),
+        end: offset(suggestions.range.end),
+        items: suggestions.items.into_iter().map(item).collect(),
+        hints: suggestions.hints,
+        ..SuggestCommandRsp::default()
+    })
+}
+
+fn permissions(set: &str) -> Result<PermissionSet, AdminError> {
+    PermissionSet::parse(set)
+        .map_err(|error| AdminError::BadArgument(format!("permissions: {error}")))
+}
+
+fn remembered(target_uid: u32) -> Option<PlayerSpec> {
+    (target_uid != 0).then_some(PlayerSpec::Uid(Uid(target_uid)))
+}
+
+/// The caller's `Lang` suffix, `None` when it sent none.
+fn language(caller: Option<&CallerInfo>) -> Option<&str> {
+    caller
+        .map(|caller| caller.language.as_str())
+        .filter(|language| !language.is_empty())
 }
 
 /// Sends one notify per world to every player in it, skipping a world stopped meanwhile.
@@ -251,7 +332,31 @@ mod tests {
             ..AdminCommandReq::default()
         };
 
-        assert_eq!(command(&env, &request).await, Err(AdminError::NotHere));
+        assert_eq!(
+            command(&env, Lang::En, &request).await,
+            Err(AdminError::NotHere)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_op_leaves_the_callers_language_for_the_world_to_read_names_in() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(1, 100_000_001).await;
+        let env = harness.env.clone();
+        let request = AdminCommandReq {
+            uid: 100_000_001,
+            op: Some(AdminOp {
+                op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
+                ..AdminOp::default()
+            }),
+            ..AdminCommandReq::default()
+        };
+
+        let _ = command(&env, Lang::Chs, &request).await;
+
+        let world = env.login.locator.world_of(Uid(100_000_001)).unwrap();
+        let lang = world.run(|cx| cx.world.resource::<CallerLang>().0).await;
+        assert_eq!(lang.unwrap(), Lang::Chs);
     }
 
     /// Main 901 runs, main 902 waits on a finish content from a later client.
@@ -308,7 +413,9 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let text = command(&env, &report_request(false, 0)).await.unwrap();
+        let text = command(&env, Lang::En, &report_request(false, 0))
+            .await
+            .unwrap();
 
         assert_eq!(
             text[0],
@@ -325,9 +432,13 @@ mod tests {
         let failures = env.preset.quest_exec_failures();
         failures.record(MainQuestId(901), QuestExecType::SetQuestVar);
 
-        let blocked = command(&env, &report_request(true, 902)).await.unwrap();
-        let running = command(&env, &report_request(false, 901)).await.unwrap();
-        let unknown = command(&env, &report_request(false, 903)).await;
+        let blocked = command(&env, Lang::En, &report_request(true, 902))
+            .await
+            .unwrap();
+        let running = command(&env, Lang::En, &report_request(false, 901))
+            .await
+            .unwrap();
+        let unknown = command(&env, Lang::En, &report_request(false, 903)).await;
 
         let [json] = blocked.as_slice() else {
             panic!("one json line expected, got {blocked:?}");

@@ -158,6 +158,16 @@ pub fn plain(reply: &Reply) -> Vec<String> {
     out
 }
 
+/// The plain lines as one message, without the `Error: ` an error's status code already says.
+pub fn message(reply: &Reply) -> String {
+    let lines = plain(reply).join("\n");
+
+    match lines.strip_prefix("Error: ") {
+        Some(message) => message.to_owned(),
+        None => lines,
+    }
+}
+
 /// `   ^^^` under each `Error` span, counted in characters.
 fn carets(line: &Text) -> Option<String> {
     let mut carets = String::new();
@@ -366,6 +376,17 @@ mod tests {
         let reply = Reply::success("Gave 10 Mora to Lumine.").line("Second line.");
 
         assert_eq!(plain(&reply), ["Gave 10 Mora to Lumine.", "Second line."]);
+    }
+
+    #[test]
+    fn an_error_reply_becomes_one_message_without_its_prefix() {
+        let reply = Reply::error("Expected <quest> at the end of the line.")
+            .line(Text::from("Usage: quest accept <player> <quest>"));
+
+        assert_eq!(
+            message(&reply),
+            "Expected <quest> at the end of the line.\nUsage: quest accept <player> <quest>"
+        );
     }
 
     #[test]

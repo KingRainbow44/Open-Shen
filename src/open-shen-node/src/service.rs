@@ -891,6 +891,7 @@ impl Node {
             .map(|row| CommandRow {
                 info: Some(row.info.clone()),
                 server_ids: row.servers.iter().map(|id| id.get()).collect(),
+                differs: row.differs,
                 ..CommandRow::default()
             })
             .collect();

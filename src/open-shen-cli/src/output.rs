@@ -169,9 +169,28 @@ fn replayed_line(reply: &v1::ReplayDeadOpReply) -> String {
     }
 }
 
+/// A command line's row ends with the line as typed, then as the game ran it.
 fn audit_line(row: &v1::AuditRow) -> String {
-    let v1::AuditRow { at_ms, caller, op, region, target_uid, outcome, .. } = row;
-    format!("{at_ms}  {caller}  {op}  {region}  {target_uid}  {outcome}")
+    let v1::AuditRow {
+        at_ms,
+        caller,
+        op,
+        region,
+        target_uid,
+        outcome,
+        line,
+        canonical_line,
+        ..
+    } = row;
+    let mut printed = format!("{at_ms}  {caller}  {op}  {region}  {target_uid}  {outcome}");
+    if !line.is_empty() {
+        printed.push_str(&format!("  typed: {line}"));
+    }
+    if !canonical_line.is_empty() {
+        printed.push_str(&format!("  ran: {canonical_line}"));
+    }
+
+    printed
 }
 
 fn account_line(account: &v1::Account) -> String {
@@ -218,6 +237,7 @@ mod tests {
     fn op(lines: &[&str]) -> Reply {
         Reply::Op(v1::OpReply {
             output: lines.iter().map(|line| (*line).to_owned()).collect(),
+            styled: Vec::new(),
         })
     }
 
@@ -333,12 +353,36 @@ mod tests {
                 region: "dev".to_owned(),
                 target_uid: 100_000_001,
                 outcome: "ok".to_owned(),
+                ..v1::AuditRow::default()
             }],
         });
 
         assert_eq!(
             reply.render(Output::Text),
             "1800000000000  token ops  kick  dev  100000001  ok"
+        );
+    }
+
+    #[test]
+    fn a_command_rows_lines_follow_its_outcome() {
+        let reply = Reply::Audit(v1::ListAuditReply {
+            rows: vec![v1::AuditRow {
+                at_ms: 1_800_000_000_000,
+                caller: "token ops".to_owned(),
+                op: "grant_items".to_owned(),
+                region: "dev".to_owned(),
+                target_uid: 100_000_001,
+                outcome: "ok".to_owned(),
+                line: "give 202 1".to_owned(),
+                canonical_line: "give @100000001 202 1".to_owned(),
+                ..v1::AuditRow::default()
+            }],
+        });
+
+        assert_eq!(
+            reply.render(Output::Text),
+            "1800000000000  token ops  grant_items  dev  100000001  ok  typed: give 202 1  \
+             ran: give @100000001 202 1"
         );
     }
 }

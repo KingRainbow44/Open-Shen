@@ -3,14 +3,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply};
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestions};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
 use super::handler::legacy_trees;
-use super::hooks::GameHooks;
+use super::hooks::{GameHooks, lang_of};
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
@@ -22,6 +22,8 @@ pub struct ConsoleHandle(Arc<OnceLock<Weak<Console>>>);
 
 pub(crate) struct Console {
     pub env: RuntimeEnv,
+    /// `[game.console] language`, for a caller who names none.
+    lang: Lang,
     dispatcher: Dispatcher<GameHooks>,
     targets: TargetMemories,
 }
@@ -50,7 +52,7 @@ impl ConsoleHandle {
             caller,
             permissions: &all,
             remembered,
-            language: None,
+            language: Some(console.lang.suffix()),
             help: HelpLayout::Terminal,
             text: line,
         };
@@ -116,6 +118,7 @@ impl Console {
 
         Self {
             env,
+            lang,
             dispatcher,
             targets: TargetMemories::default(),
         }
@@ -139,6 +142,15 @@ impl Console {
         self.dispatcher.execute_audited(line).await
     }
 
+    /// The language a caller's code names, else the console's.
+    pub(crate) fn lang_of(&self, code: Option<&str>) -> Lang {
+        code.and_then(lang_of).unwrap_or(self.lang)
+    }
+
+    pub(crate) async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
+        self.dispatcher.suggest(line, cursor).await
+    }
+
     /// Replaces the other games' commands from node's table.
     pub(crate) async fn refresh(&self) {
         self.dispatcher.refresh().await;
@@ -147,15 +159,17 @@ impl Console {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::catalogue::{node, sdk};
+    use open_shen_transport::admin::{AdminCommandReq, AdminCommandRsp, CallerInfo, RunCommandReq};
+    use open_shen_transport::catalogue::{game, node, sdk};
     use open_shen_transport::proto::{
         AccountInfo, AppendAuditRsp, AuditEntry, CommandInfo, CommandTargetRule, GetAccountRsp,
-        ListCommandsRsp, LocatePlayersRsp, RegisteredCommand, SetPermissionsRsp,
+        ListCommandsRsp, LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
+        SetPermissionsRsp,
     };
     use open_shen_transport::proto::{AppendAuditReq, ListCommandsReq};
     use open_shen_transport::{
-        Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope, Service,
-        ServiceKind,
+        Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
+        ServerId, Service, ServiceKind,
     };
     use open_shen_types::Uid;
 
@@ -301,6 +315,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_routed_op_carries_the_lines_language_to_the_targets_game() {
+        let (bus, game) = game_broker();
+        let node = region(&bus, ServiceKind::Node);
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let other = ServerId::new(2).unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let identity = Identity::new(dev, ServiceKind::Game, other).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let target = Broker::in_process(&bus, identity, &config);
+        let route = target.route_to(&game::ADMIN_COMMAND, other);
+        let mut commands: Service<AdminCommandReq, AdminCommandRsp> =
+            target.serve(&route, Delivery::Fanout).await.unwrap();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let located = LocatePlayersRsp {
+            players: vec![PlayerLocation {
+                uid: 100_000_001,
+                presence: PlayerPresence::ONLINE,
+                game_id: other.get(),
+                ..PlayerLocation::default()
+            }],
+            ..LocatePlayersRsp::default()
+        };
+
+        let ran = tokio::spawn(async move {
+            let held = PermissionSet::all();
+            let line = Line {
+                caller: Caller::Console { server: GAME },
+                permissions: &held,
+                remembered: None,
+                language: Some("CHS"),
+                help: HelpLayout::Unpaged,
+                text: "give 202 @100000001",
+            };
+            console.execute(line).await
+        });
+        let asked = within(locates.next()).await.unwrap();
+        asked.reply(&located).await.unwrap();
+        let routed = within(commands.next()).await.unwrap();
+        let caller = routed.message.caller.clone().unwrap_or_default();
+        routed.reply(&AdminCommandRsp::default()).await.unwrap();
+        next_row(&mut audits).await;
+
+        assert_eq!(within(ran).await.unwrap().error, None);
+        assert_eq!(caller.language, "CHS");
+    }
+
+    #[tokio::test]
     async fn a_refusal_writes_one_audit_row_naming_its_target() {
         let (bus, game) = game_broker();
         let mut audits = audits(&bus).await;
@@ -362,6 +425,57 @@ mod tests {
             (entry.target_uid, entry.canonical_line.as_str()),
             (100_000_002, "give @100000002 202")
         );
+    }
+
+    #[tokio::test]
+    async fn a_typed_target_beats_the_target_uid_of_an_admin_line() {
+        let (bus, game) = game_broker();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let request = RunCommandReq {
+            caller: Some(CallerInfo::from(&Caller::Token("ops".to_owned()))),
+            permissions: "command.give".to_owned(),
+            target_uid: 100_000_001,
+            line: "give 202 1 @100000002".to_owned(),
+            ..RunCommandReq::default()
+        };
+
+        let refused =
+            tokio::spawn(async move { crate::admin::serve::run(&console, &request).await });
+        let entry = next_row(&mut audits).await;
+
+        let others = AdminError::PermissionDenied("command.give.others".to_owned());
+        assert_eq!(within(refused).await.unwrap(), Err(others));
+        assert_eq!(
+            (entry.target_uid, entry.canonical_line.as_str()),
+            (100_000_002, "give @100000002 202 1")
+        );
+    }
+
+    #[tokio::test]
+    async fn an_admin_suggestion_completes_the_commands_the_token_may_run() {
+        let (_bus, game) = game_broker();
+        let console = console(game, Duration::from_secs(10));
+        let held = PermissionSet::parse("command.give").unwrap();
+        let line = Line {
+            caller: Caller::Token("ops".to_owned()),
+            permissions: &held,
+            remembered: None,
+            language: None,
+            help: HelpLayout::Terminal,
+            text: "g",
+        };
+
+        let suggested = console.suggest(&line, 1).await;
+
+        let inserts: Vec<&str> = suggested
+            .items
+            .iter()
+            .map(|item| item.insert.as_str())
+            .collect();
+        assert!(inserts.contains(&"give"), "{inserts:?}");
+        assert!(!inserts.contains(&"godmode"), "{inserts:?}");
+        assert_eq!(suggested.range, 0..1);
     }
 
     #[tokio::test]

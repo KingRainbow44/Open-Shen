@@ -18,4 +18,5 @@ and shells on the host.
   command, the password read from stdin, export files written and read as `PlayerExport`, a
   banner payload file, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
-  dead-op page ending with the next cursor), the exit code of each gRPC status.
+  dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
+  exit code of each gRPC status.

@@ -5,10 +5,11 @@ use std::time::Duration;
 use open_shen_admin::{AdminConfig, AdminServerError, AdminTlsConfig, TokenConfig};
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
+use open_shen_commands::{ArgType, CommandRegistry, LookupKey, TargetRule, arg, command, player};
 use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
-    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, LocatePlayersRsp, PlayerLocation,
-    PlayerPresence,
+    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, CommandInfo, ListCommandsRsp,
+    LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -89,6 +90,38 @@ async fn fake_region(bus: &InProcessBus) {
                 ..AdminCommandRsp::default()
             };
             request.reply(&reply).await.unwrap();
+        }
+    });
+}
+
+/// Node lists `give <player> <item> [count]` with its tree.
+async fn command_table(bus: &InProcessBus) {
+    let give = command("give", "command.give")
+        .target(TargetRule::Player)
+        .then(
+            player().then(
+                arg("item", ArgType::lookup(LookupKey::Item))
+                    .optional(arg("count", ArgType::int(1, 1_000_000)))
+                    .runs(()),
+            ),
+        );
+    let registry = CommandRegistry::new(vec![give]).unwrap();
+    let info = CommandInfo::default().with_tree(&registry.commands()[0].flatten());
+
+    let node = broker(bus, ServiceKind::Node, 1);
+    let mut lists = node
+        .serve(&node.route(&node::COMMANDS_LIST), Delivery::Fanout)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        while let Some(request) = lists.next().await {
+            let row = RegisteredCommand {
+                info: Some(info.clone()),
+                server_ids: vec![2],
+                ..RegisteredCommand::default()
+            };
+            let listed = ListCommandsRsp { commands: vec![row], ..ListCommandsRsp::default() };
+            request.reply(&listed).await.unwrap();
         }
     });
 }
@@ -248,6 +281,54 @@ async fn a_request_refused_after_the_node_check_is_audited() {
         ("set_maintenance", "dev")
     );
     assert_eq!(set.outcome, "\"not-an-ip\" is not an IP address");
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_line_that_cannot_parse_is_refused_and_audited_before_it_is_routed() {
+    let bus = InProcessBus::new();
+    command_table(&bus).await;
+    let mut rows = audit_rows(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+    let run = v1::RunCommandRequest {
+        target_uid: UID,
+        line: "give @100000002 mora ten".to_owned(),
+        ..v1::RunCommandRequest::default()
+    };
+
+    let refused = client.run_command(bearer(OPS, run)).await.unwrap_err();
+
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert!(refused.message().contains("ten"), "{}", refused.message());
+    let row = rows
+        .try_recv()
+        .expect("the refusal row lands before the reply");
+    assert_eq!(
+        (row.op.as_str(), row.line.as_str()),
+        ("run give", "give @100000002 mora ten")
+    );
+    assert_eq!((row.caller.as_str(), row.target_uid), ("token ops", UID));
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_list_holds_what_the_token_may_run() {
+    let bus = InProcessBus::new();
+    command_table(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+
+    let listed = client
+        .list_commands(bearer(OPS, v1::ListCommandsRequest::default()))
+        .await
+        .unwrap();
+
+    let commands = listed.into_inner().commands;
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].usage, ["give <player> <item> [count]"]);
     running.stop().await;
 }
 

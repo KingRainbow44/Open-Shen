@@ -5,10 +5,10 @@ use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use open_shen_commands::reader::{self, quote};
-use open_shen_commands::render::plain;
+use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     ArgValue, Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout,
-    LineOutcome, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, TargetSource,
+    LineOutcome, Lookup, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, Suggestions, TargetSource,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
@@ -23,7 +23,7 @@ use tracing::warn;
 use crate::audit::Row;
 use crate::expand::{aim, refused};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
-use crate::outcome::{message, reply};
+use crate::outcome::reply;
 use crate::remote::legacy_trees;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
@@ -211,6 +211,17 @@ impl<K: Hooks> Dispatcher<K> {
         }
     }
 
+    /// What the line's caller may type at `cursor`, a byte offset into its text.
+    pub async fn suggest(&self, line: &Line<'_>, cursor: usize) -> Suggestions {
+        let players = self.hooks.players().await;
+        let lookup = self.hooks.lookup(line.language);
+        let cx = context(line, lookup.as_ref(), &*players);
+
+        let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
+
+        registry.suggest(line.text, cursor, &cx)
+    }
+
     /// Replaces the other games' commands, keeping the previous ones on a failed fetch.
     pub async fn refresh(&self) {
         let route = self.broker.route(&node::COMMANDS_LIST);
@@ -245,16 +256,7 @@ impl<K: Hooks> Dispatcher<K> {
     /// Everything up to the first await, under the registry's lock.
     fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Step<K::Local> {
         let lookup = self.hooks.lookup(line.language);
-        let cx = Context {
-            caller: caller_of(&line.caller),
-            permissions: line.permissions,
-            target: line
-                .remembered
-                .map_or(TargetSource::None, TargetSource::Remembered),
-            lookup: lookup.as_ref(),
-            players,
-            help: line.help,
-        };
+        let cx = context(line, lookup.as_ref(), players);
 
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
         match registry.run_line(line.text, &cx) {
@@ -341,6 +343,7 @@ impl<K: Hooks> Dispatcher<K> {
                     server: None,
                     op,
                     line: Some(row.line(line)),
+                    language: line.language.map(str::to_owned),
                 })
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
@@ -559,6 +562,23 @@ fn local_names<H>(registry: &CommandRegistry<H>) -> HashSet<String> {
         .flat_map(|(name, aliases)| std::iter::once(name).chain(aliases.iter().map(AsRef::as_ref)));
 
     names.map(str::to_ascii_lowercase).collect()
+}
+
+fn context<'a>(
+    line: &'a Line<'_>,
+    lookup: &'a dyn Lookup,
+    players: &'a dyn Players,
+) -> Context<'a> {
+    Context {
+        caller: caller_of(&line.caller),
+        permissions: line.permissions,
+        target: line
+            .remembered
+            .map_or(TargetSource::None, TargetSource::Remembered),
+        lookup,
+        players,
+        help: line.help,
+    }
 }
 
 fn caller_of(caller: &Caller) -> open_shen_commands::Caller {

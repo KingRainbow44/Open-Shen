@@ -248,7 +248,7 @@ fn is_decimal(word: &str) -> bool {
     word.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// `shown` labels each ambiguous candidate, ideally with the id that resolves it.
+/// Reads `word` in the caller's language, else English; `shown` labels each candidate.
 fn lookup(
     what: &'static str,
     kind: NameKind,
@@ -256,7 +256,12 @@ fn lookup(
     word: &str,
     shown: impl Fn(u32) -> String,
 ) -> Result<u32, ArgError> {
-    match names.index.lookup(kind, names.lang, word) {
+    let found = match names.index.lookup(kind, names.lang, word) {
+        NameMatch::None if names.lang != Lang::En => names.index.lookup(kind, Lang::En, word),
+        found => found,
+    };
+
+    match found {
         NameMatch::One(id) => Ok(id),
         NameMatch::Many(fits) => Err(ArgError::AmbiguousName {
             name: word.to_owned(),
@@ -563,15 +568,20 @@ mod tests {
     }
 
     #[test]
-    fn a_name_in_a_language_the_pack_lacks_is_unknown() {
+    fn a_name_the_callers_language_lacks_falls_back_to_english() {
         let index = index();
         let quests = quests();
         let names = Names { index: &index, lang: Lang::Fr, quests: &quests };
-        let args = words("hilichurl");
+        let args = words("hilichurl slime");
+        let mut reader = ArgReader::new(&args);
 
         assert_eq!(
-            ArgReader::new(&args).id("monster", NameKind::Monster, &names),
-            Err(ArgError::UnknownName { what: "monster", name: "hilichurl".to_owned() })
+            reader.id("monster", NameKind::Monster, &names),
+            Ok(21010101)
+        );
+        assert_eq!(
+            reader.id("monster", NameKind::Monster, &names),
+            Err(ArgError::UnknownName { what: "monster", name: "slime".to_owned() })
         );
     }
 

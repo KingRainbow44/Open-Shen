@@ -1,6 +1,5 @@
 //! A finished call as the reply a frontend prints.
 
-use open_shen_commands::render::plain;
 use open_shen_commands::{Reply, Status, Text};
 
 use crate::hook::Ran;
@@ -18,18 +17,9 @@ pub(crate) fn reply(ran: &Ran) -> Reply {
     }
 }
 
-/// A reply's plain text as one message, `Error: ` left off, for `admin.run`'s error.
-pub(crate) fn message(reply: &Reply) -> String {
-    let lines = plain(reply).join("\n");
-
-    match lines.strip_prefix("Error: ") {
-        Some(message) => message.to_owned(),
-        None => lines,
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::render::plain;
     use open_shen_transport::admin::AdminError;
     use open_shen_types::Uid;
 
@@ -51,16 +41,5 @@ mod tests {
     #[test]
     fn a_call_that_printed_nothing_says_it_ran() {
         assert_eq!(plain(&reply(&Ok(Vec::new()))), ["The command ran."]);
-    }
-
-    #[test]
-    fn an_error_reply_becomes_one_message_without_its_prefix() {
-        let reply = Reply::error("Expected <quest> at the end of the line.")
-            .line(Text::from("Usage: quest accept <player> <quest>"));
-
-        assert_eq!(
-            message(&reply),
-            "Expected <quest> at the end of the line.\nUsage: quest accept <player> <quest>"
-        );
     }
 }

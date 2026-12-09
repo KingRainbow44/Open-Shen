@@ -11,10 +11,11 @@ use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
-    CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp,
-    KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp, QuestReportOp, RunCommandReq,
-    RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
-    UnlockMapOp, admin_op, caller_info, clock_op,
+    CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
+    GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
+    QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind,
+    SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp, admin_op,
+    caller_info, clock_op,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, op_name, text_mail};
@@ -41,6 +42,8 @@ pub struct AdminRequest {
     pub op: AdminOp,
     /// Set when the op came from a command line, which its audit row then carries.
     pub line: Option<CommandLine>,
+    /// The caller's `Lang` suffix such as `EN`, which the target game reads names in.
+    pub language: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,9 +53,11 @@ pub struct CommandLine {
     pub canonical: String,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct AdminOutcome {
     pub lines: Vec<String>,
+    /// The game's reply with its styles, empty when it sent only plain lines.
+    pub styled: Vec<StyledLine>,
 }
 
 /// The standing calls besides a ban, on an account (sdk) or a uid (the region's dbgate).
@@ -174,17 +179,18 @@ impl AdminError {
         }
     }
 
-    pub(crate) fn from_run_rsp(uid: Uid, rsp: RunCommandRsp) -> Result<Vec<String>, Self> {
+    pub(crate) fn from_run_rsp(uid: Uid, rsp: RunCommandRsp) -> Result<AdminOutcome, Self> {
         let command = AdminCommandRsp {
             retcode: rsp.retcode,
             error: rsp.error,
             game_retcode: rsp.game_retcode,
             message: rsp.message,
             output: rsp.output,
-            styled: rsp.styled,
             ..AdminCommandRsp::default()
         };
-        Self::from_command_rsp(uid, command)
+        let lines = Self::from_command_rsp(uid, command)?;
+
+        Ok(AdminOutcome { lines, styled: rsp.styled })
     }
 
     fn game_retcode(&self) -> i32 {
@@ -239,6 +245,8 @@ impl AdminError {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::Text;
+
     use super::*;
 
     const UID: Uid = Uid(100_000_001);
@@ -315,6 +323,21 @@ mod tests {
             let rsp = error.to_run_rsp();
             assert_eq!(AdminError::from_run_rsp(UID, rsp), Err(error));
         }
+    }
+
+    #[test]
+    fn a_run_reply_keeps_the_styles_of_its_lines() {
+        let styled = vec![StyledLine::from(&Text::new().success("Gave 1 Mora."))];
+        let rsp = RunCommandRsp {
+            output: vec!["Gave 1 Mora.".to_owned()],
+            styled: styled.clone(),
+            ..RunCommandRsp::default()
+        };
+
+        let outcome = AdminError::from_run_rsp(UID, rsp).unwrap();
+
+        assert_eq!(outcome.lines, ["Gave 1 Mora."]);
+        assert_eq!(outcome.styled, styled);
     }
 
     #[test]

@@ -52,6 +52,8 @@ pub struct RegisteredCommand<'a> {
     pub info: &'a CommandInfo,
     /// Lowest id first.
     pub servers: Vec<ServerId>,
+    /// Did another of `servers` send this name with another row or tree?
+    pub differs: bool,
 }
 
 #[derive(Default)]
@@ -266,7 +268,7 @@ impl NodeStore {
             for info in game.commands.iter().filter(listed) {
                 let Some(&index) = by_name.get(info.name.as_str()) else {
                     by_name.insert(&info.name, rows.len());
-                    rows.push(RegisteredCommand { info, servers: vec![id] });
+                    rows.push(RegisteredCommand { info, servers: vec![id], differs: false });
                     continue;
                 };
 
@@ -277,6 +279,7 @@ impl NodeStore {
 
                 if differs(row.info, info) {
                     warn_conflict(&info.name, row.servers[0], id);
+                    row.differs = true;
                 }
 
                 row.servers.push(id);
@@ -856,7 +859,11 @@ mod tests {
 
         assert_eq!(
             rows,
-            [RegisteredCommand { info: &decorate, servers: vec![sid(1)] }]
+            [RegisteredCommand {
+                info: &decorate,
+                servers: vec![sid(1)],
+                differs: false
+            }]
         );
     }
 
@@ -916,6 +923,27 @@ mod tests {
             table(&store, CommandListing::Custom),
             [("give".into(), "give <item>".into(), vec![sid(1), sid(2)])]
         );
+    }
+
+    #[test]
+    fn a_row_another_game_sent_otherwise_is_marked() {
+        let mut store = serving(Instant::now());
+        game_with(&mut store, 1, vec![command("give", &[], "give <item>")]);
+        game_with(
+            &mut store,
+            2,
+            vec![command("give", &[], "give <item> [count]")],
+        );
+        game_with(&mut store, 3, vec![command("heal", &[], "heal")]);
+        game_with(&mut store, 4, vec![command("heal", &[], "heal")]);
+
+        let rows = store.commands(CommandListing::Custom);
+
+        let marked: Vec<(&str, bool)> = rows
+            .iter()
+            .map(|row| (row.info.name.as_str(), row.differs))
+            .collect();
+        assert_eq!(marked, [("give", true), ("heal", false)]);
     }
 
     #[test]

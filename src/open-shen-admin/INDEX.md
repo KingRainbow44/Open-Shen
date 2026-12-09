@@ -18,11 +18,14 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/service/convert.rs`: `v1` requests to the transport admin messages and the replies back: ops,
   accounts, player rows, presence, servers, region names, server kind labels, the export file,
-  bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows
-  and audit rows.
+  bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows,
+  audit rows with their command lines, styled lines and suggestions.
 - `src/service/mod.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
-  call; a refusal before the router (a missing node, a bad export or maintenance window) is
-  audited.
+  call; a refusal before the router (a missing node, a bad export or maintenance window, a `run`
+  line that cannot parse, or node failing the check) is audited. `ListCommands` and `SuggestCommand` need `admin.run`.
+- `src/service/tree.rs`: Node's command trees as a registry: the shape check of a `run` line (any
+  word a name or a player; a command the token holds no node of, or games list with different
+  trees, left to the game), the commands a token may run with their usage.
 - `src/service/status.rs`: `AdminError` to `tonic::Status`.
 - `src/tls.rs`: The loopback-only plaintext rule, loading or generating `cert.pem` and `key.pem`
   (ECDSA P-256, key mode 0600).
