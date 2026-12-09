@@ -30,7 +30,7 @@ runs them on this process, and writes the audit rows the router never sees.
 - `src/lib.rs`: The crate's public items.
 - `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
   `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
-  fresh one: a miss, at most once a second, or a hit on a table 30 seconds old.
+  fresh one: a miss that matters, at most once a second, or a hit on a table 30 seconds old.
 - `src/outcome.rs`: A finished call's lines or error as a `Reply`.
 - `src/remote.rs`: Node's `ListCommandsRsp` as `legacy` trees, rows with no player target skipped
   and an alias already taken dropped.

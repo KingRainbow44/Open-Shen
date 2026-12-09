@@ -87,10 +87,10 @@ impl<'a> Watched<'a> {
         }
     }
 
-    /// Whether the line should be read again on a fresh table, given whether it `failed`.
-    pub(crate) fn stale(&self, failed: bool) -> bool {
+    /// Whether to read the line again on a fresh table; a miss counts only if it `matters`.
+    pub(crate) fn stale(&self, matters: bool) -> bool {
         let old = self.asked.get() && self.snapshot.old();
-        let missed = failed && self.missed.get() && self.snapshot.older_than(MISS_GAP);
+        let missed = matters && self.missed.get() && self.snapshot.older_than(MISS_GAP);
 
         old || missed
     }
@@ -171,23 +171,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_failed_line_that_missed_a_player_fetches_at_most_once_per_gap() {
+    async fn a_miss_that_matters_fetches_at_most_once_per_gap() {
         let snapshot = fetched();
-        let missed = |snapshot: &Snapshot, failed| {
+        let missed = |snapshot: &Snapshot, matters| {
             let watched = Watched::new(snapshot);
             watched.online("Venti");
-            watched.stale(failed)
+            watched.stale(matters)
         };
 
         let at_once = missed(&snapshot, true);
         tokio::time::advance(MISS_GAP).await;
         let after_the_gap = missed(&snapshot, true);
-        let parsed_anyway = missed(&snapshot, false);
+        let parsed_alone = missed(&snapshot, false);
 
-        assert_eq!(
-            [at_once, after_the_gap, parsed_anyway],
-            [false, true, false]
-        );
+        assert_eq!([at_once, after_the_gap, parsed_alone], [false, true, false]);
     }
 
     #[tokio::test(start_paused = true)]

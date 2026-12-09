@@ -278,7 +278,9 @@ impl<K: Hooks> Dispatcher<K> {
         {
             let watched = Watched::new(&snapshot);
             let planned = self.plan(line, &watched);
-            if !watched.stale(planned.failed()) {
+            // A remembered target stands in for a player the stale table lacks.
+            let matters = planned.failed() || line.remembered.is_some();
+            if !watched.stale(matters) {
                 return planned;
             }
         }
