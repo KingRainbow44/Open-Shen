@@ -112,8 +112,9 @@ async fn serve_lines(
 ) {
     let mut target = TargetMemory::default();
     while let Some(line) = lines.recv().await {
+        let remembered = target.get();
         let executed = match env.console.get() {
-            Some(console) => run_line(&console, uid, epoch, &line, target.get()).await,
+            Some(console) => run_line(&console, uid, epoch, &line, remembered).await,
             None => Some(not_serving()),
         };
 
@@ -124,8 +125,9 @@ async fn serve_lines(
 
         target.apply(executed.target);
 
-        let messages = match executed.remembered {
-            Some(remembered) => render::unity_rich_ending(&executed.reply, &aimed_at(remembered)),
+        let ending = remembered.filter(|_| executed.remembered).map(aimed_at);
+        let messages = match ending {
+            Some(ending) => render::unity_rich_ending(&executed.reply, &ending),
             None => render::unity_rich(&executed.reply),
         };
         answer(&env, uid, epoch, messages).await;
@@ -420,19 +422,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_a_line_leaving_its_target_out_runs_against_the_remembered_one() {
+    async fn only_a_line_leaving_its_target_out_is_marked_as_using_the_remembered_one() {
         let env = env(empty_registry());
         online(&env, 1, "command.give");
         let console = Console::new(env, Lang::En, Duration::from_secs(10));
         let (login, remembered) = (epoch(1), Some(PlayerSpec::Uid(Uid(100_000_002))));
 
         let mut ran = Vec::new();
-        for text in ["give 202 1", "give @100000002 202 1", "help", "gvie 202 1"] {
+        let lines = [
+            "give 202 1",
+            "give @100000002 202 1",
+            "help",
+            "gvie 202 1",
+            "heal",
+        ];
+        for text in lines {
             let executed = run_line(&console, UID, login, &typed(text), remembered).await;
             ran.push(executed.unwrap().remembered);
         }
 
-        assert_eq!(ran, [remembered, None, None, None]);
+        assert_eq!(ran, [true, false, false, false, false]);
     }
 
     #[tokio::test]

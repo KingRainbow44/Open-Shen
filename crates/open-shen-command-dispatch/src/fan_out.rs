@@ -125,7 +125,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
         reply,
         error,
         target: TargetChange::Keep,
-        remembered: None,
+        remembered: false,
     }
 }
 

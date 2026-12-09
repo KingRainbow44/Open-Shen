@@ -77,8 +77,8 @@ pub struct Executed {
     /// Why the line failed, as the code `admin.run` answers with; `None` when it ran.
     pub error: Option<AdminError>,
     pub target: TargetChange,
-    /// The remembered target, when the line left its own out and ran against it.
-    pub remembered: Option<PlayerSpec>,
+    /// Did the line leave its target out and reach a reply about the remembered one?
+    pub remembered: bool,
 }
 
 enum Step<L> {
@@ -97,10 +97,10 @@ enum Planned<H, L> {
     Expand(Expand<H>),
 }
 
-/// A planned line and the remembered target it fell back on.
+/// A planned line, and whether it fell back on the remembered target.
 struct Plan<H, L> {
     planned: Planned<H, L>,
-    remembered: Option<PlayerSpec>,
+    remembered: bool,
 }
 
 /// A line aimed at `@a` or `@w`, with what a run for each of its players needs.
@@ -134,7 +134,7 @@ impl Executed {
             reply,
             error: None,
             target: TargetChange::Keep,
-            remembered: None,
+            remembered: false,
         }
     }
 
@@ -143,7 +143,7 @@ impl Executed {
             reply,
             error: Some(error),
             target: TargetChange::Keep,
-            remembered: None,
+            remembered: false,
         }
     }
 
@@ -152,7 +152,7 @@ impl Executed {
             reply: reply(&ran),
             error: ran.err(),
             target: TargetChange::Keep,
-            remembered: None,
+            remembered: false,
         }
     }
 
@@ -173,7 +173,7 @@ impl Executed {
             ),
         };
 
-        Self { reply, error: None, target, remembered: None }
+        Self { reply, error: None, target, remembered: false }
     }
 }
 
@@ -435,16 +435,18 @@ impl<K: Hooks> Dispatcher<K> {
             LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)).into(),
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
-                let step = match registry.find(&denied.command) {
-                    Some(Found::Command(tree)) => refusal(tree, line, &cx, denied.node, reply),
-                    _ => Step::Done(Executed::invalid(reply)),
-                };
-                step.into()
+                match registry.find(&denied.command) {
+                    Some(Found::Command(tree)) => {
+                        let (step, remembered) = refusal(tree, line, &cx, denied.node, reply);
+                        return Plan { planned: step.into(), remembered };
+                    }
+                    _ => Step::Done(Executed::invalid(reply)).into(),
+                }
             }
             LineOutcome::Invalid(reply) => invalid(&registry, line, &cx, reply).into(),
         };
 
-        Plan { planned, remembered: None }
+        Plan { planned, remembered: false }
     }
 
     /// Checks what aiming the parsed line adds, and asks the handler what to run.
@@ -695,7 +697,7 @@ fn refusal<H, L>(
     cx: &Context<'_>,
     node: PermissionNode,
     reply: Reply,
-) -> Step<L> {
+) -> (Step<L>, bool) {
     let all = PermissionSet::all();
     let full = Context {
         caller: cx.caller,
@@ -707,6 +709,7 @@ fn refusal<H, L>(
     };
     let parsed = tree.parse(line.text, &full).ok();
     let aimed = parsed.and_then(|parsed| aimed(tree, &parsed, line, cx.caller).ok());
+    let remembered = aimed.as_ref().is_some_and(|aimed| aimed.remembered);
     let (target, canonical) = aimed.map_or((None, String::new()), |aimed| {
         let target = match aimed.aim {
             Aim::One(uid) => Some(uid),
@@ -720,7 +723,8 @@ fn refusal<H, L>(
         target,
         canonical: &canonical,
     };
-    row.refused(line, node, reply)
+
+    (row.refused(line, node, reply), remembered)
 }
 
 /// A line no command parsed: unknown, refused as unknown, or wrong.
@@ -742,7 +746,8 @@ fn invalid<H, L>(
         // The registry answers a command the caller holds no node of as unknown.
         Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
             match tree.permission() {
-                Some(node) => refusal(tree, line, cx, node.clone(), reply),
+                // No aim line: it would show the command exists.
+                Some(node) => refusal(tree, line, cx, node.clone(), reply).0,
                 None => Step::Done(Executed::invalid(reply)),
             }
         }
@@ -953,6 +958,30 @@ mod tests {
             let named = named.as_ref().map(|(name, help)| (name.as_str(), *help));
             assert_eq!(named, name, "{line}");
         }
+    }
+
+    #[test]
+    fn a_refusal_says_whether_the_line_left_its_target_out_for_the_remembered_one() {
+        let registry = give();
+        let held = PermissionSet::parse("command.give.others").unwrap();
+        let node = PermissionNode::parse("command.give").unwrap();
+        let refused_on_memory = |text| {
+            let line = Line {
+                caller: Caller::Player(Uid(100_000_001)),
+                permissions: &held,
+                remembered: Some(PlayerSpec::Uid(LUMINE)),
+                language: None,
+                help: HelpLayout::Terminal,
+                text,
+            };
+            let cx = context(&line, &Mora, &Lumine);
+            let tree = &registry.commands()[0];
+
+            refusal::<_, ()>(tree, &line, &cx, node.clone(), Reply::error("Denied.")).1
+        };
+
+        assert!(refused_on_memory("give mora"));
+        assert!(!refused_on_memory("give @100000002 mora"));
     }
 
     #[test]
