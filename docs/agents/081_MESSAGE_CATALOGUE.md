@@ -3542,3 +3542,25 @@ Message, then every component that has it (row, or "(named)" only).
 - `WorldRoutineChangeNotify`: feature-exploration
 - `WorldRoutineTypeCloseNotify`: feature-exploration
 - `WorldRoutineTypeRefreshNotify`: feature-exploration
+
+## Progress
+
+- [12-09-2026] (02:24:00) On `feat/feature-shop-unanswered-requests` (PRO-327, the shop, gacha,
+  battle pass, costume, watcher reward, exchange, intelligence, widget setting and star state
+  share). Design:
+  - `GetShopBatchReq` (feature-shop, real): each listed shop type as `GetShopReq` builds it, in
+    request order; a shop `GetShopReq` would refuse is left out and the reply stays `SUCC`, so one
+    closed tab doesn't blank the rest. Unit-tested; the request is post-3.4, so the skip is a guess.
+  - Refusals, no state kept, the request's ids echoed where the reply has them:
+    `BeyondDoGachaReq` `GACHA_INAVAILABLE` (no Beyond banner is ever open; `DoGachaReq`'s answer
+    with none open), `TakeBeyondBattlePassMissionPointReq` and `TakeBeyondBattlePassRewardReq`
+    `FAIL` (the 3.4 pass's answer with no season), `BeyondActivityTakeWatcherRewardReq` and its
+    batch `ACTIVITY_CLOSE` (no Beyond activity record; the activity crate's answer for one it
+    lacks), `BeyondDelCostumeSetReq`, `BeyondRenameCostumeSetReq`, `SetFoodStarStateReq`,
+    `SetReliquaryStarStateReq` and `SetWidgetSettingReq` `FEATURE_CLOSED` (142).
+  - Not real yet: the star states and widget settings have no saved state, and their login sync
+    needs base fields the protocol lacks (`Reliquary.is_relic_starred`,
+    `AllWidgetDataNotify.widget_setting_list`; `FoodStarNotify` exists).
+  - Left: `IntelligenceScanReq` (its reply has no 7.2 id), `GetBeyondGachaInfoReq`,
+    `ExchangeItemReq` and `IntelligenceBuyGoodsReq` (no 7.2 id).
+  - In-game: one check per answered request in the catalogue; refusals are not unit-tested.
