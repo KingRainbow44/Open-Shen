@@ -96,13 +96,39 @@ pub struct UseTargets {
 ///
 /// Any other unbuilt op refuses the item.
 #[derive(Resource, Default)]
-pub struct UseOpClaims(Vec<ItemUseOp>);
+pub struct UseOpClaims(Vec<(ItemUseOp, Option<UseOpCheck>)>);
+
+impl UseOpClaims {
+    /// `None` for an unclaimed op, else the check it was claimed with, if any.
+    fn get(&self, op: ItemUseOp) -> Option<Option<UseOpCheck>> {
+        let claim = self.0.iter().find(|(claimed, _)| *claimed == op);
+        claim.map(|(_, check)| *check)
+    }
+}
+
+/// A claiming feature's own refusal, run by `check_use` before the item is taken.
+pub type UseOpCheck = fn(&mut World, Entity) -> Result<(), Retcode>;
 
 pub fn claim_use_op(world: &mut World, op: ItemUseOp) {
+    claim(world, op, None);
+}
+
+pub fn claim_checked_use_op(world: &mut World, op: ItemUseOp, check: UseOpCheck) {
+    claim(world, op, Some(check));
+}
+
+fn claim(world: &mut World, op: ItemUseOp, check: Option<UseOpCheck>) {
     let mut claims = world.get_resource_or_init::<UseOpClaims>();
-    if !claims.0.contains(&op) {
-        claims.0.push(op);
-    }
+    let Some((_, held)) = claims.0.iter_mut().find(|(claimed, _)| *claimed == op) else {
+        claims.0.push((op, check));
+        return;
+    };
+
+    debug_assert!(
+        held.is_none() || check.is_none(),
+        "{op:?} claimed with two checks"
+    );
+    *held = held.or(check);
 }
 
 /// Built only by `check_use`.
@@ -191,6 +217,7 @@ pub fn check_use(
     let chosen = filter_satiated(row, chosen)?;
     for item_use in &row.item_use {
         check_op(world, player, &data, item_use, count, option_idx, targets)?;
+        check_claimed(world, player, item_use.use_op)?;
     }
 
     let targets = chosen.iter().map(|target| target.guid).collect();
@@ -272,9 +299,8 @@ fn filter_satiated(row: &MaterialRow, targets: Vec<UseTarget>) -> Result<Vec<Use
 
 fn is_built(world: &World, row: &MaterialRow) -> bool {
     let claims = world.get_resource::<UseOpClaims>();
-    let runs = |op: ItemUseOp| {
-        BUILT_OPS.contains(&op) || claims.is_some_and(|claims| claims.0.contains(&op))
-    };
+    let claimed = |op| claims.is_some_and(|claims| claims.get(op).is_some());
+    let runs = |op: ItemUseOp| BUILT_OPS.contains(&op) || claimed(op);
 
     row.use_target != ItemUseTarget::Other
         && row.item_use.iter().all(|item_use| runs(item_use.use_op))
@@ -333,6 +359,16 @@ fn check_op(
         | ItemUseOp::UnlockCombine
         | ItemUseOp::UnlockFurnitureSuite => check_unlock(data, item_use),
         _ => Ok(()),
+    }
+}
+
+fn check_claimed(world: &mut World, player: Entity, op: ItemUseOp) -> Result<(), Retcode> {
+    let claims = world.get_resource::<UseOpClaims>();
+    let check = claims.and_then(|claims| claims.get(op)).flatten();
+
+    match check {
+        Some(check) => check(world, player),
+        None => Ok(()),
     }
 }
 
@@ -1380,5 +1416,31 @@ mod tests {
         try_use(&mut harness, FORGE_FORMULA, 1).unwrap();
 
         assert_eq!(count(&harness.world, harness.player, FORGE_FORMULA), 0);
+    }
+
+    #[test]
+    fn a_claimed_op_whose_check_refuses_keeps_the_item() {
+        let mut harness = holding(&[(FORGE_FORMULA, 1)]);
+        let refuse: UseOpCheck = |_, _| Err(Retcode::FAIL);
+        claim_checked_use_op(&mut harness.world, ItemUseOp::UnlockForge, refuse);
+
+        let refused = try_use(&mut harness, FORGE_FORMULA, 1);
+
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
+        assert_eq!(count(&harness.world, harness.player, FORGE_FORMULA), 1);
+    }
+
+    #[test]
+    fn a_check_survives_unchecked_claims_of_its_op_on_either_side() {
+        let mut harness = holding(&[(FORGE_FORMULA, 1)]);
+        let refuse: UseOpCheck = |_, _| Err(Retcode::FAIL);
+        claim_use_op(&mut harness.world, ItemUseOp::UnlockForge);
+        claim_checked_use_op(&mut harness.world, ItemUseOp::UnlockForge, refuse);
+        claim_use_op(&mut harness.world, ItemUseOp::UnlockForge);
+
+        let refused = try_use(&mut harness, FORGE_FORMULA, 1);
+
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
+        assert_eq!(count(&harness.world, harness.player, FORGE_FORMULA), 1);
     }
 }
