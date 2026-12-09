@@ -451,8 +451,15 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
-        let handler = dispatch.handler;
-        let step = match self.prepared(tree.name(), handler, line, &args, target, &canonical) {
+        let call = Call {
+            command: tree.name(),
+            handler: dispatch.handler,
+            args: &args,
+            canonical: form.words(),
+            target,
+            language: line.language,
+        };
+        let step = match self.prepared(&call, line, &canonical) {
             Ok(run) => Step::Run(run),
             Err(step) => *step,
         };
@@ -462,22 +469,13 @@ impl<K: Hooks> Dispatcher<K> {
     /// The run of a line aimed at `target`, or the step that answers it instead.
     fn prepared(
         &self,
-        command: &str,
-        handler: &K::Handler,
+        call: &Call<'_, K::Handler>,
         line: &Line<'_>,
-        args: &Args,
-        target: Option<Uid>,
         canonical: &str,
     ) -> Result<Run<K::Local>, Box<Step<K::Local>>> {
-        let row = LineRow { command, target, canonical };
-        let call = Call {
-            command,
-            handler,
-            args,
-            target,
-            language: line.language,
-        };
-        let kind = match self.hooks.prepare(&call) {
+        let target = call.target;
+        let row = LineRow { command: call.command, target, canonical };
+        let kind = match self.hooks.prepare(call) {
             Ok(Prepared::Route(op)) => {
                 if let Some(node) = op.op.as_ref().and_then(flag_node)
                     && let Some(node) = denied_flag(node, line.permissions)
@@ -529,8 +527,15 @@ impl<K: Hooks> Dispatcher<K> {
         let mut runs = Vec::with_capacity(uids.len());
         for uid in uids {
             let canonical = form.line(&tree, Some(PlayerSpec::Uid(uid)));
-            let handler = tree.run(run);
-            match self.prepared(tree.name(), handler, line, &args, Some(uid), &canonical) {
+            let call = Call {
+                command: tree.name(),
+                handler: tree.run(run),
+                args: &args,
+                canonical: form.words(),
+                target: Some(uid),
+                language: line.language,
+            };
+            match self.prepared(&call, line, &canonical) {
                 Ok(prepared) => runs.push((uid, prepared)),
                 Err(step) => return *step,
             }
