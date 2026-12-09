@@ -178,3 +178,4 @@ list).
   readings (re-read on each explore points add), and the explore percent,
   city, offering and reputation level refreshes installed at world init,
   which also finish the handbook's statue targets.
+- `src/wisp_cage.rs`: `WispCageDeliverItemReq`, not built: answered `FEATURE_CLOSED`, nothing taken.
