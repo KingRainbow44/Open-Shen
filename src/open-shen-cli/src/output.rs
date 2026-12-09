@@ -1,6 +1,6 @@
 use std::env;
 use std::ffi::OsStr;
-use std::io::{self, IsTerminal};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use open_shen_admin_api::v1;
@@ -237,9 +237,9 @@ fn server_line(server: &v1::Server) -> String {
     format!("{kind} {id}  {state}  load {load}/{max_load}")
 }
 
-/// How many colors stdout takes, or `None` for plain text.
-pub fn color() -> Option<ColorDepth> {
-    if !io::stdout().is_terminal() {
+/// How many colors `stream` takes, or `None` for plain text.
+pub fn color(stream: &impl IsTerminal) -> Option<ColorDepth> {
+    if !stream.is_terminal() {
         return None;
     }
 
@@ -274,14 +274,14 @@ fn color_depth(
 pub fn styled(reply: &Styled, color: Option<ColorDepth>) -> Vec<String> {
     match color {
         Some(depth) => render::ansi(reply, depth),
-        None => render::plain(reply),
+        None => printable(render::plain(reply).iter().map(String::as_str)),
     }
 }
 
 /// The styled lines when there is color and the server sent them, else the plain ones.
 pub fn op_lines(reply: &v1::OpReply, color: Option<ColorDepth>) -> Vec<String> {
     if color.is_none() || reply.styled.is_empty() {
-        return reply.output.clone();
+        return printable(reply.output.iter().flat_map(|output| output.lines()));
     }
 
     // The API sends no status, so a line's plain words keep the terminal's own color.
@@ -289,6 +289,11 @@ pub fn op_lines(reply: &v1::OpReply, color: Option<ColorDepth>) -> Vec<String> {
     let reply = Styled { status: Status::Info, lines, breaks: Vec::new() };
 
     styled(&reply, color)
+}
+
+/// A player's name in a reply must not clear the screen, color or not.
+fn printable<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
+    lines.map(render::without_controls).collect()
 }
 
 fn styled_text(line: &v1::StyledLine) -> Text {
@@ -416,6 +421,21 @@ mod tests {
         let colored = op(&["Gave 10 Mora."]).render(Output::Text, Some(ColorDepth::Indexed));
 
         assert_eq!(colored, "Gave 10 Mora.");
+    }
+
+    #[test]
+    fn plain_reply_lines_lose_their_control_characters() {
+        let reply = op(&["Lumine\x1b[2J\tjoined.\nSecond line."]);
+        let refused = Styled::error("No player is called \"\x1b[2J\".");
+
+        assert_eq!(
+            reply.render(Output::Text, None),
+            "Lumine\u{fffd}[2J joined.\nSecond line."
+        );
+        assert_eq!(
+            styled(&refused, None),
+            ["Error: No player is called \"\u{fffd}[2J\"."]
+        );
     }
 
     #[test]

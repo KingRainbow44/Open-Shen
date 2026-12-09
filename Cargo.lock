@@ -2900,6 +2900,7 @@ dependencies = [
  "open-shen-admin-api",
  "open-shen-commands",
  "prost",
+ "rustyline",
  "serde",
  "serde_json",
  "time",

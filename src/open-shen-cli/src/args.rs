@@ -66,6 +66,12 @@ pub enum Command {
         #[arg(last = true, required = true)]
         line: Vec<String>,
     },
+    /// Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
+    Shell {
+        /// The player lines aim at until `target` changes it.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        uid: Option<u32>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -876,6 +882,20 @@ mod tests {
             panic!("not a run");
         };
         assert_eq!((uid, line.join(" ")), (Some(7), "give 202".to_owned()));
+    }
+
+    #[test]
+    fn shell_refuses_uid_0_as_the_api_reads_it_as_no_target() {
+        let shell = |uid: &str| {
+            let full = ["open-shen-cli", "--token", "t", "shell", "--uid", uid];
+            Cli::try_parse_from(full).map(|cli| cli.command)
+        };
+
+        assert!(shell("0").is_err());
+        assert!(matches!(
+            shell("100000001"),
+            Ok(Command::Shell { uid: Some(100_000_001) })
+        ));
     }
 
     #[test]
