@@ -1380,15 +1380,20 @@ impl AdminRouter {
 
         gates.sort();
 
-        let (verb, done, what) = gate_action(op);
+        let (verb, done, what, version) = gate_action(op);
+        let versioned = format!("{what} {version}");
         let mut report = GateReport { gates: gates.len(), ..GateReport::default() };
         for gate in gates {
             let id = gate.get();
             match self.gate_op(scope, gate, op).await {
                 Ok(warnings) => {
-                    report
-                        .lines
-                        .push(text!("Gate {id:value} {done} {what}.", id, done, what));
+                    report.lines.push(text!(
+                        "Gate {id:value} {done} {what} {version:value}.",
+                        id,
+                        done,
+                        what,
+                        version
+                    ));
                     let indented = warnings
                         .iter()
                         .map(|warning| Text::from(format!("  {warning}")));
@@ -1401,7 +1406,7 @@ impl AdminRouter {
                     report.failed += 1;
                     report
                         .lines
-                        .push(Text::from(gate_failure(id, verb, &what, &error)));
+                        .push(Text::from(gate_failure(id, verb, &versioned, &error)));
                 }
             }
         }
@@ -1929,20 +1934,12 @@ fn dead_missing(uid: Uid, seq: u64) -> AdminError {
     AdminError::NotFound(format!("dead op {seq} for player {uid}"))
 }
 
-/// The verb, its past and what a gate does with `op`: `apply`, `applied`, `the remaps for v72`.
-fn gate_action(op: &ProtoOp) -> (&'static str, &'static str, String) {
+/// Verb, past, object and version of `op`: `apply`, `applied`, `the remaps for`, `v72`.
+fn gate_action(op: &ProtoOp) -> (&'static str, &'static str, &'static str, &str) {
     match op {
-        ProtoOp::Remap(remap) => (
-            "apply",
-            "applied",
-            format!("the remaps for {}", remap.version),
-        ),
-        ProtoOp::ClearRemaps(clear) => (
-            "clear",
-            "cleared",
-            format!("the remaps for {}", clear.version),
-        ),
-        ProtoOp::LoadSchema(load) => ("load", "loaded", format!("the schema for {}", load.version)),
+        ProtoOp::Remap(remap) => ("apply", "applied", "the remaps for", &remap.version),
+        ProtoOp::ClearRemaps(clear) => ("clear", "cleared", "the remaps for", &clear.version),
+        ProtoOp::LoadSchema(load) => ("load", "loaded", "the schema for", &load.version),
     }
 }
 
@@ -4413,14 +4410,25 @@ mod tests {
         let mut second = remapper(&bus, 2, "").await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+        let ran = router(&bus)
+            .proto_op(&token(), None, remap())
+            .await
+            .unwrap();
 
         assert_eq!(
-            ran.unwrap().lines,
+            ran.lines,
             [
                 "Gate 1 applied the remaps for v72.",
                 "Gate 2 applied the remaps for v72."
             ]
+        );
+        assert_eq!(
+            ran.texts()[0],
+            text!(
+                "Gate {id:value} applied the remaps for {v:value}.",
+                id = 1,
+                v = "v72"
+            )
         );
         assert_eq!(
             lists.recv().await.unwrap().kind,
