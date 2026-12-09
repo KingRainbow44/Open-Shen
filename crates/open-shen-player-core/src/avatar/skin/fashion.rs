@@ -6,7 +6,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AvatarChangeCostumeReq, AvatarChangeCostumeRsp, AvatarFlycloakChangeNotify,
     AvatarGainCostumeNotify, AvatarGainFlycloakNotify, AvatarWearFlycloakReq,
-    AvatarWearFlycloakRsp, Retcode,
+    AvatarWearFlycloakRsp, BeyondDelCostumeSetReq, BeyondDelCostumeSetRsp,
+    BeyondRenameCostumeSetReq, BeyondRenameCostumeSetRsp, Retcode,
 };
 use open_shen_resources::{ExclusiveRuleType, ProfilePictureUnlockType};
 use open_shen_types::Guid;
@@ -374,6 +375,34 @@ pub(crate) fn worn_costume(world: &World, avatar: Entity) -> u32 {
         .get::<AvatarFashion>(avatar)
         .and_then(|fashion| fashion.costume)
         .map_or(0, |costume| costume.0)
+}
+
+/// Beyond costume sets are not built, so none exists to delete.
+pub(crate) fn on_beyond_del_costume_set(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: BeyondDelCostumeSetReq,
+) -> BeyondDelCostumeSetRsp {
+    BeyondDelCostumeSetRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        avatar_guid: req.avatar_guid,
+        costume_set_index: req.costume_set_index,
+        ..BeyondDelCostumeSetRsp::default()
+    }
+}
+
+/// Beyond costume sets are not built, so none exists to rename.
+pub(crate) fn on_beyond_rename_costume_set(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: BeyondRenameCostumeSetReq,
+) -> BeyondRenameCostumeSetRsp {
+    BeyondRenameCostumeSetRsp {
+        retcode: Retcode::FEATURE_CLOSED.0,
+        avatar_guid: req.avatar_guid,
+        costume_set_index: req.costume_set_index,
+        ..BeyondRenameCostumeSetRsp::default()
+    }
 }
 
 #[cfg(test)]
