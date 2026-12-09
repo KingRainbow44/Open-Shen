@@ -78,6 +78,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
+  `GetShopBatchReq` (each listed shop as `GetShopReq` builds it, the refused ones left out),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop,
   Beyond exchange and realm depot only, stops at its first refusal) and
   `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).

@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(battle_pass::schedule::on_player_event);
     r.on_request(shop::handlers::on_get_shopmall_data);
     r.on_request(shop::handlers::on_get_shop);
+    r.on_request(shop::handlers::on_get_shop_batch);
     r.on_request(shop::handlers::on_buy_goods);
     r.on_request(shop::handlers::on_batch_buy_goods);
     r.on_request(shop::handlers::on_mcoin_exchange_hcoin_buy_goods);
