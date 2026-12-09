@@ -164,7 +164,8 @@ impl ArgType {
 }
 
 /// A parsed argument; `Args` reads it by name.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ArgValue {
     Int(i64),
     Float(f32),

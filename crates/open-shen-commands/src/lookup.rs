@@ -139,7 +139,7 @@ pub enum Resolved {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Candidate {
     pub id: u32,
     pub name: Box<str>,

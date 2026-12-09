@@ -1,15 +1,17 @@
-use std::sync::{Arc, OnceLock, Weak};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use open_shen_command_dispatch::{Dispatcher, Executed, Line};
+use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{AdminError, Caller};
-use open_shen_types::PermissionSet;
+use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
 use super::handler::legacy_trees;
 use super::hooks::GameHooks;
+use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
 
 /// The console for stdin and worlds.
@@ -21,6 +23,7 @@ pub struct ConsoleHandle(Arc<OnceLock<Weak<Console>>>);
 pub(crate) struct Console {
     pub env: RuntimeEnv,
     dispatcher: Dispatcher<GameHooks>,
+    targets: TargetMemories,
 }
 
 impl ConsoleHandle {
@@ -56,6 +59,47 @@ impl ConsoleHandle {
     }
 }
 
+/// One player's remembered `target`, kept by the frontend their lines come through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TargetMemory(Option<PlayerSpec>);
+
+impl TargetMemory {
+    pub(crate) fn get(self) -> Option<PlayerSpec> {
+        self.0
+    }
+
+    pub(crate) fn apply(&mut self, change: TargetChange) {
+        match change {
+            TargetChange::Keep => {}
+            TargetChange::Set(target) => self.0 = Some(target),
+            TargetChange::Clear => self.0 = None,
+        }
+    }
+}
+
+/// Held for a whole line, so a `target` line reaches the next one.
+pub(crate) type SharedTarget = Arc<tokio::sync::Mutex<TargetMemory>>;
+
+/// Each uid's `target`, kept across moves inside this game but not to another game.
+#[derive(Default)]
+pub(crate) struct TargetMemories(Mutex<HashMap<Uid, SharedTarget>>);
+
+impl TargetMemories {
+    pub(crate) fn of(&self, uid: Uid) -> SharedTarget {
+        let mut memories = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+
+        memories.entry(uid).or_default().clone()
+    }
+
+    /// At a login or a departure: only a transfer keeps the uid's memory.
+    pub(crate) fn forget_unless_transfer(&self, uid: Uid, transfer: Option<Target>) {
+        if transfer.is_none() {
+            let mut memories = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            memories.remove(&uid);
+        }
+    }
+}
+
 /// What a frontend answers when no console is attached.
 pub(crate) fn not_serving() -> Executed {
     let error = AdminError::Unavailable("the game".to_owned());
@@ -70,7 +114,19 @@ impl Console {
         let hooks = GameHooks::new(env.clone(), lang, reply_timeout);
         let dispatcher = Dispatcher::new(trees, hooks, env.broker.clone());
 
-        Self { env, dispatcher }
+        Self {
+            env,
+            dispatcher,
+            targets: TargetMemories::default(),
+        }
+    }
+
+    pub(crate) fn dispatcher(&self) -> &Dispatcher<GameHooks> {
+        &self.dispatcher
+    }
+
+    pub(crate) fn targets(&self) -> &TargetMemories {
+        &self.targets
     }
 
     /// The one path every frontend awaits.
@@ -173,6 +229,44 @@ mod tests {
     async fn no_more_rows(audits: &mut Service<AppendAuditReq, AppendAuditRsp>) {
         let second = tokio::time::timeout(Duration::from_millis(50), audits.next()).await;
         assert!(second.is_err(), "one row only");
+    }
+
+    #[test]
+    fn a_target_is_remembered_until_target_off() {
+        let mut memory = TargetMemory::default();
+
+        let other = PlayerSpec::Uid(Uid(100_000_002));
+
+        memory.apply(TargetChange::Set(other));
+        memory.apply(TargetChange::Keep);
+        let kept = memory.get();
+        memory.apply(TargetChange::Clear);
+
+        assert_eq!(kept, Some(other));
+        assert_eq!(memory.get(), None);
+    }
+
+    #[test]
+    fn a_transfer_keeps_the_target_and_a_fresh_login_or_logout_drops_it() {
+        let memories = TargetMemories::default();
+        let uid = Uid(100_000_001);
+        let other = PlayerSpec::Uid(Uid(100_000_002));
+        let remembered = || memories.of(uid).try_lock().unwrap().get();
+        let set = || {
+            memories
+                .of(uid)
+                .try_lock()
+                .unwrap()
+                .apply(TargetChange::Set(other))
+        };
+
+        set();
+        memories.forget_unless_transfer(uid, Some(Target::Home(uid)));
+        let transferred = remembered();
+        memories.forget_unless_transfer(uid, None);
+        let fresh = remembered();
+
+        assert_eq!((transferred, fresh), (Some(other), None));
     }
 
     #[tokio::test]

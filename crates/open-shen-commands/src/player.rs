@@ -1,8 +1,10 @@
 //! The `Player` argument: `@s`, `@<uid>`, `@a`, `@w`, a uid or an online nickname.
 
 use std::fmt::{self, Display};
+use std::str::FromStr;
 
 use open_shen_types::Uid;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::error::ErrorKind;
 use crate::reader::Word;
@@ -53,6 +55,38 @@ impl Display for PlayerSpec {
     }
 }
 
+/// `@s`, `@<uid>`, `@a` or `@w` in any case; a bare uid or a nickname needs `Players`.
+impl FromStr for PlayerSpec {
+    type Err = ErrorKind;
+
+    fn from_str(text: &str) -> Result<Self, ErrorKind> {
+        let bad = || ErrorKind::BadSelector { got: text.into() };
+        let selector = text.strip_prefix('@').ok_or_else(bad)?;
+
+        match selector.to_ascii_lowercase().as_str() {
+            "s" => Ok(Self::Caller),
+            "a" => Ok(Self::All),
+            "w" => Ok(Self::World),
+            digits if is_decimal(digits) => uid(digits).map(Self::Uid),
+            _ => Err(bad()),
+        }
+    }
+}
+
+impl Serialize for PlayerSpec {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for PlayerSpec {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+
+        text.parse().map_err(de::Error::custom)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OnlinePlayer {
     pub uid: Uid,
@@ -78,8 +112,11 @@ pub(crate) fn parse(
         return nickname(text, players);
     }
 
-    if let Some(selector) = text.strip_prefix('@') {
-        return selector_spec(selector, text, caller);
+    if text.starts_with('@') {
+        return match text.parse()? {
+            PlayerSpec::Caller if caller == Caller::Operator => Err(ErrorKind::SelfNeedsPlayer),
+            spec => Ok(spec),
+        };
     }
 
     if !is_decimal(text) {
@@ -90,17 +127,6 @@ pub(crate) fn parse(
     match players.known(uid) {
         true => Ok(PlayerSpec::Uid(uid)),
         false => Err(ErrorKind::UnknownUid { uid }),
-    }
-}
-
-fn selector_spec(selector: &str, text: &str, caller: Caller) -> Result<PlayerSpec, ErrorKind> {
-    match selector.to_ascii_lowercase().as_str() {
-        "s" if caller == Caller::Operator => Err(ErrorKind::SelfNeedsPlayer),
-        "s" => Ok(PlayerSpec::Caller),
-        "a" => Ok(PlayerSpec::All),
-        "w" => Ok(PlayerSpec::World),
-        digits if is_decimal(digits) => uid(digits).map(PlayerSpec::Uid),
-        _ => Err(ErrorKind::BadSelector { got: text.into() }),
     }
 }
 
@@ -215,6 +241,32 @@ mod tests {
             spec("@s", Caller::Operator),
             Err(ErrorKind::SelfNeedsPlayer)
         );
+    }
+
+    #[test]
+    fn a_selector_survives_json_as_it_is_written() {
+        let specs = [
+            PlayerSpec::Caller,
+            PlayerSpec::Uid(LUMINE),
+            PlayerSpec::All,
+            PlayerSpec::World,
+        ];
+
+        for spec in specs {
+            let json = serde_json::to_value(spec).unwrap();
+
+            assert_eq!(json, spec.to_string());
+            assert_eq!(serde_json::from_value::<PlayerSpec>(json).unwrap(), spec);
+        }
+    }
+
+    #[test]
+    fn json_takes_only_a_selector_as_a_target() {
+        for refused in [r#""100000002""#, r#""Lumine""#, r#""@p""#, r#""@0""#] {
+            let read = serde_json::from_str::<PlayerSpec>(refused);
+
+            assert!(read.is_err(), "{refused}");
+        }
     }
 
     #[test]

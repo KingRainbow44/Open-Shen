@@ -145,6 +145,15 @@ impl<K: Hooks> Dispatcher<K> {
         }
     }
 
+    pub fn hooks(&self) -> &K {
+        &self.hooks
+    }
+
+    /// Reads this process's commands and the other games' from node, under the registry's lock.
+    pub fn registry<T>(&self, read: impl FnOnce(&CommandRegistry<K::Handler>) -> T) -> T {
+        read(&self.registry.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
     /// Parses, checks, routes or runs the line, and writes the rows the router does not.
     pub async fn execute(&self, line: Line<'_>) -> Executed {
         self.audited(&line).await.0

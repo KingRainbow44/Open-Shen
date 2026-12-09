@@ -67,8 +67,9 @@ The game server: world tasks, login and save, offline operations.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
-  console line as the player, or a JSON `hello`, `run`, `avatars`, `items` or `quests` request, in
-  `GmTalkRsp`.
+  console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
+  lines), `avatars`, `items`, `quests` or `names` request, in `GmTalkRsp`; console lines share
+  one remembered target per uid until logout.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown

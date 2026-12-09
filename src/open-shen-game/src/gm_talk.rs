@@ -4,8 +4,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use open_shen_command_dispatch::Line;
-use open_shen_commands::HelpLayout;
+use open_shen_command_dispatch::{Hooks, Line};
+use open_shen_commands::grant::others;
+use open_shen_commands::{
+    Args, Candidate, CommandRegistry as CommandTrees, CommandTree, FlatTree, HelpLayout, LookupCx,
+    LookupKey, OnlinePlayer, PlayerSpec, Players, Reply as Styled,
+};
 use open_shen_ecs::prelude::{
     Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
 };
@@ -24,11 +28,13 @@ use open_shen_resources::{
 use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, QuestId, WeaponType};
 use open_shen_types::{ElementType, ItemId, MainQuestId, PermissionNode, PermissionSet, Uid};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::Value;
 use tracing::debug;
 
-use crate::commands::handle::not_serving;
+use crate::commands::Executed;
+use crate::commands::handle::{SharedTarget, not_serving};
+use crate::commands::players::LocalPlayers;
 use crate::commands::registry::CommandRegistry;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
@@ -46,6 +52,8 @@ const TRUNCATED: &str = "\n... (truncated)";
 /// Per player, since each `items` request runs a blocking pack scan.
 const IN_FLIGHT_LIMIT: usize = 4;
 const BUSY: &str = "busy: wait for the last answer";
+/// The `names` kind for online players; every other kind is a `LookupKey` wire name.
+const PLAYER_KIND: &str = "player";
 
 #[derive(Debug, PartialEq)]
 struct Request {
@@ -64,10 +72,35 @@ struct Envelope {
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Op {
     Hello,
-    Run { line: String },
+    Run {
+        line: String,
+        /// Was it typed in the panel's console, where it reads and sets the remembered `target`?
+        #[serde(default)]
+        console: bool,
+    },
     Avatars,
     Items(ItemQuery),
     Quests,
+    Names(NameQuery),
+}
+
+/// One slot's names, matched as `run` would match them in the same line.
+#[derive(Debug, PartialEq, Deserialize)]
+struct NameQuery {
+    kind: NameSource,
+    #[serde(default)]
+    prefix: String,
+    /// What the line parsed before the slot, for a kind such as `point` that needs its scene.
+    #[serde(default)]
+    args: Args,
+    #[serde(default)]
+    target: Option<PlayerSpec>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NameSource {
+    Player,
+    Lookup(LookupKey),
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -123,6 +156,7 @@ enum Data {
     Avatars(AvatarList),
     Items(ItemPage),
     Quests(QuestList),
+    Names(NameList),
 }
 
 #[derive(Debug, Serialize)]
@@ -133,6 +167,18 @@ struct Hello {
     profile_icon: String,
     permissions: String,
     commands: Vec<CommandEntry>,
+    /// Left out with no console attached, so the panel falls back to `commands`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tree: Option<Vec<TreeEntry>>,
+    target: Option<PlayerSpec>,
+}
+
+/// One command's tree, with whether the player may use each node, by index.
+#[derive(Debug, Serialize)]
+struct TreeEntry {
+    #[serde(flatten)]
+    tree: FlatTree,
+    allowed: Vec<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -148,6 +194,16 @@ struct CommandEntry {
 struct RunLines {
     lines: Vec<String>,
     success: bool,
+    /// Dropped when it would push the reply past `MAX_REPLY_BYTES`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    styled: Option<Styled>,
+    /// Remembered after the line ran, so a `target` line shows its effect.
+    target: Option<PlayerSpec>,
+}
+
+#[derive(Debug, Serialize)]
+struct NameList {
+    names: Vec<Candidate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -256,6 +312,21 @@ impl Default for ItemQuery {
     }
 }
 
+/// An unknown kind fails the request, so a newer panel learns this game lacks it.
+impl<'de> Deserialize<'de> for NameSource {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        if name == PLAYER_KIND {
+            return Ok(Self::Player);
+        }
+
+        match LookupKey::ALL.iter().find(|key| key.name() == name) {
+            Some(key) => Ok(Self::Lookup(*key)),
+            None => Err(de::Error::custom(format!("unknown kind {name:?}"))),
+        }
+    }
+}
+
 impl Failure {
     fn new(code: Code, message: impl Into<String>) -> Self {
         Self { code, message: message.into() }
@@ -338,7 +409,7 @@ fn busy_rsp(msg: &str) -> GmTalkRsp {
     let id = value.and_then(|value| value.get("id").cloned());
     let busy = Failure::new(Code::Internal, BUSY);
 
-    json_rsp(&Reply::new(id.unwrap_or_default(), Err(busy)))
+    json_rsp(Reply::new(id.unwrap_or_default(), Err(busy)))
 }
 
 async fn answer(
@@ -354,9 +425,13 @@ async fn answer(
         return;
     };
 
+    let target = match env.console.get() {
+        Some(console) => console.targets().of(ctx.uid),
+        None => SharedTarget::default(),
+    };
     let rsp = match msg.starts_with('{') {
-        true => json_rsp(&reply(&env, &online, ctx.uid, &msg, language).await),
-        false => text_rsp(&env, &online, ctx.uid, &msg, language).await,
+        true => json_rsp(reply(&env, &online, ctx.uid, &msg, language, &target).await),
+        false => text_rsp(&env, &online, ctx.uid, &msg, language, &target).await,
     };
 
     respond(&env, ctx, epoch, rsp).await;
@@ -393,13 +468,17 @@ async fn text_rsp(
     uid: Uid,
     line: &str,
     language: Option<LanguageType>,
+    target: &SharedTarget,
 ) -> GmTalkRsp {
     let lang = console_lang(env, language);
-    let (lines, ran) = run_line(env, uid, &online.permissions, line, lang).await;
+    let executed = run_line(env, uid, &online.permissions, line, lang, Some(target)).await;
 
     GmTalkRsp {
-        msg: capped(lines.join("\n")),
-        retcode: if ran { RETCODE_OK } else { RETCODE_FAILED },
+        msg: capped(executed.lines().join("\n")),
+        retcode: match executed.error {
+            None => RETCODE_OK,
+            Some(_) => RETCODE_FAILED,
+        },
         ..GmTalkRsp::default()
     }
 }
@@ -420,9 +499,16 @@ fn capped(mut text: String) -> String {
     text
 }
 
-fn json_rsp(reply: &Reply) -> GmTalkRsp {
-    let mut msg = serde_json::to_string(reply).expect("replies have string keys only");
+fn json_rsp(mut reply: Reply) -> GmTalkRsp {
+    let mut msg = serde_json::to_string(&reply).expect("replies have string keys only");
     let mut ok = reply.ok;
+    if msg.len() > MAX_REPLY_BYTES
+        && let Some(Data::Run(run)) = &mut reply.data
+        && run.styled.take().is_some()
+    {
+        msg = serde_json::to_string(&reply).expect("replies have string keys only");
+    }
+
     if msg.len() > MAX_REPLY_BYTES {
         let message = format!("the reply is {} bytes, over {MAX_REPLY_BYTES}", msg.len());
         let failed = Reply::new(reply.id.clone(), Err(Failure::new(Code::Internal, message)));
@@ -443,6 +529,7 @@ async fn reply(
     uid: Uid,
     msg: &str,
     client: Option<LanguageType>,
+    target: &SharedTarget,
 ) -> Reply {
     let request = match parse_request(msg) {
         Ok(request) => request,
@@ -451,7 +538,7 @@ async fn reply(
 
     let language = request.lang.or(client);
     let result = match check(&request.op, &online.permissions) {
-        Ok(()) => run_op(env, online, uid, language, request.op).await,
+        Ok(()) => run_op(env, online, uid, language, request.op, target).await,
         Err(failure) => Err(failure),
     };
 
@@ -503,6 +590,7 @@ async fn run_op(
     uid: Uid,
     language: Option<LanguageType>,
     op: Op,
+    target: &SharedTarget,
 ) -> Result<Data, Failure> {
     let lang = names_lang(env.data.names(), language);
     match op {
@@ -526,12 +614,29 @@ async fn run_op(
                 profile_icon,
                 permissions: online.permissions.to_db_string(),
                 commands: commands(&env.commands, &online.permissions),
+                tree: env.console.get().map(|console| {
+                    console
+                        .dispatcher()
+                        .registry(|registry| trees(registry, &online.permissions))
+                }),
+                target: target.lock().await.get(),
             }))
         }
-        Op::Run { line } => {
+        Op::Run { line, console } => {
             let lang = console_lang(env, language);
-            let (lines, success) = run_line(env, uid, &online.permissions, &line, lang).await;
-            Ok(Data::Run(RunLines { lines, success }))
+            let remembered = console.then_some(target);
+            let executed = run_line(env, uid, &online.permissions, &line, lang, remembered).await;
+            Ok(Data::Run(RunLines {
+                lines: executed.lines(),
+                success: executed.error.is_none(),
+                styled: Some(executed.reply),
+                target: target.lock().await.get(),
+            }))
+        }
+        Op::Names(query) => {
+            let language = console_lang(env, language).map(Lang::suffix);
+            let names = names(env, online, uid, language, query).await?;
+            Ok(Data::Names(NameList { names }))
         }
         Op::Avatars => {
             let list = on_player(online, uid, move |world, player| AvatarList {
@@ -589,29 +694,114 @@ async fn on_player<T: Send + 'static>(
     }
 }
 
-/// The rendered lines, and whether the line ran rather than being refused.
+/// Runs the line as the player, reading and setting `target` only when a console line passes it.
 async fn run_line(
     env: &RuntimeEnv,
     uid: Uid,
     held: &PermissionSet,
     line: &str,
     lang: Option<Lang>,
-) -> (Vec<String>, bool) {
+    target: Option<&SharedTarget>,
+) -> Executed {
     let Some(console) = env.console.get() else {
-        return (not_serving().lines(), false);
+        return not_serving();
     };
 
+    let mut memory = match target {
+        Some(target) => Some(target.lock().await),
+        None => None,
+    };
     let line = Line {
         caller: Caller::Player(uid),
         permissions: held,
-        remembered: None,
+        remembered: memory.as_ref().and_then(|memory| memory.get()),
         language: lang.map(Lang::suffix),
         help: HelpLayout::Unpaged,
         text: line,
     };
     let executed = console.execute(line).await;
+    if let Some(memory) = &mut memory {
+        memory.apply(executed.target);
+    }
 
-    (executed.lines(), executed.error.is_none())
+    executed
+}
+
+/// One slot's candidates, from the same lookup and players a line in `language` resolves by.
+async fn names(
+    env: &RuntimeEnv,
+    online: &OnlineEntry,
+    uid: Uid,
+    language: Option<&'static str>,
+    query: NameQuery,
+) -> Result<Vec<Candidate>, Failure> {
+    let Some(console) = env.console.get() else {
+        return Err(Failure::new(Code::Internal, "the game is not serving"));
+    };
+
+    let NameQuery { kind, prefix, args, target } = query;
+    let key = match kind {
+        NameSource::Lookup(key) => key,
+        NameSource::Player => {
+            let held = &online.permissions;
+            let others = console
+                .dispatcher()
+                .registry(|registry| sees_others(registry, held));
+            let players: Box<dyn Players + Send + Sync> = match others {
+                true => console.dispatcher().hooks().players().await,
+                false => Box::new(LocalPlayers::new(vec![myself(online, uid).await?])),
+            };
+            return Ok(players.online(&prefix).into_iter().map(candidate).collect());
+        }
+    };
+
+    let search = tokio::task::spawn_blocking(move || {
+        let lookup = console.dispatcher().hooks().lookup(language);
+        let cx = LookupCx { target: target.as_ref(), parsed: &args };
+        lookup.suggest(key, &prefix, &cx)
+    });
+
+    search
+        .await
+        .map_err(|error| Failure::new(Code::Internal, format!("the search: {error}")))
+}
+
+/// Every command but `help` and `target`, which the panel brings its own of.
+fn trees<H>(registry: &CommandTrees<H>, held: &PermissionSet) -> Vec<TreeEntry> {
+    let commands = registry.commands().iter().chain(registry.remote());
+
+    commands
+        .map(|tree| TreeEntry {
+            tree: tree.flatten(),
+            allowed: tree.allowed_nodes(held),
+        })
+        .collect()
+}
+
+/// Whether the player holds any `.others` grant, without which they can aim at no one else.
+fn sees_others<H>(registry: &CommandTrees<H>, held: &PermissionSet) -> bool {
+    let commands = registry.commands().iter().chain(registry.remote());
+    let mut bases = commands.filter_map(CommandTree::permission);
+
+    bases.any(|base| held.allows(&others(base)))
+}
+
+/// The caller alone, read off their own world instead of asking every world.
+async fn myself(online: &OnlineEntry, uid: Uid) -> Result<OnlinePlayer, Failure> {
+    let nickname = on_player(online, uid, |world, player| {
+        let profile = world.get::<Profile>(player);
+        profile.map(|profile| profile.nickname.as_str().into())
+    });
+
+    Ok(OnlinePlayer { uid, nickname: nickname.await?.unwrap_or_default() })
+}
+
+fn candidate(player: OnlinePlayer) -> Candidate {
+    Candidate {
+        id: player.uid.0,
+        name: player.nickname,
+        detail: "".into(),
+    }
 }
 
 /// `None` reads names in `[game.console] language`, as chat does.
@@ -1014,6 +1204,9 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use open_shen_commands::{
+        ArgType, ArgValue, TargetRule, Text, arg, command, legacy, literal, player,
+    };
     use open_shen_ecs::prelude::spawn_player;
     use open_shen_player_core::basic::profile::ProfilePictureId;
     use open_shen_proto::Packet;
@@ -1023,7 +1216,7 @@ mod tests {
 
     use super::*;
     use crate::commands::handle::Console;
-    use crate::runtime::testing::{big, empty_registry, env, test_pack};
+    use crate::runtime::testing::{big, empty_registry, env, fixture_pack, test_pack};
 
     const UID: Uid = Uid(100_000_001);
 
@@ -1050,15 +1243,112 @@ mod tests {
     }
 
     #[test]
+    fn a_names_request_reads_its_kind_prefix_args_and_target() {
+        let point = r#"{"v": 1, "id": 1, "op": "names", "kind": "point", "prefix": "1",
+            "args": {"values": [["scene", {"id": 3}]]}, "target": "@s"}"#;
+        let players = r#"{"v": 1, "id": 2, "op": "names", "kind": "player"}"#;
+
+        let point = parse_request(point).unwrap().op;
+        let players = parse_request(players).unwrap().op;
+
+        let scene = Args::from_iter([("scene", ArgValue::Id(3))]);
+        let wanted = NameQuery {
+            kind: NameSource::Lookup(LookupKey::Point),
+            prefix: "1".to_owned(),
+            args: scene,
+            target: Some(PlayerSpec::Caller),
+        };
+        assert_eq!(point, Op::Names(wanted));
+        let everyone = NameQuery {
+            kind: NameSource::Player,
+            prefix: String::new(),
+            args: Args::default(),
+            target: None,
+        };
+        assert_eq!(players, Op::Names(everyone));
+    }
+
+    #[test]
+    fn a_names_request_for_a_kind_this_game_lacks_is_a_bad_request() {
+        let newer = failure(r#"{"v": 1, "id": 3, "op": "names", "kind": "furniture_suite"}"#);
+        let unknown = failure(r#"{"v": 1, "id": 4, "op": "names", "kind": "unknown"}"#);
+        let bad_target =
+            failure(r#"{"v": 1, "id": 5, "op": "names", "kind": "item", "target": "x"}"#);
+
+        assert_eq!(newer, (json!(3), Code::BadRequest));
+        assert_eq!(unknown, (json!(4), Code::BadRequest));
+        assert_eq!(bad_target, (json!(5), Code::BadRequest));
+    }
+
+    /// `quest accept|clear <player> <quest>` here, and a legacy `fly` from another game.
+    fn quest_and_fly() -> CommandTrees<()> {
+        let step = |verb| {
+            let quest = arg("quest", ArgType::int(1, 99_999)).runs(());
+            literal(verb).then(player().then(quest))
+        };
+        let quest = command("quest", "command.quest")
+            .target(TargetRule::Player)
+            .then(step("accept"))
+            .then(step("clear"));
+        let mut registry = CommandTrees::new(vec![quest]).unwrap();
+
+        let fly = legacy("fly", "command.fly", TargetRule::Player, ());
+        let fly = CommandTrees::new(vec![fly]).unwrap().commands()[0].flatten();
+        assert!(registry.replace_remote(vec![fly], |_| ()).is_empty());
+
+        registry
+    }
+
+    #[test]
+    fn the_tree_lists_every_command_with_the_nodes_the_player_may_use() {
+        let entries = trees(&quest_and_fly(), &held("command.quest.accept"));
+
+        let name = |entry: &TreeEntry| entry.tree.nodes[0].kind.name().to_owned();
+        assert_eq!(
+            entries.iter().map(name).collect::<Vec<_>>(),
+            ["quest", "fly"]
+        );
+        let quest = &entries[0];
+        let allowed = |verb: &str| {
+            let at = quest
+                .tree
+                .nodes
+                .iter()
+                .position(|node| node.kind.name() == verb);
+            quest.allowed[at.unwrap()]
+        };
+        assert!(allowed("quest") && allowed("accept"));
+        assert!(!allowed("clear"));
+        assert!(entries[1].allowed.iter().all(|allowed| !allowed));
+    }
+
+    #[test]
+    fn any_others_grant_shows_the_player_everyone_online() {
+        let registry = quest_and_fly();
+
+        assert!(sees_others(&registry, &held("command.fly.others")));
+        assert!(sees_others(&registry, &held("*")));
+        assert!(!sees_others(
+            &registry,
+            &held("command.quest.*,-command.quest.others")
+        ));
+        assert!(!sees_others(&registry, &held("command.selector.many")));
+    }
+
+    #[test]
     fn a_request_reads_its_op_fields_and_caps_the_item_limit() {
         let run = parse_request(r#"{"v": 1, "id": 1, "op": "run", "line": "give 201 x1000"}"#);
+        let typed = r#"{"v": 1, "id": 4, "op": "run", "line": "kick", "console": true}"#;
+        let typed = parse_request(typed);
         let items =
             r#"{"v": 1, "id": 2, "op": "items", "lang": 2, "kind": "weapon", "limit": 900}"#;
         let items = parse_request(items);
         let hello = parse_request(r#"{"id": 3, "op": "hello"}"#);
 
-        let run_op = Op::Run { line: "give 201 x1000".to_owned() };
+        let run_op = Op::Run { line: "give 201 x1000".to_owned(), console: false };
         assert_eq!(run.unwrap().op, run_op);
+        let typed_op = Op::Run { line: "kick".to_owned(), console: true };
+        assert_eq!(typed.unwrap().op, typed_op);
         let items = items.unwrap();
         assert_eq!(items.lang, Some(LanguageType::SC));
         let query = ItemQuery {
@@ -1090,13 +1380,18 @@ mod tests {
 
     #[test]
     fn replies_encode_as_the_protocol_document_spells_them() {
+        let list = CommandTrees::new(vec![command("list", "command.list").runs(())]).unwrap();
         let lines = RunLines {
-            lines: vec!["gave 1000 Primogem".to_owned()],
+            lines: vec!["Gave 1,000 Primogem.".to_owned()],
             success: true,
+            styled: Some(Styled::success(
+                Text::new().plain("Gave ").value("1,000 Primogem."),
+            )),
+            target: None,
         };
-        let ran = json_rsp(&Reply::new(json!(7), Ok(Data::Run(lines))));
+        let ran = json_rsp(Reply::new(json!(7), Ok(Data::Run(lines))));
         let refused = Failure::new(Code::Permission, "no permission: command.quest");
-        let refused = json_rsp(&Reply::new(json!(8), Err(refused)));
+        let refused = json_rsp(Reply::new(json!(8), Err(refused)));
         let avatar = AvatarEntry {
             id: 10_000_002,
             name: "Kamisato Ayaka".to_owned(),
@@ -1110,7 +1405,7 @@ mod tests {
             constellation: None,
         };
         let avatars = Data::Avatars(AvatarList { avatars: vec![avatar], team: vec![10_000_002] });
-        let avatars = json_rsp(&Reply::new(json!(9), Ok(avatars)));
+        let avatars = json_rsp(Reply::new(json!(9), Ok(avatars)));
         let hello = Data::Hello(Hello {
             uid: 100_000_001,
             nickname: "Traveler".to_owned(),
@@ -1118,13 +1413,23 @@ mod tests {
             profile_icon: "UI_AvatarIcon_PlayerGirl_Circle".to_owned(),
             permissions: "*".to_owned(),
             commands: Vec::new(),
+            tree: Some(trees(&list, &held("*"))),
+            target: Some(PlayerSpec::Uid(Uid(100_000_002))),
         });
-        let hello = json_rsp(&Reply::new(json!(10), Ok(hello)));
+        let hello = json_rsp(Reply::new(json!(10), Ok(hello)));
+        let mora = Candidate { id: 202, name: "Mora".into(), detail: "".into() };
+        let names = Data::Names(NameList { names: vec![mora] });
+        let names = json_rsp(Reply::new(json!(11), Ok(names)));
 
         assert_eq!(
             (ran.msg.as_str(), ran.retcode, ran.retmsg.as_str()),
             (
-                r#"{"v":1,"id":7,"ok":true,"data":{"lines":["gave 1000 Primogem"],"success":true}}"#,
+                concat!(
+                    r#"{"v":1,"id":7,"ok":true,"data":{"lines":["Gave 1,000 Primogem."],"#,
+                    r#""success":true,"styled":{"status":"success","lines":[[{"text":"Gave ","#,
+                    r#""style":"plain"},{"text":"1,000 Primogem.","style":"value"}]]},"#,
+                    r#""target":null}}"#
+                ),
                 0,
                 ""
             )
@@ -1140,9 +1445,24 @@ mod tests {
             avatars.msg,
             r#"{"v":1,"id":9,"ok":true,"data":{"avatars":[{"id":10000002,"name":"Kamisato Ayaka","quality":5,"element":"Cryo","weapon":"Sword","owned":false,"playable":true,"icon":"UI_AvatarIcon_Ayaka"}],"team":[10000002]}}"#
         );
+        let hello: Value = serde_json::from_str(&hello.msg).unwrap();
+        let list_nodes = serde_json::to_value(list.commands()[0].flatten().nodes).unwrap();
         assert_eq!(
-            hello.msg,
-            r#"{"v":1,"id":10,"ok":true,"data":{"uid":100000001,"nickname":"Traveler","level":60,"profile_icon":"UI_AvatarIcon_PlayerGirl_Circle","permissions":"*","commands":[]}}"#
+            hello,
+            json!({"v": 1, "id": 10, "ok": true, "data": {
+                "uid": 100000001,
+                "nickname": "Traveler",
+                "level": 60,
+                "profile_icon": "UI_AvatarIcon_PlayerGirl_Circle",
+                "permissions": "*",
+                "commands": [],
+                "tree": [{ "target": "none", "nodes": list_nodes, "allowed": [true] }],
+                "target": "@100000002",
+            }})
+        );
+        assert_eq!(
+            names.msg,
+            r#"{"v":1,"id":11,"ok":true,"data":{"names":[{"id":202,"name":"Mora","detail":""}]}}"#
         );
     }
 
@@ -1292,9 +1612,10 @@ mod tests {
         let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
         env.console.attach(&console);
         let online = online(&env, "command.give");
+        let target = SharedTarget::default();
 
-        let help = text_rsp(&env, &online, UID, "help", None).await;
-        let spawn = text_rsp(&env, &online, UID, "spawn gadget 70210101", None).await;
+        let help = text_rsp(&env, &online, UID, "help", None, &target).await;
+        let spawn = text_rsp(&env, &online, UID, "spawn gadget 70210101", None, &target).await;
 
         assert_eq!(help.retcode, RETCODE_OK);
         assert!(
@@ -1307,5 +1628,146 @@ mod tests {
             spawn.msg.contains("no command called \"spawn\""),
             "{spawn:?}"
         );
+    }
+
+    /// An env whose console runs lines and resolves names over `pack`.
+    fn serving(pack: ResourcePack) -> (RuntimeEnv, Arc<Console>) {
+        let mut env = env(empty_registry());
+        env.data = Arc::new(pack);
+        let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
+        env.console.attach(&console);
+
+        (env, console)
+    }
+
+    #[tokio::test]
+    async fn a_console_target_line_is_remembered_and_a_page_line_leaves_it_alone() {
+        let (env, _console) = serving(test_pack());
+        let online = online(&env, "*");
+        let target = SharedTarget::default();
+        let run = |line: &str, console| Op::Run { line: line.to_owned(), console };
+
+        let set = run_op(
+            &env,
+            &online,
+            UID,
+            None,
+            run("target @100000002", true),
+            &target,
+        );
+        let set = set.await;
+        let page = run_op(
+            &env,
+            &online,
+            UID,
+            None,
+            run("target @100000003", false),
+            &target,
+        );
+        let page = page.await;
+        let remembered = target.lock().await.get();
+        let off = run_op(&env, &online, UID, None, run("target off", true), &target).await;
+
+        let (Ok(Data::Run(set)), Ok(Data::Run(page)), Ok(Data::Run(off))) = (set, page, off) else {
+            panic!("run answers expected");
+        };
+        let lumine = Some(PlayerSpec::Uid(Uid(100_000_002)));
+        assert_eq!(
+            (set.success, set.target, page.target, remembered),
+            (true, lumine, lumine, lumine)
+        );
+        assert_eq!((off.target, target.lock().await.get()), (None, None));
+    }
+
+    #[tokio::test]
+    async fn a_names_search_offers_what_a_line_would_resolve() {
+        let (env, _console) = serving(item_pack());
+        let query = NameQuery {
+            kind: NameSource::Lookup(LookupKey::Item),
+            prefix: "Fixture Ore".to_owned(),
+            args: Args::default(),
+            target: None,
+        };
+
+        let ores = names(&env, &online(&env, ""), UID, None, query)
+            .await
+            .unwrap();
+
+        assert_eq!(ids(&ores), [101, 102]);
+        assert_eq!(ores[0].name.as_ref(), "Fixture Ore");
+    }
+
+    fn ids(found: &[Candidate]) -> Vec<u32> {
+        found.iter().map(|candidate| candidate.id).collect()
+    }
+
+    #[tokio::test]
+    async fn a_point_offers_only_the_points_of_the_scene_the_line_parsed() {
+        let (env, _console) = serving(fixture_pack());
+        let online = online(&env, "");
+        let points = |args| NameQuery {
+            kind: NameSource::Lookup(LookupKey::Point),
+            prefix: String::new(),
+            args,
+            target: None,
+        };
+
+        let scene = Args::from_iter([("scene", ArgValue::Id(3))]);
+        let in_scene = names(&env, &online, UID, None, points(scene)).await;
+        let no_scene = names(&env, &online, UID, None, points(Args::default())).await;
+
+        assert_eq!(ids(&in_scene.unwrap()), [1, 2]);
+        assert!(no_scene.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_an_others_grant_lists_the_other_players_online() {
+        let (env, _console) = serving(test_pack());
+        let paimon = Uid(100_000_002);
+        let me = online(&env, "command.give");
+        let spawned = me.world.run(move |cx| {
+            for (uid, nickname) in [(UID, "Lumine"), (paimon, "Lumie")] {
+                let player = spawn_player(cx.world, uid).unwrap();
+                let nickname = nickname.to_owned();
+                let profile = Profile { nickname, ..Profile::default() };
+                cx.world.entity_mut(player).insert(profile);
+            }
+        });
+        spawned.await.unwrap();
+        env.login.locator.insert(UID, me.clone());
+        env.login.locator.insert(paimon, online(&env, ""));
+        let lu = || NameQuery {
+            kind: NameSource::Player,
+            prefix: "LU".to_owned(),
+            args: Args::default(),
+            target: None,
+        };
+
+        let alone = names(&env, &me, UID, None, lu()).await.unwrap();
+        let everyone = names(&env, &online(&env, "*"), UID, None, lu())
+            .await
+            .unwrap();
+
+        assert_eq!(ids(&alone), [UID.0]);
+        assert_eq!(alone[0].name.as_ref(), "Lumine");
+        assert_eq!(ids(&everyone), [UID.0, paimon.0]);
+    }
+
+    #[test]
+    fn a_run_reply_past_the_cap_drops_its_styled_lines_first() {
+        let text = "x".repeat(MAX_REPLY_BYTES / 2 + 1);
+        let lines = RunLines {
+            lines: vec![text.clone()],
+            success: true,
+            styled: Some(Styled::success(Text::new().plain(&text))),
+            target: None,
+        };
+
+        let rsp = json_rsp(Reply::new(json!(1), Ok(Data::Run(lines))));
+
+        let reply: Value = serde_json::from_str(&rsp.msg).unwrap();
+        assert_eq!((rsp.retcode, &reply["ok"]), (RETCODE_OK, &json!(true)));
+        assert_eq!(reply["data"]["lines"][0].as_str(), Some(text.as_str()));
+        assert!(reply["data"].get("styled").is_none());
     }
 }

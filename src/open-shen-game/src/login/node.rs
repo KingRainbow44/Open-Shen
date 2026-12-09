@@ -81,6 +81,12 @@ async fn publish(broker: &Broker, status: PlayerStatus, context: &Context) {
 /// `Offline` first, then a pending transfer, so the gate's login for it finds the player free.
 pub(crate) fn went_offline(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
     let transfer = env.login.take_transfer(uid);
+
+    if let Some(console) = env.console.get() {
+        let target = transfer.as_ref().map(|transfer| transfer.target);
+        console.targets().forget_unless_transfer(uid, target);
+    }
+
     let (broker, sessions) = (env.broker.clone(), env.sessions.clone());
     let status = status(uid, PlayerPresence::OFFLINE, epoch, None);
     let context = Context::for_player(uid);

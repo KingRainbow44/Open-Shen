@@ -11,8 +11,8 @@ use open_shen_types::{AvatarId, Uid};
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tracing::debug;
 
-use crate::commands::handle::{Console, not_serving};
-use crate::commands::{Executed, TargetChange};
+use crate::commands::Executed;
+use crate::commands::handle::{Console, TargetMemory, not_serving};
 use crate::config::ConsoleConfig;
 use crate::login::LoginEpoch;
 use crate::login::language::{ClientLanguage, text_map};
@@ -37,24 +37,6 @@ struct ContactLines(mpsc::Sender<ChatLine>);
 struct ChatLine {
     text: String,
     language: Option<LanguageType>,
-}
-
-/// One player's remembered `target`, kept by that player's chat worker.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct TargetMemory(Option<PlayerSpec>);
-
-impl TargetMemory {
-    pub(crate) fn get(self) -> Option<PlayerSpec> {
-        self.0
-    }
-
-    pub(crate) fn apply(&mut self, change: TargetChange) {
-        match change {
-            TargetChange::Keep => {}
-            TargetChange::Set(target) => self.0 = Some(target),
-            TargetChange::Clear => self.0 = None,
-        }
-    }
 }
 
 pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile {
@@ -258,21 +240,6 @@ mod tests {
         };
 
         assert_eq!(profile, expected);
-    }
-
-    #[test]
-    fn a_target_is_remembered_until_target_off() {
-        let mut memory = TargetMemory::default();
-
-        let other = PlayerSpec::Uid(Uid(100_000_002));
-
-        memory.apply(TargetChange::Set(other));
-        memory.apply(TargetChange::Keep);
-        let kept = memory.get();
-        memory.apply(TargetChange::Clear);
-
-        assert_eq!(kept, Some(other));
-        assert_eq!(memory.get(), None);
     }
 
     #[test]

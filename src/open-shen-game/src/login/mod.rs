@@ -517,6 +517,12 @@ pub fn on_session_open(
         transfer: open.transfer.as_ref().and_then(Target::from_proto),
     };
 
+    if let Some(console) = env.console.get() {
+        console
+            .targets()
+            .forget_unless_transfer(opened.uid, opened.transfer);
+    }
+
     let context = login_context(trace, opened.uid);
     if env.login.stopping.is_cancelled() {
         env.sessions
