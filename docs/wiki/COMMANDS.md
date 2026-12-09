@@ -26,10 +26,6 @@ subcommands and of the words and named parameters that need their own grant, and
 a line aimed at another player needs. [Permissions](ADMINISTRATION.md#permissions) describes how
 nodes are granted.
 
-A command that is not yet on the command tree still reads its line with its previous parser, and
-its usage follows that parser's notation. It takes its player as `@<uid>`, `@s`, `@a` or `@w`
-anywhere in the line. A line with none runs on the player set with `target`, else on the caller.
-
 ## abysswar
 
 Start an Abyss war level or limit region for a player.

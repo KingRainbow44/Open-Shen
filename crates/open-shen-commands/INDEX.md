@@ -15,7 +15,7 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
   panicking.
 - `src/doc.rs`: `CommandRegistry::reference`, the Markdown command reference page: summary, usage
-  lines, named parameters, aliases, target and nodes per command, legacy commands by their old usage.
+  lines, named parameters, aliases, target and nodes per command.
 - `src/error.rs`: `ParseError` and `ErrorKind` with their messages, `Failure` for handlers, the
   did-you-mean over `strsim`.
 - `src/grant.rs`: Permissions a parsed line needs, `.others` and `command.selector.many` after
