@@ -29,6 +29,8 @@ pub enum SceneError {
     NotSceneOwner(Uid),
     #[error("tag {tag:?} does not belong to scene {scene}")]
     ForeignTag { scene: SceneId, tag: SceneTagId },
+    #[error("scene tag {0:?} has no row")]
+    UnknownTag(SceneTagId),
     #[error("scene {0} has no tags the owner can reach")]
     UnreachableTags(SceneId),
     #[error("level tag {tag:?} does not belong to scene {scene}")]
@@ -52,6 +54,7 @@ impl SceneError {
         match self {
             Self::UnknownScene(_) => Retcode::INVALID_SCENE_ID,
             Self::NotInScene(_) => Retcode::CUR_SCENE_IS_NULL,
+            Self::UnknownTag(_) => Retcode::NOT_FOUND_CONFIG,
             _ => Retcode::FAIL,
         }
     }

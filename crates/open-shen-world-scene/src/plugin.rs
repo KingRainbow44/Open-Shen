@@ -37,6 +37,7 @@ use crate::movement::{
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
 use crate::scene::cutscene::on_cut_scene_finish;
+use crate::scene::tags::on_change_scene_tag;
 use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
 use crate::weather::forecast::on_scene_weather_forcast;
@@ -103,6 +104,7 @@ fn build(r: &mut Registrar) {
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
     r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
     r.on_request::<SceneWeatherForcastReq, SceneWeatherForcastRsp>(on_scene_weather_forcast);
+    r.on_request(on_change_scene_tag);
 
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::FirstLogin, time::on_first_login);
