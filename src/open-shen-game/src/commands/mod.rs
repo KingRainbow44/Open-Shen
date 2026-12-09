@@ -3,12 +3,14 @@
 pub mod args;
 pub mod combat;
 pub(crate) mod handle;
-pub mod line;
+pub mod handler;
+mod hooks;
 pub mod lookup;
 pub mod players;
 pub mod registry;
 pub mod remote;
 mod scene;
+mod stand_in;
 mod time;
 
 use std::ops::RangeInclusive;
@@ -60,7 +62,8 @@ use open_shen_world_scene::weather::forecast::force_forecast;
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 use open_shen_world_scene::world::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 
-pub use handle::{ConsoleHandle, Executed, LineCall, TargetChange};
+pub use handle::ConsoleHandle;
+pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
 pub use registry::{CommandError, CommandRegistry};
 
 use args::{ArgError, ArgReader, Names};
@@ -115,12 +118,6 @@ pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
 
 pub type AccountParser = fn(&mut ArgReader<'_>) -> Result<AccountCall, ArgError>;
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum AccountCall {
-    Set(SetPermissionsReq),
-    Replace(ReplacePermissionsReq),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     Help,
@@ -166,7 +163,7 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "target",
             aliases: &["t"],
-            usage: "target <uid> | target off",
+            usage: "target <player> | target off",
             summary: "aim later commands at a player",
             node: None,
             target: TargetRule::None,

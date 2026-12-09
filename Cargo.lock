@@ -3264,6 +3264,7 @@ dependencies = [
  "libc",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-command-dispatch",
  "open-shen-commands",
  "open-shen-common",
  "open-shen-data",

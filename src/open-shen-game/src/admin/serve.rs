@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use open_shen_command_dispatch::Line;
+use open_shen_commands::{HelpLayout, PlayerSpec};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_transport::admin::{
@@ -20,7 +22,7 @@ use tracing::debug;
 
 use crate::admin::exec::exec;
 use crate::commands;
-use crate::commands::handle::{Console, LineCall};
+use crate::commands::handle::Console;
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
 /// How often the region's command table is fetched from node.
@@ -160,15 +162,21 @@ pub(crate) async fn run(
     let caller = Caller::try_from(&caller_info)?;
     let permissions = PermissionSet::parse(&request.permissions)
         .map_err(|error| AdminError::BadArgument(format!("permissions: {error}")))?;
-    let call = LineCall {
+    let remembered = (request.target_uid != 0).then_some(PlayerSpec::Uid(Uid(request.target_uid)));
+    let line = Line {
         caller,
         permissions: &permissions,
-        remembered: (request.target_uid != 0).then_some(Uid(request.target_uid)),
-        lang: None,
-        line: &request.line,
+        remembered,
+        language: None,
+        help: HelpLayout::Terminal,
+        text: &request.line,
     };
 
-    console.outcome(call).await.0
+    let executed = console.execute_audited(line).await;
+    match executed.error {
+        Some(error) => Err(error),
+        None => Ok(executed.lines()),
+    }
 }
 
 /// Sends one notify per world to every player in it, skipping a world stopped meanwhile.

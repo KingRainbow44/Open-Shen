@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
 use open_shen_feature_activity::{ActivityKind, ActivityKinds};
 
 use crate::GameServer;
+use crate::commands::handler::legacy_trees;
 use crate::commands::{CommandError, CommandRegistry, CommandSpec};
 use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
 
@@ -101,6 +102,8 @@ pub enum BuildError {
     OmittedButRequired(&'static str),
     #[error(transparent)]
     Command(#[from] CommandError),
+    #[error("command tree: {0}")]
+    CommandTree(open_shen_commands::RegistryError),
     #[error("offline op kind {0:?} has two handlers")]
     DuplicateOfflineOp(OfflineOpKind),
     #[cfg(feature = "feature-activity")]
@@ -225,6 +228,7 @@ impl GameBuilder {
         let mut commands = crate::commands::stock();
         commands.extend(self.commands);
         let commands = CommandRegistry::new(commands)?;
+        legacy_trees(&commands).map_err(BuildError::CommandTree)?;
 
         let mut offline_ops = OfflineOpTable::new();
         for (kind, handler) in self.offline_ops {
