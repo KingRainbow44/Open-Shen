@@ -13,8 +13,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
   prop, quest, quest report, heal, kick, online count, announce, mail, custom, grant product,
   unlock map, godmode, audit result, charge-back, rename verdict, rename reset), `AdminErrorCode`,
-  `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and
-  `ExportedBlock`.
+  `AdminCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
+  `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
   history, multi's `MultiBlob` records.
@@ -126,6 +126,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/settings/mod.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
   `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
+- `src/styled.rs`: `Text` to `StyledLine` and back, `Style` to `TextStyle`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
   key) and `TicketError`.
 - `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and

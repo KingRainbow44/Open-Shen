@@ -53,6 +53,7 @@ message AdminCommandRsp
   field 3 game_retcode int32 implicit
   field 4 message string implicit
   field 5 output string repeated
+  field 6 styled StyledLine repeated
 message AdminOp
   field 1 grant_items GrantItemsOp implicit oneof op
   field 2 teleport TeleportOp implicit oneof op
@@ -1229,6 +1230,11 @@ message SpawnOp
   field 4 level uint32 implicit
   field 5 affixes uint32 repeated
   field 6 ahead_m uint32 implicit
+message StyledLine
+  field 1 spans StyledSpan repeated
+message StyledSpan
+  field 1 text string implicit
+  field 2 style TextStyle implicit
 message SyncMatchUnitReq
   field 1 uid uint32 implicit
   field 2 players MatchPlayerInfo repeated
@@ -1499,6 +1505,18 @@ enum SpawnKind
   value 0 SPAWN_KIND_NONE
   value 1 SPAWN_KIND_MONSTER
   value 2 SPAWN_KIND_GADGET
+enum TextStyle
+  value 0 TEXT_STYLE_NONE
+  value 1 TEXT_STYLE_PLAIN
+  value 2 TEXT_STYLE_MUTED
+  value 3 TEXT_STYLE_HEADING
+  value 4 TEXT_STYLE_COMMAND
+  value 5 TEXT_STYLE_ARGUMENT
+  value 6 TEXT_STYLE_VALUE
+  value 7 TEXT_STYLE_PLAYER
+  value 8 TEXT_STYLE_SUCCESS
+  value 9 TEXT_STYLE_WARNING
+  value 10 TEXT_STYLE_ERROR
 enum TunnelGoAway.Reason
   value 0 REASON_NONE
   value 1 REASON_SHUTDOWN

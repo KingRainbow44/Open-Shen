@@ -15,6 +15,7 @@ mod presence;
 pub mod proto;
 mod router;
 mod settings;
+mod styled;
 mod ticket;
 pub mod tunnel;
 mod wire;
