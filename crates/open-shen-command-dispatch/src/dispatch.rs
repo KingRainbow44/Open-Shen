@@ -454,7 +454,7 @@ impl<K: Hooks> Dispatcher<K> {
         let handler = dispatch.handler;
         let step = match self.prepared(tree.name(), handler, line, &args, target, &canonical) {
             Ok(run) => Step::Run(run),
-            Err(step) => step,
+            Err(step) => *step,
         };
         step.into()
     }
@@ -468,7 +468,7 @@ impl<K: Hooks> Dispatcher<K> {
         args: &Args,
         target: Option<Uid>,
         canonical: &str,
-    ) -> Result<Run<K::Local>, Step<K::Local>> {
+    ) -> Result<Run<K::Local>, Box<Step<K::Local>>> {
         let row = LineRow { command, target, canonical };
         let call = Call {
             command,
@@ -482,7 +482,7 @@ impl<K: Hooks> Dispatcher<K> {
                 if let Some(node) = op.op.as_ref().and_then(flag_node)
                     && let Some(node) = denied_flag(node, line.permissions)
                 {
-                    return Err(row.step(line, node));
+                    return Err(Box::new(row.step(line, node)));
                 }
 
                 RunKind::Route(AdminRequest {
@@ -497,7 +497,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
             Ok(Prepared::Account(account)) => RunKind::Account(account),
-            Err(reply) => return Err(Step::Done(Executed::invalid(reply))),
+            Err(reply) => return Err(Box::new(Step::Done(Executed::invalid(reply)))),
         };
 
         Ok(Run { kind, row: row.row(line) })
@@ -532,7 +532,7 @@ impl<K: Hooks> Dispatcher<K> {
             let handler = tree.run(run);
             match self.prepared(tree.name(), handler, line, &args, Some(uid), &canonical) {
                 Ok(prepared) => runs.push((uid, prepared)),
-                Err(step) => return step,
+                Err(step) => return *step,
             }
         }
 
