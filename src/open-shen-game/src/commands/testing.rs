@@ -173,6 +173,22 @@ pub(crate) fn refused(command: CommandDef<Handler>, line: &str) -> String {
     }
 }
 
+/// `line`'s canonical form with its target, or the first line of the reply refusing it.
+#[cfg(any(feature = "feature-activity", feature = "feature-role-combat"))]
+pub(crate) fn canonical(command: CommandDef<Handler>, line: &str) -> Result<String, String> {
+    let trees = CommandTrees::new(vec![command]).expect("the command builds");
+    let held = PermissionSet::all();
+
+    let reply = match trees.run_line(line, &context(&held, TargetSource::None)) {
+        LineOutcome::Run(run) => return Ok(run.parsed.canonical_line_with_target(run.command)),
+        LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => reply,
+        LineOutcome::Denied(denied) => denied.reply(),
+        LineOutcome::SetTarget(_) => panic!("{line} named the target builtin"),
+    };
+
+    Err(render::plain(&reply).into_iter().next().unwrap_or_default())
+}
+
 /// Each line's canonical form, as a target game gets it, parses back to the same run and args.
 pub(crate) fn assert_canonical_round_trips(commands: Vec<CommandDef<Handler>>, lines: &[&str]) {
     let trees = CommandTrees::new(commands).expect("the commands build");

@@ -110,11 +110,7 @@ pub enum AdminError {
 
 /// `The game refused it (retcode 2034, RET_AVATAR_NOT_EXIST).`
 fn refused(retcode: Retcode) -> String {
-    let known = Retcode::KNOWN.iter().find(|(_, known)| *known == retcode);
-    match known {
-        Some((name, _)) => format!("The game refused it (retcode {}, RET_{name}).", retcode.0),
-        None => format!("The game refused it (retcode {}).", retcode.0),
-    }
+    format!("The game refused it ({retcode}).")
 }
 
 impl fmt::Display for Caller {

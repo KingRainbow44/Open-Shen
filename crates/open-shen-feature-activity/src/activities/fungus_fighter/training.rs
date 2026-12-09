@@ -610,6 +610,14 @@ pub(crate) fn running_data(world: &World, player: Entity) -> Option<FungusTraini
 }
 
 impl TrainingRuntime {
+    pub fn has_selected(&self) -> bool {
+        self.has_selected
+    }
+
+    pub fn has_used_backup(&self) -> bool {
+        self.has_used_backup
+    }
+
     fn monster(&self, fungus_id: u32) -> Option<&FungusFighterMonsterBin> {
         let mut monsters = self.data.monsters.iter();
         monsters.find(|monster| monster.fungus_id == fungus_id)

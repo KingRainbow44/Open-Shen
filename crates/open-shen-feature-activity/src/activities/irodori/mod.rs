@@ -560,7 +560,7 @@ fn opening_irodori(world: &World, player: Entity) -> Result<ActivityId, Retcode>
         .ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Enters the chess dungeon for the console.
+/// Enters the chess dungeon for `actdungeon irodori`.
 ///
 /// The level open check and card points cap are not made.
 pub fn start_irodori_chess(

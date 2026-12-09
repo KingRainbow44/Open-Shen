@@ -5,7 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::activities::winter_camp::{
     check_snowman_group, edit_snowman, opening_winter_camp, report_snowman_edit,
 };
-use open_shen_proto::game::{CustomGadgetTreeInfo, WinterCampEditSnowmanCombinationReq};
+use open_shen_proto::game::WinterCampEditSnowmanCombinationReq;
 use open_shen_types::{EntityId, GadgetId, GroupId, Retcode};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::custom_gadget::tree::{TreeNode, check_tree};
@@ -15,55 +15,10 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::world::WorldState;
 
-use super::vintage::{PARTS_MAX, node_arg};
-use crate::commands::args::ArgReader;
-
-pub(crate) const WINTERCAMP_USAGE: &str =
-    "wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]";
-
-/// `WinterCampEditSnowmanCombinationReq` has no 7.2 command id, so this runs its handler.
-pub(crate) fn console(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let req = console_arg(args)?;
-    let entity_id = req.entity_id;
-    edit(world, player, &req)
-        .map_err(|retcode| format!("snowman {entity_id} refused: {retcode:?}"))?;
-
-    Ok(vec![format!("edited snowman {entity_id}")])
-}
-
-fn console_arg(args: &[String]) -> Result<WinterCampEditSnowmanCombinationReq, String> {
-    let usage = || format!("usage: {WINTERCAMP_USAGE}");
-    let [action, entity_id, nodes @ ..] = args else {
-        return Err(usage());
-    };
-
-    if !action.eq_ignore_ascii_case("snowman") {
-        return Err(usage());
-    }
-
-    let mut reader = ArgReader::new(std::slice::from_ref(entity_id));
-    let entity_id = reader.u32("entity_id").map_err(|error| error.to_string())?;
-    let nodes = nodes
-        .iter()
-        .map(|word| node_arg(word))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(WinterCampEditSnowmanCombinationReq {
-        entity_id,
-        combination_info: Some(CustomGadgetTreeInfo {
-            node_list: nodes.iter().map(TreeNode::to_client).collect(),
-            ..CustomGadgetTreeInfo::default()
-        }),
-        ..WinterCampEditSnowmanCombinationReq::default()
-    })
-}
+use super::vintage::PARTS_MAX;
 
 /// Checks the request in order, then edits the snowman's tree.
-fn edit(
+pub(crate) fn edit(
     world: &mut World,
     player: Entity,
     req: &WinterCampEditSnowmanCombinationReq,
@@ -114,45 +69,4 @@ fn checked_snowman(world: &mut World, player: Entity, entity_id: u32) -> Result<
     check_snowman_group(world, player, group_id)?;
 
     Ok(snowman)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_console_line_reads_the_snowman_entity_and_its_nodes() {
-        let line = |words: &[&str]| {
-            let args: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-            console_arg(&args)
-        };
-
-        let req = line(&["snowman", "33554433", "-1:1:Head", "0:2:Hat"]).unwrap();
-
-        assert_eq!(req.entity_id, 33_554_433);
-        let nodes: Vec<TreeNode> = req
-            .combination_info
-            .unwrap()
-            .node_list
-            .iter()
-            .map(TreeNode::from_client)
-            .collect();
-        let head = TreeNode {
-            parent_index: -1,
-            config_id: 1,
-            slot: "Head".to_owned(),
-        };
-
-        let hat = TreeNode {
-            parent_index: 0,
-            config_id: 2,
-            slot: "Hat".to_owned(),
-        };
-
-        assert_eq!(nodes, [head, hat]);
-        assert!(line(&["snowman"]).is_err());
-        assert!(line(&["booth", "1"]).is_err());
-        assert!(line(&["snowman", "x"]).is_err());
-        assert!(line(&["snowman", "1", "Head"]).is_err());
-    }
 }

@@ -51,7 +51,7 @@ pub enum ActivityDungeon {
         level_id: u32,
         lends: Vec<MistTrialLend>,
     },
-    /// None is set, carrying the console's stand-in for `EnterChessDungeonReq`.
+    /// None is set; `actdungeon chess` and `EnterChessDungeonReq` both start it.
     Chess {
         map_id: u32,
     },

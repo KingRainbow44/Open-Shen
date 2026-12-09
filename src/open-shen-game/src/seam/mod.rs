@@ -148,6 +148,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
+        r.command(crate::commands::act_dungeon());
         activity::register(r);
         activity::echo_shell::register(r);
         activity::graven_innocence::register(r);
@@ -171,6 +172,9 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        for command in crate::commands::activity_play_commands() {
+            r.command(command);
+        }
         activity::arena_challenge::register(r);
         activity::aster::register(r);
         activity::bounce_conjuring::register(r);
@@ -274,6 +278,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_feature_role_combat::PLUGIN.name)
         && r.has(open_shen_world_dungeon::PLUGIN.name)
     {
+        r.command(crate::commands::role_combat());
         role_combat::register(r);
     }
     #[cfg(feature = "feature-shop")]

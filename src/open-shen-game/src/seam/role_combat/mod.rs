@@ -34,6 +34,8 @@ use stage::stage_act;
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
 const GRANT: TrialGrant = TrialGrant::RoleCombat;
+const NOT_IN_AN_ACT: &str =
+    "The player is in no Imaginarium Theater act. Enter one from the Theater lounge first.";
 /// Open Shen's own tag.
 ///
 /// A Theater mirror's real snapshot type is unknown and never sent.
@@ -371,28 +373,29 @@ fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
     })
 }
 
-/// The console's `rolecombat win`: the act the player stands in settles won, as its pass would.
+/// `rolecombat win`: the act the player stands in settles won, as its pass would.
 pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<DungeonId, String> {
-    let scene = dungeon_of(world, player).ok_or("the player is in no dungeon")?;
+    let scene = dungeon_of(world, player).ok_or(NOT_IN_AN_ACT)?;
     if !is_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
-        return Err("the player is in no Imaginarium Theater act".to_owned());
+        return Err(NOT_IN_AN_ACT.to_owned());
     }
 
     if !act_under_way(world, player) {
         return Err(
-            "no act entered through the Theater is under way, so a win pays nothing".into(),
+            "No act entered through the Theater is under way, so a win would pay nothing. Enter \
+             an act from the Theater lounge first."
+                .into(),
         );
     }
 
-    let instance = world
-        .get::<DungeonScene>(scene)
-        .ok_or("the player is in no dungeon")?;
+    let instance = world.get::<DungeonScene>(scene).ok_or(NOT_IN_AN_ACT)?;
     if !matches!(
         instance.phase,
         DungeonPhase::Created | DungeonPhase::Running
     ) {
         return Err(format!(
-            "act dungeon {} has settled already",
+            "Act dungeon {} has already settled. Enter another act from the Theater lounge to \
+             win it.",
             instance.def.id
         ));
     }
@@ -1481,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn the_console_win_pays_the_act_and_moves_the_run_on_once() {
+    fn rolecombat_win_pays_the_act_and_moves_the_run_on_once() {
         let mut fixture = in_the_lounge();
         let player = fixture.player;
         grant_pose_coins(&mut fixture);
@@ -1505,7 +1508,7 @@ mod tests {
     }
 
     #[test]
-    fn the_console_win_refuses_a_theater_dungeon_29804_did_not_enter() {
+    fn rolecombat_win_refuses_a_theater_dungeon_29804_did_not_enter() {
         let mut fixture = started_with(both_acts());
         stand_in(&mut fixture, ACT);
 

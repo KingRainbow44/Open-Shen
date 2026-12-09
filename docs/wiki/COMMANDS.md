@@ -44,35 +44,32 @@ Permissions: `command.abysswar`, `command.abysswar.others`.
 
 ## actdungeon
 
-Start an effigy, effigy challenge V2, channeller slab, char amusement, chess, Irodori chess or fungus fighter dungeon.
+Start an activity dungeon for a player, with the checks its start request runs.
 
-- `actdungeon effigy <challenge_id> <difficulty> [condition_id...]`
-- `actdungeon effigy2 <level_id> <difficulty> [skill_no]`
-- `actdungeon slab <dungeon_index> <difficulty> [condition_id...]`
-- `actdungeon amusement <stage_id>`
-- `actdungeon chess <map_id>`
-- `actdungeon irodori <level_id> [--hard] [card_id...]`
-- `actdungeon fungus <dungeon_id>`
-- `actdungeon fungusplot <dungeon_id> <fungus_id...>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `actdungeon effigy <player> <challenge> <difficulty> [conditions...]`: Start an effigy challenge with its conditions.
+- `actdungeon effigy2 <player> <level> <difficulty> [skill]`: Start an effigy challenge V2 level, normal at difficulty 0.
+- `actdungeon slab <player> <stage> <difficulty> [conditions...]`: Start a channeller slab loop dungeon with its conditions.
+- `actdungeon amusement <player> <stage>`: Start a char amusement stage.
+- `actdungeon chess <player> <map>`: Start a chess map.
+- `actdungeon irodori <player> <level> [hard] [cards...]`: Start an Irodori chess level, hard for its hard map, with cards.
+- `actdungeon irodori <player> <level> [cards...]`: Start an Irodori chess level, hard for its hard map, with cards.
+- `actdungeon fungus <player> <dungeon>`: Start a fungus fighter training dungeon.
+- `actdungeon fungusplot <player> <dungeon> <fungus>...`: Start a fungus fighter plot dungeon with the picked fungus.
 
 Targets an online player.
 
-Permissions: `command.actdungeon`, `command.actdungeon.others`.
+Permissions: `command.actdungeon`, `command.actdungeon.effigy`, `command.actdungeon.effigy2`, `command.actdungeon.slab`, `command.actdungeon.amusement`, `command.actdungeon.chess`, `command.actdungeon.irodori`, `command.actdungeon.fungus`, `command.actdungeon.fungusplot`, `command.actdungeon.others`.
 
 ## activity
 
-Add score to an opening activity, or set its score limit.
+Add score to a player's opening activity, or set its score limit.
 
-- `activity score <activity_id> <amount>`
-- `activity setscorelimit <activity_id> <limit>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `activity score <player> <activity> <amount>`: Add score, up to the activity's score limit.
+- `activity setscorelimit <player> <activity> <limit>`: Set the activity's score limit.
 
 Targets an online player.
 
-Permissions: `command.activity`, `command.activity.others`.
+Permissions: `command.activity`, `command.activity.score`, `command.activity.setscorelimit`, `command.activity.others`.
 
 ## announce
 
@@ -120,17 +117,15 @@ Permissions: `command.chatban`, `command.chatban.others`.
 
 ## chess
 
-Finish or clear chess maps, or set the chess level, of the opening chess activity.
+Finish or clear a player's chess maps, or set their chess level.
 
-- `chess finishmap <map_id>`
-- `chess clearmap`
-- `chess level <level>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `chess finishmap <player> <map>`: Finish a chess map.
+- `chess clearmap <player>`: Clear every finished chess map.
+- `chess level <player> <level>`: Set the chess level.
 
 Targets an online player.
 
-Permissions: `command.chess`, `command.chess.others`.
+Permissions: `command.chess`, `command.chess.finishmap`, `command.chess.clearmap`, `command.chess.level`, `command.chess.others`.
 
 ## clock
 
@@ -212,17 +207,15 @@ Permissions: `command.energy`, `command.energy.others`.
 
 ## expedition
 
-Start, recall or take the reward of a path of the opening expedition activity.
+Start, recall or take the reward of a player's expedition path.
 
-- `expedition start <path_id> <avatar_id...>`
-- `expedition recall <path_id>`
-- `expedition reward <path_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `expedition start <player> <path> <avatars>...`: Send avatars on a path, as the 7.2 client no longer can.
+- `expedition recall <player> <path>`: Recall the avatars of a path.
+- `expedition reward <player> <path>`: Take the reward of a finished path.
 
 Targets an online player.
 
-Permissions: `command.expedition`, `command.expedition.others`.
+Permissions: `command.expedition`, `command.expedition.start`, `command.expedition.recall`, `command.expedition.reward`, `command.expedition.others`.
 
 ## fishing
 
@@ -236,30 +229,26 @@ Permissions: `command.fishing`, `command.fishing.cast`, `command.fishing.others`
 
 ## fungus
 
-Capture or cultivate a fungus of the opening fungus fighter activity.
+Capture or cultivate a fungus of a player's fungus fighter activity.
 
-- `fungus capture <fungus_id>`
-- `fungus cultivate <cultivate_id> <step>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `fungus capture <player> <fungus>`: Capture a fungus.
+- `fungus cultivate <player> <cultivation> <step>`: Run a fungus cultivation at a step.
 
 Targets an online player.
 
-Permissions: `command.fungus`, `command.fungus.others`.
+Permissions: `command.fungus`, `command.fungus.capture`, `command.fungus.cultivate`, `command.fungus.others`.
 
 ## fungustrain
 
-Pick, back up or clear a fungus training run, as the requests would.
+Pick, back up or clear a player's fungus training run, as its requests would.
 
-- `fungustrain select <fungus_id,...> [<backup_id,...>]`
-- `fungustrain backup <fungus_id>`
-- `fungustrain clear <dungeon_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `fungustrain select <player> <fight> [backup]`: Pick the fungus to fight and their backups.
+- `fungustrain backup <player> <fungus>`: Send in a backup fungus.
+- `fungustrain clear <player> <dungeon>`: Clear the training snapshot of a dungeon.
 
 Targets an online player.
 
-Permissions: `command.fungustrain`, `command.fungustrain.others`.
+Permissions: `command.fungustrain`, `command.fungustrain.select`, `command.fungustrain.backup`, `command.fungustrain.clear`, `command.fungustrain.others`.
 
 ## gacha
 
@@ -379,16 +368,14 @@ Any caller may run this command.
 
 Start a hide and seek play on a map, or end its stage or the play.
 
-- `hideandseek start <map_id>`
-- `hideandseek match <map_id> <match_id>`
-- `hideandseek endstage`
-- `hideandseek end`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `hideandseek start <player> <map>`: Start a play for the players in the world.
+- `hideandseek match <player> <map> <match>`: Start a play for the world's players as a match's team.
+- `hideandseek endstage <player>`: End the play's stage as a success.
+- `hideandseek end <player>`: End the play, unless it is settling.
 
 Targets an online player.
 
-Permissions: `command.hideandseek`, `command.hideandseek.others`.
+Permissions: `command.hideandseek`, `command.hideandseek.start`, `command.hideandseek.match`, `command.hideandseek.endstage`, `command.hideandseek.end`, `command.hideandseek.others`.
 
 ## home
 
@@ -413,15 +400,13 @@ Permissions: `command.hp`, `command.hp.others`.
 
 ## irodori
 
-Finish a flower theme of the opening Irodori activity.
+Finish a flower theme of a player's Irodori activity.
 
-- `irodori flowerfinish <theme_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `irodori flowerfinish <player> <theme>`: Finish a flower theme.
 
 Targets an online player.
 
-Permissions: `command.irodori`, `command.irodori.others`.
+Permissions: `command.irodori`, `command.irodori.flowerfinish`, `command.irodori.others`.
 
 ## kick
 
@@ -619,15 +604,13 @@ Permissions: `command.randtask`, `command.randtask.others`.
 
 ## rankedmatch
 
-Win the ranked match level of a gallery with a score.
+Win the ranked match level of a gallery for a player, with a score.
 
-- `rankedmatch finish <gallery_id> <score>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `rankedmatch finish <player> <gallery> <score>`: Win the level with a score.
 
 Targets an online player.
 
-Permissions: `command.rankedmatch`, `command.rankedmatch.others`.
+Permissions: `command.rankedmatch`, `command.rankedmatch.finish`, `command.rankedmatch.others`.
 
 ## recharge
 
@@ -657,16 +640,14 @@ Permissions: `command.relog`, `command.relog.others`.
 
 ## rolecombat
 
-Win the Imaginarium Theater act the player stands in, or clear the run.
+Win the Imaginarium Theater act a player stands in, or clear their run.
 
-- `rolecombat win`
-- `rolecombat reset`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `rolecombat win <player>`: Settle the act as won, as its pass would.
+- `rolecombat reset <player>`: Clear the player's Theater run.
 
 Targets an online player.
 
-Permissions: `command.rolecombat`, `command.rolecombat.others`.
+Permissions: `command.rolecombat`, `command.rolecombat.win`, `command.rolecombat.reset`, `command.rolecombat.others`.
 
 ## sceneplay
 
@@ -814,14 +795,12 @@ Permissions: `command.unlockmap`, `command.unlockmap.others`.
 
 Decorate a Vintage market booth or start a hunting stage, as the requests would.
 
-- `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...]`
-- `vintage hunt <stage_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `vintage booth <player> <entity> [nodes...]`: Decorate a booth with a tree of parts.
+- `vintage hunt <player> <stage>`: Start a hunting stage.
 
 Targets an online player.
 
-Permissions: `command.vintage`, `command.vintage.others`.
+Permissions: `command.vintage`, `command.vintage.booth`, `command.vintage.hunt`, `command.vintage.others`.
 
 ## weather
 
@@ -852,13 +831,11 @@ Permissions: `command.widget`, `command.widget.clearcd`, `command.widget.catch`,
 
 Edit a winter camp snowman, as the request would.
 
-- `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `wintercamp snowman <player> <entity> [nodes...]`: Edit a snowman with a tree of parts.
 
 Targets an online player.
 
-Permissions: `command.wintercamp`, `command.wintercamp.others`.
+Permissions: `command.wintercamp`, `command.wintercamp.snowman`, `command.wintercamp.others`.
 
 ## worktop
 
