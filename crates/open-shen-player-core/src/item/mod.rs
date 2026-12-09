@@ -11,6 +11,7 @@ mod pay;
 mod persist;
 mod relic;
 mod stacks;
+mod star;
 mod use_item;
 mod weapon;
 
@@ -395,6 +396,8 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_set_is_auto_unlock_specific_equip);
     registrar.on_request(relic::strongbox::on_reliquary_decompose);
     registrar.on_request(on_take_material_delete_return);
+    registrar.on_request(star::on_set_food_star_state);
+    registrar.on_request(star::on_set_reliquary_star_state);
     registrar.on_player(PlayerPhase::Spawned, expire::check_all);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, notify_all_cooldowns);
