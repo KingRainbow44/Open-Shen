@@ -244,7 +244,7 @@ pub fn arg<H>(name: &str, ty: ArgType) -> NodeDef<H> {
 /// The name a `legacy` command's words are read by: `args.strs(RAW_WORDS)`.
 pub const RAW_WORDS: &str = "words";
 
-/// A command not yet on the tree; its words reach the handler as typed, target unparsed.
+/// Builds a tree-less peer's command row, kept for one release; its words arrive as typed.
 pub fn legacy<H: Clone>(
     name: &str,
     permission: &str,

@@ -35,8 +35,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   `Parsed` with its canonical line and its words as typed (quotes kept) without the target;
   `command_name`.
 - `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait and `Caller`.
-- `src/reader.rs`: The tokenizer, byte for byte the game console's, with spans, partial reads,
-  `quote` and `Word::typed`, a word written back as the line had it.
+- `src/reader.rs`: The tokenizer every frontend reads lines with, the CLI's `command_line` its
+  inverse, with spans, partial reads, `quote` and `Word::typed`, a word written back as typed.
 - `src/registry.rs`: `CommandRegistry` with the `help` and `target` builtins, other games'
   trees (an alias already taken dropped, never the tree), the nodes checked outside every command
   (`declare`; they stay on this game, off the wire, so the CLI shell and other games do not list
