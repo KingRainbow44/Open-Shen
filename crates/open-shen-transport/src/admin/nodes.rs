@@ -134,6 +134,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
             Some(clock_op::Change::Reset(_)) => "command.time.reset",
             None => "command.time",
         },
+        admin_op::Op::QuestReport(_) => "command.questreport.live",
         other => command_node(other)?,
     };
 
@@ -317,7 +318,7 @@ mod tests {
             ),
             (
                 admin_op::Op::QuestReport(QuestReportOp::default()),
-                "command.questreport",
+                "command.questreport.live",
             ),
             (admin_op::Op::Clock(ClockOp::default()), "command.time"),
         ]
