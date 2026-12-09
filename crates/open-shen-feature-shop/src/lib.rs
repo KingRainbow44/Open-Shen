@@ -46,6 +46,8 @@ fn build(r: &mut Registrar) {
     r.on_request(shop::handlers::on_get_activity_shop_sheet_info);
     r.on_request(battle_pass::handlers::on_take_mission_point);
     r.on_request(battle_pass::handlers::on_take_reward);
+    r.on_request(battle_pass::handlers::on_take_beyond_mission_point);
+    r.on_request(battle_pass::handlers::on_take_beyond_reward);
     r.on_request(battle_pass::handlers::on_set_viewed);
     r.on_notify(battle_pass::handlers::on_set_reward_plan);
     r.on_request(battle_pass::handlers::on_get_product);

@@ -16,8 +16,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
-  nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
-  schedule's options are drawn with, a level's track from one plan's list at most; the taken list
+  nothing was taken), `TakeBeyondBattlePassMissionPointReq` and `TakeBeyondBattlePassRewardReq`
+  (`FAIL`: no Beyond pass season runs), `TakeBattlePassRewardReq` (each option on its own, from
+  the plans the schedule's options are drawn with, a level's track from one plan's list at most; the taken list
   marks every other plan's reward of a taken level's track taken; with a pick, room for each
   selector chest's pick is checked first and the chest used at once, the reply showing what it
   granted, or the chest itself when its use is refused),
