@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use open_shen_ecs::prelude::PlayerIndex;
 use open_shen_transport::Context;
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
@@ -10,10 +11,11 @@ use open_shen_transport::proto::{
     AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq, GetAccountRsp,
 };
 use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
-use tracing::{debug, warn};
+use tracing::{Instrument, debug, warn};
 
+use super::Grants;
 use super::node::kick;
-use crate::runtime::RuntimeEnv;
+use crate::runtime::{RuntimeEnv, WorldCx};
 
 pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -104,8 +106,41 @@ pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify)
         let account = AccountId(info.account_id);
         let set = permissions(info);
         let updated = env.login.set_permissions(account, &set, updated_at);
-        debug!("account {account} permissions changed for {updated} online players");
+        debug!(
+            "account {account} permissions changed for {} online players",
+            updated.len()
+        );
+        for uid in updated {
+            refresh_grants(env, uid);
+        }
     }
+}
+
+/// Copies `uid`'s locator permissions into its world's `Grants`.
+///
+/// Reads the locator when it runs, so out-of-order refreshes end on the newest set.
+fn refresh_grants(env: &RuntimeEnv, uid: Uid) {
+    let Some(world) = env.login.locator.world_of(uid) else {
+        return;
+    };
+
+    let refresh = move |cx: &mut WorldCx<'_>| {
+        let player = cx.world.resource::<PlayerIndex>().get(uid);
+        let online = cx.env().login.locator.get(uid);
+        if let (Some(player), Some(online)) = (player, online) {
+            cx.world
+                .entity_mut(player)
+                .insert(Grants(online.permissions));
+        }
+    };
+
+    let refreshing = async move {
+        if let Err(error) = world.run(refresh).await {
+            debug!("permissions of {} not copied to its world: {error}", uid.0);
+        }
+    };
+
+    env.login.spawn(refreshing.in_current_span());
 }
 
 /// Kicks every login attempt and present player of `account` with `ServerKick`.
@@ -267,6 +302,7 @@ mod tests {
         assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
         let give = PermissionSet::parse("command.give").unwrap();
         assert_eq!(held(&harness, 10001), give);
+        assert_eq!(world_grants(&harness, 10001).await, Some(give));
         harness.shutdown().await;
     }
 
@@ -286,6 +322,44 @@ mod tests {
         assert_eq!(held(&harness, 10001), give);
         assert_eq!(held(&harness, 10002), give);
         assert_eq!(held(&harness, 10003), PermissionSet::empty());
+        harness.shutdown().await;
+    }
+
+    async fn world_grants(harness: &Harness, uid: u32) -> Option<PermissionSet> {
+        let read = move |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(uid))?;
+            cx.world
+                .get::<Grants>(player)
+                .map(|grants| grants.0.clone())
+        };
+
+        harness.world(uid).run(read).await.unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_world_holds_the_permissions_of_the_login_and_of_each_notify() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_account_login(7, 10001, 500);
+        let granted = AccountInfo {
+            permissions: "command.*".to_owned(),
+            ..good_standing(500)
+        };
+
+        sdk.answer(granted).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+        let commands = PermissionSet::parse("command.*").unwrap();
+        assert_eq!(world_grants(&harness, 10001).await, Some(commands));
+
+        let mut tester = change(500, AccountChange::PERMISSIONS);
+        tester.account.as_mut().unwrap().permissions = "testing.widget.ignore_cd".to_owned();
+        on_account_changed(&harness.env, tester);
+        tokio::task::yield_now().await;
+
+        let ignore_cd = PermissionSet::parse("testing.widget.ignore_cd").unwrap();
+        assert_eq!(world_grants(&harness, 10001).await, Some(ignore_cd));
         harness.shutdown().await;
     }
 

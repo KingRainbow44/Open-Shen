@@ -80,6 +80,10 @@ pub struct LoginInfo {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClientToken(pub u32);
 
+/// Runtime only: the account's permissions, a copy of the locator's for world handlers.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Grants(pub(crate) PermissionSet);
+
 #[derive(Clone)]
 pub(crate) struct LoginInput {
     pub uid: Uid,
@@ -151,7 +155,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         }
     }
 
-    if !attach(cx, &input, online) {
+    if !attach(cx, &input, player, online) {
         return Ok(());
     }
 
@@ -278,7 +282,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         .remove::<PingClock>();
 
     let online = online_entry(&input);
-    if !attach(cx, &input, online) {
+    if !attach(cx, &input, player, online) {
         return Ok(());
     }
 
@@ -398,7 +402,12 @@ pub(crate) fn refuse_entry(world: &mut World, uid: Uid, retcode: Retcode) {
 }
 
 /// False when a kick came after the commit, or the session closed while the player entered.
-fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> bool {
+fn attach(
+    cx: &mut WorldCx<'_>,
+    input: &LoginInput,
+    player: Entity,
+    mut online: OnlineEntry,
+) -> bool {
     let kicked = {
         // Under the kick and grant locks: a later kick or grant finds the player in the locator.
         let kick = lock(&input.kick);
@@ -407,6 +416,8 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> 
             online.permissions = granted.clone();
         }
 
+        let grants = Grants(online.permissions.clone());
+        cx.world.entity_mut(player).insert(grants);
         cx.env().login.locator.insert(input.uid, online);
         *kick
     };
