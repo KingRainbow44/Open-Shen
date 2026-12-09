@@ -20,7 +20,7 @@ use open_shen_world_scene::team::current_avatar;
 const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
 
 pub(crate) fn widget() -> WorldCommand {
-    let monster = || arg("monster", ArgType::lookup(LookupKey::Monster));
+    let monster = || arg("monster", ArgType::lookup(LookupKey::CatchableMonster));
 
     command("widget", "command.widget")
         .summary("Clear a player's gadget cooldowns, or catch an animal with a net.")

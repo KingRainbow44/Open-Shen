@@ -154,7 +154,7 @@ fn irodori() -> WorldCommand {
 }
 
 fn ranked_match() -> WorldCommand {
-    let gallery = arg("gallery", ArgType::lookup(LookupKey::Gallery));
+    let gallery = arg("gallery", ArgType::lookup(LookupKey::RankedGallery));
 
     command("rankedmatch", "command.rankedmatch")
         .summary("Win the ranked match level of a gallery for a player, with a score.")

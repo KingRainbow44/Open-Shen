@@ -19,24 +19,33 @@ use crate::hook::{BoxFuture, Ran};
 pub(crate) const MAX_FAN_OUT: usize = 8;
 
 /// Half of what `admin.run` waits, leaving the rest for finding the players.
-pub(crate) const FAN_OUT_DEADLINE: Duration = Duration::from_secs(RUN_TIMEOUT.as_secs() / 2);
+const FAN_OUT_DEADLINE: Duration = Duration::from_secs(RUN_TIMEOUT.as_secs() / 2);
+
+/// The least of `FAN_OUT_DEADLINE` that must be left to send another call.
+const MIN_CALL_TIME: Duration = Duration::from_secs(2);
+
+/// The `AdminError::Timeout` subject `track` gives a late call; a `node` timeout keeps its line.
+const LATE_CALL: &str = "command";
 
 /// Detail lines shown before the rest fold into "...and N more."
 const SHOWN: usize = 5;
 
-/// Runs `launch` on each call, `MAX_FAN_OUT` at once, lowest uid first; late ones time out.
+/// Runs `launch` on each call, `MAX_FAN_OUT` at once, until `FAN_OUT_DEADLINE`.
+///
+/// Lowest uid first, `None` for a call never sent.
+/// Each call's own deadline is the one `launch` gives it, through `Hooks::track`.
 pub(crate) async fn fan_out<T>(
     calls: Vec<(Uid, T)>,
-    within: Duration,
     mut launch: impl FnMut(T) -> BoxFuture<Ran>,
-) -> Vec<(Uid, Ran)> {
-    let deadline = Instant::now() + within;
+) -> Vec<(Uid, Option<Ran>)> {
+    let deadline = Instant::now() + FAN_OUT_DEADLINE;
     let mut waiting = calls.into_iter();
     let mut running = JoinSet::new();
     let mut uid_of = HashMap::new();
     let mut ran = Vec::new();
     loop {
         while running.len() < MAX_FAN_OUT
+            && deadline.saturating_duration_since(Instant::now()) >= MIN_CALL_TIME
             && let Some((uid, call)) = waiting.next()
         {
             let task = running.spawn(launch(call));
@@ -56,31 +65,45 @@ pub(crate) async fn fan_out<T>(
             }
         };
         if let Some(uid) = uid_of.remove(&task) {
-            ran.push((uid, result));
+            ran.push((uid, Some(result)));
         }
     }
 
-    let late = uid_of.into_values().chain(waiting.map(|(uid, _)| uid));
-    ran.extend(late.map(|uid| (uid, Err(AdminError::Timeout("command".to_owned())))));
+    ran.extend(uid_of.into_values().map(|uid| (uid, Some(timed_out()))));
+    ran.extend(waiting.map(|(uid, _)| (uid, None)));
     ran.sort_by_key(|(uid, _)| *uid);
 
     ran
 }
 
+fn timed_out() -> Ran {
+    Err(AdminError::Timeout(LATE_CALL.to_owned()))
+}
+
 /// A count line, then the replies: once when all alike, else a line per player, failures first.
-pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
+pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
     let total = ran.len();
     let mut replies = Vec::new();
     let mut failed = Vec::new();
+    let mut out_of_time = 0;
     for (uid, ran) in ran {
         match ran {
-            Ok(lines) => replies.push((uid, lines)),
-            Err(error) => failed.push((uid, error)),
+            Some(Ok(lines)) => replies.push((uid, lines)),
+            Some(Err(AdminError::Timeout(what))) if what == LATE_CALL => {
+                out_of_time += 1;
+                failed.push((uid, late(uid)));
+            }
+            Some(Err(error)) => failed.push((uid, error.to_string())),
+            None => {
+                out_of_time += 1;
+                failed.push((uid, unsent(uid)));
+            }
         }
     }
 
     let mut reply = match (failed.len(), replies.len()) {
         (0, _) => Reply::success(format!("The command ran for {} players.", count(total))),
+        (_, 0) if out_of_time == total => Reply::error("No player confirmed the command in time."),
         (_, 0) => Reply::error(format!(
             "The command failed for all {} players.",
             count(total)
@@ -94,7 +117,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
 
     let mut details: Vec<String> = failed
         .iter()
-        .map(|(uid, error)| about(*uid, &error.to_string()))
+        .map(|(uid, error)| about(*uid, error))
         .collect();
     match replies.split_first() {
         Some(((_, first), rest))
@@ -132,6 +155,20 @@ pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
     }
 }
 
+/// The call kept running where it was sent, so trying again could run it twice.
+fn late(uid: Uid) -> String {
+    format!(
+        "Player {uid} did not answer in time. The command may still finish there; check before \
+         running it again."
+    )
+}
+
+fn unsent(uid: Uid) -> String {
+    format!(
+        "The command ran out of time before it reached player {uid}. Run it again for that player."
+    )
+}
+
 /// `text` alone when it already names the player, else after the player's uid.
 fn about(uid: Uid, text: &str) -> String {
     match text.contains(&uid.to_string()) {
@@ -155,31 +192,55 @@ mod tests {
 
     use super::*;
 
+    /// The game's default `reply_timeout_ms`.
+    const PER_CALL: Duration = Duration::from_secs(10);
+
     fn uids(count: u32) -> Vec<(Uid, ())> {
         (1..=count).map(|uid| (Uid(uid), ())).collect()
     }
 
-    fn offline(uid: u32) -> (Uid, Ran) {
-        (Uid(uid), Err(AdminError::PlayerOffline(Uid(uid))))
+    fn offline(uid: u32) -> (Uid, Option<Ran>) {
+        (Uid(uid), Some(Err(AdminError::PlayerOffline(Uid(uid)))))
     }
 
-    fn healed(uid: u32) -> (Uid, Ran) {
-        (Uid(uid), Ok(vec!["Healed 4 avatars.".to_owned()]))
+    fn healed(uid: u32) -> (Uid, Option<Ran>) {
+        (Uid(uid), Some(Ok(vec!["Healed 4 avatars.".to_owned()])))
     }
 
-    fn gave(uid: u32) -> (Uid, Ran) {
-        (Uid(uid), Ok(vec![format!("Gave 1 Mora to {uid}.")]))
+    fn gave(uid: u32) -> (Uid, Option<Ran>) {
+        (Uid(uid), Some(Ok(vec![format!("Gave 1 Mora to {uid}.")])))
     }
 
-    fn timed_out() -> Ran {
-        Err(AdminError::Timeout("command".to_owned()))
+    /// Never answers when `stuck`, else answers after `after`.
+    fn answer(stuck: bool, after: Duration) -> BoxFuture<Ran> {
+        Box::pin(async move {
+            if stuck {
+                pending::<()>().await;
+            }
+            tokio::time::sleep(after).await;
+            Ok(Vec::new())
+        })
+    }
+
+    /// What the game's `Hooks::track` makes of a call that takes longer than `within`.
+    fn track(within: Duration, call: BoxFuture<Ran>) -> BoxFuture<Ran> {
+        Box::pin(async move {
+            let ran = tokio::time::timeout(within, call).await;
+            ran.unwrap_or_else(|_| timed_out())
+        })
+    }
+
+    fn answered(ran: &[(Uid, Option<Ran>)]) -> usize {
+        ran.iter()
+            .filter(|(_, ran)| *ran == Some(Ok(Vec::new())))
+            .count()
     }
 
     #[tokio::test(start_paused = true)]
     async fn no_more_than_eight_calls_are_in_flight_at_once() {
         let (running, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
 
-        let ran = fan_out(uids(20), FAN_OUT_DEADLINE, |()| {
+        let ran = fan_out(uids(20), |()| {
             let (running, most) = (running.clone(), most.clone());
             Box::pin(async move {
                 let now = running.fetch_add(1, Ordering::SeqCst) + 1;
@@ -197,64 +258,166 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn replies_come_back_lowest_uid_first_whatever_order_they_finish_in() {
-        let ran = fan_out(uids(3), FAN_OUT_DEADLINE, |()| {
-            Box::pin(async { Ok(Vec::new()) })
-        })
-        .await;
-        let slow_first = fan_out(
-            vec![(Uid(2), 1), (Uid(1), 3)],
-            FAN_OUT_DEADLINE,
-            |seconds| {
-                Box::pin(async move {
-                    tokio::time::sleep(Duration::from_secs(seconds)).await;
-                    Ok(vec![seconds.to_string()])
-                })
-            },
-        )
-        .await;
-
-        let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
-        assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
-        assert_eq!(slow_first[0], (Uid(1), Ok(vec!["3".to_owned()])));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stuck_call_times_out_alone_after_one_deadline() {
-        let started = Instant::now();
-
-        let calls = vec![(Uid(1), true), (Uid(2), false), (Uid(3), true)];
-        let stuck = fan_out(calls, FAN_OUT_DEADLINE, |stuck| {
+        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(Vec::new()) })).await;
+        let slow_first = fan_out(vec![(Uid(2), 1), (Uid(1), 3)], |seconds| {
             Box::pin(async move {
-                if stuck {
-                    pending::<()>().await;
-                }
-                Ok(Vec::new())
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                Ok(vec![seconds.to_string()])
             })
         })
         .await;
 
-        let answered = [
-            (Uid(1), timed_out()),
-            (Uid(2), Ok(Vec::new())),
-            (Uid(3), timed_out()),
-        ];
-        assert_eq!(stuck, answered);
-        assert_eq!(started.elapsed(), FAN_OUT_DEADLINE);
+        let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
+        assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
+        assert_eq!(slow_first[0], (Uid(1), Some(Ok(vec!["3".to_owned()]))));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn calls_still_waiting_for_a_slot_at_the_deadline_time_out_unlaunched() {
-        let launched = AtomicUsize::new(0);
+    async fn a_stuck_call_times_out_alone_after_its_own_deadline() {
+        let started = Instant::now();
 
-        let ran = fan_out(uids(9), FAN_OUT_DEADLINE, |()| {
+        let calls = vec![(Uid(1), true), (Uid(2), false), (Uid(3), true)];
+        let stuck = fan_out(calls, |stuck| {
+            track(PER_CALL, answer(stuck, Duration::ZERO))
+        })
+        .await;
+
+        let answered = [
+            (Uid(1), Some(timed_out())),
+            (Uid(2), Some(Ok(Vec::new()))),
+            (Uid(3), Some(timed_out())),
+        ];
+        assert_eq!(stuck, answered);
+        assert_eq!(started.elapsed(), PER_CALL);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hundred_one_second_calls_all_answer_within_the_fan_out() {
+        let second = Duration::from_secs(1);
+
+        let ran = fan_out(uids(100), |()| track(PER_CALL, answer(false, second))).await;
+
+        assert_eq!(answered(&ran), 100);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reply_timeout_past_the_fan_outs_still_reaches_more_than_eight_players() {
+        let (second, within) = (
+            Duration::from_secs(1),
+            FAN_OUT_DEADLINE + Duration::from_secs(5),
+        );
+
+        let ran = fan_out(uids(100), |()| track(within, answer(false, second))).await;
+
+        assert_eq!(answered(&ran), 100);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_is_sent_while_two_seconds_of_the_fan_out_remain() {
+        let started = Instant::now();
+        let freed = FAN_OUT_DEADLINE - MIN_CALL_TIME;
+        let last = MIN_CALL_TIME - Duration::from_secs(1);
+
+        let mut calls: Vec<(Uid, Duration)> = (1..=8).map(|uid| (Uid(uid), freed)).collect();
+        calls.push((Uid(9), last));
+        let ran = fan_out(calls, |after| answer(false, after)).await;
+
+        assert_eq!(answered(&ran), 9);
+        assert_eq!(started.elapsed(), freed + last);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_call_is_sent_with_under_two_seconds_of_the_fan_out_left() {
+        let started = Instant::now();
+        let launched = AtomicUsize::new(0);
+        let freed = FAN_OUT_DEADLINE - MIN_CALL_TIME + Duration::from_secs(1);
+
+        let ran = fan_out(uids(30), |()| {
             launched.fetch_add(1, Ordering::SeqCst);
-            Box::pin(pending())
+            answer(false, freed)
         })
         .await;
 
         assert_eq!(launched.load(Ordering::SeqCst), MAX_FAN_OUT);
-        assert_eq!(ran.len(), 9);
-        assert!(ran.iter().all(|(_, ran)| *ran == timed_out()));
+        assert_eq!(answered(&ran[..MAX_FAN_OUT]), MAX_FAN_OUT);
+        assert!(ran[MAX_FAN_OUT..].iter().all(|(_, ran)| ran.is_none()));
+        assert_eq!(ran.len(), 30);
+        assert_eq!(started.elapsed(), freed);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_sent_late_is_cut_off_at_the_fan_outs_deadline() {
+        let started = Instant::now();
+        let freed = FAN_OUT_DEADLINE - PER_CALL + Duration::from_secs(1);
+
+        let mut calls: Vec<(Uid, bool)> = (1..=8).map(|uid| (Uid(uid), false)).collect();
+        calls.push((Uid(9), true));
+        let ran = fan_out(calls, |stuck| track(PER_CALL, answer(stuck, freed))).await;
+
+        assert_eq!(answered(&ran), 8);
+        assert_eq!(ran[8], (Uid(9), Some(timed_out())));
+        assert_eq!(started.elapsed(), FAN_OUT_DEADLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_answering_after_its_deadline_may_still_finish_there() {
+        let late = PER_CALL + Duration::from_secs(2);
+
+        let ran = fan_out(vec![(Uid(1), late), (Uid(2), Duration::ZERO)], |after| {
+            track(PER_CALL, answer(false, after))
+        })
+        .await;
+
+        assert_eq!(
+            plain(&fold(ran).reply),
+            [
+                "The command ran for 1 of 2 players.",
+                "Player 1 did not answer in time. The command may still finish there; check \
+                 before running it again.",
+            ]
+        );
+    }
+
+    #[test]
+    fn when_no_call_answered_in_time_the_count_line_says_so() {
+        let folded = fold(vec![(Uid(1), Some(timed_out())), (Uid(2), None)]);
+
+        let lines = plain(&folded.reply);
+        assert_eq!(lines[0], "Error: No player confirmed the command in time.");
+        assert_eq!(lines.len(), 3);
+    }
+
+    #[test]
+    fn a_remote_timeout_keeps_its_own_line() {
+        let node = (Uid(2), Some(Err(AdminError::Timeout("node".to_owned()))));
+
+        let folded = fold(vec![(Uid(1), Some(timed_out())), node]);
+
+        assert_eq!(
+            plain(&folded.reply),
+            [
+                "Error: The command failed for all 2 players.",
+                "Player 1 did not answer in time. The command may still finish there; check \
+                 before running it again.",
+                "Player 2: The node did not answer in time. Try again later.",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unsent_call_gets_a_line_naming_its_player() {
+        let folded = fold(vec![healed(1), (Uid(2), None)]);
+
+        assert_eq!(
+            plain(&folded.reply),
+            [
+                "The command ran for 1 of 2 players.",
+                "The command ran out of time before it reached player 2. Run it again for that \
+                 player.",
+                "Player 1: Healed 4 avatars.",
+            ]
+        );
+        assert_eq!(folded.reply.status, Status::Warning);
     }
 
     #[test]
@@ -274,7 +437,7 @@ mod tests {
         let folded = fold(vec![
             gave(1),
             offline(2),
-            (Uid(3), Ok(vec!["a".into(), "b".into()])),
+            (Uid(3), Some(Ok(vec!["a".into(), "b".into()]))),
         ]);
 
         assert_eq!(

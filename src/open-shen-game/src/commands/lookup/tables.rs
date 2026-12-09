@@ -3,8 +3,8 @@
 use open_shen_commands::{LookupCx, LookupKey};
 use open_shen_player_core::item::classify;
 use open_shen_proto::game::GCGLevelType;
-use open_shen_resources::{NameKind, ResourcePack, Row, Table};
-use open_shen_types::{ItemId, PointId, SceneId};
+use open_shen_resources::{AvatarRow, NameKind, ResourcePack, Row, Table};
+use open_shen_types::{ItemId, MonsterId, PointId, SceneId};
 
 use super::choices::gcg_level_type_of;
 
@@ -16,6 +16,9 @@ pub const LEVEL_TYPE_ARG: &str = "level_type";
 /// `UI_AvatarIcon_PlayerBoy`: what is left tells the Travelers apart.
 const AVATAR_ICON_PREFIX: &str = "UI_AvatarIcon_";
 
+/// Gadget types a monster or an avatar carries, which `spawn gadget` doesn't suggest.
+const CARRIED_GADGET_TYPES: [&str; 5] = ["Bullet", "Equip", "FishRod", "MonsterEquip", "SubEquip"];
+
 /// `None` for a key whose rows have no names: those resolve by id only.
 pub(super) fn name_kind(key: LookupKey, cx: &LookupCx<'_>) -> Option<NameKind> {
     let kind = match key {
@@ -25,13 +28,15 @@ pub(super) fn name_kind(key: LookupKey, cx: &LookupCx<'_>) -> Option<NameKind> {
         LookupKey::Avatar => NameKind::Avatar,
         LookupKey::ChessMap => NameKind::ChessMap,
         LookupKey::DailyTask => NameKind::DailyTask,
-        LookupKey::Dungeon => NameKind::Dungeon,
+        LookupKey::Dungeon | LookupKey::FungusPlotDungeon | LookupKey::FungusTrainingDungeon => {
+            NameKind::Dungeon
+        }
         LookupKey::Effigy2Level => NameKind::Effigy2Level,
         LookupKey::EffigyChallenge => NameKind::EffigyChallenge,
         LookupKey::ExpeditionPath => NameKind::ExpeditionPath,
         LookupKey::ExploreArea => NameKind::ExploreArea,
-        LookupKey::Gadget => NameKind::Gadget,
-        LookupKey::Gallery => NameKind::Gallery,
+        LookupKey::Gadget | LookupKey::SpawnableGadget => NameKind::Gadget,
+        LookupKey::Gallery | LookupKey::RankedGallery => NameKind::Gallery,
         LookupKey::GcgCard => NameKind::GcgCard,
         LookupKey::GcgChar => NameKind::GcgChar,
         LookupKey::GcgLevel if level_type(cx) == Some(GCGLevelType::WORLD) => {
@@ -40,10 +45,10 @@ pub(super) fn name_kind(key: LookupKey, cx: &LookupCx<'_>) -> Option<NameKind> {
         LookupKey::GroupLink => NameKind::GroupLink,
         LookupKey::HideAndSeekMap => NameKind::HideAndSeekMap,
         LookupKey::HomeModule => NameKind::HomeModule,
-        LookupKey::Item => NameKind::Item,
+        LookupKey::FishBait | LookupKey::Item => NameKind::Item,
         LookupKey::LevelTag => NameKind::LevelTag,
         LookupKey::MainQuest | LookupKey::Quest | LookupKey::RunningQuest => NameKind::Quest,
-        LookupKey::Monster => NameKind::Monster,
+        LookupKey::CatchableMonster | LookupKey::Monster => NameKind::Monster,
         LookupKey::MonsterAffix => NameKind::MonsterAffix,
         LookupKey::MpPlay => NameKind::MpPlay,
         LookupKey::OpenState => NameKind::OpenState,
@@ -82,15 +87,17 @@ pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupC
         LookupKey::Avatar => row(&pack.avatar().avatars, id),
         LookupKey::ChessMap => row(&pack.activity().chess.maps, id),
         LookupKey::DailyTask => row(&pack.quest().daily.tasks, id),
-        LookupKey::Dungeon => row(&pack.dungeon().dungeons, id),
+        LookupKey::Dungeon | LookupKey::FungusPlotDungeon | LookupKey::FungusTrainingDungeon => {
+            row(&pack.dungeon().dungeons, id)
+        }
         LookupKey::Effigy2Level => row(&pack.activity().effigy.v2_levels, id),
         LookupKey::EffigyChallenge => row(&pack.activity().effigy.challenges, id),
         LookupKey::ExpeditionPath => row(&pack.activity().expedition_paths, id),
         LookupKey::ExploreArea => row(&pack.exploration().explore_totals, id),
         LookupKey::Fungus => row(&pack.activity().fungus.fungus, id),
         LookupKey::FungusCultivate => row(&pack.activity().fungus.cultivates, id),
-        LookupKey::Gadget => row(&pack.gadget().gadgets, id),
-        LookupKey::Gallery => row(&pack.dungeon().galleries, id),
+        LookupKey::Gadget | LookupKey::SpawnableGadget => row(&pack.gadget().gadgets, id),
+        LookupKey::Gallery | LookupKey::RankedGallery => row(&pack.dungeon().galleries, id),
         LookupKey::GcgCard => row(&pack.gcg().cards, id),
         LookupKey::GcgChar => row(&pack.gcg().characters, id),
         LookupKey::GcgGuest => row(&pack.gcg().week_levels, id),
@@ -100,10 +107,10 @@ pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupC
         LookupKey::HomeModule => row(&pack.home().modules, id),
         LookupKey::IrodoriLevel => row(&pack.activity().irodori_chess.levels, id),
         LookupKey::IrodoriTheme => row(&pack.activity().irodori_flower_themes, id),
-        LookupKey::Item => classify(pack, ItemId(id)).is_some(),
+        LookupKey::FishBait | LookupKey::Item => classify(pack, ItemId(id)).is_some(),
         LookupKey::LevelTag => row(&pack.scene().level_tags, id),
         LookupKey::MainQuest => row(&pack.quest().mains, id),
-        LookupKey::Monster => row(&pack.monster().monsters, id),
+        LookupKey::CatchableMonster | LookupKey::Monster => row(&pack.monster().monsters, id),
         LookupKey::MonsterAffix => row(&pack.monster().affixes, id),
         LookupKey::MpPlay => row(&pack.dungeon().mp_play_matches, id),
         LookupKey::OpenState => row(&pack.avatar().open_states, id),
@@ -123,6 +130,31 @@ pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupC
         | LookupKey::GroupVar
         | LookupKey::Suite
         | LookupKey::Unknown => true,
+    }
+}
+
+/// Whether a narrowed key suggests `id`. Typed, it still resolves any row of its table.
+pub(super) fn offers(pack: &ResourcePack, key: LookupKey, id: u32) -> bool {
+    match key {
+        LookupKey::Avatar => pack
+            .avatar()
+            .avatars
+            .get(id.into())
+            .is_some_and(AvatarRow::is_playable),
+        LookupKey::CatchableMonster => !pack.monster().capture_tags(MonsterId(id)).is_empty(),
+        LookupKey::FishBait => {
+            let baits = &pack.gadget().fish_baits;
+            baits.is_empty() || row(baits, id)
+        }
+        LookupKey::FungusPlotDungeon => row(&pack.activity().fungus.plot_dungeons, id),
+        LookupKey::FungusTrainingDungeon => row(&pack.activity().fungus.training_dungeons, id),
+        LookupKey::RankedGallery => pack.activity().ranked_match.level_of_gallery(id).is_some(),
+        LookupKey::SpawnableGadget => pack
+            .gadget()
+            .gadgets
+            .get(id.into())
+            .is_some_and(|row| !CARRIED_GADGET_TYPES.contains(&row.gadget_type.as_str())),
+        _ => true,
     }
 }
 
@@ -155,20 +187,21 @@ pub(super) fn detail(pack: &ResourcePack, key: LookupKey, id: u32) -> String {
                     .unwrap_or(icon)
                     .to_owned()
             }),
-        LookupKey::Dungeon => pack
-            .dungeon()
-            .dungeons
-            .get(id.into())
-            .map_or_else(String::new, |row| row.dungeon_type.clone()),
-        LookupKey::Gadget => pack
+        LookupKey::Dungeon | LookupKey::FungusPlotDungeon | LookupKey::FungusTrainingDungeon => {
+            pack.dungeon()
+                .dungeons
+                .get(id.into())
+                .map_or_else(String::new, |row| row.dungeon_type.clone())
+        }
+        LookupKey::Gadget | LookupKey::SpawnableGadget => pack
             .gadget()
             .gadgets
             .get(id.into())
             .map_or_else(String::new, |row| row.gadget_type.clone()),
-        LookupKey::Item => {
+        LookupKey::FishBait | LookupKey::Item => {
             item_rank(pack, id).map_or_else(String::new, |rank| format!("{rank}-star"))
         }
-        LookupKey::Monster => pack
+        LookupKey::CatchableMonster | LookupKey::Monster => pack
             .monster()
             .monsters
             .get(id.into())

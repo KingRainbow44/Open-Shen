@@ -116,7 +116,8 @@ mod tests {
 
     use super::*;
     use crate::commands::testing::{
-        LUMINE, assert_canonical_round_trips, assert_split_as_listed, target_remembering_lumine,
+        LUMINE, assert_canonical_round_trips, assert_lines_need_their_ops_nodes,
+        assert_split_as_listed, line_required, target_remembering_lumine,
     };
 
     #[test]
@@ -185,6 +186,53 @@ mod tests {
         assert_canonical_round_trips(stock_commands(), &lines);
         #[cfg(feature = "feature-gacha")]
         assert_canonical_round_trips(vec![gacha()], &["gacha RELOAD"]);
+    }
+
+    #[test]
+    fn each_stock_op_line_needs_the_nodes_its_op_needs() {
+        let lines = [
+            "announce 60 Hello",
+            "give @s mora",
+            "give @s mora 10",
+            "godmode @s on",
+            "godmode @s off",
+            "heal @s",
+            "kick @s",
+            "list",
+            "mail @s Hi Body",
+            "mail @s Hi Body 202:10",
+            "prop @s player_level 1",
+            "quest accept @s 35104",
+            "quest accept @s 35104 force",
+            "quest finish @s 35104",
+            "quest clear @s 351",
+            "quest finish-parent @s 351",
+            "recharge @s mcoin 5001",
+            "recharge @s card 5001",
+            "recharge @s battle-pass",
+            "spawn monster @s 21010101",
+            "spawn monster @s 21010101 7 x2",
+            "spawn gadget @s 70211101",
+            "time set 2026-11-30T12:00:00+08:00",
+            "time shift +1d",
+            "time reset",
+            "tp @s 1 2 3",
+            "tp @s 1 2 3 3",
+            "unlockmap @s",
+        ];
+
+        assert_lines_need_their_ops_nodes(stock_commands(), &lines);
+    }
+
+    #[test]
+    fn the_live_quest_report_line_needs_the_node_of_the_admin_apis_report_op() {
+        use open_shen_transport::admin::{QuestReportOp, op_node};
+
+        let report = admin_op::Op::QuestReport(QuestReportOp::default());
+
+        let required = line_required(quest_report::quest_report(), "quest-report live json");
+
+        assert_eq!(required, op_node(&report).into_iter().collect::<Vec<_>>());
     }
 
     /// Every compiled plugin's commands, as the stock game registers them.

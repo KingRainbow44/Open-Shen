@@ -6,7 +6,7 @@ use open_shen_types::PermissionNode;
 
 use crate::arg::{ArgType, strip_prefix};
 use crate::grant::{SELECTOR_MANY, others};
-use crate::lookup::{Candidate, LookupCx};
+use crate::lookup::{Candidate, LookupCx, LookupKey, Resolved};
 use crate::named;
 use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
 use crate::player::{self, Caller, is_decimal};
@@ -238,7 +238,7 @@ impl<H> Here<'_, H> {
             ArgType::Lookup { key, .. } => {
                 let lookup_cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
                 let candidates = self.cx.lookup.suggest(*key, partial, &lookup_cx);
-                self.names(&candidates, "", found);
+                self.names(*key, &lookup_cx, &candidates, "", found);
             }
             ArgType::Repeat { element, .. } => self.argument(name, element, state, found),
             _ => found.hints.push(ty.hint(name)),
@@ -354,21 +354,23 @@ impl<H> Here<'_, H> {
             ArgType::Lookup { key, .. } => {
                 let lookup_cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
                 let candidates = self.cx.lookup.suggest(*key, value, &lookup_cx);
-                self.names(&candidates, head, found);
+                self.names(*key, &lookup_cx, &candidates, head, found);
             }
             ty => found.hints.push(ty.hint(&param.name)),
         }
     }
 
-    /// A name that reads back as itself goes in as typed, any other as its id, the name as label.
-    fn names(&self, candidates: &[Candidate], head: &str, found: &mut Suggestions) {
+    /// A name that resolves to its own row alone goes in as typed, any other as its id.
+    fn names(
+        &self,
+        key: LookupKey,
+        lookup_cx: &LookupCx<'_>,
+        candidates: &[Candidate],
+        head: &str,
+        found: &mut Suggestions,
+    ) {
         for candidate in candidates {
             let name = &candidate.name;
-            let shared = candidates
-                .iter()
-                .filter(|other| other.name.eq_ignore_ascii_case(name))
-                .count()
-                > 1;
             let quoted = quote(name, false);
             // After `key=` no quote may open; a bare word shaped like a parameter ends a repeat.
             let misread = is_decimal(name)
@@ -377,9 +379,17 @@ impl<H> Here<'_, H> {
                     false => quoted != name.as_ref(),
                 };
 
-            match shared || misread {
-                true => found.push(format!("{head}{}", candidate.id), candidate.label()),
-                false => found.push(format!("{head}{quoted}"), name.to_string()),
+            // A row the key leaves out, or one in another language, can claim the same name.
+            let reads_back = !misread
+                && match self.cx.lookup.resolve(key, name, lookup_cx) {
+                    Resolved::One(id) => id == candidate.id,
+                    Resolved::Word(_) => true,
+                    Resolved::Many(_) | Resolved::None { .. } => false,
+                };
+
+            match reads_back {
+                true => found.push(format!("{head}{quoted}"), name.to_string()),
+                false => found.push(format!("{head}{}", candidate.id), candidate.label()),
             }
         }
     }
@@ -675,6 +685,30 @@ mod tests {
             ["10000005", "10000007", "10000117", "10000118"]
         );
         assert_eq!(avatars.items[0].label, "Traveler (10000005)");
+    }
+
+    fn catch(line: &str) -> Vec<String> {
+        let held = PermissionSet::all();
+        let cx = testing::context(&held, TargetSource::None);
+        let monster = arg("monster", ArgType::lookup(LookupKey::CatchableMonster));
+        let registry = CommandRegistry::new(vec![
+            command("catch", "command.catch").then(monster.runs("catch")),
+        ])
+        .unwrap();
+
+        let found = registry.suggest(line, line.len(), &cx);
+
+        inserts(&found).into_iter().map(String::from).collect()
+    }
+
+    #[test]
+    fn a_name_an_offered_row_shares_with_a_left_out_one_goes_in_as_its_id() {
+        assert_eq!(catch("catch f"), [testing::FOX.to_string()]);
+    }
+
+    #[test]
+    fn a_name_that_resolves_to_another_row_goes_in_as_its_id() {
+        assert_eq!(catch("catch c"), [testing::CRAB.to_string()]);
     }
 
     #[test]

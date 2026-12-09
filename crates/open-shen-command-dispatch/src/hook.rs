@@ -27,6 +27,7 @@ pub trait Hooks: Send + Sync + 'static {
     /// Runs `call` where shutdown waits for it, so a late call still writes its audit row.
     ///
     /// A fan-out tracks each call alone, so a deadline here holds per call.
+    /// A call past it answers `AdminError::Timeout("command")`, which the fold reads as late.
     fn track(&self, call: BoxFuture<Ran>) -> BoxFuture<Ran>;
 
     /// The handler another game's command routes by, with the tree hash that game sent.

@@ -41,6 +41,7 @@ lookup_keys! {
     Activity => "activity", "activity", "activities";
     AmusementStage => "amusement_stage", "amusement stage", "amusement stages";
     Avatar => "avatar", "avatar", "avatars";
+    CatchableMonster => "catchable_monster", "monster", "monsters";
     ChessMap => "chess_map", "chess map", "chess maps";
     DailyTask => "daily_task", "daily task", "daily tasks";
     DropTag => "drop_tag", "drop tag", "drop tags";
@@ -49,8 +50,12 @@ lookup_keys! {
     EffigyChallenge => "effigy_challenge", "effigy challenge", "effigy challenges";
     ExpeditionPath => "expedition_path", "expedition path", "expedition paths";
     ExploreArea => "explore_area", "exploration area", "exploration areas";
+    FishBait => "fish_bait", "fish bait", "fish baits";
     Fungus => "fungus", "fungus", "fungi";
     FungusCultivate => "fungus_cultivate", "fungus cultivation", "fungus cultivations";
+    FungusPlotDungeon => "fungus_plot_dungeon", "fungus plot dungeon", "fungus plot dungeons";
+    FungusTrainingDungeon => "fungus_training_dungeon", "fungus training dungeon",
+        "fungus training dungeons";
     Gadget => "gadget", "gadget", "gadgets";
     Gallery => "gallery", "gallery", "galleries";
     GcgCard => "gcg_card", "card", "cards";
@@ -77,10 +82,12 @@ lookup_keys! {
     ProductMcoin => "product_mcoin", "Genesis Crystal product", "Genesis Crystal products";
     Quest => "quest", "quest", "quests";
     RandTask => "rand_task", "random task", "random tasks";
+    RankedGallery => "ranked_gallery", "ranked match gallery", "ranked match galleries";
     RunningQuest => "running_quest", "quest", "quests";
     Scene => "scene", "scene", "scenes";
     ServerBuff => "server_buff", "server buff", "server buffs";
     SlabDungeon => "slab_dungeon", "slab dungeon", "slab dungeons";
+    SpawnableGadget => "spawnable_gadget", "gadget", "gadgets";
     Suite => "suite", "suite", "suites";
     Talk => "talk", "talk", "talks";
     VintageHunt => "vintage_hunt", "vintage hunt", "vintage hunts";
@@ -117,7 +124,6 @@ pub trait Lookup {
     /// A name, or a decimal id to check against the table.
     fn resolve(&self, key: LookupKey, word: &str, cx: &LookupCx<'_>) -> Resolved;
 
-    /// Never capped between two rows of one name: completion counts them to spot a shared name.
     fn suggest(&self, key: LookupKey, prefix: &str, cx: &LookupCx<'_>) -> Vec<Candidate>;
 }
 

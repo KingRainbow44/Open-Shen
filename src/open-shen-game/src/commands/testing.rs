@@ -1,5 +1,6 @@
 //! Fixtures the command tests share: a stub lookup, two players, worlds and line runners.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::{env, fs, process, thread};
@@ -16,8 +17,8 @@ use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::item::BagLimits;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-use open_shen_transport::admin::admin_op;
-use open_shen_types::{AvatarId, PermissionSet, SPLIT_COMMANDS, Uid, UnixMillis};
+use open_shen_transport::admin::{admin_op, flag_node, op_node};
+use open_shen_types::{AvatarId, PermissionNode, PermissionSet, SPLIT_COMMANDS, Uid, UnixMillis};
 
 use super::handler::{CommandTrees, Handler};
 use crate::runtime::testing::copy_dir;
@@ -278,6 +279,65 @@ pub(crate) fn assert_canonical_round_trips(commands: Vec<CommandDef<Handler>>, l
 
         assert_eq!(again.run, first.parsed.run, "{canonical}");
         assert_eq!(again.args, first.parsed.args, "{canonical}");
+    }
+}
+
+/// The nodes `line` needs through `command` before its target is known.
+pub(crate) fn line_required(command: CommandDef<Handler>, line: &str) -> Vec<String> {
+    let trees = CommandTrees::new(vec![command]).expect("the command builds");
+    let held = PermissionSet::all();
+    let LineOutcome::Run(run) = trees.run_line(line, &context(&held, TargetSource::None)) else {
+        panic!("{line} does not run");
+    };
+
+    let required = run.command.required(&run.parsed);
+
+    required
+        .iter()
+        .map(|node| node.as_str().to_owned())
+        .collect()
+}
+
+/// Each line's tree nodes are the ones its op needs, and the lines reach every op of `commands`.
+///
+/// The target game's recheck reads the op's, so a mismatch refuses or lets through a line.
+pub(crate) fn assert_lines_need_their_ops_nodes(
+    commands: Vec<CommandDef<Handler>>,
+    lines: &[&str],
+) {
+    let trees = CommandTrees::new(commands).expect("the commands build");
+    let held = PermissionSet::all();
+    let mut reached = HashSet::new();
+    for line in lines {
+        let LineOutcome::Run(run) = trees.run_line(line, &context(&held, TargetSource::None))
+        else {
+            panic!("{line} does not run");
+        };
+        let Handler::Op(build) = *run.handler else {
+            panic!("{line} builds no op");
+        };
+
+        let built = build(&run.parsed.args);
+        let built = built.unwrap_or_else(|failure| panic!("{line}: {}", failure.text.to_plain()));
+        let op = built.op.expect("a built op is set");
+        let needed: Vec<&str> = op_node(&op).into_iter().chain(flag_node(&op)).collect();
+        let required = run.command.required(&run.parsed);
+        let required: Vec<&str> = required.iter().map(PermissionNode::as_str).collect();
+
+        assert_eq!(required, needed, "{line}");
+        reached.insert((run.command.name().to_owned(), run.parsed.run));
+    }
+
+    for tree in trees.commands() {
+        let ops = tree.nodes().iter().filter_map(|node| node.run);
+        for run in ops.filter(|run| matches!(tree.run(*run), Handler::Op(_))) {
+            let name = tree.name().to_owned();
+            assert!(
+                reached.contains(&(name, run)),
+                "no line reaches {run:?} of {}",
+                tree.name()
+            );
+        }
     }
 }
 

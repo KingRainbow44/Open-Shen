@@ -24,7 +24,7 @@ pub(super) fn spawn() -> CommandDef<Handler> {
         .param(param("lv", "level", within(&MONSTER_LEVEL)).summary("The monsters' level."))
         .param(ahead())
         .runs(Handler::Op(monster_op));
-    let gadget = arg("gadget", ArgType::lookup(LookupKey::Gadget))
+    let gadget = arg("gadget", ArgType::lookup(LookupKey::SpawnableGadget))
         .param(count())
         .param(ahead())
         .runs(Handler::Op(gadget_op));

@@ -79,10 +79,15 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   complete against the line's `GROUP_ARG` when the index lists it.
 - `lookup/mod.rs`: `PackLookup`, the `open_shen_commands::Lookup` over the pack's `NameIndex` in the
   caller's language then English: checked decimal ids, `Many` with a detail, closest names,
-  completion of names by prefix, and of ids by decimal prefix for keys without names; a quest
-  title resolves to its first sub quest, a running quest's title to each of its sub quests.
+  completion of names by prefix (only the rows a narrowed key offers, in the caller's language
+  when it has any of those, else English), and of ids by decimal prefix for keys without names; a
+  quest title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
-  card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
+  card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`, and
+  `offers`, the rows a narrowed key suggests and offers as closest names, while a typed id or name
+  still resolves any row of its table: playable avatars, catchable monsters, fish baits (any item
+  when the pack has none), fungus training dungeons, fungus plot dungeons, ranked match galleries,
+  and gadgets but bullets and carried equipment for `spawn`.
 - `mod.rs`: `stock_commands`, the commands no plugin gates, in name order; the `Commands` world
   resource; `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
@@ -133,8 +138,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   command's args, or run on a world), the args (and with `parsed_with_handler` the handler) a line
   parses to, a line's canonical form with its target, `run_world` on a world for a world command,
   the check that a batch's subcommand nodes match `SPLIT_COMMANDS` (for a built tree too), the
-  check that canonical lines parse back to the same arguments, and the avatar fixture pack with its
-  unborn and born worlds.
+  check that canonical lines parse back to the same arguments, the nodes a line needs
+  (`line_required`) and the check that they are the ones its op needs for every op a command
+  builds, and the avatar fixture pack with its unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
   writes as the region's `clock/<region>` sdk setting; a shift is an optional sign, then the
   duration argument's own form (`90`, `1h30m`), in milliseconds.

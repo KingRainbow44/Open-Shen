@@ -23,9 +23,11 @@ runs them on this process, and writes the audit rows the router never sees.
   `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and kept for one release, the
   remembered target, the caller), `anchor`, the player whose world `@w` means, and `refused`, the
   `.others` and `command.selector.many` grants that adds.
-- `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, the late ones timed out at
-  `FAN_OUT_DEADLINE`, and `fold`, a count line, then the replies once when alike, else a line per
-  failure and per reply, cut to "...and N more."
+- `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, each on the deadline `track`
+  gives it, cut off at `FAN_OUT_DEADLINE`, none sent with under `MIN_CALL_TIME` of it left, and
+  `fold`, a count line (none confirmed in time when every call ran out of time), then the replies
+  once when alike, else a line per failure (an unsent call's naming its player, a late one's saying
+  it may still finish, a remote's own timeout as it came) and per reply, cut to "...and N more."
 - `src/form.rs`: `aimed`, a parsed line's `Aim`, whether it fell back on the remembered target,
   the args its handler gets and its `Form`, the canonical line with any target written in, and
   its canonical and typed words (quotes kept) for a routed command; a legacy line's words as args,

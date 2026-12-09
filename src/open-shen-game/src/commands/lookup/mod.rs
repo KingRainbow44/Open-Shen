@@ -68,16 +68,24 @@ impl<'a> PackLookup<'a> {
         }
     }
 
-    /// The caller's names of `kind` by prefix, else English ones.
-    fn entries(&self, kind: NameKind, prefix: &str) -> impl Iterator<Item = &'a NameEntry> {
-        let names = self.pack.names();
-        let has_own = names.prefixed(kind, self.lang, prefix).next().is_some();
+    /// The caller's names of `kind` by prefix that `key` offers, else English ones.
+    fn entries(
+        &self,
+        key: LookupKey,
+        kind: NameKind,
+        prefix: &str,
+    ) -> impl Iterator<Item = &'a NameEntry> {
+        let (pack, names) = (self.pack, self.pack.names());
+        let offered = move |entry: &&NameEntry| tables::offers(pack, key, entry.id);
+        let has_own = names
+            .prefixed(kind, self.lang, prefix)
+            .any(|entry| offered(&entry));
         let lang = match has_own {
             true => self.lang,
             false => Lang::En,
         };
 
-        names.prefixed(kind, lang, prefix)
+        names.prefixed(kind, lang, prefix).filter(offered)
     }
 
     /// A quest name stands for its main's first sub quest, a running quest's for every one.
@@ -116,6 +124,7 @@ impl<'a> PackLookup<'a> {
             .into_iter()
             .flat_map(|lang| names.prefixed(kind, lang, ""))
             .filter(|entry| entry.name.chars().count().abs_diff(length) <= cutoff)
+            .filter(|entry| tables::offers(self.pack, key, entry.id))
             .map(|entry| {
                 let distance = strsim::damerau_levenshtein(&word, &entry.name.to_lowercase());
                 (distance, entry)
@@ -193,7 +202,7 @@ impl Lookup for PackLookup<'_> {
         };
 
         let mut found: Vec<Candidate> = Vec::new();
-        for entry in self.entries(kind, prefix) {
+        for entry in self.entries(key, kind, prefix) {
             let full = found.len() >= MAX_SUGGESTED;
             if full && found.last().is_none_or(|last| *last.name != *entry.name) {
                 break;
@@ -231,15 +240,18 @@ mod tests {
 
     use open_shen_commands::{ArgValue, Args};
     use open_shen_resources::{
-        ActivityTables, CharAmusementStageRow, CharAmusementTables, ChessMapRow, ChessTables,
-        EffigyChallengeRow, EffigyTables, EffigyV2LevelRow, ExpeditionPathRow, FungusCultivateRow,
-        FungusRow, FungusTables, GcgBossLevelRow, GcgCardRow, GcgCharRow, GcgTables,
-        GcgWeekLevelRow, HideAndSeekMapRow, HideAndSeekTables, HomeModuleRow, HomeTables,
-        IrodoriChessLevelRow, IrodoriChessTables, IrodoriFlowerThemeRow, MonsterRow, MonsterTables,
-        NameIndex, NameRow, NewActivityRow, ProductCardRow, ProductMcoinRow, Row, ShopTables,
+        ActivityTables, AvatarRow, AvatarTables, AvatarUseType, CaptureRow, CaptureTag,
+        CharAmusementStageRow, CharAmusementTables, ChessMapRow, ChessTables, DungeonRow,
+        DungeonTables, EffigyChallengeRow, EffigyTables, EffigyV2LevelRow, ExpeditionPathRow,
+        FishBaitRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables,
+        FungusTrainingDungeonRow, GadgetRow, GadgetTables, GalleryRow, GcgBossLevelRow, GcgCardRow,
+        GcgCharRow, GcgTables, GcgWeekLevelRow, HideAndSeekMapRow, HideAndSeekTables,
+        HomeModuleRow, HomeTables, IrodoriChessLevelRow, IrodoriChessTables, IrodoriFlowerThemeRow,
+        MonsterRow, MonsterTables, NameIndex, NameRow, NewActivityRow, ProductCardRow,
+        ProductMcoinRow, RankedMatchLevelRow, RankedMatchTables, Row, ShopTables,
         SlabLoopDungeonRow, SlabTables, Table, VintageHuntingRow,
     };
-    use open_shen_types::MonsterId;
+    use open_shen_types::{AvatarId, DungeonId, GadgetId, MonsterId};
 
     use super::*;
     use crate::runtime::testing::fixture_pack;
@@ -254,12 +266,34 @@ mod tests {
     const PROLOGUE_NEXT: u32 = 90102;
     const BOSS_NORMAL: u32 = 5017;
     const BOSS_HARD: u32 = 5021;
+    const HERO: u32 = 10000901;
+    const AYAKA: u32 = 10000002;
+    const CHEST: u32 = 70210101;
+    const BULLET: u32 = 42010001;
+    const ROD: u32 = 50020010;
+    const DOMAIN: u32 = 1;
+    const TRAINING_DOMAIN: u32 = 8101;
+    const PLOT_DOMAIN: u32 = 8201;
+    const GALLERY: u32 = 9001;
+    const RANKED_GALLERY: u32 = 9002;
+
+    /// Keys that suggest only some rows of their table, which `filter_pack` tells apart.
+    const FILTERED: [LookupKey; 7] = [
+        LookupKey::Avatar,
+        LookupKey::CatchableMonster,
+        LookupKey::FishBait,
+        LookupKey::FungusPlotDungeon,
+        LookupKey::FungusTrainingDungeon,
+        LookupKey::RankedGallery,
+        LookupKey::SpawnableGadget,
+    ];
 
     /// An id each checked key's table holds: the fixture's, else one `rows_pack` adds.
-    const ROWS: [(LookupKey, u32); 41] = [
+    const ROWS: [(LookupKey, u32); 47] = [
         (LookupKey::Activity, 5001),
         (LookupKey::AmusementStage, 5002),
-        (LookupKey::Avatar, 10000901),
+        (LookupKey::Avatar, HERO),
+        (LookupKey::CatchableMonster, WOODEN),
         (LookupKey::ChessMap, 5003),
         (LookupKey::DailyTask, 9101),
         (LookupKey::Dungeon, 1),
@@ -267,10 +301,13 @@ mod tests {
         (LookupKey::EffigyChallenge, 5005),
         (LookupKey::ExpeditionPath, 5006),
         (LookupKey::ExploreArea, 1),
+        (LookupKey::FishBait, ORE),
         (LookupKey::Fungus, 5007),
         (LookupKey::FungusCultivate, 5008),
-        (LookupKey::Gadget, 70210101),
-        (LookupKey::Gallery, 9001),
+        (LookupKey::FungusPlotDungeon, DOMAIN),
+        (LookupKey::FungusTrainingDungeon, DOMAIN),
+        (LookupKey::Gadget, CHEST),
+        (LookupKey::Gallery, GALLERY),
         (LookupKey::GcgCard, 5014),
         (LookupKey::GcgChar, 5015),
         (LookupKey::GcgGuest, 5016),
@@ -292,10 +329,12 @@ mod tests {
         (LookupKey::ProductMcoin, 5020),
         (LookupKey::Quest, PROLOGUE_FIRST),
         (LookupKey::RandTask, 1),
+        (LookupKey::RankedGallery, GALLERY),
         (LookupKey::RunningQuest, PROLOGUE_FIRST),
         (LookupKey::Scene, 3),
         (LookupKey::ServerBuff, 90001),
         (LookupKey::SlabDungeon, 5012),
+        (LookupKey::SpawnableGadget, CHEST),
         (LookupKey::Talk, PROLOGUE_FIRST),
         (LookupKey::VintageHunt, 5013),
     ];
@@ -353,6 +392,30 @@ mod tests {
 
     fn one<R: Row>(row: R) -> Table<R> {
         Table::from_rows("rows", vec![row]).unwrap()
+    }
+
+    fn playable(id: u32) -> AvatarRow {
+        AvatarRow {
+            id: AvatarId(id),
+            use_type: AvatarUseType::Formal,
+            feature_tag_group_id: id,
+            ..AvatarRow::default()
+        }
+    }
+
+    fn gadget(id: u32, gadget_type: &str) -> GadgetRow {
+        GadgetRow {
+            id: GadgetId(id),
+            gadget_type: gadget_type.to_owned(),
+            ..GadgetRow::default()
+        }
+    }
+
+    fn ranked_match(gallery: u32) -> RankedMatchTables {
+        RankedMatchTables {
+            shooting: one(RankedMatchLevelRow { level_id: 1, gallery_id: gallery }),
+            ..Default::default()
+        }
     }
 
     /// The fixture pack, plus a row in each checked table the fixture leaves empty.
@@ -417,6 +480,93 @@ mod tests {
         pack.set_shop(ShopTables {
             card_products: one(ProductCardRow { config_id: 5019, ..Default::default() }),
             mcoin_products: one(ProductMcoinRow { config_id: 5020, ..Default::default() }),
+            ..Default::default()
+        });
+
+        pack
+    }
+
+    /// Rows of each filtered key's table named alike, of which its filter offers one.
+    fn filter_pack() -> ResourcePack {
+        let english = vec![
+            row(NameKind::Avatar, HERO, "Fixture Hero"),
+            row(NameKind::Avatar, AYAKA, "Fixture Ayaka"),
+            row(NameKind::Dungeon, DOMAIN, "Fixture Domain"),
+            row(
+                NameKind::Dungeon,
+                TRAINING_DOMAIN,
+                "Fixture Training Domain",
+            ),
+            row(NameKind::Dungeon, PLOT_DOMAIN, "Fixture Plot Domain"),
+            row(NameKind::Gadget, CHEST, "Fixture_Chest"),
+            row(NameKind::Gadget, BULLET, "Fixture_Bullet"),
+            row(NameKind::Gadget, ROD, "Fixture_Rod"),
+            row(NameKind::Gallery, GALLERY, "Fixture Gallery"),
+            row(NameKind::Gallery, RANKED_GALLERY, "Fixture Ranked Gallery"),
+            row(NameKind::Item, ORE, "Fixture Ore"),
+            row(NameKind::Item, ORE_CHUNK, "Fixture Ore Chunk"),
+            row(NameKind::Monster, WOODEN, "Fixture Hilichurl"),
+            row(NameKind::Monster, FIERY, "Fixture Fiery Hilichurl"),
+        ];
+        let japanese = vec![row(NameKind::Avatar, HERO, "Fixture Hero")];
+
+        let mut pack = fixture_pack();
+        let names = BTreeMap::from([(Lang::En, english), (Lang::Jp, japanese)]);
+        pack.set_names(NameIndex::from_rows(names));
+        let hero = AvatarRow { id: AvatarId(HERO), ..AvatarRow::default() };
+        pack.set_avatar(AvatarTables {
+            avatars: Table::from_rows("avatars", vec![hero, playable(AYAKA)]).unwrap(),
+            ..Default::default()
+        });
+
+        let gadgets = vec![
+            gadget(CHEST, "Chest"),
+            gadget(BULLET, "Bullet"),
+            gadget(ROD, "FishRod"),
+        ];
+        pack.set_gadget(GadgetTables {
+            gadgets: Table::from_rows("gadgets", gadgets).unwrap(),
+            fish_baits: one(FishBaitRow { id: ORE, ..Default::default() }),
+            ..Default::default()
+        });
+
+        let monsters = vec![monster(WOODEN, "Hili_Wooden"), monster(FIERY, "Hili_Fire")];
+        let tags = vec![CaptureTag { capture_type: 1001, ..Default::default() }];
+        pack.set_monster(MonsterTables {
+            monsters: Table::from_rows("Monster", monsters).unwrap(),
+            captures: one(CaptureRow { monster_id: MonsterId(WOODEN), tags }),
+            ..MonsterTables::default()
+        });
+
+        let dungeon = |id| DungeonRow { id: DungeonId(id), ..DungeonRow::default() };
+        let gallery = |id| GalleryRow { id, ..GalleryRow::default() };
+        let dungeons = vec![
+            dungeon(DOMAIN),
+            dungeon(TRAINING_DOMAIN),
+            dungeon(PLOT_DOMAIN),
+        ];
+        let galleries = vec![gallery(GALLERY), gallery(RANKED_GALLERY)];
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
+            galleries: Table::from_rows("galleries", galleries).unwrap(),
+            ..Default::default()
+        });
+
+        let training = FungusTrainingDungeonRow {
+            dungeon_id: DungeonId(TRAINING_DOMAIN),
+            ..Default::default()
+        };
+        let plot = FungusPlotDungeonRow {
+            dungeon_id: DungeonId(PLOT_DOMAIN),
+            ..Default::default()
+        };
+        pack.set_activity(ActivityTables {
+            fungus: FungusTables {
+                training_dungeons: one(training),
+                plot_dungeons: one(plot),
+                ..Default::default()
+            },
+            ranked_match: ranked_match(RANKED_GALLERY),
             ..Default::default()
         });
 
@@ -562,6 +712,7 @@ mod tests {
         let named: Vec<(LookupKey, NameKind)> = LookupKey::ALL
             .iter()
             .filter(|key| !matches!(key, LookupKey::Quest | LookupKey::RunningQuest))
+            .filter(|key| !FILTERED.contains(key))
             .filter_map(|key| tables::name_kind(*key, &cx).map(|kind| (*key, kind)))
             .collect();
         let rows = named
@@ -850,5 +1001,99 @@ mod tests {
         assert_eq!(point(&no_scene, "9"), Resolved::One(9));
         assert_eq!(suggest_in(&pack, &in_scene, LookupKey::Point, ""), [1, 2]);
         assert!(suggest_in(&pack, &no_scene, LookupKey::Point, "").is_empty());
+    }
+
+    #[test]
+    fn a_filtered_key_resolves_every_row_of_its_table_when_typed() {
+        let pack = filter_pack();
+        let cases = [
+            (LookupKey::Avatar, "10000901", HERO),
+            (LookupKey::Avatar, "fixture hero", HERO),
+            (LookupKey::CatchableMonster, "21010101", WOODEN),
+            (
+                LookupKey::CatchableMonster,
+                "fixture fiery hilichurl",
+                FIERY,
+            ),
+            (LookupKey::SpawnableGadget, "42010001", BULLET),
+            (LookupKey::SpawnableGadget, "fixture_rod", ROD),
+            (LookupKey::FishBait, "202", MORA),
+            (LookupKey::FishBait, "fixture ore chunk", ORE_CHUNK),
+            (LookupKey::FungusTrainingDungeon, "8201", PLOT_DOMAIN),
+            (LookupKey::FungusTrainingDungeon, "fixture domain", DOMAIN),
+            (
+                LookupKey::FungusPlotDungeon,
+                "fixture training domain",
+                TRAINING_DOMAIN,
+            ),
+            (LookupKey::RankedGallery, "9001", GALLERY),
+            (LookupKey::RankedGallery, "fixture gallery", GALLERY),
+        ];
+
+        for (key, word, id) in cases {
+            let found = resolve(&pack, Lang::En, key, word);
+
+            assert_eq!(found, Resolved::One(id), "{key:?} {word}");
+        }
+    }
+
+    #[test]
+    fn a_filtered_key_suggests_only_the_rows_its_filter_offers() {
+        let pack = filter_pack();
+        let parsed = Args::default();
+        let cases = [
+            (LookupKey::Avatar, vec![AYAKA]),
+            (LookupKey::CatchableMonster, vec![WOODEN]),
+            (LookupKey::Monster, vec![FIERY, WOODEN]),
+            (LookupKey::SpawnableGadget, vec![CHEST]),
+            (LookupKey::Gadget, vec![BULLET, CHEST, ROD]),
+            (LookupKey::FishBait, vec![ORE]),
+            (LookupKey::Item, vec![ORE, ORE_CHUNK]),
+            (LookupKey::FungusTrainingDungeon, vec![TRAINING_DOMAIN]),
+            (LookupKey::FungusPlotDungeon, vec![PLOT_DOMAIN]),
+            (
+                LookupKey::Dungeon,
+                vec![DOMAIN, PLOT_DOMAIN, TRAINING_DOMAIN],
+            ),
+            (LookupKey::RankedGallery, vec![RANKED_GALLERY]),
+            (LookupKey::Gallery, vec![GALLERY, RANKED_GALLERY]),
+        ];
+
+        for (key, ids) in cases {
+            assert_eq!(suggest_in(&pack, &parsed, key, "fixture"), ids, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn a_filtered_out_name_in_the_callers_language_falls_back_to_english_suggestions() {
+        let pack = filter_pack();
+
+        let found = suggest(&pack, Lang::Jp, LookupKey::Avatar, "fixture");
+
+        let ids: Vec<u32> = found.iter().map(|candidate| candidate.id).collect();
+        assert_eq!(ids, [AYAKA]);
+    }
+
+    #[test]
+    fn without_fish_bait_rows_any_item_is_suggested_as_bait() {
+        let mut pack = filter_pack();
+        pack.set_gadget(GadgetTables::default());
+
+        let found = suggest_in(&pack, &Args::default(), LookupKey::FishBait, "fixture ore");
+
+        assert_eq!(found, [ORE, ORE_CHUNK]);
+    }
+
+    #[test]
+    fn a_filtered_key_offers_no_left_out_row_as_the_closest_name() {
+        let pack = filter_pack();
+
+        let typo = resolve(&pack, Lang::En, LookupKey::Avatar, "fixtur hero");
+        let Resolved::None { closest } = typo else {
+            panic!("the typo resolved: {typo:?}");
+        };
+
+        let ids: Vec<u32> = closest.iter().map(|candidate| candidate.id).collect();
+        assert!(!ids.contains(&HERO), "{ids:?}");
     }
 }
