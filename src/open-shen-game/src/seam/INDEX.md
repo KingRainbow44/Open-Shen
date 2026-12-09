@@ -813,7 +813,8 @@ and info hooks, and the moderation callout.
   `OneoffGatherPointDetectorDataNotify` with every held hint; a collector's quick use
   answers its `client_collector_data`, a client detector's 7.2 detection its
   `client_detector_result`. A bag or quick use that went through raises the quest's `UseWidget`
-  with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
+  with its material. The use checks get the player's `Grants`, so a holder of
+  `testing.widget.ignore_cd` may skip the cooldown with `is_force_ignore_cd`. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
   `detector_data`. With feature-exploration the light stone's quick use goes to

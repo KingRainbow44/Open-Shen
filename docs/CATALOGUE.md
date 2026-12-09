@@ -12863,8 +12863,15 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam
     220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
   - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and use it twice
     in a row; the second use is refused and the cooldown ring counts down.
-- [x] **FEA-185** A holder of the `testing.widget.ignore_cd` node may skip a widget's cooldown (`is_force_ignore_cd`); the world handlers ignore the flag, as permissions are not in the world.
-  - unit-tested: feature-widget `force_ignore_cd_is_ignored_without_the_testing_node`, `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`, `a_negated_testing_node_withholds_force_ignore_cd`, `force_ignore_cd_needs_the_testing_node`
+- [x] **FEA-185** A holder of the `testing.widget.ignore_cd` node may skip a widget's cooldown (`is_force_ignore_cd`) on a quick use; the world handlers read the player's permissions, copied into the world at login and on every permissions change.
+  - unit-tested: feature-widget `force_ignore_cd_is_ignored_without_the_testing_node`, `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`, `a_negated_testing_node_withholds_force_ignore_cd`, `force_ignore_cd_needs_the_testing_node`; game `a_forced_quick_use_skips_the_cooldown_only_for_a_holder_of_the_testing_node`, `the_world_holds_the_permissions_of_the_login_and_of_each_notify`, `a_permissions_notify_while_a_login_loads_reaches_its_entry`
+  - [ ] **In-game:** `give 220017 2` and slot the gadget builder in quick use, then with the player
+    online add the node to the account's own set, for a `command.*` holder
+    `permission set <account_id> command.*,testing.widget.ignore_cd`; a client script sends
+    `QuickUseWidgetReq` with `is_force_ignore_cd` twice in a row, and both uses are accepted.
+  - [ ] **In-game:** after the check above, restore the account's own set without a relog
+    (`permission set <account_id> command.*`), wait out the cooldown and quick-use the builder
+    once; a forced use sent right after is refused and the cooldown ring counts down.
 - [x] **FEA-186** Quick use and bag use (`QuickUseWidgetReq`, `WidgetDoBagReq`) run official `commonCheckWidgetBeforeUse`, the kind's checks and the world checks, then the effect; only an anchor point, bonfire, buff toy or gadget creator is used from the bag; a successful use raises the quest's `UseWidget` with its material.
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
   - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.

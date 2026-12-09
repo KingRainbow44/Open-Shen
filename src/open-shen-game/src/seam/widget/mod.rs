@@ -62,6 +62,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
+use crate::login::Grants;
 use crate::login::burst::RANK_WIDGET;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -209,7 +210,7 @@ fn quick_use(
         return Err(Retcode::FLOAT_ERROR);
     }
 
-    let permissions = PermissionSet::empty();
+    let permissions = grants(world, ctx.player);
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
     let material_id = plan.material;
@@ -294,7 +295,7 @@ fn do_bag(world: &mut World, ctx: &HandlerCtx, req: &WidgetDoBagReq) -> Result<(
         return Err(Retcode::FLOAT_ERROR);
     }
 
-    let permissions = PermissionSet::empty();
+    let permissions = grants(world, ctx.player);
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_bag_use(world, ctx.player, req, &cx)?;
     let material_id = plan.material;
@@ -490,7 +491,13 @@ fn is_finite(location: &WidgetCreateLocationInfo) -> bool {
     finite(&location.pos) && finite(&location.rot)
 }
 
-/// Permissions live on the locator, out of the world's reach: `is_force_ignore_cd` is ignored.
+fn grants(world: &World, player: Entity) -> PermissionSet {
+    world
+        .get::<Grants>(player)
+        .map(|grants| grants.0.clone())
+        .unwrap_or_default()
+}
+
 fn context<'a>(
     world: &World,
     player: Entity,
@@ -1284,7 +1291,16 @@ fn oldest(placed: &[(Entity, WidgetGadget)]) -> Option<Entity> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::Vector;
+    use std::sync::Arc;
+
+    use open_shen_player_core::item::{self, ActionReason};
+    use open_shen_proto::game::{ActionReasonType, Vector};
+    use open_shen_resources::{
+        AvatarTables, CdGroupRow, ItemTables, MaterialRow, ResourcePack, Table, WeaponTables,
+        WidgetOccupyTag, WidgetRow, WidgetTables,
+    };
+    use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType};
+    use open_shen_world_scene::world::WorldMode;
 
     use super::*;
 
@@ -1300,6 +1316,9 @@ mod tests {
     const AVATAR: Vec3 = Vec3::new(100.0, 200.0, 300.0);
 
     const BUILDER_CAPS: Caps = Caps { in_scene: 5, by_player: 1 };
+
+    const LYRE: ItemId = ItemId(220025);
+    const LYRE_GROUP: u32 = 9;
 
     fn gadget(source: Source) -> WidgetGadget {
         WidgetGadget {
@@ -1342,6 +1361,112 @@ mod tests {
             avatar: Some(AVATAR),
             fighting: Vec::new(),
         }
+    }
+
+    fn lyre_pack() -> ResourcePack {
+        let lyre = WidgetRow {
+            material: LYRE,
+            type_name: "ConfigWidgetToyInstrument".to_owned(),
+            tags: vec![WidgetOccupyTag::ActionPanel],
+            cd_group: LYRE_GROUP,
+            ..WidgetRow::default()
+        };
+
+        let mut widgets: WidgetTables = [lyre].into_iter().collect();
+        let group = CdGroupRow {
+            success_s: 10.0,
+            fail_s: 0.0,
+            is_under_time_scale: false,
+        };
+
+        widgets.cd_groups.insert(LYRE_GROUP, group);
+
+        let material = MaterialRow {
+            id: LYRE,
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            ..MaterialRow::default()
+        };
+
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![material]).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_widget(widgets);
+
+        pack
+    }
+
+    /// The owner holding the lyre in its quick-use slot.
+    fn lyre_player() -> (World, Entity) {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_feature_widget::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: Uid(10001),
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(lyre_pack()),
+            now: UnixMillis(1_795_003_200_000),
+        };
+
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let root = world.spawn_empty().id();
+        world.insert_resource(WorldState {
+            owner: Uid(10001),
+            mode: WorldMode::Single,
+            main_scene: Some(SceneId(3)),
+            root,
+            owner_pause: ClockState::Running,
+        });
+
+        let save = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, Uid(10001), &save, WorldRole::Owner)
+            .unwrap();
+        let lyre = ItemCount { item: LYRE, count: 1 };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut world, player, &[lyre], reason);
+        let slots = WidgetSlots { quick_use: Some(LYRE), ..WidgetSlots::default() };
+        world.entity_mut(player).insert(slots);
+
+        (world, player)
+    }
+
+    fn send_quick_use(world: &mut World, player: Entity, req: QuickUseWidgetReq) -> i32 {
+        let ctx = HandlerCtx {
+            uid: Uid(10001),
+            player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+
+        on_quick_use(world, &ctx, req).retcode
+    }
+
+    #[test]
+    fn a_forced_quick_use_skips_the_cooldown_only_for_a_holder_of_the_testing_node() {
+        let (mut world, player) = lyre_player();
+        let forced = QuickUseWidgetReq {
+            is_force_ignore_cd: true,
+            ..QuickUseWidgetReq::default()
+        };
+
+        let first = send_quick_use(&mut world, player, QuickUseWidgetReq::default());
+
+        let plain = send_quick_use(&mut world, player, forced.clone());
+
+        let tester = PermissionSet::parse("testing.widget.ignore_cd").unwrap();
+        world.entity_mut(player).insert(Grants(tester));
+
+        let testing = send_quick_use(&mut world, player, forced);
+
+        assert_eq!(first, Retcode::SUCC.0);
+        assert_eq!(plain, Retcode::ITEM_IN_COOLDOWN.0);
+        assert_eq!(testing, Retcode::SUCC.0);
     }
 
     #[test]
