@@ -75,6 +75,7 @@ pub struct CommandRegistry<H> {
     remote: Vec<CommandTree<H>>,
     builtins: Vec<CommandTree<Builtin>>,
     by_name: HashMap<Box<str>, Entry>,
+    declared: Vec<PermissionNode>,
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +120,13 @@ impl<H: Clone> CommandRegistry<H> {
             }
         }
 
-        Ok(Self { commands, remote: Vec::new(), builtins, by_name })
+        Ok(Self {
+            commands,
+            remote: Vec::new(),
+            builtins,
+            by_name,
+            declared: Vec::new(),
+        })
     }
 
     /// Swaps in other games' commands; a tree named like a local one is skipped, the local wins.
@@ -217,6 +224,28 @@ impl<H> CommandRegistry<H> {
 
     pub fn builtins(&self) -> &[CommandTree<Builtin>] {
         &self.builtins
+    }
+
+    /// Adds a node checked outside every command, which `help` lists for a `*` holder.
+    ///
+    /// Refused like a command's node, and when it sits at or under a command's own node.
+    pub fn declare(&mut self, node: PermissionNode) -> Result<(), RegistryError> {
+        let owned = self
+            .every_command()
+            .filter_map(CommandTree::permission)
+            .any(|own| node == *own || is_below(&node, own));
+        let malformed = node.is_wildcard() || node.is_negated() || !deniable(&node);
+        if owned || malformed || is_selector(&node) {
+            return Err(RegistryError::BadNode(node.as_str().into()));
+        }
+
+        self.declared.push(node);
+
+        Ok(())
+    }
+
+    pub(crate) fn declared(&self) -> &[PermissionNode] {
+        &self.declared
     }
 
     pub(crate) fn every_command(&self) -> impl Iterator<Item = &CommandTree<H>> {
@@ -340,7 +369,7 @@ impl<H> CommandTree<H> {
 
     /// Room for a leading `-`, and nothing under `command.selector`.
     fn check_granted(&self, node: &PermissionNode) -> Result<(), RegistryError> {
-        if PermissionNode::parse(&format!("-{}", node.as_str())).is_err() {
+        if !deniable(node) {
             return Err(RegistryError::BadNode(node.as_str().into()));
         }
 
@@ -593,6 +622,11 @@ fn others_fitting(base: &PermissionNode) -> Result<PermissionNode, RegistryError
     }
 }
 
+/// An operator must still be able to write `-<node>`.
+fn deniable(node: &PermissionNode) -> bool {
+    PermissionNode::parse(&format!("-{}", node.as_str())).is_ok()
+}
+
 /// `command.quest.accept` below `command.quest`; a remote tree may not loosen its own grant.
 pub(crate) fn is_below(node: &PermissionNode, base: &PermissionNode) -> bool {
     node.as_str()
@@ -694,6 +728,32 @@ mod tests {
             built.err(),
             Some(RegistryError::Reserved("selector".into()))
         );
+    }
+
+    #[test]
+    fn a_declared_node_is_refused_where_a_command_node_would_be_or_under_a_command() {
+        let too_long = format!("testing.{}", "a".repeat(56));
+        let refused = [
+            "testing.*",
+            "*",
+            "-testing.widget",
+            too_long.as_str(),
+            "command.selector",
+            "command.selector.many",
+            "command.give",
+            "command.give.extra",
+        ];
+
+        for node in refused {
+            let mut registry = testing::registry();
+            let declared = registry.declare(PermissionNode::parse(node).unwrap());
+
+            assert_eq!(declared, Err(RegistryError::BadNode(node.into())), "{node}");
+        }
+
+        let mut registry = testing::registry();
+        let allowed = PermissionNode::parse("testing.widget.ignore_cd").unwrap();
+        assert_eq!(registry.declare(allowed), Ok(()));
     }
 
     #[test]
