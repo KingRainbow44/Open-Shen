@@ -4,7 +4,7 @@ use open_shen_types::{PermissionNode, PermissionSet};
 
 use crate::error::{ErrorKind, Expectation, closest};
 use crate::grant::others;
-use crate::registry::{CommandRegistry, Found, is_below};
+use crate::registry::{CommandRegistry, Found, is_below, overlaps};
 use crate::text::{Reply, Status, Text};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule};
 
@@ -104,7 +104,12 @@ impl<H> CommandRegistry<H> {
             return Vec::new();
         }
 
-        let mut nodes: Vec<&PermissionNode> = self.declared().iter().collect();
+        // Other games' trees arrive after `declare`, so we check against them again here.
+        let mut nodes: Vec<&PermissionNode> = self
+            .declared()
+            .iter()
+            .filter(|node| !self.every_command().any(|tree| overlaps(tree, node)))
+            .collect();
         for tree in self.every_command() {
             let others = tree
                 .extra_nodes()
@@ -706,6 +711,29 @@ mod tests {
         assert_eq!(
             lines[lines.len() - 2],
             "Permission: testing.widget.ignore_cd"
+        );
+    }
+
+    #[test]
+    fn a_declared_node_another_game_then_takes_for_a_command_is_not_listed() {
+        let mut registry = CommandRegistry::<Handler>::new(Vec::new()).unwrap();
+        registry
+            .declare(PermissionNode::parse("command.say.loud").unwrap())
+            .unwrap();
+        let say: CommandDef<Handler> =
+            command("say", "command.say").then(arg("text", ArgType::greedy(100)).runs("x"));
+
+        let rejected = registry.replace_remote(vec![say.compile().unwrap().flatten()], |_| "x");
+        let lines = plain(
+            &registry
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .unwrap(),
+        );
+
+        assert!(rejected.is_empty());
+        assert!(
+            !lines.iter().any(|line| line.contains("command.say.loud")),
+            "{lines:?}"
         );
     }
 

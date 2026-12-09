@@ -26,6 +26,6 @@ pub use ids::{
 };
 pub use macros::shared_prefix;
 pub use math::{Vec2, Vec3};
-pub use permission::{PermissionError, PermissionNode, PermissionSet};
+pub use permission::{MAX_NODE_LEN, PermissionError, PermissionNode, PermissionSet};
 pub use session::{ClientSeq, CloseReason};
 pub use time::{TimeZone, UnixMillis, UnknownTimeZone};
