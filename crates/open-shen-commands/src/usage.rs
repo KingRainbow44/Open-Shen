@@ -1,46 +1,67 @@
 //! Usage lines generated from a tree: `give <player> <item> [count]`.
 
+use open_shen_types::PermissionSet;
+
 use crate::arg::ArgType;
 use crate::text::Text;
 use crate::tree::{CommandTree, NodeId, NodeKind};
 
 impl<H> CommandTree<H> {
-    /// One line per path to a leaf; a node after one that runs is shown optional.
+    /// Every line, whoever asks; a node after one that runs is shown optional.
     pub fn usage(&self) -> Vec<Text> {
-        self.usage_under(Self::ROOT)
+        self.usage_under(Self::ROOT, &PermissionSet::all())
     }
 
-    /// The lines of the paths that pass through `node`.
-    pub fn usage_under(&self, node: NodeId) -> Vec<Text> {
-        let mut lines = Vec::new();
+    /// The lines through `node` that `held` may run, cut short where its grants end.
+    pub fn usage_under(&self, node: NodeId, held: &PermissionSet) -> Vec<Text> {
+        self.paths_under(node, held)
+            .iter()
+            .map(|path| self.usage_line(path, held))
+            .collect()
+    }
+
+    /// One path per line: to each leaf, or to where no allowed child goes on.
+    pub(crate) fn paths_under(&self, node: NodeId, held: &PermissionSet) -> Vec<Vec<NodeId>> {
+        let allowed = self.allowed_nodes(held);
+        if !allowed[node.0 as usize] {
+            return Vec::new();
+        }
+
+        let mut paths = Vec::new();
         let mut stack = vec![self.path_to(node)];
         while let Some(path) = stack.pop() {
             let last = *path.last().expect("paths are never empty");
-            let children = &self.node(last).children;
+            let children: Vec<NodeId> = self
+                .node(last)
+                .children
+                .iter()
+                .copied()
+                .filter(|child| allowed[child.0 as usize])
+                .collect();
             if children.is_empty() {
-                lines.push(self.usage_line(&path));
+                paths.push(path);
                 continue;
             }
 
-            for child in children.iter().rev() {
+            for child in children.into_iter().rev() {
                 let mut longer = path.clone();
-                longer.push(*child);
+                longer.push(child);
                 stack.push(longer);
             }
         }
 
-        lines
+        paths
     }
 
     /// The lines for a parse error that stopped at `node`: those under its deepest literal.
-    pub(crate) fn usage_for_error(&self, node: Option<NodeId>) -> Vec<Text> {
+    pub(crate) fn usage_for_error(&self, node: Option<NodeId>, held: &PermissionSet) -> Vec<Text> {
         let path = self.path_to(node.unwrap_or(Self::ROOT));
         let literal = path
             .iter()
             .rev()
             .find(|id| matches!(self.node(**id).kind, NodeKind::Literal { .. }));
 
-        self.usage_under(*literal.unwrap_or(&Self::ROOT))
+        self.usage_under(*literal.unwrap_or(&Self::ROOT), held)
     }
 
     /// The nodes from the root down to `node`; children always sit after their parent.
@@ -57,18 +78,20 @@ impl<H> CommandTree<H> {
         }
 
         path.reverse();
+
         path
     }
 
-    fn usage_line(&self, path: &[NodeId]) -> Text {
+    pub(crate) fn usage_line(&self, path: &[NodeId], held: &PermissionSet) -> Text {
         let mut text = Text::new().command(self.name());
         for pair in path.windows(2) {
             let optional = self.node(pair[0]).run.is_some();
             text = text.argument(format!(" {}", token(&self.node(pair[1]).kind, optional)));
         }
 
-        for node in path {
-            for param in &self.node(*node).named {
+        let params = path.iter().flat_map(|node| &self.node(*node).named);
+        for param in params {
+            if param.requires.as_ref().is_none_or(|node| held.allows(node)) {
                 text = text.argument(format!(" [{}=<{}>]", param.prefix, param.name));
             }
         }
@@ -99,7 +122,10 @@ mod tests {
     use crate::testing;
 
     fn lines<H>(tree: &CommandTree<H>, node: NodeId) -> Vec<String> {
-        tree.usage_under(node).iter().map(Text::to_plain).collect()
+        tree.usage_under(node, &PermissionSet::all())
+            .iter()
+            .map(Text::to_plain)
+            .collect()
     }
 
     #[test]
@@ -153,13 +179,34 @@ mod tests {
             .node(quest.children(CommandTree::<&str>::ROOT).next().unwrap().0)
             .children[0];
 
+        let all = PermissionSet::all();
         let under: Vec<String> = quest
-            .usage_for_error(Some(player))
+            .usage_for_error(Some(player), &all)
             .iter()
             .map(Text::to_plain)
             .collect();
 
         assert_eq!(under, ["quest accept <player> <quest> [force]"]);
-        assert_eq!(quest.usage_for_error(None).len(), 4);
+        assert_eq!(quest.usage_for_error(None, &all).len(), 4);
+    }
+
+    #[test]
+    fn usage_shows_only_what_the_caller_may_run() {
+        let quest = testing::quest().compile().unwrap();
+        let held = PermissionSet::parse("command.quest.accept,command.quest.finish").unwrap();
+
+        let lines: Vec<String> = quest
+            .usage_under(CommandTree::<&str>::ROOT, &held)
+            .iter()
+            .map(Text::to_plain)
+            .collect();
+
+        assert_eq!(
+            lines,
+            [
+                "quest accept <player> <quest>",
+                "quest finish <player> <quest>",
+            ]
+        );
     }
 }

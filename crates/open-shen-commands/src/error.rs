@@ -113,12 +113,16 @@ pub enum ErrorKind {
         got: Box<str>,
         closest: Vec<Box<str>>,
     },
-    #[error("Expected the id of a {noun}, but got \"{got}\".")]
+    #[error("\"{got}\" is not a valid {noun} id.")]
     BadId { noun: &'static str, got: Box<str> },
     #[error("No {noun} has the id {id}.")]
     NoSuchId { noun: &'static str, id: u32 },
-    #[error("No {noun} is called \"{name}\".")]
-    NoSuchName { noun: &'static str, name: Box<str> },
+    #[error("No {noun} is called \"{name}\".{}", did_you_mean(.closest))]
+    NoSuchName {
+        noun: &'static str,
+        name: Box<str>,
+        closest: Vec<Box<str>>,
+    },
     #[error("{}", ambiguous(.name, .plural, .candidates))]
     Ambiguous {
         name: Box<str>,
@@ -163,6 +167,10 @@ pub enum ErrorKind {
         got: Box<str>,
         in_scope: Vec<Box<str>>,
     },
+    #[error("\"{got}\" reads as a named parameter. To use it as <{name}>, quote it.")]
+    ParameterShaped { got: Box<str>, name: Box<str> },
+    #[error("The {name} cannot be read from a single word.")]
+    NotOneWord { name: Box<str> },
     #[error("The parameter {name} is given twice, as \"{first}\" and \"{second}\".")]
     RepeatedParameter {
         name: Box<str>,

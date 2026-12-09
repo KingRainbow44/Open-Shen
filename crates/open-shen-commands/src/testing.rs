@@ -11,10 +11,12 @@ use crate::tree::{CommandDef, TargetRule, arg, command, literal, player};
 
 pub(crate) const MORA: u32 = 202;
 pub(crate) const ORE: u32 = 104013;
+/// An item named like the `x` parameter, so a slot must try it as a name first.
+pub(crate) const X5: u32 = 205;
 pub(crate) const ME: Uid = Uid(100_000_001);
 pub(crate) const LUMINE: Uid = Uid(100_000_002);
 
-/// Two items, four Travelers, and talks that need a scene and a target to resolve.
+/// Three items, four Travelers, drop tags, and talks that need a scene and a target.
 pub(crate) struct Pack;
 
 impl Lookup for Pack {
@@ -23,15 +25,21 @@ impl Lookup for Pack {
         match (key, word.as_str()) {
             (LookupKey::Item, "mora" | "202") => Resolved::One(MORA),
             (LookupKey::Item, "mystic enhancement ore" | "104013") => Resolved::One(ORE),
-            (LookupKey::Item, _) => Resolved::None,
+            (LookupKey::Item, "x5" | "205") => Resolved::One(X5),
+            (LookupKey::Item, "mroa") => Resolved::None { closest: vec![candidate(MORA, "Mora")] },
+            (LookupKey::Item, _) => Resolved::None { closest: Vec::new() },
+            (LookupKey::DropTag, tag) => Resolved::Word(tag.into()),
             (LookupKey::Avatar, "traveler") => Resolved::Many(travelers()),
             (LookupKey::Avatar, "traveler (male)") => Resolved::One(10000005),
             (LookupKey::MonsterAffix, "fire") => Resolved::One(1),
             (LookupKey::Talk, "7") => match (cx.parsed.id("scene"), cx.target) {
                 (Ok(scene), Some(_)) => Resolved::One(scene * 100 + 7),
-                _ => Resolved::None,
+                _ => Resolved::None { closest: Vec::new() },
             },
-            (_, digits) => digits.parse().map_or(Resolved::None, Resolved::One),
+            (_, digits) => match digits.parse() {
+                Ok(id) => Resolved::One(id),
+                Err(_) => Resolved::None { closest: Vec::new() },
+            },
         }
     }
 
@@ -42,6 +50,10 @@ impl Lookup for Pack {
                 candidate(ORE, "Mystic Enhancement Ore"),
             ],
             LookupKey::Avatar => travelers(),
+            LookupKey::MainQuest => vec![
+                candidate(35104, "Prologue"),
+                candidate(35200, "Song of the Dragon"),
+            ],
             _ => Vec::new(),
         };
 
@@ -62,7 +74,7 @@ fn travelers() -> Vec<Candidate> {
         .collect()
 }
 
-/// Lumine, and two players both called Paimon; Lumine is in a world with me.
+/// Lumine, and two players both called Paimon.
 pub(crate) struct Online;
 
 impl Players for Online {
@@ -72,10 +84,6 @@ impl Players for Online {
             .filter(|(_, name)| name.to_lowercase().starts_with(&prefix.to_lowercase()))
             .map(|(uid, name)| OnlinePlayer { uid, nickname: name.into() })
             .collect()
-    }
-
-    fn world_of(&self, host: Uid) -> Option<Vec<Uid>> {
-        (host == ME || host == LUMINE).then(|| vec![ME, LUMINE])
     }
 
     fn known(&self, uid: Uid) -> bool {
@@ -226,6 +234,46 @@ pub(crate) fn point() -> CommandDef<Handler> {
             player().then(
                 arg("scene", ArgType::lookup(LookupKey::Scene))
                     .then(arg("talk", ArgType::lookup(LookupKey::Talk)).runs("point")),
+            ),
+        )
+}
+
+/// `prop <player> <prop> <value>`: a prefixed choice and a signed int.
+pub(crate) fn prop() -> CommandDef<Handler> {
+    command("prop", "command.setprop")
+        .target(TargetRule::Online)
+        .then(
+            player().then(
+                arg(
+                    "prop",
+                    ArgType::choice_prefixed(&["PROP_EXP", "PROP_LEVEL"], "PROP_"),
+                )
+                .then(arg("value", ArgType::int(-100, 100)).runs("prop")),
+            ),
+        )
+}
+
+/// `tp <player> <x> <y>`: floats.
+pub(crate) fn tp() -> CommandDef<Handler> {
+    command("tp", "command.tp")
+        .target(TargetRule::Online)
+        .then(
+            player().then(
+                arg("x", ArgType::float(-1e6, 1e6))
+                    .then(arg("y", ArgType::float(-1e6, 1e6)).runs("tp")),
+            ),
+        )
+}
+
+/// `drop <player> <item>` with an `x` parameter beside the item slot.
+pub(crate) fn drop() -> CommandDef<Handler> {
+    command("drop", "command.drop")
+        .target(TargetRule::Online)
+        .then(
+            player().then(
+                arg("item", ArgType::lookup(LookupKey::Item))
+                    .named("x", "count", ArgType::int(1, 9))
+                    .runs("drop"),
             ),
         )
 }

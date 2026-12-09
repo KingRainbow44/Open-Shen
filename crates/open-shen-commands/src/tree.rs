@@ -24,6 +24,19 @@ pub enum TargetRule {
     Online,
 }
 
+impl TargetRule {
+    pub const ALL: [Self; 3] = [Self::None, Self::Player, Self::Online];
+
+    /// The serde name, which the tree hash reads too.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Player => "player",
+            Self::Online => "online",
+        }
+    }
+}
+
 /// One command: node 0 is its literal, and every child sits after its parent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandTree<H> {
@@ -69,6 +82,11 @@ pub struct NamedParam {
     pub name: Box<str>,
     #[serde(rename = "type")]
     pub ty: ArgType,
+    /// A grant needed on top of the path's own when the line gives this parameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<PermissionNode>,
+    #[serde(default, skip_serializing_if = "str::is_empty")]
+    pub summary: Box<str>,
 }
 
 impl NodeKind {
@@ -138,6 +156,26 @@ impl<H> CommandTree<H> {
             .iter()
             .map(|child| (*child, self.node(*child)))
     }
+
+    /// The same tree with each handler mapped, as a remote tree gets its routing handler.
+    pub fn map_runs<G>(self, f: impl FnMut(H) -> G) -> CommandTree<G> {
+        CommandTree {
+            nodes: self.nodes,
+            runs: self.runs.into_iter().map(f).collect(),
+            target: self.target,
+        }
+    }
+
+    /// `legacy`'s shape: the literal runs, and its one child takes the raw words.
+    pub(crate) fn is_legacy(&self) -> bool {
+        let root = self.node(Self::ROOT);
+        let [child] = root.children.as_slice() else {
+            return false;
+        };
+
+        root.run.is_some()
+            && matches!(&self.node(*child).kind, NodeKind::Argument { name, .. } if name.as_ref() == RAW_WORDS)
+    }
 }
 
 /// A command as its file declares it; the registry checks and compiles it.
@@ -156,7 +194,16 @@ pub struct NodeDef<H> {
     /// The subcommand grant `compile` gives a first-level literal.
     sub: Option<Box<str>>,
     requires: Option<Box<str>>,
-    named: Vec<NamedParam>,
+    named: Vec<ParamDef>,
+    summary: Box<str>,
+}
+
+/// A named parameter as a command file declares it.
+pub struct ParamDef {
+    prefix: Box<str>,
+    name: Box<str>,
+    ty: ArgType,
+    requires: Option<Box<str>>,
     summary: Box<str>,
 }
 
@@ -203,6 +250,17 @@ pub fn legacy<H: Clone>(
         .optional(words)
 }
 
+/// `lv90`, `lv=90` and `level=90` for `param("lv", "level", ArgType::int(1, 200))`.
+pub fn param(prefix: &str, name: &str, ty: ArgType) -> ParamDef {
+    ParamDef {
+        prefix: prefix.into(),
+        name: name.into(),
+        ty,
+        requires: None,
+        summary: "".into(),
+    }
+}
+
 /// The target slot; its command's grammar places it.
 pub fn player<H>() -> NodeDef<H> {
     arg("player", ArgType::Player)
@@ -239,6 +297,11 @@ impl<H> CommandDef<H> {
         self
     }
 
+    pub fn param(mut self, param: ParamDef) -> Self {
+        self.root = self.root.param(param);
+        self
+    }
+
     pub fn optional(mut self, child: NodeDef<H>) -> Self {
         self.root = self.root.optional(child);
         self
@@ -258,7 +321,8 @@ impl<H: Clone> CommandDef<H> {
 
         let mut root = self.root;
         if let Some(base) = &base {
-            for child in &mut root.children {
+            let optional = root.optional.as_deref_mut();
+            for child in root.children.iter_mut().chain(optional) {
                 child.imply_subcommand(base);
             }
         }
@@ -331,10 +395,12 @@ impl<H> NodeDef<H> {
         self
     }
 
-    pub fn named(mut self, prefix: &str, name: &str, ty: ArgType) -> Self {
-        self.named
-            .push(NamedParam { prefix: prefix.into(), name: name.into(), ty });
+    pub fn named(self, prefix: &str, name: &str, ty: ArgType) -> Self {
+        self.param(param(prefix, name, ty))
+    }
 
+    pub fn param(mut self, param: ParamDef) -> Self {
+        self.named.push(param);
         self
     }
 
@@ -367,7 +433,11 @@ fn compile_node<H: Clone>(
         run,
         permission: def.sub.as_deref().map(parse_node).transpose()?,
         requires: def.requires.as_deref().map(parse_node).transpose()?,
-        named: def.named,
+        named: def
+            .named
+            .into_iter()
+            .map(ParamDef::compile)
+            .collect::<Result<_, _>>()?,
         summary: def.summary,
     });
 
@@ -383,6 +453,29 @@ fn compile_node<H: Clone>(
     nodes[id.0 as usize].children = children;
 
     Ok(id)
+}
+
+impl ParamDef {
+    pub fn summary(mut self, summary: &str) -> Self {
+        self.summary = summary.into();
+        self
+    }
+
+    /// A grant needed on top of the path's own when the line gives this parameter.
+    pub fn requires(mut self, permission: &str) -> Self {
+        self.requires = Some(permission.into());
+        self
+    }
+
+    fn compile(self) -> Result<NamedParam, RegistryError> {
+        Ok(NamedParam {
+            prefix: self.prefix,
+            name: self.name,
+            ty: self.ty,
+            requires: self.requires.as_deref().map(parse_node).transpose()?,
+            summary: self.summary,
+        })
+    }
 }
 
 fn parse_node(text: &str) -> Result<PermissionNode, RegistryError> {
@@ -456,6 +549,35 @@ mod tests {
         assert_eq!(give.run(item.run.unwrap()), &"give");
         assert_eq!(give.run(count.run.unwrap()), &"give");
         assert!(item.children.contains(&NodeId(3)));
+    }
+
+    #[test]
+    fn a_first_level_literal_behind_optional_gets_its_subcommand_node() {
+        let def = command::<Handler>("chess", "command.chess")
+            .runs("chess")
+            .optional(literal("clearmap").runs("clear"));
+        let chess = def.compile().unwrap();
+
+        assert_eq!(
+            permission(&chess, "clearmap").as_deref(),
+            Some("command.chess.clearmap")
+        );
+    }
+
+    #[test]
+    fn mapping_the_runs_keeps_the_nodes() {
+        let give = testing::give().compile().unwrap();
+        let mapped = give.clone().map_runs(|handler| handler.len());
+
+        assert_eq!(mapped.nodes(), give.nodes());
+        assert_eq!(mapped.run(RunId(0)), &4);
+    }
+
+    #[test]
+    fn every_target_rule_is_named_as_serde_writes_it() {
+        for rule in TargetRule::ALL {
+            assert_eq!(serde_json::to_value(rule).unwrap(), rule.name());
+        }
     }
 
     #[test]

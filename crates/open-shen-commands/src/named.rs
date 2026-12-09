@@ -44,6 +44,8 @@ mod tests {
                 prefix: prefix.into(),
                 name: name.into(),
                 ty: ArgType::int(0, 200),
+                requires: None,
+                summary: "".into(),
             })
             .collect()
     }

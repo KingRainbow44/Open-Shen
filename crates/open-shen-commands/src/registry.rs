@@ -8,8 +8,10 @@ use crate::arg::ArgType;
 use crate::grant::{is_selector, others};
 use crate::named;
 use crate::tree::{
-    CommandDef, CommandTree, NamedParam, NodeId, NodeKind, arg, builtin, literal, player,
+    CommandDef, CommandTree, NamedParam, NodeId, NodeKind, TargetRule, arg, builtin, literal,
+    player,
 };
+use crate::wire::{FlatTree, WireError};
 
 /// Commands every registry answers itself, before any handler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +31,11 @@ pub enum RegistryError {
     BadName(Box<str>),
     #[error("command name {0} is reserved")]
     Reserved(Box<str>),
-    #[error("permission node {0} does not parse, or has no room for a leading - or .others")]
+    #[error("command {0} has no permission node")]
+    NoPermission(Box<str>),
+    #[error(
+        "permission node {0} does not parse, has no room for a leading - or .others, or is not below the command's"
+    )]
     BadNode(Box<str>),
     #[error("command {command} has the node {node} twice, or one under command.selector")]
     NodeCollision { command: Box<str>, node: Box<str> },
@@ -42,16 +48,29 @@ pub enum RegistryError {
     DeadEnd { command: Box<str>, node: Box<str> },
     #[error("command {0} has two player arguments on one path")]
     TwoPlayers(Box<str>),
+    #[error("command {0} has a target rule that does not match whether it has a player argument")]
+    TargetMismatch(Box<str>),
     #[error("command {command} has the argument or parameter {name} twice on one path")]
     DuplicateArgument { command: Box<str>, name: Box<str> },
     #[error("command {command} has the parameter {name} clashing with another in its scope")]
     NamedCollision { command: Box<str>, name: Box<str> },
+    #[error("command {0} has greedy text and named parameters, which would cut the text short")]
+    GreedyWithParameters(Box<str>),
     #[error("command {command} has the argument {name} with a type it cannot hold there")]
     BadArgType { command: Box<str>, name: Box<str> },
 }
 
+/// Why `replace_remote` left a tree out; the rest still install.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("remote command {name}: {error}")]
+pub struct Rejected {
+    pub name: Box<str>,
+    pub error: WireError,
+}
+
 pub struct CommandRegistry<H> {
     commands: Vec<CommandTree<H>>,
+    remote: Vec<CommandTree<H>>,
     builtins: Vec<CommandTree<Builtin>>,
     by_name: HashMap<Box<str>, Entry>,
 }
@@ -60,9 +79,10 @@ pub struct CommandRegistry<H> {
 enum Entry {
     Builtin(usize),
     Command(usize),
+    Remote(usize),
 }
 
-/// A command the registry found by name or alias.
+/// A command the registry found by name or alias; local and remote ones alike are `Command`.
 pub enum Found<'r, H> {
     Builtin(&'r CommandTree<Builtin>),
     Command(&'r CommandTree<H>),
@@ -74,10 +94,6 @@ impl<H: Clone> CommandRegistry<H> {
         let commands = defs
             .into_iter()
             .map(|def| {
-                if RESERVED.contains(&def.name()) {
-                    return Err(RegistryError::Reserved(def.name().into()));
-                }
-
                 let tree = def.compile()?;
                 tree.check()?;
                 Ok(tree)
@@ -101,7 +117,60 @@ impl<H: Clone> CommandRegistry<H> {
             }
         }
 
-        Ok(Self { commands, builtins, by_name })
+        Ok(Self { commands, remote: Vec::new(), builtins, by_name })
+    }
+
+    /// Swaps in other games' commands; `handler` makes the one `H` each tree's lines route by.
+    ///
+    /// A tree named like a local command is skipped: the local one wins.
+    pub fn replace_remote(
+        &mut self,
+        trees: Vec<FlatTree>,
+        mut handler: impl FnMut(&CommandTree<()>) -> H,
+    ) -> Vec<Rejected> {
+        self.remote.clear();
+        self.by_name
+            .retain(|_, entry| !matches!(entry, Entry::Remote(_)));
+
+        let mut rejected = Vec::new();
+        for flat in trees {
+            let name: Box<str> = flat
+                .nodes
+                .first()
+                .map_or("", |node| node.kind.name())
+                .into();
+            let tree = match flat.into_tree() {
+                Ok(tree) => tree,
+                Err(error) => {
+                    rejected.push(Rejected { name, error });
+                    continue;
+                }
+            };
+
+            if let Some(Entry::Builtin(_) | Entry::Command(_)) = self.by_name.get(&name) {
+                continue;
+            }
+
+            if let Some(taken) = tree
+                .names()
+                .into_iter()
+                .find(|name| self.by_name.contains_key(*name))
+            {
+                let error = WireError::Invalid(RegistryError::Duplicate(taken.into()));
+                rejected.push(Rejected { name, error });
+                continue;
+            }
+
+            let routed = handler(&tree);
+            let entry = Entry::Remote(self.remote.len());
+            for name in tree.names() {
+                self.by_name.insert(name.into(), entry);
+            }
+
+            self.remote.push(tree.map_runs(|()| routed.clone()));
+        }
+
+        rejected
     }
 }
 
@@ -111,16 +180,26 @@ impl<H> CommandRegistry<H> {
         match self.by_name.get(name.to_ascii_lowercase().as_str())? {
             Entry::Builtin(at) => Some(Found::Builtin(&self.builtins[*at])),
             Entry::Command(at) => Some(Found::Command(&self.commands[*at])),
+            Entry::Remote(at) => Some(Found::Command(&self.remote[*at])),
         }
     }
 
-    /// The registered commands, in registration order, builtins not included.
+    /// This server's commands, in registration order, builtins not included.
     pub fn commands(&self) -> &[CommandTree<H>] {
         &self.commands
     }
 
+    /// Other games' commands, as `replace_remote` last installed them.
+    pub fn remote(&self) -> &[CommandTree<H>] {
+        &self.remote
+    }
+
     pub fn builtins(&self) -> &[CommandTree<Builtin>] {
         &self.builtins
+    }
+
+    pub(crate) fn every_command(&self) -> impl Iterator<Item = &CommandTree<H>> {
+        self.commands.iter().chain(&self.remote)
     }
 }
 
@@ -131,9 +210,12 @@ impl<H> CommandTree<H> {
             .collect()
     }
 
-    fn check(&self) -> Result<(), RegistryError> {
+    /// Every rule a registered tree keeps; a tree from the wire goes through it too.
+    pub(crate) fn check(&self) -> Result<(), RegistryError> {
         self.check_names()?;
         self.check_nodes()?;
+        self.check_target()?;
+        self.check_greedy()?;
 
         let mut scope = Scope::default();
         self.check_node(Self::ROOT, &mut scope)?;
@@ -173,38 +255,116 @@ impl<H> CommandTree<H> {
             return Err(RegistryError::BadName(self.name().into()));
         }
 
-        match self.aliases().iter().find(|alias| !is_valid_alias(alias)) {
-            Some(alias) => Err(RegistryError::BadName(alias.clone())),
+        if let Some(alias) = self.aliases().iter().find(|alias| !is_valid_alias(alias)) {
+            return Err(RegistryError::BadName(alias.clone()));
+        }
+
+        match self
+            .names()
+            .into_iter()
+            .find(|name| RESERVED.contains(name))
+        {
+            Some(reserved) => Err(RegistryError::Reserved(reserved.into())),
             None => Ok(()),
         }
     }
 
-    /// The command's node, its `.others`, every subcommand and extra node: valid and distinct.
+    /// The command's node, its `.others` and every subcommand node: valid, distinct, below it.
     fn check_nodes(&self) -> Result<(), RegistryError> {
-        let base = self.permission().expect("a registered command has a node");
+        let Some(base) = self.permission() else {
+            return Err(RegistryError::NoPermission(self.name().into()));
+        };
+
         if base.is_negated() || base.is_wildcard() {
             return Err(RegistryError::BadNode(base.as_str().into()));
         }
 
-        let mut seen = vec![others_fitting(base)?];
-        let nodes = self.nodes().iter();
-        let granted = nodes.flat_map(|node| node.permission.iter().chain(&node.requires));
-        for node in granted {
-            if PermissionNode::parse(&format!("-{}", node.as_str())).is_err() {
+        let mut granted = vec![others_fitting(base)?];
+        for (index, node) in self.nodes().iter().enumerate() {
+            let Some(node) = &node.permission else {
+                continue;
+            };
+
+            self.check_granted(node)?;
+            if index > 0 && (node.is_wildcard() || !is_below(node, base)) {
                 return Err(RegistryError::BadNode(node.as_str().into()));
             }
 
-            if seen.contains(node) || is_selector(node) {
-                return Err(RegistryError::NodeCollision {
-                    command: self.name().into(),
-                    node: node.as_str().into(),
-                });
+            if granted.contains(node) {
+                return Err(self.collision(node));
             }
 
-            seen.push(node.clone());
+            granted.push(node.clone());
+        }
+
+        for extra in self.extra_nodes() {
+            self.check_granted(extra)?;
+            if granted.contains(extra) {
+                return Err(self.collision(extra));
+            }
         }
 
         Ok(())
+    }
+
+    /// `requires` on nodes and parameters; one may repeat across branches.
+    fn extra_nodes(&self) -> impl Iterator<Item = &PermissionNode> {
+        self.nodes().iter().flat_map(|node| {
+            let params = node
+                .named
+                .iter()
+                .filter_map(|param| param.requires.as_ref());
+            node.requires.iter().chain(params)
+        })
+    }
+
+    /// Room for a leading `-`, and nothing under `command.selector`.
+    fn check_granted(&self, node: &PermissionNode) -> Result<(), RegistryError> {
+        if PermissionNode::parse(&format!("-{}", node.as_str())).is_err() {
+            return Err(RegistryError::BadNode(node.as_str().into()));
+        }
+
+        match is_selector(node) {
+            true => Err(self.collision(node)),
+            false => Ok(()),
+        }
+    }
+
+    fn collision(&self, node: &PermissionNode) -> RegistryError {
+        RegistryError::NodeCollision {
+            command: self.name().into(),
+            node: node.as_str().into(),
+        }
+    }
+
+    /// A targeted rule needs a player slot and an untargeted one none; `legacy` reads its own.
+    fn check_target(&self) -> Result<(), RegistryError> {
+        let has_player = self
+            .nodes()
+            .iter()
+            .any(|node| matches!(node.kind, NodeKind::Argument { ty: ArgType::Player, .. }));
+        let targeted = self.target() != TargetRule::None;
+
+        match has_player == targeted || (targeted && self.is_legacy()) {
+            true => Ok(()),
+            false => Err(RegistryError::TargetMismatch(self.name().into())),
+        }
+    }
+
+    /// Any parameter-shaped word ends greedy text, so a tree may not hold both.
+    fn check_greedy(&self) -> Result<(), RegistryError> {
+        let has_params = self.nodes().iter().any(|node| !node.named.is_empty());
+        let has_greedy = self.nodes().iter().any(|node| {
+            matches!(
+                node.kind,
+                NodeKind::Argument { ty: ArgType::Greedy { .. }, .. }
+            )
+        });
+
+        match has_params && has_greedy {
+            true => Err(RegistryError::GreedyWithParameters(self.name().into())),
+            false => Ok(()),
+        }
     }
 
     fn check_node(&self, id: NodeId, scope: &mut Scope) -> Result<(), RegistryError> {
@@ -224,7 +384,7 @@ impl<H> CommandTree<H> {
 
         for param in &node.named {
             self.check_param(scope, &param.prefix, &param.name)?;
-            if !is_single_word(&param.ty) {
+            if !is_single_word(&param.ty) || !self.valid_type(&param.ty, false) {
                 return Err(RegistryError::BadArgType {
                     command: command(),
                     name: param.name.clone(),
@@ -234,14 +394,6 @@ impl<H> CommandTree<H> {
             scope
                 .params
                 .push((param.prefix.clone(), param.name.clone()));
-        }
-
-        let greedy = matches!(
-            &node.kind,
-            NodeKind::Argument { ty: ArgType::Greedy { .. }, .. }
-        );
-        if let Some((_, name)) = scope.params.first().filter(|_| greedy) {
-            return Err(RegistryError::NamedCollision { command: command(), name: name.clone() });
         }
 
         if node.children.is_empty() && node.run.is_none() {
@@ -304,20 +456,25 @@ impl<H> CommandTree<H> {
         ty: &ArgType,
         has_children: bool,
     ) -> Result<(), RegistryError> {
-        let valid = match ty {
-            ArgType::Int { min, max } => min <= max,
-            ArgType::Float { min, max } => min <= max,
-            ArgType::Choice { names, .. } => !names.is_empty(),
-            ArgType::Greedy { max_chars } => *max_chars > 0 && !has_children,
-            ArgType::Repeat { element, .. } => is_single_word(element) && !has_children,
-            ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player => true,
-        };
-
-        match valid {
+        match self.valid_type(ty, has_children) {
             true => Ok(()),
             false => {
                 Err(RegistryError::BadArgType { command: self.name().into(), name: name.into() })
             }
+        }
+    }
+
+    /// Ranges in order, choices with names, and whole-line types only at a path's end.
+    fn valid_type(&self, ty: &ArgType, has_children: bool) -> bool {
+        match ty {
+            ArgType::Int { min, max } => min <= max,
+            ArgType::Float { min, max } => min <= max,
+            ArgType::Choice { names, .. } => !names.is_empty(),
+            ArgType::Greedy { max_chars } => *max_chars > 0 && !has_children,
+            ArgType::Repeat { element, .. } => {
+                is_single_word(element) && self.valid_type(element, false) && !has_children
+            }
+            ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player => true,
         }
     }
 
@@ -365,8 +522,8 @@ fn target() -> CommandDef<Builtin> {
     builtin("target")
         .alias("t")
         .summary("Remember a target for the commands that follow, or forget it.")
-        .then(literal("off").value().runs(Builtin::Target))
         .then(player().runs(Builtin::Target))
+        .then(literal("off").value().runs(Builtin::Target))
 }
 
 /// An operator must still be able to write `-<node>.others`, which caps the node at 56 bytes.
@@ -375,6 +532,13 @@ fn others_fitting(base: &PermissionNode) -> Result<PermissionNode, RegistryError
         Ok(_) => Ok(others(base)),
         Err(_) => Err(RegistryError::BadNode(base.as_str().into())),
     }
+}
+
+/// `command.quest.accept` below `command.quest`; a remote tree may not loosen its own grant.
+fn is_below(node: &PermissionNode, base: &PermissionNode) -> bool {
+    node.as_str()
+        .strip_prefix(base.as_str())
+        .is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// What a path holds so far: argument names, named parameters, and whether it has a player.
@@ -410,9 +574,13 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::PermissionSet;
+
     use super::*;
+    use crate::line::LineOutcome;
+    use crate::parse::TargetSource;
     use crate::testing::{self, Handler};
-    use crate::tree::{CommandDef, TargetRule, command, legacy};
+    use crate::tree::{CommandDef, command, legacy, param};
 
     fn built(defs: Vec<CommandDef<Handler>>) -> Result<CommandRegistry<Handler>, RegistryError> {
         CommandRegistry::new(defs)
@@ -462,6 +630,73 @@ mod tests {
             built.err(),
             Some(RegistryError::Reserved("selector".into()))
         );
+    }
+
+    #[test]
+    fn the_selector_name_is_reserved_as_an_alias_too() {
+        let built = built(vec![
+            command("pick", "command.pick").alias("selector").runs("x"),
+        ]);
+
+        assert_eq!(
+            built.err(),
+            Some(RegistryError::Reserved("selector".into()))
+        );
+    }
+
+    #[test]
+    fn a_player_slot_needs_a_targeted_rule_and_a_targeted_rule_needs_a_slot() {
+        let untargeted = command("heal", "command.heal").then(player().runs("heal"));
+        let slotless = command("heal", "command.heal")
+            .target(TargetRule::Online)
+            .runs("heal");
+
+        for def in [untargeted, slotless] {
+            assert_eq!(
+                built(vec![def]).err(),
+                Some(RegistryError::TargetMismatch("heal".into()))
+            );
+        }
+    }
+
+    #[test]
+    fn an_extra_node_may_repeat_across_branches() {
+        let forced = |verb| {
+            literal(verb).then(
+                player().then(
+                    arg("quest", ArgType::int(1, 9))
+                        .runs("x")
+                        .optional(literal("force").value().requires("command.quest.force")),
+                ),
+            )
+        };
+        let def = command("quest", "command.quest")
+            .target(TargetRule::Online)
+            .then(forced("accept"))
+            .then(forced("finish"));
+
+        assert!(built(vec![def]).is_ok());
+    }
+
+    #[test]
+    fn a_parameter_requiring_a_subcommand_node_fails_the_build() {
+        let def = command("quest", "command.quest")
+            .then(literal("clear").runs("x"))
+            .then(
+                literal("accept").then(
+                    arg("quest", ArgType::int(1, 9))
+                        .param(
+                            param("f", "forced", ArgType::int(0, 1))
+                                .requires("command.quest.clear"),
+                        )
+                        .runs("y"),
+                ),
+            );
+
+        assert!(matches!(
+            built(vec![def]).err(),
+            Some(RegistryError::NodeCollision { .. })
+        ));
     }
 
     #[test]
@@ -564,7 +799,9 @@ mod tests {
 
     #[test]
     fn a_path_may_hold_one_player_at_most() {
-        let def = command("swap", "command.swap").then(player().then(player().runs("x")));
+        let def = command("swap", "command.swap")
+            .target(TargetRule::Online)
+            .then(player().then(player().runs("x")));
 
         assert_eq!(
             built(vec![def]).err(),
@@ -637,17 +874,19 @@ mod tests {
     }
 
     #[test]
-    fn a_parameter_in_a_greedy_scope_fails_the_build() {
-        let def = command("say", "command.say").then(
-            arg("text", ArgType::greedy(100))
-                .named("x", "count", ArgType::int(1, 9))
-                .runs("say"),
-        );
+    fn greedy_text_anywhere_beside_a_parameter_fails_the_build() {
+        let def = command("say", "command.say")
+            .then(literal("loud").then(arg("text", ArgType::greedy(100)).runs("say")))
+            .then(
+                literal("soft")
+                    .then(arg("text", ArgType::word("<text>")).runs("say"))
+                    .named("x", "count", ArgType::int(1, 9)),
+            );
 
-        assert!(matches!(
+        assert_eq!(
             built(vec![def]).err(),
-            Some(RegistryError::NamedCollision { .. })
-        ));
+            Some(RegistryError::GreedyWithParameters("say".into()))
+        );
     }
 
     #[test]
@@ -684,5 +923,81 @@ mod tests {
 
         assert_eq!(registry.commands().len(), 9);
         assert_eq!(registry.builtins().len(), 2);
+    }
+
+    fn remote_say() -> FlatTree {
+        let def: CommandDef<Handler> = command("say", "command.say")
+            .summary("Say something on another game.")
+            .then(arg("text", ArgType::greedy(100)).runs("x"));
+
+        def.compile().unwrap().flatten()
+    }
+
+    fn with_remote(trees: Vec<FlatTree>) -> (CommandRegistry<Handler>, Vec<Rejected>) {
+        let mut registry = testing::registry();
+        let rejected = registry.replace_remote(trees, |_| "routed");
+
+        (registry, rejected)
+    }
+
+    #[test]
+    fn a_remote_tree_runs_suggests_and_helps_like_a_local_one() {
+        let (registry, rejected) = with_remote(vec![remote_say()]);
+        let held = PermissionSet::all();
+        let cx = testing::context(&held, TargetSource::None);
+
+        assert!(rejected.is_empty());
+        assert!(matches!(
+            registry.run_line("say hello there", &cx),
+            LineOutcome::Run(dispatch) if *dispatch.handler == "routed"
+        ));
+        assert_eq!(registry.suggest("sa", 2, &cx).items[0].insert, "say");
+        assert!(registry.describe("say", &[], &held).is_ok());
+    }
+
+    #[test]
+    fn a_local_command_wins_over_a_remote_one_of_its_name() {
+        let give = testing::give().compile().unwrap().flatten();
+        let (registry, rejected) = with_remote(vec![give]);
+
+        assert!(rejected.is_empty());
+        assert!(registry.remote().is_empty());
+    }
+
+    #[test]
+    fn a_remote_tree_clashing_or_broken_is_rejected_and_the_rest_install() {
+        let mut clashing = remote_say();
+        clashing.nodes[0].kind =
+            NodeKind::Literal { name: "shout".into(), aliases: vec!["g".into()] };
+        let mut broken = remote_say();
+        broken.nodes[0].kind = NodeKind::Literal { name: "yell".into(), aliases: Vec::new() };
+        broken.nodes[0].permission = None;
+
+        let (registry, rejected) = with_remote(vec![clashing, broken, remote_say()]);
+
+        assert_eq!(
+            rejected,
+            [
+                Rejected {
+                    name: "shout".into(),
+                    error: WireError::Invalid(RegistryError::Duplicate("g".into())),
+                },
+                Rejected {
+                    name: "yell".into(),
+                    error: WireError::Invalid(RegistryError::NoPermission("yell".into())),
+                },
+            ]
+        );
+        assert_eq!(registry.remote().len(), 1);
+    }
+
+    #[test]
+    fn replacing_the_remote_trees_drops_the_old_ones() {
+        let (mut registry, _) = with_remote(vec![remote_say()]);
+        let rejected = registry.replace_remote(Vec::new(), |_| "routed");
+
+        assert!(rejected.is_empty());
+        assert!(registry.find("say").is_none());
+        assert!(registry.find("give").is_some());
     }
 }

@@ -1,54 +1,88 @@
 //! Domain arguments: ids and names the frontend resolves through the game's tables.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::args::Args;
 use crate::player::PlayerSpec;
 
-/// A table a `Lookup` argument resolves against.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LookupKey {
-    AbyssWarLevel,
-    Activity,
-    AmusementStage,
-    Avatar,
-    ChessMap,
-    DailyTask,
-    Dungeon,
-    Effigy2Level,
-    EffigyChallenge,
-    ExpeditionPath,
-    ExploreArea,
-    Fungus,
-    FungusCultivate,
-    Gadget,
-    Gallery,
-    GcgCard,
-    GcgChar,
-    GcgGuest,
-    GcgLevel,
-    GroupLink,
-    HideAndSeekMap,
-    HomeModule,
-    IrodoriLevel,
-    IrodoriTheme,
-    Item,
-    LevelTag,
-    MainQuest,
-    Monster,
-    MonsterAffix,
-    MpPlay,
-    OpenState,
-    ProductCard,
-    ProductMcoin,
-    Quest,
-    RandTask,
-    Scene,
-    ServerBuff,
-    SlabDungeon,
-    Talk,
-    VintageHunt,
+macro_rules! lookup_keys {
+    ($($key:ident => $name:literal, $noun:literal, $plural:literal;)+) => {
+        /// A table a `Lookup` argument resolves against.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum LookupKey {
+            $($key,)+
+            /// A key from a newer game this build lacks; any word passes as typed.
+            Unknown,
+        }
+
+        impl LookupKey {
+            pub const ALL: &[Self] = &[$(Self::$key),+];
+
+            /// The wire name, which the tree hash reads too.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$key => $name,)+
+                    Self::Unknown => "unknown",
+                }
+            }
+
+            const fn nouns(self) -> (&'static str, &'static str) {
+                match self {
+                    $(Self::$key => ($noun, $plural),)+
+                    Self::Unknown => ("value", "values"),
+                }
+            }
+        }
+    };
+}
+
+lookup_keys! {
+    AbyssWarLevel => "abyss_war_level", "abyss war level", "abyss war levels";
+    Activity => "activity", "activity", "activities";
+    AmusementStage => "amusement_stage", "amusement stage", "amusement stages";
+    Avatar => "avatar", "avatar", "avatars";
+    ChessMap => "chess_map", "chess map", "chess maps";
+    DailyTask => "daily_task", "daily task", "daily tasks";
+    DropTag => "drop_tag", "drop tag", "drop tags";
+    Dungeon => "dungeon", "dungeon", "dungeons";
+    Effigy2Level => "effigy2_level", "effigy level", "effigy levels";
+    EffigyChallenge => "effigy_challenge", "effigy challenge", "effigy challenges";
+    ExpeditionPath => "expedition_path", "expedition path", "expedition paths";
+    ExploreArea => "explore_area", "exploration area", "exploration areas";
+    Fungus => "fungus", "fungus", "fungi";
+    FungusCultivate => "fungus_cultivate", "fungus cultivation", "fungus cultivations";
+    Gadget => "gadget", "gadget", "gadgets";
+    Gallery => "gallery", "gallery", "galleries";
+    GcgCard => "gcg_card", "card", "cards";
+    GcgChar => "gcg_char", "character card", "character cards";
+    GcgGuest => "gcg_guest", "card game guest", "card game guests";
+    GcgLevel => "gcg_level", "card game level", "card game levels";
+    Group => "group", "group", "groups";
+    GroupConfig => "group_config", "group config", "group configs";
+    GroupLink => "group_link", "group link", "group links";
+    GroupVar => "group_var", "group variable", "group variables";
+    HideAndSeekMap => "hide_and_seek_map", "hide and seek map", "hide and seek maps";
+    HomeModule => "home_module", "home module", "home modules";
+    IrodoriLevel => "irodori_level", "Irodori level", "Irodori levels";
+    IrodoriTheme => "irodori_theme", "Irodori theme", "Irodori themes";
+    Item => "item", "item", "items";
+    LevelTag => "level_tag", "level tag", "level tags";
+    MainQuest => "main_quest", "main quest", "main quests";
+    Monster => "monster", "monster", "monsters";
+    MonsterAffix => "monster_affix", "monster affix", "monster affixes";
+    MpPlay => "mp_play", "multiplayer play", "multiplayer plays";
+    OpenState => "open_state", "open state", "open states";
+    Point => "point", "point", "points";
+    ProductCard => "product_card", "card product", "card products";
+    ProductMcoin => "product_mcoin", "Genesis Crystal product", "Genesis Crystal products";
+    Quest => "quest", "quest", "quests";
+    RandTask => "rand_task", "random task", "random tasks";
+    Scene => "scene", "scene", "scenes";
+    ServerBuff => "server_buff", "server buff", "server buffs";
+    SlabDungeon => "slab_dungeon", "slab dungeon", "slab dungeons";
+    Suite => "suite", "suite", "suites";
+    Talk => "talk", "talk", "talks";
+    VintageHunt => "vintage_hunt", "vintage hunt", "vintage hunts";
 }
 
 impl LookupKey {
@@ -60,50 +94,20 @@ impl LookupKey {
     pub const fn plural(self) -> &'static str {
         self.nouns().1
     }
+}
 
-    const fn nouns(self) -> (&'static str, &'static str) {
-        match self {
-            Self::AbyssWarLevel => ("abyss war level", "abyss war levels"),
-            Self::Activity => ("activity", "activities"),
-            Self::AmusementStage => ("amusement stage", "amusement stages"),
-            Self::Avatar => ("avatar", "avatars"),
-            Self::ChessMap => ("chess map", "chess maps"),
-            Self::DailyTask => ("daily task", "daily tasks"),
-            Self::Dungeon => ("dungeon", "dungeons"),
-            Self::Effigy2Level => ("effigy level", "effigy levels"),
-            Self::EffigyChallenge => ("effigy challenge", "effigy challenges"),
-            Self::ExpeditionPath => ("expedition path", "expedition paths"),
-            Self::ExploreArea => ("exploration area", "exploration areas"),
-            Self::Fungus => ("fungus", "fungi"),
-            Self::FungusCultivate => ("fungus cultivation", "fungus cultivations"),
-            Self::Gadget => ("gadget", "gadgets"),
-            Self::Gallery => ("gallery", "galleries"),
-            Self::GcgCard => ("card", "cards"),
-            Self::GcgChar => ("character card", "character cards"),
-            Self::GcgGuest => ("card game guest", "card game guests"),
-            Self::GcgLevel => ("card game level", "card game levels"),
-            Self::GroupLink => ("group link", "group links"),
-            Self::HideAndSeekMap => ("hide and seek map", "hide and seek maps"),
-            Self::HomeModule => ("home module", "home modules"),
-            Self::IrodoriLevel => ("Irodori level", "Irodori levels"),
-            Self::IrodoriTheme => ("Irodori theme", "Irodori themes"),
-            Self::Item => ("item", "items"),
-            Self::LevelTag => ("level tag", "level tags"),
-            Self::MainQuest => ("main quest", "main quests"),
-            Self::Monster => ("monster", "monsters"),
-            Self::MonsterAffix => ("monster affix", "monster affixes"),
-            Self::MpPlay => ("multiplayer play", "multiplayer plays"),
-            Self::OpenState => ("open state", "open states"),
-            Self::ProductCard => ("card product", "card products"),
-            Self::ProductMcoin => ("Genesis Crystal product", "Genesis Crystal products"),
-            Self::Quest => ("quest", "quests"),
-            Self::RandTask => ("random task", "random tasks"),
-            Self::Scene => ("scene", "scenes"),
-            Self::ServerBuff => ("server buff", "server buffs"),
-            Self::SlabDungeon => ("slab dungeon", "slab dungeons"),
-            Self::Talk => ("talk", "talks"),
-            Self::VintageHunt => ("vintage hunt", "vintage hunts"),
-        }
+impl Serialize for LookupKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for LookupKey {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let known = Self::ALL.iter().find(|key| key.name() == name);
+
+        Ok(known.copied().unwrap_or(Self::Unknown))
     }
 }
 
@@ -125,8 +129,13 @@ pub struct LookupCx<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Resolved {
     One(u32),
+    /// A row keyed by name, such as a group variable or a drop tag.
+    Word(Box<str>),
     Many(Vec<Candidate>),
-    None,
+    /// Nothing matched; `closest` feeds "Did you mean Mora (202)?".
+    None {
+        closest: Vec<Candidate>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,5 +153,27 @@ impl Candidate {
             true => format!("{} ({})", self.name, self.id),
             false => format!("{}, {} ({})", self.name, self.detail, self.id),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_reads_back_from_its_wire_name() {
+        for key in LookupKey::ALL {
+            let json = serde_json::to_value(key).unwrap();
+
+            assert_eq!(json, key.name());
+            assert_eq!(serde_json::from_value::<LookupKey>(json).unwrap(), *key);
+        }
+    }
+
+    #[test]
+    fn a_key_this_build_lacks_decodes_as_unknown() {
+        let key: LookupKey = serde_json::from_str("\"furniture_suite\"").unwrap();
+
+        assert_eq!(key, LookupKey::Unknown);
     }
 }

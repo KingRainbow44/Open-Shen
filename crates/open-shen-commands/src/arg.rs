@@ -93,6 +93,14 @@ impl ArgType {
         Self::Repeat { element: Box::new(element), min }
     }
 
+    /// A one-word value that a word shaped like a named parameter still gets tried as.
+    pub(crate) fn is_typed_word(&self) -> bool {
+        matches!(
+            self,
+            Self::Int { .. } | Self::Float { .. } | Self::Choice { .. } | Self::Lookup { .. }
+        )
+    }
+
     /// What completion shows where it has nothing to insert: `<count> (1 to 1,000,000)`.
     pub fn hint(&self, name: &str) -> String {
         match self {
@@ -101,7 +109,8 @@ impl ArgType {
             }
             Self::Float { .. } => format!("<{name}> (a number)"),
             Self::Word { hint } if !hint.is_empty() => hint.to_string(),
-            Self::Lookup { key, .. } => format!("<{name}> (a {} name or id)", key.noun()),
+            Self::Lookup { key: LookupKey::Unknown, .. } => format!("<{name}>"),
+            Self::Lookup { key, .. } => format!("<{name}> ({} name or id)", key.noun()),
             Self::Player => format!("<{name}> (@s, @a, @w, a uid or a nickname)"),
             Self::Greedy { .. } => format!("<{name}...>"),
             Self::Repeat { element, .. } => format!("{}...", element.hint(name)),
@@ -152,7 +161,7 @@ impl ArgValue {
     }
 }
 
-/// Parses one word as `ty`; `Player`, `Greedy` and `Repeat` are the walk's to handle.
+/// Parses one word as `ty`; `Player` and `Greedy` are the walk's to handle.
 pub(crate) fn parse_word(
     ty: &ArgType,
     name: &str,
@@ -169,7 +178,7 @@ pub(crate) fn parse_word(
         ArgType::Lookup { key, checked } => resolve(*key, *checked, text, lookup, cx),
         ArgType::Repeat { element, .. } => parse_word(element, name, word, lookup, cx),
         ArgType::Player | ArgType::Greedy { .. } => {
-            unreachable!("the walk reads player and greedy arguments itself")
+            Err(ErrorKind::NotOneWord { name: name.into() })
         }
     }
 }
@@ -238,6 +247,10 @@ fn resolve(
     lookup: &dyn Lookup,
     cx: &LookupCx<'_>,
 ) -> Result<ArgValue, ErrorKind> {
+    if key == LookupKey::Unknown {
+        return Ok(ArgValue::Word(text.into()));
+    }
+
     let id = match is_decimal(text) {
         true => match text.parse::<u32>() {
             Ok(id) => Some(id),
@@ -252,15 +265,21 @@ fn resolve(
 
     match (lookup.resolve(key, text, cx), id) {
         (Resolved::One(id), _) => Ok(ArgValue::Id(id)),
+        (Resolved::Word(word), _) => Ok(ArgValue::Word(word)),
         (Resolved::Many(candidates), _) => Err(ErrorKind::Ambiguous {
             name: text.into(),
             plural: key.plural(),
             candidates,
         }),
-        (Resolved::None, Some(id)) => Err(ErrorKind::NoSuchId { noun: key.noun(), id }),
-        (Resolved::None, None) => {
-            Err(ErrorKind::NoSuchName { noun: key.noun(), name: text.into() })
-        }
+        (Resolved::None { .. }, Some(id)) => Err(ErrorKind::NoSuchId { noun: key.noun(), id }),
+        (Resolved::None { closest }, None) => Err(ErrorKind::NoSuchName {
+            noun: key.noun(),
+            name: text.into(),
+            closest: closest
+                .iter()
+                .map(|candidate| candidate.label().into())
+                .collect(),
+        }),
     }
 }
 
@@ -337,13 +356,50 @@ mod tests {
             "No item has the id 999999."
         );
         assert_eq!(
-            parse(&ty, "mroa").unwrap_err().to_string(),
-            "No item is called \"mroa\"."
-        );
-        assert_eq!(
             parse(&ty, "99999999999").unwrap_err().to_string(),
-            "Expected the id of a item, but got \"99999999999\"."
+            "\"99999999999\" is not a valid item id."
         );
+    }
+
+    #[test]
+    fn an_unknown_name_offers_the_closest_candidates() {
+        let ty = ArgType::lookup(LookupKey::Item);
+
+        assert_eq!(
+            parse(&ty, "mroa").unwrap_err().to_string(),
+            "No item is called \"mroa\". Did you mean Mora (202)?"
+        );
+    }
+
+    #[test]
+    fn a_table_keyed_by_name_resolves_to_a_word() {
+        let ty = ArgType::lookup(LookupKey::DropTag);
+
+        assert_eq!(
+            parse(&ty, "CHEST_LOW"),
+            Ok(ArgValue::Word("chest_low".into()))
+        );
+    }
+
+    #[test]
+    fn an_unknown_key_takes_any_word_as_typed() {
+        let ty = ArgType::lookup(LookupKey::Unknown);
+
+        assert_eq!(
+            parse(&ty, "Whatever"),
+            Ok(ArgValue::Word("Whatever".into()))
+        );
+        assert_eq!(ty.hint("thing"), "<thing>");
+    }
+
+    #[test]
+    fn a_player_or_greedy_type_is_an_error_here_never_a_panic() {
+        for ty in [ArgType::Player, ArgType::greedy(10)] {
+            assert_eq!(
+                parse(&ty, "word"),
+                Err(ErrorKind::NotOneWord { name: "count".into() })
+            );
+        }
     }
 
     #[test]
@@ -397,5 +453,9 @@ mod tests {
         );
         assert_eq!(ArgType::word("<H[:M]>").hint("time"), "<H[:M]>");
         assert_eq!(ArgType::greedy(500).hint("text"), "<text...>");
+        assert_eq!(
+            ArgType::lookup(LookupKey::Activity).hint("activity"),
+            "<activity> (activity name or id)"
+        );
     }
 }

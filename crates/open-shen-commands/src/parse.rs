@@ -1,5 +1,7 @@
 //! The walk: a line through one command's tree to a handler and its `Args`.
 
+use std::cmp::Ordering;
+
 use open_shen_types::PermissionSet;
 
 use crate::arg::{ArgType, ArgValue, parse_word};
@@ -41,6 +43,8 @@ pub struct Parsed {
     /// Every node the line passed, the command's literal first.
     pub path: Vec<NodeId>,
     canonical: Vec<String>,
+    /// Where in `canonical` the target slot sits, typed or not.
+    target_at: Option<usize>,
 }
 
 impl Parsed {
@@ -48,12 +52,34 @@ impl Parsed {
     pub fn canonical_args(&self) -> String {
         self.canonical.join(" ")
     }
+
+    /// The command's name, then its canonical args.
+    pub fn canonical_line<H>(&self, tree: &CommandTree<H>) -> String {
+        let words = std::iter::once(tree.name()).chain(self.canonical.iter().map(String::as_str));
+
+        words.collect::<Vec<_>>().join(" ")
+    }
+
+    /// The canonical line with the target written into its slot, as an audit row shows it.
+    pub fn canonical_line_with_target<H>(&self, tree: &CommandTree<H>) -> String {
+        let mut words = self.canonical.clone();
+        if let (Some(at), Some(target)) = (self.target_at, self.target) {
+            words.insert(at, target.to_string());
+        }
+
+        std::iter::once(tree.name().to_owned())
+            .chain(words)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
-/// Parses `line`, whose first word names `tree`'s command, in any case or by alias.
-pub fn parse<H>(tree: &CommandTree<H>, line: &str, cx: &Context<'_>) -> Result<Parsed, ParseError> {
-    let words = command_words(line)?;
-    parse_words(tree, &words, line.len(), cx)
+impl<H> CommandTree<H> {
+    /// Parses `line`, whose first word names this command, in any case or by alias.
+    pub fn parse(&self, line: &str, cx: &Context<'_>) -> Result<Parsed, ParseError> {
+        let words = command_words(line)?;
+        parse_words(self, &words, line.len(), cx)
+    }
 }
 
 /// The line's words with a leading `/` or `!` dropped, as chat users type them.
@@ -64,8 +90,15 @@ pub(crate) fn command_words(line: &str) -> Result<Vec<Word>, ParseError> {
         node: None,
     })?;
 
+    drop_command_mark(&mut words);
+
+    Ok(words)
+}
+
+/// One leading `/` or `!` off the first word, and the word with it when nothing else is left.
+pub(crate) fn drop_command_mark(words: &mut Vec<Word>) {
     let Some(first) = words.first_mut() else {
-        return Ok(words);
+        return;
     };
 
     if !first.quoted && first.text.starts_with(['/', '!']) {
@@ -75,8 +108,6 @@ pub(crate) fn command_words(line: &str) -> Result<Vec<Word>, ParseError> {
             words.remove(0);
         }
     }
-
-    Ok(words)
 }
 
 pub(crate) fn parse_words<H>(
@@ -109,6 +140,7 @@ pub(crate) fn parse_words<H>(
         target: done.target,
         path: done.path,
         canonical: done.canonical,
+        target_at: done.target_at,
     })
 }
 
@@ -120,6 +152,7 @@ pub(crate) struct State {
     pub(crate) target: Option<PlayerSpec>,
     pub(crate) path: Vec<NodeId>,
     canonical: Vec<String>,
+    target_at: Option<usize>,
 }
 
 impl State {
@@ -132,14 +165,25 @@ impl State {
             target: None,
             path: vec![root],
             canonical: Vec::new(),
+            target_at: None,
         }
     }
 
-    fn enter(&self, node: NodeId, pos: usize) -> Self {
+    pub(crate) fn enter(&self, node: NodeId, pos: usize) -> Self {
         let mut next = self.clone();
         next.node = node;
         next.pos = pos;
         next.path.push(node);
+
+        next
+    }
+
+    /// On the target slot, holding `target` whether typed or not.
+    pub(crate) fn aim(&self, slot: NodeId, pos: usize, target: PlayerSpec) -> Self {
+        let mut next = self.enter(slot, pos);
+        next.target = Some(target);
+        next.target_at = Some(next.canonical.len());
+
         next
     }
 
@@ -237,6 +281,24 @@ impl Fail {
             kind: FailKind::Expected(expected, close),
         }
     }
+
+    /// The two readings of a target slot: furthest first, then a word that was meant as a player.
+    fn either_reading(left_out: Fail, typed: Fail) -> Fail {
+        let meant_as_player = matches!(
+            &typed.kind,
+            FailKind::Specific(
+                ErrorKind::AmbiguousPlayer { .. } | ErrorKind::BadUid { .. },
+                Expectation::Target,
+            )
+        );
+
+        match left_out.pos.cmp(&typed.pos) {
+            Ordering::Greater => left_out,
+            Ordering::Less => typed,
+            Ordering::Equal if meant_as_player => typed,
+            Ordering::Equal => left_out,
+        }
+    }
 }
 
 fn dedup_in_order<T: PartialEq>(items: &mut Vec<T>) {
@@ -251,10 +313,10 @@ fn dedup_in_order<T: PartialEq>(items: &mut Vec<T>) {
 }
 
 pub(crate) struct Walk<'a, H> {
-    tree: &'a CommandTree<H>,
-    words: &'a [Word],
+    pub(crate) tree: &'a CommandTree<H>,
+    pub(crate) words: &'a [Word],
     line_end: usize,
-    cx: &'a Context<'a>,
+    pub(crate) cx: &'a Context<'a>,
     every_param: Vec<&'a NamedParam>,
 }
 
@@ -323,24 +385,12 @@ impl<'a, H> Walk<'a, H> {
             };
 
             positional = true;
-            if named {
-                match self
-                    .skip_target(&state, id)
-                    .filter(|_| *ty == ArgType::Player)
-                {
-                    Some(Ok(done)) => return Ok(done),
-                    Some(Err(fail)) => fails.push(fail),
-                    None => {}
-                }
-                fails.push(Fail::expected(
-                    state.pos,
-                    state.node,
-                    vec![expectation(name, ty)],
-                ));
-                continue;
-            }
+            let read = match named {
+                true => self.parameter_shaped(&state, id, name, ty),
+                false => self.argument(&state, id, name, ty),
+            };
 
-            match self.argument(&state, id, name, ty) {
+            match read {
                 Ok(done) => return Ok(done),
                 Err(fail) => fails.push(fail),
             }
@@ -435,6 +485,42 @@ impl<'a, H> Walk<'a, H> {
         Err(Fail::furthest(fails))
     }
 
+    /// A word shaped like a named parameter: a one-word value still gets a try, nothing else.
+    fn parameter_shaped(
+        &self,
+        state: &State,
+        id: NodeId,
+        name: &str,
+        ty: &ArgType,
+    ) -> Result<State, Fail> {
+        if *ty == ArgType::Player {
+            let missing = || {
+                Err(Fail::expected(
+                    state.pos,
+                    state.node,
+                    vec![Expectation::Target],
+                ))
+            };
+            return self.skip_target(state, id).unwrap_or_else(missing);
+        }
+
+        let quote_it = || {
+            let got = self.words[state.pos].text.as_str().into();
+            let kind = ErrorKind::ParameterShaped { got, name: name.into() };
+            Fail::specific(state.pos, state.node, kind, argument(name))
+        };
+
+        if !ty.is_typed_word() {
+            return Err(quote_it());
+        }
+
+        self.argument(state, id, name, ty)
+            .map_err(|fail| match fail.pos == state.pos {
+                true => quote_it(),
+                false => fail,
+            })
+    }
+
     fn argument(&self, state: &State, id: NodeId, name: &str, ty: &ArgType) -> Result<State, Fail> {
         match ty {
             ArgType::Player => self.player(state, id),
@@ -454,7 +540,7 @@ impl<'a, H> Walk<'a, H> {
         }
     }
 
-    fn parse_value(
+    pub(crate) fn parse_value(
         &self,
         ty: &ArgType,
         name: &str,
@@ -467,19 +553,13 @@ impl<'a, H> Walk<'a, H> {
 
     /// Both readings of a target slot: typed, and left out for the remembered target.
     fn player(&self, state: &State, id: NodeId) -> Result<State, Fail> {
-        if let TargetSource::Supplied(_) = self.cx.target
-            && let Some(supplied) = self.skip_target(state, id)
-        {
-            return supplied;
+        if let TargetSource::Supplied(target) = self.cx.target {
+            return self.walk(state.aim(id, state.pos, target));
         }
 
         let word = &self.words[state.pos];
         let typed = match player::parse(word, self.cx.caller, self.cx.players) {
-            Ok(spec) => {
-                let mut next = state.enter(id, state.pos + 1);
-                next.target = Some(spec);
-                self.walk(next)
-            }
+            Ok(spec) => self.walk(state.aim(id, state.pos + 1, spec)),
             Err(kind) => Err(Fail::specific(
                 state.pos,
                 state.node,
@@ -505,7 +585,7 @@ impl<'a, H> Walk<'a, H> {
             }),
             (Some(Ok(left_out)), Err(_)) => Ok(left_out),
             (_, Ok(typed)) => Ok(typed),
-            (Some(Err(left_out)), Err(typed)) => Err(Fail::furthest(vec![left_out, typed])),
+            (Some(Err(left_out)), Err(typed)) => Err(Fail::either_reading(left_out, typed)),
             (None, Err(typed)) => Err(typed),
         }
     }
@@ -606,7 +686,7 @@ impl<'a, H> Walk<'a, H> {
     }
 
     /// Every word from here on must be a named parameter in scope, each at most once.
-    fn named(&self, mut state: State) -> Result<State, Fail> {
+    pub(crate) fn named(&self, mut state: State) -> Result<State, Fail> {
         let scope = state.scope(self.tree);
         let mut given: Vec<(&str, &str)> = Vec::new();
         while let Some(word) = self.words.get(state.pos) {
@@ -655,114 +735,17 @@ impl<'a, H> Walk<'a, H> {
         Ok(state)
     }
 
-    /// Readings that take every word; flagged ones ended in named parameters, so only more follow.
-    pub(crate) fn frontier(&self, state: State, out: &mut Vec<(State, bool)>) {
-        let Some(word) = self.words.get(state.pos) else {
-            out.push((state, false));
-            return;
-        };
-
-        let literal = self
-            .tree
-            .children(state.node)
-            .find(|(_, child)| !word.quoted && child.kind.matches_literal(&word.text));
-        if let Some((id, child)) = literal {
-            let mut next = state.enter(id, state.pos + 1);
-            next.args.insert_literal(child.kind.name());
-            return self.frontier(next, out);
-        }
-
-        let named = self.looks_named(word);
-        for (id, child) in self.tree.children(state.node) {
-            let NodeKind::Argument { name, ty } = &child.kind else {
-                continue;
-            };
-
-            if *ty == ArgType::Player {
-                self.frontier_player(&state, id, word, named, out);
-            } else if !named {
-                self.frontier_argument(&state, id, name, ty, out);
-            }
-        }
-
-        if self.tree.node(state.node).run.is_some()
-            && let Ok(done) = self.named(state)
-        {
-            out.push((done, true));
-        }
-    }
-
-    fn frontier_player(
-        &self,
-        state: &State,
-        id: NodeId,
-        word: &Word,
-        named: bool,
-        out: &mut Vec<(State, bool)>,
-    ) {
-        let explicit = !word.quoted && word.text.starts_with('@');
-        if let Some(skipped) = self.skip_state(state, id).filter(|_| !explicit) {
-            self.frontier(skipped, out);
-        }
-
-        if named || matches!(self.cx.target, TargetSource::Supplied(_)) {
-            return;
-        }
-
-        if let Ok(spec) = player::parse(word, self.cx.caller, self.cx.players) {
-            let mut next = state.enter(id, state.pos + 1);
-            next.target = Some(spec);
-            self.frontier(next, out);
-        }
-    }
-
-    fn frontier_argument(
-        &self,
-        state: &State,
-        id: NodeId,
-        name: &str,
-        ty: &ArgType,
-        out: &mut Vec<(State, bool)>,
-    ) {
-        let rest = &self.words[state.pos..];
-        let taken = rest.iter().take_while(|word| !self.looks_named(word));
-        match ty {
-            ArgType::Greedy { .. } => {
-                let count = taken.count();
-                self.frontier(state.enter(id, state.pos + count), out);
-            }
-            ArgType::Repeat { min, .. } => {
-                let parsed =
-                    taken.take_while(|word| self.parse_value(ty, name, word, state).is_ok());
-                for count in (*min).max(1)..=parsed.count() {
-                    self.frontier(state.enter(id, state.pos + count), out);
-                }
-            }
-            _ => {
-                if let Ok(value) = self.parse_value(ty, name, &rest[0], state) {
-                    let mut next = state.enter(id, state.pos + 1);
-                    next.args.insert(name, value);
-                    self.frontier(next, out);
-                }
-            }
-        }
-    }
-
-    /// Standing on the target slot with the remembered target, no word taken.
+    /// Standing on the target slot with the remembered or supplied target, no word taken.
     pub(crate) fn skip_state(&self, state: &State, id: NodeId) -> Option<State> {
         let target = match self.cx.target {
             TargetSource::None => return None,
-            TargetSource::Remembered(target) | TargetSource::Supplied(target) => target,
+            TargetSource::Supplied(target) => target,
+            // The `target` builtin is the one untargeted tree with a slot; it must be typed.
+            TargetSource::Remembered(_) if self.tree.target() == TargetRule::None => return None,
+            TargetSource::Remembered(target) => target,
         };
 
-        if self.tree.target() == TargetRule::None {
-            return None;
-        }
-
-        let mut next = state.enter(id, state.pos);
-        next.target = Some(target);
-
-        Some(next)
+        Some(state.aim(id, state.pos, target))
     }
 
     fn not_a_parameter(&self, state: &State, word: &Word, scope: &[&NamedParam]) -> Fail {
@@ -793,7 +776,7 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack};
+    use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
     use crate::tree::CommandDef;
 
     struct Run {
@@ -822,7 +805,7 @@ mod tests {
     fn parse_as(def: CommandDef<Handler>, line: &str, target: TargetSource) -> Run {
         let tree = def.compile().unwrap();
         let held = PermissionSet::all();
-        let parsed = parse(&tree, line, &testing::context(&held, target));
+        let parsed = tree.parse(line, &testing::context(&held, target));
 
         Run { tree, parsed }
     }
@@ -986,6 +969,32 @@ mod tests {
     }
 
     #[test]
+    fn a_word_shaped_like_a_parameter_is_tried_as_a_one_word_value_first() {
+        let run = typed(testing::drop(), "drop @s x5");
+
+        assert_eq!(run.args().id("item"), Ok(X5));
+        assert!(run.args().get("count").is_none());
+        assert_eq!(
+            typed(testing::drop(), "drop @s mora x5")
+                .args()
+                .u32("count"),
+            Ok(5)
+        );
+    }
+
+    #[test]
+    fn a_word_shaped_like_a_parameter_that_fails_its_slot_says_to_quote_it() {
+        assert_eq!(
+            typed(testing::drop(), "drop @s x6").error(),
+            "\"x6\" reads as a named parameter. To use it as <item>, quote it."
+        );
+        assert_eq!(
+            typed(testing::mail(), "mail @s Hi limit=1").error(),
+            "\"limit=1\" reads as a named parameter. To use it as <body>, quote it."
+        );
+    }
+
+    #[test]
     fn a_greedy_argument_takes_the_rest_of_the_line() {
         let run = typed(
             testing::announce(),
@@ -1028,9 +1037,6 @@ mod tests {
 
     #[test]
     fn a_typed_target_still_wins_when_only_it_parses() {
-        let run = remembered(testing::give(), "give paimon mora");
-
-        assert!(run.parsed.is_err(), "Paimon is two players");
         assert_eq!(
             remembered(testing::give(), "give @s mora").target(),
             Some(PlayerSpec::Caller)
@@ -1038,6 +1044,18 @@ mod tests {
         assert_eq!(
             remembered(testing::kill(), "kill 100000001 5").target(),
             Some(PlayerSpec::Uid(ME))
+        );
+    }
+
+    #[test]
+    fn with_a_remembered_target_a_word_meant_as_a_player_keeps_its_own_error() {
+        assert_eq!(
+            remembered(testing::give(), "give paimon mora").error(),
+            "\"paimon\" names 2 online players: 7 and 8. Type the uid instead."
+        );
+        assert_eq!(
+            remembered(testing::give(), "give mroa").error(),
+            "No item is called \"mroa\". Did you mean Mora (202)?"
         );
     }
 
@@ -1078,11 +1096,11 @@ mod tests {
             players: &Online,
         };
 
-        let error = parse(&tree, "heal @s", &cx).unwrap_err();
+        let error = tree.parse("heal @s", &cx).unwrap_err();
 
         assert_eq!(error.kind, ErrorKind::SelfNeedsPlayer);
         assert_eq!(
-            parse(&tree, "heal @7", &cx).unwrap().target,
+            tree.parse("heal @7", &cx).unwrap().target,
             Some(PlayerSpec::Uid(Uid(7)))
         );
     }
@@ -1120,7 +1138,7 @@ mod tests {
 
     #[test]
     fn the_canonical_line_parses_back_to_the_same_args() {
-        let cases: [(fn() -> CommandDef<Handler>, &str); 6] = [
+        let cases: [(fn() -> CommandDef<Handler>, &str); 9] = [
             (testing::give, "g @s mora 10"),
             (testing::quest, "q ACCEPT @s 35104 Force"),
             (
@@ -1133,13 +1151,15 @@ mod tests {
             ),
             (testing::announce, r#"announce 60 Say "hi" now"#),
             (testing::quest_report, "questreport live json main=35104"),
+            (testing::prop, "prop @s exp -12"),
+            (testing::tp, "tp @s -1.5 2e3"),
+            (testing::drop, "drop @s x5 x2"),
         ];
 
         for (def, line) in cases {
             let first = typed(def(), line);
             let parsed = first.parsed.as_ref().unwrap();
-            let name = first.tree.name();
-            let canonical = format!("{name} {}", parsed.canonical_args());
+            let canonical = parsed.canonical_line(&first.tree);
             let target = parsed.target.unwrap_or(PlayerSpec::Caller);
 
             let again = parse_as(def(), &canonical, TargetSource::Supplied(target));
@@ -1156,10 +1176,33 @@ mod tests {
     #[test]
     fn the_canonical_line_writes_ids_lowercase_literals_and_full_names() {
         let run = typed(testing::spawn(), "spawn MONSTER @s 21010101 FIRE LV90 x=5");
+        let parsed = run.parsed.as_ref().unwrap();
 
         assert_eq!(
-            run.parsed.unwrap().canonical_args(),
+            parsed.canonical_args(),
             "monster 21010101 1 level=90 count=5"
         );
+        assert_eq!(
+            parsed.canonical_line(&run.tree),
+            "spawn monster 21010101 1 level=90 count=5"
+        );
+    }
+
+    #[test]
+    fn the_audit_line_writes_the_target_into_its_slot() {
+        let typed_in = typed(testing::spawn(), "spawn monster lumine 21010101");
+        let left_out = remembered(testing::kill(), "kill self");
+        let untargeted = typed(testing::announce(), "announce 5 Hi");
+
+        let audit = |run: &Run| {
+            run.parsed
+                .as_ref()
+                .unwrap()
+                .canonical_line_with_target(&run.tree)
+        };
+
+        assert_eq!(audit(&typed_in), "spawn monster @100000002 21010101");
+        assert_eq!(audit(&left_out), "kill @100000002 self");
+        assert_eq!(audit(&untargeted), "announce 5 \"Hi\"");
     }
 }

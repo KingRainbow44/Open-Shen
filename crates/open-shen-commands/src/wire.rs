@@ -4,7 +4,13 @@ use open_shen_types::PermissionNode;
 use serde::{Deserialize, Serialize};
 
 use crate::arg::ArgType;
+use crate::registry::RegistryError;
 use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind, RunId, TargetRule};
+
+pub const MAX_NODES: usize = 1024;
+
+/// The deepest a node may sit, so no check or walk over a tree recurses without end.
+pub const MAX_DEPTH: usize = 32;
 
 /// One command, index 0 its literal; every child comes after its parent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,12 +41,18 @@ pub enum WireError {
     Empty,
     #[error("node 0 is not a literal")]
     RootNotLiteral,
+    #[error("the tree has {0} nodes, over {MAX_NODES}")]
+    TooBig(usize),
     #[error("node {0} lists a child that is not after it")]
     BadChild(u32),
-    #[error("node {0} has no parent")]
+    #[error("node {0} has no parent before it")]
     Orphan(u32),
-    #[error("node {0} has no children and runs nothing")]
-    DeadEnd(u32),
+    #[error("node {0} has two parents")]
+    TwoParents(u32),
+    #[error("node {0} sits deeper than {MAX_DEPTH}")]
+    TooDeep(u32),
+    #[error(transparent)]
+    Invalid(#[from] RegistryError),
 }
 
 impl<H> CommandTree<H> {
@@ -67,7 +79,7 @@ impl FlatTree {
     /// FNV-1a over a fixed encoding of everything but summaries, so a reword keeps the hash.
     pub fn hash(&self) -> u64 {
         let mut hash = Hash::default();
-        hash.byte(self.target as u8);
+        hash.text(self.target.name());
         for node in &self.nodes {
             node.feed(&mut hash);
         }
@@ -75,37 +87,18 @@ impl FlatTree {
         hash.0
     }
 
-    /// A tree whose handlers only mean "route it"; checked so no walk over it can panic.
+    /// A tree whose handlers only mean "route it", held to every rule a registered one is.
     pub fn into_tree(self) -> Result<CommandTree<()>, WireError> {
         let first = self.nodes.first().ok_or(WireError::Empty)?;
         if !matches!(first.kind, NodeKind::Literal { .. }) {
             return Err(WireError::RootNotLiteral);
         }
 
-        let len = self.nodes.len() as u32;
-        let mut parented = vec![false; self.nodes.len()];
-        parented[0] = true;
-        for (index, node) in (0..).zip(&self.nodes) {
-            if node
-                .children
-                .iter()
-                .any(|child| *child <= index || *child >= len)
-            {
-                return Err(WireError::BadChild(index));
-            }
-
-            if node.children.is_empty() && !node.executable {
-                return Err(WireError::DeadEnd(index));
-            }
-
-            node.children
-                .iter()
-                .for_each(|child| parented[*child as usize] = true);
+        if self.nodes.len() > MAX_NODES {
+            return Err(WireError::TooBig(self.nodes.len()));
         }
 
-        if let Some(orphan) = parented.iter().position(|parented| !parented) {
-            return Err(WireError::Orphan(orphan as u32));
-        }
+        self.check_shape()?;
 
         let mut runs = Vec::new();
         let nodes = self
@@ -129,7 +122,42 @@ impl FlatTree {
             })
             .collect();
 
-        Ok(CommandTree::from_parts(nodes, runs, self.target))
+        let tree = CommandTree::from_parts(nodes, runs, self.target);
+        tree.check()?;
+
+        Ok(tree)
+    }
+
+    /// Every node but the root has exactly one parent, before it, at most `MAX_DEPTH` down.
+    fn check_shape(&self) -> Result<(), WireError> {
+        let len = self.nodes.len() as u32;
+        let mut depths: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        depths[0] = Some(0);
+
+        for (index, node) in (0..).zip(&self.nodes) {
+            let Some(depth) = depths[index as usize] else {
+                return Err(WireError::Orphan(index));
+            };
+
+            for child in &node.children {
+                if *child <= index || *child >= len {
+                    return Err(WireError::BadChild(index));
+                }
+
+                let slot = &mut depths[*child as usize];
+                if slot.is_some() {
+                    return Err(WireError::TwoParents(*child));
+                }
+
+                if depth + 1 > MAX_DEPTH {
+                    return Err(WireError::TooDeep(*child));
+                }
+
+                *slot = Some(depth + 1);
+            }
+        }
+
+        Ok(())
     }
 }
 
@@ -171,13 +199,13 @@ impl FlatNode {
     fn feed(&self, hash: &mut Hash) {
         match &self.kind {
             NodeKind::Literal { name, aliases } => {
-                hash.byte(0);
+                hash.text("literal");
                 hash.text(name);
                 hash.number(aliases.len() as u64);
                 aliases.iter().for_each(|alias| hash.text(alias));
             }
             NodeKind::Argument { name, ty } => {
-                hash.byte(1);
+                hash.text("argument");
                 hash.text(name);
                 feed_type(ty, hash);
             }
@@ -195,44 +223,46 @@ impl FlatNode {
             hash.text(&param.prefix);
             hash.text(&param.name);
             feed_type(&param.ty, hash);
+            hash.optional(param.requires.as_ref().map(|node| node.as_str()));
         }
     }
 }
 
+/// Tags are the serde names, so the hash and the JSON change together.
 fn feed_type(ty: &ArgType, hash: &mut Hash) {
     match ty {
         ArgType::Int { min, max } => {
-            hash.byte(0);
+            hash.text("int");
             hash.number(*min as u64);
             hash.number(*max as u64);
         }
         ArgType::Float { min, max } => {
-            hash.byte(1);
+            hash.text("float");
             hash.number(u64::from(min.to_bits()));
             hash.number(u64::from(max.to_bits()));
         }
         ArgType::Word { hint } => {
-            hash.byte(2);
+            hash.text("word");
             hash.text(hint);
         }
         ArgType::Choice { names, prefix } => {
-            hash.byte(3);
+            hash.text("choice");
             hash.number(names.len() as u64);
             names.iter().for_each(|name| hash.text(name));
             hash.optional(prefix.as_deref());
         }
         ArgType::Lookup { key, checked } => {
-            hash.byte(4);
-            hash.text(&format!("{key:?}"));
+            hash.text("lookup");
+            hash.text(key.name());
             hash.byte(u8::from(*checked));
         }
-        ArgType::Player => hash.byte(5),
+        ArgType::Player => hash.text("player"),
         ArgType::Greedy { max_chars } => {
-            hash.byte(6);
+            hash.text("greedy");
             hash.number(*max_chars as u64);
         }
         ArgType::Repeat { element, min } => {
-            hash.byte(7);
+            hash.text("repeat");
             hash.number(*min as u64);
             feed_type(element, hash);
         }
@@ -241,7 +271,10 @@ fn feed_type(ty: &ArgType, hash: &mut Hash) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::PermissionSet;
+
     use super::*;
+    use crate::parse::TargetSource;
     use crate::testing;
 
     fn spawn() -> FlatTree {
@@ -341,11 +374,179 @@ mod tests {
             Some(WireError::Orphan(5))
         );
         assert_eq!(
+            broken(|tree| tree.nodes[1].children.push(7)),
+            Some(WireError::TwoParents(7))
+        );
+        assert_eq!(
             broken(|tree| {
                 let last = tree.nodes.len() - 1;
                 tree.nodes[last].executable = false;
             }),
-            Some(WireError::DeadEnd(flat.nodes.len() as u32 - 1))
+            Some(WireError::Invalid(RegistryError::DeadEnd {
+                command: "spawn".into(),
+                node: "gadget".into()
+            }))
         );
+    }
+
+    fn refused(change: impl FnOnce(&mut FlatTree)) -> RegistryError {
+        let mut tree = spawn();
+        change(&mut tree);
+
+        match tree.into_tree() {
+            Err(WireError::Invalid(error)) => error,
+            other => panic!("expected a registry error, got {other:?}"),
+        }
+    }
+
+    fn argument_type(tree: &mut FlatTree, at: usize) -> &mut ArgType {
+        match &mut tree.nodes[at].kind {
+            NodeKind::Argument { ty, .. } => ty,
+            NodeKind::Literal { .. } => panic!("node {at} is an argument in the fixture"),
+        }
+    }
+
+    #[test]
+    fn a_wire_tree_without_a_command_node_is_refused() {
+        assert_eq!(
+            refused(|tree| tree.nodes[0].permission = None),
+            RegistryError::NoPermission("spawn".into())
+        );
+    }
+
+    #[test]
+    fn a_wire_subcommand_node_outside_the_command_or_wildcarded_is_refused() {
+        for node in ["admin.anything", "command.spawn.*"] {
+            let node = PermissionNode::parse(node).unwrap();
+            let error = refused(|tree| tree.nodes[1].permission = Some(node.clone()));
+
+            assert_eq!(error, RegistryError::BadNode(node.as_str().into()));
+        }
+    }
+
+    #[test]
+    fn a_wire_repeat_of_players_is_refused() {
+        let error = refused(|tree| {
+            *argument_type(tree, 4) = ArgType::repeat(ArgType::Player, 1);
+        });
+
+        assert_eq!(
+            error,
+            RegistryError::BadArgType { command: "spawn".into(), name: "affixes".into() }
+        );
+    }
+
+    #[test]
+    fn a_wire_parameter_taking_more_than_one_word_is_refused() {
+        let error = refused(|tree| tree.nodes[3].named[0].ty = ArgType::greedy(10));
+
+        assert_eq!(
+            error,
+            RegistryError::BadArgType { command: "spawn".into(), name: "count".into() }
+        );
+    }
+
+    #[test]
+    fn a_wire_path_with_two_players_is_refused() {
+        let error = refused(|tree| *argument_type(tree, 3) = ArgType::Player);
+
+        assert_eq!(error, RegistryError::TwoPlayers("spawn".into()));
+    }
+
+    #[test]
+    fn wire_parameters_whose_prefixes_clash_are_refused() {
+        let error = refused(|tree| tree.nodes[3].named[1].prefix = "x".into());
+
+        assert!(
+            matches!(error, RegistryError::NamedCollision { .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn wire_greedy_text_beside_parameters_is_refused() {
+        let error = refused(|tree| *argument_type(tree, 4) = ArgType::greedy(10));
+
+        assert_eq!(error, RegistryError::GreedyWithParameters("spawn".into()));
+    }
+
+    #[test]
+    fn a_wire_target_rule_that_does_not_match_the_slot_is_refused() {
+        let error = refused(|tree| tree.target = TargetRule::None);
+
+        assert_eq!(error, RegistryError::TargetMismatch("spawn".into()));
+    }
+
+    #[test]
+    fn a_wire_tree_past_the_node_cap_is_refused() {
+        let mut tree = spawn();
+        let filler = tree.nodes[7].clone();
+        tree.nodes.extend(std::iter::repeat_n(filler, MAX_NODES));
+
+        assert_eq!(
+            tree.into_tree().err(),
+            Some(WireError::TooBig(MAX_NODES + 8))
+        );
+    }
+
+    /// `l0 l1 ... l<depth>`, each literal the only child of the one before.
+    fn chain(depth: usize) -> FlatTree {
+        let mut nodes: Vec<FlatNode> = (0..=depth)
+            .map(|at| FlatNode {
+                kind: NodeKind::Literal { name: format!("l{at}").into(), aliases: Vec::new() },
+                children: vec![at as u32 + 1],
+                executable: false,
+                permission: None,
+                requires: None,
+                named: Vec::new(),
+                summary: "".into(),
+            })
+            .collect();
+
+        nodes[0].permission = PermissionNode::parse("command.deep").ok();
+        let last = nodes.last_mut().expect("the chain has its root");
+        last.children.clear();
+        last.executable = true;
+
+        FlatTree { target: TargetRule::None, nodes }
+    }
+
+    #[test]
+    fn a_wire_tree_deeper_than_the_cap_is_refused() {
+        assert!(chain(MAX_DEPTH).into_tree().is_ok());
+        assert_eq!(
+            chain(MAX_DEPTH + 1).into_tree().err(),
+            Some(WireError::TooDeep(MAX_DEPTH as u32 + 1))
+        );
+    }
+
+    #[test]
+    fn a_lookup_key_this_build_lacks_reads_any_word() {
+        let json = serde_json::json!({
+            "target": "none",
+            "nodes": [
+                { "kind": "literal", "name": "furnish", "aliases": [], "children": [1],
+                  "executable": false, "permission": "command.furnish" },
+                { "kind": "argument", "name": "suite", "children": [], "executable": true,
+                  "type": { "id": "lookup", "key": "furniture_suite", "checked": true } },
+            ],
+        });
+        let flat: FlatTree = serde_json::from_value(json).unwrap();
+        let tree = flat.into_tree().unwrap();
+        let held = PermissionSet::all();
+
+        let parsed = tree
+            .parse(
+                "furnish Teapot",
+                &testing::context(&held, TargetSource::None),
+            )
+            .unwrap();
+
+        assert_eq!(parsed.args.str("suite"), Ok("Teapot"));
+    }
+
+    #[test]
+    fn the_hash_of_a_tree_never_changes_between_builds() {
+        assert_eq!(spawn().hash(), 16473531630224962424);
     }
 }

@@ -3,9 +3,9 @@
 use open_shen_types::PermissionNode;
 
 use crate::error::ParseError;
-use crate::help;
 use crate::parse::{Context, Parsed, command_words, parse_words};
 use crate::player::PlayerSpec;
+use crate::reader::Word;
 use crate::registry::{Builtin, CommandRegistry, Found};
 use crate::text::Reply;
 use crate::tree::CommandTree;
@@ -47,43 +47,72 @@ impl Denied {
     }
 }
 
-pub fn run_line<'r, H>(
-    registry: &'r CommandRegistry<H>,
-    line: &str,
-    cx: &Context<'_>,
-) -> LineOutcome<'r, H> {
-    let words = match command_words(line) {
-        Ok(words) => words,
-        Err(error) => return LineOutcome::Invalid(error.reply(line, &[])),
-    };
+impl<H> CommandRegistry<H> {
+    pub fn run_line<'r>(&'r self, line: &str, cx: &Context<'_>) -> LineOutcome<'r, H> {
+        let words = match command_words(line) {
+            Ok(words) => words,
+            Err(error) => return LineOutcome::Invalid(error.reply(line, &[])),
+        };
 
-    let Some(first) = words.first() else {
-        return LineOutcome::Reply(Reply::info("Type help to list the commands."));
-    };
+        let Some(first) = words.first() else {
+            return LineOutcome::Reply(Reply::info("Type help to list the commands."));
+        };
 
-    match registry.find(&first.text) {
-        Some(Found::Builtin(tree)) => builtin(registry, tree, &words, line, cx),
-        Some(Found::Command(tree)) => command(tree, &words, line, cx),
-        None => {
-            let kind = help::unknown_command(registry, &first.text, cx.permissions);
-            let error = ParseError { kind, span: first.span.clone(), node: None };
-            LineOutcome::Invalid(error.reply(line, &[]))
+        match self.find(&first.text) {
+            Some(Found::Builtin(tree)) => self.builtin(tree, &words, line, cx),
+            Some(Found::Command(tree)) => command(tree, &words, line, cx),
+            None => {
+                let kind = self.unknown_command(&first.text, cx.permissions);
+                let error = ParseError { kind, span: first.span.clone(), node: None };
+                LineOutcome::Invalid(error.reply(line, &[]))
+            }
+        }
+    }
+
+    fn builtin<'r>(
+        &self,
+        tree: &CommandTree<Builtin>,
+        words: &[Word],
+        line: &str,
+        cx: &Context<'_>,
+    ) -> LineOutcome<'r, H> {
+        let parsed = match parse_words(tree, words, line.len(), cx) {
+            Ok(parsed) => parsed,
+            Err(error) => return invalid(tree, &error, line, cx),
+        };
+
+        let args = &parsed.args;
+        match tree.run(parsed.run) {
+            Builtin::Target => LineOutcome::SetTarget(parsed.target),
+            Builtin::Help if args.has("command") => {
+                let command = args.str("command").unwrap_or_default();
+                let subcommands = args.strs("subcommands").unwrap_or_default();
+                match self.describe(command, &subcommands, cx.permissions) {
+                    Ok(reply) => LineOutcome::Reply(reply),
+                    Err(kind) => {
+                        let end = words.last().map_or(line.len(), |word| word.span.end);
+                        let error = ParseError { kind, span: words[1].span.start..end, node: None };
+                        LineOutcome::Invalid(error.reply(line, &[]))
+                    }
+                }
+            }
+            Builtin::Help => LineOutcome::Reply(self.list(cx.permissions)),
         }
     }
 }
 
 fn command<'r, H>(
     tree: &'r CommandTree<H>,
-    words: &[crate::reader::Word],
+    words: &[Word],
     line: &str,
     cx: &Context<'_>,
 ) -> LineOutcome<'r, H> {
     let parsed = match parse_words(tree, words, line.len(), cx) {
         Ok(parsed) => parsed,
-        Err(error) => return invalid(tree, &error, line),
+        Err(error) => return invalid(tree, &error, line, cx),
     };
 
-    let required = tree.required(&parsed.path);
+    let required = tree.required(&parsed);
     if let Some(node) = required.iter().find(|node| !cx.permissions.allows(node)) {
         return LineOutcome::Denied(Denied {
             command: tree.name().into(),
@@ -100,37 +129,15 @@ fn command<'r, H>(
     })
 }
 
-fn builtin<'r, H>(
-    registry: &CommandRegistry<H>,
-    tree: &CommandTree<Builtin>,
-    words: &[crate::reader::Word],
+fn invalid<'r, H, R>(
+    tree: &CommandTree<H>,
+    error: &ParseError,
     line: &str,
     cx: &Context<'_>,
-) -> LineOutcome<'r, H> {
-    let parsed = match parse_words(tree, words, line.len(), cx) {
-        Ok(parsed) => parsed,
-        Err(error) => return invalid(tree, &error, line),
-    };
+) -> LineOutcome<'r, R> {
+    let usage = tree.usage_for_error(error.node, cx.permissions);
 
-    match tree.run(parsed.run) {
-        Builtin::Target => LineOutcome::SetTarget(parsed.target),
-        Builtin::Help if parsed.args.has("command") => {
-            match help::describe(registry, &parsed.args, cx.permissions) {
-                Ok(reply) => LineOutcome::Reply(reply),
-                Err(kind) => {
-                    let span =
-                        words[1].span.start..words.last().map_or(line.len(), |word| word.span.end);
-                    let error = ParseError { kind, span, node: None };
-                    LineOutcome::Invalid(error.reply(line, &[]))
-                }
-            }
-        }
-        Builtin::Help => LineOutcome::Reply(help::list(registry, cx.permissions)),
-    }
-}
-
-fn invalid<'r, H, R>(tree: &CommandTree<H>, error: &ParseError, line: &str) -> LineOutcome<'r, R> {
-    LineOutcome::Invalid(error.reply(line, &tree.usage_for_error(error.node)))
+    LineOutcome::Invalid(error.reply(line, &usage))
 }
 
 #[cfg(test)]
@@ -147,7 +154,7 @@ mod tests {
         let held = PermissionSet::parse(held).unwrap();
         let cx = testing::context(&held, TargetSource::None);
 
-        match run_line(registry, line, &cx) {
+        match registry.run_line(line, &cx) {
             LineOutcome::Run(dispatch) => vec![format!("run {}", dispatch.handler)],
             LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => plain(&reply),
             LineOutcome::SetTarget(target) => vec![format!("target {target:?}")],
@@ -223,6 +230,17 @@ mod tests {
     }
 
     #[test]
+    fn a_parse_error_shows_only_the_usage_the_caller_may_run() {
+        let lines = outcome(
+            &testing::registry(),
+            "command.quest.accept",
+            "quest accept @s",
+        );
+
+        assert_eq!(lines[3], "Usage: quest accept <player> <quest>");
+    }
+
+    #[test]
     fn target_remembers_a_player_or_forgets() {
         assert_eq!(run("target @s"), ["target Some(Caller)"]);
         assert_eq!(run("T lumine"), [format!("target Some(Uid({LUMINE:?}))")]);
@@ -237,9 +255,9 @@ mod tests {
             lines,
             [
                 "give <player> <item> [count]  Give an item to a player.",
-                "heal <player>  ",
+                "heal <player>",
                 "help [command] [subcommands...]  List the commands you may run, or describe one.",
-                "target off  Remember a target for the commands that follow, or forget it.",
+                "target <player>|off  Remember a target for the commands that follow, or forget it.",
             ]
         );
     }
@@ -288,7 +306,7 @@ mod tests {
         let held = PermissionSet::all();
         let cx = testing::context(&held, TargetSource::None);
 
-        let LineOutcome::Run(dispatch) = run_line(&registry, r#"rain @7 x5 "b c""#, &cx) else {
+        let LineOutcome::Run(dispatch) = registry.run_line(r#"rain @7 x5 "b c""#, &cx) else {
             panic!("rain runs");
         };
 
@@ -297,7 +315,7 @@ mod tests {
             Ok(vec!["@7", "x5", "b c"])
         );
         assert!(matches!(
-            run_line(&registry, "rain", &cx),
+            registry.run_line("rain", &cx),
             LineOutcome::Run(_)
         ));
     }

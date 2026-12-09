@@ -2,6 +2,7 @@
 
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
+use crate::parse::Parsed;
 use crate::player::{Caller, PlayerSpec};
 use crate::tree::{CommandTree, NodeId};
 
@@ -9,8 +10,21 @@ use crate::tree::{CommandTree, NodeId};
 pub const SELECTOR_MANY: &str = "command.selector.many";
 
 impl<H> CommandTree<H> {
-    /// Grants a line along `path` needs before its target is known: the deepest, plus extras.
-    pub fn required(&self, path: &[NodeId]) -> Vec<PermissionNode> {
+    /// Grants a parsed line needs before its target is known: the path's, plus its parameters'.
+    pub fn required(&self, parsed: &Parsed) -> Vec<PermissionNode> {
+        let mut nodes = self.path_required(&parsed.path);
+        let params = parsed.path.iter().flat_map(|node| &self.node(*node).named);
+        for param in params {
+            if parsed.args.get(&param.name).is_some() {
+                nodes.extend(param.requires.clone());
+            }
+        }
+
+        nodes
+    }
+
+    /// The deepest node on `path`, plus every extra one along it.
+    fn path_required(&self, path: &[NodeId]) -> Vec<PermissionNode> {
         let deepest = path
             .iter()
             .rev()
@@ -42,18 +56,21 @@ impl<H> CommandTree<H> {
         nodes
     }
 
-    /// Whether `held` may take `path` at all, aimed at nobody but the caller.
-    pub fn allows_path(&self, path: &[NodeId], held: &PermissionSet) -> bool {
-        self.required(path).iter().all(|node| held.allows(node))
-    }
-
     /// Whether `held` may run some path of the command.
     pub fn allows_any(&self, held: &PermissionSet) -> bool {
+        self.allowed_nodes(held)[Self::ROOT.0 as usize]
+    }
+
+    /// Per node, by `NodeId`: whether `held` may run some path through it.
+    pub fn allowed_nodes(&self, held: &PermissionSet) -> Vec<bool> {
+        let mut allowed = vec![false; self.nodes().len()];
         let mut stack = vec![vec![Self::ROOT]];
         while let Some(path) = stack.pop() {
             let last = *path.last().expect("paths are never empty");
-            if self.node(last).run.is_some() && self.allows_path(&path, held) {
-                return true;
+            if self.node(last).run.is_some() && self.path_allowed(&path, held) {
+                for node in &path {
+                    allowed[node.0 as usize] = true;
+                }
             }
 
             for child in &self.node(last).children {
@@ -63,7 +80,13 @@ impl<H> CommandTree<H> {
             }
         }
 
-        false
+        allowed
+    }
+
+    fn path_allowed(&self, path: &[NodeId], held: &PermissionSet) -> bool {
+        self.path_required(path)
+            .iter()
+            .all(|node| held.allows(node))
     }
 }
 
@@ -87,31 +110,84 @@ pub fn others(base: &PermissionNode) -> PermissionNode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse::{TargetSource, parse};
-    use crate::testing::{self, LUMINE, ME};
+    use crate::arg::ArgType;
+    use crate::lookup::LookupKey;
+    use crate::parse::TargetSource;
+    use crate::testing::{self, Handler, LUMINE, ME};
+    use crate::tree::{CommandDef, TargetRule, arg, command, param, player};
 
     fn nodes(nodes: &[PermissionNode]) -> Vec<&str> {
         nodes.iter().map(PermissionNode::as_str).collect()
     }
 
-    fn path(line: &str) -> (CommandTree<testing::Handler>, Vec<NodeId>) {
-        let tree = testing::quest().compile().unwrap();
+    fn parsed(def: CommandDef<Handler>, line: &str) -> (CommandTree<Handler>, Parsed) {
+        let tree = def.compile().unwrap();
         let held = PermissionSet::all();
-        let parsed = parse(&tree, line, &testing::context(&held, TargetSource::None)).unwrap();
+        let parsed = tree
+            .parse(line, &testing::context(&held, TargetSource::None))
+            .unwrap();
 
-        (tree, parsed.path)
+        (tree, parsed)
+    }
+
+    fn required(def: CommandDef<Handler>, line: &str) -> Vec<String> {
+        let (tree, parsed) = parsed(def, line);
+
+        nodes(&tree.required(&parsed))
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn rare_drop() -> CommandDef<Handler> {
+        command("drop", "command.drop")
+            .target(TargetRule::Online)
+            .then(
+                player().then(
+                    arg("item", ArgType::lookup(LookupKey::Item))
+                        .param(param("r", "rare", ArgType::int(1, 9)).requires("command.drop.rare"))
+                        .runs("drop"),
+                ),
+            )
     }
 
     #[test]
     fn a_path_needs_its_deepest_node_and_every_extra_one() {
-        let (tree, plain) = path("quest accept @s 35104");
-        let (_, forced) = path("quest accept @s 35104 force");
-
-        assert_eq!(nodes(&tree.required(&plain)), ["command.quest.accept"]);
         assert_eq!(
-            nodes(&tree.required(&forced)),
+            required(testing::quest(), "quest accept @s 35104"),
+            ["command.quest.accept"]
+        );
+        assert_eq!(
+            required(testing::quest(), "quest accept @s 35104 force"),
             ["command.quest.accept", "command.quest.force"]
         );
+    }
+
+    #[test]
+    fn a_parameter_adds_its_extra_node_only_when_given() {
+        assert_eq!(required(rare_drop(), "drop @s mora"), ["command.drop"]);
+        assert_eq!(
+            required(rare_drop(), "drop @s mora r2"),
+            ["command.drop", "command.drop.rare"]
+        );
+    }
+
+    #[test]
+    fn a_node_is_allowed_when_some_runnable_path_through_it_is() {
+        let quest = testing::quest().compile().unwrap();
+        let held = PermissionSet::parse("command.quest.accept").unwrap();
+
+        let allowed = quest.allowed_nodes(&held);
+        let named = |name: &str| {
+            let at = quest
+                .nodes()
+                .iter()
+                .position(|node| node.kind.name() == name);
+            allowed[at.unwrap()]
+        };
+
+        assert!(named("quest") && named("accept"));
+        assert!(!named("finish") && !named("force"));
     }
 
     #[test]
@@ -139,10 +215,15 @@ mod tests {
         let tree = testing::quest().compile().unwrap();
         let accept_only = PermissionSet::parse("command.quest.accept").unwrap();
         let all_but_clear = PermissionSet::parse("command.quest.*,-command.quest.clear").unwrap();
-        let (_, clear) = path("quest clear @s 351");
+        let (_, clear) = parsed(testing::quest(), "quest clear @s 351");
 
         assert!(tree.allows_any(&accept_only));
         assert!(!tree.allows_any(&PermissionSet::parse("command.give").unwrap()));
-        assert!(!tree.allows_path(&clear, &all_but_clear));
+        assert!(
+            !tree
+                .required(&clear)
+                .iter()
+                .all(|node| all_but_clear.allows(node))
+        );
     }
 }

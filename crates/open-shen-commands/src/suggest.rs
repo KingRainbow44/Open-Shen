@@ -2,13 +2,16 @@
 
 use std::ops::Range;
 
+use open_shen_types::PermissionNode;
+
 use crate::arg::{ArgType, strip_prefix};
+use crate::grant::SELECTOR_MANY;
 use crate::lookup::{Candidate, LookupCx};
-use crate::parse::{Context, State, Walk};
-use crate::player::Caller;
+use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
+use crate::player::{self, Caller};
 use crate::reader::{Word, quote, read_partial};
 use crate::registry::{CommandRegistry, Found};
-use crate::tree::{CommandTree, NodeKind};
+use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Suggestions {
@@ -22,75 +25,71 @@ pub struct Suggestions {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestion {
     pub insert: String,
-    /// What a menu shows; differs from `insert` when an id stands in for a shared name.
+    /// What a menu shows; differs from `insert` when an id stands in for a name.
     pub label: String,
 }
 
-pub fn suggest<H>(
-    registry: &CommandRegistry<H>,
-    line: &str,
-    cursor: usize,
-    cx: &Context<'_>,
-) -> Suggestions {
-    let Some(head) = line.get(..cursor) else {
-        return Suggestions::default();
-    };
+impl<H> CommandRegistry<H> {
+    /// What `cx`'s caller may type at `cursor`, a byte offset into `line`.
+    pub fn suggest(&self, line: &str, cursor: usize, cx: &Context<'_>) -> Suggestions {
+        let Some(head) = line.get(..cursor) else {
+            return Suggestions::default();
+        };
 
-    let read = read_partial(head);
-    let mut words = read.words;
-    let typing =
-        read.open_quote.is_some() || words.last().is_some_and(|word| word.span.end == cursor);
-    let partial = match typing {
-        true => words.pop().expect("a word ends at the cursor"),
-        false => Word {
-            text: String::new(),
-            span: cursor..cursor,
-            quoted: false,
-        },
-    };
+        let read = read_partial(head);
+        let mut words = read.words;
+        let typing =
+            read.open_quote.is_some() || words.last().is_some_and(|word| word.span.end == cursor);
+        let partial = match typing {
+            true => words.pop().expect("a word ends at the cursor"),
+            false => Word {
+                text: String::new(),
+                span: cursor..cursor,
+                quoted: false,
+            },
+        };
 
-    let mut found = Suggestions {
-        range: partial.span.clone(),
-        ..Suggestions::default()
-    };
-    match words.first() {
-        None => commands(registry, &partial, cx, &mut found),
-        Some(first) => match registry.find(first.text.trim_start_matches(['/', '!'])) {
-            Some(Found::Builtin(tree)) => in_tree(tree, &words, &partial, cx, &mut found),
-            Some(Found::Command(tree)) => in_tree(tree, &words, &partial, cx, &mut found),
-            None => {}
-        },
+        drop_command_mark(&mut words);
+
+        let mut found = Suggestions {
+            range: partial.span.clone(),
+            ..Suggestions::default()
+        };
+        match words.first().map(|first| self.find(&first.text)) {
+            None => self.suggest_commands(&partial, cx, &mut found),
+            Some(Some(Found::Builtin(tree))) => in_tree(tree, &words, &partial, cx, &mut found),
+            Some(Some(Found::Command(tree))) => in_tree(tree, &words, &partial, cx, &mut found),
+            Some(None) => {}
+        }
+
+        found
     }
 
-    found
-}
+    fn suggest_commands(&self, partial: &Word, cx: &Context<'_>, found: &mut Suggestions) {
+        let typed = partial
+            .text
+            .strip_prefix(['/', '!'])
+            .unwrap_or(&partial.text);
+        let mark = &partial.text[..partial.text.len() - typed.len()];
+        let builtins = self.builtins().iter().map(CommandTree::name);
+        let commands = self
+            .every_command()
+            .filter(|tree| tree.allows_any(cx.permissions))
+            .map(CommandTree::name);
 
-fn commands<H>(
-    registry: &CommandRegistry<H>,
-    partial: &Word,
-    cx: &Context<'_>,
-    found: &mut Suggestions,
-) {
-    let typed = partial.text.trim_start_matches(['/', '!']);
-    let slash = &partial.text[..partial.text.len() - typed.len()];
-    let builtins = registry.builtins().iter().map(CommandTree::name);
-    let commands = registry
-        .commands()
-        .iter()
-        .filter(|tree| tree.allows_any(cx.permissions))
-        .map(CommandTree::name);
+        let mut names: Vec<&str> = builtins
+            .chain(commands)
+            .filter(|name| starts_with(name, typed))
+            .collect();
+        names.sort_unstable();
 
-    let mut names: Vec<&str> = builtins
-        .chain(commands)
-        .filter(|name| starts_with(name, typed))
-        .collect();
-    names.sort_unstable();
-
-    for name in names {
-        push(found, format!("{slash}{name}"), name.to_owned());
+        for name in names {
+            push(found, format!("{mark}{name}"), name.to_owned());
+        }
     }
 }
 
+/// Only what the caller may run: nothing for a command they lack, no child off their paths.
 fn in_tree<H>(
     tree: &CommandTree<H>,
     words: &[Word],
@@ -98,81 +97,272 @@ fn in_tree<H>(
     cx: &Context<'_>,
     found: &mut Suggestions,
 ) {
-    let walk = Walk::new(
-        tree,
-        words,
-        words.last().map_or(0, |word| word.span.end),
-        cx,
-    );
+    let allowed = tree.allowed_nodes(cx.permissions);
+    if !allowed[CommandTree::<H>::ROOT.0 as usize] {
+        return;
+    }
+
+    let line_end = words.last().map_or(0, |word| word.span.end);
+    let walk = Walk::new(tree, words, line_end, cx);
     let mut states = Vec::new();
     walk.frontier(State::start(CommandTree::<H>::ROOT), &mut states);
 
+    let at = Here { tree, walk: &walk, allowed: &allowed, partial, cx };
     for (state, named_only) in states {
+        if !allowed[state.node.0 as usize] {
+            continue;
+        }
+
         if !named_only {
-            children(tree, &walk, &state, partial, cx, found);
+            at.children(&state, found);
         }
 
         if tree.node(state.node).run.is_some() {
-            named(tree, &state, partial, found);
+            at.named(&state, found);
         }
     }
 }
 
-fn children<H>(
-    tree: &CommandTree<H>,
-    walk: &Walk<'_, H>,
-    state: &State,
-    partial: &Word,
-    cx: &Context<'_>,
-    found: &mut Suggestions,
-) {
-    for (id, child) in tree.children(state.node) {
-        match &child.kind {
-            NodeKind::Literal { name, .. } => {
-                let mut path = state.path.clone();
-                path.push(id);
-                if !partial.quoted
-                    && starts_with(name, &partial.text)
-                    && tree.allows_path(&path, cx.permissions)
-                {
-                    push(found, name.to_lowercase(), name.to_string());
+/// One suggestion pass over a tree: the walk, the caller's allowed nodes and the word typed.
+struct Here<'a, H> {
+    tree: &'a CommandTree<H>,
+    walk: &'a Walk<'a, H>,
+    allowed: &'a [bool],
+    partial: &'a Word,
+    cx: &'a Context<'a>,
+}
+
+impl<H> Here<'_, H> {
+    fn children(&self, state: &State, found: &mut Suggestions) {
+        let partial = self.partial;
+        for (id, child) in self.tree.children(state.node) {
+            if !self.allowed[id.0 as usize] {
+                continue;
+            }
+
+            match &child.kind {
+                NodeKind::Literal { name, .. } => {
+                    if !partial.quoted && starts_with(name, &partial.text) {
+                        push(found, name.to_lowercase(), name.to_string());
+                    }
+                }
+                NodeKind::Argument { ty: ArgType::Player, .. } => {
+                    self.players(found);
+                    if let Some(skipped) = self.walk.skip_state(state, id) {
+                        self.children(&skipped, found);
+                    }
+                }
+                NodeKind::Argument { name, ty } => self.argument(name, ty, state, found),
+            }
+        }
+    }
+
+    fn argument(&self, name: &str, ty: &ArgType, state: &State, found: &mut Suggestions) {
+        let partial = &self.partial.text;
+        match ty {
+            ArgType::Choice { names, prefix } => {
+                for choice in names {
+                    let bare = strip_prefix(choice, prefix.as_deref());
+                    if starts_with(bare, partial) || starts_with(choice, partial) {
+                        push(found, quote(bare, false), choice.to_string());
+                    }
                 }
             }
-            NodeKind::Argument { ty: ArgType::Player, .. } => {
-                players(partial, cx, found);
-                if let Some(skipped) = walk.skip_state(state, id) {
-                    children(tree, walk, &skipped, partial, cx, found);
+            ArgType::Lookup { key, .. } => {
+                let lookup_cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
+                let candidates = self.cx.lookup.suggest(*key, partial, &lookup_cx);
+                names(&candidates, found);
+            }
+            ArgType::Repeat { element, .. } => self.argument(name, element, state, found),
+            _ => found.hints.push(ty.hint(name)),
+        }
+    }
+
+    fn players(&self, found: &mut Suggestions) {
+        let partial = self.partial;
+        let many = PermissionNode::parse(SELECTOR_MANY).expect("the selector node is valid");
+        let mut selectors = Vec::new();
+        if let Caller::Player(_) = self.cx.caller {
+            selectors.push("@s");
+        }
+
+        if self.cx.permissions.allows(&many) {
+            selectors.extend(["@a", "@w"]);
+        }
+
+        for selector in selectors {
+            if !partial.quoted && starts_with(selector, &partial.text) {
+                push(found, selector.to_owned(), selector.to_owned());
+            }
+        }
+
+        for player in self.cx.players.online(&partial.text) {
+            let label = format!("{} ({})", player.nickname, player.uid);
+            push(found, quote(&player.nickname, false), label);
+        }
+    }
+
+    /// Parameters in scope not given yet as `name=`, or the values of the one being typed.
+    fn named(&self, state: &State, found: &mut Suggestions) {
+        if self.partial.quoted {
+            return;
+        }
+
+        let params: Vec<&NamedParam> = state
+            .scope(self.tree)
+            .into_iter()
+            .filter(|param| {
+                let held = self.cx.permissions;
+                param.requires.as_ref().is_none_or(|node| held.allows(node))
+            })
+            .collect();
+
+        let partial = &self.partial.text;
+        if let Some((key, value)) = partial.split_once('=') {
+            let typed = params.iter().find(|param| {
+                param.name.eq_ignore_ascii_case(key) || param.prefix.eq_ignore_ascii_case(key)
+            });
+            if let Some(param) = typed {
+                self.param_value(param, key, value, state, found);
+            }
+            return;
+        }
+
+        for param in params {
+            let given = state.args.get(&param.name).is_some();
+            let typed = starts_with(&param.name, partial) || starts_with(&param.prefix, partial);
+            if !given && typed {
+                let label = format!("{} ({})", param.name, param.prefix);
+                push(found, format!("{}=", param.name), label);
+            }
+        }
+    }
+
+    /// After `key=`, which may open no quote: a name needing one goes in as its id.
+    fn param_value(
+        &self,
+        param: &NamedParam,
+        key: &str,
+        value: &str,
+        state: &State,
+        found: &mut Suggestions,
+    ) {
+        match &param.ty {
+            ArgType::Choice { names, prefix } => {
+                for choice in names {
+                    let bare = strip_prefix(choice, prefix.as_deref());
+                    if starts_with(bare, value) || starts_with(choice, value) {
+                        push(found, format!("{key}={bare}"), choice.to_string());
+                    }
                 }
             }
-            NodeKind::Argument { name, ty } => argument(name, ty, state, partial, cx, found),
+            ArgType::Lookup { key: table, .. } => {
+                let lookup_cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
+                for candidate in self.cx.lookup.suggest(*table, value, &lookup_cx) {
+                    let bare = quote(&candidate.name, false) == candidate.name.as_ref();
+                    let word = match bare {
+                        true => candidate.name.to_string(),
+                        false => candidate.id.to_string(),
+                    };
+                    push(found, format!("{key}={word}"), candidate.label());
+                }
+            }
+            ty => found.hints.push(ty.hint(&param.name)),
         }
     }
 }
 
-fn argument(
-    name: &str,
-    ty: &ArgType,
-    state: &State,
-    partial: &Word,
-    cx: &Context<'_>,
-    found: &mut Suggestions,
-) {
-    match ty {
-        ArgType::Choice { names, prefix } => {
-            for choice in names {
-                let bare = strip_prefix(choice, prefix.as_deref());
-                if starts_with(bare, &partial.text) || starts_with(choice, &partial.text) {
-                    push(found, quote(bare, false), choice.to_string());
+impl<H> Walk<'_, H> {
+    /// Readings that take every word; flagged ones ended in named parameters, so only more follow.
+    pub(crate) fn frontier(&self, state: State, out: &mut Vec<(State, bool)>) {
+        let Some(word) = self.words.get(state.pos) else {
+            out.push((state, false));
+            return;
+        };
+
+        let literal = self
+            .tree
+            .children(state.node)
+            .find(|(_, child)| !word.quoted && child.kind.matches_literal(&word.text));
+        if let Some((id, child)) = literal {
+            let mut next = state.enter(id, state.pos + 1);
+            next.args.insert_literal(child.kind.name());
+            return self.frontier(next, out);
+        }
+
+        let named = self.looks_named(word);
+        for (id, child) in self.tree.children(state.node) {
+            let NodeKind::Argument { name, ty } = &child.kind else {
+                continue;
+            };
+
+            if *ty == ArgType::Player {
+                self.frontier_player(&state, id, word, named, out);
+            } else if !named || ty.is_typed_word() {
+                self.frontier_argument(&state, id, name, ty, out);
+            }
+        }
+
+        if self.tree.node(state.node).run.is_some()
+            && let Ok(done) = self.named(state)
+        {
+            out.push((done, true));
+        }
+    }
+
+    fn frontier_player(
+        &self,
+        state: &State,
+        id: NodeId,
+        word: &Word,
+        named: bool,
+        out: &mut Vec<(State, bool)>,
+    ) {
+        let supplied = matches!(self.cx.target, TargetSource::Supplied(_));
+        let explicit = !word.quoted && word.text.starts_with('@');
+        if let Some(skipped) = self.skip_state(state, id).filter(|_| supplied || !explicit) {
+            self.frontier(skipped, out);
+        }
+
+        if named || supplied {
+            return;
+        }
+
+        if let Ok(spec) = player::parse(word, self.cx.caller, self.cx.players) {
+            self.frontier(state.aim(id, state.pos + 1, spec), out);
+        }
+    }
+
+    fn frontier_argument(
+        &self,
+        state: &State,
+        id: NodeId,
+        name: &str,
+        ty: &ArgType,
+        out: &mut Vec<(State, bool)>,
+    ) {
+        let rest = &self.words[state.pos..];
+        let taken = rest.iter().take_while(|word| !self.looks_named(word));
+        match ty {
+            ArgType::Greedy { .. } => {
+                let count = taken.count();
+                self.frontier(state.enter(id, state.pos + count), out);
+            }
+            ArgType::Repeat { min, .. } => {
+                let parsed =
+                    taken.take_while(|word| self.parse_value(ty, name, word, state).is_ok());
+                for count in (*min).max(1)..=parsed.count() {
+                    self.frontier(state.enter(id, state.pos + count), out);
+                }
+            }
+            _ => {
+                if let Ok(value) = self.parse_value(ty, name, &rest[0], state) {
+                    let mut next = state.enter(id, state.pos + 1);
+                    next.args.insert(name, value);
+                    self.frontier(next, out);
                 }
             }
         }
-        ArgType::Lookup { key, .. } => {
-            let cx_lookup = LookupCx { target: state.target.as_ref(), parsed: &state.args };
-            let candidates = cx.lookup.suggest(*key, &partial.text, &cx_lookup);
-            names(&candidates, found);
-        }
-        ArgType::Repeat { element, .. } => argument(name, element, state, partial, cx, found),
-        _ => found.hints.push(ty.hint(name)),
     }
 }
 
@@ -196,44 +386,6 @@ fn names(candidates: &[Candidate], found: &mut Suggestions) {
     }
 }
 
-fn players(partial: &Word, cx: &Context<'_>, found: &mut Suggestions) {
-    let selectors = match cx.caller {
-        Caller::Player(_) => ["@s", "@a", "@w"].as_slice(),
-        Caller::Operator => ["@a", "@w"].as_slice(),
-    };
-
-    for selector in selectors {
-        if !partial.quoted && starts_with(selector, &partial.text) {
-            push(found, (*selector).to_owned(), (*selector).to_owned());
-        }
-    }
-
-    for player in cx.players.online(&partial.text) {
-        let label = format!("{} ({})", player.nickname, player.uid);
-        push(found, quote(&player.nickname, false), label);
-    }
-}
-
-/// Parameters in scope that the line has not given yet, inserted as `name=`.
-fn named<H>(tree: &CommandTree<H>, state: &State, partial: &Word, found: &mut Suggestions) {
-    if partial.quoted {
-        return;
-    }
-
-    for param in state.scope(tree) {
-        let given = state.args.get(&param.name).is_some();
-        let typed =
-            starts_with(&param.name, &partial.text) || starts_with(&param.prefix, &partial.text);
-        if !given && typed {
-            push(
-                found,
-                format!("{}=", param.name),
-                format!("{} ({})", param.name, param.prefix),
-            );
-        }
-    }
-}
-
 fn push(found: &mut Suggestions, insert: String, label: String) {
     if !found.items.iter().any(|item| item.insert == insert) {
         found.items.push(Suggestion { insert, label });
@@ -249,15 +401,17 @@ mod tests {
     use open_shen_types::PermissionSet;
 
     use super::*;
+    use crate::lookup::LookupKey;
     use crate::parse::TargetSource;
     use crate::player::PlayerSpec;
     use crate::testing;
+    use crate::tree::{arg, command};
 
     fn at(held: &str, line: &str) -> Suggestions {
         let held = PermissionSet::parse(held).unwrap();
         let cx = testing::context(&held, TargetSource::None);
 
-        suggest(&testing::registry(), line, line.len(), &cx)
+        testing::registry().suggest(line, line.len(), &cx)
     }
 
     fn inserts(found: &Suggestions) -> Vec<&str> {
@@ -272,6 +426,35 @@ mod tests {
     fn the_first_word_offers_the_commands_the_caller_may_run() {
         assert_eq!(inserts(&at("*", "/g")), ["/give"]);
         assert_eq!(inserts(&at("command.heal", "")), ["heal", "help", "target"]);
+    }
+
+    #[test]
+    fn one_command_mark_is_dropped_like_the_parser_does() {
+        assert_eq!(inserts(&at("*", "!gi")), ["!give"]);
+        assert!(inserts(&at("*", "//gi")).is_empty());
+        assert_eq!(inserts(&at("*", "/ quest acc")), ["accept"]);
+        assert_eq!(inserts(&at("*", "/quest acc")), ["accept"]);
+    }
+
+    #[test]
+    fn a_command_the_caller_may_not_run_suggests_nothing() {
+        let found = at("command.give", "quest ");
+
+        assert!(found.items.is_empty() && found.hints.is_empty());
+        assert!(inserts(&at("command.give", "spawn monster @s 2010 ")).is_empty());
+    }
+
+    #[test]
+    fn a_branch_the_caller_lacks_suggests_neither_players_nor_names() {
+        let held = "command.quest.*,-command.quest.clear";
+
+        assert!(inserts(&at(held, "quest clear ")).is_empty());
+        assert_eq!(inserts(&at(held, "quest accept @")), ["@s"]);
+    }
+
+    #[test]
+    fn many_player_selectors_need_their_grant() {
+        assert_eq!(inserts(&at("command.give", "give @")), ["@s"]);
     }
 
     #[test]
@@ -304,7 +487,7 @@ mod tests {
         let held = PermissionSet::all();
         let cx = testing::context(&held, TargetSource::Remembered(PlayerSpec::Caller));
 
-        let found = suggest(&testing::registry(), "give m", 6, &cx);
+        let found = testing::registry().suggest("give m", 6, &cx);
 
         assert_eq!(inserts(&found), ["Mora", "\"Mystic Enhancement Ore\""]);
     }
@@ -316,13 +499,11 @@ mod tests {
             let held = PermissionSet::all();
             let cx = testing::context(&held, TargetSource::None);
             let registry = CommandRegistry::new(vec![
-                crate::tree::command("avatar", "command.avatar").then(
-                    crate::tree::arg("avatar", ArgType::lookup(crate::lookup::LookupKey::Avatar))
-                        .runs("avatar"),
-                ),
+                command("avatar", "command.avatar")
+                    .then(arg("avatar", ArgType::lookup(LookupKey::Avatar)).runs("avatar")),
             ])
             .unwrap();
-            suggest(&registry, "avatar tra", 10, &cx)
+            registry.suggest("avatar tra", 10, &cx)
         };
 
         assert_eq!(inserts(&items), ["Mora", "\"Mystic Enhancement Ore\""]);
@@ -349,6 +530,41 @@ mod tests {
             ["count=", "ahead="]
         );
         assert_eq!(inserts(&at("*", "spawn monster @s 2010 a")), ["ahead="]);
+    }
+
+    #[test]
+    fn a_named_parameter_completes_its_values() {
+        assert_eq!(
+            inserts(&at("*", "quest-report live m=")),
+            ["m=Prologue", "m=35200"]
+        );
+        assert_eq!(
+            inserts(&at("*", "quest-report live main=pro")),
+            ["main=Prologue"]
+        );
+    }
+
+    #[test]
+    fn a_parameter_the_caller_lacks_is_not_offered() {
+        let registry = CommandRegistry::new(vec![
+            command("drop", "command.drop").then(
+                arg("item", ArgType::lookup(LookupKey::Item))
+                    .named("x", "count", ArgType::int(1, 9))
+                    .param(
+                        crate::tree::param("r", "rare", ArgType::int(1, 9))
+                            .requires("command.drop.rare"),
+                    )
+                    .runs("drop"),
+            ),
+        ])
+        .unwrap();
+        let held = PermissionSet::parse("command.drop").unwrap();
+        let cx = testing::context(&held, TargetSource::None);
+
+        assert_eq!(
+            inserts(&registry.suggest("drop mora ", 10, &cx)),
+            ["count="]
+        );
     }
 
     #[test]

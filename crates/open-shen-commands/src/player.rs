@@ -4,7 +4,7 @@ use std::fmt::{self, Display};
 
 use open_shen_types::Uid;
 
-use crate::error::{ErrorKind, Failure};
+use crate::error::ErrorKind;
 use crate::reader::Word;
 
 /// Who sent the line: a player in chat or GM talk, or an operator at the console or with a token.
@@ -40,37 +40,6 @@ impl PlayerSpec {
     pub fn is_many(self) -> bool {
         matches!(self, Self::All | Self::World)
     }
-
-    /// The uids this target names, `@w` in the world of `host` or else the caller's.
-    pub fn expand(
-        self,
-        caller: Caller,
-        host: Option<Uid>,
-        players: &dyn Players,
-    ) -> Result<Vec<Uid>, Failure> {
-        match self {
-            Self::Caller => caller
-                .uid()
-                .map(|uid| vec![uid])
-                .ok_or_else(|| Failure::invalid(ErrorKind::SelfNeedsPlayer.to_string())),
-            Self::Uid(uid) => Ok(vec![uid]),
-            Self::All => match players.online("") {
-                online if online.is_empty() => Err(Failure::not_found("No player is online.")),
-                online => Ok(online.into_iter().map(|player| player.uid).collect()),
-            },
-            Self::World => {
-                let Some(host) = host.or(caller.uid()) else {
-                    return Err(Failure::invalid(
-                        "@w needs a player whose world it means. Remember one with target first.",
-                    ));
-                };
-
-                players.world_of(host).ok_or_else(|| {
-                    Failure::not_found(format!("Player {host} is offline, so @w has no world."))
-                })
-            }
-        }
-    }
 }
 
 impl Display for PlayerSpec {
@@ -94,9 +63,6 @@ pub struct OnlinePlayer {
 pub trait Players {
     /// Online players whose nickname starts with `prefix` in any case; `""` lists all of them.
     fn online(&self, prefix: &str) -> Vec<OnlinePlayer>;
-
-    /// Everyone in the world `host` is in, or `None` when `host` is offline.
-    fn world_of(&self, host: Uid) -> Option<Vec<Uid>>;
 
     /// Whether a bare number names a player; `@<uid>` skips this check.
     fn known(&self, uid: Uid) -> bool;
@@ -154,11 +120,12 @@ fn nickname(name: &str, players: &dyn Players) -> Result<PlayerSpec, ErrorKind> 
     }
 }
 
+/// Uid 0 is never a player, so `@0` is refused like an oversized uid.
 fn uid(digits: &str) -> Result<Uid, ErrorKind> {
-    digits
-        .parse()
-        .map(Uid)
-        .map_err(|_| ErrorKind::BadUid { got: digits.into() })
+    match digits.parse() {
+        Ok(0) | Err(_) => Err(ErrorKind::BadUid { got: digits.into() }),
+        Ok(uid) => Ok(Uid(uid)),
+    }
 }
 
 pub(crate) fn is_decimal(word: &str) -> bool {
@@ -170,22 +137,6 @@ mod tests {
     use super::*;
     use crate::reader::read;
     use crate::testing::{LUMINE, ME, Online};
-
-    struct Nobody;
-
-    impl Players for Nobody {
-        fn online(&self, _: &str) -> Vec<OnlinePlayer> {
-            Vec::new()
-        }
-
-        fn world_of(&self, _: Uid) -> Option<Vec<Uid>> {
-            None
-        }
-
-        fn known(&self, _: Uid) -> bool {
-            false
-        }
-    }
 
     fn spec(line: &str, caller: Caller) -> Result<PlayerSpec, ErrorKind> {
         parse(&read(line).unwrap()[0], caller, &Online)
@@ -267,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_selector_or_an_oversized_uid_is_refused() {
+    fn an_unknown_selector_a_zero_uid_or_an_oversized_one_is_refused() {
         assert_eq!(
             spec("@p", Caller::Operator),
             Err(ErrorKind::BadSelector { got: "@p".into() })
@@ -276,41 +227,9 @@ mod tests {
             spec("@99999999999", Caller::Operator),
             Err(ErrorKind::BadUid { got: "99999999999".into() })
         );
-    }
-
-    #[test]
-    fn selectors_expand_through_the_online_players() {
-        let me = Caller::Player(ME);
-
-        assert_eq!(PlayerSpec::Caller.expand(me, None, &Online), Ok(vec![ME]));
-        assert_eq!(PlayerSpec::All.expand(me, None, &Online).unwrap().len(), 3);
         assert_eq!(
-            PlayerSpec::World.expand(me, None, &Online),
-            Ok(vec![ME, LUMINE])
-        );
-        assert_eq!(
-            PlayerSpec::World.expand(Caller::Operator, Some(LUMINE), &Online),
-            Ok(vec![ME, LUMINE])
-        );
-    }
-
-    #[test]
-    fn selectors_with_nobody_to_expand_to_are_refused() {
-        let empty = PlayerSpec::All
-            .expand(Caller::Operator, None, &Nobody)
-            .unwrap_err();
-        let no_host = PlayerSpec::World
-            .expand(Caller::Operator, None, &Online)
-            .unwrap_err();
-        let offline = PlayerSpec::World.expand(Caller::Operator, Some(Uid(9)), &Online);
-
-        assert_eq!(empty.text.to_plain(), "No player is online.");
-        assert_eq!(no_host.kind, crate::FailureKind::Invalid);
-        assert!(offline.is_err());
-        assert!(
-            PlayerSpec::Caller
-                .expand(Caller::Operator, None, &Online)
-                .is_err()
+            spec("@0", Caller::Operator),
+            Err(ErrorKind::BadUid { got: "0".into() })
         );
     }
 }
