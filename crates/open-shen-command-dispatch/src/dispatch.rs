@@ -17,6 +17,7 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
 use open_shen_transport::{Broker, Context as TraceContext};
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
 use tracing::warn;
 
@@ -39,6 +40,8 @@ pub struct Dispatcher<K: Hooks> {
     registry: RwLock<CommandRegistry<K::Handler>>,
     unknown_refresh: RefreshGate,
     online: OnlineTable,
+    /// Held across a fetch of `online`, so overlapping lines share one.
+    fetching: AsyncMutex<()>,
 }
 
 /// When an unknown name last fetched node's table.
@@ -180,6 +183,7 @@ impl<K: Hooks> Dispatcher<K> {
             registry: RwLock::new(registry),
             unknown_refresh: RefreshGate::default(),
             online: OnlineTable::default(),
+            fetching: AsyncMutex::new(()),
         }
     }
 
@@ -279,16 +283,27 @@ impl<K: Hooks> Dispatcher<K> {
             }
         }
 
-        let snapshot = match self.fetch_online().await {
+        let snapshot = self.fresh_online(&snapshot).await;
+
+        self.plan(line, &*snapshot)
+    }
+
+    /// A table newer than `seen`, one fetch however many lines ask for it at once.
+    async fn fresh_online(&self, seen: &Arc<Snapshot>) -> Arc<Snapshot> {
+        let _fetching = self.fetching.lock().await;
+        let current = self.online.current();
+        if !Arc::ptr_eq(&current, seen) {
+            return current;
+        }
+
+        match self.fetch_online().await {
             Ok(fresh) => fresh,
             // Kept as fresh, so a node outage costs one failed fetch per gap, not one per line.
             Err(error) => {
                 warn!("node's online table not refreshed: {error}");
-                self.online.store(snapshot.players().to_vec())
+                self.online.store(seen.players().to_vec())
             }
-        };
-
-        self.plan(line, &*snapshot)
+        }
     }
 
     async fn fetch_online(&self) -> Result<Arc<Snapshot>, AdminError> {
@@ -304,16 +319,9 @@ impl<K: Hooks> Dispatcher<K> {
     /// Node's online table, fetched again once it is old.
     async fn online_now(&self) -> Arc<Snapshot> {
         let snapshot = self.online.current();
-        if !snapshot.old() {
-            return snapshot;
-        }
-
-        match self.fetch_online().await {
-            Ok(fresh) => fresh,
-            Err(error) => {
-                warn!("node's online table not refreshed: {error}");
-                self.online.store(snapshot.players().to_vec())
-            }
+        match snapshot.old() {
+            true => self.fresh_online(&snapshot).await,
+            false => snapshot,
         }
     }
 
@@ -530,6 +538,7 @@ impl<K: Hooks> Dispatcher<K> {
     async fn members(&self, many: Many, line: &Line<'_>) -> Result<Vec<Uid>, AdminError> {
         match many {
             Many::All => {
+                let _fetching = self.fetching.lock().await;
                 let online = self.fetch_online().await?;
                 Ok(online.players().iter().map(|player| player.uid).collect())
             }
