@@ -171,6 +171,7 @@ mod editor {
 
     type LineEditor = rustyline::Editor<Completion, MemHistory>;
     type SharedPlayers = Arc<Mutex<Box<dyn Players + Send + Sync>>>;
+    type Queued = Arc<Mutex<std_mpsc::Receiver<String>>>;
 
     /// A gather waits on every world, so Tab and the hints read the last one instead.
     const PLAYERS_REFRESH: Duration = Duration::from_secs(2);
@@ -189,6 +190,7 @@ mod editor {
         color: Option<ColorDepth>,
         thread: JoinHandle<()>,
         logs: PrinterGuard,
+        queued: Queued,
     }
 
     /// `None` leaves stdin to the plain reader: no terminal, a dumb one, or a background job.
@@ -232,8 +234,8 @@ mod editor {
         };
 
         // Before the first prompt, so no log line lands on it unseen.
-        let logs = match queue_lines(printer) {
-            Ok(printer) => print_logs_with(printer),
+        let (logs, queued) = match queue_lines(printer) {
+            Ok((printer, queued)) => (print_logs_with(printer), queued),
             Err(error) => {
                 warn!("no console editor, its log thread did not start: {error}");
                 return None;
@@ -257,13 +259,29 @@ mod editor {
         ignore_sigttou();
         hold_terminal(saved);
 
-        Some(Editor { lines, targets, players, color, thread, logs })
+        Some(Editor {
+            lines,
+            targets,
+            players,
+            color,
+            thread,
+            logs,
+            queued,
+        })
     }
 
     impl Editor {
         /// Runs the editor's lines, then hands the terminal back as it was.
         pub(super) async fn serve(self, handle: &ConsoleHandle, shutdown: &CancellationToken) {
-            let Self { lines, targets, players, color, thread, logs } = self;
+            let Self {
+                lines,
+                targets,
+                players,
+                color,
+                thread,
+                logs,
+                queued,
+            } = self;
             let served = serve_lines(handle, lines, color, shutdown, move |target| {
                 // Fails only once the editor thread has ended, and its lines close with it.
                 let _ = targets.send(target);
@@ -287,6 +305,9 @@ mod editor {
             if READING.load(Ordering::SeqCst) {
                 restore_terminal();
                 println!();
+                for line in unprinted(&queued) {
+                    print!("{line}");
+                }
             }
         }
     }
@@ -379,21 +400,38 @@ mod editor {
     }
 
     /// Hands log lines to a thread of their own: rustyline's printer blocks while a Tab waits.
-    fn queue_lines(mut printer: impl ExternalPrinter + Send + 'static) -> io::Result<LinePrinter> {
+    fn queue_lines(
+        mut printer: impl ExternalPrinter + Send + 'static,
+    ) -> io::Result<(LinePrinter, Queued)> {
         let (queue, queued) = std_mpsc::sync_channel::<String>(QUEUED_LOG_LINES);
+        let queued = Arc::new(Mutex::new(queued));
+        let taken = queued.clone();
         thread::Builder::new()
             .name("console-logs".to_owned())
             .spawn(move || {
-                for line in queued {
+                loop {
+                    let Ok(line) = taken.lock().unwrap_or_else(PoisonError::into_inner).recv()
+                    else {
+                        return;
+                    };
+
                     if let Err(error) = printer.print(line) {
                         eprintln!("a log line missed the console: {error}");
                     }
                 }
             })?;
 
-        Ok(Box::new(move |line| {
-            queue.try_send(line).map_err(io::Error::other)
-        }))
+        let print: LinePrinter =
+            Box::new(move |line| queue.try_send(line).map_err(io::Error::other));
+
+        Ok((print, queued))
+    }
+
+    /// The lines the log thread never took; call after dropping the printer, or it waits.
+    fn unprinted(queued: &Queued) -> Vec<String> {
+        let queued = queued.lock().unwrap_or_else(PoisonError::into_inner);
+
+        queued.try_iter().collect()
     }
 
     fn prompt(target: Option<PlayerSpec>) -> String {
@@ -782,7 +820,7 @@ mod editor {
         #[test]
         fn a_stuck_editor_turns_log_lines_away_instead_of_blocking_the_logger() {
             let (release, stuck) = std_mpsc::channel::<()>();
-            let mut print = queue_lines(Stuck(stuck)).unwrap();
+            let (mut print, _queued) = queue_lines(Stuck(stuck)).unwrap();
 
             let refused = (0..QUEUED_LOG_LINES + 2)
                 .filter(|_| print("line\n".to_owned()).is_err())
@@ -790,6 +828,21 @@ mod editor {
             drop(release);
 
             assert!(refused > 0);
+        }
+
+        #[test]
+        fn lines_queued_behind_a_stuck_editor_are_left_for_stdout() {
+            let (release, stuck) = std_mpsc::channel::<()>();
+            let (mut print, queued) = queue_lines(Stuck(stuck)).unwrap();
+            for line in ["first\n", "second\n", "third\n"] {
+                print(line.to_owned()).unwrap();
+            }
+            drop(print);
+
+            let left = unprinted(&queued);
+            drop(release);
+
+            assert!(left.ends_with(&["second\n".to_owned(), "third\n".to_owned()]));
         }
 
         #[test]
