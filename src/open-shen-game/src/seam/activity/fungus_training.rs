@@ -37,7 +37,7 @@ use open_shen_world_scene::ids::{EntityIndex, InScene};
 use open_shen_world_scene::team::entities::team_entity;
 use tracing::debug;
 
-use crate::console::args::ArgReader;
+use crate::commands::args::ArgReader;
 
 const TRAINING: &str = "DUNGEON_FUNGUS_FIGHTER_TRAINING";
 
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn the_console_parses_each_request_and_refuses_a_bad_line() {
-        let parse = |line: &str| console_arg(&crate::console::args::tokenize(line).unwrap());
+        let parse = |line: &str| console_arg(&crate::commands::args::tokenize(line).unwrap());
 
         let select = TrainingAction::Select { fight: vec![1, 5], backup: vec![9] };
         assert_eq!(parse("select 1,5 9"), Ok(select));

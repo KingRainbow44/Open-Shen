@@ -18,7 +18,7 @@ use tracing::{Instrument, info_span};
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
-use crate::console::{CommandRegistry, ConsoleHandle};
+use crate::commands::{CommandRegistry, ConsoleHandle};
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;

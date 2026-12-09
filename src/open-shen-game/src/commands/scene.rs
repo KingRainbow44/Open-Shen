@@ -524,7 +524,7 @@ fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::console::args::tokenize;
+    use crate::commands::args::tokenize;
 
     #[test]
     fn suite_takes_a_group_and_a_suite_id() {

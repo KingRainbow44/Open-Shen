@@ -1,11 +1,5 @@
 //! `run_line`: the path from a typed line to an admin request, shared by every frontend.
 
-#[cfg(feature = "feature-social")]
-pub(crate) mod chat;
-pub(crate) mod gm_talk;
-pub(crate) mod serve;
-pub mod stdin;
-
 use open_shen_transport::admin::{
     AdminError, AdminOp, AdminOutcome, AdminRequest, Caller, CustomOp, admin_op, flag_node,
 };
@@ -395,7 +389,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::console::commands;
+    use crate::commands;
 
     const ME: Uid = Uid(100_000_001);
     const OTHER: Uid = Uid(100_000_002);

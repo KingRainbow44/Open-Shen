@@ -18,9 +18,9 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::debug;
 
-use crate::console::commands;
-use crate::console::exec::exec;
-use crate::console::handle::{Console, LineCall};
+use crate::admin::exec::exec;
+use crate::commands;
+use crate::commands::handle::{Console, LineCall};
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
 /// How often the region's command table is fetched from node.

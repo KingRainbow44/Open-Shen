@@ -131,8 +131,8 @@ mod tests {
     use open_shen_transport::admin::AdminOp;
 
     use super::*;
-    use crate::console::args::{ArgError, ArgReader, Names};
-    use crate::console::{AccountCall, Builtin};
+    use crate::commands::args::{ArgError, ArgReader, Names};
+    use crate::commands::{AccountCall, Builtin};
     use crate::runtime::RuntimeEnv;
 
     fn spec(

@@ -16,7 +16,7 @@ use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::world::WorldState;
 
 use super::vintage::{PARTS_MAX, node_arg};
-use crate::console::args::ArgReader;
+use crate::commands::args::ArgReader;
 
 pub(crate) const WINTERCAMP_USAGE: &str =
     "wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]";

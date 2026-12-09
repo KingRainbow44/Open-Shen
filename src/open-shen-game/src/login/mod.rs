@@ -66,7 +66,7 @@ fn register(registrar: &mut Registrar) {
     registrar.on_request::<PlayerForceExitReq, _>(crate::save::on_force_exit);
     // Whatever the plugin order: without player-core it answers FAIL, as no born screen was sent.
     registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
-    registrar.on_notify::<GmTalkReq>(crate::console::frontend::gm_talk::on_gm_talk);
+    registrar.on_notify::<GmTalkReq>(crate::gm_talk::on_gm_talk);
 }
 
 /// Node's epoch for one login of a uid.

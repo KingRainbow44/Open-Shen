@@ -1,9 +1,14 @@
 //! The game server: world tasks, session routing, offline operations.
 
+pub mod admin;
 pub mod builder;
+#[cfg(feature = "feature-social")]
+pub(crate) mod chat;
+pub mod commands;
 pub mod config;
 pub mod console;
 pub mod coop;
+pub(crate) mod gm_talk;
 pub mod login;
 pub(crate) mod multi;
 pub mod preset;
@@ -43,9 +48,9 @@ use tracing::{Instrument, debug, error, info, info_span, warn};
 pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
 
+use commands::handle::Console;
+use commands::{CommandRegistry, ConsoleHandle};
 use config::ConsoleConfig;
-use console::handle::Console;
-use console::{CommandRegistry, ConsoleHandle};
 use coop::CoopService;
 use login::segment_crc::{self, SegmentTrees, TreeFileError};
 use login::{LoginService, PresenceTask};
@@ -377,7 +382,7 @@ async fn start_console(
         .lang()
         .expect("console language validated at config load");
     let console = Arc::new(Console::new(env.clone(), lang, config.reply_timeout()));
-    let serving = console::frontend::serve::start(console.clone(), stop).await?;
+    let serving = admin::serve::start(console.clone(), stop).await?;
     handle.attach(&console);
 
     Ok((console, serving))

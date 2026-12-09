@@ -30,7 +30,7 @@ use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldHandle, WorldInput, WorldKey, WorldStats,
     WorldTaskId,
 };
-use crate::console::Commands;
+use crate::commands::Commands;
 use crate::multi::ServerCalls;
 use crate::save::cadence::LastSave;
 use crate::save::{self, LeaveReason};

@@ -105,7 +105,7 @@ pub struct WorldPreset {
     #[cfg(feature = "feature-social")]
     contact: Option<open_shen_feature_social::chat::contact::ContactProfile>,
     #[cfg(feature = "feature-social")]
-    chat: crate::console::frontend::chat::ChatFrontend,
+    chat: crate::chat::ChatFrontend,
     /// `None` keeps the pack's overlay.
     #[cfg(feature = "feature-exploration")]
     death_zones: Option<
@@ -245,9 +245,9 @@ impl WorldPreset {
             contact: game
                 .console
                 .chat
-                .then(|| crate::console::frontend::chat::contact_profile(&game.console)),
+                .then(|| crate::chat::contact_profile(&game.console)),
             #[cfg(feature = "feature-social")]
-            chat: crate::console::frontend::chat::ChatFrontend { enabled: game.console.chat },
+            chat: crate::chat::ChatFrontend { enabled: game.console.chat },
             #[cfg(feature = "feature-exploration")]
             death_zones: None,
         }

@@ -33,7 +33,7 @@ built against that document.
 - Proto: base `GmTalkReq` becomes command 2351, the next unused base id (`schema.lock`). The v72
   crate already pairs it by name with 7.2's 5773 (`extra.proto`), so the gate decodes it and
   forwards it like any routed client packet; `GmTalkRsp` was already 783 <-> 28826.
-- Game: `console/frontend/gm_talk.rs`, registered by login's plugin with `on_notify`. The handler defers,
+- Game: `gm_talk.rs`, registered by login's plugin with `on_notify`. The handler defers,
   then answers on `env.audits` (as chat does) and responds on the player's current world with the
   request's seq, dropping the answer when the login epoch changed.
   - Plain text: `Console::outcome` then `render`, the same as `Console::execute`, so `Ok` is

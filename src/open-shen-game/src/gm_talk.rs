@@ -26,9 +26,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
 
-use super::render;
-use crate::console::handle::LineCall;
-use crate::console::registry::CommandRegistry;
+use crate::commands::handle::LineCall;
+use crate::commands::line::render;
+use crate::commands::registry::CommandRegistry;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, defer};
@@ -1021,7 +1021,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::console::handle::Console;
+    use crate::commands::handle::Console;
     use crate::runtime::testing::{big, empty_registry, env, test_pack};
 
     const UID: Uid = Uid(100_000_001);

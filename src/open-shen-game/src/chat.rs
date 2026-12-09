@@ -8,9 +8,9 @@ use open_shen_types::{AvatarId, Uid};
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tracing::debug;
 
+use crate::commands::handle::{Console, LineCall};
+use crate::commands::{Executed, TargetChange};
 use crate::config::ConsoleConfig;
-use crate::console::handle::{Console, LineCall};
-use crate::console::{Executed, TargetChange};
 use crate::login::LoginEpoch;
 use crate::login::language::{ClientLanguage, text_map};
 use crate::runtime::{RuntimeEnv, defer};

@@ -47,8 +47,7 @@ use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::warn;
 
-use super::Commands;
-use super::commands::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+use crate::commands::{Commands, MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 use crate::coop::reachable;
 
 /// The 7.2 client acks too slowly for a whole map's events at once, and the gate then drops it.
@@ -722,7 +721,7 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
-    use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule, commands};
+    use crate::commands::{self, CommandRegistry, CommandSpec, SpecKind, TargetRule};
     use crate::runtime::testing::fixture_pack;
 
     fn rain(_: &mut World, _: Entity, args: &[String]) -> Result<Vec<String>, String> {
@@ -1388,7 +1387,7 @@ mod tests {
         quests.run(QuestAction::ACCEPT, TALKED_STEP, false).unwrap();
         let player = quests.player;
         let mut run = |line: &str| {
-            let words = super::super::args::tokenize(line).unwrap();
+            let words = crate::commands::args::tokenize(line).unwrap();
             commands::talk(&mut quests.world, player, &words)
         };
 
