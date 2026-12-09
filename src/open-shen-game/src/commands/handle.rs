@@ -781,8 +781,8 @@ mod tests {
             executed.lines(),
             [
                 "Error: The command failed for all 2 players.",
-                "100000001: Player 100000001 is offline. This command needs an online player.",
-                "100000002: Player 100000002 is offline. This command needs an online player.",
+                "Player 100000001 is offline. This command needs an online player.",
+                "Player 100000002 is offline. This command needs an online player.",
             ]
         );
         let mut targets: Vec<u32> = rows.iter().map(|row| row.target_uid).collect();
@@ -833,6 +833,72 @@ mod tests {
             (entry.target_uid, entry.canonical_line.as_str()),
             (0, "heal @a")
         );
+        no_more_rows(&mut audits).await;
+    }
+
+    /// Node locating every asked uid online on this game.
+    async fn all_here(bus: &InProcessBus) {
+        let node = region(bus, ServiceKind::Node);
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+
+        tokio::spawn(async move {
+            while let Some(asked) = locates.next().await {
+                let located = asked.message.uids.iter().map(|&uid| PlayerLocation {
+                    uid,
+                    presence: PlayerPresence::ONLINE,
+                    game_id: GAME.get(),
+                    ..PlayerLocation::default()
+                });
+                let located = LocatePlayersRsp {
+                    players: located.collect(),
+                    ..LocatePlayersRsp::default()
+                };
+                asked.reply(&located).await.unwrap();
+            }
+        });
+    }
+
+    #[tokio::test]
+    async fn at_w_from_a_player_runs_the_line_for_everyone_in_their_world() {
+        let (bus, game) = game_broker();
+        all_here(&bus).await;
+        let region_game = region(&bus, ServiceKind::Game);
+        let command = region_game.route_to(&game::ADMIN_COMMAND, GAME);
+        let mut commands = region_game.serve(&command, Delivery::Fanout).await.unwrap();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let player = Caller::Player(Uid(100_000_001));
+
+        let held = "command.heal,command.heal.others,command.selector.many";
+        let ran = spawn_line(&console, player, held, "heal @w");
+        let members = within(commands.next()).await.unwrap();
+        assert_eq!(members.message.uid, 100_000_001);
+        let listed = AdminCommandRsp {
+            output: vec!["100000001".to_owned(), "100000002".to_owned()],
+            ..AdminCommandRsp::default()
+        };
+        members.reply(&listed).await.unwrap();
+        let mut healed = Vec::new();
+        for _ in 0..2 {
+            let heal = within(commands.next()).await.unwrap();
+            healed.push(heal.message.uid);
+            let reply = AdminCommandRsp {
+                output: vec!["healed 4 avatars".to_owned()],
+                ..AdminCommandRsp::default()
+            };
+            heal.reply(&reply).await.unwrap();
+        }
+        let rows = [next_row(&mut audits).await, next_row(&mut audits).await];
+
+        let executed = within(ran).await.unwrap();
+        assert_eq!(
+            executed.lines(),
+            ["The command ran for 2 players.", "healed 4 avatars"]
+        );
+        healed.sort_unstable();
+        assert_eq!(healed, [100_000_001, 100_000_002]);
+        assert!(rows.iter().all(|row| row.op == "heal"));
         no_more_rows(&mut audits).await;
     }
 

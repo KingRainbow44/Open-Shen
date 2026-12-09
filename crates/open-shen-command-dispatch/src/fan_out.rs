@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use open_shen_commands::Reply;
+use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::Uid;
@@ -14,8 +15,8 @@ use crate::hook::{BoxFuture, Ran};
 /// Calls in flight at once; `@a` on a full region must not flood the router.
 pub(crate) const MAX_FAN_OUT: usize = 8;
 
-/// Failure lines shown before the rest fold into "...and N more."
-const FAILURES_SHOWN: usize = 5;
+/// Detail lines shown before the rest fold into "...and N more."
+const SHOWN: usize = 5;
 
 /// Runs `launch` on each call, at most `MAX_FAN_OUT` at once, answered lowest uid first.
 pub(crate) async fn fan_out<T>(
@@ -52,15 +53,19 @@ pub(crate) async fn fan_out<T>(
     ran
 }
 
-/// The calls' replies as one line, then a line per failure, the tail cut to "...and N more."
+/// A count line, then the replies: once when all alike, else a line per player, failures first.
 pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
     let total = ran.len();
-    let failed: Vec<(Uid, AdminError)> = ran
-        .into_iter()
-        .filter_map(|(uid, ran)| ran.err().map(|error| (uid, error)))
-        .collect();
+    let mut replies = Vec::new();
+    let mut failed = Vec::new();
+    for (uid, ran) in ran {
+        match ran {
+            Ok(lines) => replies.push((uid, lines)),
+            Err(error) => failed.push((uid, error)),
+        }
+    }
 
-    let mut reply = match (failed.len(), total - failed.len()) {
+    let mut reply = match (failed.len(), replies.len()) {
         (0, _) => Reply::success(format!("The command ran for {} players.", count(total))),
         (_, 0) => Reply::error(format!(
             "The command failed for all {} players.",
@@ -72,24 +77,48 @@ pub(crate) fn fold(ran: Vec<(Uid, Ran)>) -> Executed {
             count(total)
         )),
     };
-    for (uid, error) in failed.iter().take(FAILURES_SHOWN) {
-        reply = reply.line(format!("{uid}: {error}"));
+
+    let mut details: Vec<String> = failed
+        .iter()
+        .map(|(uid, error)| about(*uid, &error.to_string()))
+        .collect();
+    match replies.split_first() {
+        Some(((_, first), rest))
+            if !rest.is_empty() && rest.iter().all(|(_, lines)| lines == first) =>
+        {
+            for line in first {
+                reply = reply.line(line.as_str());
+            }
+        }
+        _ => details.extend(
+            replies
+                .iter()
+                .filter(|(_, lines)| !lines.is_empty())
+                .map(|(uid, lines)| about(*uid, &lines.join(" "))),
+        ),
     }
-    if let Some(more) = failed
-        .len()
-        .checked_sub(FAILURES_SHOWN)
-        .filter(|more| *more > 0)
-    {
+
+    for detail in details.iter().take(SHOWN) {
+        reply = reply.line(detail.as_str());
+    }
+    if let Some(more) = details.len().checked_sub(SHOWN).filter(|more| *more > 0) {
         reply = reply.line(format!("...and {} more.", count(more)));
     }
 
     // A call that ran is an answer: `admin.run` reports an error only when none did.
-    let error = match failed.len() == total {
-        true => failed.into_iter().next().map(|(_, error)| error),
-        false => None,
-    };
+    let error = replies
+        .is_empty()
+        .then(|| AdminError::BadArgument(message(&reply)));
 
     Executed { reply, error, target: TargetChange::Keep }
+}
+
+/// `text` alone when it already names the player, else after the player's uid.
+fn about(uid: Uid, text: &str) -> String {
+    match text.contains(&uid.to_string()) {
+        true => text.to_owned(),
+        false => format!("Player {uid}: {text}"),
+    }
 }
 
 fn count(players: usize) -> String {
@@ -115,8 +144,12 @@ mod tests {
         (Uid(uid), Err(AdminError::PlayerOffline(Uid(uid))))
     }
 
-    fn ok(uid: u32) -> (Uid, Ran) {
-        (Uid(uid), Ok(vec![format!("Healed {uid}.")]))
+    fn healed(uid: u32) -> (Uid, Ran) {
+        (Uid(uid), Ok(vec!["Healed 4 avatars.".to_owned()]))
+    }
+
+    fn gave(uid: u32) -> (Uid, Ran) {
+        (Uid(uid), Ok(vec![format!("Gave 1 Mora to {uid}.")]))
     }
 
     #[tokio::test(start_paused = true)]
@@ -156,23 +189,32 @@ mod tests {
     }
 
     #[test]
-    fn every_call_that_ran_folds_into_one_line() {
-        let folded = fold((1..=4).map(ok).collect());
+    fn replies_that_are_all_alike_show_once_under_the_count() {
+        let folded = fold((1..=4).map(healed).collect());
 
-        assert_eq!(plain(&folded.reply), ["The command ran for 4 players."]);
+        assert_eq!(
+            plain(&folded.reply),
+            ["The command ran for 4 players.", "Healed 4 avatars."]
+        );
         assert_eq!(folded.reply.status, Status::Success);
         assert_eq!(folded.error, None);
     }
 
     #[test]
-    fn failures_follow_the_count_one_line_each() {
-        let folded = fold(vec![ok(1), offline(2), ok(3)]);
+    fn replies_that_differ_show_one_line_per_player_after_the_failures() {
+        let folded = fold(vec![
+            gave(1),
+            offline(2),
+            (Uid(3), Ok(vec!["a".into(), "b".into()])),
+        ]);
 
         assert_eq!(
             plain(&folded.reply),
             [
                 "The command ran for 2 of 3 players.",
-                "2: Player 2 is offline. This command needs an online player.",
+                "Player 2 is offline. This command needs an online player.",
+                "Gave 1 Mora to 1.",
+                "Player 3: a b",
             ]
         );
         assert_eq!(folded.reply.status, Status::Warning);
@@ -180,24 +222,31 @@ mod tests {
     }
 
     #[test]
-    fn failures_past_five_fold_into_and_n_more() {
+    fn details_past_five_fold_into_and_n_more_and_carry_the_error() {
         let folded = fold((1..=8).map(offline).collect());
 
         let lines = plain(&folded.reply);
         assert_eq!(lines[0], "Error: The command failed for all 8 players.");
         assert_eq!(
             lines[5],
-            "5: Player 5 is offline. This command needs an online player."
+            "Player 5 is offline. This command needs an online player."
         );
         assert_eq!(lines[6], "...and 3 more.");
         assert_eq!(lines.len(), 7);
-        assert_eq!(folded.error, Some(AdminError::PlayerOffline(Uid(1))));
+        let Some(AdminError::BadArgument(error)) = folded.error else {
+            panic!("{:?}", folded.error);
+        };
+        assert!(error.starts_with("The command failed for all 8 players.\n"));
+        assert!(error.ends_with("\n...and 3 more."));
     }
 
     #[test]
     fn counts_get_thousands_separators() {
-        let folded = fold((1..=1_200).map(ok).collect());
+        let folded = fold((1..=1_200).map(healed).collect());
 
-        assert_eq!(plain(&folded.reply), ["The command ran for 1,200 players."]);
+        assert_eq!(
+            plain(&folded.reply)[0],
+            "The command ran for 1,200 players."
+        );
     }
 }
