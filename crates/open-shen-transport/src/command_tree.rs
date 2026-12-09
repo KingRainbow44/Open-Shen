@@ -196,6 +196,8 @@ impl From<&ArgType> for CommandArgType {
                     ..CommandRepeatArg::default()
                 }))
             }
+            // No wire form: the receiver reads it as unset, same as a newer game's type.
+            ArgType::Unknown => return Self::default(),
         };
 
         Self { kind: Some(kind), ..Self::default() }
