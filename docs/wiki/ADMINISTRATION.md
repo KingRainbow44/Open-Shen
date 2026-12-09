@@ -316,7 +316,8 @@ docker compose --env-file resources/compose/eu.env \
 
 In the game, the equivalent commands are `permission set <account_id> <set>` and
 `permission replace <from> <to>`. Type them on a game server's console, or, with
-`[game.console] chat = true`, send them to the Server contact in chat from an account holding `admin.account.permissions`.
+`[game.console] chat = true`, send them to the Server contact in chat from an account holding
+`admin.account.permissions.set` or `admin.account.permissions.replace`.
 
 A change applies to online players without a relog.
 
