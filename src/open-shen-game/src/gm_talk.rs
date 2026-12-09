@@ -52,7 +52,8 @@ const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
 const TRUNCATED: &str = "\n... (truncated)";
 /// Per player, since each `items` request runs a blocking pack scan.
 const IN_FLIGHT_LIMIT: usize = 4;
-const BUSY: &str = "busy: wait for the last answer";
+const BUSY: &str = "Too many requests are waiting for an answer. Wait for an answer, then send \
+                    this request again.";
 /// The `names` kind for online players; every other kind is a `LookupKey` wire name.
 const PLAYER_KIND: &str = "player";
 
@@ -1629,7 +1630,7 @@ mod tests {
         };
         assert_eq!(
             busy.msg,
-            r#"{"v":1,"id":5,"ok":false,"error":{"code":"internal","message":"busy: wait for the last answer"}}"#
+            r#"{"v":1,"id":5,"ok":false,"error":{"code":"internal","message":"Too many requests are waiting for an answer. Wait for an answer, then send this request again."}}"#
         );
         assert!(world.resource::<Outbox>().is_empty());
         assert_eq!(in_flight.0.load(Ordering::Relaxed), IN_FLIGHT_LIMIT);

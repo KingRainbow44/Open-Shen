@@ -20,8 +20,8 @@ use crate::runtime::{RuntimeEnv, defer};
 
 /// Lines one player may have waiting behind the one their worker runs.
 const QUEUED_LINES: usize = 4;
-const BUSY: &str = "Too many lines are waiting for an answer. Wait for the last one, then send \
-                    this line again.";
+const BUSY: &str = "Too many lines are waiting for an answer. Wait for an answer, then send this \
+                    line again.";
 const SIGNATURE: &str = "Type help";
 
 /// Chat frontend switch, `[game.console] chat`, that drops every `ContactMessage` when off.
