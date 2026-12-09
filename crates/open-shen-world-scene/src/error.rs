@@ -80,6 +80,7 @@ mod tests {
             ),
             (Retcode::CUR_SCENE_IS_NULL, WireRetcode::CUR_SCENE_IS_NULL),
             (Retcode::POINT_TOO_FAR, WireRetcode::POINT_TOO_FAR),
+            (Retcode::NOT_FOUND_CONFIG, WireRetcode::NOT_FOUND_CONFIG),
         ];
         for (ours, wire) in pairs {
             assert_eq!(ours.0, wire.0, "{wire:?}");
