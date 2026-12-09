@@ -314,6 +314,14 @@ pub fn thousands(value: i64) -> String {
     out
 }
 
+/// `1 point`, `2,345 points`: the count with thousands separators and the noun it takes.
+pub fn counted(count: i64, one: &str, many: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        count => format!("{} {many}", thousands(count)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -412,5 +420,12 @@ mod tests {
         }
 
         assert_eq!(thousands(-12345), "-12,345");
+    }
+
+    #[test]
+    fn a_count_takes_the_singular_only_for_one() {
+        assert_eq!(counted(1, "point", "points"), "1 point");
+        assert_eq!(counted(0, "point", "points"), "0 points");
+        assert_eq!(counted(2345, "point", "points"), "2,345 points");
     }
 }
