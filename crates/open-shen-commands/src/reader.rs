@@ -93,6 +93,15 @@ impl Word {
     fn starting(at: usize) -> Self {
         Self { text: String::new(), span: at..at, quoted: false }
     }
+
+    /// Writes the word back so `read` gives the same text, quoted only if it was.
+    pub fn typed(&self) -> String {
+        match self.quoted {
+            true => quote(&self.text, true),
+            // A bare word holds no whitespace, so escaping its quotes keeps it bare.
+            false => self.text.replace('"', "\\\""),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -177,6 +186,22 @@ mod tests {
         assert_eq!(read.open_quote, Some(5));
         assert_eq!(read.words[1].text, "mystic en");
         assert_eq!(read.words[1].span, 5..15);
+    }
+
+    #[test]
+    fn a_word_written_back_as_typed_reads_back_alike() {
+        let line = r#""x=5" "rain" x=5 a"b" d\"e x\\"y "" say"#;
+        let words = read(line).unwrap();
+
+        let typed: Vec<String> = words.iter().map(Word::typed).collect();
+
+        let again = read(&typed.join(" ")).unwrap();
+        let alike = |word: &Word| (word.text.clone(), word.quoted);
+        assert_eq!(
+            again.iter().map(alike).collect::<Vec<_>>(),
+            words.iter().map(alike).collect::<Vec<_>>()
+        );
+        assert_eq!(typed[..4], [r#""x=5""#, r#""rain""#, "x=5", r#""ab""#]);
     }
 
     #[test]
