@@ -253,7 +253,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and setting a held schedule again keeps its record, as official; the checks now name a schedule
   id the account never held, on which A28 and A29 saw the paths and the group. Tests: FEA-258,
   FEA-259.
-- [ ] **D-35** (reworded for rerun) `fungus capture 1` and `fungus cultivate 1 1` left 4008116 in
+- [ ] **D-35** (reworded for rerun) `fungus capture @<uid> 1` and `fungus cultivate @<uid> 1 1` left 4008116 in
   progress. Fixed for rerun: no server change; the cultivation counts 4008120 as official
   `cultivateByGm`, but the world still read multiplayer from hosting co-op and main 40081 is
   `PLAY_MODE_SINGLE`, whose contents official skips in multiplayer. The check now names a
@@ -302,11 +302,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B-65** (reworded for rerun) No result screen after "Abandon Challenge" on the balloon
   gallery. No server change: `HomeBalloonGallerySettleNotify` (`CLIENT_INTERRUPT`) is sent before
   the stop notify, as official 3.4; the check now names that settle. Tests: WLD-327.
-- [ ] **D-36** (fixed for rerun) `vintage hunt 1` answered -1 with hunting stage 1 open, alone in
+- [ ] **D-36** (fixed for rerun) `vintage hunt @<uid> 1` answered -1 with hunting stage 1 open, alone in
   the own world in scene 3. Fixed for rerun: the jump looked the stage's point 75028 up in scene
   3's point table; official reads it from the stage row's group script, and so do we now, and each
   refusal logs its reason at debug (062 12-06). Tests: FEA-340.
-- [ ] **A-46** (reworded for rerun) After `expedition start 8 10000014 10000007` the 7.2
+- [ ] **A-46** (reworded for rerun) After `expedition start @<uid> 8 10000014 10000007` the 7.2
   character list marked Barbara "/Exploring" and would not select her, so no
   `AvatarExpeditionStartReq` was sent and its retcode could not be seen. No server change: official
   3.4 answers -1 to that request too (unit-tested); the check now names the page's own refusal.
