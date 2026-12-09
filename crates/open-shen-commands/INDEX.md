@@ -34,8 +34,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/reader.rs`: The tokenizer, byte for byte the game console's, with spans, partial reads and
   `quote`.
 - `src/registry.rs`: `CommandRegistry` with the `help` and `target` builtins, other games'
-  trees, the nodes checked outside every command (`declare`), and every check on names, nodes,
-  targets, arguments and parameters.
+  trees, the nodes checked outside every command (`declare`; they stay on this game, off the wire,
+  so the CLI shell and other games do not list them), and every check on names, nodes, targets,
+  arguments and parameters.
 - `src/render.rs`: The palette (`Style::color`) and the renderers: `plain` with `Error: ` and
   carets, `message` (one string, no `Error: `), `ansi` in 24-bit or 256 colors, `spans` with colors for GM talk and the admin API, and
   `unity_rich`, chat messages packed by whole lines with player text unable to open a tag
