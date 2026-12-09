@@ -9,6 +9,7 @@ use open_shen_transport::{BrokerConfig, Region};
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use serde_json::Value;
+use tracing::warn;
 use zeroize::Zeroizing;
 
 use crate::http::announce::{Announcements, AnnouncementsConfig};
@@ -149,6 +150,13 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
         key,
         detail,
     })?;
+
+    let defaults = config
+        .default_permission_set()
+        .expect("default_permissions checked by validate");
+    for warning in defaults.exact_command_warnings() {
+        warn!("[sdk] default_permissions: {warning}");
+    }
 
     Ok(config)
 }
@@ -494,6 +502,20 @@ kind = "in_process"
         let entry = "[[sdk.announcements.entry]]\nid = 1\nkind = \"system\"\ntitle = \"t\"\n\
                      start = 5\nend = 5";
         assert_eq!(rejected_key(load("", entry)), "announcements");
+    }
+
+    #[test]
+    fn default_permissions_load_as_written() {
+        let config = load(
+            r#"default_permissions = ["command.quest.*", "command.spawn.monster"]"#,
+            "",
+        )
+        .unwrap();
+
+        assert_eq!(
+            config.default_permissions,
+            ["command.quest.*", "command.spawn.monster"]
+        );
     }
 
     #[test]
