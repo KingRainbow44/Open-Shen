@@ -369,6 +369,7 @@ pub fn paged(
     layout: HelpLayout,
     page: u32,
 ) -> Result<Reply, ErrorKind> {
+    let command_count = commands.len();
     let entries: Vec<Text> = commands.into_iter().chain(last).collect();
     let Some(per_page) = layout.commands_per_page() else {
         return Ok(Reply {
@@ -385,13 +386,14 @@ pub fn paged(
         return Err(ErrorKind::NoSuchPage { page, pages });
     }
 
-    let mut lines = vec![Text::new().heading(format!("Commands (page {page} of {pages})"))];
-    lines.extend(
-        entries
-            .into_iter()
-            .skip((index - 1) * per_page)
-            .take(per_page),
-    );
+    let skipped = (index - 1) * per_page;
+    let heading = match skipped < command_count {
+        true => "Commands",
+        false => "Permissions",
+    };
+
+    let mut lines = vec![Text::new().heading(format!("{heading} (page {page} of {pages})"))];
+    lines.extend(entries.into_iter().skip(skipped).take(per_page));
 
     let breaks = match layout {
         HelpLayout::Chat => (1..=lines.len()).collect(),
@@ -676,11 +678,15 @@ mod tests {
         }
 
         let mut messages = Vec::new();
-        for page in 1..=2 {
+        for (page, heading) in [
+            (1, "Commands (page 1 of 2)"),
+            (2, "Permissions (page 2 of 2)"),
+        ] {
             let reply = registry
                 .page(&PermissionSet::all(), HelpLayout::Chat, page)
                 .unwrap();
             let sent = unity_rich(&reply);
+            assert!(sent[0].contains(heading), "{sent:?}");
             assert!(sent.last().unwrap().contains("for details."), "{sent:?}");
             messages.extend(sent);
         }
