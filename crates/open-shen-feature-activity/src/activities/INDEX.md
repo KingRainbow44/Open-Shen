@@ -199,7 +199,8 @@ beside them, and folders for activities split across several files.
   too); both requests answer 10410 once the record's content is closed. `start_training`
   resumes a dungeon's snapshot, and the detail lists each snapshot as progress.
 - `fungus_fighter/training.rs`: The fungus training runtime (official `FungusFighterRuntimeMgr`):
-  the `TrainingRuntime` component from the snapshot or fresh, `select_fungus` and `use_backup`
+  the `TrainingRuntime` component from the snapshot or fresh (`has_selected`, `has_used_backup`),
+  `select_fungus` and `use_backup`
   (the fungus spawned on the dungeon's points by the caller's spawner),
   `FungusFighterRuntimeDataNotify`, `fungus_died` naming the gallery to stop once all are dead,
   `training_gallery_settled` (each round's snapshot and transfer point, the last round's score,

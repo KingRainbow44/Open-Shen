@@ -37,12 +37,7 @@ use open_shen_world_scene::ids::{EntityIndex, InScene};
 use open_shen_world_scene::team::entities::team_entity;
 use tracing::debug;
 
-use crate::commands::args::ArgReader;
-
 const TRAINING: &str = "DUNGEON_FUNGUS_FIGHTER_TRAINING";
-
-pub(crate) const TRAINING_USAGE: &str = "fungustrain select <fungus_id,...> [<backup_id,...>] \
-     | fungustrain backup <fungus_id> | fungustrain clear <dungeon_id>";
 
 const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::FungusFightingTraining,
@@ -65,13 +60,6 @@ const DEF: GalleryKindDef = GalleryKindDef {
 /// The gallery's fields, as the scene info and the notify carry them.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 struct TrainingGallery(SceneGalleryFungusFighterTrainingInfo);
-
-#[derive(Debug, PartialEq, Eq)]
-enum TrainingAction {
-    Select { fight: Vec<u32>, backup: Vec<u32> },
-    Backup(u32),
-    Clear(DungeonId),
-}
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.init_world(|world, _| register_gallery_kind(world, DEF));
@@ -404,61 +392,13 @@ fn spawn_fungus(world: &mut World, scene: Entity, spawn: &FungusSpawn) -> Option
     world.get::<InScene>(entity).map(|held| held.id)
 }
 
-/// The requests the 7.2 client has no command id for, as their handlers run them.
-pub(crate) fn console(
+/// Picks the fungus, then raises the select-done group event.
+pub(crate) fn select(
     world: &mut World,
     player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let refused = |retcode: Retcode| format!("refused: {retcode:?}");
-
-    match console_arg(args)? {
-        TrainingAction::Select { fight, backup } => {
-            select(world, player, &fight, &backup).map_err(refused)?;
-            Ok(vec![format!("picked {fight:?} with backups {backup:?}")])
-        }
-        TrainingAction::Backup(fungus_id) => {
-            use_backup(world, player, fungus_id).map_err(refused)?;
-            Ok(vec![format!("sent in backup {fungus_id}")])
-        }
-        TrainingAction::Clear(dungeon_id) => {
-            training::clear_snapshot(world, player, dungeon_id).map_err(refused)?;
-            Ok(vec![format!("cleared dungeon {dungeon_id}'s snapshot")])
-        }
-    }
-}
-
-fn console_arg(args: &[String]) -> Result<TrainingAction, String> {
-    let usage = || format!("usage: {TRAINING_USAGE}");
-    let ids = |arg: &str| {
-        arg.split(',')
-            .map(|id| id.trim().parse::<u32>().map_err(|_| usage()))
-            .collect::<Result<Vec<_>, _>>()
-    };
-    let number = |arg: &String, what| {
-        let mut reader = ArgReader::new(std::slice::from_ref(arg));
-        reader.u32(what).map_err(|error| error.to_string())
-    };
-
-    match args {
-        [action, fight] if action.eq_ignore_ascii_case("select") => {
-            Ok(TrainingAction::Select { fight: ids(fight)?, backup: Vec::new() })
-        }
-        [action, fight, backup] if action.eq_ignore_ascii_case("select") => {
-            Ok(TrainingAction::Select { fight: ids(fight)?, backup: ids(backup)? })
-        }
-        [action, fungus] if action.eq_ignore_ascii_case("backup") => {
-            Ok(TrainingAction::Backup(number(fungus, "fungus_id")?))
-        }
-        [action, dungeon] if action.eq_ignore_ascii_case("clear") => Ok(TrainingAction::Clear(
-            DungeonId(number(dungeon, "dungeon_id")?),
-        )),
-        _ => Err(usage()),
-    }
-}
-
-/// Picks the fungus, then raises the select-done group event.
-fn select(world: &mut World, player: Entity, fight: &[u32], backup: &[u32]) -> Result<(), Retcode> {
+    fight: &[u32],
+    backup: &[u32],
+) -> Result<(), Retcode> {
     let (scene, dungeon_id) = training_scene(world, player).ok_or(Retcode::FAIL)?;
     let group = control_group(world, scene, dungeon_id).ok_or(Retcode::FAIL)?;
 
@@ -488,7 +428,7 @@ fn control_group(world: &World, scene: Entity, dungeon_id: DungeonId) -> Option<
 }
 
 /// Sends in a backup fungus.
-fn use_backup(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
+pub(crate) fn use_backup(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
     let (scene, _) = training_scene(world, player).ok_or(Retcode::FAIL)?;
     let mut spawn = |world: &mut World, wanted: &FungusSpawn| spawn_fungus(world, scene, wanted);
 
@@ -554,34 +494,6 @@ mod tests {
             (0, 0, 0)
         );
         assert_eq!(info.killed_monster_count, 3);
-    }
-
-    #[test]
-    fn the_console_parses_each_request_and_refuses_a_bad_line() {
-        let parse = |line: &str| console_arg(&crate::commands::args::tokenize(line).unwrap());
-
-        let select = TrainingAction::Select { fight: vec![1, 5], backup: vec![9] };
-        assert_eq!(parse("select 1,5 9"), Ok(select));
-        let alone = TrainingAction::Select { fight: vec![1], backup: Vec::new() };
-        assert_eq!(parse("SELECT 1"), Ok(alone));
-        assert_eq!(parse("backup 9"), Ok(TrainingAction::Backup(9)));
-        assert_eq!(
-            parse("clear 8101"),
-            Ok(TrainingAction::Clear(DungeonId(8101)))
-        );
-        let usage = Err(format!("usage: {TRAINING_USAGE}"));
-        for refused in [
-            "",
-            "select",
-            "backup",
-            "select 1 2 3",
-            "rename 1",
-            "select 1,x",
-        ] {
-            assert_eq!(parse(refused), usage, "{refused}");
-        }
-
-        assert!(parse("backup x").is_err());
     }
 
     #[test]

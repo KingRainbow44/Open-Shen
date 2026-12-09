@@ -1,7 +1,8 @@
 //! A plugin's command routed here: its canonical words parse again with the target supplied.
 
 use open_shen_commands::{
-    Caller, CommandTree, Context, HelpLayout, ParseError, Parsed, PlayerSpec, TargetSource, render,
+    Caller, CommandTree, Context, Failure, HelpLayout, ParseError, Parsed, PlayerSpec,
+    TargetSource, render,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
 use open_shen_resources::{Lang, ResourcePack};
@@ -30,10 +31,7 @@ pub(crate) fn run(
         ));
     }
 
-    let uid = world
-        .get::<PlayerUid>(player)
-        .map(|uid| uid.0)
-        .ok_or_else(|| "The target is no player.".to_owned())?;
+    let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
     let parsed = canonical(tree, &op.args, uid, &data).map_err(|error| error.kind.to_string())?;
 
@@ -70,6 +68,12 @@ pub(crate) fn canonical(
         .join(" ");
 
     tree.parse(&line, &cx)
+}
+
+pub(crate) fn uid_of(world: &World, player: Entity) -> Result<Uid, Failure> {
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+
+    uid.ok_or_else(|| Failure::internal("The target is no player."))
 }
 
 #[cfg(test)]

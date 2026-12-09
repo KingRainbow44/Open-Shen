@@ -10,6 +10,19 @@ every frontend awaits (`Console`).
 
 ---
 
+- `activity.rs`: With feature-activity, `actdungeon effigy|effigy2|slab|amusement|chess|irodori|fungus|fungusplot
+  <player> ...` (`irodori <player> <level> [hard] [card...]`), a world command: feature-activity's
+  start checks, then the seam's `enter_activity_dungeon` with point 0; the seam registers it with
+  feature-activity's plugin.
+- `activity_play.rs`: With world-play and feature-activity, world commands over the seam:
+  `fungustrain select <player> <fungus,...> [<backup,...>] | backup | clear` (fungus training's
+  select, backup and snapshot clear), `hideandseek start|match|endstage|end <player> ...` (official
+  GM `HIDE_AND_SEEK` over `start_hide_and_seek` and `running_play`, `end` leaving a settling play
+  alone, `match` the matched start for the world's players), `vintage booth <player> <entity>
+  [<parent>:<config>:<slot>...] | hunt <player> <stage>` and `wintercamp snowman <player> <entity>
+  [<parent>:<config>:<slot>...]` (the requests no 7.2 client sends); a pick or backup the training
+  would skip without a word is refused first. The seam registers them with world-play's and
+  feature-activity's plugins.
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, flags, ids or pack
   names through `Names`, the caller's language, else English), `ArgError`: the parsers of the
   specs not yet on the tree.
@@ -66,7 +79,7 @@ every frontend awaits (`Console`).
   `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `mpblock`,
   `clock`, `dailytask`, `daily`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `train`, `abysswar`,
-  `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
+  `gacha`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
@@ -93,27 +106,7 @@ every frontend awaits (`Console`).
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
   `train call` is custom, emitting world-ability's `PlayerTrainCalled` for the target;
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
-  `actdungeon
-  effigy|effigy2|slab|amusement|chess|irodori|fungus|fungusplot` (`irodori <level_id> [--hard]
-  [card_id...]`), with
-  feature-activity, is custom, feature-activity's start
-  checks then the seam's `enter_activity_dungeon` with point 0; `fungus capture <fungus_id> | cultivate <cultivate_id> <step>`, with
-  feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
-  `capture_by_gm` and `cultivate_by_gm`; `activity score <activity_id> <amount> | setscorelimit
-  <activity_id> <limit>`, with feature-activity, is custom, feature-activity's `add_score_by_gm`
-  and `set_score_limit_by_gm` (official GM `ACTIVITY SETSCORELIMIT`); `fungustrain select | backup | clear`, with world-play
-  and feature-activity, is custom, the seam's fungus training select, backup and snapshot clear;
-  `expedition start <path_id> <avatar_id...> | recall
-  <path_id> | reward <path_id>`, with feature-activity, is custom, feature-activity's path
-  `start`, `recall` and `take_reward`, which no 7.2 request reaches; `hideandseek start <map_id>|endstage|end`, with world-play
-  and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
-  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone, and `hideandseek
-  match <map_id> <match_id>` (ours) the seam's matched start for the world's players; `irodori
-  flowerfinish <theme_id>`, with feature-activity, is custom, official GM `IRODORI FLOWER_FINISH`
-  over feature-activity's `finish_flower_theme_by_gm`; `gacha reload`, with feature-gacha, is
-  local, the seam's gacha `reload` on this game; `rolecombat win | reset`, with
-  feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
-  Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
+  `gacha reload`, with feature-gacha, is local, the seam's gacha `reload` on this game.
   The spec types: `CommandSpec`, `TargetRule`, `SpecKind` (`Custom`, `Local`, `Builtin`),
   `CustomExec`, `LocalCheck`, `LocalExec`, `Builtin`, the `Commands` world resource, `CallerLang`
   (the language of the op a world runs, which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
@@ -132,6 +125,10 @@ every frontend awaits (`Console`).
   `CommandError`.
 - `remote.rs`: `command_info`, `reported` (every spec, and every typed command with its tree, for
   node), the `TargetRule` to `CommandTargetRule` conversion.
+- `role_combat.rs`: With feature-role-combat, `rolecombat win|reset <player>`, a world command:
+  `win` the seam's `win_act_by_gm`, a test hook settling the Theater act the player stands in,
+  `reset` feature-role-combat's `reset_run`; the seam registers it with feature-role-combat's
+  plugin.
 - `scene.rs`: World commands on the tree. `suite <player> <group> <suite>` (an extra suite on a
   group loaded in the target's scene), `dynamicgroup reg <player> <group>` (world-group's
   `register_dynamic_group` on a `dynamic_load` group of the target's scene, the target as owner),
@@ -151,8 +148,8 @@ every frontend awaits (`Console`).
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
 - `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args
-  (and with `parsed_with_handler` the handler) a line parses to, `run_world` on a world for a world
-  command, the check
+  (and with `parsed_with_handler` the handler) a line parses to, a line's canonical form with its
+  target, `run_world` on a world for a world command, the check
   that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
   back to the same arguments.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
@@ -163,4 +160,4 @@ every frontend awaits (`Console`).
   slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`).
 - `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
   target supplied (`canonical`, which the grant re-check shares), a tree hash from another build or
-  none refused, then its `WorldExec` run.
+  none refused, then its `WorldExec` run; `uid_of`, the uid a world command's reply names.

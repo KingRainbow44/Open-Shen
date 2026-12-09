@@ -106,7 +106,7 @@ beside it, each behind the extra features it needs.
   `FungusFighterTrainingInfoNotify`) and 062's training runtime on the world: the entry's skill
   count as a team server global value, the leave, the fungus deaths, each round's gallery settle
   (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
-  the console's `fungustrain select`, `backup` and `clear`.
+  `select` and `use_backup`, which the `fungustrain` command runs.
 - `gacha_activity.rs`: With feature-activity, feature-widget and world-gadget, world-gadget's
   `Gathered` (the gatherer, the gather row's item), `TriflePicked` (the picker, the item, as a
   gather target) and `BossKilledByHate` (each uid on it) to 062's gacha activity
@@ -239,9 +239,9 @@ beside it, each behind the extra features it needs.
   creator into `DungeonSettleNotify`; a login standing in a `TrialAvatar` scene (a relogin)
   gets `TrialAvatarInDungeonIndexNotify` with its index in the login burst.
 - `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
-  by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
+  by the `vintage` command: `decorate`, for `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and
-  `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
+  `start_hunting_gallery`, for `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
   `FAIL` and logged at debug, then a reason 87 jump to the stage group's point whose
   `TransferFinished` checks again and starts the stage's
   gallery, or stops it after another jump); on a hunting `GalleryStarted` the
@@ -249,6 +249,6 @@ beside it, each behind the extra features it needs.
   `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
   the trial again on a jump inside the gallery's scene.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
-  (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
+  (no 7.2 command id) run by the `wintercamp snowman` command through `edit`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
-  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.
+  `update_tree` and 062's `report_snowman_edit` (official order).

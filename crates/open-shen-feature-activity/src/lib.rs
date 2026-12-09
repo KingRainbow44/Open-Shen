@@ -196,6 +196,10 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
     r.login_notify(RANK_ACTIVITY, activities::ley_line::notify_page_lists);
     r.login_notify(RANK_ACTIVITY, calendar::lifecycle::notify_login_banners);
+
+    for command in commands::all() {
+        r.command(command);
+    }
 }
 
 /// No entry opens until the game applies the calendar.

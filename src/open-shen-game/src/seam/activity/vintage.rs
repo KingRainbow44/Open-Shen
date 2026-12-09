@@ -18,7 +18,7 @@ use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGran
 use open_shen_player_core::avatar::{TrialId, by_guid, choose_avatar};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::{
-    CustomGadgetTreeInfo, VintageDecorateBoothReq, VintageHuntingFirstStageSettleInfo,
+    VintageDecorateBoothReq, VintageHuntingFirstStageSettleInfo,
     VintageHuntingSecondStageSettleInfo, VintageHuntingThirdStageSettleInfo,
     scene_gallery_vintage_hunting_settle_notify::Info,
 };
@@ -40,20 +40,10 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::irodori_master::{check_can_start, group_point_dest};
-use crate::commands::args::ArgReader;
 
 pub(super) const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
 /// The main world scene.
 const MAIN_SCENE: SceneId = SceneId(3);
-
-pub(crate) const VINTAGE_USAGE: &str =
-    "vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] | vintage hunt <stage_id>";
-
-#[derive(Debug, PartialEq)]
-enum VintageAction {
-    Booth(VintageDecorateBoothReq),
-    Hunt(u32),
-}
 
 /// The stage a hunting transfer will start.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,76 +68,8 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(on_gallery_settled);
 }
 
-/// The requests the 7.2 client has no command id for, as their handlers run them.
-pub(crate) fn console(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    match console_arg(args)? {
-        VintageAction::Booth(req) => {
-            let entity_id = req.entity_id;
-            decorate(world, player, &req)
-                .map_err(|retcode| format!("booth {entity_id} refused: {retcode:?}"))?;
-            Ok(vec![format!("decorated booth {entity_id}")])
-        }
-        VintageAction::Hunt(stage_id) => {
-            start_hunting_gallery(world, player, stage_id)
-                .map_err(|retcode| format!("hunting stage {stage_id} refused: {retcode:?}"))?;
-            Ok(vec![format!("transferring to hunting stage {stage_id}")])
-        }
-    }
-}
-
-fn console_arg(args: &[String]) -> Result<VintageAction, String> {
-    let usage = || format!("usage: {VINTAGE_USAGE}");
-    let [action, entity_id, nodes @ ..] = args else {
-        return Err(usage());
-    };
-    if action.eq_ignore_ascii_case("hunt") && nodes.is_empty() {
-        let mut reader = ArgReader::new(std::slice::from_ref(entity_id));
-        let stage_id = reader.u32("stage_id").map_err(|error| error.to_string())?;
-        return Ok(VintageAction::Hunt(stage_id));
-    }
-
-    if !action.eq_ignore_ascii_case("booth") {
-        return Err(usage());
-    }
-
-    let mut reader = ArgReader::new(std::slice::from_ref(entity_id));
-    let entity_id = reader.u32("entity_id").map_err(|error| error.to_string())?;
-    let nodes = nodes
-        .iter()
-        .map(|word| node_arg(word))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(VintageAction::Booth(VintageDecorateBoothReq {
-        entity_id,
-        combination_info: Some(CustomGadgetTreeInfo {
-            node_list: nodes.iter().map(TreeNode::to_client).collect(),
-            ..CustomGadgetTreeInfo::default()
-        }),
-        ..VintageDecorateBoothReq::default()
-    }))
-}
-
-pub(super) fn node_arg(word: &str) -> Result<TreeNode, String> {
-    let bad = || format!("node must look like <parent_index>:<config_id>:<slot>, got {word}");
-    let mut parts = word.splitn(3, ':');
-    let (Some(parent), Some(config), Some(slot)) = (parts.next(), parts.next(), parts.next())
-    else {
-        return Err(bad());
-    };
-
-    Ok(TreeNode {
-        parent_index: parent.parse().map_err(|_| bad())?,
-        config_id: config.parse().map_err(|_| bad())?,
-        slot: slot.to_owned(),
-    })
-}
-
 /// Runs every check in order before decorating the booth.
-fn decorate(
+pub(crate) fn decorate(
     world: &mut World,
     player: Entity,
     req: &VintageDecorateBoothReq,
@@ -238,7 +160,11 @@ fn check_booth_tree(
 }
 
 /// The hunting checks, then the jump to the stage.
-fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
+pub(crate) fn start_hunting_gallery(
+    world: &mut World,
+    player: Entity,
+    stage_id: u32,
+) -> Result<(), Retcode> {
     let start = start_hunting(world, player, stage_id)?;
     jump_to_stage(world, player, start)
 }
@@ -614,31 +540,6 @@ mod tests {
         let needed = decorated.unwrap().needed;
         let expected = [(ItemId(SHED), 1), (ItemId(DECO), 1)];
         assert_eq!(needed.into_iter().collect::<Vec<_>>(), expected);
-    }
-
-    #[test]
-    fn the_console_line_reads_the_booth_entity_and_its_nodes() {
-        let args = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
-
-        let parsed = console_arg(&args("booth 33554433 -1:10092:Shed 0:374702:Deco1"));
-
-        let nodes = [node(-1, SHED, "Shed"), node(0, DECO, "Deco1")];
-        let expected = VintageDecorateBoothReq {
-            entity_id: 33_554_433,
-            combination_info: Some(CustomGadgetTreeInfo {
-                node_list: nodes.iter().map(TreeNode::to_client).collect(),
-                ..CustomGadgetTreeInfo::default()
-            }),
-            ..VintageDecorateBoothReq::default()
-        };
-
-        assert_eq!(parsed, Ok(VintageAction::Booth(expected)));
-        assert!(console_arg(&args("booth 1 -1:x:Shed")).is_err());
-        assert!(console_arg(&args("booth")).is_err());
-        assert!(console_arg(&args("paint 1")).is_err());
-        assert_eq!(console_arg(&args("hunt 2")), Ok(VintageAction::Hunt(2)));
-        assert!(console_arg(&args("hunt two")).is_err());
-        assert!(console_arg(&args("hunt 2 3")).is_err());
     }
 
     #[test]
