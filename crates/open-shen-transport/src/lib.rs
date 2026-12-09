@@ -12,6 +12,8 @@ pub mod hub;
 mod metrics;
 pub mod multi;
 mod presence;
+// The generator boxes a recursive oneof's default as `Box::new(T::default())`.
+#[allow(clippy::box_default)]
 pub mod proto;
 mod router;
 mod settings;
