@@ -33,7 +33,8 @@ generic `main` every server binary calls.
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`, behind an
   `async_nats=warn` cap either can override, left off when they are already quieter; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout through a lossy non-blocking
-  writer; `LogGuard` flushes it on drop and reports dropped lines on stderr.
+  writer; `LogGuard` flushes it on drop and reports dropped lines on stderr. `print_logs_with`
+  sends the lines to a `LinePrinter` instead (the console editor's) until its `PrinterGuard` drops.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
   `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
 - `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C on Windows) cancels its token, a
