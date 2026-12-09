@@ -106,6 +106,7 @@ impl Reply {
             Self::DeadOps(reply, uid, limit) => dead_page(reply, *uid, *limit),
             Self::DeadOp(reply) => vec![reply.json.clone()],
             Self::Replayed(reply, uid, seq) => vec![replayed_line(reply, *uid, *seq)],
+            Self::Audit(reply) if reply.rows.is_empty() => vec!["No audit rows match.".to_owned()],
             Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
             Self::Done(_, done) => vec![done.clone()],
         }
@@ -170,6 +171,10 @@ fn dead_line(op: &v1::DeadOp) -> String {
 
 /// A full page may have more after it, so its last row is printed as the next cursor.
 fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<String> {
+    if reply.ops.is_empty() {
+        return vec!["No dead ops match.".to_owned()];
+    }
+
     let mut lines: Vec<String> = reply.ops.iter().map(dead_line).collect();
 
     if let Some(last) = reply.ops.last()
@@ -190,7 +195,7 @@ fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<
 fn replayed_line(reply: &v1::ReplayDeadOpReply, uid: u32, seq: u64) -> String {
     let change = reply.seq;
     match reply.duplicate {
-        true => format!("Dead op {seq} of player {uid} is already queued as change {change}."),
+        true => format!("Dead op {seq} for player {uid} is already queued as change {change}."),
         false => format!("Queued dead op {seq} again as change {change} for player {uid}."),
     }
 }
@@ -369,6 +374,16 @@ mod tests {
         assert_eq!(json["players"][0]["uid"], 100_000_001);
         assert_eq!(json["players"][0]["nickname"], "Traveler");
         assert_eq!(json["players"][0]["data_version"], 4);
+    }
+
+    #[test]
+    fn json_output_of_a_call_that_answers_nothing_is_an_empty_object() {
+        let done = Reply::Done(
+            v1::Empty {},
+            "Cleared the maintenance of region dev.".to_owned(),
+        );
+
+        assert_eq!(done.render(Output::Json, None), "{}");
     }
 
     #[test]
@@ -552,6 +567,8 @@ mod tests {
             short.render(Output::Text, None),
             "7  3  kind 6  parked at 20  gone"
         );
+        let empty = Reply::DeadOps(v1::ListDeadOpsReply { ops: Vec::new() }, None, 2);
+        assert_eq!(empty.render(Output::Text, None), "No dead ops match.");
     }
 
     #[test]
@@ -573,6 +590,8 @@ mod tests {
             reply.render(Output::Text, None),
             "1800000000000  token ops  kick  dev  100000001  ok"
         );
+        let empty = Reply::Audit(v1::ListAuditReply { rows: Vec::new() });
+        assert_eq!(empty.render(Output::Text, None), "No audit rows match.");
     }
 
     #[test]

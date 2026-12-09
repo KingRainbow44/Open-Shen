@@ -13,6 +13,7 @@ use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
 use prost::Message;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tonic::metadata::MetadataValue;
 use tonic::service::interceptor::InterceptedService;
@@ -30,6 +31,7 @@ use crate::output::Reply;
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 /// 2031-01-01 UTC, the end `enable-banner` sets without `--end`.
 const ENABLED_UNTIL_MS: u64 = 1_924_992_000_000;
+const ENABLED_UNTIL: &str = "2031-01-01T00:00:00Z";
 
 type Client = AdminServiceClient<InterceptedService<Channel, Bearer>>;
 
@@ -550,7 +552,7 @@ async fn global_mail(
         GlobalMailCommand::Revoke { id } => {
             let request = v1::RevokeGlobalMailRequest { region, id: *id };
             let reply = client.revoke_global_mail(request).await?.into_inner();
-            Reply::Done(reply, format!("Revoked global mail {id}."))
+            Reply::Done(reply, format!("Global mail {id} is no longer stored."))
         }
     };
 
@@ -567,7 +569,7 @@ async fn calendar(
             let key = v1::CalendarKey { kind: calendar_kind(*kind) as i32, id: *id };
             let request = v1::RemoveCalendarEntriesRequest { region, keys: vec![key] };
             let reply = client.remove_calendar_entries(request).await?.into_inner();
-            let done = format!("Removed {} {id} from the calendar.", calendar_noun(*kind));
+            let done = format!("The calendar holds no {} {id}.", calendar_noun(*kind));
             return Ok(Reply::Done(reply, done));
         }
         CalendarCommand::Set(set) => (calendar_entry(set)?, calendar_set_line(set)),
@@ -578,8 +580,11 @@ async fn calendar(
         }
         CalendarCommand::EnableBanner { schedule_id, banner_id, end } => {
             let now = millis(OffsetDateTime::now_utc())?;
+            let until = end.map_or_else(|| ENABLED_UNTIL.to_owned(), rfc3339);
             let end = end.map_or(Ok(ENABLED_UNTIL_MS), millis)?;
-            let done = format!("Enabled banner {banner_id} on banner schedule {schedule_id}.");
+            let done = format!(
+                "Enabled banner {banner_id} on banner schedule {schedule_id} until {until}."
+            );
             (banner_switch(*schedule_id, *banner_id, now, end), done)
         }
     };
@@ -591,19 +596,29 @@ async fn calendar(
 }
 
 fn calendar_set_line(set: &CalendarSet) -> String {
-    match set {
-        CalendarSet::Activity { schedule_id, activity_id, .. } => {
-            format!(
-                "Set activity schedule {schedule_id} for activity {activity_id} on the calendar."
-            )
-        }
-        CalendarSet::Banner { schedule_id, banner_id, .. } => {
-            format!("Set banner schedule {schedule_id} for banner {banner_id} on the calendar.")
-        }
-        CalendarSet::BattlePass { season_id, schedule_row, .. } => format!(
-            "Set battle pass season {season_id} with schedule {schedule_row} on the calendar."
+    let (entry, begin, end) = match set {
+        CalendarSet::Activity { schedule_id, activity_id, begin, end, .. } => (
+            format!("activity schedule {schedule_id} for activity {activity_id}"),
+            begin,
+            end,
         ),
-    }
+        CalendarSet::Banner { schedule_id, banner_id, begin, end, .. } => (
+            format!("banner schedule {schedule_id} for banner {banner_id}"),
+            begin,
+            end,
+        ),
+        CalendarSet::BattlePass { season_id, schedule_row, begin, end } => (
+            format!("battle pass season {season_id} with schedule {schedule_row}"),
+            begin,
+            end,
+        ),
+    };
+
+    format!(
+        "Set {entry} on the calendar, from {} to {}.",
+        rfc3339(*begin),
+        rfc3339(*end)
+    )
 }
 
 fn calendar_noun(kind: CalendarKind) -> &'static str {
@@ -729,7 +744,7 @@ async fn dead_op(
         }
         _ => {
             let reply = client.discard_dead_op(request).await?.into_inner();
-            Reply::Done(reply, format!("Discarded dead op {seq} of player {uid}."))
+            Reply::Done(reply, format!("Discarded dead op {seq} for player {uid}."))
         }
     };
 
@@ -780,12 +795,17 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
                 message: message.clone(),
                 allow_ips: allow_ips.iter().map(ToString::to_string).collect(),
             };
-            let done = format!("Scheduled maintenance for region {region}.");
+            let done = format!(
+                "Scheduled maintenance for {} from {} to {}.",
+                region_name(region),
+                rfc3339(*begin),
+                rfc3339(*end)
+            );
             (client.set_maintenance(request).await?, done)
         }
         MaintenanceCommand::Clear { region } => {
             let request = v1::RegionRequest { region: region.clone() };
-            let done = format!("Cleared the maintenance of region {region}.");
+            let done = format!("Cleared the maintenance of {}.", region_name(region));
             (client.clear_maintenance(request).await?, done)
         }
     };
@@ -803,6 +823,18 @@ fn millis(time: OffsetDateTime) -> Result<u64, Failure> {
             "The time {time} is before 1970. Pass a later time."
         ))
     })
+}
+
+fn rfc3339(time: OffsetDateTime) -> String {
+    time.format(&Rfc3339).unwrap_or_else(|_| time.to_string())
+}
+
+/// An empty region is the admin server's own.
+fn region_name(region: &str) -> String {
+    match region.is_empty() {
+        true => "the admin server's region".to_owned(),
+        false => format!("region {region}"),
+    }
 }
 
 /// 0 when left out, which every API field reads as unset.
@@ -887,6 +919,8 @@ mod tests {
         let banner = include_str!("../../../crates/open-shen-feature-gacha/src/banner.rs");
 
         assert_eq!(ENABLED_UNTIL_MS, 1_924_992_000_000);
+        let until = OffsetDateTime::parse(ENABLED_UNTIL, &Rfc3339).unwrap();
+        assert_eq!(millis(until).ok(), Some(ENABLED_UNTIL_MS));
         assert!(banner.contains("PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);"));
     }
 }
