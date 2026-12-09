@@ -30,12 +30,12 @@ use crate::proto::{
     AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
     DeadOfflineOp, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq, GrantItems, HoldLoginsReq,
     ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickOutcome, KickPlayerReq, ListAuditReq,
-    ListDeadOfflineOpsReq, ListServersReq, ListSettingsReq, LoadBlocksReq, LoadPlayerReq,
-    LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
-    PutSettingReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq,
-    RunCommandReq, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
-    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
-    get_account_req, offline_op,
+    ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq, LoadBlocksReq,
+    LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerNickname,
+    PlayerPresence, PlayerRowSummary, PutSettingReq, RemoveCalendarEntriesReq,
+    ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq, SaveResult, SendGlobalMailReq,
+    SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidReq,
+    UidStandingRsp, find_player_req, get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::wire::envelope::Context;
@@ -164,6 +164,27 @@ impl AdminRouter {
 
         self.finish(caller, "player_status", &scope, target, located)
             .await
+    }
+
+    /// Online players whose nickname starts with `prefix` in any case, lowest uid first.
+    ///
+    /// Writes no audit row, as completion asks on every keystroke.
+    pub async fn list_online(
+        &self,
+        region: Option<Region>,
+        prefix: &str,
+    ) -> Result<Vec<PlayerNickname>, AdminError> {
+        let scope = self.scope(region.as_ref());
+        let request = ListOnlineReq {
+            prefix: prefix.to_owned(),
+            ..ListOnlineReq::default()
+        };
+        let rsp = self
+            .ask(node::PLAYER_ONLINE.to(&scope), &request, "node")
+            .await?;
+        check(rsp.retcode)?;
+
+        Ok(rsp.players)
     }
 
     /// `kind` 0 lists every kind.
@@ -1811,10 +1832,10 @@ mod tests {
         CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp, DeleteDeadOfflineOpReq,
         DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp, GetAccountRsp, HoldLoginsReq,
         HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp,
-        ListAuditRsp, ListDeadOfflineOpsRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp,
-        LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq,
-        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
-        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        ListAuditRsp, ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq,
+        LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp,
+        ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq,
+        PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
         ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
         SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
         online_count_rsp,
@@ -2431,6 +2452,46 @@ mod tests {
             ran.unwrap().lines,
             ["3 online", "game 1: 3 online, 1 saving"]
         );
+    }
+
+    fn nickname(uid: u32, nickname: &str) -> PlayerNickname {
+        PlayerNickname {
+            uid,
+            nickname: nickname.to_owned(),
+            ..PlayerNickname::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn list_online_sends_the_prefix_and_keeps_nodes_order() {
+        let bus = InProcessBus::new();
+        let answer = |_: &ListOnlineReq| ListOnlineRsp {
+            players: vec![nickname(7, "lucy"), nickname(9, "Lumine")],
+            ..ListOnlineRsp::default()
+        };
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let mut asked = fake(node, |node| node.route(&node::PLAYER_ONLINE), answer).await;
+
+        let listed = router(&bus).list_online(None, "Lu").await;
+
+        assert_eq!(listed, Ok(vec![nickname(7, "lucy"), nickname(9, "Lumine")]));
+        assert_eq!(asked.recv().await.unwrap().prefix, "Lu");
+    }
+
+    #[tokio::test]
+    async fn list_online_maps_a_failed_retcode_to_a_rejection() {
+        let bus = InProcessBus::new();
+        let answer = |_: &ListOnlineReq| ListOnlineRsp {
+            retcode: Retcode::SVR_ERROR.0,
+            players: vec![nickname(7, "lucy")],
+            ..ListOnlineRsp::default()
+        };
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let _asked = fake(node, |node| node.route(&node::PLAYER_ONLINE), answer).await;
+
+        let listed = router(&bus).list_online(None, "").await;
+
+        assert_eq!(listed, Err(AdminError::Rejected(Retcode::SVR_ERROR)));
     }
 
     #[tokio::test]

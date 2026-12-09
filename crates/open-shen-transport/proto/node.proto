@@ -229,6 +229,25 @@ message PlayerLocation {
   uint32 session_id = 5;
 }
 
+message PlayerNickname {
+  uint32 uid = 1;
+  string nickname = 2;
+}
+
+// Game to node, at login, on a rename and after a re-announce; node keeps the holding game's only.
+message NicknameChangedNotify {
+  repeated PlayerNickname players = 1;
+}
+
+message ListOnlineReq {
+  string prefix = 1; // nickname prefix in any case; empty lists every online player
+}
+
+message ListOnlineRsp {
+  int32 retcode = 1;
+  repeated PlayerNickname players = 2; // lowest uid first
+}
+
 message KickPlayerReq {
   uint32 uid = 1;
   uint32 reason = 2; // CloseReason
