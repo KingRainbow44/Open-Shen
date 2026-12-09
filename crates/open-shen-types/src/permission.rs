@@ -48,8 +48,13 @@ impl PermissionNode {
         self.0.strip_prefix('-').unwrap_or(&self.0)
     }
 
-    fn overlaps(&self, other: &PermissionNode) -> bool {
-        self.contains(other) || other.contains(self)
+    /// An exact denial takes its children too: `-a.b` denies `a.b.c`, never `a.bc`.
+    fn denies(&self, other: &PermissionNode) -> bool {
+        self.contains(other)
+            || other
+                .pattern()
+                .strip_prefix(self.pattern())
+                .is_some_and(|rest| rest.starts_with('.'))
     }
 }
 
@@ -116,7 +121,7 @@ impl PermissionSet {
             return false;
         }
         self.granted().any(|grant| grant.contains(required))
-            && !self.denied().any(|denial| denial.contains(required))
+            && !self.denied().any(|denial| denial.denies(required))
     }
 
     /// Whether a holder of `self` may hand out `other`.
@@ -124,7 +129,9 @@ impl PermissionSet {
     pub fn covers(&self, other: &PermissionSet) -> bool {
         other.granted().all(|wanted| {
             self.granted().any(|grant| grant.contains(wanted))
-                && !self.denied().any(|denial| denial.overlaps(wanted))
+                && !self
+                    .denied()
+                    .any(|denial| denial.denies(wanted) || wanted.contains(denial))
         })
     }
 
@@ -328,6 +335,15 @@ mod tests {
     }
 
     #[test]
+    fn exact_denial_takes_the_nodes_below_it_at_a_dot() {
+        let grants = set("command.*,-command.quest");
+        assert!(!grants.allows(&node("command.quest")));
+        assert!(!grants.allows(&node("command.quest.accept")));
+        assert!(grants.allows(&node("command.questx")));
+        assert!(grants.allows(&node("command.quest_log.clear")));
+    }
+
+    #[test]
     fn negation_wins_over_an_equal_plain_node() {
         assert!(!set("player.kick,-player.kick").allows(&node("player.kick")));
         assert!(!set("-player.*,player.*").allows(&node("player.kick")));
@@ -387,6 +403,20 @@ mod tests {
         let holder = set("player.*");
         assert!(holder.covers(&set("-admin.*")));
         assert!(holder.covers(&set("player.kick,-player.ban")));
+    }
+
+    #[test]
+    fn covers_follows_an_exact_denial_down_but_never_up() {
+        let holder = set("command.*,-command.quest");
+        assert!(!holder.covers(&set("command.quest.accept")));
+        assert!(!holder.covers(&set("command.quest.*")));
+        assert!(holder.covers(&set("command.questx")));
+
+        assert!(set("command.*,-command.give.others").covers(&set("command.give")));
+
+        let subcommands = set("command.quest.*,-command.quest.clear");
+        assert!(subcommands.covers(&set("command.quest.accept")));
+        assert!(!subcommands.covers(&set("command.quest.clear")));
     }
 
     #[test]
