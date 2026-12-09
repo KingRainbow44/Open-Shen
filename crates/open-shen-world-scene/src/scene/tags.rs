@@ -197,7 +197,7 @@ pub struct QuestTalkHook(pub Option<RunsQuestTalkFn>);
 
 /// Adds or removes a tag of the owner's own world for the client.
 ///
-/// 7.2 names neither the tag field nor the reply, so its requests read tag 0.
+/// 7.2 doesn't name the reply, so the gate drops it.
 pub(crate) fn on_change_scene_tag(
     world: &mut World,
     ctx: &HandlerCtx,
