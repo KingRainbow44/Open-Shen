@@ -521,9 +521,9 @@ impl<H> CommandTree<H> {
 
     /// No two literals alike, and no choice a canonical line would read back as a literal.
     fn check_sibling_literals(&self, id: NodeId) -> Result<(), RegistryError> {
-        let duplicate = |word: &Box<str>| RegistryError::DuplicateLiteral {
+        let duplicate = |word: &str| RegistryError::DuplicateLiteral {
             command: self.name().into(),
-            literal: word.clone(),
+            literal: word.into(),
         };
 
         let mut seen = HashSet::new();
