@@ -8,6 +8,7 @@ use open_shen_proto::game::{
     ActivityClientPlayBeginReq, ActivityClientPlayBeginRsp, ActivityClientPlayEnterDungeonReq,
     ActivityClientPlayEnterDungeonRsp, ActivityClientPlayFinishReq, ActivityClientPlayFinishRsp,
     ActivityClientPlayGetFriendRecordListReq, ActivityClientPlayGetFriendRecordListRsp,
+    AdventurerStatueEditStatueCombinationReq, AdventurerStatueEditStatueCombinationRsp,
     AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, ChannelerSlabEnterLoopDungeonReq,
     ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq,
     ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq,
@@ -18,17 +19,18 @@ use open_shen_proto::game::{
     FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
     FleurFairReplayMiniGameRsp, GetActivityPreviewAvatarInfoReq, GetActivityPreviewAvatarInfoRsp,
     GetRecommendedMusicGameBookReq, GetRecommendedMusicGameBookRsp, JourneyFinishPlayGearReq,
-    JourneyFinishPlayGearRsp, MonsterChessV2ArtifactSelectReq, MonsterChessV2ArtifactSelectRsp,
-    MonsterChessV2FlagSelectReq, MonsterChessV2FlagSelectRsp, MonsterChessV2FlagUpgradeReq,
-    MonsterChessV2FlagUpgradeRsp, MusicGameBookSettleReq, MusicGameBookSettleRsp,
-    MusicGameBookStartReq, MusicGameBookStartRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
-    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
-    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SpiceActivityProcessFoodReq,
-    SpiceActivityProcessFoodRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
-    SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UseTreasureKeyReq,
-    UseTreasureKeyRsp,
+    JourneyFinishPlayGearRsp, LanV6CardSetFavoriteReq, LanV6CardSetFavoriteRsp,
+    MonsterChessV2ArtifactSelectReq, MonsterChessV2ArtifactSelectRsp, MonsterChessV2FlagSelectReq,
+    MonsterChessV2FlagSelectRsp, MonsterChessV2FlagUpgradeReq, MonsterChessV2FlagUpgradeRsp,
+    MusicGameBookSettleReq, MusicGameBookSettleRsp, MusicGameBookStartReq, MusicGameBookStartRsp,
+    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp,
+    SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq,
+    SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp,
+    SpiceActivityProcessFoodReq, SpiceActivityProcessFoodRsp, StartArenaChallengeLevelReq,
+    StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp,
+    SumoSwitchTeamReq, SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    UseTreasureKeyReq, UseTreasureKeyRsp, WeekActiveGetRewardReq, WeekActiveGetRewardRsp,
+    WeekActiveSelectAvatarReq, WeekActiveSelectAvatarRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -53,12 +55,13 @@ macro_rules! activity_stubs {
     };
 }
 
-// Every command pair of the base schema's `cmd_activity.proto` the base handlers leave over.
+// Every leftover pair of `cmd_activity.proto`, plus the tests' `OUTSIDE_CMD_ACTIVITY`.
 activity_stubs! {
     ActivityClientPlayBeginReq => ActivityClientPlayBeginRsp,
     ActivityClientPlayEnterDungeonReq => ActivityClientPlayEnterDungeonRsp,
     ActivityClientPlayFinishReq => ActivityClientPlayFinishRsp,
     ActivityClientPlayGetFriendRecordListReq => ActivityClientPlayGetFriendRecordListRsp,
+    AdventurerStatueEditStatueCombinationReq => AdventurerStatueEditStatueCombinationRsp,
     AkaFesRhythmFinishPlayReq => AkaFesRhythmFinishPlayRsp,
     ChannelerSlabEnterLoopDungeonReq => ChannelerSlabEnterLoopDungeonRsp,
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
@@ -77,6 +80,7 @@ activity_stubs! {
     GetActivityPreviewAvatarInfoReq => GetActivityPreviewAvatarInfoRsp,
     GetRecommendedMusicGameBookReq => GetRecommendedMusicGameBookRsp,
     JourneyFinishPlayGearReq => JourneyFinishPlayGearRsp,
+    LanV6CardSetFavoriteReq => LanV6CardSetFavoriteRsp,
     MonsterChessV2ArtifactSelectReq => MonsterChessV2ArtifactSelectRsp,
     MonsterChessV2FlagSelectReq => MonsterChessV2FlagSelectRsp,
     MonsterChessV2FlagUpgradeReq => MonsterChessV2FlagUpgradeRsp,
@@ -98,6 +102,8 @@ activity_stubs! {
     // The game seam answers it only with world-dungeon; this covers the builds without.
     TriggerRoguelikeRuneReq => TriggerRoguelikeRuneRsp,
     UseTreasureKeyReq => UseTreasureKeyRsp,
+    WeekActiveGetRewardReq => WeekActiveGetRewardRsp,
+    WeekActiveSelectAvatarReq => WeekActiveSelectAvatarRsp,
 }
 
 /// One `debug!` per request name per process.
@@ -191,6 +197,14 @@ mod tests {
         "FleurFairReplayMiniGameReq",
     ];
 
+    /// Activity pairs the base schema keeps in `cmd_misc.proto` and `cmd_ugc.proto`.
+    const OUTSIDE_CMD_ACTIVITY: [&str; 4] = [
+        "AdventurerStatueEditStatueCombinationReq",
+        "LanV6CardSetFavoriteReq",
+        "WeekActiveGetRewardReq",
+        "WeekActiveSelectAvatarReq",
+    ];
+
     /// Names of the schema's messages that carry a command id.
     fn commands() -> BTreeSet<&'static str> {
         let mut found = BTreeSet::new();
@@ -220,6 +234,9 @@ mod tests {
 
         let mut covered: BTreeSet<&str> = STUBBED.iter().copied().collect();
         covered.extend(HANDLED);
+        for outside in OUTSIDE_CMD_ACTIVITY {
+            assert!(covered.remove(outside), "{outside} is not stubbed");
+        }
         assert_eq!(covered, answerable);
     }
 
