@@ -10,6 +10,7 @@ use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout_at};
+use tracing::warn;
 
 use crate::dispatch::{Executed, TargetChange};
 use crate::hook::{BoxFuture, Ran};
@@ -48,7 +49,9 @@ pub(crate) async fn fan_out<T>(
         let (task, result) = match joined {
             Ok((task, result)) => (task, result),
             Err(error) => {
-                let failed = AdminError::Internal(format!("the command task: {error}"));
+                warn!(%error, "fanned-out command task failed");
+                let failed =
+                    AdminError::Internal("the command stopped before it answered".to_owned());
                 (error.id(), Err(failed))
             }
         };
@@ -58,7 +61,7 @@ pub(crate) async fn fan_out<T>(
     }
 
     let late = uid_of.into_values().chain(waiting.map(|(uid, _)| uid));
-    ran.extend(late.map(|uid| (uid, Err(AdminError::Timeout("the command".to_owned())))));
+    ran.extend(late.map(|uid| (uid, Err(AdminError::Timeout("command".to_owned())))));
     ran.sort_by_key(|(uid, _)| *uid);
 
     ran
@@ -169,7 +172,7 @@ mod tests {
     }
 
     fn timed_out() -> Ran {
-        Err(AdminError::Timeout("the command".to_owned()))
+        Err(AdminError::Timeout("command".to_owned()))
     }
 
     #[tokio::test(start_paused = true)]
