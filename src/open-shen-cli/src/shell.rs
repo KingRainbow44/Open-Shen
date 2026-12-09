@@ -179,7 +179,10 @@ impl Shell<'_> {
         };
 
         let mut client = self.client.clone();
-        let call = tokio::time::timeout(SUGGEST_DEADLINE, client.suggest_command(request));
+
+        // Built inside `block_on`, as a timer made outside the runtime panics.
+        let call =
+            async { tokio::time::timeout(SUGGEST_DEADLINE, client.suggest_command(request)).await };
         let answered = self.runtime.block_on(call).ok()?;
 
         answered.ok().map(Response::into_inner)
@@ -789,5 +792,30 @@ mod tests {
 
         assert_eq!(pairs.len(), 1);
         assert_eq!(pairs[0].replacement, "Aether");
+    }
+
+    #[test]
+    fn tab_outside_a_tokio_context_completes_nothing_when_no_server_answers() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a current-thread runtime builds");
+
+        // The lazy channel spawns its worker, so only it is built inside the runtime.
+        let channel = {
+            let _inside = runtime.enter();
+            tonic::transport::Endpoint::from_static("http://127.0.0.1:1").connect_lazy()
+        };
+        let token = crate::Bearer(tonic::metadata::MetadataValue::from_static("Bearer t"));
+        let shell = Shell {
+            runtime: &runtime,
+            client: v1::admin_service_client::AdminServiceClient::with_interceptor(channel, token),
+            region: String::new(),
+            target: None,
+            color: None,
+            shape: RefCell::new(None),
+        };
+
+        assert_eq!(shell.suggest("give ", 5), None);
     }
 }
