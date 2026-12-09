@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::args::Args;
-use crate::player::PlayerSpec;
+use crate::player::{PlayerSpec, is_decimal};
 
 macro_rules! lookup_keys {
     ($($key:ident => $name:literal, $noun:literal, $plural:literal;)+) => {
@@ -161,6 +161,29 @@ impl Candidate {
             true => format!("{} ({})", self.name, self.id),
             false => format!("{}, {} ({})", self.name, self.detail, self.id),
         }
+    }
+
+    /// Whether the name, quoted into a positional slot, resolves to this row alone.
+    ///
+    /// `named` says whether a bare word there reads as a named parameter.
+    /// After `key=` no quote may open; only completion knows that context and checks it.
+    pub fn reads_back(
+        &self,
+        lookup: &dyn Lookup,
+        key: LookupKey,
+        cx: &LookupCx<'_>,
+        named: impl Fn(&str) -> bool,
+    ) -> bool {
+        // A decimal name reads as an id, quoted or not.
+        let misread = is_decimal(&self.name) || named(&self.name);
+
+        // A row the key leaves out, or one in another language, can claim the same name.
+        !misread
+            && match lookup.resolve(key, &self.name, cx) {
+                Resolved::One(id) => id == self.id,
+                Resolved::Word(_) => true,
+                Resolved::Many(_) | Resolved::None { .. } => false,
+            }
     }
 }
 

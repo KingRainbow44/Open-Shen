@@ -93,6 +93,25 @@ pub struct OnlinePlayer {
     pub nickname: Box<str>,
 }
 
+impl OnlinePlayer {
+    /// Whether the nickname, quoted into a player slot, names this player alone in `online`.
+    ///
+    /// `named` says whether a bare word there reads as a named parameter.
+    pub fn reads_back(&self, online: &[OnlinePlayer], named: impl Fn(&str) -> bool) -> bool {
+        let nickname = &self.nickname;
+        let misread = is_decimal(nickname) || nickname.starts_with('@') || named(nickname);
+
+        let lowered = nickname.to_lowercase();
+        let listed: Vec<Uid> = online
+            .iter()
+            .filter(|other| other.nickname.to_lowercase() == lowered)
+            .map(|other| other.uid)
+            .collect();
+
+        !misread && listed == [self.uid]
+    }
+}
+
 /// The online players a frontend knows of; the dispatcher implements it over node's table.
 pub trait Players {
     /// Online players whose nickname starts with `prefix` in any case; `""` lists all of them.

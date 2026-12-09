@@ -90,7 +90,10 @@ The game server: world tasks, login and save, offline operations.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
   console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
   lines), `avatars`, `items`, `quests` or `names` request, in `GmTalkRsp`; console lines share
-  one remembered target per uid until logout.
+  one remembered target per uid until logout. Each `names` row carries `unique`: the name,
+  inserted as completion inserts it (quoted where needed), resolves to this row alone; player
+  rows follow the same rule against node's online table (`Candidate::reads_back`,
+  `OnlinePlayer::reads_back`).
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown

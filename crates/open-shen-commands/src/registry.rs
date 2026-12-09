@@ -237,6 +237,17 @@ impl<H> CommandRegistry<H> {
         &self.builtins
     }
 
+    /// Whether a bare `word` reads as a named parameter of any command, this game's or another's.
+    pub fn is_parameter(&self, word: &str) -> bool {
+        let params: Vec<&NamedParam> = self
+            .every_command()
+            .flat_map(CommandTree::nodes)
+            .flat_map(|node| &node.named)
+            .collect();
+
+        named::split(word, &params).is_some()
+    }
+
     /// Adds a node checked outside every command, which `help` lists for a `*` holder.
     ///
     /// Refused like a command's node, and at, above or under a command's own node.

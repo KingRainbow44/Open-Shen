@@ -218,7 +218,15 @@ struct RunLines {
 
 #[derive(Debug, Serialize)]
 struct NameList {
-    names: Vec<Candidate>,
+    names: Vec<NameEntry>,
+}
+
+/// One row, `unique` when its quoted name would name that row alone in the same line.
+#[derive(Debug, Serialize)]
+struct NameEntry {
+    #[serde(flatten)]
+    candidate: Candidate,
+    unique: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -810,7 +818,7 @@ async fn names(
     uid: Uid,
     language: Option<&'static str>,
     query: NameQuery,
-) -> Result<Vec<Candidate>, Failure> {
+) -> Result<Vec<NameEntry>, Failure> {
     let Some(console) = env.console.get() else {
         return Err(Failure::new(
             Code::Internal,
@@ -819,25 +827,46 @@ async fn names(
     };
 
     let NameQuery { kind, prefix, args, target } = query;
+    let dispatcher = console.dispatcher();
     let key = match kind {
         NameSource::Lookup(key) => key,
         NameSource::Player => {
+            let named = |word: &str| dispatcher.registry(|registry| registry.is_parameter(word));
             let held = &online.permissions;
-            let others = console
-                .dispatcher()
-                .registry(|registry| sees_others(registry, held));
-            let players = match others {
-                true => console.dispatcher().online(&prefix).await,
-                false => myself(online, uid, &prefix).await?,
+            let others = dispatcher.registry(|registry| sees_others(registry, held));
+            // A twin shares the prefix, so `everyone` holds it even when we list only the caller.
+            let (players, everyone) = match others {
+                true => {
+                    let everyone = dispatcher.online(&prefix).await;
+                    (everyone.clone(), everyone)
+                }
+                // The table as last fetched, so a caller alone never waits on node.
+                false => (
+                    myself(online, uid, &prefix).await?,
+                    dispatcher.online_cached(&prefix),
+                ),
             };
-            return Ok(players.into_iter().map(candidate).collect());
+
+            let entries = players
+                .into_iter()
+                .map(|player| player_entry(player, &everyone, named));
+            return Ok(entries.collect());
         }
     };
 
     let search = tokio::task::spawn_blocking(move || {
-        let lookup = console.dispatcher().hooks().lookup(language);
+        let dispatcher = console.dispatcher();
+        let named = |word: &str| dispatcher.registry(|registry| registry.is_parameter(word));
+        let lookup = dispatcher.hooks().lookup(language);
         let cx = LookupCx { target: target.as_ref(), parsed: &args };
-        lookup.suggest(key, &prefix, &cx)
+        let found = lookup.suggest(key, &prefix, &cx);
+
+        let entry = |candidate: Candidate| NameEntry {
+            unique: candidate.reads_back(&*lookup, key, &cx, named),
+            candidate,
+        };
+
+        found.into_iter().map(entry).collect()
     });
 
     search.await.map_err(|error| search_failed("name", &error))
@@ -887,12 +916,20 @@ async fn myself(
     Ok(Vec::from_iter(matches.then_some(me)))
 }
 
-fn candidate(player: OnlinePlayer) -> Candidate {
-    Candidate {
+/// `unique` when the nickname, inserted as completion would, names this player alone.
+fn player_entry(
+    player: OnlinePlayer,
+    everyone: &[OnlinePlayer],
+    named: impl Fn(&str) -> bool,
+) -> NameEntry {
+    let unique = player.reads_back(everyone, named);
+    let candidate = Candidate {
         id: player.uid.0,
         name: player.nickname,
         detail: "".into(),
-    }
+    };
+
+    NameEntry { unique, candidate }
 }
 
 /// `None` reads names in `[game.console] language`, as chat does.
@@ -1305,7 +1342,9 @@ mod tests {
     use open_shen_ecs::prelude::spawn_player;
     use open_shen_player_core::basic::profile::ProfilePictureId;
     use open_shen_proto::Packet;
-    use open_shen_resources::{ItemTables, MaterialRow, NameRow, ProfilePictureRow, Table};
+    use open_shen_resources::{
+        FishBaitRow, GadgetTables, ItemTables, MaterialRow, NameRow, ProfilePictureRow, Table,
+    };
     use open_shen_transport::catalogue::node;
     use open_shen_transport::proto::{ListOnlineReq, ListOnlineRsp, PlayerNickname};
     use open_shen_transport::{Broker, Delivery, InProcessBus, QueueGroup, Service, ServiceKind};
@@ -1572,6 +1611,7 @@ mod tests {
         });
         let hello = json_rsp(Reply::new(json!(10), Ok(hello)));
         let mora = Candidate { id: 202, name: "Mora".into(), detail: "".into() };
+        let mora = NameEntry { candidate: mora, unique: true };
         let names = Data::Names(NameList { names: vec![mora] });
         let names = json_rsp(Reply::new(json!(11), Ok(names)));
 
@@ -1616,7 +1656,7 @@ mod tests {
         );
         assert_eq!(
             names.msg,
-            r#"{"v":1,"id":11,"ok":true,"data":{"names":[{"id":202,"name":"Mora","detail":""}]}}"#
+            r#"{"v":1,"id":11,"ok":true,"data":{"names":[{"id":202,"name":"Mora","detail":"","unique":true}]}}"#
         );
     }
 
@@ -1854,11 +1894,89 @@ mod tests {
             .unwrap();
 
         assert_eq!(ids(&ores), [101, 102]);
-        assert_eq!(ores[0].name.as_ref(), "Fixture Ore");
+        assert_eq!(ores[0].candidate.name.as_ref(), "Fixture Ore");
     }
 
-    fn ids(found: &[Candidate]) -> Vec<u32> {
-        found.iter().map(|candidate| candidate.id).collect()
+    fn ids(found: &[NameEntry]) -> Vec<u32> {
+        found.iter().map(|entry| entry.candidate.id).collect()
+    }
+
+    /// Baits 101, 103 and 104; 102 shares 101's name, and a Japanese 105 has 104's.
+    fn bait_pack() -> ResourcePack {
+        let mut pack = test_pack();
+        let name = |id, name: &str| NameRow {
+            kind: NameKind::Item,
+            id,
+            name: name.to_owned(),
+            alias: false,
+        };
+        let english = vec![
+            name(101, "Fixture Bait"),
+            name(102, "Fixture Bait"),
+            name(103, "Fixture Lure"),
+            name(104, "Fixture Worm"),
+        ];
+        let japanese = vec![name(105, "Fixture Worm")];
+        let names = BTreeMap::from([(Lang::En, english), (Lang::Jp, japanese)]);
+        pack.set_names(NameIndex::from_rows(names));
+
+        let bait = |id| FishBaitRow { id, ..FishBaitRow::default() };
+        let baits = vec![bait(101), bait(103), bait(104)];
+        let fish_baits = Table::from_rows("fish_baits", baits).unwrap();
+        pack.set_gadget(GadgetTables { fish_baits, ..GadgetTables::default() });
+
+        pack
+    }
+
+    #[tokio::test]
+    async fn a_name_is_unique_only_when_a_line_in_that_language_resolves_it_to_the_row() {
+        let (env, _console) = serving(bait_pack());
+        let online = online(&env, "");
+        let baits = || NameQuery {
+            kind: NameSource::Lookup(LookupKey::FishBait),
+            prefix: "fixture".to_owned(),
+            args: Args::default(),
+            target: None,
+        };
+
+        let english = names(&env, &online, UID, Some(Lang::En.suffix()), baits()).await;
+        let japanese = names(&env, &online, UID, Some(Lang::Jp.suffix()), baits()).await;
+
+        let unique = |found: Vec<NameEntry>| {
+            let rows = found
+                .into_iter()
+                .map(|entry| (entry.candidate.id, entry.unique));
+            rows.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            unique(english.unwrap()),
+            [(101, false), (103, true), (104, true)]
+        );
+        assert_eq!(
+            unique(japanese.unwrap()),
+            [(101, false), (103, true), (104, false)]
+        );
+    }
+
+    #[test]
+    fn a_nickname_is_unique_only_when_no_one_else_online_has_it_in_any_case() {
+        let player =
+            |uid, nickname: &str| OnlinePlayer { uid: Uid(uid), nickname: nickname.into() };
+        let lumine = player(1, "Lumine");
+        let unique = |me: &OnlinePlayer, everyone: &[OnlinePlayer]| {
+            player_entry(me.clone(), everyone, |word| word == "x5").unique
+        };
+
+        let alone = unique(&lumine, &[lumine.clone(), player(2, "Lumie")]);
+        let twinned = unique(&lumine, &[lumine.clone(), player(2, "LUMINE")]);
+        let unlisted = unique(&lumine, &[]);
+        let misread = ["1234", "@s", "x5"].map(|nickname| {
+            let me = player(1, nickname);
+            unique(&me, std::slice::from_ref(&me))
+        });
+
+        assert_eq!((alone, twinned, unlisted), (true, false, false));
+        assert_eq!(misread, [false; 3]);
     }
 
     #[tokio::test]
@@ -1904,6 +2022,18 @@ mod tests {
         });
     }
 
+    /// The caller's own player, in `me`'s world, named `nickname`.
+    async fn spawn_me(me: &OnlineEntry, nickname: &str) {
+        let nickname = nickname.to_owned();
+        let spawned = me.world.run(move |cx| {
+            let player = spawn_player(cx.world, UID).unwrap();
+            let profile = Profile { nickname, ..Profile::default() };
+            cx.world.entity_mut(player).insert(profile);
+        });
+
+        spawned.await.unwrap();
+    }
+
     #[tokio::test]
     async fn only_an_others_grant_lists_the_other_players_online() {
         let (bus, game) = game_broker();
@@ -1911,15 +2041,7 @@ mod tests {
         let paimon = Uid(100_000_002);
         node_online(&bus, &[(UID, "Lumine"), (paimon, "Lumie")]).await;
         let me = online(&env, "command.give");
-        let spawned = me.world.run(move |cx| {
-            let player = spawn_player(cx.world, UID).unwrap();
-            let profile = Profile {
-                nickname: "Lumine".to_owned(),
-                ..Profile::default()
-            };
-            cx.world.entity_mut(player).insert(profile);
-        });
-        spawned.await.unwrap();
+        spawn_me(&me, "Lumine").await;
         let lu = || NameQuery {
             kind: NameSource::Player,
             prefix: "LU".to_owned(),
@@ -1933,8 +2055,38 @@ mod tests {
             .unwrap();
 
         assert_eq!(ids(&alone), [UID.0]);
-        assert_eq!(alone[0].name.as_ref(), "Lumine");
+        assert_eq!(alone[0].candidate.name.as_ref(), "Lumine");
         assert_eq!(ids(&everyone), [UID.0, paimon.0]);
+    }
+
+    /// The caller's row without `.others`, before and after the dispatcher reads node's table.
+    async fn my_row_beside(me: &str, other: &str) -> [bool; 2] {
+        let (bus, game) = game_broker();
+        let (env, console) = serving_on(test_pack(), game);
+        node_online(&bus, &[(UID, me), (Uid(100_000_002), other)]).await;
+        let held = online(&env, "command.give");
+        spawn_me(&held, me).await;
+        let all = || NameQuery {
+            kind: NameSource::Player,
+            prefix: String::new(),
+            args: Args::default(),
+            target: None,
+        };
+
+        let unfetched = names(&env, &held, UID, None, all()).await.unwrap();
+        console.dispatcher().online("").await;
+        let fetched = names(&env, &held, UID, None, all()).await.unwrap();
+
+        assert_eq!((ids(&unfetched), ids(&fetched)), (vec![UID.0], vec![UID.0]));
+
+        [unfetched[0].unique, fetched[0].unique]
+    }
+
+    #[tokio::test]
+    async fn a_caller_alone_is_unique_once_the_last_fetched_table_shows_no_twin() {
+        assert_eq!(my_row_beside("Lumine", "Lumie").await, [false, true]);
+        assert_eq!(my_row_beside("Lumine", "LUMINE").await, [false, false]);
+        assert_eq!(my_row_beside("limit5", "Lumie").await, [false, false]);
     }
 
     #[test]

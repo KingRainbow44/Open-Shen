@@ -368,6 +368,11 @@ impl<K: Hooks> Dispatcher<K> {
         self.online_now().await.online(prefix)
     }
 
+    /// `online` on the table as last fetched, never fetching; nobody before the first fetch.
+    pub fn online_cached(&self, prefix: &str) -> Vec<OnlinePlayer> {
+        self.online.current().online(prefix)
+    }
+
     /// Replaces the other games' commands, keeping the previous ones on a failed fetch.
     pub async fn refresh(&self) {
         let route = self.broker.route(&node::COMMANDS_LIST);

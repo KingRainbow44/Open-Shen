@@ -27,21 +27,26 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/line.rs`: `CommandRegistry::run_line`, one typed line to `LineOutcome`: run, reply, set
   target, invalid or denied.
 - `src/lookup.rs`: The `Lookup` trait the game implements, `LookupKey` with its wire names and
-  unknown-key fallback, `Resolved` and `Candidate`. A build older than a key reads it as unknown,
-  so mid-upgrade the narrowed keys (`catchable_monster` and the like) complete nothing there.
+  unknown-key fallback, `Resolved` and `Candidate`, whose `reads_back` says whether its name,
+  quoted into a positional slot, resolves to it alone (completion and GM talk's `unique` both ask
+  it; after `key=` no quote may open, which completion alone checks). A build older than a key
+  reads it as unknown, so mid-upgrade the narrowed keys (`catchable_monster` and the like)
+  complete nothing there.
 - `src/named.rs`: Named parameter words: `lv90`, `lv=90`, `level=90`.
 - `src/parse.rs`: `CommandTree::parse`, the walk: literals first, backtracking, furthest error,
   the omitted target slot, named parameters, an unknown type passing the rest of the line as
   typed (a target slot past it filled only by a left-out target, a typed `@` word refused),
   `Parsed` with its canonical line and its words as typed (quotes kept) without the target;
   `command_name`.
-- `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait and `Caller`.
+- `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait, `Caller` and
+  `OnlinePlayer::reads_back`, `Candidate::reads_back` for a nickname in a player slot.
 - `src/reader.rs`: The tokenizer every frontend reads lines with, the CLI's `command_line` its
   inverse, with spans, partial reads, `quote` and `Word::typed`, a word written back as typed.
 - `src/registry.rs`: `CommandRegistry` with the `help` and `target` builtins, other games'
   trees (an alias already taken dropped, never the tree), the nodes checked outside every command
   (`declare`; they stay on this game, off the wire, so the CLI shell and other games do not list
-  them), and every check on names, nodes, targets, arguments and parameters.
+  them), every check on names, nodes, targets, arguments and parameters, and `is_parameter`, a
+  word shaped like any command's named parameter.
 - `src/render.rs`: The palette (`Style::color`) and the renderers: `plain` with `Error: ` and
   carets, `message` (one string, no `Error: `), `ansi` in 24-bit or 256 colors, `spans` with colors for GM talk and the admin API, and
   `unity_rich`, chat messages packed by whole lines with player text unable to open a tag

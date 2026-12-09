@@ -89,3 +89,12 @@ built against that document.
     The task error goes to the server log, never into the reply.
   - A plain-text line or `run` before the console is attached: "The game is not accepting
     commands right now. Wait until the game is running, then try again."
+- [12-09-2026] (12:35:50) Each `names` row gains `unique` (additive, still `v: 1`): the name,
+  inserted as completion inserts it (quoted where needed), resolves to this row alone in the
+  request's language with the same kind, `args` and `target`, by the rule completion uses
+  (`Candidate::reads_back`). A decimal name, one shaped like any command's named parameter, one
+  shared with a row the kind leaves out, or one another language claims for another row, is
+  false. Player rows follow the same rule against the online table (`OnlinePlayer::reads_back`;
+  an `@` nickname is false too). A caller without `.others` is checked against the table as last
+  fetched, never waiting on node, so their row is false before the first fetch. The panel
+  inserts the quoted name when `unique`, else the id.
