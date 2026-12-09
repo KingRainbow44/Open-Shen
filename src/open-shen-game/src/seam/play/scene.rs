@@ -33,10 +33,10 @@ use open_shen_world_group::find_or_load_group;
 use open_shen_world_group::group::dynamic::{
     Unload, register_dynamic_group, unregister_dynamic_group,
 };
-use open_shen_world_play::ScenePlayBattleToggled;
 use open_shen_world_play::scene_play::{
     self, BattleEnd, BattleKind, BattleRewards, BattleState, ScenePlayBattles, ScenePlayRef,
 };
+use open_shen_world_play::{PlayError, ScenePlayBattleToggled};
 use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
@@ -46,6 +46,8 @@ use crate::seam::quest::exec::own_world;
 
 /// Every scene play loads and battles in the main world scene.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
+/// Refusals here are full sentences, since the GM commands reply with them as they are.
+pub(super) const NOT_A_PLAYER: &str = "The target is not a player.";
 
 /// The GM `SCENEPLAY BATTLE` operations 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,9 +277,9 @@ fn record_source(world: &mut World, player: Entity, play_id: u32, activity_id: u
 ///
 /// A play not closed refuses it.
 pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     if live_play(world, player, play_id).is_some() {
-        return Err(format!("scene play {play_id} is already activated"));
+        return Err(format!("Scene play {play_id} is already activated."));
     }
 
     let play_type = world
@@ -287,8 +289,9 @@ pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Resul
         .mp_play_matches
         .get(play_id)
         .map(|row| row.play_type)
-        .ok_or_else(|| format!("no mp play match row for scene play {play_id}"))?;
-    let entry = entry_of(world, play_id).ok_or_else(|| format!("no entry for {play_id}"))?;
+        .ok_or_else(|| format!("No scene play has the id {play_id}."))?;
+    let entry = entry_of(world, play_id)
+        .ok_or_else(|| format!("Scene play {play_id} has no group list in the pack."))?;
 
     let record = PlayRecord {
         entry_id: entry.entry_id,
@@ -311,11 +314,12 @@ pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Resul
 ///
 /// No other play opens.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     let play = activated_play(world, player, play_id)
-        .ok_or_else(|| format!("scene play {play_id} is not activated"))?;
+        .ok_or_else(|| format!("Scene play {play_id} is not activated."))?;
     let entry_id = play.entry_id;
-    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
+    let entry = entry(world, entry_id)
+        .ok_or_else(|| format!("Scene play entry {entry_id} is not in the pack."))?;
 
     if let Some(mut records) = world.get_mut::<PlayRecords>(player)
         && let Some(record) = records.scene_plays.get_mut(&play_id)
@@ -338,13 +342,14 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
 
 /// Interrupts the play's battle, then unloads the groups of its phase.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     let Some(play) = live_play(world, player, play_id) else {
-        return Err(format!("scene play {play_id} is not activated"));
+        return Err(format!("Scene play {play_id} is not activated."));
     };
 
     let entry_id = play.entry_id;
-    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
+    let entry = entry(world, entry_id)
+        .ok_or_else(|| format!("Scene play entry {entry_id} is not in the pack."))?;
     let open = open_play(world, player, play_id).is_some();
 
     if own_world(world, uid) {
@@ -603,16 +608,17 @@ pub(crate) fn battle_by_gm(
 ) -> Result<(), String> {
     own_player(world, player)?;
     let play = live_play(world, player, play_id)
-        .ok_or_else(|| format!("scene play {play_id} is not activated"))?;
+        .ok_or_else(|| format!("Scene play {play_id} is not activated."))?;
     if op == GmBattle::Direct && open_play(world, player, play_id).is_none() {
-        return Err(format!("scene play {play_id} is not open"));
+        return Err(format!("Scene play {play_id} is not open."));
     }
 
-    let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
+    let scene =
+        scene_entity(world, MAIN_WORLD_SCENE).ok_or("The main world scene is not loaded.")?;
     let running =
         scene_play::battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
     if matches!(op, GmBattle::Lose | GmBattle::Win) && !running {
-        return Err(format!("scene play {play_id} has no running battle"));
+        return Err(format!("Scene play {play_id} has no running battle."));
     }
 
     let done = match op {
@@ -622,7 +628,20 @@ pub(crate) fn battle_by_gm(
         GmBattle::Progress(add) => scene_play::add_progress(world, scene, play_id, add),
     };
 
-    done.map_err(|error| error.to_string())
+    done.map_err(|error| battle_refused(&error))
+}
+
+fn battle_refused(error: &PlayError) -> String {
+    match error {
+        PlayError::NoScenePlayBattle(play_id) => format!("Scene play {play_id} has no battle."),
+        PlayError::ScenePlayBattleState(play_id) => {
+            format!("The battle of scene play {play_id} cannot take that step now.")
+        }
+        PlayError::UnknownScenePlayEntry(entry) => {
+            format!("Scene play entry {entry} is not in the pack.")
+        }
+        other => other.to_string(),
+    }
 }
 
 /// A play created, not closed, and open.
@@ -671,9 +690,11 @@ fn is_enabled(world: &World, owner: Uid, play_id: u32) -> bool {
 
 /// The GM's uid, refused outside its own world: every play and battle lives on the own world.
 fn own_player(world: &World, player: Entity) -> Result<Uid, String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = world.get::<PlayerUid>(player).ok_or(NOT_A_PLAYER)?.0;
     if !own_world(world, uid) {
-        return Err("only in your own world".to_owned());
+        return Err(format!(
+            "Player {uid} is not in their own world, where every scene play runs."
+        ));
     }
 
     Ok(uid)

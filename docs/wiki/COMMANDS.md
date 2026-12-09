@@ -84,11 +84,9 @@ Permissions: `command.announce`.
 
 ## areaexplore
 
-Set the explore points or percent of a level 1 area of the player's scene.
+Set the explore points or percent of a level 1 area of a player's scene.
 
-- `areaexplore <area_id> <points>|<percent>%`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `areaexplore <player> <area> <amount>`
 
 Targets an online player.
 
@@ -236,15 +234,13 @@ Permissions: `command.expedition`, `command.expedition.others`.
 
 ## fishing
 
-Choose a pool fish for the target's next bite, as a cast at the pool would.
+Make a player's fishing pool choose a fish for the next bite.
 
-- `fishing cast <bait_id> [fish_entity_id]`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `fishing cast <player> <bait> [fish]`: Choose the named fish entity, else the pool's first, for that bait.
 
 Targets an online player.
 
-Permissions: `command.fishing`, `command.fishing.others`.
+Permissions: `command.fishing`, `command.fishing.cast`, `command.fishing.others`.
 
 ## fungus
 
@@ -285,34 +281,31 @@ Permissions: `command.gacha`.
 
 ## gallery
 
-Start or stop a gallery in the player's scene.
+Start or stop a gallery in a player's scene.
 
-- `gallery start <gallery_id>`
-- `gallery stop <gallery_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `gallery start <player> <gallery>`: Initialise and start a gallery for every player in the scene.
+- `gallery stop <player> <gallery>`: Stop a running or only initialised gallery, uninterrupted.
 
 Targets an online player.
 
-Permissions: `command.gallery`, `command.gallery.others`.
+Permissions: `command.gallery`, `command.gallery.start`, `command.gallery.stop`, `command.gallery.others`.
 
 ## gcg
 
-Set up card game tests: weekly guests, a test deck, a duel, duel HP and dice.
+Drive a player's card game: weekly guests, level, deck, duels and duel changes.
 
-- `gcg week <guest_id...>`
-- `gcg level <invokation_level>`
-- `gcg deck <char_id,char_id,char_id> [action_card_id...]`
-- `gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id]`
-- `gcg hp <char_id|card_guid> <hp>`
-- `gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...>`
-- `gcg hand <card_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `gcg week <player> <guests>...`: Pin this week's weekly guests, in order, until the Monday reset.
+- `gcg level <player> <level>`: Set the Invokation level, its experience at 0.
+- `gcg deck <player> <characters> [cards...]`: Write and activate a test deck, filled with legal cards.
+- `gcg duel <player> <level_type> <level> [config]`: Start a duel as its cat, board or guest would.
+- `gcg hp <player> char <character> <hp>`: A character id; a card whose guid equals it is set instead.
+- `gcg hp <player> card <guid> <hp>`: Set the HP of a character card in the running duel.
+- `gcg dice <player> <dice>...`: Replace the dice in the running duel.
+- `gcg hand <player> <card>`: Add an action card to the hand in the running duel.
 
 Targets an online player.
 
-Permissions: `command.gcg`, `command.gcg.others`.
+Permissions: `command.gcg`, `command.gcg.week`, `command.gcg.level`, `command.gcg.deck`, `command.gcg.duel`, `command.gcg.hp`, `command.gcg.dice`, `command.gcg.hand`, `command.gcg.others`.
 
 ## give
 
@@ -357,18 +350,17 @@ Permissions: `command.group`, `command.group.others`.
 
 ## grouplink
 
-Register, unregister, activate or finish a group link bundle, or clear them.
+Drive the group link bundles of a player in their own world.
 
-- `grouplink register <bundle_id> <activity_id>`
-- `grouplink unregister <bundle_id> [force]`
-- `grouplink activate|finish <bundle_id>`
-- `grouplink clear`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `grouplink register <player> <bundle> <activity>`: Register a bundle under an open activity, asking for its groups.
+- `grouplink unregister <player> <bundle> [force]`: Drop a bundle and its groups; force unloads them at once.
+- `grouplink activate <player> <bundle>`: Activate a registered bundle.
+- `grouplink finish <player> <bundle>`: Finish a registered bundle, paying its reward.
+- `grouplink clear <player>`: Unregister every bundle and wipe the record.
 
 Targets an online player.
 
-Permissions: `command.grouplink`, `command.grouplink.others`.
+Permissions: `command.grouplink`, `command.grouplink.register`, `command.grouplink.unregister`, `command.grouplink.activate`, `command.grouplink.finish`, `command.grouplink.clear`, `command.grouplink.others`.
 
 ## heal
 
@@ -410,16 +402,14 @@ Permissions: `command.hideandseek`, `command.hideandseek.others`.
 
 ## home
 
-Unlock a Serenitea Pot realm, the first one also creating the home.
+Unlock a Serenitea Pot realm, or set the home trust rank of a player.
 
-- `home unlock_module <module_id>`
-- `home level <trust_rank>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `home unlock_module <player> <module>`: Unlock a realm module; the first one also creates the home.
+- `home level <player> <rank>`: Set the trust rank of the player's own home.
 
 Targets an online player.
 
-Permissions: `command.home`, `command.home.others`.
+Permissions: `command.home`, `command.home.unlock_module`, `command.home.level`, `command.home.others`.
 
 ## hp
 
@@ -543,18 +533,16 @@ Permissions: `command.mpblock`, `command.mpblock.others`.
 
 ## mpplay
 
-Open, close, clear or match the player's mp plays.
+Open, close, match or clear a player's mp plays.
 
-- `mpplay open <play_id>`
-- `mpplay close <play_id>`
-- `mpplay clear`
-- `mpplay match <play_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `mpplay open <player> <play>`: Open an mp play; its entry's groups load on the own main world.
+- `mpplay close <player> <play>`: Close an mp play and cancel its match.
+- `mpplay match <player> <play>`: Start matching an open mp play.
+- `mpplay clear <player>`: Clear every mp play battle of the player.
 
 Targets an online player.
 
-Permissions: `command.mpplay`, `command.mpplay.others`.
+Permissions: `command.mpplay`, `command.mpplay.open`, `command.mpplay.close`, `command.mpplay.match`, `command.mpplay.clear`, `command.mpplay.others`.
 
 ## openstate
 
@@ -697,17 +685,16 @@ Permissions: `command.rolecombat`, `command.rolecombat.others`.
 
 ## sceneplay
 
-Open or close one of the player's scene plays, or drive its battle.
+Open or close one of a player's scene plays, or drive its battle.
 
-- `sceneplay open <play_id>`
-- `sceneplay close <play_id>`
-- `sceneplay battle <play_id> <1 direct | 2 lose | 3 win | 4 <progress>>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `sceneplay open <player> <play>`: Create, activate and open a scene play in one go.
+- `sceneplay close <player> <play>`: Close a scene play, interrupting its battle.
+- `sceneplay battle <player> <play> <step>`: Start a battle (1), lose (2) or win (3) it, or add progress (4).
+- `sceneplay battle <player> <play> <step> <progress>`: Start a battle (1), lose (2) or win (3) it, or add progress (4).
 
 Targets an online player.
 
-Permissions: `command.sceneplay`, `command.sceneplay.others`.
+Permissions: `command.sceneplay`, `command.sceneplay.open`, `command.sceneplay.close`, `command.sceneplay.battle`, `command.sceneplay.others`.
 
 ## serverbuff
 
@@ -869,17 +856,15 @@ Permissions: `command.weather`, `command.weather.others`.
 
 ## widget
 
-Clear every gadget cooldown of the player, or cast Linnea's net at an animal.
+Clear a player's gadget cooldowns, or catch an animal with a net.
 
-- `widget clearcd`
-- `widget catch <monster_id>`
-- `widget net <monster_id>`
-
-This command is not yet on the command tree. The usage above is that of its previous parser.
+- `widget clearcd <player>`: Clear every gadget cooldown, as after a rewound clock.
+- `widget catch <player> <monster>`: Settle Linnea's net from the current avatar at the nearest such monster.
+- `widget net <player> <monster>`: Send the slotted gadget net's catch at the nearest such monster.
 
 Targets an online player.
 
-Permissions: `command.widget`, `command.widget.others`.
+Permissions: `command.widget`, `command.widget.clearcd`, `command.widget.catch`, `command.widget.net`, `command.widget.others`.
 
 ## wintercamp
 

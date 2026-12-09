@@ -541,38 +541,6 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
     }
 }
 
-pub(crate) const FISHING_USAGE: &str = "fishing cast <bait_id> [fish_entity_id]";
-
-/// GM `FISHING CAST`, mid-cast too to skip the wait.
-///
-/// The bite onward stays the client's.
-pub(crate) fn console(
-    world: &mut World,
-    player: Entity,
-    args: &[String],
-) -> Result<Vec<String>, String> {
-    let (bait, target) = console_arg(args)?;
-    let has_bait = item::count(world, player, bait) >= 1;
-    let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target)
-        .map_err(|retcode| format!("refused: {retcode:?}"))?;
-
-    Ok(vec![format!("fish {} chose bait {bait}", fish.raw())])
-}
-
-fn console_arg(args: &[String]) -> Result<(ItemId, Option<EntityId>), String> {
-    let usage = || format!("usage: {FISHING_USAGE}");
-    let number = |arg: &String| arg.parse::<u32>().map_err(|_| usage());
-    let (bait, fish) = match args {
-        [cast, bait] if cast == "cast" => (bait, None),
-        [cast, bait, fish] if cast == "cast" => (bait, Some(fish)),
-        _ => return Err(usage()),
-    };
-
-    let target = fish.map(number).transpose()?.map(EntityId::from_raw);
-
-    Ok((ItemId(number(bait)?), target))
-}
-
 /// `scene::retcode` takes the proto `Retcode`.
 ///
 /// world-gadget's steps answer with the types one.
@@ -668,30 +636,6 @@ mod tests {
 
     /// The minimal pack's only trial row, a copy of `HERO`.
     const TRIAL: TrialId = TrialId(1);
-
-    #[test]
-    fn fishing_takes_cast_a_bait_and_an_optional_fish() {
-        let args = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
-
-        assert_eq!(
-            console_arg(&args("cast 111023")),
-            Ok((ItemId(111_023), None))
-        );
-        let named = Some(EntityId::from_raw(33_554_433));
-        assert_eq!(
-            console_arg(&args("cast 111023 33554433")),
-            Ok((ItemId(111_023), named))
-        );
-        for bad in [
-            "cast",
-            "hook 111023",
-            "cast bait",
-            "cast 111023 fish",
-            "cast 1 2 3",
-        ] {
-            assert!(console_arg(&args(bad)).is_err(), "{bad}");
-        }
-    }
 
     #[test]
     fn a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups() {

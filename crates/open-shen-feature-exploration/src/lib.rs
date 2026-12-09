@@ -2,6 +2,7 @@
 
 pub mod aranara;
 pub mod city;
+mod commands;
 mod conds;
 mod daily;
 pub mod events;
@@ -170,6 +171,8 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(RANK_FISHING, open_world::fishing::notify_all);
     registrar.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
     registrar.login_notify(RANK_TRIBE, natlan::tribal::notify_all);
+    registrar.command(commands::areaexplore());
+    registrar.command(commands::grouplink());
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

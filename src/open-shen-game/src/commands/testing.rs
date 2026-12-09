@@ -2,8 +2,8 @@
 
 use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{
-    Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx, LookupKey,
-    OnlinePlayer, Players, Resolved, TargetSource, render,
+    Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
+    LookupKey, OnlinePlayer, Players, Reply, Resolved, TargetSource, render,
 };
 use open_shen_transport::admin::admin_op;
 use open_shen_types::{PermissionSet, SPLIT_COMMANDS, Uid};
@@ -98,6 +98,33 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
     };
 
     built.unwrap_or_else(|failure| Ran::Refused(render::plain(&failure.reply())))
+}
+
+/// What `line` parses to through `command` alone, typed by me holding every node.
+///
+/// The reply's first line when it runs nothing, as a world command's line never builds here.
+// Every world command on the tree so far is feature-gated.
+#[cfg_attr(
+    not(any(
+        feature = "feature-exploration",
+        feature = "feature-gcg",
+        feature = "feature-home",
+        feature = "feature-widget",
+        feature = "world-play"
+    )),
+    allow(dead_code)
+)]
+pub(crate) fn parsed(command: CommandDef<Handler>, line: &str) -> Result<Args, String> {
+    let trees = CommandTrees::new(vec![command]).expect("the command builds");
+    let held = PermissionSet::all();
+    let first = |reply: &Reply| render::plain(reply).into_iter().next().unwrap_or_default();
+
+    match trees.run_line(line, &context(&held, TargetSource::None)) {
+        LineOutcome::Run(dispatch) => Ok(dispatch.parsed.args.clone()),
+        LineOutcome::Reply(reply) | LineOutcome::Invalid(reply) => Err(first(&reply)),
+        LineOutcome::Denied(denied) => Err(first(&denied.reply())),
+        LineOutcome::SetTarget(_) => panic!("{line} named the target builtin"),
+    }
 }
 
 /// The op `line` builds.

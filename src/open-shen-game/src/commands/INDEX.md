@@ -26,6 +26,12 @@ every frontend awaits (`Console`).
   that percent of its max HP) and `serverbuff add|del <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
+- `fishing.rs`: With feature-exploration, `fishing cast <player> <bait> [fish_entity_id]`
+  (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait.
+- `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
+  `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
+  `start_by_console`, and `hp <player> char <id>|card <guid> <hp>`, `dice` and `hand` as the multi
+  GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`.
 - `give.rs`: `give <player> <item> [count]`, `mail <player> <title> <body> [<item_id>:<count>...]`
   with the named `limit`, `recharge <player> mcoin|card <product> | battle-pass`: their op builders.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
@@ -37,6 +43,9 @@ every frontend awaits (`Console`).
   another game's command), `OpBuilder`, `AccountBuilder`, the specs as `legacy` trees beside the
   typed commands, `prepare` (a built op or account call, a world command's canonical words as a
   `CustomOp` with its tree hash, a spec's raw words routed or checked for a `LocalRun`).
+- `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
+  UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
+  `home::set_level_by_gm`).
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
   the line's language, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own.
@@ -53,8 +62,8 @@ every frontend awaits (`Console`).
   `lockpoint`, `quest-report`, `questblock`, `talk`, `team`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
   `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`,
-  `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
-  `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
+  `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `train`, `abysswar`,
+  `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers; `stock_commands`, the typed commands in name order; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
@@ -79,26 +88,9 @@ every frontend awaits (`Console`).
   GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in
   and `force_forecast` on that many of its forecasts,
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
-  `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
-  `group_link`, only for a target in its own world; `areaexplore <area_id> <points>|<percent>%` (with
-  feature-exploration) is custom, official GM `AREA_EXPLORE` through 069's `set_points_by_gm`; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target, and `widget catch <monster_id>` settles world-ability's `AvatarCaptureRequested` through the seam from the current avatar at the nearest such monster in view, answering its refusal, and `widget net <monster_id>` hands the seam's `capture_by_console` the slotted net's `WidgetCaptureAnimalReq` at such a monster;
   `train call` is custom, emitting world-ability's `PlayerTrainCalled` for the target;
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
-  `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `tavern::week::pin_guests`, a test
-  hook pinning this week's weekly guests;
-  `gcg level <invokation_level>` (with feature-gcg) is official GM `GCG_GROWTH LEVEL`, 074's
-  `progress::gm_set_level`;
-  `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with feature-gcg) is custom, 074's
-  `deck::gm::set_deck`, a test hook writing and activating a filled deck;
-  `gcg duel <level_type> <level_id> [config_id]` (with feature-gcg) is custom, 074's
-  `duel::start_by_console`, the start request a cat or board would send;
-  `gcg hp <char_id|card_guid> <hp>`, `gcg dice <element...>` and `gcg hand <card_id>` (with
-  feature-gcg) are official multi GM `TOKEN`/`KILL`, `DICE` and `HAND`, `GcgGmReq` on `gcg.duel.gm` for the target's active duel
-  through `multi::gcg::gm_duel`, a refusal only logged;
-  `home unlock_module <module_id>` (with
-  feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
-  with no module row check, and `home level <trust_rank>` is official GM `HOME LEVEL` through the
-  seam's `home::set_level_by_gm`; `actdungeon
+  `actdungeon
   effigy|effigy2|slab|amusement|chess|irodori|fungus|fungusplot` (`irodori <level_id> [--hard]
   [card_id...]`), with
   feature-activity, is custom, feature-activity's start
@@ -110,12 +102,7 @@ every frontend awaits (`Console`).
   and feature-activity, is custom, the seam's fungus training select, backup and snapshot clear;
   `expedition start <path_id> <avatar_id...> | recall
   <path_id> | reward <path_id>`, with feature-activity, is custom, feature-activity's path
-  `start`, `recall` and `take_reward`, which no 7.2 request reaches; `sceneplay open <play_id> |
-  close <play_id> | battle <play_id> 1|2|3 | battle <play_id> 4 <progress>`, with world-play, is custom, official
-  GM `SCENEPLAY` (`open` its `CREATE`, `ACTIVATE` and `OPEN` together) over the seam's
-  `open_by_gm`, `close_by_gm` and `battle_by_gm`; `gallery start|stop <gallery_id>`, with
-  world-play, is custom, official GM `GALLERY` (`start` its `INIT` and `START` together) over
-  world-play's `gallery::start` and `gallery::stop` in the target's scene; `hideandseek start <map_id>|endstage|end`, with world-play
+  `start`, `recall` and `take_reward`, which no 7.2 request reaches; `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
   `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone, and `hideandseek
   match <map_id> <match_id>` (ours) the seam's matched start for the world's players; `irodori
@@ -129,6 +116,10 @@ every frontend awaits (`Console`).
   (the language of the op a world runs, which `avatar` and `talent` read names in); `AccountCall`, `Executed` and `TargetChange` re-exported
   from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.
+- `play.rs`: With world-play, `sceneplay open|close <player> <play>` and `sceneplay battle <player>
+  <play> <1|2|3> | 4 <progress>` (official GM `SCENEPLAY`, the seam's `open_by_gm`, `close_by_gm`,
+  `battle_by_gm`) and `mpplay open|close|match <player> <play> | clear <player>` (official GM
+  `MPPLAY`, the seam's mp plays and feature-match's `force_match_by_gm`).
 - `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
   `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
 - `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish <player> <quest>`,
@@ -157,11 +148,16 @@ every frontend awaits (`Console`).
 - `server.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn gadget
   <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
-- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the check
+- `testing.rs`: Test-only: a stub lookup, two players, a line run through one command, the args a
+  world command's line parses to, the check
   that a batch's subcommand nodes match `SPLIT_COMMANDS`, and the check that canonical lines parse
   back to the same arguments.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router
   writes as the region's `clock/<region>` sdk setting.
+- `widget.rs`: With feature-widget, `widget clearcd <player>` (072's `cooldown::clear`), `widget
+  catch <player> <monster>` (world-ability's `AvatarCaptureRequested` settled through the seam from
+  the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
+  slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`).
 - `world.rs`: A plugin's world command routed here: its canonical words parsed again with the
   target supplied (`canonical`, which the grant re-check shares), a tree hash from another build or
   none refused, then its `WorldExec` run.

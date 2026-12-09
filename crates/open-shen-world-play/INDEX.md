@@ -10,6 +10,8 @@ seek, Irodori chess and mechanicus kinds.
 
 ---
 
+- `src/commands.rs`: The plugin's `gallery start|stop <player> <gallery>` (official GM `GALLERY`,
+  `start` its `INIT` and `START` together, `stop` uninterrupted) in the target's scene.
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),

@@ -181,7 +181,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
   in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
   resent on every runtime change. Tests: FEA-267.
-- [ ] **B8 fishing aid** (fixed for rerun) `fishing cast <bait_id>` chooses a pool fish
+- [ ] **B8 fishing aid** (fixed for rerun) `fishing cast <player> <bait_id>` chooses a pool fish
   server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
   with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
@@ -203,7 +203,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   now claims Andrius's chest (`take_num` 1). Tests: FEA-153.
 - [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
   names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
-- [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
+- [ ] **C-20** (built) `gcg hand <player> <card_id>` puts an action card into the target's duel hand at once
   (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
   GCG-80.
 - [ ] **C-15** (fixed for rerun) After finishing commission 10102 and a relog, group
@@ -324,8 +324,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Tests: FEA-259.
 - [ ] **C21-GCG-67** (fixed for rerun) Marjorie's first duel (game 1021) could not be met at
   Invokation level 5 or more, as her week level follows the player's level and no GM lowered it.
-  `gcg level <invokation_level>` (ACC-345) now sets it as official GM `GCG_GROWTH LEVEL`; the
-  checks run `gcg level 1` before `gcg week 102` and restore the noted level after, its exp at 0.
+  `gcg level <player> <invokation_level>` (ACC-345) now sets it as official GM `GCG_GROWTH LEVEL`; the
+  checks run `gcg level @<uid> 1` before `gcg week @<uid> 102` and restore the noted level after, its exp at 0.
   Tests: ACC-345, GCG-67.
 - [ ] **B-71** (fixed for rerun) A slab camp's reward gadget left untaken came back without its
   takers after its group reloaded or a relog, so every take answered 829 and the round's next camp
@@ -415,10 +415,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
 - [ ] **ACC 1.39** Consoles, targets and permissions (32 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-350, ACC-351, ACC-363, ACC-386
 - [ ] **ACC 1.40** Item, prop and character commands (8 tests): ACC-216, ACC-217, ACC-219, ACC-220, ACC-272
-- [ ] **ACC 1.41** World and combat commands (12 tests): ACC-222, ACC-223, ACC-226, ACC-227, ACC-229, ACC-230, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
+- [ ] **ACC 1.41** World and combat commands (13 tests): ACC-222, ACC-223, ACC-226, ACC-227, ACC-229, ACC-230, ACC-301, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (7 tests): ACC-234, ACC-273, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (8 tests): ACC-236, ACC-238, ACC-239, ACC-240, ACC-275, ACC-325
-- [ ] **ACC 1.44** Feature commands (7 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-317, ACC-319, ACC-323, ACC-345
+- [ ] **ACC 1.44** Feature commands (21 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-323, ACC-345
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28, WLD-414
@@ -464,7 +464,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
 - [ ] **WLD 6.3** Multistage plays (9 tests): WLD-345, WLD-387, WLD-419
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
-- [ ] **WLD 6.5** Scene play battles (5 tests): WLD-352, WLD-413, WLD-420
+- [ ] **WLD 6.5** Scene play battles (9 tests): WLD-352, WLD-413, WLD-420
 - [ ] **CMB 7.1** Fight properties and the attributes page (2 tests): CMB-1, CMB-3, CMB-7
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
@@ -521,9 +521,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (4 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (17 tests): FEA-183, FEA-185, FEA-191, FEA-196, FEA-201, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
-- [ ] **FEA 10.17** Matching and drafts (9 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (5 tests): FEA-176, FEA-172, FEA-173
+- [ ] **FEA 10.16** Gadgets (widgets) (19 tests): FEA-183, FEA-185, FEA-191, FEA-196, FEA-201, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372, FEA-385
+- [ ] **FEA 10.17** Matching and drafts (10 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (5 tests): FEA-250, FEA-254, FEA-367, FEA-368
 - [ ] **FEA 10.22** Open-world activities (29 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
