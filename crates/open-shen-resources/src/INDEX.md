@@ -536,8 +536,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Index/PathHash.json`, with a public `from_rows`.
 - `index/names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`,
   exact then prefix lookup listing each fitting id once, `name` (an id's least display name in one
-  language, else its least alias); rows of an unknown kind are dropped, and a pack before
-  `format_minor` 25 logs a warning.
+  language, else its least alias), `prefixed` (every name of a kind by prefix, for completion);
+  rows of an unknown kind are dropped, and a pack before `format_minor` 25 logs a warning.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
@@ -647,8 +647,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   unknown field failing the load; read as `DailyTaskTables::pool`.
 - `server/drop/chest.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
-  the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
-  starting at level 1 fails the load.
+  the highest `minLevel` not above a level and `tags`; optional, and a repeated tag and level or a
+  tag not starting at level 1 fails the load.
 - `server/drop/chest_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.

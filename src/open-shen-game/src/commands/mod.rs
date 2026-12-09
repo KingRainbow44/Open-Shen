@@ -4,6 +4,8 @@ pub mod args;
 pub mod combat;
 pub(crate) mod handle;
 pub mod line;
+pub mod lookup;
+pub mod players;
 pub mod registry;
 pub mod remote;
 mod scene;

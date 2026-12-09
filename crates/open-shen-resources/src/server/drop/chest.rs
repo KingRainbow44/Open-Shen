@@ -69,6 +69,11 @@ impl ChestDrops {
         levels.range(..=level).next_back().map(|(_, chest)| chest)
     }
 
+    /// In no particular order.
+    pub fn tags(&self) -> impl Iterator<Item = &str> {
+        self.by_tag.keys().map(String::as_str)
+    }
+
     pub fn len(&self) -> usize {
         self.by_tag.values().map(BTreeMap::len).sum()
     }
