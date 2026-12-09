@@ -15,8 +15,8 @@ use crate::watchers;
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GmDeckError {
     #[error(
-        "The player has not unlocked card game decks (open state 3304). Open it with the \
-         openstate command first."
+        "The player has not unlocked card game decks (open state 3304). Open that state \
+         with the openstate command first."
     )]
     NotOpen,
     #[error("The player has no unlocked deck slot.")]

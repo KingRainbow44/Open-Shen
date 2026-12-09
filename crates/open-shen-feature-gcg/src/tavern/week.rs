@@ -211,8 +211,8 @@ pub fn refresh(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) ->
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PinError {
     #[error(
-        "The player has not unlocked the weekly guests (open state 3308). Open it with the \
-         openstate command first."
+        "The player has not unlocked the weekly guests (open state 3308). Open that state \
+         with the openstate command first."
     )]
     NotOpen,
     #[error(
