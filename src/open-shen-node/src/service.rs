@@ -7,13 +7,14 @@ use open_shen_transport::proto::{
     ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
     DropHomeNotify, HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome,
     KickPlayerNotify, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
-    ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp, LocatePlayersReq,
-    LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp, LoginCommitReq,
-    LoginCommitRsp, LoginOutcome, NodeStartedNotify, OnlineCountReq, OnlineCountRsp,
-    PlayerLocation, PlayerPresence, PlayerStatus, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
-    RegisterServerReq, RegisterServerRsp, RegisteredCommand as CommandRow, ReleaseHomeNotify,
-    ServerChange, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
-    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
+    ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
+    LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
+    LoginCommitReq, LoginCommitRsp, LoginOutcome, NicknameChangedNotify, NodeStartedNotify,
+    OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerNickname, PlayerPresence, PlayerStatus,
+    PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
+    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
+    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
+    UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
@@ -158,6 +159,8 @@ struct Subjects {
     kick: Service<KickPlayerReq, KickPlayerRsp>,
     count: Service<OnlineCountReq, OnlineCountRsp>,
     hold: Service<HoldLoginsReq, HoldLoginsRsp>,
+    nickname: Subscription<NicknameChangedNotify>,
+    online: Service<ListOnlineReq, ListOnlineRsp>,
     home_claim: Service<ClaimHomeReq, ClaimHomeRsp>,
     home_release: Subscription<ReleaseHomeNotify>,
     home_locate: Service<LocateHomeReq, LocateHomeRsp>,
@@ -210,6 +213,12 @@ impl Subjects {
                 .await?,
             hold: broker
                 .serve(&broker.route(&node::PLAYER_HOLD), group())
+                .await?,
+            nickname: broker
+                .subscribe(&broker.topic(&node::PLAYER_NICKNAME), group())
+                .await?,
+            online: broker
+                .serve(&broker.route(&node::PLAYER_ONLINE), group())
                 .await?,
             home_claim: broker
                 .serve(&broker.route(&node::HOME_CLAIM), group())
@@ -307,6 +316,12 @@ impl Node {
                 }
                 request = subjects.hold.next() => {
                     traced(request, |r| self.on_hold(r)).await?;
+                }
+                notify = subjects.nickname.next() => {
+                    traced(notify, |n| self.on_nickname(n)).await?;
+                }
+                request = subjects.online.next() => {
+                    traced(request, |r| self.on_list_online(r)).await?;
                 }
                 request = subjects.home_claim.next() => {
                     traced(request, |r| self.on_home_claim(r)).await?;
@@ -778,6 +793,37 @@ impl Node {
         };
 
         let reply = HoldLoginsRsp { retcode: retcode.0, ..HoldLoginsRsp::default() };
+        answer(request.reply(&reply).await);
+    }
+
+    async fn on_nickname(&mut self, notify: Incoming<NicknameChangedNotify>) {
+        if !from_game(&notify.sender, "nickname") {
+            return;
+        }
+
+        for player in &notify.message.players {
+            let uid = Uid(player.uid);
+            self.store
+                .set_nickname(notify.sender.id, uid, &player.nickname);
+        }
+    }
+
+    async fn on_list_online(&mut self, request: Request<ListOnlineReq, ListOnlineRsp>) {
+        let online = self.store.list_online(&request.message.prefix);
+        let players = online
+            .into_iter()
+            .map(|(uid, nickname)| PlayerNickname {
+                uid: uid.0,
+                nickname: nickname.to_owned(),
+                ..PlayerNickname::default()
+            })
+            .collect();
+
+        let reply = ListOnlineRsp {
+            retcode: Retcode::SUCC.0,
+            players,
+            ..ListOnlineRsp::default()
+        };
         answer(request.reply(&reply).await);
     }
 
