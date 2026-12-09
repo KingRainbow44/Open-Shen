@@ -64,7 +64,7 @@ impl AdminRouter {
         };
 
         let (caller, target) = (&request.caller, request.target);
-        self.finish_line(caller, op, &scope, target, request.line, routed)
+        self.finish_outcome(caller, op, &scope, target, request.line, routed)
             .await
     }
 
@@ -2626,6 +2626,28 @@ mod tests {
 
         let outcome = run.await.unwrap().unwrap();
         assert_eq!(outcome.status, Status::Warning);
+    }
+
+    #[tokio::test]
+    async fn a_reply_with_an_error_status_is_audited_as_its_line_not_ok() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let _asked = command_servers(&bus, vec![2]).await;
+        let mut game = game(&bus, 2).await;
+        let mut audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let refused = AdminCommandRsp {
+            status: CommandStatus::ERROR,
+            ..output("Error: Snow needs a depth above 0.")
+        };
+
+        let run = tokio::spawn(async move { router.run(custom("rain")).await });
+        answer(&mut game, refused).await;
+
+        let outcome = run.await.unwrap().unwrap();
+        assert_eq!(outcome.reply(), Reply::error("Snow needs a depth above 0."));
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(row.outcome, "Snow needs a depth above 0.");
     }
 
     #[tokio::test]

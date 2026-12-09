@@ -90,7 +90,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   and discard, `proto_op` on every gate, `set_maintenance`, `list_audit`, the region clock op on
   sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
   (`clock.rs`); `audit` and the one row each call ends with, a routed custom op named by its
-  command and carrying both lines (`audit.rs`).
+  command and carrying both lines, and `audit_outcome` (a reply's row: "ok", or a warning's or
+  error's first line) (`audit.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,

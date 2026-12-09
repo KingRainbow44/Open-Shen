@@ -19,6 +19,7 @@ pub use crate::proto::{
     SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp,
     WorldMembersOp, admin_op, caller_info, clock_op,
 };
+pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 

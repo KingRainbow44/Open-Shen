@@ -12,7 +12,7 @@ use open_shen_commands::{
     OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
+    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, audit_outcome, flag_node,
 };
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
@@ -247,7 +247,7 @@ impl<K: Hooks> Dispatcher<K> {
             let outcome = executed
                 .error
                 .as_ref()
-                .map_or("ok".to_owned(), ToString::to_string);
+                .map_or_else(|| audit_outcome(&executed.reply), ToString::to_string);
             self.router
                 .audit(row.entry(self.region(), &line.caller, outcome))
                 .await;
@@ -655,7 +655,7 @@ impl<K: Hooks> Dispatcher<K> {
                 Box::pin(async move {
                     let ran = local.await;
                     let outcome = match &ran {
-                        Ok(_) => "ok".to_owned(),
+                        Ok(reply) => audit_outcome(reply),
                         Err(error) => error.to_string(),
                     };
                     router.audit(run.row.entry(&region, &caller, outcome)).await;
