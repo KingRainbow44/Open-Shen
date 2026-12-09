@@ -4,12 +4,11 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use open_shen_commands::reader::{self, quote};
+use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
-    ArgValue, Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout,
-    LineOutcome, Lookup, OnlinePlayer, Parsed, PlayerSpec, Players, RAW_WORDS, Reply, RunId,
-    Status, Suggestions, TargetSource,
+    Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
+    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
@@ -22,8 +21,9 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use crate::audit::Row;
-use crate::expand::{Aim, Many, aim, anchor, refused};
+use crate::expand::{Aim, Many, anchor, refused};
 use crate::fan_out::{fan_out, fold};
+use crate::form::{Aimed, Form, aimed};
 use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
 use crate::online::{OnlineTable, Snapshot, Watched};
 use crate::outcome::reply;
@@ -593,61 +593,6 @@ impl RefreshGate {
     }
 }
 
-/// A parsed line with its target, and the args and canonical form its handler goes by.
-struct Aimed {
-    aim: Aim,
-    args: Args,
-    form: Form,
-}
-
-/// What a line's canonical form is built from: its parse, or a legacy line's words.
-enum Form {
-    Tree(Parsed),
-    Legacy(Vec<String>),
-}
-
-impl Form {
-    /// The canonical line with `target` in its slot, as an audit row shows it.
-    fn line<H>(&self, tree: &CommandTree<H>, target: Option<PlayerSpec>) -> String {
-        match self {
-            Self::Tree(parsed) => {
-                let mut parsed = parsed.clone();
-                parsed.target = target;
-                parsed.canonical_line_with_target(tree)
-            }
-            Self::Legacy(words) => legacy_line(tree, target, words),
-        }
-    }
-}
-
-fn aimed<H>(
-    tree: &CommandTree<H>,
-    parsed: &Parsed,
-    line: &Line<'_>,
-    caller: open_shen_commands::Caller,
-) -> Result<Aimed, Reply> {
-    let mut words: Vec<String> = parsed.args.strs(RAW_WORDS).map_or_else(
-        |_| Vec::new(),
-        |words| words.into_iter().map(str::to_owned).collect(),
-    );
-    let aim = aim(
-        tree.target(),
-        parsed.target,
-        &mut words,
-        line.remembered,
-        caller,
-    )?;
-
-    // A legacy line has no player slot, so `aim` took its target out of the words.
-    let legacy = parsed.target.is_none() && (aim != Aim::Nobody || parsed.args.has(RAW_WORDS));
-    let (args, form) = match legacy {
-        true => (legacy_args(&words), Form::Legacy(words)),
-        false => (parsed.args.clone(), Form::Tree(parsed.clone())),
-    };
-
-    Ok(Aimed { aim, args, form })
-}
-
 /// What the audit row of a refused or locally run line names.
 struct LineRow<'a> {
     command: &'a str,
@@ -857,32 +802,11 @@ fn command_words(line: &str) -> Vec<String> {
     words
 }
 
-fn legacy_args(words: &[String]) -> Args {
-    let words = words
-        .iter()
-        .map(|word| ArgValue::Word(word.as_str().into()))
-        .collect();
-
-    [(RAW_WORDS, ArgValue::List(words))].into_iter().collect()
-}
-
-/// `give @100000001 202 10`: the name, the target, then the words as the handler gets them.
-fn legacy_line<H>(tree: &CommandTree<H>, target: Option<PlayerSpec>, words: &[String]) -> String {
-    let target = target.map(|target| target.to_string());
-    let words = words.iter().map(|word| quote(word, false));
-
-    std::iter::once(tree.name().to_owned())
-        .chain(target)
-        .chain(words)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{
         ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, Resolved, TargetRule, arg, command,
-        legacy, player,
+        player,
     };
 
     use super::*;
@@ -972,20 +896,6 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_line_reads_back_with_its_target_first_and_its_words_quoted() {
-        let registry =
-            CommandRegistry::new(vec![legacy("mail", "command.mail", TargetRule::Player, ())])
-                .unwrap();
-        let words = ["hi there".to_owned(), "202".to_owned()];
-
-        let target = Some(PlayerSpec::Uid(Uid(100_000_002)));
-
-        let line = legacy_line(&registry.commands()[0], target, &words);
-
-        assert_eq!(line, r#"mail @100000002 "hi there" 202"#);
-    }
-
-    #[test]
     fn a_remembered_target_lets_completion_offer_the_slot_after_the_player() {
         let unaimed = labels_after_give(None);
         let aimed = labels_after_give(Some(PlayerSpec::Uid(LUMINE)));
@@ -1002,12 +912,5 @@ mod tests {
             aimed.iter().any(|label| label.contains("Mora")),
             "{aimed:?}"
         );
-    }
-
-    #[test]
-    fn legacy_args_hand_the_words_over_in_order() {
-        let words = ["a".to_owned(), "b c".to_owned()];
-
-        assert_eq!(legacy_args(&words).strs(RAW_WORDS), Ok(vec!["a", "b c"]));
     }
 }

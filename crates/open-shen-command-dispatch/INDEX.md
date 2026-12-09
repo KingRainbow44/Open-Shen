@@ -16,12 +16,14 @@ runs them on this process, and writes the audit rows the router never sees.
   unknown-name refresh of other games' commands, a routed op carrying the line's language, the
   online table fetched again for a line naming a player it may lack, `online` by nickname prefix,
   `@a` and `@w` asked of node and the hosting game), `TargetChange`, the refusal row of a line the
-  caller may not run, the legacy line's canonical form and arguments.
+  caller may not run.
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's
   `@<uid>`, `@a` or `@w` word, the remembered target, the caller), `anchor`, the player whose
   world `@w` means, and `refused`, the `.others` and `command.selector.many` grants that adds.
 - `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, and `fold`, their replies
   as one line with the failures, cut to "...and N more."
+- `src/form.rs`: `aimed`, a parsed line's `Aim`, the args its handler gets and its `Form`, the
+  canonical line with any target written in; a legacy line's words as args and as a line.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
   per-call deadline, `remote`, `lookup`), `Call`, `Prepared`, `AccountCall`.
 - `src/lib.rs`: The crate's public items.
