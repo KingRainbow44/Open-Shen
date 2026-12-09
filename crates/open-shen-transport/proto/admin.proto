@@ -180,6 +180,14 @@ message AdminCommandRsp {
   string message = 4;
   repeated string output = 5;
   repeated StyledLine styled = 6; // `output` with styles, line for line
+  CommandStatus status = 7;       // a game older than the field sends 0, success
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_SUCCESS = 0;
+  COMMAND_STATUS_INFO = 1;
+  COMMAND_STATUS_WARNING = 2;
+  COMMAND_STATUS_ERROR = 3;
 }
 
 enum TextStyle {

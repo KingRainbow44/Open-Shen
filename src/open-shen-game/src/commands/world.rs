@@ -2,8 +2,8 @@
 
 use open_shen_commands::reader::quote;
 use open_shen_commands::{
-    Caller, CommandTree, Context, Failure, HelpLayout, ParseError, Parsed, PlayerSpec,
-    TargetSource, Text,
+    Caller, CommandTree, Context, Failure, HelpLayout, ParseError, Parsed, PlayerSpec, Reply,
+    TargetSource,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
 use open_shen_resources::{Lang, ResourcePack};
@@ -25,7 +25,7 @@ pub(crate) fn run(
     hash: u64,
     op: &CustomOp,
     lang: Lang,
-) -> Result<Vec<Text>, String> {
+) -> Result<Reply, String> {
     let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
     let parsed = parse(tree, hash, op, uid, &data, lang)
@@ -38,9 +38,7 @@ pub(crate) fn run(
         ));
     };
 
-    let reply = exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())?;
-
-    Ok(reply.lines)
+    exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
 }
 
 /// The parse error, and which game runs another version when another build sent the line.
@@ -115,7 +113,8 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_commands::{
-        ArgType, Args, CommandRegistry, Failure, Reply, TargetRule, arg, command, player, text,
+        ArgType, Args, CommandRegistry, Failure, Reply, Status, TargetRule, Text, arg, command,
+        player, text,
     };
     use open_shen_ecs::prelude::{WorldExec, spawn_player};
     use open_shen_resources::ResourcePack;
@@ -129,7 +128,7 @@ mod tests {
         let depth = args.u32("depth")?;
         match (depth, args.str("note")) {
             (0, _) => Err(Failure::invalid("Snow needs a depth above 0.")),
-            (depth, Ok(note)) => Ok(Reply::success(format!("Snowed {depth} cm, {note}."))),
+            (depth, Ok(note)) => Ok(Reply::warning(format!("Snowed {depth} cm, {note}."))),
             (depth, Err(_)) => Ok(Reply::success(text!("Snowed {depth:value} cm.", depth))),
         }
     }
@@ -159,7 +158,7 @@ mod tests {
         let (mut world, player) = world();
         let trees = trees();
 
-        let lines = run(
+        let reply = run(
             &mut world,
             player,
             &trees.commands()[0],
@@ -168,7 +167,7 @@ mod tests {
             Lang::En,
         )?;
 
-        Ok(lines.iter().map(Text::to_plain).collect())
+        Ok(reply.lines.iter().map(Text::to_plain).collect())
     }
 
     fn snow_op(args: &[&str], canonical: &[&str], tree_hash: u64) -> CustomOp {
@@ -200,21 +199,21 @@ mod tests {
     }
 
     #[test]
-    fn a_world_command_keeps_the_styles_of_its_reply() {
+    fn a_world_command_keeps_the_styles_and_status_of_its_reply() {
         let (mut world, player) = world();
         let trees = trees();
-        let op = snow_op(&["30"], &["30"], hash());
-
-        let lines = run(
-            &mut world,
-            player,
-            &trees.commands()[0],
-            hash(),
-            &op,
-            Lang::En,
+        let tree = &trees.commands()[0];
+        let (plain, noted) = (
+            snow_op(&["30"], &["30"], hash()),
+            snow_op(&["30", "wet"], &[], 0),
         );
 
-        assert_eq!(lines, Ok(vec![text!("Snowed {n:value} cm.", n = 30)]));
+        let snowed = run(&mut world, player, tree, hash(), &plain, Lang::En);
+        let warned = run(&mut world, player, tree, hash(), &noted, Lang::En);
+
+        let styled = text!("Snowed {n:value} cm.", n = 30);
+        assert_eq!(snowed, Ok(Reply::success(styled)));
+        assert_eq!(warned.map(|reply| reply.status), Ok(Status::Warning));
     }
 
     #[test]

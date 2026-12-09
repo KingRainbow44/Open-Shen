@@ -45,7 +45,7 @@ impl Hooks for GameHooks {
         Box::pin(async move {
             let ran = tokio::task::spawn_blocking(move || local.run(&env));
             match ran.await {
-                Ok(Ok(lines)) => Ok(lines),
+                Ok(Ok(reply)) => Ok(reply),
                 Ok(Err(error)) => Err(AdminError::BadArgument(error)),
                 Err(error) => Err(stopped(&error)),
             }

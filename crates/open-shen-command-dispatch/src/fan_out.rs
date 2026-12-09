@@ -88,7 +88,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
     let mut out_of_time = 0;
     for (uid, ran) in ran {
         match ran {
-            Some(Ok(lines)) => replies.push((uid, lines)),
+            Some(Ok(reply)) => replies.push((uid, reply.lines)),
             Some(Err(AdminError::Timeout(what))) if what == LATE_CALL => {
                 out_of_time += 1;
                 failed.push((uid, late(uid)));
@@ -234,14 +234,17 @@ mod tests {
     fn healed(uid: u32) -> (Uid, Option<Ran>) {
         (
             Uid(uid),
-            Some(Ok(vec![text!("Healed {n:value} avatars.", n = 4)])),
+            Some(Ok(Reply::success(text!(
+                "Healed {n:value} avatars.",
+                n = 4
+            )))),
         )
     }
 
     fn gave(uid: u32) -> (Uid, Option<Ran>) {
         (
             Uid(uid),
-            Some(Ok(vec![Text::from(format!("Gave 1 Mora to {uid}."))])),
+            Some(Ok(Reply::success(format!("Gave 1 Mora to {uid}.")))),
         )
     }
 
@@ -252,8 +255,17 @@ mod tests {
                 pending::<()>().await;
             }
             tokio::time::sleep(after).await;
-            Ok(Vec::new())
+            Ok(silent())
         })
+    }
+
+    /// A reply with no lines, as a call that printed nothing answers.
+    fn silent() -> Reply {
+        Reply {
+            status: Status::Success,
+            lines: Vec::new(),
+            breaks: Vec::new(),
+        }
     }
 
     /// What the game's `Hooks::track` makes of a call that takes longer than `within`.
@@ -266,7 +278,7 @@ mod tests {
 
     fn answered(ran: &[(Uid, Option<Ran>)]) -> usize {
         ran.iter()
-            .filter(|(_, ran)| *ran == Some(Ok(Vec::new())))
+            .filter(|(_, ran)| *ran == Some(Ok(silent())))
             .count()
     }
 
@@ -281,7 +293,7 @@ mod tests {
                 most.fetch_max(now, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 running.fetch_sub(1, Ordering::SeqCst);
-                Ok(Vec::new())
+                Ok(silent())
             })
         })
         .await;
@@ -292,18 +304,18 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn replies_come_back_lowest_uid_first_whatever_order_they_finish_in() {
-        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(Vec::new()) })).await;
+        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(silent()) })).await;
         let slow_first = fan_out(vec![(Uid(2), 1), (Uid(1), 3)], |seconds| {
             Box::pin(async move {
                 tokio::time::sleep(Duration::from_secs(seconds)).await;
-                Ok(vec![Text::from(seconds.to_string())])
+                Ok(Reply::success(seconds.to_string()))
             })
         })
         .await;
 
         let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
         assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
-        assert_eq!(slow_first[0], (Uid(1), Some(Ok(vec![Text::from("3")]))));
+        assert_eq!(slow_first[0], (Uid(1), Some(Ok(Reply::success("3")))));
     }
 
     #[tokio::test(start_paused = true)]
@@ -318,7 +330,7 @@ mod tests {
 
         let answered = [
             (Uid(1), Some(timed_out())),
-            (Uid(2), Some(Ok(Vec::new()))),
+            (Uid(2), Some(Ok(silent()))),
             (Uid(3), Some(timed_out())),
         ];
         assert_eq!(stuck, answered);
@@ -468,7 +480,7 @@ mod tests {
 
     #[test]
     fn a_plain_reply_and_its_styled_twin_show_once_with_the_first_ones_styles() {
-        let plain_heal = (Uid(2), Some(Ok(vec![Text::from("Healed 4 avatars.")])));
+        let plain_heal = (Uid(2), Some(Ok(Reply::success("Healed 4 avatars."))));
 
         let folded = fold(vec![healed(1), plain_heal]);
 
@@ -483,7 +495,7 @@ mod tests {
         let folded = fold(vec![
             gave(1),
             offline(2),
-            (Uid(3), Some(Ok(vec![Text::from("a"), Text::from("b")]))),
+            (Uid(3), Some(Ok(Reply::success("a").line("b")))),
         ]);
 
         assert_eq!(

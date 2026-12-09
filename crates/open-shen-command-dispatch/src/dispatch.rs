@@ -647,7 +647,7 @@ impl<K: Hooks> Dispatcher<K> {
         let router = self.router.clone();
         match run.kind {
             RunKind::Route(request) => {
-                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.texts()) })
+                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.reply()) })
             }
             RunKind::Local(local) => {
                 let local = self.hooks.run_local(local);
@@ -815,12 +815,15 @@ async fn account_call(
                 .set_permissions(&caller, &held, request, Some(line))
                 .await?;
             let (id, set) = (account.account_id, account.permissions);
-            let mut lines = vec![text!("Account {id:value} now holds {set:value}.", id, set)];
+            let mut reply =
+                Reply::success(text!("Account {id:value} now holds {set:value}.", id, set));
             if let Ok(stored) = PermissionSet::parse(&set) {
-                lines.extend(stored.exact_command_warnings().into_iter().map(Text::from));
+                for warning in stored.exact_command_warnings() {
+                    reply = reply.line(warning);
+                }
             }
 
-            Ok(lines)
+            Ok(reply)
         }
         AccountCall::Replace(request) => {
             let changed = router
@@ -831,7 +834,7 @@ async fn account_call(
                 .counted(changed.into(), "account", "accounts")
                 .plain(".");
 
-            Ok(vec![replaced])
+            Ok(Reply::success(replaced))
         }
     }
 }

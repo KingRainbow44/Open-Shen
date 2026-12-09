@@ -15,7 +15,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   kick, online count, announce, mail, custom with its tree hash and canonical words, grant
   product, unlock map, godmode, audit result, charge-back, rename verdict, rename reset, world
   members),
-  `AdminErrorCode`, `AdminCommandReq/Rsp` and
+  `AdminErrorCode`, `AdminCommandReq/Rsp` (with the reply's `CommandStatus`) and
   `RunCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
   `SuggestCommandReq/Rsp` with `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
   and `ExportedBlock`.
@@ -69,7 +69,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
-  grants and language, sent on in `CallerInfo`), `AdminOutcome` (the plain lines and their styled ones, `from_texts` and `texts`), `AdminError` and its reply codes
+  grants and language, sent on in `CallerInfo`), `AdminOutcome` (the status, the plain lines and their styled ones, `from_texts`, `texts` and `reply`), `AdminError` and its reply codes
   (`typed_set` and `caller_set` word a set that does not parse),
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
   `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the
@@ -142,7 +142,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/settings/mod.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
   `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
-- `src/styled.rs`: `Text` to `StyledLine` and back, `Style` to `TextStyle`.
+- `src/styled.rs`: `Text` to `StyledLine` and back, `Style` to `TextStyle`, `Status` to
+  `CommandStatus` and back.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server
   key) and `TicketError`.
 - `src/tunnel/`: The gate to game tunnel: frames, connection, TLS, endpoints, listener and

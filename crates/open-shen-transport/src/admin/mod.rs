@@ -7,13 +7,13 @@ mod router;
 
 use std::fmt;
 
-use open_shen_commands::Text;
+use open_shen_commands::{Reply, Status, Text};
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
-    CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
-    GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
+    CommandStatus, CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp,
+    GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
     QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind,
     SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp,
     WorldMembersOp, admin_op, caller_info, clock_op,
@@ -56,8 +56,9 @@ pub struct CommandLine {
     pub canonical: String,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct AdminOutcome {
+    pub status: Status,
     pub lines: Vec<String>,
     /// The game's reply with its styles, empty when it sent only plain lines.
     pub styled: Vec<StyledLine>,
@@ -66,8 +67,17 @@ pub struct AdminOutcome {
 impl AdminOutcome {
     pub fn from_texts(texts: &[Text]) -> Self {
         Self {
+            status: Status::Success,
             lines: texts.iter().map(Text::to_plain).collect(),
             styled: texts.iter().map(StyledLine::from).collect(),
+        }
+    }
+
+    pub fn reply(&self) -> Reply {
+        Reply {
+            status: self.status,
+            lines: self.texts(),
+            breaks: Vec::new(),
         }
     }
 
@@ -265,7 +275,11 @@ impl AdminError {
         };
         Self::from_command_rsp(uid, command)?;
 
-        Ok(AdminOutcome { lines: rsp.output, styled: rsp.styled })
+        Ok(AdminOutcome {
+            status: Status::Success,
+            lines: rsp.output,
+            styled: rsp.styled,
+        })
     }
 
     fn game_retcode(&self) -> i32 {
@@ -279,10 +293,13 @@ impl AdminError {
     /// The game's answer for `uid`.
     ///
     /// A failure without a code is `Internal`.
-    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<Text>, Self> {
+    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<AdminOutcome, Self> {
         if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
-            let outcome = AdminOutcome { lines: rsp.output, styled: rsp.styled };
-            return Ok(outcome.texts());
+            return Ok(AdminOutcome {
+                status: rsp.status.into(),
+                lines: rsp.output,
+                styled: rsp.styled,
+            });
         }
         let error = match rsp.error {
             AdminErrorCode::NOT_HERE => Self::NotHere,
@@ -509,10 +526,25 @@ mod tests {
             output: vec!["gave 1000 x 202 to 100000001".to_owned()],
             ..AdminCommandRsp::default()
         };
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
         assert_eq!(
-            AdminError::from_command_rsp(UID, rsp),
-            Ok(vec![Text::from("gave 1000 x 202 to 100000001")])
+            outcome.reply(),
+            Reply::success("gave 1000 x 202 to 100000001")
         );
+    }
+
+    #[test]
+    fn a_successful_reply_keeps_the_status_the_game_sent() {
+        let rsp = AdminCommandRsp {
+            output: vec!["Snow is already falling.".to_owned()],
+            status: CommandStatus::WARNING,
+            ..AdminCommandRsp::default()
+        };
+
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
+        assert_eq!(outcome.reply(), Reply::warning("Snow is already falling."));
     }
 
     #[test]
@@ -524,6 +556,8 @@ mod tests {
             ..AdminCommandRsp::default()
         };
 
-        assert_eq!(AdminError::from_command_rsp(UID, rsp), Ok(vec![gave]));
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
+        assert_eq!(outcome.texts(), [gave]);
     }
 }

@@ -1,8 +1,31 @@
-//! Styled reply lines as `AdminCommandRsp.styled` carries them.
+//! Styled reply lines and their status as `AdminCommandRsp` carries them.
 
-use open_shen_commands::{Span, Style, Text};
+use open_shen_commands::{Span, Status, Style, Text};
 
-use crate::proto::{StyledLine, StyledSpan, TextStyle};
+use crate::proto::{CommandStatus, StyledLine, StyledSpan, TextStyle};
+
+impl From<Status> for CommandStatus {
+    fn from(status: Status) -> Self {
+        match status {
+            Status::Success => Self::SUCCESS,
+            Status::Info => Self::INFO,
+            Status::Warning => Self::WARNING,
+            Status::Error => Self::ERROR,
+        }
+    }
+}
+
+/// A status this build lacks reads as success.
+impl From<CommandStatus> for Status {
+    fn from(status: CommandStatus) -> Self {
+        match status {
+            CommandStatus::INFO => Self::Info,
+            CommandStatus::WARNING => Self::Warning,
+            CommandStatus::ERROR => Self::Error,
+            _ => Self::Success,
+        }
+    }
+}
 
 impl From<Style> for TextStyle {
     fn from(style: Style) -> Self {
@@ -76,6 +99,21 @@ mod tests {
 
         assert_eq!(seen.len(), Style::ALL.len());
         assert!(!seen.contains(&TextStyle::NONE));
+    }
+
+    #[test]
+    fn a_status_survives_the_proto_and_an_unknown_one_reads_as_success() {
+        let statuses = [
+            Status::Success,
+            Status::Info,
+            Status::Warning,
+            Status::Error,
+        ];
+        for status in statuses {
+            assert_eq!(Status::from(CommandStatus::from(status)), status);
+        }
+
+        assert_eq!(Status::from(CommandStatus(99)), Status::Success);
     }
 
     #[test]

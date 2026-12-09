@@ -64,11 +64,8 @@ impl AdminRouter {
         };
 
         let (caller, target) = (&request.caller, request.target);
-        let routed = self
-            .finish_line(caller, op, &scope, target, request.line, routed)
-            .await;
-
-        routed.map(|texts| AdminOutcome::from_texts(&texts))
+        self.finish_line(caller, op, &scope, target, request.line, routed)
+            .await
     }
 
     /// A raw line for a game that registered its first word, audited here only if none answers.
@@ -280,7 +277,7 @@ impl AdminRouter {
                     "The game of player {uid} is too old for @w. Update it, then try again."
                 )));
             }
-            listed => listed?,
+            listed => listed?.texts(),
         };
         lines
             .iter()
@@ -695,17 +692,22 @@ impl AdminRouter {
         rsp.map_err(|error| broker_error(service, error))
     }
 
-    async fn route(&self, scope: &Scope, request: &AdminRequest) -> Result<Vec<Text>, AdminError> {
+    /// The router's own lines read as success; a game's reply keeps the status it sent.
+    async fn route(
+        &self,
+        scope: &Scope,
+        request: &AdminRequest,
+    ) -> Result<AdminOutcome, AdminError> {
         let Some(op) = &request.op.op else {
             return Err(AdminError::BadArgument(
                 "The request names no operation.".to_owned(),
             ));
         };
 
-        match (op, request.target) {
+        let lines = match (op, request.target) {
             (admin_op::Op::OnlineCount(_), _) => self.online_count(scope).await,
             (admin_op::Op::Announce(announce), _) => self.announce(scope, announce).await,
-            (admin_op::Op::QuestReport(_), _) => self.quest_report(scope, request).await,
+            (admin_op::Op::QuestReport(_), _) => return self.quest_report(scope, request).await,
             (admin_op::Op::Clock(clock), _) => self.set_clock(scope, &request.caller, clock).await,
             (_, None) => Err(AdminError::BadArgument(
                 "This operation needs a target player.".to_owned(),
@@ -733,11 +735,13 @@ impl AdminRouter {
                     Err(AdminError::PlayerOffline(offline)) if offline == uid => {
                         self.queue_grant(scope, uid, grant).await
                     }
-                    ran => ran,
+                    ran => return ran,
                 }
             }
-            (_, Some(uid)) => self.on_game(scope, uid, request).await,
-        }
+            (_, Some(uid)) => return self.on_game(scope, uid, request).await,
+        };
+
+        lines.map(|lines| AdminOutcome::from_texts(&lines))
     }
 
     async fn kick(&self, scope: &Scope, uid: Uid) -> Result<Vec<Text>, AdminError> {
@@ -1063,7 +1067,7 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         request: &AdminRequest,
-    ) -> Result<Vec<Text>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         for _ in 0..LOCATE_ATTEMPTS {
             let game = self
                 .locate(scope, uid)
@@ -1186,7 +1190,7 @@ impl AdminRouter {
         game: ServerId,
         uid: Uid,
         request: &AdminRequest,
-    ) -> Result<Vec<Text>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let caller = CallerInfo {
             grants: request.grants.as_ref().map(PermissionSet::to_db_string),
             language: request.language.clone().unwrap_or_default(),
@@ -1209,7 +1213,7 @@ impl AdminRouter {
         &self,
         scope: &Scope,
         request: &AdminRequest,
-    ) -> Result<Vec<Text>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let game = match request.server {
             Some(game) => game,
             None => self.lowest_live_game(scope).await?,
@@ -2017,6 +2021,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use open_shen_commands::Status;
     use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin};
     use open_shen_types::{ItemCount, ItemId, UnixMillis};
     use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -2036,16 +2041,17 @@ mod tests {
     use crate::proto::{
         AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
         AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
-        CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CreateAccountRsp,
-        DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp,
-        GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq,
-        ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp, ListDeadOfflineOpsRsp,
-        ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
-        LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq,
-        ProtoRemapRsp, PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp,
-        ReplacePermissionsRsp, ResetAvatarRename, ResetAvatarRenameReason, RevokeGlobalMailRsp,
-        RunCommandRsp, SaveResult, SendGlobalMailRsp, SendMailRsp, ServerStatus,
-        SetCalendarEntriesRsp, SetPermissionsRsp, UidReq, online_count_rsp,
+        CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CommandStatus,
+        CreateAccountRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry,
+        FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq,
+        ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp,
+        ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp,
+        LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq,
+        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
+        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
+        SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
+        online_count_rsp,
     };
 
     const UID: Uid = Uid(100_000_001);
@@ -2589,6 +2595,26 @@ mod tests {
             ("rain", &["30".to_owned()][..])
         );
         assert_eq!(run.await.unwrap().unwrap().lines, ["raining"]);
+    }
+
+    #[tokio::test]
+    async fn a_custom_op_keeps_the_status_the_game_answered_with() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let _asked = command_servers(&bus, vec![2]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let warned = AdminCommandRsp {
+            status: CommandStatus::WARNING,
+            ..output("It is already raining.")
+        };
+
+        let run = tokio::spawn(async move { router.run(custom("rain")).await });
+        answer(&mut game, warned).await;
+
+        let outcome = run.await.unwrap().unwrap();
+        assert_eq!(outcome.status, Status::Warning);
     }
 
     #[tokio::test]

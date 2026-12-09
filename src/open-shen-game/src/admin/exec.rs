@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Text, text};
+use open_shen_commands::{Reply, Status, Text, text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -93,18 +93,19 @@ pub enum ExecError {
 /// Runs one online op, a world command reading names in `lang`.
 ///
 /// The caller already resolved `player` in this world.
+/// A stock op's reply is a success; a world command's keeps its handler's status.
 pub fn exec(
     world: &mut World,
     player: Entity,
     op: &AdminOp,
     lang: Lang,
-) -> Result<Vec<Text>, ExecError> {
-    match &op.op {
+) -> Result<Reply, ExecError> {
+    let lines = match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
-        Some(admin_op::Op::Custom(op)) => custom(world, player, op, lang),
+        Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
@@ -124,7 +125,9 @@ pub fn exec(
             | admin_op::Op::Clock(_),
         )
         | None => Err(ExecError::WrongServer),
-    }
+    };
+
+    lines.map(|lines| Reply { status: Status::Success, lines, breaks: Vec::new() })
 }
 
 /// One uid per line, lowest first, as the router's `world_members` reads them.
@@ -790,7 +793,7 @@ fn custom(
     player: Entity,
     op: &CustomOp,
     lang: Lang,
-) -> Result<Vec<Text>, ExecError> {
+) -> Result<Reply, ExecError> {
     let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
         .get_resource::<Commands>()
@@ -920,7 +923,7 @@ mod tests {
         op: &AdminOp,
         lang: Lang,
     ) -> Result<Vec<String>, ExecError> {
-        super::exec(world, player, op, lang).map(plain)
+        super::exec(world, player, op, lang).map(|reply| plain(reply.lines))
     }
 
     fn custom(name: &str, args: &[&str]) -> AdminOp {
@@ -1073,9 +1076,12 @@ mod tests {
         );
         let invincible = super::exec(&mut world, player, &godmode, Lang::En);
 
-        assert_eq!(healed.unwrap(), [text!("Healed {n:value} avatars.", n = 0)]);
         assert_eq!(
-            invincible.unwrap(),
+            healed.unwrap().lines,
+            [text!("Healed {n:value} avatars.", n = 0)]
+        );
+        assert_eq!(
+            invincible.unwrap().lines,
             [text!(
                 "The avatars of player {uid:player} now take no damage.",
                 uid = 100_000_001
