@@ -68,7 +68,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
-  grants and language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes,
+  grants and language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes
+  (`typed_set` and `caller_set` word a set that does not parse),
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
   `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the
   command's node), `AdminNode` and the `check_grant` guard (`nodes.rs`);

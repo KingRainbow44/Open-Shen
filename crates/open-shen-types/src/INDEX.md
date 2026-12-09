@@ -29,8 +29,9 @@ retcodes, session values and permission sets.
   string from one table, plus `Unknown`; `from_name` in any case, the shared prefix optional,
   `short_name`); public `shared_prefix`, the underscore-ended prefix a list of names shares.
 - `math.rs`: `Vec2`, `Vec3` (positions and Euler rotations), distances, `xz`, arithmetic.
-- `permission.rs`: `PermissionNode` grammar and `MAX_NODE_LEN`, `PermissionSet` with negation,
-  `allows`, `covers` and the accounts table `to_db_string` form.
+- `permission.rs`: `PermissionNode` grammar, `PermissionSet` with negation, `allows`, `covers`
+  and the accounts table `to_db_string` form; the limits `PermissionNode::MAX_LEN` and
+  `PermissionSet::MAX_NODES`.
 - `session.rs`: `ClientSeq` and `CloseReason` (official `ENET_*` disconnect codes).
 - `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic; `TimeZone`, a
   region's IANA zone from `jiff`'s bundled tz database or the host's (`host`), `to_local`,

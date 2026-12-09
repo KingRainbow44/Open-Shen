@@ -50,12 +50,12 @@ pub(crate) struct RemapEntry {
 pub(crate) enum ProtoOpError {
     #[error("no enabled version {0:?}")]
     UnknownVersion(String),
-    #[error("remap: {0}")]
+    #[error(transparent)]
     Remap(#[from] RemapError),
     #[error("field number {0} is outside 1 to 2^29 - 1")]
     FieldNumber(u32),
     #[cfg(feature = "runtime-schema")]
-    #[error("schema: {0}")]
+    #[error(transparent)]
     Load(#[from] LoadError),
     #[cfg(not(feature = "runtime-schema"))]
     #[error("runtime schema loading is not built into this gate (feature runtime-schema)")]

@@ -615,7 +615,7 @@ impl AdminRouter {
                 Err(AdminError::Unavailable("gate".to_owned()))
             }
             report if report.failed == report.gates => {
-                Err(AdminError::BadArgument(report.lines.join("; ")))
+                Err(AdminError::BadArgument(report.lines.join(" ")))
             }
             report => Ok(AdminOutcome { lines: report.lines, styled: Vec::new() }),
         }
@@ -646,7 +646,7 @@ impl AdminRouter {
         let target = (request.target_uid != 0).then_some(Uid(request.target_uid));
         let route = sdk::AUDIT_LIST.to(self.broker.scope());
 
-        let listed = self.ask(route, &request, "sdk").await;
+        let listed = self.ask(route, &request, SDK).await;
         let listed = listed.and_then(|rsp| check(rsp.retcode).map(|()| rsp.entries));
         let scope = self.broker.scope().clone();
 
@@ -969,7 +969,7 @@ impl AdminRouter {
         }
 
         let route = sdk::ACCOUNT_CREATE.to(self.broker.scope());
-        let rsp = self.ask(route, request, "sdk").await?;
+        let rsp = self.ask(route, request, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => answered(rsp.account),
@@ -993,7 +993,10 @@ impl AdminRouter {
 
         let current = self.read_account(&current).await?;
         let current = PermissionSet::parse(&current.permissions).map_err(|error| {
-            AdminError::Internal(format!("account {id} holds an unreadable set: {error}"))
+            warn!(account = id, %error, "an account's stored permission set does not parse");
+            AdminError::Internal(format!(
+                "account {id} holds a permission set that does not parse"
+            ))
         })?;
 
         check_grant(held, &granted, &current)?;
@@ -1005,7 +1008,7 @@ impl AdminRouter {
         };
 
         let route = sdk::ACCOUNT_SET_PERMISSIONS.to(self.broker.scope());
-        let rsp = self.ask(route, &write, "sdk").await?;
+        let rsp = self.ask(route, &write, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => answered(rsp.account),
@@ -1022,7 +1025,7 @@ impl AdminRouter {
         };
 
         let route = sdk::ACCOUNT_GET.to(self.broker.scope());
-        let rsp = self.ask(route, request, "sdk").await?;
+        let rsp = self.ask(route, request, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => answered(rsp.account),
@@ -1226,9 +1229,7 @@ impl AdminRouter {
         request: &Q,
         account_id: u32,
     ) -> Result<AccountInfo, AdminError> {
-        let rsp = self
-            .ask(rpc.to(self.broker.scope()), request, "sdk")
-            .await?;
+        let rsp = self.ask(rpc.to(self.broker.scope()), request, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => answered(rsp.account),
@@ -1340,9 +1341,10 @@ impl AdminRouter {
     async fn replay(&self, scope: &Scope, uid: Uid, seq: u64) -> Result<(u64, bool), AdminError> {
         let row = self.read_dead(scope, uid, seq).await?;
         let Ok(op) = OfflineOp::decode(&row.payload) else {
-            return Err(AdminError::BadArgument(
-                "The change does not decode. Discard it.".to_owned(),
-            ));
+            return Err(AdminError::BadArgument(format!(
+                "Dead op {seq} for player {uid} does not decode, so it cannot be replayed. \
+                 Discard it with offline-op dead discard {uid} {seq}."
+            )));
         };
 
         let added = self
@@ -1366,12 +1368,13 @@ impl AdminRouter {
 
         gates.sort();
 
+        let (verb, done, what) = gate_action(op);
         let mut report = GateReport { gates: gates.len(), ..GateReport::default() };
         for gate in gates {
             let id = gate.get();
             match self.gate_op(scope, gate, op).await {
                 Ok(warnings) => {
-                    report.lines.push(format!("Gate {id} applied it."));
+                    report.lines.push(format!("Gate {id} {done} {what}."));
                     let indented = warnings.iter().map(|warning| format!("  {warning}"));
                     report.lines.extend(indented);
                 }
@@ -1380,7 +1383,7 @@ impl AdminRouter {
                         report.unreached += 1;
                     }
                     report.failed += 1;
-                    report.lines.push(format!("Gate {id} failed: {error}"));
+                    report.lines.push(gate_failure(id, verb, &what, &error));
                 }
             }
         }
@@ -1439,7 +1442,7 @@ impl AdminRouter {
         };
 
         let route = sdk::SETTING_PUT.to(self.broker.scope());
-        let rsp = self.ask(route, &request, "sdk").await?;
+        let rsp = self.ask(route, &request, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(()),
@@ -1486,7 +1489,7 @@ impl AdminRouter {
         };
 
         let route = sdk::SETTING_LIST.to(self.broker.scope());
-        let rsp = self.ask(route, &request, "sdk").await?;
+        let rsp = self.ask(route, &request, SDK).await?;
         check(rsp.retcode)?;
 
         let Some(stored) = rsp.settings.iter().find(|setting| setting.key == key) else {
@@ -1515,7 +1518,7 @@ impl AdminRouter {
             ..PutSettingReq::default()
         };
         let route = sdk::SETTING_PUT.to(self.broker.scope());
-        let rsp = self.ask(route, &request, "sdk").await?;
+        let rsp = self.ask(route, &request, SDK).await?;
 
         check(rsp.retcode)
     }
@@ -1536,7 +1539,7 @@ impl AdminRouter {
         };
 
         let route = sdk::ACCOUNT_REPLACE_PERMISSIONS.to(self.broker.scope());
-        let rsp = self.ask(route, &write, "sdk").await?;
+        let rsp = self.ask(route, &write, SDK).await?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(rsp.changed),
@@ -1638,7 +1641,7 @@ impl AdminRouter {
             .iter()
             .any(|row| row.uid == uid.0 && row.presence != PlayerPresence::OFFLINE);
         if online {
-            return Err(must_be_offline());
+            return Err(must_be_offline(uid));
         }
 
         let pages = |check_only| {
@@ -1659,7 +1662,7 @@ impl AdminRouter {
         };
 
         for page in pages(true) {
-            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
+            self.import_step(uid, dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
                 .await?;
         }
 
@@ -1673,15 +1676,15 @@ impl AdminRouter {
             ..ImportPlayerReq::default()
         };
 
-        self.import_step(dbgate::PLAYER_IMPORT_BEGIN.to(scope), &record)
+        self.import_step(uid, dbgate::PLAYER_IMPORT_BEGIN.to(scope), &record)
             .await?;
 
         for page in pages(false) {
-            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
+            self.import_step(uid, dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
                 .await?;
         }
 
-        self.import_step(dbgate::PLAYER_IMPORT_COMMIT.to(scope), &record)
+        self.import_step(uid, dbgate::PLAYER_IMPORT_COMMIT.to(scope), &record)
             .await
     }
 
@@ -1690,6 +1693,7 @@ impl AdminRouter {
     /// Its refusals become operator errors.
     async fn import_step<Q: Message>(
         &self,
+        uid: Uid,
         route: Result<Route<Q, ImportPlayerRsp>, SubjectError>,
         request: &Q,
     ) -> Result<u32, AdminError> {
@@ -1701,7 +1705,7 @@ impl AdminRouter {
             .await
             .map_err(import_error)?;
         if Retcode(rsp.retcode) == Retcode::ANOTHER_LOGIN {
-            return Err(must_be_offline());
+            return Err(must_be_offline(uid));
         }
 
         check(rsp.retcode)?;
@@ -1732,7 +1736,7 @@ impl AdminRouter {
 
         match Retcode(rsp.retcode) {
             retcode if retcode.is_success() => Ok(()),
-            Retcode::ANOTHER_LOGIN => Err(must_be_offline()),
+            Retcode::ANOTHER_LOGIN => Err(must_be_offline(uid)),
             _ => Err(AdminError::Unavailable("node".to_owned())),
         }
     }
@@ -1742,6 +1746,9 @@ impl AdminRouter {
 const LOCATE_ATTEMPTS: usize = 2;
 
 const IMPORT_HOLD_MS: u32 = 30_000;
+
+/// How a reply names the sdk: `The SDK server is unavailable. Try again later.`
+const SDK: &str = "SDK server";
 
 /// Past the 5 s broker default: a step waits on node's hold, then writes a whole page.
 const IMPORT_STEP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1819,13 +1826,13 @@ fn account_key(request: &GetAccountReq) -> Option<String> {
 }
 
 fn parse_set(text: &str) -> Result<PermissionSet, AdminError> {
-    PermissionSet::parse(text).map_err(|error| {
-        AdminError::BadArgument(format!("The permission set is unreadable: {error}."))
-    })
+    PermissionSet::parse(text).map_err(|error| AdminError::typed_set(&error))
 }
 
 fn answered(account: Option<AccountInfo>) -> Result<AccountInfo, AdminError> {
-    account.ok_or_else(|| AdminError::Internal("sdk answered without the account".to_owned()))
+    account.ok_or_else(|| {
+        AdminError::Internal("the SDK server answered without the account".to_owned())
+    })
 }
 
 /// The mail multi stores for a `SendMailOp`, and the body of a global mail.
@@ -1892,12 +1899,45 @@ fn check_block_ids(blocks: &[ExportedBlock]) -> Result<(), AdminError> {
     Ok(())
 }
 
-fn must_be_offline() -> AdminError {
-    AdminError::BadArgument("The player must be offline for this.".to_owned())
+fn must_be_offline(uid: Uid) -> AdminError {
+    AdminError::BadArgument(format!("Player {uid} must be offline to import a save."))
 }
 
 fn dead_missing(uid: Uid, seq: u64) -> AdminError {
-    AdminError::NotFound(format!("dead op {uid}/{seq}"))
+    AdminError::NotFound(format!("dead op {seq} for player {uid}"))
+}
+
+/// The verb, its past and what a gate does with `op`: `apply`, `applied`, `the remaps for v72`.
+fn gate_action(op: &ProtoOp) -> (&'static str, &'static str, String) {
+    match op {
+        ProtoOp::Remap(remap) => (
+            "apply",
+            "applied",
+            format!("the remaps for {}", remap.version),
+        ),
+        ProtoOp::ClearRemaps(clear) => (
+            "clear",
+            "cleared",
+            format!("the remaps for {}", clear.version),
+        ),
+        ProtoOp::LoadSchema(load) => ("load", "loaded", format!("the schema for {}", load.version)),
+    }
+}
+
+/// A gate's own error is a bare phrase, `no field Foo.bar`, so it joins the sentence.
+fn gate_failure(id: u32, verb: &str, what: &str, error: &AdminError) -> String {
+    if let AdminError::Rejected(retcode) = error {
+        return format!("Gate {id} could not {verb} {what}. The gate refused it ({retcode}).");
+    }
+
+    let text = error.to_string();
+    match text.starts_with(char::is_lowercase) {
+        true => format!(
+            "Gate {id} could not {verb} {what}: {}.",
+            text.trim_end_matches('.')
+        ),
+        false => format!("Gate {id} could not {verb} {what}. {text}"),
+    }
 }
 
 /// A gate's refusal carries its own text.
@@ -4168,7 +4208,7 @@ mod tests {
 
             let shown = router(&bus).show_dead_op(&token(), None, UID, 4).await;
 
-            let missing = AdminError::NotFound("dead op 100000001/4".to_owned());
+            let missing = AdminError::NotFound("dead op 4 for player 100000001".to_owned());
             assert_eq!(shown, Err(missing));
         }
     }
@@ -4251,7 +4291,9 @@ mod tests {
 
         let replayed = router(&bus).replay_dead_op(&token(), None, UID, 4).await;
 
-        let refused = "The change does not decode. Discard it.".to_owned();
+        let refused = "Dead op 4 for player 100000001 does not decode, so it cannot be replayed. \
+                       Discard it with offline-op dead discard 100000001 4."
+            .to_owned();
         assert_eq!(replayed, Err(AdminError::BadArgument(refused)));
         assert!(deletes.try_recv().is_err());
     }
@@ -4272,7 +4314,7 @@ mod tests {
         let _deletes = dead_deletes(&bus, false, None).await;
         let _audits = answered_audits(&bus).await;
         let discarded = router(&bus).discard_dead_op(&token(), None, UID, 4).await;
-        let missing = AdminError::NotFound("dead op 100000001/4".to_owned());
+        let missing = AdminError::NotFound("dead op 4 for player 100000001".to_owned());
         assert_eq!(discarded, Err(missing));
     }
 
@@ -4326,7 +4368,10 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["Gate 1 applied it.", "Gate 2 applied it."]
+            [
+                "Gate 1 applied the remaps for v72.",
+                "Gate 2 applied the remaps for v72."
+            ]
         );
         assert_eq!(
             lists.recv().await.unwrap().kind,
@@ -4365,7 +4410,10 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["Gate 1 applied it.", "  Foo.bar has no number"]
+            [
+                "Gate 1 loaded the schema for v72.",
+                "  Foo.bar has no number"
+            ]
         );
     }
 
@@ -4392,13 +4440,24 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Gate 1 failed: no field SceneEntityInfo.entity_id",
-                "Gate 2 failed: The gate is unavailable. Try again later.",
-                "Gate 3 applied it."
+                "Gate 1 could not apply the remaps for v72: no field SceneEntityInfo.entity_id.",
+                "Gate 2 could not apply the remaps for v72. The gate is unavailable. Try again \
+                 later.",
+                "Gate 3 applied the remaps for v72."
             ]
         );
         assert!(third.recv().await.is_some());
         assert_eq!(outcome, "2 of 3 gates failed");
+    }
+
+    #[test]
+    fn a_gate_refusal_without_text_names_the_gate_not_the_game() {
+        let refused = AdminError::Rejected(Retcode::FAIL);
+
+        assert_eq!(
+            gate_failure(3, "apply", "the remaps for v72", &refused),
+            "Gate 3 could not apply the remaps for v72. The gate refused it (retcode -1, RET_FAIL)."
+        );
     }
 
     #[tokio::test]
@@ -4415,8 +4474,9 @@ mod tests {
 
         let ran = router(&bus).proto_op(&token(), None, remap()).await;
 
-        let lines = "Gate 1 failed: no field SceneEntityInfo.entity_id; \
-                     Gate 2 failed: no field SceneEntityInfo.entity_id";
+        let lines = "Gate 1 could not apply the remaps for v72: no field \
+                     SceneEntityInfo.entity_id. Gate 2 could not apply the remaps for v72: no \
+                     field SceneEntityInfo.entity_id.";
         assert_eq!(ran, Err(AdminError::BadArgument(lines.to_owned())));
     }
 
@@ -4825,8 +4885,8 @@ mod tests {
             .import_player(&token(), None, UID, exported(UID, [1]), 4)
             .await;
 
-        let online = AdminError::BadArgument("The player must be offline for this.".to_owned());
-        assert_eq!(imported, Err(online));
+        let online = "Player 100000001 must be offline to import a save.".to_owned();
+        assert_eq!(imported, Err(AdminError::BadArgument(online)));
         assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
         assert!(stored.begins.try_recv().is_err());
     }
@@ -4843,7 +4903,7 @@ mod tests {
                 .import_player(&token(), None, UID, exported(UID, [1]), 4)
                 .await;
 
-            let online = AdminError::BadArgument("The player must be offline for this.".to_owned());
+            let online = must_be_offline(UID);
             assert_eq!(imported, Err(online), "{presence:?}");
             assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
             assert!(stored.begins.try_recv().is_err());
@@ -5013,7 +5073,7 @@ mod tests {
             .import_player(&token(), None, UID, exported(UID, []), 4)
             .await;
 
-        assert_eq!(imported, Err(must_be_offline()));
+        assert_eq!(imported, Err(must_be_offline(UID)));
     }
 
     #[tokio::test]

@@ -7,7 +7,7 @@ mod router;
 
 use std::fmt;
 
-use open_shen_types::{PermissionSet, Retcode, Uid};
+use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
@@ -115,6 +115,54 @@ impl fmt::Display for Caller {
             Self::Console { server } => write!(f, "console {}", server.get()),
             Self::Token(name) => write!(f, "token {name}"),
         }
+    }
+}
+
+impl AdminError {
+    /// A set the operator typed: what is wrong with it, then what to write.
+    pub fn typed_set(error: &PermissionError) -> Self {
+        let fix = match error {
+            PermissionError::BadNode(node) if node.is_empty() => "Remove the extra comma.",
+            PermissionError::BadNode(_) => {
+                "Write lowercase words joined by dots, such as command.give, with an optional - \
+                 in front and an optional .* at the end."
+            }
+            PermissionError::NodeTooLong(_) => "Shorten it.",
+            PermissionError::TooManyNodes(_) => "Cover several with a wildcard such as command.*.",
+        };
+
+        Self::BadArgument(format!("{} {fix}", set_problem(error)))
+    }
+
+    /// A set the frontend sent for the caller, who typed none of it.
+    pub fn caller_set(error: &PermissionError) -> Self {
+        Self::BadArgument(format!(
+            "The permission set sent with your request does not parse, so nothing ran. {}",
+            set_problem(error)
+        ))
+    }
+}
+
+/// What is wrong with a set, as one sentence that suits any reader.
+fn set_problem(error: &PermissionError) -> String {
+    match error {
+        PermissionError::BadNode(node) if node.is_empty() => {
+            "The set holds an empty permission node.".to_owned()
+        }
+        PermissionError::BadNode(node) => format!("\"{node}\" is not a valid permission node."),
+        PermissionError::NodeTooLong(node) => {
+            let start: String = node.chars().take(PermissionNode::MAX_LEN).collect();
+            format!(
+                "The permission node starting \"{start}\" is {} bytes long, more than the {} \
+                 allowed.",
+                node.len(),
+                PermissionNode::MAX_LEN
+            )
+        }
+        PermissionError::TooManyNodes(count) => format!(
+            "The set holds {count} permission nodes, more than the {} allowed.",
+            PermissionSet::MAX_NODES
+        ),
     }
 }
 
@@ -256,6 +304,44 @@ mod tests {
     use super::*;
 
     const UID: Uid = Uid(100_000_001);
+
+    #[test]
+    fn an_unreadable_typed_set_names_the_bad_node_and_what_to_write() {
+        let typed = |text| {
+            let error = PermissionSet::parse(text).unwrap_err();
+            AdminError::typed_set(&error).to_string()
+        };
+        let long = "a".repeat(70);
+
+        assert_eq!(
+            typed("command.give,Give"),
+            "\"Give\" is not a valid permission node. Write lowercase words joined by dots, such \
+             as command.give, with an optional - in front and an optional .* at the end."
+        );
+        assert_eq!(
+            typed("command.give,"),
+            "The set holds an empty permission node. Remove the extra comma."
+        );
+        assert_eq!(
+            typed(&long),
+            format!(
+                "The permission node starting \"{}\" is 70 bytes long, more than the 64 allowed. \
+                 Shorten it.",
+                "a".repeat(64)
+            )
+        );
+    }
+
+    #[test]
+    fn an_unreadable_caller_set_asks_nothing_of_the_caller() {
+        let error = PermissionSet::parse("Give").unwrap_err();
+
+        assert_eq!(
+            AdminError::caller_set(&error).to_string(),
+            "The permission set sent with your request does not parse, so nothing ran. \"Give\" \
+             is not a valid permission node."
+        );
+    }
 
     #[test]
     fn a_caller_round_trips_through_caller_info() {

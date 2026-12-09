@@ -447,8 +447,8 @@ or `ACCOUNT_NOT_EXIST` while deleted); after a `SUCC` the router also sends
 `R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE` there is not an error; any
 other kick failure is `Internal("player <uid> banned, but the kick failed: <error>")` (or
 `deleted`), since dbgate already took the change. A uid ban whose `until_ms` is set and already
-past is `BadArgument("the ban ends in the past")` before dbgate. Reactivation works only inside
-the grace; after it, sdk and dbgate have purged the row and answer
+past is `BadArgument("The ban ends in the past. Give an end in the future.")` before dbgate.
+Reactivation works only inside the grace; after it, sdk and dbgate have purged the row and answer
 `ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
 
 ```rust
@@ -473,16 +473,16 @@ the grace; after it, sdk and dbgate have purged the row and answer
 
 `Clock` (034's `time`) moves the region's game clock. `ClockOp.change` is `set_unix_ms` (the
 clock reads that instant now), `shift_ms` (added to the current offset) or `reset`. The router
-needs a region scope (`BadArgument("the clock belongs to a region")` otherwise), lists sdk's
-`clock/<region>` setting (transport's `ClockSetting { offset_ms }`; absent is 0), computes the new
-offset against its own real clock (`admin::clock::next_offset`), refuses one whose clock would
-read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32` seconds), and puts
-it, an offset of 0 as the empty value that deletes the setting, so real time leaves only 023's
-empty-value row, which no list returns. It answers `region <r> clock reads <RFC 3339>, offset
-<+-n>s`, plus, when the offset went
-down, `times saved at the later clock, such as cooldowns, wait out the difference` and
-`connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, until
-restarted` (human, 11-24-2026: "ADD a warning line to the clock/time console reply on a backward
+needs a region scope (`BadArgument("The clock belongs to a region. Name one.")` otherwise),
+lists sdk's `clock/<region>` setting (transport's `ClockSetting { offset_ms }`; absent is 0),
+computes the new offset against its own real clock (`admin::clock::next_offset`), refuses one
+whose clock would read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32`
+seconds), and puts it, an offset of 0 as the empty value that deletes the setting, so real time leaves only 023's
+empty-value row, which no list returns. It answers `The clock of region <r> now reads <RFC
+3339>, <n> seconds ahead of real time.` (or behind, or in step), plus, when the offset went
+down, `Times saved at the later clock, such as cooldowns, wait out the difference.` and
+`Connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, until they
+restart.` (human, 11-24-2026: "ADD a warning line to the clock/time console reply on a backward
 move"). A stored value
 that does not read logs at `warn!` and counts as unknown: `set` and `reset` still write (no
 warning line, the old offset unknown), `shift` is refused with `Internal`. Two shifts at once may
@@ -542,20 +542,24 @@ Dead-letter list (015's parked offline ops, served by dbgate):
   cursor, printed one line per op: uid, seq, kind, parked time, reason. A `limit` of 0 asks for
   dbgate's cap of 100; the CLI asks 100 by default and ends a full page with the next cursor.
 - show: read the one row with `dead.list { uid, after_uid: uid, after_seq: seq - 1, limit: 1 }`;
-  no row, or a first row with another seq, is `NotFound("dead op <uid>/<seq>")`. The payload is
-  decoded as `OfflineOp` and printed through 006's JSON output (`Message::to_json`, unknown fields
-  as base64); a payload that does not decode prints as base64 with the decode error.
+  no row, or a first row with another seq, is `NotFound("dead op <seq> for player <uid>")`.
+  The payload is decoded as `OfflineOp` and printed through 006's JSON output
+  (`Message::to_json`, unknown fields as base64); a payload that does not decode prints as base64
+  with the decode error.
 - replay: the same read, then `R.multi.{part}.offline_op.add { uid, op, request_id:
   replay_request }`, then `R.dbgate.offline_op.dead.delete { uid, seq }`, run back to back with
   nothing in between (015's order: a retried replay reuses the request id and appends once). A
-  payload that does not decode is `BadArgument("payload does not decode; discard it")`.
+  payload that does not decode is `BadArgument("Dead op <seq> for player <uid> does not decode, so
+  it cannot be replayed. Discard it with offline-op dead discard <uid> <seq>.")`.
 - discard: `dead.delete` alone; `deleted = false` is `NotFound`.
 
 Protocol remaps (026): `proto_op` lists the region's live gates with `R.node.server.list` and
 sends the request to each `R.gate.{id}.proto.<op>` in server id order, so every gate reads the
-same numbering. One gate failing does not stop the rest: each gate gets a line (`gate 1: ok`,
-`gate 2: <error>`, load warnings indented below), and the audit outcome counts the failures.
-When every gate fails, the call is `BadArgument` with the lines joined by `; `, or
+same numbering. One gate failing does not stop the rest: each gate gets a line (`Gate 1 applied the
+remaps for v72.`, `Gate 2 could not apply the remaps for v72: <gate's error>.`, a sentence error
+after a period instead, a refusal without text as `The gate refused it (<retcode>).`, load
+warnings indented below), and the audit outcome counts the failures.
+When every gate fails, the call is `BadArgument` with the lines joined by a space, or
 `Unavailable("gate")` when every failure was unavailable or timed out, so a script can retry.
 Dispatch, which also encodes per version, is not reached; a `RegionInfo` remap belongs in the
 protocol repository.
@@ -565,7 +569,9 @@ Grant guard (`check_grant`): `set_permissions` and `replace_permissions` first r
 an account more privileged than itself. For `set_permissions` the current set is the target
 account's, read with `G.sdk.account.get` before the write; for a bulk replace the new set is `to`
 and the current set is `from` (human ruling). A miss is `PermissionDenied` naming the first
-uncovered node, audited like any refusal. Denials in either set never need cover, since they only
+uncovered node, audited like any refusal. A typed set that does not parse is `BadArgument`
+naming the bad node and what to write (`AdminError::typed_set`); a target's stored set that does
+not parse is `Internal`, its parse error logged at `warn!`. Denials in either set never need cover, since they only
 take power away. A console caller holds what 034 gives the console. Besides the
 gRPC methods, 034's chat and stdin `permission` command (node `admin.account.permissions`) calls
 `set_permissions` and `replace_permissions`.
@@ -601,12 +607,12 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 
 1. `export.uid != uid` is `BadArgument`: a sealed blob is opened against its own uid (015), and
    re-sealing for another uid is not offered. A block id 0 or one listed twice in the export is
-   `BadArgument("the export holds block id 0")` or `("the export holds block <id> twice")`.
+   `BadArgument("The export holds a block with id 0.")` or `("The export holds block <id> twice.")`.
 2. `R.node.player.hold { uid, hold_ms: 30000 }`; node refuses an online, pending or save-wait
-   uid with `ANOTHER_LOGIN`, which is `BadArgument("player must be offline")`; any other refusal
-   is `Unavailable("node")`.
-3. `R.node.player.locate`; anything but absent or `PLAYER_PRESENCE_OFFLINE` is
-   `BadArgument("player must be offline")` (a second guard, since a granted hold means offline).
+   uid with `ANOTHER_LOGIN`, which is `BadArgument("Player <uid> must be offline to import a
+   save.")`; any other refusal is `Unavailable("node")`.
+3. `R.node.player.locate`; anything but absent or `PLAYER_PRESENCE_OFFLINE` is the same
+   `BadArgument` (a second guard, since a granted hold means offline).
 4. `R.dbgate.player.import.blocks { uid, expected_data_version, blocks, check_only: true }` for
    every 16 exported blocks, in export order: dbgate verifies every blob and writes nothing, so a
    bad blob anywhere in the export is refused before any block is written.
@@ -619,11 +625,11 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
    `block_ids` does not name and writes the row last. Its `stored_data_version`,
    `expected_data_version + 1`, is what the import returns.
    Each step's answer maps the same way: `STALE` is
-   `BadArgument("save changed since export; pass the current version")`; `REJECTED` is
-   `BadArgument("blob failed verification")`; `ANOTHER_LOGIN` (dbgate's own hold) is
-   `BadArgument("player must be offline")`; `FailStatus::Unavailable` (node unreachable or a full
-   lane) is `Unavailable("node or dbgate")`; `FailStatus::Internal` is `Internal` with dbgate's
-   text, such as `block <id> moved during import, rerun`. Each step waits 30 s, past the 5 s
+   `BadArgument("The save changed since the export. Pass its current version.")`; `REJECTED` is
+   `BadArgument("The save failed verification, so nothing was written.")`; `ANOTHER_LOGIN`
+   (dbgate's own hold) is step 2's `BadArgument`; `FailStatus::Unavailable` (node unreachable or
+   a full lane) is `Unavailable("node or dbgate")`; `FailStatus::Internal` is `Internal` with
+   dbgate's text, such as `block <id> moved during import, rerun`. Each step waits 30 s, past the 5 s
    broker default. The first refusal stops the import. Every check that depends on the export alone
    runs before the first write; a failure after it (a timeout, a moved block, dbgate or node going
    away) leaves the row at `expected` over some imported blocks, since the row is written last and

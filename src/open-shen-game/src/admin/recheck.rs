@@ -39,9 +39,7 @@ pub(crate) fn recheck(
         return Ok(());
     };
 
-    let grants = PermissionSet::parse(grants).map_err(|error| {
-        AdminError::BadArgument(format!("The caller's grants are unreadable: {error}."))
-    })?;
+    let grants = PermissionSet::parse(grants).map_err(|error| AdminError::caller_set(&error))?;
     let caller = Caller::try_from(&info)?;
     let target = (request.uid != 0).then_some(Uid(request.uid));
     let required = match op {
