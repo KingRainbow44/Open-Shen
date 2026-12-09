@@ -14,10 +14,12 @@ pub(crate) const MORA: u32 = 202;
 pub(crate) const ORE: u32 = 104013;
 /// An item named like the `x` parameter, so a slot must try it as a name first.
 pub(crate) const X5: u32 = 205;
+pub(crate) const FOX: u32 = 21;
+pub(crate) const CRAB: u32 = 23;
 pub(crate) const ME: Uid = Uid(100_000_001);
 pub(crate) const LUMINE: Uid = Uid(100_000_002);
 
-/// Three items, four Travelers, tags, spaced group variables, talks needing a scene and target.
+/// Items, Travelers, monsters, tags, spaced group variables, talks needing a scene and target.
 pub(crate) struct Pack;
 
 impl Lookup for Pack {
@@ -34,6 +36,12 @@ impl Lookup for Pack {
             (LookupKey::GroupVar, var) => Resolved::Word(format!("{var} x").into()),
             (LookupKey::Avatar, "traveler") => Resolved::Many(travelers()),
             (LookupKey::Avatar, "traveler (male)") => Resolved::One(10000005),
+            (LookupKey::MainQuest, "prologue") => Resolved::One(35104),
+            // A left-out row shares the offered Fox; a caller-language row starts with Crab.
+            (LookupKey::CatchableMonster, "fox") => {
+                Resolved::Many(vec![candidate(FOX, "Fox"), candidate(FOX + 1, "Fox")])
+            }
+            (LookupKey::CatchableMonster, "crab") => Resolved::One(CRAB + 1),
             (LookupKey::MonsterAffix, "fire") => Resolved::One(1),
             (LookupKey::Talk, "7") => match (cx.parsed.id("scene"), cx.target) {
                 (Ok(scene), Some(_)) => Resolved::One(scene * 100 + 7),
@@ -54,6 +62,7 @@ impl Lookup for Pack {
                 candidate(X5, "x5"),
             ],
             LookupKey::Avatar => travelers(),
+            LookupKey::CatchableMonster => vec![candidate(FOX, "Fox"), candidate(CRAB, "Crab")],
             LookupKey::MainQuest => vec![
                 candidate(35104, "Prologue"),
                 candidate(35200, "Song of the Dragon"),

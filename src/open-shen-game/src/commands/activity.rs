@@ -21,7 +21,7 @@ use super::world::uid_of;
 
 pub(crate) fn act_dungeon() -> WorldCommand {
     let difficulty = || arg("difficulty", number());
-    let dungeon = || arg("dungeon", ArgType::lookup(LookupKey::Dungeon));
+    let dungeon = |key| arg("dungeon", ArgType::lookup(key));
     let fungus = ArgType::repeat(ArgType::lookup(LookupKey::Fungus), 1);
     let irodori_level = arg("level", ArgType::lookup(LookupKey::IrodoriLevel))
         .then(
@@ -81,12 +81,13 @@ pub(crate) fn act_dungeon() -> WorldCommand {
         .then(kind(
             "fungus",
             "Start a fungus fighter training dungeon.",
-            dungeon().runs(fungus_training as WorldExec),
+            dungeon(LookupKey::FungusTrainingDungeon).runs(fungus_training as WorldExec),
         ))
         .then(kind(
             "fungusplot",
             "Start a fungus fighter plot dungeon with the picked fungus.",
-            dungeon().then(arg("fungus", fungus).runs(fungus_plot as WorldExec)),
+            dungeon(LookupKey::FungusPlotDungeon)
+                .then(arg("fungus", fungus).runs(fungus_plot as WorldExec)),
         ))
 }
 

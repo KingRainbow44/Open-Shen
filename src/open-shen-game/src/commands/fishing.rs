@@ -11,7 +11,7 @@ use open_shen_world_gadget::fish_pool;
 
 pub(crate) fn fishing() -> WorldCommand {
     let fish = arg("fish", ArgType::int(1, i64::from(u32::MAX)));
-    let bait = arg("bait", ArgType::lookup(LookupKey::Item))
+    let bait = arg("bait", ArgType::lookup(LookupKey::FishBait))
         .optional(fish)
         .runs(cast as WorldExec);
 

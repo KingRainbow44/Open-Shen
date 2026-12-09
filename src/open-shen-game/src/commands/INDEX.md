@@ -79,10 +79,15 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   complete against the line's `GROUP_ARG` when the index lists it.
 - `lookup/mod.rs`: `PackLookup`, the `open_shen_commands::Lookup` over the pack's `NameIndex` in the
   caller's language then English: checked decimal ids, `Many` with a detail, closest names,
-  completion of names by prefix, and of ids by decimal prefix for keys without names; a quest
-  title resolves to its first sub quest, a running quest's title to each of its sub quests.
+  completion of names by prefix (only the rows a narrowed key offers, in the caller's language
+  when it has any of those, else English), and of ids by decimal prefix for keys without names; a
+  quest title resolves to its first sub quest, a running quest's title to each of its sub quests.
 - `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
-  card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
+  card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`, and
+  `offers`, the rows a narrowed key suggests and offers as closest names, while a typed id or name
+  still resolves any row of its table: playable avatars, catchable monsters, fish baits (any item
+  when the pack has none), fungus training dungeons, fungus plot dungeons, ranked match galleries,
+  and gadgets but bullets and carried equipment for `spawn`.
 - `mod.rs`: `stock_commands`, the commands no plugin gates, in name order; the `Commands` world
   resource; `AccountCall`, `Executed` and `TargetChange` re-exported from the dispatcher.
 - `permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.

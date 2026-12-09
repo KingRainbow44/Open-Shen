@@ -27,7 +27,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/line.rs`: `CommandRegistry::run_line`, one typed line to `LineOutcome`: run, reply, set
   target, invalid or denied.
 - `src/lookup.rs`: The `Lookup` trait the game implements, `LookupKey` with its wire names and
-  unknown-key fallback, `Resolved` and `Candidate`.
+  unknown-key fallback, `Resolved` and `Candidate`. A build older than a key reads it as unknown,
+  so mid-upgrade the narrowed keys (`catchable_monster` and the like) complete nothing there.
 - `src/named.rs`: Named parameter words: `lv90`, `lv=90`, `level=90`.
 - `src/parse.rs`: `CommandTree::parse`, the walk: literals first, backtracking, furthest error,
   the omitted target slot, named parameters, an unknown type passing the rest of the line as

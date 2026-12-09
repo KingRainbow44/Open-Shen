@@ -55,7 +55,7 @@ fn fungus_train() -> WorldCommand {
                 .summary("Clear the training snapshot of a dungeon.")
                 .then(
                     player().then(
-                        arg("dungeon", ArgType::lookup(LookupKey::Dungeon))
+                        arg("dungeon", ArgType::lookup(LookupKey::FungusTrainingDungeon))
                             .runs(clear_training as WorldExec),
                     ),
                 ),
