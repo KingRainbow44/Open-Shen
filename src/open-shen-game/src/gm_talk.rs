@@ -41,7 +41,7 @@ use crate::commands::handle::{SharedTarget, not_serving};
 use crate::commands::registry::{CommandRegistry, one_line_usage};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
-use crate::runtime::{RuntimeEnv, defer};
+use crate::runtime::{RuntimeEnv, WorldError, defer};
 
 const PROTOCOL_VERSION: u32 = 1;
 const RETCODE_OK: i32 = 0;
@@ -582,7 +582,12 @@ fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
 }
 
 fn bad(error: serde_json::Error) -> Failure {
-    Failure::new(Code::BadRequest, error.to_string())
+    let error = error.to_string().replace('`', "");
+
+    Failure::new(
+        Code::BadRequest,
+        format!("The request is not valid: {error}."),
+    )
 }
 
 /// Ops that run a console line check its own node there instead.
@@ -715,14 +720,17 @@ async fn on_player<T: Send + 'static>(
         Ok(Some(value)) => Ok(value),
         Ok(None) => Err(Failure::new(
             Code::Internal,
-            "The player is not in a world right now. Send the request again.",
+            "The player is not in a world right now.",
         )),
         Err(error) => {
             warn!(%uid, %error, "GM talk read on a world failed");
-            Err(Failure::new(
-                Code::Internal,
-                "The world stopped before the request finished. The server log has the reason.",
-            ))
+            let text = match error {
+                WorldError::Gone(_) => "The world stopped before the request finished.",
+                WorldError::Panicked(_) => {
+                    "The request failed in the world. The world keeps running."
+                }
+            };
+            Err(Failure::new(Code::Internal, text))
         }
     }
 }
@@ -804,10 +812,7 @@ async fn names(
 fn search_failed(search: &str, error: &JoinError) -> Failure {
     warn!(search, %error, "GM talk search failed");
 
-    Failure::new(
-        Code::Internal,
-        "The search failed on the server. The server log has the reason.",
-    )
+    Failure::new(Code::Internal, "The search failed on the server.")
 }
 
 /// Every command but `help` and `target`, which the panel brings its own of.
@@ -1302,6 +1307,11 @@ mod tests {
         assert_eq!(broken, (Value::Null, Code::BadRequest));
         assert_eq!(no_line, (json!("a"), Code::BadRequest));
         assert_eq!(newer, (json!(8), Code::BadRequest));
+        let (_, missing) = parse_request(r#"{"v": 1, "id": "a", "op": "run"}"#).unwrap_err();
+        assert_eq!(
+            missing.message,
+            "The request is not valid: missing field line."
+        );
     }
 
     #[test]

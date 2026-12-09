@@ -6,6 +6,8 @@ use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
 use open_shen_commands::{Lookup, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
+use tokio::task::JoinError;
+use tracing::warn;
 
 use super::handler::{self, Handler, LocalRun};
 use super::lookup::PackLookup;
@@ -45,7 +47,7 @@ impl Hooks for GameHooks {
             match ran.await {
                 Ok(Ok(lines)) => Ok(lines),
                 Ok(Err(error)) => Err(AdminError::BadArgument(error)),
-                Err(error) => Err(AdminError::Internal(format!("the command task: {error}"))),
+                Err(error) => Err(stopped(&error)),
             }
         })
     }
@@ -57,7 +59,7 @@ impl Hooks for GameHooks {
         Box::pin(async move {
             match tokio::time::timeout(reply_timeout, run).await {
                 Ok(Ok(ran)) => ran,
-                Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
+                Ok(Err(error)) => Err(stopped(&error)),
                 Err(_) => Err(AdminError::Timeout("command".to_owned())),
             }
         })
@@ -72,6 +74,13 @@ impl Hooks for GameHooks {
 
         Box::new(lookup.with_groups(self.env.preset.group_index()))
     }
+}
+
+/// A panicked command's dump goes to the log, never into the reply.
+fn stopped(error: &JoinError) -> AdminError {
+    warn!(%error, "command task failed");
+
+    AdminError::Internal("the command stopped before it answered".to_owned())
 }
 
 /// The language a dispatcher line names by its code, `Lang::suffix`.
