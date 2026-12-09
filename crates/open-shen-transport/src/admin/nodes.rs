@@ -1,6 +1,8 @@
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
-use super::{AdminError, Caller, ProtoOp, StandingChange, admin_op};
+use super::{
+    AdminError, Caller, ProtoOp, QuestAction, SpawnKind, StandingChange, admin_op, clock_op,
+};
 
 /// The nodes of the admin methods that are not ops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,10 +111,37 @@ impl AdminNode {
     }
 }
 
-/// The node an op needs, shared with the game's commands.
+/// The node an op needs, its subcommand's where it has one, shared with the game's commands.
 ///
 /// `None` for a custom op and the world-members read.
 pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
+    let node = match op {
+        admin_op::Op::Spawn(spawn) => match spawn.kind {
+            SpawnKind::MONSTER => "command.spawn.monster",
+            SpawnKind::GADGET => "command.spawn.gadget",
+            _ => "command.spawn",
+        },
+        admin_op::Op::Quest(quest) => match quest.action {
+            QuestAction::ACCEPT => "command.quest.accept",
+            QuestAction::FINISH => "command.quest.finish",
+            QuestAction::CLEAR => "command.quest.clear",
+            QuestAction::FINISH_PARENT => "command.quest.finish_parent",
+            _ => "command.quest",
+        },
+        admin_op::Op::Clock(clock) => match clock.change {
+            Some(clock_op::Change::SetUnixMs(_)) => "command.time.set",
+            Some(clock_op::Change::ShiftMs(_)) => "command.time.shift",
+            Some(clock_op::Change::Reset(_)) => "command.time.reset",
+            None => "command.time",
+        },
+        other => command_node(other)?,
+    };
+
+    Some(node)
+}
+
+/// The command an op belongs to, whose node `.others` hangs off.
+fn command_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
         admin_op::Op::GrantItems(_) => "command.give",
         admin_op::Op::Teleport(_) => "command.tp",
@@ -133,11 +162,12 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::AvatarRenameAuditResult(_) => "admin.player.audit",
         admin_op::Op::ResetAvatarRename(_) => "admin.player.rename",
         admin_op::Op::Clock(_) => "command.time",
-        // The game checks the registered spec's node when it parses the line.
+        // The game checks the registered command's nodes when it parses the line.
         admin_op::Op::Custom(_) => return None,
         // A read for `@w`; the dispatcher checks the selector once it knows who it reached.
         admin_op::Op::WorldMembers(_) => return None,
     };
+
     Some(node)
 }
 
@@ -149,13 +179,13 @@ pub fn flag_node(op: &admin_op::Op) -> Option<&'static str> {
     }
 }
 
-/// The op's node, plus `<node>.others` for a `command.*` node acting on another uid.
+/// The op's node, plus its command's `.others` for a `command.*` op acting on another uid.
 pub fn required_nodes(
     caller: &Caller,
     op: &admin_op::Op,
     target: Option<Uid>,
 ) -> Vec<PermissionNode> {
-    let Some(node) = op_node(op) else {
+    let (Some(node), Some(command)) = (op_node(op), command_node(op)) else {
         return Vec::new();
     };
 
@@ -168,12 +198,11 @@ pub fn required_nodes(
             | admin_op::Op::QuestReport(_)
             | admin_op::Op::Clock(_)
     );
-    let command = node.starts_with("command.");
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
 
-    let mut nodes = vec![node.clone()];
-    if command && target.is_some() && !own && !untargeted {
-        let others = format!("{}.others", node.as_str());
+    let mut nodes = vec![node];
+    if command.starts_with("command.") && target.is_some() && !own && !untargeted {
+        let others = format!("{command}.others");
         nodes.push(PermissionNode::parse(&others).expect("op nodes leave room for .others"));
     }
 
@@ -202,8 +231,8 @@ mod tests {
     use crate::address::identity::ServerId;
     use crate::admin::{
         AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
-        OnlineCountOp, QuestAction, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
-        TeleportOp, UnlockMapOp, WorldMembersOp,
+        OnlineCountOp, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp,
+        UnlockMapOp, WorldMembersOp,
     };
     use crate::proto::{
         AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
@@ -344,15 +373,87 @@ mod tests {
         assert_eq!(flag_node(&accept(true)), Some("command.quest.force"));
         let own = required_nodes(&player, &accept(true), Some(OWN));
         let other = required_nodes(&player, &accept(true), Some(OTHER));
-        assert_eq!(texts(&own), ["command.quest", "command.quest.force"]);
+        assert_eq!(texts(&own), ["command.quest.accept", "command.quest.force"]);
         assert_eq!(
             texts(&other),
             [
-                "command.quest",
+                "command.quest.accept",
                 "command.quest.others",
                 "command.quest.force"
             ]
         );
+    }
+
+    #[test]
+    fn an_op_with_a_subcommand_needs_its_node_and_the_commands_others() {
+        let quest = |action| QuestOp { action, ..QuestOp::default() };
+        let spawn = |kind| SpawnOp { kind, ..SpawnOp::default() };
+        let clock = |change| ClockOp { change: Some(change), ..ClockOp::default() };
+        let cases = [
+            (
+                admin_op::Op::Quest(quest(QuestAction::ACCEPT)),
+                "command.quest.accept",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::FINISH)),
+                "command.quest.finish",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::CLEAR)),
+                "command.quest.clear",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::FINISH_PARENT)),
+                "command.quest.finish_parent",
+            ),
+            (
+                admin_op::Op::Spawn(spawn(SpawnKind::MONSTER)),
+                "command.spawn.monster",
+            ),
+            (
+                admin_op::Op::Spawn(spawn(SpawnKind::GADGET)),
+                "command.spawn.gadget",
+            ),
+            (
+                admin_op::Op::Clock(clock(clock_op::Change::SetUnixMs(0))),
+                "command.time.set",
+            ),
+            (
+                admin_op::Op::Clock(clock(clock_op::Change::ShiftMs(0))),
+                "command.time.shift",
+            ),
+            (
+                admin_op::Op::Clock(clock(clock_op::Change::Reset(true))),
+                "command.time.reset",
+            ),
+        ];
+        let player = Caller::Player(OWN);
+        for (op, node) in cases {
+            assert_eq!(op_node(&op), Some(node), "{op:?}");
+        }
+
+        let monster = admin_op::Op::Spawn(spawn(SpawnKind::MONSTER));
+        assert_eq!(
+            texts(&required_nodes(&player, &monster, Some(OTHER))),
+            ["command.spawn.monster", "command.spawn.others"]
+        );
+    }
+
+    #[test]
+    fn a_migrated_exact_grant_still_runs_each_subcommand_op() {
+        let held = set("command.quest,command.quest.*,-command.quest.others,-command.quest.force");
+        let player = Caller::Player(OWN);
+        let finish =
+            admin_op::Op::Quest(QuestOp { action: QuestAction::FINISH, ..QuestOp::default() });
+
+        assert!(holds_all(
+            &held,
+            &required_nodes(&player, &finish, Some(OWN))
+        ));
+        assert!(!holds_all(
+            &held,
+            &required_nodes(&player, &finish, Some(OTHER))
+        ));
     }
 
     #[test]

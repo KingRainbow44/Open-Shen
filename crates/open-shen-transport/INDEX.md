@@ -68,8 +68,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
   language, sent on in `CallerInfo`), `AdminOutcome` (a run line's styled lines too), `AdminError` and its reply codes,
-  `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
-  `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
+  `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
+  `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the
+  command's node), `AdminNode` and the `check_grant` guard (`nodes.rs`);
   `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
