@@ -1,13 +1,19 @@
 //! A finished call as the reply a frontend prints.
 
-use open_shen_commands::Reply;
+use open_shen_commands::{Reply, Status};
 
 use crate::hook::Ran;
 
-/// The call's reply, or its error; a call that printed nothing still says it ran.
+/// The call's reply, or its error; a call that printed nothing still says how it went.
 pub(crate) fn reply(ran: &Ran) -> Reply {
     match ran {
-        Ok(reply) if reply.lines.is_empty() => Reply::new(reply.status, "The command ran."),
+        Ok(reply) if reply.lines.is_empty() => {
+            let said = match reply.status {
+                Status::Error => "The command failed.",
+                _ => "The command ran.",
+            };
+            Reply::new(reply.status, said)
+        }
         Ok(reply) => reply.clone(),
         Err(error) => Reply::error(error.to_string()),
     }
@@ -15,8 +21,8 @@ pub(crate) fn reply(ran: &Ran) -> Reply {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::Text;
     use open_shen_commands::render::plain;
-    use open_shen_commands::{Status, Text};
     use open_shen_transport::admin::AdminError;
     use open_shen_types::Uid;
 
@@ -38,13 +44,16 @@ mod tests {
     }
 
     #[test]
-    fn a_call_that_printed_nothing_says_it_ran() {
+    fn a_call_that_printed_nothing_says_it_ran_or_failed() {
         let silent = Reply {
             status: Status::Success,
             lines: Vec::new(),
             breaks: Vec::new(),
         };
 
+        let failed = Reply { status: Status::Error, ..silent.clone() };
+
         assert_eq!(plain(&reply(&Ok(silent))), ["The command ran."]);
+        assert_eq!(plain(&reply(&Ok(failed))), ["Error: The command failed."]);
     }
 }
