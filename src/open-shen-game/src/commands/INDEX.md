@@ -36,6 +36,15 @@ stock commands.
   `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
   `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
   caller holds (`testing.widget.ignore_cd` with feature-widget).
+- `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `ClimateType`, `EventType`,
+  `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
+  their `*_of` read-backs.
+- `lookup/mod.rs`: `PackLookup`, the `open_shen_commands::Lookup` over the pack's `NameIndex` in the
+  caller's language then English: checked decimal ids, `Many` with a detail, closest names,
+  completion of names by prefix, and of ids by decimal prefix for keys without names; a quest
+  title resolves to its first sub quest.
+- `lookup/tables.rs`: The `NameKind`, table check (`SCENE_ARG` for points, `LEVEL_TYPE_ARG` for
+  card game levels), completed ids and detail (rarity, code name, type) of each `LookupKey`.
 - `mod.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `mpblock`, `energy`, `hp`, `kill`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,

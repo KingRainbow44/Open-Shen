@@ -1,0 +1,274 @@
+//! The pack table and name kind behind each lookup key.
+
+use open_shen_commands::{LookupCx, LookupKey};
+use open_shen_player_core::item::classify;
+use open_shen_proto::game::GCGLevelType;
+use open_shen_resources::{NameKind, ResourcePack, Row, Table};
+use open_shen_types::{ItemId, PointId, SceneId};
+
+use super::choices::gcg_level_type_of;
+
+/// The argument a `point` reads its scene from, so the scene comes first in the grammar.
+pub const SCENE_ARG: &str = "scene";
+/// The argument a `gcg_level` reads its level type from, so the type comes first too.
+pub const LEVEL_TYPE_ARG: &str = "level_type";
+
+/// `UI_AvatarIcon_PlayerBoy`: what is left tells the Travelers apart.
+const AVATAR_ICON_PREFIX: &str = "UI_AvatarIcon_";
+
+/// `None` for a key whose rows have no names: those resolve by id only.
+pub(super) fn name_kind(key: LookupKey, cx: &LookupCx<'_>) -> Option<NameKind> {
+    let kind = match key {
+        LookupKey::AbyssWarLevel => NameKind::AbyssWarLevel,
+        LookupKey::Activity => NameKind::Activity,
+        LookupKey::AmusementStage => NameKind::AmusementStage,
+        LookupKey::Avatar => NameKind::Avatar,
+        LookupKey::ChessMap => NameKind::ChessMap,
+        LookupKey::DailyTask => NameKind::DailyTask,
+        LookupKey::Dungeon => NameKind::Dungeon,
+        LookupKey::Effigy2Level => NameKind::Effigy2Level,
+        LookupKey::EffigyChallenge => NameKind::EffigyChallenge,
+        LookupKey::ExpeditionPath => NameKind::ExpeditionPath,
+        LookupKey::ExploreArea => NameKind::ExploreArea,
+        LookupKey::Gadget => NameKind::Gadget,
+        LookupKey::Gallery => NameKind::Gallery,
+        LookupKey::GcgCard => NameKind::GcgCard,
+        LookupKey::GcgChar => NameKind::GcgChar,
+        LookupKey::GcgLevel if level_type(cx) == Some(GCGLevelType::WORLD) => {
+            NameKind::GcgWorldLevel
+        }
+        LookupKey::GroupLink => NameKind::GroupLink,
+        LookupKey::HideAndSeekMap => NameKind::HideAndSeekMap,
+        LookupKey::HomeModule => NameKind::HomeModule,
+        LookupKey::Item => NameKind::Item,
+        LookupKey::LevelTag => NameKind::LevelTag,
+        LookupKey::MainQuest | LookupKey::Quest => NameKind::Quest,
+        LookupKey::Monster => NameKind::Monster,
+        LookupKey::MonsterAffix => NameKind::MonsterAffix,
+        LookupKey::MpPlay => NameKind::MpPlay,
+        LookupKey::OpenState => NameKind::OpenState,
+        LookupKey::ProductCard => NameKind::ProductCard,
+        LookupKey::ProductMcoin => NameKind::ProductMcoin,
+        LookupKey::RandTask => NameKind::RandTask,
+        LookupKey::Scene => NameKind::Scene,
+        LookupKey::ServerBuff => NameKind::ServerBuff,
+        LookupKey::SlabDungeon => NameKind::SlabDungeon,
+        LookupKey::DropTag
+        | LookupKey::Fungus
+        | LookupKey::FungusCultivate
+        | LookupKey::GcgGuest
+        | LookupKey::GcgLevel
+        | LookupKey::Group
+        | LookupKey::GroupConfig
+        | LookupKey::GroupVar
+        | LookupKey::IrodoriLevel
+        | LookupKey::IrodoriTheme
+        | LookupKey::Point
+        | LookupKey::Suite
+        | LookupKey::Talk
+        | LookupKey::VintageHunt
+        | LookupKey::Unknown => return None,
+    };
+
+    Some(kind)
+}
+
+/// Group keys are world state, so any id passes and the target checks it.
+pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupCx<'_>) -> bool {
+    match key {
+        LookupKey::AbyssWarLevel => row(&pack.quest().abyss_war_levels, id),
+        LookupKey::Activity => row(&pack.activity().activities, id),
+        LookupKey::AmusementStage => row(&pack.activity().char_amusement.stages, id),
+        LookupKey::Avatar => row(&pack.avatar().avatars, id),
+        LookupKey::ChessMap => row(&pack.activity().chess.maps, id),
+        LookupKey::DailyTask => row(&pack.quest().daily.tasks, id),
+        LookupKey::Dungeon => row(&pack.dungeon().dungeons, id),
+        LookupKey::Effigy2Level => row(&pack.activity().effigy.v2_levels, id),
+        LookupKey::EffigyChallenge => row(&pack.activity().effigy.challenges, id),
+        LookupKey::ExpeditionPath => row(&pack.activity().expedition_paths, id),
+        LookupKey::ExploreArea => row(&pack.exploration().explore_totals, id),
+        LookupKey::Fungus => row(&pack.activity().fungus.fungus, id),
+        LookupKey::FungusCultivate => row(&pack.activity().fungus.cultivates, id),
+        LookupKey::Gadget => row(&pack.gadget().gadgets, id),
+        LookupKey::Gallery => row(&pack.dungeon().galleries, id),
+        LookupKey::GcgCard => row(&pack.gcg().cards, id),
+        LookupKey::GcgChar => row(&pack.gcg().characters, id),
+        LookupKey::GcgGuest => row(&pack.gcg().week_levels, id),
+        LookupKey::GcgLevel => gcg_levels(pack, cx).is_none_or(|levels| levels.contains(&id)),
+        LookupKey::GroupLink => row(&pack.exploration().group_link_bundles, id),
+        LookupKey::HideAndSeekMap => row(&pack.activity().hide_and_seek.maps, id),
+        LookupKey::HomeModule => row(&pack.home().modules, id),
+        LookupKey::IrodoriLevel => row(&pack.activity().irodori_chess.levels, id),
+        LookupKey::IrodoriTheme => row(&pack.activity().irodori_flower_themes, id),
+        LookupKey::Item => classify(pack, ItemId(id)).is_some(),
+        LookupKey::LevelTag => row(&pack.scene().level_tags, id),
+        LookupKey::MainQuest => row(&pack.quest().mains, id),
+        LookupKey::Monster => row(&pack.monster().monsters, id),
+        LookupKey::MonsterAffix => row(&pack.monster().affixes, id),
+        LookupKey::MpPlay => row(&pack.dungeon().mp_play_matches, id),
+        LookupKey::OpenState => row(&pack.avatar().open_states, id),
+        LookupKey::Point => is_point(pack, id, cx),
+        LookupKey::ProductCard => row(&pack.shop().card_products, id),
+        LookupKey::ProductMcoin => row(&pack.shop().mcoin_products, id),
+        LookupKey::Quest => row(&pack.quest().subs, id),
+        LookupKey::RandTask => row(&pack.quest().rand_task.tasks, id),
+        LookupKey::Scene => row(&pack.scene().scenes, id),
+        LookupKey::ServerBuff => row(&pack.item().buffs, id),
+        LookupKey::SlabDungeon => row(&pack.activity().slab.loop_dungeons, id),
+        LookupKey::Talk => row(&pack.quest().talk.talks, id),
+        LookupKey::VintageHunt => row(&pack.activity().vintage_hunts, id),
+        LookupKey::DropTag
+        | LookupKey::Group
+        | LookupKey::GroupConfig
+        | LookupKey::GroupVar
+        | LookupKey::Suite
+        | LookupKey::Unknown => true,
+    }
+}
+
+/// The ids a key with no names completes by, none for named and group keys.
+pub(super) fn ids(pack: &ResourcePack, key: LookupKey, cx: &LookupCx<'_>) -> Vec<u32> {
+    match key {
+        LookupKey::Fungus => keys(&pack.activity().fungus.fungus),
+        LookupKey::FungusCultivate => keys(&pack.activity().fungus.cultivates),
+        LookupKey::GcgGuest => keys(&pack.gcg().week_levels),
+        LookupKey::GcgLevel => gcg_levels(pack, cx).unwrap_or_default(),
+        LookupKey::IrodoriLevel => keys(&pack.activity().irodori_chess.levels),
+        LookupKey::IrodoriTheme => keys(&pack.activity().irodori_flower_themes),
+        LookupKey::Point => points(pack, cx),
+        LookupKey::Talk => keys(&pack.quest().talk.talks),
+        LookupKey::VintageHunt => keys(&pack.activity().vintage_hunts),
+        _ => Vec::new(),
+    }
+}
+
+/// What tells rows of one name apart: rarity, code name or type. Empty when nothing does.
+pub(super) fn detail(pack: &ResourcePack, key: LookupKey, id: u32) -> String {
+    match key {
+        LookupKey::Avatar => pack
+            .avatar()
+            .avatars
+            .get(id.into())
+            .map_or_else(String::new, |row| {
+                let icon = &row.icon_name;
+                icon.strip_prefix(AVATAR_ICON_PREFIX)
+                    .unwrap_or(icon)
+                    .to_owned()
+            }),
+        LookupKey::Dungeon => pack
+            .dungeon()
+            .dungeons
+            .get(id.into())
+            .map_or_else(String::new, |row| row.dungeon_type.clone()),
+        LookupKey::Gadget => pack
+            .gadget()
+            .gadgets
+            .get(id.into())
+            .map_or_else(String::new, |row| row.gadget_type.clone()),
+        LookupKey::Item => {
+            item_rank(pack, id).map_or_else(String::new, |rank| format!("{rank}-star"))
+        }
+        LookupKey::Monster => pack
+            .monster()
+            .monsters
+            .get(id.into())
+            .map_or_else(String::new, |row| row.monster_name.clone()),
+        LookupKey::Scene => pack
+            .scene()
+            .scenes
+            .get(id.into())
+            .map_or_else(String::new, |row| row.scene_type.short_name().to_owned()),
+        _ => String::new(),
+    }
+}
+
+fn row<R: Row>(table: &Table<R>, id: u32) -> bool
+where
+    R::Key: From<u32>,
+{
+    table.contains(id.into())
+}
+
+fn keys<R: Row>(table: &Table<R>) -> Vec<u32>
+where
+    R::Key: Into<u32>,
+{
+    table.iter().map(|row| row.key().into()).collect()
+}
+
+/// Furniture has no rank, and a few rows leave theirs at 0.
+fn item_rank(pack: &ResourcePack, id: u32) -> Option<u32> {
+    let items = pack.item();
+    let material = items.materials.get(id.into()).map(|row| row.rank_level);
+    let relic = || items.reliquaries.get(id.into()).map(|row| row.rank_level);
+    let weapon = || {
+        pack.weapon()
+            .weapons
+            .get(id.into())
+            .map(|row| row.rank_level)
+    };
+
+    material
+        .or_else(relic)
+        .or_else(weapon)
+        .filter(|rank| *rank > 0)
+}
+
+/// Checked once the scene is parsed; before that, any id passes.
+fn is_point(pack: &ResourcePack, id: u32, cx: &LookupCx<'_>) -> bool {
+    let Ok(scene) = cx.parsed.id(SCENE_ARG) else {
+        return true;
+    };
+
+    pack.scene()
+        .points
+        .get(&SceneId(scene))
+        .is_some_and(|points| points.points.contains_key(&PointId(id)))
+}
+
+fn points(pack: &ResourcePack, cx: &LookupCx<'_>) -> Vec<u32> {
+    let Ok(scene) = cx.parsed.id(SCENE_ARG) else {
+        return Vec::new();
+    };
+
+    let scene = pack.scene().points.get(&SceneId(scene));
+    scene.map_or_else(Vec::new, |points| {
+        points.points.keys().map(|id| id.0).collect()
+    })
+}
+
+fn level_type(cx: &LookupCx<'_>) -> Option<GCGLevelType> {
+    cx.parsed
+        .str(LEVEL_TYPE_ARG)
+        .ok()
+        .and_then(gcg_level_type_of)
+}
+
+/// The duel level ids of the parsed level type, `None` for a type no table lists.
+fn gcg_levels(pack: &ResourcePack, cx: &LookupCx<'_>) -> Option<Vec<u32>> {
+    let gcg = pack.gcg();
+    let mut levels: Vec<u32> = match level_type(cx)? {
+        GCGLevelType::WORLD => gcg.world_levels.iter().map(|row| row.level_id).collect(),
+        GCGLevelType::BOSS => gcg
+            .boss_levels
+            .iter()
+            .flat_map(|row| [row.normal_level_id, row.hard_level_id])
+            .collect(),
+        GCGLevelType::CHARACTER => gcg
+            .character_levels
+            .iter()
+            .flat_map(|row| {
+                let gated = row.normal_level_list.iter().map(|gated| gated.level_id);
+                gated.chain([row.normal_level_id, row.hard_level_id])
+            })
+            .collect(),
+        GCGLevelType::QUEST => keys(&gcg.quest_levels),
+        GCGLevelType::OTHER => keys(&gcg.other_levels),
+        _ => return None,
+    };
+
+    // A boss or character without a hard level leaves its id at 0.
+    levels.retain(|level| *level != 0);
+
+    Some(levels)
+}
