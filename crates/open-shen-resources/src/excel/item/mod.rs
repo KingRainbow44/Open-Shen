@@ -539,6 +539,9 @@ pub enum ItemUseOp {
     /// 7.2 only, no params: runs the Welkin card as a purchase would.
     #[serde(rename = "ITEM_USE_GAIN_CARD_PRODUCT")]
     GainCardProduct,
+    /// No params: unlocks the running season's paid track as buying it would.
+    #[serde(rename = "ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL")]
+    UnlockPaidBattlePassNormal,
     #[serde(other)]
     Other,
 }
