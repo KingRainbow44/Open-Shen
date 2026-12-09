@@ -219,7 +219,9 @@ mod tests {
         ] {
             assert_eq!(
                 outcome(&registry, "", line)[0],
-                format!("Error: There is no command called \"{name}\"."),
+                format!(
+                    "Error: There is no command called \"{name}\". Type help to list the commands."
+                ),
                 "{line}"
             );
         }
