@@ -17,6 +17,7 @@ futures-util = { workspace = true, optional = true }
 hmac = { workspace = true }
 jiff = { workspace = true }
 metrics = { workspace = true }
+open-shen-commands = { workspace = true }
 open-shen-common = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-proto = { workspace = true }

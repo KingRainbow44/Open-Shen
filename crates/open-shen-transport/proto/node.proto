@@ -44,6 +44,91 @@ message CommandInfo {
   string node = 4; // permission node
   CommandTargetRule target = 5;
   bool stock = 6; // routes `run` lines only: never listed, never a Custom route
+  repeated CommandTreeNode tree = 7; // index 0 the command's literal; empty from an older game
+  string summary = 8;
+  fixed64 tree_hash = 9; // FlatTree::hash as the game computed it; 0 with no tree
+}
+
+// One node of a flat command tree; every child comes after its parent.
+message CommandTreeNode {
+  oneof kind {
+    CommandLiteral literal = 1;
+    CommandArgument argument = 2;
+  }
+  repeated uint32 children = 3;
+  bool executable = 4;
+  string permission = 5; // empty: none
+  string requires = 6;   // empty: none
+  repeated CommandNamedParam named = 7;
+  string summary = 8;
+}
+
+message CommandLiteral {
+  string name = 1;
+  repeated string aliases = 2;
+}
+
+message CommandArgument {
+  string name = 1;
+  CommandArgType arg_type = 2;
+}
+
+// `lv90`, `lv=90` and `level=90` for prefix `lv`, name `level`.
+message CommandNamedParam {
+  string prefix = 1;
+  string name = 2;
+  CommandArgType arg_type = 3;
+  string requires = 4; // empty: none
+  string summary = 5;
+}
+
+message CommandArgType {
+  oneof kind {
+    CommandIntArg int = 1;
+    CommandFloatArg float = 2;
+    CommandWordArg word = 3;
+    CommandChoiceArg choice = 4;
+    CommandLookupArg lookup = 5;
+    CommandPlayerArg player = 6;
+    CommandGreedyArg greedy = 7;
+    CommandRepeatArg repeat = 8;
+  }
+}
+
+message CommandIntArg {
+  sint64 min = 1;
+  sint64 max = 2;
+}
+
+message CommandFloatArg {
+  float min = 1;
+  float max = 2;
+}
+
+message CommandWordArg {
+  string hint = 1;
+}
+
+message CommandChoiceArg {
+  repeated string names = 1;
+  optional string prefix = 2;
+}
+
+// key: LookupKey::name, perhaps one only a newer game knows.
+message CommandLookupArg {
+  string key = 1;
+  bool checked = 2;
+}
+
+message CommandPlayerArg {}
+
+message CommandGreedyArg {
+  uint64 max_chars = 1;
+}
+
+message CommandRepeatArg {
+  CommandArgType element = 1;
+  uint64 min = 2;
 }
 
 message RegisterServerRsp {

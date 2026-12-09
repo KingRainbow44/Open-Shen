@@ -4,6 +4,7 @@ mod address;
 pub mod admin;
 mod broker;
 pub mod catalogue;
+mod command_tree;
 mod config;
 mod error;
 mod hotfix;
@@ -29,6 +30,7 @@ pub use address::typed::{
 pub use broker::Broker;
 pub use broker::in_process::InProcessBus;
 pub use broker::incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
+pub use command_tree::CommandTreeError;
 #[cfg(feature = "nats")]
 pub use config::NatsConfig;
 pub use config::{BackendConfig, BrokerConfig, HubAddress, HubAddressError, HubConfig};

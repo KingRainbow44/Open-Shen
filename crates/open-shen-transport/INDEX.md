@@ -38,7 +38,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   blueprint, brief, friend and chat shapes are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
-  `CommandInfo`; `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
+  `CommandInfo` with its flat tree (`CommandTreeNode`, `CommandArgType`), summary and tree hash;
+  `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -95,6 +96,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
   subject in `sdk::*`, `server::PING`.
+- `src/command_tree.rs`: `CommandInfo::with_tree` and `flat_tree` (an empty tree reads as a
+  legacy command, a builtin's row as none), the `FlatTree` proto conversions, `TargetRule` to
+  `CommandTargetRule`, `CommandTreeError`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
   and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
   the 10 MiB payload cap.

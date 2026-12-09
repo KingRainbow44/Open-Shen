@@ -171,6 +171,26 @@ message ClockOp
   field 1 set_unix_ms uint64 implicit oneof change
   field 2 shift_ms int64 implicit oneof change
   field 3 reset bool implicit oneof change
+message CommandArgType
+  field 1 int CommandIntArg implicit oneof kind
+  field 2 float CommandFloatArg implicit oneof kind
+  field 3 word CommandWordArg implicit oneof kind
+  field 4 choice CommandChoiceArg implicit oneof kind
+  field 5 lookup CommandLookupArg implicit oneof kind
+  field 6 player CommandPlayerArg implicit oneof kind
+  field 7 greedy CommandGreedyArg implicit oneof kind
+  field 8 repeat CommandRepeatArg implicit oneof kind
+message CommandArgument
+  field 1 name string implicit
+  field 2 arg_type CommandArgType implicit
+message CommandChoiceArg
+  field 1 names string repeated
+  field 2 prefix string optional
+message CommandFloatArg
+  field 1 min float implicit
+  field 2 max float implicit
+message CommandGreedyArg
+  field 1 max_chars uint64 implicit
 message CommandInfo
   field 1 name string implicit
   field 2 aliases string repeated
@@ -178,12 +198,45 @@ message CommandInfo
   field 4 node string implicit
   field 5 target CommandTargetRule implicit
   field 6 stock bool implicit
+  field 7 tree CommandTreeNode repeated
+  field 8 summary string implicit
+  field 9 tree_hash fixed64 implicit
+message CommandIntArg
+  field 1 min sint64 implicit
+  field 2 max sint64 implicit
+message CommandLiteral
+  field 1 name string implicit
+  field 2 aliases string repeated
+message CommandLookupArg
+  field 1 key string implicit
+  field 2 checked bool implicit
+message CommandNamedParam
+  field 1 prefix string implicit
+  field 2 name string implicit
+  field 3 arg_type CommandArgType implicit
+  field 4 requires string implicit
+  field 5 summary string implicit
+message CommandPlayerArg
+message CommandRepeatArg
+  field 1 element CommandArgType implicit
+  field 2 min uint64 implicit
 message CommandServersReq
   field 1 name string implicit
   field 2 names_only bool implicit
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated
+message CommandTreeNode
+  field 1 literal CommandLiteral implicit oneof kind
+  field 2 argument CommandArgument implicit oneof kind
+  field 3 children uint32 repeated
+  field 4 executable bool implicit
+  field 5 permission string implicit
+  field 6 requires string implicit
+  field 7 named CommandNamedParam repeated
+  field 8 summary string implicit
+message CommandWordArg
+  field 1 hint string implicit
 message ConfirmMatchReq
   field 1 uid uint32 implicit
   field 2 agree bool implicit
