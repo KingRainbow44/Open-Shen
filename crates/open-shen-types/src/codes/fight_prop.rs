@@ -136,6 +136,30 @@ mod tests {
     }
 
     #[test]
+    fn every_known_variant_is_found_by_name_with_or_without_its_prefix() {
+        for &prop in FightProp::ALL {
+            let full = prop.excel_name();
+            let short = full
+                .strip_prefix("FIGHT_PROP_")
+                .expect("every name has the prefix");
+            assert_eq!(FightProp::from_name(full), Some(prop));
+            assert_eq!(FightProp::from_name(&short.to_lowercase()), Some(prop));
+        }
+        assert_eq!(FightProp::from_name("cur_hp"), Some(FightProp::CurHp));
+        assert_eq!(FightProp::from_name("PROP_CUR_HP"), None);
+        assert_eq!(
+            FightProp::from_name("HpPercent"),
+            Some(FightProp::HpPercent)
+        );
+    }
+
+    #[test]
+    fn short_name_drops_the_fight_prop_prefix() {
+        assert_eq!(FightProp::Hp.short_name(), "HP");
+        assert_eq!(FightProp::CurHp.short_name(), "CUR_HP");
+    }
+
+    #[test]
     fn unknown_excel_name_becomes_unknown() {
         assert_eq!(
             FightProp::from_excel_name("FIGHT_PROP_HP_PERCENT_A"),
