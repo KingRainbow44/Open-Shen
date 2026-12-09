@@ -1,8 +1,8 @@
 //! `gcg`: card game test hooks on a player: weekly guests, level, deck, duels and duel changes.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, Text, arg, command, literal,
+    player, text,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
@@ -123,15 +123,20 @@ fn week(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     let unlocked = open_shen_feature_gcg::tavern::week::pin_guests(world, player, uid, &ids)
         .map_err(|error| Failure::refused(format!("The weekly guests were not pinned. {error}")))?;
 
-    let guests = counted(
-        i64::try_from(ids.len()).unwrap_or(i64::MAX),
-        "weekly guest",
-        "weekly guests",
-    );
-    let pinned = format!("Pinned {guests} for player {uid}.");
+    let pinned = Text::new()
+        .plain("Pinned ")
+        .counted(
+            i64::try_from(ids.len()).unwrap_or(i64::MAX),
+            "weekly guest",
+            "weekly guests",
+        )
+        .append(text!(" for player {uid:player}.", uid));
     let unlocked = match unlocked.as_slice() {
-        [] => "No guest is unlocked yet.".to_owned(),
-        ids => format!("These guests are unlocked now: {}.", joined(ids)),
+        [] => Text::from("No guest is unlocked yet."),
+        ids => text!(
+            "These guests are unlocked now: {ids:value}.",
+            ids = joined(ids)
+        ),
     };
 
     Ok(Reply::success(pinned).line(unlocked))
@@ -147,8 +152,10 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Set the Invokation level of player {uid} to {level}."
+    Ok(Reply::success(text!(
+        "Set the Invokation level of player {uid:player} to {level:value}.",
+        uid,
+        level
     )))
 }
 
@@ -170,12 +177,23 @@ fn deck(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
         false => "is not valid",
     };
 
-    Ok(Reply::success(format!(
-        "Wrote deck {} of player {uid} and made it the active deck, which {valid}.",
-        set.slot.0
+    Ok(Reply::success(text!(
+        "Wrote deck {slot:value} of player {uid:player} and made it the active deck, which \
+         {valid}.",
+        slot = set.slot.0,
+        uid,
+        valid
     ))
-    .line(format!("Gave {}.", counted(given, "card", "cards")))
-    .line(format!("Its cards are {}.", joined(&cards))))
+    .line(
+        Text::new()
+            .plain("Gave ")
+            .counted(given, "card", "cards")
+            .plain("."),
+    )
+    .line(text!(
+        "Its cards are {cards:value}.",
+        cards = joined(&cards)
+    )))
 }
 
 /// `1101,1201,1301`, as the tree hands it over in one word.
@@ -213,9 +231,12 @@ fn duel(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
 
     start_by_console(world, player, uid, level_type, level_id, config_id);
 
-    Ok(Reply::success(format!(
-        "Sent the start of card game level {level_id} with config {config_id} for player \
-         {uid}. A refusal shows on the client."
+    Ok(Reply::success(text!(
+        "Sent the start of card game level {level_id:value} with config {config_id:value} for \
+         player {uid:player}. A refusal shows on the client.",
+        level_id,
+        config_id,
+        uid
     )))
 }
 
@@ -279,8 +300,9 @@ fn change(world: &mut World, player: Entity, change: gcg_gm_req::Change) -> Resu
 
     crate::multi::gcg::gm_duel(world, uid, request);
 
-    Ok(Reply::success(format!(
-        "Sent the change to duel {duel_id}. A refusal shows in the server log."
+    Ok(Reply::success(text!(
+        "Sent the change to duel {duel_id:value}. A refusal shows in the server log.",
+        duel_id
     )))
 }
 

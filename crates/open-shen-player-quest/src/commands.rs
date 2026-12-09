@@ -1,8 +1,7 @@
 //! Player-quest's admin commands: finish a talk, set daily tasks, start the Abyss war.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::plugin::Registrar;
 use open_shen_ecs::prelude::{Entity, GameData, World, WorldCommand, WorldExec, target_uid};
@@ -102,7 +101,7 @@ fn finish_talk(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
         Failure::refused(format!("Talk {talk} stopped at a finish exec that failed."))
     })?;
 
-    Ok(Reply::success(format!("Finished talk {talk}.")))
+    Ok(Reply::success(text!("Finished talk {talk:value}.", talk)))
 }
 
 fn set_tasks(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -118,21 +117,27 @@ fn set_tasks(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
     })?;
 
     let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+    let line = text!(
+        "Set the daily tasks of player {uid:player} to {ids:value}.",
+        uid,
+        ids = ids.join(", ")
+    );
 
-    Ok(Reply::success(format!(
-        "Set the daily tasks of player {uid} to {}.",
-        ids.join(", ")
-    )))
+    Ok(Reply::success(line))
 }
 
 fn claim(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let uid = target_uid(world, player)?;
     let items = claim_by_gm(world, player).map_err(refused)?;
 
-    Ok(Reply::success(format!(
-        "Claimed the daily score reward of player {uid}, {}.",
-        counted(items.len() as i64, "kind of item", "kinds of item")
-    )))
+    let line = text!(
+        "Claimed the daily score reward of player {uid:player}, ",
+        uid
+    )
+    .counted(items.len() as i64, "kind of item", "kinds of item")
+    .plain(".");
+
+    Ok(Reply::success(line))
 }
 
 fn reset_vars(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -141,16 +146,20 @@ fn reset_vars(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
     let held = reset_vars_by_gm(world, player, task).map_err(refused)?;
 
     let scope = task
-        .map(|task| format!(" of daily task {task}"))
+        .map(|task| text!(" of daily task {task:value}", task))
         .unwrap_or_default();
 
     Ok(match held {
-        true => Reply::success(format!(
-            "Reset the daily task variables{scope} of player {uid}."
-        )),
-        false => Reply::info(format!(
-            "Player {uid} holds no daily task variables{scope} to reset."
-        )),
+        true => Reply::success(
+            Text::from("Reset the daily task variables")
+                .append(scope)
+                .append(text!(" of player {uid:player}.", uid)),
+        ),
+        false => Reply::info(
+            text!("Player {uid:player} holds no daily task variables", uid)
+                .append(scope)
+                .plain(" to reset."),
+        ),
     })
 }
 
@@ -159,8 +168,10 @@ fn start_level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
     let level = args.id("level")?;
     let uid = start(world, player, AbyssWarMap::Level, level)?;
 
-    Ok(Reply::success(format!(
-        "Started Abyss war level {level} for player {uid}."
+    Ok(Reply::success(text!(
+        "Started Abyss war level {level:value} for player {uid:player}.",
+        level,
+        uid
     )))
 }
 
@@ -168,8 +179,10 @@ fn start_region(world: &mut World, player: Entity, args: &Args) -> Result<Reply,
     let region = args.u32("region")?;
     let uid = start(world, player, AbyssWarMap::LimitRegion, region)?;
 
-    Ok(Reply::success(format!(
-        "Started Abyss war limit region {region} for player {uid}."
+    Ok(Reply::success(text!(
+        "Started Abyss war limit region {region:value} for player {uid:player}.",
+        region,
+        uid
     )))
 }
 
@@ -182,4 +195,35 @@ fn start(world: &mut World, player: Entity, map: AbyssWarMap, id: u32) -> Result
 
 fn refused(retcode: Retcode) -> Failure {
     Failure::refused(retcode.refusal())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_commands::ArgValue;
+
+    use super::*;
+    use crate::testing::Harness;
+
+    #[test]
+    fn an_abyss_war_start_styles_the_level_as_a_value_and_the_uid_as_a_player() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let uid = target_uid(&harness.world, player).unwrap();
+        let args: Args = [("level", ArgValue::Id(10))].into_iter().collect();
+
+        let started = start_level(&mut harness.world, player, &args).unwrap();
+
+        assert_eq!(
+            started.lines[0],
+            text!(
+                "Started Abyss war level {level:value} for player {uid:player}.",
+                level = 10,
+                uid
+            )
+        );
+        assert_eq!(
+            started.lines[0].to_plain(),
+            format!("Started Abyss war level 10 for player {uid}.")
+        );
+    }
 }

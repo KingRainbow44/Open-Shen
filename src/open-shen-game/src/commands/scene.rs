@@ -1,8 +1,8 @@
 //! The world commands on scene groups, worktops, level tags, dungeons and rand tasks.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, Text, arg, command, literal,
+    player, text,
 };
 use open_shen_ecs::prelude::{
     Entity, GameData, PlayerUid, With, World, WorldCommand, WorldExec, WorldOwner,
@@ -238,9 +238,10 @@ fn add_suite(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
 
     add_extra_suite(world, group, suite).map_err(group_refusal)?;
 
-    Ok(Reply::success(format!(
-        "Added suite {suite} to group {}.",
-        group_id.0
+    Ok(Reply::success(text!(
+        "Added suite {suite:value} to group {group:value}.",
+        suite,
+        group = group_id.0
     )))
 }
 
@@ -258,9 +259,10 @@ fn register(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Registered dynamic group {} in scene {}.",
-        group.0, scene.0
+    Ok(Reply::success(text!(
+        "Registered dynamic group {group:value} in scene {scene:value}.",
+        group = group.0,
+        scene = scene.0
     )))
 }
 
@@ -284,10 +286,10 @@ fn raise_event(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
 
     raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 
-    Ok(Reply::success(format!(
-        "Raised {} on group {}.",
-        kind.lua_name(),
-        group_id.0
+    Ok(Reply::success(text!(
+        "Raised {event:value} on group {group:value}.",
+        event = kind.lua_name(),
+        group = group_id.0
     )))
 }
 
@@ -308,9 +310,11 @@ fn drop_tag(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
         ))
     })?;
 
-    let reply = format!(
-        "Chest {} of group {} now drops {tag}.",
-        config.0, group_id.0
+    let reply = text!(
+        "Chest {config:value} of group {group:value} now drops {tag:value}.",
+        config = config.0,
+        group = group_id.0,
+        tag
     );
     if !set_chest_drop_tag(world, gadget, tag, level) {
         return Err(Failure::invalid(format!(
@@ -330,9 +334,11 @@ fn set_var(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fail
 
     set_variable(world, group, name, value).map_err(group_refusal)?;
 
-    Ok(Reply::success(format!(
-        "Set {name} of group {} to {value}.",
-        group_id.0
+    Ok(Reply::success(text!(
+        "Set {name:value} of group {group:value} to {value:value}.",
+        name,
+        group = group_id.0,
+        value
     )))
 }
 
@@ -351,7 +357,10 @@ fn reload(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
         ))
     })?;
 
-    Ok(Reply::success(format!("Reloaded group {}.", group_id.0)))
+    Ok(Reply::success(text!(
+        "Reloaded group {group:value}.",
+        group = group_id.0
+    )))
 }
 
 /// Sends the group to a suite by the path script `RefreshGroup` takes.
@@ -366,16 +375,19 @@ fn refresh_suite(world: &mut World, player: Entity, args: &Args) -> Result<Reply
 
     let now = refresh(world, group, request).map_err(group_refusal)?;
     if now != suite {
-        return Ok(Reply::warning(format!(
-            "Group {} stays on suite {now}, since it bans refreshes. Its next refresh goes to \
-             suite {suite}.",
-            group_id.0
+        return Ok(Reply::warning(text!(
+            "Group {group:value} stays on suite {now:value}, since it bans refreshes. Its next \
+             refresh goes to suite {suite:value}.",
+            group = group_id.0,
+            now,
+            suite
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Refreshed group {} to suite {suite}.",
-        group_id.0
+    Ok(Reply::success(text!(
+        "Refreshed group {group:value} to suite {suite:value}.",
+        group = group_id.0,
+        suite
     )))
 }
 
@@ -413,17 +425,22 @@ fn select(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
         ))
     })?;
     if selected.group_id.0 == 0 {
-        return Ok(Reply::success(format!(
-            "Selected option {option} on worktop {worktop}, which is not in a group, so no event \
-             was raised."
+        return Ok(Reply::success(text!(
+            "Selected option {option:value} on worktop {worktop:value}, which is not in a group, \
+             so no event was raised.",
+            option,
+            worktop
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Selected option {option} on worktop {worktop} (config {} of group {}) and raised {}.",
-        selected.config_id.0,
-        selected.group_id.0,
-        EventType::SelectOption.lua_name()
+    Ok(Reply::success(text!(
+        "Selected option {option:value} on worktop {worktop:value} (config {config:value} of \
+         group {group:value}) and raised {event:value}.",
+        option,
+        worktop,
+        config = selected.config_id.0,
+        group = selected.group_id.0,
+        event = EventType::SelectOption.lua_name()
     )))
 }
 
@@ -490,7 +507,10 @@ fn change_tag(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
         }
     })?;
 
-    Ok(Reply::success(format!("Changed the level tag to {tag}.")))
+    Ok(Reply::success(text!(
+        "Changed the level tag to {tag:value}.",
+        tag
+    )))
 }
 
 /// Enters the dungeon without an entrance point.
@@ -503,7 +523,7 @@ fn enter_dungeon(world: &mut World, player: Entity, args: &Args) -> Result<Reply
         ))
     })?;
 
-    Ok(Reply::success(format!("Entering dungeon {id}.")))
+    Ok(Reply::success(text!("Entering dungeon {id:value}.", id)))
 }
 
 /// Forms the host's lobby for a dungeon the 7.2 client offers none for.
@@ -516,11 +536,12 @@ fn form_team(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
         ))
     })?;
 
-    let members = counted(members.try_into().unwrap_or(i64::MAX), "player", "players");
+    let formed = Text::new()
+        .plain("Formed a ready team of ")
+        .counted(members.try_into().unwrap_or(i64::MAX), "player", "players")
+        .append(text!(" for dungeon {id:value}.", id));
 
-    Ok(Reply::success(format!(
-        "Formed a ready team of {members} for dungeon {id}."
-    )))
+    Ok(Reply::success(formed))
 }
 
 /// Spawns this rand task nearby, after clearing the scene's tasks.
@@ -528,7 +549,7 @@ fn spawn_rand_task(world: &mut World, player: Entity, args: &Args) -> Result<Rep
     let id = args.id(RAND_TASK_ARG)?;
     crate::seam::create_rand_task_by_gm(world, player, id).map_err(Failure::refused)?;
 
-    Ok(Reply::success(format!("Spawned random task {id}.")))
+    Ok(Reply::success(text!("Spawned random task {id:value}.", id)))
 }
 
 fn player_uid(world: &World, player: Entity) -> Result<Uid, Failure> {

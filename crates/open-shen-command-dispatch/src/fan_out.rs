@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use open_shen_commands::Reply;
 use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
+use open_shen_commands::{Reply, Status, Style, Text, text};
 use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
@@ -81,19 +81,32 @@ fn timed_out() -> Ran {
 }
 
 /// A count line, then the replies: once when all alike, else a line per player, failures first.
+///
+/// An error reply is a failure and a warning gets its own line; with no failure the worst shows.
 pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
     let total = ran.len();
     let mut replies = Vec::new();
+    let mut warned = Vec::new();
     let mut failed = Vec::new();
+    let mut worst = Status::Success;
     let mut out_of_time = 0;
     for (uid, ran) in ran {
         match ran {
-            Some(Ok(lines)) => replies.push((uid, lines)),
+            Some(Ok(reply)) if reply.status == Status::Error => {
+                failed.push((uid, joined(&reply.lines)));
+            }
+            Some(Ok(reply)) => {
+                worst = worst.max(reply.status);
+                match reply.status {
+                    Status::Warning => warned.push((uid, joined(&reply.lines))),
+                    _ => replies.push((uid, reply.lines)),
+                }
+            }
             Some(Err(AdminError::Timeout(what))) if what == LATE_CALL => {
                 out_of_time += 1;
                 failed.push((uid, late(uid)));
             }
-            Some(Err(error)) => failed.push((uid, error.to_string())),
+            Some(Err(error)) => failed.push((uid, Text::from(error.to_string()))),
             None => {
                 out_of_time += 1;
                 failed.push((uid, unsent(uid)));
@@ -101,51 +114,61 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
         }
     }
 
-    let mut reply = match (failed.len(), replies.len()) {
-        (0, _) => Reply::success(format!("The command ran for {} players.", count(total))),
+    let answered = replies.len() + warned.len();
+    let mut reply = match (failed.len(), answered) {
+        (0, _) => Reply::new(
+            worst,
+            text!(
+                "The command ran for {total:value} players.",
+                total = count(total)
+            ),
+        ),
         (_, 0) if out_of_time == total => Reply::error("No player confirmed the command in time."),
-        (_, 0) => Reply::error(format!(
-            "The command failed for all {} players.",
-            count(total)
+        (_, 0) => Reply::error(text!(
+            "The command failed for all {total:value} players.",
+            total = count(total)
         )),
-        (_, ran) => Reply::warning(format!(
-            "The command ran for {} of {} players.",
-            count(ran),
-            count(total)
+        (_, ran) => Reply::warning(text!(
+            "The command ran for {ran:value} of {total:value} players.",
+            ran = count(ran),
+            total = count(total)
         )),
     };
 
-    let mut details: Vec<String> = failed
-        .iter()
-        .map(|(uid, error)| about(*uid, error))
+    let mut details: Vec<Text> = failed
+        .into_iter()
+        .map(|(uid, error)| about(uid, error))
         .collect();
+    details.extend(
+        warned
+            .into_iter()
+            .map(|(uid, warning)| warning_tinted(&about(uid, warning))),
+    );
     match replies.split_first() {
         Some(((_, first), rest))
-            if !rest.is_empty() && rest.iter().all(|(_, lines)| lines == first) =>
+            if !rest.is_empty() && rest.iter().all(|(_, lines)| reads_alike(lines, first)) =>
         {
             for line in first {
-                reply = reply.line(line.as_str());
+                reply = reply.line(line.clone());
             }
         }
         _ => details.extend(
             replies
                 .iter()
                 .filter(|(_, lines)| !lines.is_empty())
-                .map(|(uid, lines)| about(*uid, &lines.join(" "))),
+                .map(|(uid, lines)| about(*uid, joined(lines))),
         ),
     }
 
     for detail in details.iter().take(SHOWN) {
-        reply = reply.line(detail.as_str());
+        reply = reply.line(detail.clone());
     }
     if let Some(more) = details.len().checked_sub(SHOWN).filter(|more| *more > 0) {
-        reply = reply.line(format!("...and {} more.", count(more)));
+        reply = reply.line(text!("...and {more:value} more.", more = count(more)));
     }
 
     // A call that ran is an answer: `admin.run` reports an error only when none did.
-    let error = replies
-        .is_empty()
-        .then(|| AdminError::BadArgument(message(&reply)));
+    let error = (answered == 0).then(|| AdminError::BadArgument(message(&reply)));
 
     Executed {
         reply,
@@ -156,25 +179,64 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
 }
 
 /// The call kept running where it was sent, so trying again could run it twice.
-fn late(uid: Uid) -> String {
-    format!(
-        "Player {uid} did not answer in time. The command may still finish there; check before \
-         running it again."
+fn late(uid: Uid) -> Text {
+    text!(
+        "Player {uid:player} did not answer in time. The command may still finish there; check \
+         before running it again.",
+        uid
     )
 }
 
-fn unsent(uid: Uid) -> String {
-    format!(
-        "The command ran out of time before it reached player {uid}. Run it again for that player."
+fn unsent(uid: Uid) -> Text {
+    text!(
+        "The command ran out of time before it reached player {uid:player}. Run it again for \
+         that player.",
+        uid
     )
 }
 
 /// `text` alone when it already names the player, else after the player's uid.
-fn about(uid: Uid, text: &str) -> String {
-    match text.contains(&uid.to_string()) {
-        true => text.to_owned(),
-        false => format!("Player {uid}: {text}"),
+fn about(uid: Uid, text: Text) -> Text {
+    match text.to_plain().contains(&uid.to_string()) {
+        true => text,
+        false => text!("Player {uid:player}: ", uid).append(text),
     }
+}
+
+/// Same words, whatever the styles: an older game sends its lines plain.
+fn reads_alike(lines: &[Text], other: &[Text]) -> bool {
+    lines.len() == other.len()
+        && lines
+            .iter()
+            .zip(other)
+            .all(|(line, other)| line.to_plain() == other.to_plain())
+}
+
+/// A detail line gets no status tint, so a warning's plain words take the warning color here.
+fn warning_tinted(line: &Text) -> Text {
+    let mut tinted = Text::new();
+    for span in line.spans() {
+        let style = match span.style {
+            Style::Plain => Style::Warning,
+            style => style,
+        };
+        tinted.push(style, &span.text);
+    }
+
+    tinted
+}
+
+/// A player's lines on one line, a space between each.
+fn joined(lines: &[Text]) -> Text {
+    let mut joined = Text::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            joined.push(Style::Plain, " ");
+        }
+        joined = joined.append(line.clone());
+    }
+
+    joined
 }
 
 fn count(players: usize) -> String {
@@ -187,7 +249,6 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use open_shen_commands::Status;
     use open_shen_commands::render::plain;
 
     use super::*;
@@ -204,11 +265,20 @@ mod tests {
     }
 
     fn healed(uid: u32) -> (Uid, Option<Ran>) {
-        (Uid(uid), Some(Ok(vec!["Healed 4 avatars.".to_owned()])))
+        (
+            Uid(uid),
+            Some(Ok(Reply::success(text!(
+                "Healed {n:value} avatars.",
+                n = 4
+            )))),
+        )
     }
 
     fn gave(uid: u32) -> (Uid, Option<Ran>) {
-        (Uid(uid), Some(Ok(vec![format!("Gave 1 Mora to {uid}.")])))
+        (
+            Uid(uid),
+            Some(Ok(Reply::success(format!("Gave 1 Mora to {uid}.")))),
+        )
     }
 
     /// Never answers when `stuck`, else answers after `after`.
@@ -218,8 +288,17 @@ mod tests {
                 pending::<()>().await;
             }
             tokio::time::sleep(after).await;
-            Ok(Vec::new())
+            Ok(silent())
         })
+    }
+
+    /// A reply with no lines, as a call that printed nothing answers.
+    fn silent() -> Reply {
+        Reply {
+            status: Status::Success,
+            lines: Vec::new(),
+            breaks: Vec::new(),
+        }
     }
 
     /// What the game's `Hooks::track` makes of a call that takes longer than `within`.
@@ -232,7 +311,7 @@ mod tests {
 
     fn answered(ran: &[(Uid, Option<Ran>)]) -> usize {
         ran.iter()
-            .filter(|(_, ran)| *ran == Some(Ok(Vec::new())))
+            .filter(|(_, ran)| *ran == Some(Ok(silent())))
             .count()
     }
 
@@ -247,7 +326,7 @@ mod tests {
                 most.fetch_max(now, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 running.fetch_sub(1, Ordering::SeqCst);
-                Ok(Vec::new())
+                Ok(silent())
             })
         })
         .await;
@@ -258,18 +337,18 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn replies_come_back_lowest_uid_first_whatever_order_they_finish_in() {
-        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(Vec::new()) })).await;
+        let ran = fan_out(uids(3), |()| Box::pin(async { Ok(silent()) })).await;
         let slow_first = fan_out(vec![(Uid(2), 1), (Uid(1), 3)], |seconds| {
             Box::pin(async move {
                 tokio::time::sleep(Duration::from_secs(seconds)).await;
-                Ok(vec![seconds.to_string()])
+                Ok(Reply::success(seconds.to_string()))
             })
         })
         .await;
 
         let order: Vec<Uid> = ran.iter().map(|(uid, _)| *uid).collect();
         assert_eq!(order, [Uid(1), Uid(2), Uid(3)]);
-        assert_eq!(slow_first[0], (Uid(1), Some(Ok(vec!["3".to_owned()]))));
+        assert_eq!(slow_first[0], (Uid(1), Some(Ok(Reply::success("3")))));
     }
 
     #[tokio::test(start_paused = true)]
@@ -284,7 +363,7 @@ mod tests {
 
         let answered = [
             (Uid(1), Some(timed_out())),
-            (Uid(2), Some(Ok(Vec::new()))),
+            (Uid(2), Some(Ok(silent()))),
             (Uid(3), Some(timed_out())),
         ];
         assert_eq!(stuck, answered);
@@ -433,11 +512,23 @@ mod tests {
     }
 
     #[test]
+    fn a_plain_reply_and_its_styled_twin_show_once_with_the_first_ones_styles() {
+        let plain_heal = (Uid(2), Some(Ok(Reply::success("Healed 4 avatars."))));
+
+        let folded = fold(vec![healed(1), plain_heal]);
+
+        assert_eq!(
+            folded.reply.lines[1..],
+            [text!("Healed {n:value} avatars.", n = 4)]
+        );
+    }
+
+    #[test]
     fn replies_that_differ_show_one_line_per_player_after_the_failures() {
         let folded = fold(vec![
             gave(1),
             offline(2),
-            (Uid(3), Some(Ok(vec!["a".into(), "b".into()]))),
+            (Uid(3), Some(Ok(Reply::success("a").line("b")))),
         ]);
 
         assert_eq!(
@@ -451,6 +542,52 @@ mod tests {
         );
         assert_eq!(folded.reply.status, Status::Warning);
         assert_eq!(folded.error, None);
+    }
+
+    #[test]
+    fn an_error_reply_is_a_failure_and_a_warning_is_listed_in_the_warning_color() {
+        let refused = (
+            Uid(2),
+            Some(Ok(Reply::error("Snow needs a depth above 0."))),
+        );
+        let warned = (Uid(3), Some(Ok(Reply::warning("It is already raining."))));
+
+        let folded = fold(vec![healed(1), refused, warned]);
+
+        assert_eq!(
+            plain(&folded.reply),
+            [
+                "The command ran for 2 of 3 players.",
+                "Player 2: Snow needs a depth above 0.",
+                "Player 3: It is already raining.",
+                "Player 1: Healed 4 avatars.",
+            ]
+        );
+        assert_eq!(folded.reply.status, Status::Warning);
+        assert_eq!(folded.reply.lines[2].spans()[0].style, Style::Warning);
+        assert_eq!(folded.error, None);
+    }
+
+    #[test]
+    fn the_fold_takes_the_worst_status_of_the_replies() {
+        let warned = (Uid(2), Some(Ok(Reply::warning("It is already raining."))));
+        let refused = |uid| {
+            (
+                Uid(uid),
+                Some(Ok(Reply::error("Snow needs a depth above 0."))),
+            )
+        };
+
+        let some_warned = fold(vec![healed(1), warned]);
+        let all_refused = fold(vec![refused(1), refused(2)]);
+
+        assert_eq!(some_warned.reply.status, Status::Warning);
+        assert_eq!(
+            plain(&some_warned.reply)[0],
+            "The command ran for 2 players."
+        );
+        assert_eq!(all_refused.reply.status, Status::Error);
+        assert!(all_refused.error.is_some());
     }
 
     #[test]
@@ -470,6 +607,37 @@ mod tests {
         };
         assert!(error.starts_with("The command failed for all 8 players.\n"));
         assert!(error.ends_with("\n...and 3 more."));
+    }
+
+    #[test]
+    fn folded_lines_style_their_counts_and_players_and_keep_each_replys_styles() {
+        let folded = fold(vec![healed(1), (Uid(2), None)]);
+
+        let lines = &folded.reply.lines;
+        assert_eq!(
+            lines[0],
+            text!(
+                "The command ran for {ran:value} of {total:value} players.",
+                ran = 1,
+                total = 2
+            )
+        );
+        assert_eq!(
+            lines[1],
+            text!(
+                "The command ran out of time before it reached player {uid:player}. Run it again \
+                 for that player.",
+                uid = 2
+            )
+        );
+        assert_eq!(
+            lines[2],
+            text!(
+                "Player {uid:player}: Healed {n:value} avatars.",
+                uid = 1,
+                n = 4
+            )
+        );
     }
 
     #[test]

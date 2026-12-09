@@ -8,7 +8,7 @@ use std::{env, fs, process, thread};
 use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{
     Args, Caller, Candidate, CommandDef, Context, HelpLayout, LineOutcome, Lookup, LookupCx,
-    LookupKey, OnlinePlayer, PlayerSpec, Players, Resolved, TargetSource, render,
+    LookupKey, OnlinePlayer, PlayerSpec, Players, Resolved, TargetSource, Text, render,
 };
 use open_shen_ecs::prelude::{
     Entity, GameData, Outbox, PlayerIndex, SignalQueue, WallClock, World, WorldExec, spawn_player,
@@ -191,6 +191,24 @@ pub(crate) fn run_world(
 
     match exec(world, player, &args) {
         Ok(reply) => Ok(render::plain(&reply)),
+        Err(failure) => Err(failure.text.to_plain()),
+    }
+}
+
+/// `run_world`'s reply lines with their styles.
+pub(crate) fn run_world_styled(
+    command: CommandDef<Handler>,
+    world: &mut World,
+    player: Entity,
+    line: &str,
+) -> Result<Vec<Text>, String> {
+    let (handler, args) = parsed_with_handler(command, line)?;
+    let Handler::World(exec) = handler else {
+        panic!("{line} runs no world handler");
+    };
+
+    match exec(world, player, &args) {
+        Ok(reply) => Ok(reply.lines),
         Err(failure) => Err(failure.text.to_plain()),
     }
 }

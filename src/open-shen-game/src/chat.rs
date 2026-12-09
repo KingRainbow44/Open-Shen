@@ -302,6 +302,14 @@ mod tests {
     const AIMED: &str = "<color=#8A8A8A>Commands aim at </color><color=#2DB89D>@100000002</color>\
                          <color=#8A8A8A>.</color>";
 
+    /// The `target` reply in chat, the sentence green and the target in the player color.
+    fn now_aiming(uid: u32) -> String {
+        format!(
+            "<color=#5DAE3B>Commands now aim at </color><color=#2DB89D>@{uid}</color>\
+             <color=#5DAE3B>.</color>"
+        )
+    }
+
     fn epoch(epoch: u64) -> LoginEpoch {
         LoginEpoch::new(epoch).unwrap()
     }
@@ -390,10 +398,7 @@ mod tests {
             .unwrap();
 
         let answers = answers(&world, 2).await;
-        assert_eq!(
-            answers[0],
-            "<color=#5DAE3B>Commands now aim at @100000002.</color>"
-        );
+        assert_eq!(answers[0], now_aiming(100_000_002));
         assert!(answers[1].contains("command.give.others"), "{answers:?}");
         assert!(answers[1].ends_with(AIMED), "{answers:?}");
     }
@@ -463,10 +468,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(
-            answers(&world, 1).await,
-            ["<color=#5DAE3B>Commands now aim at @100000002.</color>"]
-        );
+        assert_eq!(answers(&world, 1).await, [now_aiming(100_000_002)]);
     }
 
     #[tokio::test]
@@ -515,9 +517,6 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(
-            answers(&world, 2).await[1],
-            "<color=#5DAE3B>Commands now aim at @100000003.</color>"
-        );
+        assert_eq!(answers(&world, 2).await[1], now_aiming(100_000_003));
     }
 }

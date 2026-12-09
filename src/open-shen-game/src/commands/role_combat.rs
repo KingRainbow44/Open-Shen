@@ -1,6 +1,6 @@
 //! `rolecombat`: settle the Imaginarium Theater act a player stands in, or clear their run.
 
-use open_shen_commands::{Args, Failure, Reply, TargetRule, command, literal, player};
+use open_shen_commands::{Args, Failure, Reply, TargetRule, command, literal, player, text};
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 
 use super::world::uid_of;
@@ -26,9 +26,9 @@ fn win(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let dungeon =
         crate::seam::role_combat::win_act_by_gm(world, player).map_err(Failure::refused)?;
 
-    Ok(Reply::success(format!(
-        "Settled act dungeon {} as won.",
-        dungeon.0
+    Ok(Reply::success(text!(
+        "Settled act dungeon {dungeon:value} as won.",
+        dungeon = dungeon.0
     )))
 }
 
@@ -41,8 +41,9 @@ fn reset(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> 
         )));
     }
 
-    Ok(Reply::success(format!(
-        "Cleared the Imaginarium Theater run of player {uid}."
+    Ok(Reply::success(text!(
+        "Cleared the Imaginarium Theater run of player {uid:player}.",
+        uid
     )))
 }
 

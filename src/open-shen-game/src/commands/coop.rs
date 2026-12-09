@@ -1,8 +1,7 @@
 //! `questblock` and `mpblock`: what keeps a player out of co-op.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, CommandDef, Failure, Reply, TargetRule, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Entity, World, target_uid};
 
@@ -35,9 +34,11 @@ fn unlock(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure>
     let uid = target_uid(world, player)?;
     unlock_quest_block(world, player);
 
-    Ok(Reply::success(format!(
-        "Player {uid} may enter co-op past their blocking quests until questblock normal or \
-         a relog."
+    Ok(Reply::success(text!(
+        "Player {uid:player} may enter co-op past their blocking quests until {normal:command} \
+         or a relog.",
+        uid,
+        normal = "questblock normal"
     )))
 }
 
@@ -45,8 +46,9 @@ fn normal(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure>
     let uid = target_uid(world, player)?;
     normal_quest_block(world, player);
 
-    Ok(Reply::success(format!(
-        "Player {uid} is held to their co-op blocking quests again."
+    Ok(Reply::success(text!(
+        "Player {uid:player} is held to their co-op blocking quests again.",
+        uid
     )))
 }
 
@@ -56,18 +58,19 @@ fn block(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
     mp_block(world, player, uid, seconds);
 
     Ok(Reply::success(match seconds {
-        0 => format!("Lifted the co-op block of player {uid}."),
-        seconds => format!(
-            "Blocked player {uid} from co-op for {}.",
-            counted(i64::from(seconds), "second", "seconds")
-        ),
+        0 => text!("Lifted the co-op block of player {uid:player}.", uid),
+        seconds => text!("Blocked player {uid:player} from co-op for ", uid)
+            .counted(i64::from(seconds), "second", "seconds")
+            .plain("."),
     }))
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::{Style, Text};
+
     use super::*;
-    use crate::commands::testing::{refused, run_on, unborn_world, world_args};
+    use crate::commands::testing::{refused, run_on, run_world_styled, unborn_world, world_args};
     use crate::coop::availability::QuestBlockUnlocked;
     use crate::coop::judge::MpBlock;
 
@@ -90,6 +93,28 @@ mod tests {
             Ok("Player 100000001 is held to their co-op blocking quests again.".to_owned())
         );
         assert!(world.get::<QuestBlockUnlocked>(player).is_none());
+    }
+
+    #[test]
+    fn questblock_and_mpblock_replies_style_the_player_and_the_command() {
+        let (mut world, player) = unborn_world();
+
+        let unlocked = run_world_styled(questblock(), &mut world, player, "questblock @s unlock");
+        let lifted = run_world_styled(mpblock(), &mut world, player, "mpblock @s 0");
+
+        let unlocked = unlocked.unwrap();
+        assert_eq!(unlocked[0].spans()[1].style, Style::Player);
+        assert!(
+            unlocked[0]
+                .spans()
+                .iter()
+                .any(|span| span.style == Style::Command && span.text == "questblock normal")
+        );
+        let lifted_for = Text::new()
+            .plain("Lifted the co-op block of player ")
+            .player(100_000_001)
+            .plain(".");
+        assert_eq!(lifted, Ok(vec![lifted_for]));
     }
 
     #[test]

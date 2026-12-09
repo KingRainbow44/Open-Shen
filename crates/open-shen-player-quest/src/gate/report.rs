@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use open_shen_commands::{Text, text};
 use open_shen_resources::{QuestExecType, ResourcePack};
 use open_shen_types::MainQuestId;
 
@@ -124,31 +125,60 @@ fn recovered_kinds(
 
 /// One summary line, the count per reason kind, then a line per blocked and recovered main.
 pub fn render_text(report: &QuestReport, out: &mut String) {
+    for line in render_lines(report) {
+        let _ = writeln!(out, "{line}");
+    }
+}
+
+/// `render_text`'s lines, with the counts and main quest ids as values.
+pub fn render_lines(report: &QuestReport) -> Vec<Text> {
     let QuestReport { mains, startable, .. } = report;
-    let blocked = report.blocked.len();
-    let _ = writeln!(
-        out,
-        "pack {}: {mains} main quests, {startable} startable, {blocked} blocked, {} recovered",
-        report.pack_version,
-        report.recovered.len()
-    );
+    let mut lines = vec![text!(
+        "pack {version}: {mains:value} main quests, {startable:value} startable, \
+         {blocked:value} blocked, {recovered:value} recovered",
+        version = &report.pack_version,
+        mains,
+        startable,
+        blocked = report.blocked.len(),
+        recovered = report.recovered.len()
+    )];
     for (kind, count) in &report.by_reason {
-        let _ = writeln!(out, "  {kind:?}: {count}");
+        lines.push(text!(
+            "  {kind}: {count:value}",
+            kind = format!("{kind:?}"),
+            count
+        ));
     }
 
     for (main, reasons) in &report.blocked {
         let reasons: Vec<String> = reasons.iter().map(describe).collect();
-        let _ = writeln!(out, "main {main}: {}", reasons.join(", "));
+        lines.push(text!(
+            "main {main:value}: {reasons}",
+            main,
+            reasons = reasons.join(", ")
+        ));
     }
 
     for (main, kinds) in &report.recovered {
-        let _ = writeln!(out, "main {main} runs recovered {kinds:?}");
+        let kinds = format!("{kinds:?}");
+        lines.push(text!(
+            "main {main:value} runs recovered {kinds}",
+            main,
+            kinds
+        ));
     }
 
     for ((main, kind), count) in report.failed_execs.iter().flatten() {
         let exec = kind.excel_name();
-        let _ = writeln!(out, "main {main}: exec {exec} failed {count} times");
+        lines.push(text!(
+            "main {main:value}: exec {exec} failed {count:value} times",
+            main,
+            exec,
+            count
+        ));
     }
+
+    lines
 }
 
 /// The report as one JSON object.
@@ -430,5 +460,24 @@ mod tests {
         );
         assert!(text.contains("main 3: NoAcceptData(302)"), "{text}");
         assert!(text.contains("main 4: NoSubQuests"), "{text}");
+    }
+
+    #[test]
+    fn the_text_lines_style_the_counts_and_main_ids_as_values() {
+        let report = report_with(&pack(), &[], &HANDLERS);
+
+        let lines = render_lines(&report);
+
+        let summary = text!(
+            "pack 7.2.0: {mains:value} main quests, {startable:value} startable, {blocked:value} \
+             blocked, {recovered:value} recovered",
+            mains = 4,
+            startable = 2,
+            blocked = 2,
+            recovered = 1
+        );
+        assert_eq!(lines[0], summary);
+        let main = text!("main {main:value}: NoSubQuests", main = 4);
+        assert!(lines.contains(&main), "{lines:?}");
     }
 }

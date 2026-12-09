@@ -2,7 +2,8 @@
 
 use open_shen_commands::text::thousands;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, Text, arg, command, literal,
+    player, text,
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_feature_match::play::mp_battle::force_match_by_gm;
@@ -77,7 +78,7 @@ fn scene_open(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
     let play_id = args.id("play")?;
     let event = open_by_gm(world, player, play_id).map_err(Failure::refused)?;
 
-    let reply = Reply::success(format!("Opened scene play {play_id}."));
+    let reply = Reply::success(text!("Opened scene play {play_id:value}.", play_id));
     match event {
         OpenEvent::Raised => Ok(reply),
         OpenEvent::Deferred => {
@@ -90,7 +91,10 @@ fn scene_close(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
     let play_id = args.id("play")?;
     close_by_gm(world, player, play_id).map_err(Failure::refused)?;
 
-    Ok(Reply::success(format!("Closed scene play {play_id}.")))
+    Ok(Reply::success(text!(
+        "Closed scene play {play_id:value}.",
+        play_id
+    )))
 }
 
 fn battle(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -104,30 +108,38 @@ fn battle(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
     battle_by_gm(world, player, play_id, step).map_err(Failure::refused)?;
 
     let done = match step {
-        GmBattle::Direct => "Started the battle of".to_owned(),
-        GmBattle::Lose => "Lost the battle of".to_owned(),
-        GmBattle::Win => "Won the battle of".to_owned(),
-        GmBattle::Progress(added) => format!(
-            "Added {} progress to the battle of",
-            thousands(i64::from(added))
+        GmBattle::Direct => Text::from("Started the battle of"),
+        GmBattle::Lose => Text::from("Lost the battle of"),
+        GmBattle::Win => Text::from("Won the battle of"),
+        GmBattle::Progress(added) => text!(
+            "Added {added:value} progress to the battle of",
+            added = thousands(i64::from(added))
         ),
     };
 
-    Ok(Reply::success(format!("{done} scene play {play_id}.")))
+    Ok(Reply::success(
+        done.append(text!(" scene play {play_id:value}.", play_id)),
+    ))
 }
 
 fn mp_open(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     let play_id = args.id("play")?;
     mp::open(world, player, play_id).map_err(Failure::refused)?;
 
-    Ok(Reply::success(format!("Opened mp play {play_id}.")))
+    Ok(Reply::success(text!(
+        "Opened mp play {play_id:value}.",
+        play_id
+    )))
 }
 
 fn mp_close(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     let play_id = args.id("play")?;
     mp::close(world, player, play_id).map_err(Failure::refused)?;
 
-    Ok(Reply::success(format!("Closed mp play {play_id}.")))
+    Ok(Reply::success(text!(
+        "Closed mp play {play_id:value}.",
+        play_id
+    )))
 }
 
 fn mp_match(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -137,8 +149,9 @@ fn mp_match(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
         return Err(Failure::refused(AdminError::Rejected(retcode).to_string()));
     }
 
-    Ok(Reply::success(format!(
-        "Started matching mp play {play_id}."
+    Ok(Reply::success(text!(
+        "Started matching mp play {play_id:value}.",
+        play_id
     )))
 }
 

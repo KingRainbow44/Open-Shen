@@ -7,13 +7,12 @@ use std::time::Duration;
 
 use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
-use open_shen_commands::text::counted;
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
-    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
+    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, flag_node,
+    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, audit_outcome, flag_node,
 };
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
@@ -169,7 +168,7 @@ impl Executed {
     fn target(target: Option<PlayerSpec>) -> Self {
         let (reply, target) = match target {
             Some(spec) => (
-                Reply::success(format!("Commands now aim at {spec}.")),
+                Reply::success(text!("Commands now aim at {spec:player}.", spec = &spec)),
                 TargetChange::Set(spec),
             ),
             None => (
@@ -248,7 +247,7 @@ impl<K: Hooks> Dispatcher<K> {
             let outcome = executed
                 .error
                 .as_ref()
-                .map_or("ok".to_owned(), ToString::to_string);
+                .map_or_else(|| audit_outcome(&executed.reply), ToString::to_string);
             self.router
                 .audit(row.entry(self.region(), &line.caller, outcome))
                 .await;
@@ -648,7 +647,7 @@ impl<K: Hooks> Dispatcher<K> {
         let router = self.router.clone();
         match run.kind {
             RunKind::Route(request) => {
-                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.lines) })
+                Box::pin(async move { router.run(*request).await.map(|outcome| outcome.reply()) })
             }
             RunKind::Local(local) => {
                 let local = self.hooks.run_local(local);
@@ -656,7 +655,7 @@ impl<K: Hooks> Dispatcher<K> {
                 Box::pin(async move {
                     let ran = local.await;
                     let outcome = match &ran {
-                        Ok(_) => "ok".to_owned(),
+                        Ok(reply) => audit_outcome(reply),
                         Err(error) => error.to_string(),
                     };
                     router.audit(run.row.entry(&region, &caller, outcome)).await;
@@ -816,21 +815,31 @@ async fn account_call(
                 .set_permissions(&caller, &held, request, Some(line))
                 .await?;
             let (id, set) = (account.account_id, account.permissions);
-            let mut lines = vec![format!("Account {id} now holds {set}.")];
+            let mut reply =
+                Reply::success(text!("Account {id:value} now holds {set:value}.", id, set));
             if let Ok(stored) = PermissionSet::parse(&set) {
-                lines.extend(stored.exact_command_warnings());
+                for (node, grant) in stored.exact_command_gaps() {
+                    reply = reply.line(text!(
+                        "The node {node:value} grants none of its subcommands. Add {grant:value} \
+                         to grant them and nothing more.",
+                        node,
+                        grant
+                    ));
+                }
             }
 
-            Ok(lines)
+            Ok(reply)
         }
         AccountCall::Replace(request) => {
             let changed = router
                 .replace_permissions(&caller, &held, request, Some(line))
                 .await?;
-            Ok(vec![format!(
-                "Replaced the permission set on {}.",
-                counted(changed.into(), "account", "accounts")
-            )])
+            let replaced = Text::new()
+                .plain("Replaced the permission set on ")
+                .counted(changed.into(), "account", "accounts")
+                .plain(".");
+
+            Ok(Reply::success(replaced))
         }
     }
 }

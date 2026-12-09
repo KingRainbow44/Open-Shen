@@ -2,9 +2,9 @@
 
 use std::fmt::Display;
 
-use open_shen_commands::text::{counted, thousands};
+use open_shen_commands::text::thousands;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Retcode};
@@ -178,19 +178,29 @@ fn add_score(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let (score, limit) = record.map_or((0, 0), |record| (record.score, record.score_limit));
+
+    Ok(score_raised(id, added, score, limit))
+}
+
+fn score_raised(id: u32, added: u32, score: u32, limit: u32) -> Reply {
+    let limit = thousands(limit.into());
     if added == 0 {
-        return Ok(Reply::info(format!(
-            "The score of activity {id} is already at its limit of {}, so nothing changed.",
-            thousands(limit.into())
-        )));
+        return Reply::info(text!(
+            "The score of activity {id:value} is already at its limit of {limit:value}, so \
+             nothing changed.",
+            id,
+            limit
+        ));
     }
 
-    Ok(Reply::success(format!(
-        "Raised the score of activity {id} by {} to {} of {}.",
-        thousands(added.into()),
-        thousands(score.into()),
-        thousands(limit.into())
-    )))
+    Reply::success(text!(
+        "Raised the score of activity {id:value} by {added:value} to {score:value} of \
+         {limit:value}.",
+        id,
+        added = thousands(added.into()),
+        score = thousands(score.into()),
+        limit
+    ))
 }
 
 fn set_score_limit(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -203,9 +213,10 @@ fn set_score_limit(world: &mut World, player: Entity, args: &Args) -> Result<Rep
         )
     })?;
 
-    Ok(Reply::success(format!(
-        "Set the score limit of activity {id} to {}.",
-        thousands(limit.into())
+    Ok(Reply::success(text!(
+        "Set the score limit of activity {id:value} to {limit:value}.",
+        id,
+        limit = thousands(limit.into())
     )))
 }
 
@@ -214,7 +225,10 @@ fn finish_map(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
     finish_map_by_gm(world, player, map)
         .map_err(|retcode| refused(format_args!("finish chess map {map}"), retcode))?;
 
-    Ok(Reply::success(format!("Finished chess map {map}.")))
+    Ok(Reply::success(text!(
+        "Finished chess map {map:value}.",
+        map
+    )))
 }
 
 fn clear_maps(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
@@ -229,22 +243,26 @@ fn set_chess_level(world: &mut World, player: Entity, args: &Args) -> Result<Rep
     set_level_by_gm(world, player, level)
         .map_err(|retcode| refused(format_args!("set the chess level to {level}"), retcode))?;
 
-    Ok(Reply::success(format!("Set the chess level to {level}.")))
+    Ok(Reply::success(text!(
+        "Set the chess level to {level:value}.",
+        level
+    )))
 }
 
 fn start_path(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
     let path_id = args.id("path")?;
     let avatar_ids: Vec<AvatarId> = args.ids("avatars")?.into_iter().map(AvatarId).collect();
     let count = i64::try_from(avatar_ids.len()).unwrap_or(i64::MAX);
-    let sent = counted(count, "avatar", "avatars");
+    let sent = Text::from("Sent ").counted(count, "avatar", "avatars");
     let start = PathStart { path_id, avatar_ids, ..PathStart::default() };
 
     path::start(world, player, &start)
         .map_err(|retcode| refused(format_args!("start expedition path {path_id}"), retcode))?;
 
-    Ok(Reply::success(format!(
-        "Sent {sent} on expedition path {path_id}."
-    )))
+    Ok(Reply::success(sent.append(text!(
+        " on expedition path {path_id:value}.",
+        path_id
+    ))))
 }
 
 fn recall_path(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -252,8 +270,9 @@ fn recall_path(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
     path::recall(world, player, path_id)
         .map_err(|retcode| refused(format_args!("recall expedition path {path_id}"), retcode))?;
 
-    Ok(Reply::success(format!(
-        "Recalled the avatars of expedition path {path_id}."
+    Ok(Reply::success(text!(
+        "Recalled the avatars of expedition path {path_id:value}.",
+        path_id
     )))
 }
 
@@ -266,8 +285,10 @@ fn take_path_reward(world: &mut World, player: Entity, args: &Args) -> Result<Re
         )
     })?;
 
-    Ok(Reply::success(format!(
-        "Took the reward of expedition path {path_id} at level {level}."
+    Ok(Reply::success(text!(
+        "Took the reward of expedition path {path_id:value} at level {level:value}.",
+        path_id,
+        level
     )))
 }
 
@@ -276,7 +297,10 @@ fn capture(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fail
     capture_by_gm(world, player, fungus)
         .map_err(|retcode| refused(format_args!("capture fungus {fungus}"), retcode))?;
 
-    Ok(Reply::success(format!("Captured fungus {fungus}.")))
+    Ok(Reply::success(text!(
+        "Captured fungus {fungus:value}.",
+        fungus
+    )))
 }
 
 fn cultivate(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -289,8 +313,10 @@ fn cultivate(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
         )
     })?;
 
-    Ok(Reply::success(format!(
-        "Ran fungus cultivation {cultivation} at step {step}."
+    Ok(Reply::success(text!(
+        "Ran fungus cultivation {cultivation:value} at step {step:value}.",
+        cultivation,
+        step
     )))
 }
 
@@ -299,7 +325,10 @@ fn finish_flower_theme(world: &mut World, player: Entity, args: &Args) -> Result
     finish_flower_theme_by_gm(world, player, theme)
         .map_err(|retcode| refused(format_args!("finish flower theme {theme}"), retcode))?;
 
-    Ok(Reply::success(format!("Finished flower theme {theme}.")))
+    Ok(Reply::success(text!(
+        "Finished flower theme {theme:value}.",
+        theme
+    )))
 }
 
 /// Reports a won level of the ranked match play naming the gallery, as its settle would.
@@ -317,9 +346,12 @@ fn finish_ranked_match(world: &mut World, player: Entity, args: &Args) -> Result
 
     ranked_match_settled(world, player, gallery, true, score, 0);
 
-    Ok(Reply::success(format!(
-        "Won the ranked match level {level} of gallery {gallery} with a score of {}.",
-        thousands(score.into())
+    Ok(Reply::success(text!(
+        "Won the ranked match level {level:value} of gallery {gallery:value} with a score of \
+         {score:value}.",
+        level,
+        gallery,
+        score = thousands(score.into())
     )))
 }
 
@@ -485,6 +517,34 @@ mod tests {
         assert_eq!(
             unnamed,
             "The game refused to capture fungus 4 (retcode -77)."
+        );
+    }
+
+    #[test]
+    fn a_raised_score_styles_its_numbers_as_values_and_reads_as_before() {
+        let raised = score_raised(5003, 1_200, 2_400, 10_000);
+        let capped = score_raised(5003, 0, 10_000, 10_000);
+
+        assert_eq!(
+            render::plain(&raised),
+            ["Raised the score of activity 5003 by 1,200 to 2,400 of 10,000."]
+        );
+        assert_eq!(
+            render::plain(&capped),
+            ["The score of activity 5003 is already at its limit of 10,000, so nothing changed."]
+        );
+        assert_eq!(
+            raised.lines[0],
+            Text::new()
+                .plain("Raised the score of activity ")
+                .value(5003)
+                .plain(" by ")
+                .value("1,200")
+                .plain(" to ")
+                .value("2,400")
+                .plain(" of ")
+                .value("10,000")
+                .plain(".")
         );
     }
 }

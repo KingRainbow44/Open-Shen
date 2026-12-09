@@ -1,7 +1,7 @@
 //! `fishing cast`: a player's fishing pool chooses a fish, as a cast landing on the pool would.
 
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_player_core::item;
@@ -37,10 +37,10 @@ fn cast(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target)
         .map_err(|retcode| Failure::refused(AdminError::Rejected(retcode).to_string()))?;
 
-    Ok(Reply::success(format!(
-        "The pool chose fish {} for bait {}.",
-        fish.raw(),
-        bait.0
+    Ok(Reply::success(text!(
+        "The pool chose fish {fish:value} for bait {bait:value}.",
+        fish = fish.raw(),
+        bait = bait.0
     )))
 }
 

@@ -7,16 +7,19 @@ mod router;
 
 use std::fmt;
 
+use open_shen_commands::{Reply, Status, Style, Text, render};
+use open_shen_protobuf::Message;
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
-    CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
-    GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
+    CommandStatus, CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp,
+    GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
     QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind,
     SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp,
     WorldMembersOp, admin_op, caller_info, clock_op,
 };
+pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 
@@ -55,11 +58,67 @@ pub struct CommandLine {
     pub canonical: String,
 }
 
-#[derive(Debug, Default, PartialEq)]
+/// Styled lines past this many encoded bytes stay home, well under the broker's payload limit.
+const MAX_STYLED_BYTES: usize = 1024 * 1024;
+
+#[derive(Debug, PartialEq)]
 pub struct AdminOutcome {
+    pub status: Status,
+    /// `render::plain`, with `Error: ` and carets, as readers older than `styled` print it.
     pub lines: Vec<String>,
-    /// The game's reply with its styles, empty when it sent only plain lines.
+    /// The reply's own lines, empty when all plain or past `MAX_STYLED_BYTES`.
     pub styled: Vec<StyledLine>,
+}
+
+impl AdminOutcome {
+    pub fn from_reply(reply: &Reply) -> Self {
+        Self {
+            status: reply.status,
+            lines: render::plain(reply),
+            styled: styled_lines(&reply.lines),
+        }
+    }
+
+    pub fn reply(&self) -> Reply {
+        Reply {
+            status: self.status,
+            lines: self.texts(),
+            breaks: Vec::new(),
+        }
+    }
+
+    /// The styled lines, else the plain ones without the `Error: ` the status already says.
+    pub fn texts(&self) -> Vec<Text> {
+        if !self.styled.is_empty() {
+            return self.styled.iter().map(Text::from).collect();
+        }
+
+        let unprefixed = |(index, line): (usize, &String)| match (self.status, index) {
+            (Status::Error, 0) => Text::from(line.strip_prefix("Error: ").unwrap_or(line)),
+            _ => Text::from(line.as_str()),
+        };
+
+        self.lines.iter().enumerate().map(unprefixed).collect()
+    }
+}
+
+/// `lines` for the wire, or none when every span is plain or they would encode too big.
+pub fn styled_lines(lines: &[Text]) -> Vec<StyledLine> {
+    let styled = lines
+        .iter()
+        .flat_map(Text::spans)
+        .any(|span| span.style != Style::Plain);
+    if !styled {
+        return Vec::new();
+    }
+
+    let lines: Vec<StyledLine> = lines.iter().map(StyledLine::from).collect();
+    let size: usize = lines.iter().map(Message::encoded_len).sum();
+
+    match size <= MAX_STYLED_BYTES {
+        true => lines,
+        false => Vec::new(),
+    }
 }
 
 /// The standing calls besides a ban, on an account (sdk) or a uid (the region's dbgate).
@@ -239,12 +298,15 @@ impl AdminError {
             error: rsp.error,
             game_retcode: rsp.game_retcode,
             message: rsp.message,
-            output: rsp.output,
             ..AdminCommandRsp::default()
         };
-        let lines = Self::from_command_rsp(uid, command)?;
+        Self::from_command_rsp(uid, command)?;
 
-        Ok(AdminOutcome { lines, styled: rsp.styled })
+        Ok(AdminOutcome {
+            status: rsp.status.into(),
+            lines: rsp.output,
+            styled: rsp.styled,
+        })
     }
 
     fn game_retcode(&self) -> i32 {
@@ -258,9 +320,13 @@ impl AdminError {
     /// The game's answer for `uid`.
     ///
     /// A failure without a code is `Internal`.
-    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<String>, Self> {
+    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<AdminOutcome, Self> {
         if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
-            return Ok(rsp.output);
+            return Ok(AdminOutcome {
+                status: rsp.status.into(),
+                lines: rsp.output,
+                styled: rsp.styled,
+            });
         }
         let error = match rsp.error {
             AdminErrorCode::NOT_HERE => Self::NotHere,
@@ -473,6 +539,53 @@ mod tests {
     }
 
     #[test]
+    fn a_run_reply_keeps_the_status_the_game_sent_and_an_older_game_reads_as_success() {
+        let rsp = |status| RunCommandRsp {
+            output: vec!["Error: No snow is falling.".to_owned()],
+            status,
+            ..RunCommandRsp::default()
+        };
+
+        let newer = AdminError::from_run_rsp(UID, rsp(CommandStatus::ERROR)).unwrap();
+        let older = AdminError::from_run_rsp(UID, rsp(CommandStatus::default())).unwrap();
+
+        assert_eq!(newer.reply(), Reply::error("No snow is falling."));
+        assert_eq!(older.reply(), Reply::success("Error: No snow is falling."));
+    }
+
+    #[test]
+    fn an_outcome_keeps_the_plain_form_with_carets_and_sends_styles_only_when_styled() {
+        let bad = Text::new().muted("give @s mora ").error("ten");
+        let refused = Reply::error("Expected a whole number.").line(bad);
+
+        let outcome = AdminOutcome::from_reply(&refused);
+        let plain = AdminOutcome::from_reply(&Reply::info("Pack 7.2.0 holds 2 quests."));
+
+        assert_eq!(
+            outcome.lines,
+            [
+                "Error: Expected a whole number.",
+                "give @s mora ten",
+                "             ^^^"
+            ]
+        );
+        assert_eq!(outcome.reply(), refused);
+        assert!(plain.styled.is_empty());
+        assert_eq!(plain.reply(), Reply::info("Pack 7.2.0 holds 2 quests."));
+    }
+
+    #[test]
+    fn styled_lines_past_the_cap_are_left_out() {
+        let line = Text::new().value("x".repeat(1024));
+
+        let fits = styled_lines(&vec![line.clone(); 1000]);
+        let huge = styled_lines(&vec![line; 1100]);
+
+        assert_eq!(fits.len(), 1000);
+        assert!(huge.is_empty());
+    }
+
+    #[test]
     fn an_untargeted_run_keeps_the_offline_uid_the_game_named() {
         let offline = AdminError::PlayerOffline(Uid(u32::MAX));
 
@@ -487,9 +600,38 @@ mod tests {
             output: vec!["gave 1000 x 202 to 100000001".to_owned()],
             ..AdminCommandRsp::default()
         };
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
         assert_eq!(
-            AdminError::from_command_rsp(UID, rsp),
-            Ok(vec!["gave 1000 x 202 to 100000001".to_owned()])
+            outcome.reply(),
+            Reply::success("gave 1000 x 202 to 100000001")
         );
+    }
+
+    #[test]
+    fn a_successful_reply_keeps_the_status_the_game_sent() {
+        let rsp = AdminCommandRsp {
+            output: vec!["Snow is already falling.".to_owned()],
+            status: CommandStatus::WARNING,
+            ..AdminCommandRsp::default()
+        };
+
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
+        assert_eq!(outcome.reply(), Reply::warning("Snow is already falling."));
+    }
+
+    #[test]
+    fn a_successful_reply_keeps_the_styles_the_game_sent() {
+        let gave = Text::new().plain("Gave ").value(1).plain(" Mora.");
+        let rsp = AdminCommandRsp {
+            output: vec![gave.to_plain()],
+            styled: vec![StyledLine::from(&gave)],
+            ..AdminCommandRsp::default()
+        };
+
+        let outcome = AdminError::from_command_rsp(UID, rsp).unwrap();
+
+        assert_eq!(outcome.texts(), [gave]);
     }
 }

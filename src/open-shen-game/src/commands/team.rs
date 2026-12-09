@@ -1,7 +1,8 @@
 //! `team set`: a player's field team, as Party Setup would send it.
 
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, CommandDef, Failure, LookupKey, Reply, TargetRule, arg, command, literal,
+    player, text,
 };
 use open_shen_ecs::prelude::{Entity, ObjectGuid, World, target_uid};
 use open_shen_player_core::avatar::by_id;
@@ -28,9 +29,10 @@ fn set(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure>
 
     let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
 
-    Ok(Reply::success(format!(
-        "Set the team of player {uid} to {}.",
-        ids.join(", ")
+    Ok(Reply::success(text!(
+        "Set the team of player {uid:player} to {ids:value}.",
+        uid,
+        ids = ids.join(", ")
     )))
 }
 

@@ -310,8 +310,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   one pack, plugin list and handler table, shared by every world; the world paths read it.
 - `gate/report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers, talk execs included),
-  `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_text`,
-  `render_json`, `render_main_json` (one main's startability), `describe`.
+  `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_lines` (the
+  text report's lines with its counts and ids styled), `render_text`, `render_json`,
+  `render_main_json` (one main's startability), `describe`.
 - `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
   clears its materials and the notify carries them; untaken materials refuse a restart; no quest

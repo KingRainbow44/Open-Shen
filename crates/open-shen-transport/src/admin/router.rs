@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use open_shen_commands::text::{counted, thousands};
+use open_shen_commands::text::thousands;
+use open_shen_commands::{Reply, Status, Text, text};
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -63,11 +64,8 @@ impl AdminRouter {
         };
 
         let (caller, target) = (&request.caller, request.target);
-        let routed = self
-            .finish_line(caller, op, &scope, target, request.line, routed)
-            .await;
-
-        routed.map(|lines| AdminOutcome { lines, styled: Vec::new() })
+        self.finish_outcome(caller, op, &scope, target, request.line, routed)
+            .await
     }
 
     /// A raw line for a game that registered its first word, audited here only if none answers.
@@ -279,10 +277,11 @@ impl AdminRouter {
                     "The game of player {uid} is too old for @w. Update it, then try again."
                 )));
             }
-            listed => listed?,
+            listed => listed?.texts(),
         };
         lines
             .iter()
+            .map(Text::to_plain)
             .map(|line| match line.parse() {
                 Ok(member) => Ok(Uid(member)),
                 Err(_) => Err(AdminError::Internal(format!(
@@ -615,9 +614,18 @@ impl AdminRouter {
                 Err(AdminError::Unavailable("gate".to_owned()))
             }
             report if report.failed == report.gates => {
-                Err(AdminError::BadArgument(report.lines.join(" ")))
+                let lines: Vec<String> = report.lines.iter().map(Text::to_plain).collect();
+                Err(AdminError::BadArgument(lines.join(" ")))
             }
-            report => Ok(AdminOutcome { lines: report.lines, styled: Vec::new() }),
+            report => {
+                let status = match report.failed {
+                    0 => Status::Success,
+                    _ => Status::Warning,
+                };
+                let reply = Reply { status, lines: report.lines, breaks: Vec::new() };
+
+                Ok(AdminOutcome::from_reply(&reply))
+            }
         }
     }
 
@@ -692,21 +700,22 @@ impl AdminRouter {
         rsp.map_err(|error| broker_error(service, error))
     }
 
+    /// The router's own lines read as success and a queued op as info; a game keeps its status.
     async fn route(
         &self,
         scope: &Scope,
         request: &AdminRequest,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let Some(op) = &request.op.op else {
             return Err(AdminError::BadArgument(
                 "The request names no operation.".to_owned(),
             ));
         };
 
-        match (op, request.target) {
+        let lines = match (op, request.target) {
             (admin_op::Op::OnlineCount(_), _) => self.online_count(scope).await,
             (admin_op::Op::Announce(announce), _) => self.announce(scope, announce).await,
-            (admin_op::Op::QuestReport(_), _) => self.quest_report(scope, request).await,
+            (admin_op::Op::QuestReport(_), _) => return self.quest_report(scope, request).await,
             (admin_op::Op::Clock(clock), _) => self.set_clock(scope, &request.caller, clock).await,
             (_, None) => Err(AdminError::BadArgument(
                 "This operation needs a target player.".to_owned(),
@@ -715,33 +724,38 @@ impl AdminRouter {
             (admin_op::Op::SendMail(mail), Some(uid)) => self.send_mail(scope, uid, mail).await,
             (admin_op::Op::AuditResult(verdict), Some(uid)) => {
                 let op = offline_op::Op::AuditResult(verdict.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::ChargeBack(charge), Some(uid)) => {
                 let op = offline_op::Op::ChargeBack(charge.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::AvatarRenameAuditResult(verdict), Some(uid)) => {
                 let op = offline_op::Op::AvatarRenameAuditResult(verdict.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::ResetAvatarRename(reset), Some(uid)) => {
                 let op = offline_op::Op::ResetAvatarRename(reset.clone());
-                self.queue(scope, uid, op).await
+                return self.queue(scope, uid, op).await;
             }
             (admin_op::Op::GrantItems(grant), Some(uid)) => {
-                match self.on_game(scope, uid, request).await {
+                return match self.on_game(scope, uid, request).await {
                     Err(AdminError::PlayerOffline(offline)) if offline == uid => {
                         self.queue_grant(scope, uid, grant).await
                     }
                     ran => ran,
-                }
+                };
             }
-            (_, Some(uid)) => self.on_game(scope, uid, request).await,
-        }
+            (_, Some(uid)) => return self.on_game(scope, uid, request).await,
+        };
+
+        lines.map(|lines| {
+            let reply = Reply { status: Status::Success, lines, breaks: Vec::new() };
+            AdminOutcome::from_reply(&reply)
+        })
     }
 
-    async fn kick(&self, scope: &Scope, uid: Uid) -> Result<Vec<String>, AdminError> {
+    async fn kick(&self, scope: &Scope, uid: Uid) -> Result<Vec<Text>, AdminError> {
         let request = KickPlayerReq {
             uid: uid.0,
             reason: CloseReason::ServerKick.code(),
@@ -756,10 +770,10 @@ impl AdminRouter {
             return Err(AdminError::PlayerOffline(uid));
         }
 
-        Ok(vec![format!("Kicked player {uid}.")])
+        Ok(vec![text!("Kicked player {uid:player}.", uid)])
     }
 
-    async fn online_count(&self, scope: &Scope) -> Result<Vec<String>, AdminError> {
+    async fn online_count(&self, scope: &Scope) -> Result<Vec<Text>, AdminError> {
         let request = OnlineCountReq::default();
         let rsp = self
             .ask(node::PLAYER_COUNT.to(scope), &request, "node")
@@ -769,17 +783,18 @@ impl AdminRouter {
         let mut lines = vec![players_online(rsp.total)];
         for game in &rsp.games {
             let (id, online, saving) = (game.game_id, game.online, game.save_wait);
-            let online = counted(online.into(), "player", "players");
-            let saving = thousands(saving.into());
-            lines.push(format!(
-                "Game {id} has {online} online and {saving} saving."
-            ));
+            let line = text!("Game {id:value} has ", id)
+                .counted(online.into(), "player", "players")
+                .plain(" online and ")
+                .value(thousands(saving.into()))
+                .plain(" saving.");
+            lines.push(line);
         }
 
         Ok(lines)
     }
 
-    async fn announce(&self, scope: &Scope, op: &AnnounceOp) -> Result<Vec<String>, AdminError> {
+    async fn announce(&self, scope: &Scope, op: &AnnounceOp) -> Result<Vec<Text>, AdminError> {
         let route = game::SERVER_ANNOUNCE.to(scope);
         let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
         let announce = ServerAnnounce {
@@ -793,10 +808,12 @@ impl AdminRouter {
         let published = self.broker.publish(&route, &announce, &context).await;
         published.map_err(|error| broker_error("game", error))?;
 
-        Ok(vec![format!(
-            "Showed the announcement to every online player for {}.",
-            counted(op.seconds.into(), "second", "seconds")
-        )])
+        let line = Text::new()
+            .plain("Showed the announcement to every online player for ")
+            .counted(op.seconds.into(), "second", "seconds")
+            .plain(".");
+
+        Ok(vec![line])
     }
 
     async fn send_mail(
@@ -804,7 +821,7 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         op: &SendMailOp,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<Vec<Text>, AdminError> {
         let partition = self.partition_of(scope, uid).await?;
         let request = SendMailReq {
             to_uid: uid.0,
@@ -816,7 +833,11 @@ impl AdminRouter {
         let rsp = self.ask(route, &request, "multi").await?;
 
         match Retcode(rsp.retcode) {
-            Retcode::SUCC => Ok(vec![format!("Sent mail {} to player {uid}.", rsp.mail_id)]),
+            Retcode::SUCC => Ok(vec![text!(
+                "Sent mail {mail:value} to player {uid:player}.",
+                mail = rsp.mail_id,
+                uid
+            )]),
             Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -828,7 +849,7 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         op: &GrantItemsOp,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let grant = GrantItems {
             items: op.items.clone(),
             reason: GM_REASON,
@@ -839,9 +860,12 @@ impl AdminRouter {
         self.add_offline_op(scope, uid, op, fresh_request_id())
             .await?;
 
-        Ok(vec![format!(
-            "Player {uid} is offline, so the items wait for their next login."
-        )])
+        let queued = text!(
+            "Player {uid:player} is offline, so the items wait for their next login.",
+            uid
+        );
+
+        Ok(AdminOutcome::from_reply(&Reply::info(queued)))
     }
 
     /// Multi pushes it to the game an online player is on, else it applies at the next login.
@@ -850,16 +874,18 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         op: offline_op::Op,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let added = self
             .add_offline_op(scope, uid, offline_op(op), fresh_request_id())
             .await?;
+        let queued = text!(
+            "Queued change {seq:value} for player {uid:player}. It applies on their game now, or \
+             at their next login.",
+            seq = added.seq,
+            uid
+        );
 
-        Ok(vec![format!(
-            "Queued change {} for player {uid}. It applies on their game now, or at their next \
-             login.",
-            added.seq
-        )])
+        Ok(AdminOutcome::from_reply(&Reply::info(queued)))
     }
 
     /// A maybe-queued add is resent once under the same request id, which multi queues once.
@@ -1055,7 +1081,7 @@ impl AdminRouter {
         scope: &Scope,
         uid: Uid,
         request: &AdminRequest,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         for _ in 0..LOCATE_ATTEMPTS {
             let game = self
                 .locate(scope, uid)
@@ -1178,7 +1204,7 @@ impl AdminRouter {
         game: ServerId,
         uid: Uid,
         request: &AdminRequest,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let caller = CallerInfo {
             grants: request.grants.as_ref().map(PermissionSet::to_db_string),
             language: request.language.clone().unwrap_or_default(),
@@ -1201,7 +1227,7 @@ impl AdminRouter {
         &self,
         scope: &Scope,
         request: &AdminRequest,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<AdminOutcome, AdminError> {
         let game = match request.server {
             Some(game) => game,
             None => self.lowest_live_game(scope).await?,
@@ -1368,14 +1394,23 @@ impl AdminRouter {
 
         gates.sort();
 
-        let (verb, done, what) = gate_action(op);
+        let (verb, done, what, version) = gate_action(op);
+        let versioned = format!("{what} {version}");
         let mut report = GateReport { gates: gates.len(), ..GateReport::default() };
         for gate in gates {
             let id = gate.get();
             match self.gate_op(scope, gate, op).await {
                 Ok(warnings) => {
-                    report.lines.push(format!("Gate {id} {done} {what}."));
-                    let indented = warnings.iter().map(|warning| format!("  {warning}"));
+                    report.lines.push(text!(
+                        "Gate {id:value} {done} {what} {version:value}.",
+                        id,
+                        done,
+                        what,
+                        version
+                    ));
+                    let indented = warnings
+                        .iter()
+                        .map(|warning| Text::from(format!("  {warning}")));
                     report.lines.extend(indented);
                 }
                 Err(error) => {
@@ -1383,7 +1418,9 @@ impl AdminRouter {
                         report.unreached += 1;
                     }
                     report.failed += 1;
-                    report.lines.push(gate_failure(id, verb, &what, &error));
+                    report
+                        .lines
+                        .push(Text::from(gate_failure(id, verb, &versioned, &error)));
                 }
             }
         }
@@ -1459,7 +1496,7 @@ impl AdminRouter {
         scope: &Scope,
         caller: &Caller,
         op: &ClockOp,
-    ) -> Result<Vec<String>, AdminError> {
+    ) -> Result<Vec<Text>, AdminError> {
         let Scope::Region(region) = scope else {
             return Err(AdminError::BadArgument(
                 "The clock belongs to a region. Name one.".to_owned(),
@@ -1780,7 +1817,7 @@ enum Kick {
 
 #[derive(Default)]
 struct GateReport {
-    lines: Vec<String>,
+    lines: Vec<Text>,
     gates: usize,
     failed: usize,
     /// Failed as unavailable or timed out, so a retry may land.
@@ -1858,11 +1895,15 @@ pub fn text_mail(op: &SendMailOp) -> MailBody {
 }
 
 /// `1 player is online.`, `3 players are online.`
-fn players_online(total: u32) -> String {
-    match total {
-        1 => "1 player is online.".to_owned(),
-        total => format!("{} players are online.", thousands(total.into())),
-    }
+fn players_online(total: u32) -> Text {
+    let verb = match total {
+        1 => " is online.",
+        _ => " are online.",
+    };
+
+    Text::new()
+        .counted(total.into(), "player", "players")
+        .plain(verb)
 }
 
 fn offline_op(op: offline_op::Op) -> OfflineOp {
@@ -1907,20 +1948,12 @@ fn dead_missing(uid: Uid, seq: u64) -> AdminError {
     AdminError::NotFound(format!("dead op {seq} for player {uid}"))
 }
 
-/// The verb, its past and what a gate does with `op`: `apply`, `applied`, `the remaps for v72`.
-fn gate_action(op: &ProtoOp) -> (&'static str, &'static str, String) {
+/// Verb, past, object and version of `op`: `apply`, `applied`, `the remaps for`, `v72`.
+fn gate_action(op: &ProtoOp) -> (&'static str, &'static str, &'static str, &str) {
     match op {
-        ProtoOp::Remap(remap) => (
-            "apply",
-            "applied",
-            format!("the remaps for {}", remap.version),
-        ),
-        ProtoOp::ClearRemaps(clear) => (
-            "clear",
-            "cleared",
-            format!("the remaps for {}", clear.version),
-        ),
-        ProtoOp::LoadSchema(load) => ("load", "loaded", format!("the schema for {}", load.version)),
+        ProtoOp::Remap(remap) => ("apply", "applied", "the remaps for", &remap.version),
+        ProtoOp::ClearRemaps(clear) => ("clear", "cleared", "the remaps for", &clear.version),
+        ProtoOp::LoadSchema(load) => ("load", "loaded", "the schema for", &load.version),
     }
 }
 
@@ -2018,16 +2051,17 @@ mod tests {
     use crate::proto::{
         AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
         AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
-        CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CreateAccountRsp,
-        DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp,
-        GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq,
-        ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp, ListDeadOfflineOpsRsp,
-        ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
-        LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq,
-        ProtoRemapRsp, PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp,
-        ReplacePermissionsRsp, ResetAvatarRename, ResetAvatarRenameReason, RevokeGlobalMailRsp,
-        RunCommandRsp, SaveResult, SendGlobalMailRsp, SendMailRsp, ServerStatus,
-        SetCalendarEntriesRsp, SetPermissionsRsp, UidReq, online_count_rsp,
+        CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CommandStatus,
+        CreateAccountRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry,
+        FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq,
+        ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp,
+        ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp,
+        LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq,
+        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
+        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
+        SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
+        online_count_rsp,
     };
 
     const UID: Uid = Uid(100_000_001);
@@ -2393,9 +2427,10 @@ mod tests {
         let mut adds = offline_adds(&bus, Retcode::SUCC).await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).run(give()).await;
+        let ran = router(&bus).run(give()).await.unwrap();
 
-        assert_eq!(ran.unwrap().lines, [QUEUED_GRANT]);
+        assert_eq!(ran.lines, [QUEUED_GRANT]);
+        assert_eq!(ran.status, Status::Info);
         let added = adds.recv().await.unwrap();
         assert_eq!(added.uid, UID.0);
         let Some(offline_op::Op::GrantItems(grant)) = added.op.unwrap().op else {
@@ -2574,6 +2609,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_custom_op_keeps_the_status_the_game_answered_with() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let _asked = command_servers(&bus, vec![2]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let warned = AdminCommandRsp {
+            status: CommandStatus::WARNING,
+            ..output("It is already raining.")
+        };
+
+        let run = tokio::spawn(async move { router.run(custom("rain")).await });
+        answer(&mut game, warned).await;
+
+        let outcome = run.await.unwrap().unwrap();
+        assert_eq!(outcome.status, Status::Warning);
+    }
+
+    #[tokio::test]
+    async fn a_reply_with_an_error_status_is_audited_as_its_line_not_ok() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let _asked = command_servers(&bus, vec![2]).await;
+        let mut game = game(&bus, 2).await;
+        let mut audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let refused = AdminCommandRsp {
+            status: CommandStatus::ERROR,
+            ..output("Error: Snow needs a depth above 0.")
+        };
+
+        let run = tokio::spawn(async move { router.run(custom("rain")).await });
+        answer(&mut game, refused).await;
+
+        let outcome = run.await.unwrap().unwrap();
+        assert_eq!(outcome.reply(), Reply::error("Snow needs a depth above 0."));
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(row.outcome, "Snow needs a depth above 0.");
+    }
+
+    #[tokio::test]
     async fn a_custom_op_for_a_game_without_the_command_is_unknown_command_naming_the_game() {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
@@ -2625,7 +2702,12 @@ mod tests {
             .run(request(admin_op::Op::Kick(KickOp::default())))
             .await;
 
-        assert_eq!(ran.unwrap().lines, ["Kicked player 100000001."]);
+        let ran = ran.unwrap();
+        assert_eq!(ran.lines, ["Kicked player 100000001."]);
+        assert_eq!(
+            ran.texts(),
+            [text!("Kicked player {uid:player}.", uid = UID)]
+        );
         let kick = kicks.recv().await.unwrap();
         assert_eq!(
             (kick.uid, kick.reason),
@@ -3612,12 +3694,14 @@ mod tests {
             .run(request(admin_op::Op::ChargeBack(charge.clone())))
             .await;
 
+        let audited = audited.unwrap();
         assert_eq!(
-            audited.unwrap().lines,
+            audited.lines,
             [
                 "Queued change 0 for player 100000001. It applies on their game now, or at their next login."
             ]
         );
+        assert_eq!(audited.status, Status::Info);
         assert!(charged.is_ok());
         let first = adds.recv().await.unwrap();
         assert_eq!(first.uid, UID.0);
@@ -4364,14 +4448,25 @@ mod tests {
         let mut second = remapper(&bus, 2, "").await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+        let ran = router(&bus)
+            .proto_op(&token(), None, remap())
+            .await
+            .unwrap();
 
         assert_eq!(
-            ran.unwrap().lines,
+            ran.lines,
             [
                 "Gate 1 applied the remaps for v72.",
                 "Gate 2 applied the remaps for v72."
             ]
+        );
+        assert_eq!(
+            ran.texts()[0],
+            text!(
+                "Gate {id:value} applied the remaps for {v:value}.",
+                id = 1,
+                v = "v72"
+            )
         );
         assert_eq!(
             lists.recv().await.unwrap().kind,
@@ -4436,9 +4531,10 @@ mod tests {
         let outcome = append.message.entry.clone().unwrap().outcome;
         append.reply(&AppendAuditRsp::default()).await.unwrap();
 
-        let lines = run.await.unwrap().unwrap().lines;
+        let ran = run.await.unwrap().unwrap();
+        assert_eq!(ran.status, Status::Warning);
         assert_eq!(
-            lines,
+            ran.lines,
             [
                 "Gate 1 could not apply the remaps for v72: no field SceneEntityInfo.entity_id.",
                 "Gate 2 could not apply the remaps for v72. The gate is unavailable. Try again \
@@ -5162,5 +5258,18 @@ mod tests {
         let (imported, ()) = tokio::join!(import, late);
 
         assert_eq!(imported, Ok(5));
+    }
+
+    #[test]
+    fn the_online_count_styles_its_count_and_reads_as_before() {
+        assert_eq!(players_online(1).to_plain(), "1 player is online.");
+        assert_eq!(
+            players_online(1_200).to_plain(),
+            "1,200 players are online."
+        );
+        assert_eq!(
+            players_online(1_200),
+            Text::new().value("1,200").plain(" players are online.")
+        );
     }
 }

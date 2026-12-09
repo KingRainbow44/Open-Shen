@@ -243,6 +243,7 @@ fn op_reply(outcome: AdminOutcome) -> v1::OpReply {
     v1::OpReply {
         output: outcome.lines,
         styled: outcome.styled.iter().map(convert::styled_line).collect(),
+        status: convert::command_status(outcome.status).into(),
     }
 }
 

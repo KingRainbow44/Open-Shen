@@ -1,6 +1,8 @@
 //! World-scene's admin command: `clock`, the in-world time of day.
 
-use open_shen_commands::{ArgType, Args, Failure, Reply, TargetRule, arg, command, player};
+use open_shen_commands::{
+    ArgType, Args, Failure, Reply, TargetRule, Text, arg, command, player, text,
+};
 use open_shen_ecs::plugin::Registrar;
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 
@@ -51,9 +53,16 @@ fn set_clock(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
         minute_of_day % MINUTES_PER_HOUR,
     );
 
-    Ok(Reply::success(format!(
-        "Set the game clock to {hour:02}:{minute:02} of day {day}."
-    )))
+    Ok(Reply::success(clock_set(hour, minute, day)))
+}
+
+/// `Set the game clock to 06:30 of day 2.`
+fn clock_set(hour: u32, minute: u32, day: u64) -> Text {
+    text!(
+        "Set the game clock to {time:value} of day {day:value}.",
+        time = format!("{hour:02}:{minute:02}"),
+        day
+    )
 }
 
 /// `<hour>[:<minute>]` as a minute of the day, 00:00 to 23:59.
@@ -80,5 +89,21 @@ mod tests {
         for refused in ["", "24", "12:60", "7:", ":30", "x", "-1", "7.5"] {
             assert_eq!(minute_of_day(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn the_clock_reply_styles_the_time_and_day_and_reads_as_before() {
+        let set = clock_set(6, 5, 2);
+
+        assert_eq!(set.to_plain(), "Set the game clock to 06:05 of day 2.");
+        assert_eq!(
+            set,
+            Text::new()
+                .plain("Set the game clock to ")
+                .value("06:05")
+                .plain(" of day ")
+                .value(2)
+                .plain(".")
+        );
     }
 }

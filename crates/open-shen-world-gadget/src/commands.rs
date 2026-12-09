@@ -1,8 +1,7 @@
 //! World-gadget's admin command: `weather`, which moves the env animals with the climate.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::plugin::Registrar;
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec, target_uid};
@@ -63,23 +62,30 @@ fn force(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
     let forecasts = force_forecast(world, player, climate, count);
     move_env_animals(world, player);
 
-    Ok(Reply::success(match forecasts {
-        0 => format!("Forced weather area {} to {name}.", area.0),
-        forecasts => format!(
-            "Forced weather area {} and its next {} to {name}.",
-            area.0,
-            counted(forecasts as i64, "forecast", "forecasts")
-        ),
-    }))
+    Ok(Reply::success(forced(area, forecasts, &name)))
+}
+
+/// `Forced weather area 3 and its next 2 forecasts to rain.`
+fn forced(area: WeatherAreaId, forecasts: usize, name: &str) -> Text {
+    let line = text!("Forced weather area {area:value}", area = area.0);
+    let line = match forecasts {
+        0 => line,
+        forecasts => {
+            line.plain(" and its next ")
+                .counted(forecasts as i64, "forecast", "forecasts")
+        }
+    };
+
+    line.append(text!(" to {name:value}.", name))
 }
 
 fn clear(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let area = forced_area(world, player, None)?;
     move_env_animals(world, player);
 
-    Ok(Reply::success(format!(
-        "Cleared the forced climate of weather area {}.",
-        area.0
+    Ok(Reply::success(text!(
+        "Cleared the forced climate of weather area {area:value}.",
+        area = area.0
     )))
 }
 
@@ -121,5 +127,30 @@ mod tests {
         assert!(names.iter().all(|name| climate_of(name).is_some()));
         assert_eq!(climate_of("CLIMATE_SUNNY"), Some(ClimateType(1)));
         assert_eq!(climate_of("CLIMATE_NONE"), None);
+    }
+
+    #[test]
+    fn a_forced_climate_styles_the_area_count_and_climate_and_reads_as_before() {
+        let (area, rain) = (WeatherAreaId(3), "rain");
+
+        assert_eq!(
+            forced(area, 0, rain).to_plain(),
+            "Forced weather area 3 to rain."
+        );
+        assert_eq!(
+            forced(area, 2, rain).to_plain(),
+            "Forced weather area 3 and its next 2 forecasts to rain."
+        );
+        assert_eq!(
+            forced(area, 1, rain),
+            Text::new()
+                .plain("Forced weather area ")
+                .value(3)
+                .plain(" and its next ")
+                .value(1)
+                .plain(" forecast to ")
+                .value(rain)
+                .plain(".")
+        );
     }
 }

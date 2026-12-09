@@ -178,8 +178,16 @@ message AdminCommandRsp {
   AdminErrorCode error = 2;
   int32 game_retcode = 3;
   string message = 4;
-  repeated string output = 5;
-  repeated StyledLine styled = 6; // `output` with styles, line for line
+  repeated string output = 5;     // plain, with `Error: ` and carets for older readers
+  repeated StyledLine styled = 6; // the reply's lines, not `output`'s; none if all plain or huge
+  CommandStatus status = 7;       // a game older than the field sends 0, success
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_SUCCESS = 0;
+  COMMAND_STATUS_INFO = 1;
+  COMMAND_STATUS_WARNING = 2;
+  COMMAND_STATUS_ERROR = 3;
 }
 
 enum TextStyle {
@@ -217,9 +225,10 @@ message RunCommandRsp {
   int32 retcode = 1;
   AdminErrorCode error = 2;
   string message = 3;
-  repeated string output = 4;
+  repeated string output = 4;     // plain, with `Error: ` and carets for older readers
   int32 game_retcode = 5;
-  repeated StyledLine styled = 6; // the reply's lines with styles; `output` adds caret lines
+  repeated StyledLine styled = 6; // the reply's lines, not `output`'s; none if all plain or huge
+  CommandStatus status = 7;       // a game older than the field sends 0, success
 }
 
 // R.game.{id}.admin.suggest; cursor and the reply's range are UTF-8 byte offsets into line

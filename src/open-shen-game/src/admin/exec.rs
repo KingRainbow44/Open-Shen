@@ -3,7 +3,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use open_shen_commands::text::{counted, thousands};
+use open_shen_commands::text::thousands;
+use open_shen_commands::{Reply, Status, Text, text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -92,18 +93,19 @@ pub enum ExecError {
 /// Runs one online op, a world command reading names in `lang`.
 ///
 /// The caller already resolved `player` in this world.
+/// A stock op's reply is a success; a world command's keeps its handler's status.
 pub fn exec(
     world: &mut World,
     player: Entity,
     op: &AdminOp,
     lang: Lang,
-) -> Result<Vec<String>, ExecError> {
-    match &op.op {
+) -> Result<Reply, ExecError> {
+    let lines = match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
-        Some(admin_op::Op::Custom(op)) => custom(world, player, op, lang),
+        Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
@@ -123,11 +125,13 @@ pub fn exec(
             | admin_op::Op::Clock(_),
         )
         | None => Err(ExecError::WrongServer),
-    }
+    };
+
+    lines.map(|lines| Reply { status: Status::Success, lines, breaks: Vec::new() })
 }
 
 /// One uid per line, lowest first, as the router's `world_members` reads them.
-fn world_members(world: &World) -> Vec<String> {
+fn world_members(world: &World) -> Vec<Text> {
     let mut uids: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
@@ -135,14 +139,14 @@ fn world_members(world: &World) -> Vec<String> {
         .collect();
     uids.sort_unstable();
 
-    uids.iter().map(ToString::to_string).collect()
+    uids.iter().map(|uid| Text::from(uid.to_string())).collect()
 }
 
 /// Every GM reason carries `ItemLimitType::GM`: no caps, no total.
 const GM_REASON: ActionReason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
 
 /// The bag check first, so a refused grant adds nothing.
-fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<String>, ExecError> {
+fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Text>, ExecError> {
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
     check_grant(world, player, &items, GM_REASON)
         .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
@@ -158,7 +162,7 @@ fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Stri
 }
 
 /// Each line as given, less what the grant lost of its item.
-fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
+fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<Text> {
     let mut lost_of: HashMap<ItemId, u32> = HashMap::new();
     for line in lost {
         let held = lost_of.entry(line.item).or_default();
@@ -175,12 +179,18 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
         });
         let added = line.count - cut;
         let (item, added) = (line.item, thousands(added.into()));
+        let gave = text!(
+            "Gave {added:value} of item {item:value} to player {uid:player}.",
+            added,
+            item,
+            uid
+        );
         lines.push(match cut {
-            0 => format!("Gave {added} of item {item} to player {uid}."),
-            cut => format!(
-                "Gave {added} of item {item} to player {uid}. A cap kept back {} more.",
-                thousands(cut.into())
-            ),
+            0 => gave,
+            cut => gave.append(text!(
+                " A cap kept back {cut:value} more.",
+                cut = thousands(cut.into())
+            )),
         });
     }
 
@@ -188,7 +198,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
 }
 
 /// Teleports the player to a position, keeping the avatar's facing.
-fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
+fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Text>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
         .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
@@ -226,13 +236,19 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
 
     let (x, y, z) = (op.x, op.y, op.z);
 
-    Ok(vec![format!(
-        "Teleported player {uid} to ({x}, {y}, {z}) in scene {scene_id}."
+    Ok(vec![text!(
+        "Teleported player {uid:player} to ({x:value}, {y:value}, {z:value}) in scene \
+         {scene_id:value}.",
+        uid,
+        x,
+        y,
+        z,
+        scene_id
     )])
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
-fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
+fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<Text>, ExecError> {
     within("The count", op.count, SPAWN_COUNT)?;
     within("The distance ahead", op.ahead_m, SPAWN_AHEAD_M)?;
     if op.kind == SpawnKind::MONSTER {
@@ -268,7 +284,12 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         _ => "gadget",
     };
 
-    Ok(vec![format!("Spawned {} of {kind} {}.", op.count, op.id)])
+    Ok(vec![text!(
+        "Spawned {count:value} of {kind} {id:value}.",
+        count = op.count,
+        kind,
+        id = op.id
+    )])
 }
 
 /// Unity's yaw: 0 faces +z, 90 faces +x.
@@ -379,7 +400,7 @@ fn spawn_owned_vehicle(
 }
 
 /// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
-fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>, ExecError> {
+fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<Text>, ExecError> {
     let prop =
         PlayerProp::from_name(&op.prop).ok_or_else(|| ExecError::UnknownProp(op.prop.clone()))?;
     if let Some((min, max)) = settable_bounds(prop)
@@ -397,9 +418,11 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
     let value = thousands(props::prop(world, player, prop));
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
 
-    Ok(vec![format!(
-        "Set PROP_{} of player {uid} to {value}.",
-        prop.name()
+    Ok(vec![text!(
+        "Set {prop:value} of player {uid:player} to {value:value}.",
+        prop = format!("PROP_{}", prop.name()),
+        uid,
+        value
     )])
 }
 
@@ -468,20 +491,22 @@ fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) 
     change_avatar_stamina(world, player, avatar, delta, StaminaReason::Gm, false);
 }
 
-fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<String>, ExecError> {
+fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Text>, ExecError> {
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     let mut player = world.entity_mut(player);
     if op.on {
         player.insert(GmInvincible);
-        return Ok(vec![format!(
-            "The avatars of player {uid} now take no damage."
+        return Ok(vec![text!(
+            "The avatars of player {uid:player} now take no damage.",
+            uid
         )]);
     }
 
     player.remove::<GmInvincible>();
 
-    Ok(vec![format!(
-        "The avatars of player {uid} take damage again."
+    Ok(vec![text!(
+        "The avatars of player {uid:player} take damage again.",
+        uid
     )])
 }
 
@@ -543,7 +568,7 @@ fn handler(kind: HandlerKind) -> &'static str {
 }
 
 /// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
-fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
+fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(quest_refusal(&error));
 
@@ -552,16 +577,18 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             let gate = if op.force { Gate::Skip } else { Gate::Honour };
             force_accept(world, player, quest, gate).map_err(refused)?;
 
-            let mut lines = vec![format!("Accepted quest {quest}.")];
+            let mut lines = vec![text!("Accepted quest {quest:value}.", quest)];
             if rollback_removes(world, quest) {
-                lines.push(format!(
-                    "Quest {quest} is a rewind step with no accept row, so a relog or rollback \
-                     drops it."
+                lines.push(text!(
+                    "Quest {quest:value} is a rewind step with no accept row, so a relog or \
+                     rollback drops it.",
+                    quest
                 ));
             } else if rollback_refuses(world, player, quest) {
-                lines.push(format!(
-                    "Quest {quest} is a rewind step whose accept conditions fail, so a relog or \
-                     rollback drops it."
+                lines.push(text!(
+                    "Quest {quest:value} is a rewind step whose accept conditions fail, so a \
+                     relog or rollback drops it.",
+                    quest
                 ));
             }
 
@@ -575,14 +602,14 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
 
-            Ok(vec![format!("Finished quest {quest}.")])
+            Ok(vec![text!("Finished quest {quest:value}.", quest)])
         }
 
         QuestAction::CLEAR => {
             let main = MainQuestId(op.quest_id);
             clear_parent(world, player, main)
                 .map_err(|_| ExecError::Custom(format!("No main quest has the id {main}.")))?;
-            Ok(vec![format!("Cleared main quest {main}.")])
+            Ok(vec![text!("Cleared main quest {main:value}.", main)])
         }
 
         QuestAction::FINISH_PARENT => {
@@ -597,12 +624,14 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             })?;
 
             let line = if ended {
-                format!("Finished main quest {main}.")
+                text!("Finished main quest {main:value}.", main)
             } else if was_finished {
-                format!("Main quest {main} was already finished.")
+                text!("Main quest {main:value} was already finished.", main)
             } else {
-                format!(
-                    "Main quest {main} did not finish, because a step refused its accept or finish."
+                text!(
+                    "Main quest {main:value} did not finish, because a step refused its accept or \
+                     finish.",
+                    main
                 )
             };
 
@@ -616,7 +645,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
 }
 
 /// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
-fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
+fn heal_team(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> {
     let team = on_field(world, player);
     for &avatar in &team {
         let dead = world
@@ -629,14 +658,18 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
         heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
     }
 
-    Ok(vec![match team.len() {
-        1 => "Healed 1 avatar.".to_owned(),
-        healed => format!("Healed {healed} avatars."),
-    }])
+    let healed = i64::try_from(team.len()).unwrap_or(i64::MAX);
+
+    Ok(vec![
+        Text::new()
+            .plain("Healed ")
+            .counted(healed, "avatar", "avatars")
+            .plain("."),
+    ])
 }
 
 /// Unlocks every scene's points and areas, quest doors aside, and the map areas.
-fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
+fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
     let mut events = Vec::new();
@@ -654,12 +687,16 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
     let points = i64::try_from(points).unwrap_or(i64::MAX);
     let areas = i64::try_from(areas).unwrap_or(i64::MAX);
 
-    Ok(vec![format!(
-        "Unlocked {}, {} and {}.",
-        counted(points, "point", "points"),
-        counted(areas, "area", "areas"),
-        counted(map_areas.into(), "map area", "map areas")
-    )])
+    let line = Text::new()
+        .plain("Unlocked ")
+        .counted(points, "point", "points")
+        .plain(", ")
+        .counted(areas, "area", "areas")
+        .plain(" and ")
+        .counted(map_areas.into(), "map area", "map areas")
+        .plain(".");
+
+    Ok(vec![line])
 }
 
 /// A whole map in one settle also trips its guard, so the events go out a batch at a time.
@@ -713,7 +750,7 @@ fn recharge(
     world: &mut World,
     player: Entity,
     op: &GrantProductOp,
-) -> Result<Vec<String>, ExecError> {
+) -> Result<Vec<Text>, ExecError> {
     use open_shen_feature_shop::{Product, grant_product};
     use open_shen_transport::admin::ProductKind;
 
@@ -736,16 +773,19 @@ fn recharge(
         .map(|uid| uid.0)
         .unwrap_or_default();
     let granted = match product {
-        Product::BattlePass => "the paid battle pass".to_owned(),
-        Product::Mcoin { .. } => format!("Genesis Crystal product {config_id}"),
-        _ => format!("card product {config_id}"),
+        Product::BattlePass => Text::from("the paid battle pass"),
+        Product::Mcoin { .. } => text!("Genesis Crystal product {config_id:value}", config_id),
+        _ => text!("card product {config_id:value}", config_id),
     };
+    let line = Text::from("Granted ")
+        .append(granted)
+        .append(text!(" to player {uid:player}.", uid));
 
-    Ok(vec![format!("Granted {granted} to player {uid}.")])
+    Ok(vec![line])
 }
 
 #[cfg(not(feature = "feature-shop"))]
-fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<String>, ExecError> {
+fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<Text>, ExecError> {
     Err(ExecError::Custom(
         "This game is built without the shop, so it grants no products.".to_owned(),
     ))
@@ -757,7 +797,7 @@ fn custom(
     player: Entity,
     op: &CustomOp,
     lang: Lang,
-) -> Result<Vec<String>, ExecError> {
+) -> Result<Reply, ExecError> {
     let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
         .get_resource::<Commands>()
@@ -876,6 +916,20 @@ mod tests {
         AdminOp { op: Some(op), ..AdminOp::default() }
     }
 
+    fn plain(lines: Vec<Text>) -> Vec<String> {
+        lines.iter().map(Text::to_plain).collect()
+    }
+
+    /// The op's lines as the plain `output` the router reads.
+    fn exec(
+        world: &mut World,
+        player: Entity,
+        op: &AdminOp,
+        lang: Lang,
+    ) -> Result<Vec<String>, ExecError> {
+        super::exec(world, player, op, lang).map(|reply| plain(reply.lines))
+    }
+
     fn custom(name: &str, args: &[&str]) -> AdminOp {
         op(admin_op::Op::Custom(CustomOp {
             name: name.to_owned(),
@@ -970,7 +1024,7 @@ mod tests {
         let items = [line(201, 5), line(101_501, 20), line(101_501, 4)];
         let lost = [line(101_501, 12)];
 
-        let lines = gave(&items, &lost, Uid(7));
+        let lines = plain(gave(&items, &lost, Uid(7)));
 
         let expected = [
             "Gave 5 of item 201 to player 7.",
@@ -978,6 +1032,65 @@ mod tests {
             "Gave 4 of item 101501 to player 7.",
         ];
         assert_eq!(lines, expected);
+    }
+
+    #[test]
+    fn a_give_reply_styles_the_count_and_item_as_values_and_the_uid_as_a_player() {
+        let line = |item, count| ItemCount { item: ItemId(item), count };
+
+        let lines = gave(
+            &[line(202, 1_000), line(101_501, 20)],
+            &[line(101_501, 12)],
+            Uid(7),
+        );
+
+        let gave = Text::new()
+            .plain("Gave ")
+            .value("1,000")
+            .plain(" of item ")
+            .value(202)
+            .plain(" to player ")
+            .player(7)
+            .plain(".");
+        assert_eq!(lines[0], gave);
+        let capped = text!(
+            "Gave {n:value} of item {item:value} to player {uid:player}. A cap kept back \
+             {cut:value} more.",
+            n = 8,
+            item = 101_501,
+            uid = 7,
+            cut = 12
+        );
+        assert_eq!(lines[1], capped);
+    }
+
+    #[test]
+    fn heal_and_godmode_replies_style_their_values_and_player() {
+        let (mut world, player) = world();
+        let godmode = op(admin_op::Op::Godmode(GodmodeOp {
+            on: true,
+            ..GodmodeOp::default()
+        }));
+
+        let healed = super::exec(
+            &mut world,
+            player,
+            &op(admin_op::Op::Heal(HealOp::default())),
+            Lang::En,
+        );
+        let invincible = super::exec(&mut world, player, &godmode, Lang::En);
+
+        assert_eq!(
+            healed.unwrap().lines,
+            [text!("Healed {n:value} avatars.", n = 0)]
+        );
+        assert_eq!(
+            invincible.unwrap().lines,
+            [text!(
+                "The avatars of player {uid:player} now take no damage.",
+                uid = 100_000_001
+            )]
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use open_shen_commands::{
     ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, arg, command, literal, player,
+    text,
 };
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 use open_shen_feature_activity::activities::fungus_fighter::training::{
@@ -232,9 +233,10 @@ fn select_fungus(world: &mut World, player: Entity, args: &Args) -> Result<Reply
         false => joined(&backup),
     };
 
-    Ok(Reply::success(format!(
-        "Picked fungus {} to fight, with {backup} as backup.",
-        joined(&fight)
+    Ok(Reply::success(text!(
+        "Picked fungus {fight:value} to fight, with {backup:value} as backup.",
+        fight = joined(&fight),
+        backup
     )))
 }
 
@@ -252,7 +254,10 @@ fn send_backup(world: &mut World, player: Entity, args: &Args) -> Result<Reply, 
     fungus_training::use_backup(world, player, fungus)
         .map_err(|retcode| refused(format_args!("send in backup fungus {fungus}"), retcode))?;
 
-    Ok(Reply::success(format!("Sent in backup fungus {fungus}.")))
+    Ok(Reply::success(text!(
+        "Sent in backup fungus {fungus:value}.",
+        fungus
+    )))
 }
 
 fn clear_training(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -264,8 +269,9 @@ fn clear_training(world: &mut World, player: Entity, args: &Args) -> Result<Repl
         )
     })?;
 
-    Ok(Reply::success(format!(
-        "Cleared the training snapshot of dungeon {dungeon}."
+    Ok(Reply::success(text!(
+        "Cleared the training snapshot of dungeon {dungeon:value}.",
+        dungeon
     )))
 }
 
@@ -274,8 +280,10 @@ fn start_play(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
     let index = start_hide_and_seek(world, player, map)
         .map_err(|retcode| refused(format_args!("start hide and seek on map {map}"), retcode))?;
 
-    Ok(Reply::success(format!(
-        "Started hide and seek play {index} on map {map}."
+    Ok(Reply::success(text!(
+        "Started hide and seek play {index:value} on map {map:value}.",
+        index,
+        map
     )))
 }
 
@@ -292,8 +300,11 @@ fn start_matched_play(world: &mut World, player: Entity, args: &Args) -> Result<
             )
         })?;
 
-    Ok(Reply::success(format!(
-        "Started hide and seek play {index} on map {map} for match {match_id}."
+    Ok(Reply::success(text!(
+        "Started hide and seek play {index:value} on map {map:value} for match {match_id:value}.",
+        index,
+        map,
+        match_id
     )))
 }
 
@@ -342,7 +353,10 @@ fn decorate_booth(world: &mut World, player: Entity, args: &Args) -> Result<Repl
     vintage::decorate(world, player, &req)
         .map_err(|retcode| refused(format_args!("decorate booth {entity_id}"), retcode))?;
 
-    Ok(Reply::success(format!("Decorated booth {entity_id}.")))
+    Ok(Reply::success(text!(
+        "Decorated booth {entity_id:value}.",
+        entity_id
+    )))
 }
 
 fn start_hunt(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -351,8 +365,10 @@ fn start_hunt(world: &mut World, player: Entity, args: &Args) -> Result<Reply, F
     vintage::start_hunting_gallery(world, player, stage)
         .map_err(|retcode| refused(format_args!("start hunting stage {stage}"), retcode))?;
 
-    Ok(Reply::success(format!(
-        "Sent player {uid} to hunting stage {stage}."
+    Ok(Reply::success(text!(
+        "Sent player {uid:player} to hunting stage {stage:value}.",
+        uid,
+        stage
     )))
 }
 
@@ -367,7 +383,10 @@ fn edit_snowman(world: &mut World, player: Entity, args: &Args) -> Result<Reply,
     winter_camp::edit(world, player, &req)
         .map_err(|retcode| refused(format_args!("edit snowman {entity_id}"), retcode))?;
 
-    Ok(Reply::success(format!("Edited snowman {entity_id}.")))
+    Ok(Reply::success(text!(
+        "Edited snowman {entity_id:value}.",
+        entity_id
+    )))
 }
 
 #[cfg(test)]

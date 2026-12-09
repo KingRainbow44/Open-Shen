@@ -1,8 +1,7 @@
 //! `widget`: clear a player's gadget cooldowns, or catch an animal with Linnea's or a gadget net.
 
-use open_shen_commands::text::counted;
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, Text, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Avatar, Entity, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_widget::slot::WidgetSlots;
@@ -44,15 +43,16 @@ pub(crate) fn widget() -> WorldCommand {
 
 fn clear_cooldowns(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> {
     let cleared = open_shen_feature_widget::cooldown::clear(world, player);
-    let groups = counted(
-        i64::try_from(cleared).unwrap_or(i64::MAX),
-        "group",
-        "groups",
-    );
+    let cleared = Text::new()
+        .plain("Cleared ")
+        .counted(
+            i64::try_from(cleared).unwrap_or(i64::MAX),
+            "group",
+            "groups",
+        )
+        .plain(" of gadget cooldowns.");
 
-    Ok(Reply::success(format!(
-        "Cleared {groups} of gadget cooldowns."
-    )))
+    Ok(Reply::success(cleared))
 }
 
 /// Linnea's arrow settled at once, for a catch tested without aiming it.
@@ -77,9 +77,10 @@ fn avatar_catch(world: &mut World, player: Entity, args: &Args) -> Result<Reply,
     crate::seam::settle_avatar_catch(world, &requested)
         .map_err(|error| Failure::refused(format!("The net caught nothing: {error}.")))?;
 
-    Ok(Reply::success(format!(
-        "Player {uid} caught monster {}.",
-        monster.0
+    Ok(Reply::success(text!(
+        "Player {uid:player} caught monster {monster:value}.",
+        uid,
+        monster = monster.0
     )))
 }
 
@@ -104,9 +105,10 @@ fn net_catch(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
     };
 
     match Retcode(crate::seam::capture_by_console(world, player, req)) {
-        retcode if retcode.is_success() => Ok(Reply::success(format!(
-            "Net {} caught monster {}.",
-            material.0, monster.0
+        retcode if retcode.is_success() => Ok(Reply::success(text!(
+            "Net {net:value} caught monster {monster:value}.",
+            net = material.0,
+            monster = monster.0
         ))),
         retcode => Err(Failure::refused(AdminError::Rejected(retcode).to_string())),
     }

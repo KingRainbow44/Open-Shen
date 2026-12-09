@@ -4,15 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
-use open_shen_commands::render::plain;
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestion};
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Suggestion, render};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
-    QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, StyledLine, SuggestCommandReq,
-    SuggestCommandRsp, admin_op,
+    QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SuggestCommandReq,
+    SuggestCommandRsp, admin_op, styled_lines,
 };
 use open_shen_transport::catalogue::game;
 use open_shen_transport::{BrokerError, Delivery, Request, Service, Subscription};
@@ -95,16 +94,23 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
 async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCommandRsp>) {
     let lang = console.lang_of(language(request.message.caller.as_ref()));
     let reply = match command(&console.env, lang, &request.message).await {
-        Ok(output) => AdminCommandRsp {
-            retcode: Retcode::SUCC.0,
-            output,
-            ..AdminCommandRsp::default()
-        },
+        Ok(reply) => command_rsp(&reply),
         Err(error) => error.to_command_rsp(),
     };
 
     if let Err(error) = request.reply(&reply).await {
         debug!("admin command reply dropped: {error}");
+    }
+}
+
+/// `output` is the plain form an older router prints; `styled` goes only when styled and small.
+fn command_rsp(reply: &Reply) -> AdminCommandRsp {
+    AdminCommandRsp {
+        retcode: Retcode::SUCC.0,
+        output: render::plain(reply),
+        styled: styled_lines(&reply.lines),
+        status: reply.status.into(),
+        ..AdminCommandRsp::default()
     }
 }
 
@@ -116,7 +122,7 @@ pub(crate) async fn command(
     env: &RuntimeEnv,
     lang: Lang,
     request: &AdminCommandReq,
-) -> Result<Vec<String>, AdminError> {
+) -> Result<Reply, AdminError> {
     recheck(&env.commands, &env.data, lang, request)?;
 
     let uid = Uid(request.uid);
@@ -147,13 +153,15 @@ pub(crate) async fn command(
 }
 
 /// Needs no player: the router sends it with uid 0.
-async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String>, AdminError> {
+async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Reply, AdminError> {
     let main = (op.main_id != 0).then_some(MainQuestId(op.main_id));
     let (env, json) = (env.clone(), op.json);
     let report = tokio::task::spawn_blocking(move || commands::live_report(&env, json, main));
 
     match report.await {
-        Ok(report) => report.map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
+        Ok(report) => report
+            .map(|lines| Reply { status: Status::Info, lines, breaks: Vec::new() })
+            .map_err(|failure| AdminError::BadArgument(failure.text.to_plain())),
         Err(error) => {
             warn!(%error, "quest report task failed");
             Err(AdminError::Internal(
@@ -165,17 +173,23 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Vec<String
 
 async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp>) {
     let reply = match run(console, &request.message).await {
-        Ok(reply) => RunCommandRsp {
-            retcode: Retcode::SUCC.0,
-            output: plain(&reply),
-            styled: reply.lines.iter().map(StyledLine::from).collect(),
-            ..RunCommandRsp::default()
-        },
+        Ok(reply) => run_rsp(&reply),
         Err(error) => error.to_run_rsp(),
     };
 
     if let Err(error) = request.reply(&reply).await {
         debug!("admin run reply dropped: {error}");
+    }
+}
+
+/// `command_rsp` for a raw line.
+fn run_rsp(reply: &Reply) -> RunCommandRsp {
+    RunCommandRsp {
+        retcode: Retcode::SUCC.0,
+        output: render::plain(reply),
+        styled: styled_lines(&reply.lines),
+        status: reply.status.into(),
+        ..RunCommandRsp::default()
     }
 }
 
@@ -316,18 +330,74 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::Text;
     use open_shen_proto::Packet;
     use open_shen_resources::{
         AcceptData, Lang, LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType,
         QuestExecType, QuestTables, ResourcePack, SubQuestRow, Table, TypeName,
     };
     use open_shen_transport::Context;
-    use open_shen_transport::admin::{AdminOp, CallerInfo, GrantItemsOp, admin_op};
+    use open_shen_transport::admin::{
+        AdminOp, CallerInfo, CommandStatus, GrantItemsOp, StyledLine, admin_op,
+    };
     use open_shen_types::QuestId;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::testing::{Harness, Sent, empty_registry, env, login_registry, within};
+
+    /// The op's lines as the plain `output` the router reads.
+    async fn command(
+        env: &RuntimeEnv,
+        lang: Lang,
+        request: &AdminCommandReq,
+    ) -> Result<Vec<String>, AdminError> {
+        let reply = super::command(env, lang, request).await?;
+
+        Ok(reply.lines.iter().map(Text::to_plain).collect())
+    }
+
+    #[test]
+    fn an_all_plain_reply_sends_no_styled_lines_and_a_styled_one_sends_its_status() {
+        let plain = command_rsp(&Reply::success("pack 7.2.0: 2 main quests"));
+        let warned = Text::new().plain("Snowed ").value(30).plain(" cm.");
+
+        let styled = command_rsp(&Reply::warning(warned.clone()));
+
+        assert_eq!(plain.output, ["pack 7.2.0: 2 main quests"]);
+        assert!(plain.styled.is_empty());
+        assert_eq!(styled.styled, [StyledLine::from(&warned)]);
+        assert_eq!(styled.status, CommandStatus::WARNING);
+    }
+
+    #[test]
+    fn an_error_reply_keeps_its_legacy_output_beside_unprefixed_styled_lines() {
+        let bad = Text::new().muted("give @s mora ").error("ten");
+        let reply = Reply::error("Expected a whole number.").line(bad.clone());
+
+        let ran = run_rsp(&reply);
+        let routed = command_rsp(&reply);
+
+        for (output, styled, status) in [
+            (&ran.output, &ran.styled, ran.status),
+            (&routed.output, &routed.styled, routed.status),
+        ] {
+            assert_eq!(
+                output,
+                &[
+                    "Error: Expected a whole number.",
+                    "give @s mora ten",
+                    "             ^^^"
+                ]
+            );
+            assert_eq!(
+                styled[0],
+                StyledLine::from(&Text::from("Expected a whole number."))
+            );
+            assert_eq!(styled[1], StyledLine::from(&bad));
+            assert_eq!(status, CommandStatus::ERROR);
+        }
+    }
 
     #[tokio::test]
     async fn a_command_for_a_uid_not_here_is_not_here() {

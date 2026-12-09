@@ -27,7 +27,8 @@ runs them on this process, and writes the audit rows the router never sees.
   gives it, cut off at `FAN_OUT_DEADLINE`, none sent with under `MIN_CALL_TIME` of it left, and
   `fold`, a count line (none confirmed in time when every call ran out of time), then the replies
   once when alike, else a line per failure (an unsent call's naming its player, a late one's saying
-  it may still finish, a remote's own timeout as it came) and per reply, cut to "...and N more."
+  it may still finish, a remote's own timeout as it came, an error reply's), per warning in the
+  warning color and per reply, cut to "...and N more.", with the worst status when none failed.
 - `src/form.rs`: `aimed`, a parsed line's `Aim`, whether it fell back on the remembered target,
   the args its handler gets and its `Form`, the canonical line with any target written in, and
   its canonical and typed words (quotes kept) for a routed command; a legacy line's words as args,
@@ -40,7 +41,7 @@ runs them on this process, and writes the audit rows the router never sees.
 - `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
   `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
   fresh one: a miss that matters, at most once a second, or a hit on a table 30 seconds old.
-- `src/outcome.rs`: A finished call's lines or error as a `Reply`.
+- `src/outcome.rs`: A finished call's reply or error as a `Reply`.
 - `src/remote.rs`: `install`, node's `ListCommandsRsp` as the registry's remote commands, each row
   read by `CommandInfo::row_tree` and routed by the hash it came with (none for a tree-less peer's
   raw-word row, kept for one release); rows with no player target or listed twice skipped at debug;

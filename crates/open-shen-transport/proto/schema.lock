@@ -54,6 +54,7 @@ message AdminCommandRsp
   field 4 message string implicit
   field 5 output string repeated
   field 6 styled StyledLine repeated
+  field 7 status CommandStatus implicit
 message AdminOp
   field 1 grant_items GrantItemsOp implicit oneof op
   field 2 teleport TeleportOp implicit oneof op
@@ -1112,6 +1113,7 @@ message RunCommandRsp
   field 4 output string repeated
   field 5 game_retcode int32 implicit
   field 6 styled StyledLine repeated
+  field 7 status CommandStatus implicit
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated
@@ -1403,6 +1405,11 @@ enum ApplyOutcome
 enum AuditKind
   value 0 AUDIT_KIND_NICKNAME
   value 1 AUDIT_KIND_SIGNATURE
+enum CommandStatus
+  value 0 COMMAND_STATUS_SUCCESS
+  value 1 COMMAND_STATUS_INFO
+  value 2 COMMAND_STATUS_WARNING
+  value 3 COMMAND_STATUS_ERROR
 enum CommandTargetRule
   value 0 COMMAND_TARGET_RULE_NONE
   value 1 COMMAND_TARGET_RULE_SERVER

@@ -1,7 +1,7 @@
 //! `home`: unlock a player's Serenitea Pot realm module, or set their home trust rank.
 
 use open_shen_commands::{
-    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player,
+    ArgType, Args, Failure, LookupKey, Reply, TargetRule, arg, command, literal, player, text,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldCommand, WorldExec};
 use open_shen_feature_home::unlock::{HomeModuleId, unlock_module};
@@ -33,7 +33,10 @@ fn unlock(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failu
     let module = args.id("module")?;
     unlock_module(world, player, HomeModuleId(module), false);
 
-    Ok(Reply::success(format!("Unlocked home module {module}.")))
+    Ok(Reply::success(text!(
+        "Unlocked home module {module:value}.",
+        module
+    )))
 }
 
 fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
@@ -52,11 +55,12 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
     crate::seam::home::set_level_by_gm(world, player, rank)
         .map_err(|retcode| Failure::refused(refused(retcode)))?;
 
-    Ok(
-        Reply::success(format!("Set the trust rank of player {uid} to {rank}.")).line(
-            "An unloaded home starts first, and a failure there shows only in the server log.",
-        ),
-    )
+    Ok(Reply::success(text!(
+        "Set the trust rank of player {uid:player} to {rank:value}.",
+        uid,
+        rank
+    ))
+    .line("An unloaded home starts first, and a failure there shows only in the server log."))
 }
 
 #[cfg(test)]
