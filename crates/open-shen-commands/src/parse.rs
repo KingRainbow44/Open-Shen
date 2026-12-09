@@ -45,7 +45,7 @@ pub struct Parsed {
     /// Every node the line passed, the command's literal first.
     pub path: Vec<NodeId>,
     canonical: Vec<String>,
-    /// Where in `canonical` the target slot sits, typed or not.
+    /// The target slot's index in `canonical`, typed or not; past an unknown argument, the end.
     target_at: Option<usize>,
     target_left_out: bool,
     raw: Vec<String>,
@@ -79,7 +79,7 @@ impl Parsed {
         words.collect::<Vec<_>>().join(" ")
     }
 
-    /// The canonical line with the target written into its slot, as an audit row shows it.
+    /// The canonical line with the target in its slot, last when an unknown argument hides it.
     pub fn canonical_line_with_target<H>(&self, tree: &CommandTree<H>) -> String {
         let mut words = self.canonical.clone();
         if let (Some(at), Some(target)) = (self.target_at, self.target) {
@@ -246,7 +246,7 @@ enum FailKind {
     Expected(Vec<Expectation>, Vec<Box<str>>),
     /// A word past the end of the command; any other error at the same word wins.
     Weak(ErrorKind),
-    /// Never merged: two readings both parse.
+    /// Never merged: two readings both parse, or the target lies where the walk can't read.
     Final(ErrorKind),
 }
 
@@ -506,7 +506,11 @@ impl<'a, H> Walk<'a, H> {
             };
 
             if *ty == ArgType::Unknown {
-                return Ok(self.unchecked(&state, id, name));
+                match self.unchecked(&state, id, name) {
+                    Ok(done) => return Ok(done),
+                    Err(fail) => fails.push(fail),
+                }
+                continue;
             }
 
             if *ty == ArgType::Player
@@ -575,7 +579,7 @@ impl<'a, H> Walk<'a, H> {
             ArgType::Player => self.player(state, id),
             ArgType::Greedy { max_chars } => self.greedy(state, id, name, *max_chars),
             ArgType::Repeat { min, .. } => self.repeat(state, id, name, ty, *min),
-            ArgType::Unknown => Ok(self.unchecked(state, id, name)),
+            ArgType::Unknown => self.unchecked(state, id, name),
             _ => {
                 let word = &self.words[state.pos];
                 let value = self.parse_value(ty, name, word, state).map_err(|kind| {
@@ -591,11 +595,20 @@ impl<'a, H> Walk<'a, H> {
     }
 
     /// Takes the rest of the line as typed, as this build can't tell how many words the type reads.
-    fn unchecked(&self, state: &State, id: NodeId, name: &str) -> State {
+    fn unchecked(&self, state: &State, id: NodeId, name: &str) -> Result<State, Fail> {
         let rest = &self.words[state.pos..];
-        let mut next = state.enter(id, self.words.len());
+        let unaimed = state.target.is_none() && self.tree.target() != TargetRule::None;
+        // A player slot past this one hides in the rest, so only a left-out target can fill it.
+        let mut next = match unaimed {
+            true => self.left_out_past(state, id, name)?,
+            false => state.enter(id, state.pos),
+        };
+        next.pos = self.words.len();
         next.canonical
             .extend(rest.iter().map(|word| quote(&word.text, word.quoted)));
+        if unaimed {
+            next.target_at = Some(next.canonical.len());
+        }
         if let Some(first) = rest.first() {
             next.args
                 .insert(name, ArgValue::Word(first.text.as_str().into()));
@@ -604,7 +617,59 @@ impl<'a, H> Walk<'a, H> {
         // The path stops here, so only the grants up to this node get checked before the game.
         next.node = self.runnable_from(id);
 
-        next
+        Ok(next)
+    }
+
+    /// The left-out target for a slot past `id`, refused when there is none or one is typed.
+    fn left_out_past(&self, state: &State, id: NodeId, name: &str) -> Result<State, Fail> {
+        let typed = self.words[state.pos..]
+            .iter()
+            .position(|word| self.names_player(word));
+        // A typo of a sibling literal reads as this argument, so its hint must still win.
+        let missed_literal = self.tree.children(state.node).any(|(child, node)| {
+            self.allowed[child.0 as usize] && matches!(node.kind, NodeKind::Literal { .. })
+        });
+        let refused = |pos, kind| Fail {
+            pos,
+            node: state.node,
+            kind: match missed_literal {
+                true => FailKind::Weak(kind),
+                false => FailKind::Final(kind),
+            },
+        };
+
+        if let Some(at) = typed {
+            let word = self.words[state.pos + at].text.as_str().into();
+            let kind = ErrorKind::PlayerPastUnknown { word, name: name.into() };
+            let pos = match missed_literal {
+                true => state.pos,
+                false => state.pos + at,
+            };
+            return Err(refused(pos, kind));
+        }
+
+        let missing = ErrorKind::TargetPastUnknown { name: name.into() };
+        self.skip_state(state, id)
+            .ok_or_else(|| refused(state.pos, missing))
+    }
+
+    /// Would the player argument take this word: an `@` word, a known uid or an online nickname?
+    fn names_player(&self, word: &Word) -> bool {
+        if word.quoted {
+            return false;
+        }
+        if word.text.starts_with('@') {
+            return true;
+        }
+        // The frontend already checked these against its own players.
+        if matches!(self.cx.target, TargetSource::Supplied(_)) {
+            return false;
+        }
+
+        matches!(
+            player::parse(word, self.cx.caller, self.cx.players),
+            Ok(_) | Err(ErrorKind::AmbiguousPlayer { .. })
+        )
     }
 
     fn runnable_from(&self, id: NodeId) -> NodeId {
@@ -876,7 +941,7 @@ mod tests {
     use super::*;
     use crate::lookup::LookupKey;
     use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
-    use crate::tree::{CommandDef, arg, command};
+    use crate::tree::{CommandDef, arg, command, literal, player};
 
     struct Run {
         tree: CommandTree<Handler>,
@@ -1440,6 +1505,144 @@ mod tests {
         );
         assert_eq!(typed(later(), "later").handler(), "later");
         assert!(typed(testing::give(), "give @s mora 10 x").parsed.is_err());
+    }
+
+    /// `later <when> <target> <count>`, its target slot hidden past an unknown argument.
+    fn slot_past_unknown() -> CommandDef<Handler> {
+        let count = arg("count", ArgType::int(1, 9)).runs("later");
+        command("later", "command.later")
+            .target(TargetRule::Online)
+            .then(arg("when", ArgType::Unknown).then(player().then(count)))
+    }
+
+    #[test]
+    fn a_target_slot_past_an_unknown_argument_takes_the_remembered_target_or_is_refused() {
+        let supplied = TargetSource::Supplied(PlayerSpec::Uid(LUMINE));
+
+        let left_out = remembered(slot_past_unknown(), "later \"next week\" 5");
+        let parsed = left_out.parsed.as_ref().unwrap();
+        assert_eq!(left_out.target(), Some(PlayerSpec::Uid(LUMINE)));
+        assert!(parsed.target_left_out());
+        assert_eq!(parsed.canonical_args(), "\"next week\" 5");
+        assert_eq!(
+            parse_as(slot_past_unknown(), "later soon 5", supplied).target(),
+            Some(PlayerSpec::Uid(LUMINE))
+        );
+        assert_eq!(
+            typed(slot_past_unknown(), "later soon 5").error(),
+            "This server cannot read <when>, so it cannot find the target in this line. \
+             Name the target with target, or the request's target, and leave it out of the line."
+        );
+    }
+
+    #[test]
+    fn a_typed_target_past_an_unknown_argument_is_refused_even_with_one_remembered() {
+        let run = remembered(slot_past_unknown(), "later soon @s 5");
+        assert_eq!(
+            run.error(),
+            "\"@s\" comes after <when>, which this server cannot read, so it cannot be the \
+             target. Quote it if it is not a player, or leave it out and name the target with \
+             target or the request's target."
+        );
+        assert_eq!(run.parsed.unwrap_err().span, 11..13);
+        assert_eq!(
+            remembered(slot_past_unknown(), "later soon \"@s\" 5").target(),
+            Some(PlayerSpec::Uid(LUMINE))
+        );
+    }
+
+    #[test]
+    fn a_bare_uid_or_nickname_past_an_unknown_argument_is_refused_unless_quoted() {
+        let refused = |line| match remembered(slot_past_unknown(), line).parsed {
+            Err(ParseError {
+                kind: ErrorKind::PlayerPastUnknown { word, .. }, ..
+            }) => word,
+            other => panic!("{line}: {other:?}"),
+        };
+
+        assert_eq!(&*refused("later soon 100000001 5"), "100000001");
+        assert_eq!(&*refused("later soon Lumine Hello"), "Lumine");
+        assert_eq!(&*refused("later soon paimon 5"), "paimon");
+        assert!(
+            typed(slot_past_unknown(), "later soon lumine 5")
+                .parsed
+                .is_err()
+        );
+
+        let quoted = remembered(slot_past_unknown(), "later soon \"Lumine\" 5");
+        assert_eq!(quoted.parsed.unwrap().canonical_args(), "soon \"Lumine\" 5");
+        let unknown = remembered(slot_past_unknown(), "later soon 100000009 Hello");
+        assert_eq!(unknown.target(), Some(PlayerSpec::Uid(LUMINE)));
+    }
+
+    #[test]
+    fn a_target_game_reads_names_past_an_unknown_argument_as_words() {
+        let supplied = TargetSource::Supplied(PlayerSpec::Uid(ME));
+        let run = parse_as(slot_past_unknown(), "later soon Lumine 5", supplied);
+
+        assert_eq!(run.target(), Some(PlayerSpec::Uid(ME)));
+    }
+
+    #[test]
+    fn a_refused_target_past_an_unknown_argument_keeps_the_closest_literal_hint() {
+        let cmd = || {
+            let set =
+                literal("set").then(player().then(arg("count", ArgType::int(1, 9)).runs("set")));
+            let count = arg("count", ArgType::int(1, 9)).runs("later");
+            command("cmd", "command.cmd")
+                .target(TargetRule::Online)
+                .then(set)
+                .then(arg("when", ArgType::Unknown).then(player().then(count)))
+        };
+
+        assert!(matches!(
+            remembered(cmd(), "cmd sett @s 5").parsed.unwrap_err().kind,
+            ErrorKind::Expected { closest, .. } if closest == [Box::from("set")]
+        ));
+        assert_eq!(remembered(cmd(), "cmd set @s 5").handler(), "set");
+    }
+
+    #[test]
+    fn the_audit_line_puts_a_target_past_an_unknown_argument_at_the_end() {
+        let audit = |target, line| {
+            let run = parse_as(slot_past_unknown(), line, TargetSource::Remembered(target));
+            run.parsed.unwrap().canonical_line_with_target(&run.tree)
+        };
+
+        assert_eq!(
+            audit(PlayerSpec::Uid(LUMINE), "later soon 5"),
+            "later soon 5 @100000002"
+        );
+        assert_eq!(
+            audit(PlayerSpec::All, "later \"next week\" 5"),
+            "later \"next week\" 5 @a"
+        );
+        assert_eq!(audit(PlayerSpec::World, "later"), "later @w");
+        let fan_out = parse_as(
+            slot_past_unknown(),
+            "later soon 5",
+            TargetSource::Remembered(PlayerSpec::All),
+        );
+        assert_eq!(fan_out.target(), Some(PlayerSpec::All));
+    }
+
+    #[test]
+    fn an_unknown_argument_ending_the_line_keeps_the_target_typed_before_it() {
+        let later = || {
+            let when = arg("when", ArgType::Unknown).runs("later");
+            command("later", "command.later")
+                .target(TargetRule::Online)
+                .then(player().then(when))
+        };
+        let audit = |run: Run| run.parsed.unwrap().canonical_line_with_target(&run.tree);
+
+        let typed_in = typed(later(), "later @s next @a week");
+        assert_eq!(typed_in.target(), Some(PlayerSpec::Caller));
+        assert_eq!(audit(typed_in), "later @s next @a week");
+        assert_eq!(
+            audit(remembered(later(), "later next week")),
+            "later @100000002 next week"
+        );
     }
 
     #[test]
