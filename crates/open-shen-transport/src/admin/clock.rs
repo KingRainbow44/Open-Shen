@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use open_shen_commands::text::thousands;
+use open_shen_commands::Text;
 use open_shen_types::UnixMillis;
 
 use super::{AdminError, clock_op};
@@ -50,48 +50,54 @@ pub(super) fn clock_lines(
     before: Option<i64>,
     after: i64,
     now: UnixMillis,
-) -> Vec<String> {
+) -> Vec<Text> {
     let reads = i64::try_from(now.0)
         .unwrap_or(i64::MAX)
         .saturating_add(after);
     let at = jiff::Timestamp::from_millisecond(reads)
         .map_or_else(|_| reads.to_string(), |at| at.to_string());
     let region = region.as_str();
-    let mut lines = vec![format!(
-        "The clock of region {region} now reads {at}, {}.",
-        from_real_time(after)
-    )];
+    let line = Text::new()
+        .plain("The clock of region ")
+        .value(region)
+        .plain(" now reads ")
+        .value(at)
+        .plain(", ")
+        .append(from_real_time(after))
+        .plain(".");
+    let mut lines = vec![line];
     if before.is_some_and(|before| after < before) {
         let held = "Times saved at the later clock, such as cooldowns, wait out the difference.";
         let client = "Connected 7.2 clients keep forward-dated state, such as the resin dialog \
                       throttle, until they restart.";
-        lines.extend([held.to_owned(), client.to_owned()]);
+        lines.extend([Text::from(held), Text::from(client)]);
     }
 
     lines
 }
 
 /// `86,400 seconds ahead of real time`, `in step with real time`.
-fn from_real_time(offset_ms: i64) -> String {
+fn from_real_time(offset_ms: i64) -> Text {
     let seconds = offset_ms / 1000;
-    let amount = match seconds.unsigned_abs() {
-        1 => "1 second".to_owned(),
-        count => format!(
-            "{} seconds",
-            thousands(count.try_into().unwrap_or(i64::MAX))
-        ),
+    let amount = || {
+        let count = seconds.unsigned_abs().try_into().unwrap_or(i64::MAX);
+        Text::new().counted(count, "second", "seconds")
     };
 
     match seconds.cmp(&0) {
-        Ordering::Greater => format!("{amount} ahead of real time"),
-        Ordering::Less => format!("{amount} behind real time"),
-        Ordering::Equal => "in step with real time".to_owned(),
+        Ordering::Greater => amount().plain(" ahead of real time"),
+        Ordering::Less => amount().plain(" behind real time"),
+        Ordering::Equal => Text::from("in step with real time"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plain(lines: Vec<Text>) -> Vec<String> {
+        lines.iter().map(Text::to_plain).collect()
+    }
 
     const NOW: UnixMillis = UnixMillis(1_795_000_000_000);
 
@@ -147,8 +153,8 @@ mod tests {
     fn the_reply_names_the_time_and_warns_when_the_offset_went_down() {
         let dev = Region::new("dev").unwrap();
 
-        let forward = clock_lines(&dev, Some(0), 86_400_000, NOW);
-        let back = clock_lines(&dev, Some(86_400_000), -1_000, NOW);
+        let forward = plain(clock_lines(&dev, Some(0), 86_400_000, NOW));
+        let back = plain(clock_lines(&dev, Some(86_400_000), -1_000, NOW));
 
         assert_eq!(
             forward,

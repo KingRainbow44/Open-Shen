@@ -7,6 +7,7 @@ mod router;
 
 use std::fmt;
 
+use open_shen_commands::Text;
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
@@ -60,6 +61,27 @@ pub struct AdminOutcome {
     pub lines: Vec<String>,
     /// The game's reply with its styles, empty when it sent only plain lines.
     pub styled: Vec<StyledLine>,
+}
+
+impl AdminOutcome {
+    pub fn from_texts(texts: &[Text]) -> Self {
+        Self {
+            lines: texts.iter().map(Text::to_plain).collect(),
+            styled: texts.iter().map(StyledLine::from).collect(),
+        }
+    }
+
+    /// The styled lines, or the plain ones when the sender styled none.
+    pub fn texts(&self) -> Vec<Text> {
+        match self.styled.is_empty() {
+            true => self
+                .lines
+                .iter()
+                .map(|line| Text::from(line.as_str()))
+                .collect(),
+            false => self.styled.iter().map(Text::from).collect(),
+        }
+    }
 }
 
 /// The standing calls besides a ban, on an account (sdk) or a uid (the region's dbgate).
@@ -239,12 +261,11 @@ impl AdminError {
             error: rsp.error,
             game_retcode: rsp.game_retcode,
             message: rsp.message,
-            output: rsp.output,
             ..AdminCommandRsp::default()
         };
-        let lines = Self::from_command_rsp(uid, command)?;
+        Self::from_command_rsp(uid, command)?;
 
-        Ok(AdminOutcome { lines, styled: rsp.styled })
+        Ok(AdminOutcome { lines: rsp.output, styled: rsp.styled })
     }
 
     fn game_retcode(&self) -> i32 {
@@ -258,9 +279,10 @@ impl AdminError {
     /// The game's answer for `uid`.
     ///
     /// A failure without a code is `Internal`.
-    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<String>, Self> {
+    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<Text>, Self> {
         if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
-            return Ok(rsp.output);
+            let outcome = AdminOutcome { lines: rsp.output, styled: rsp.styled };
+            return Ok(outcome.texts());
         }
         let error = match rsp.error {
             AdminErrorCode::NOT_HERE => Self::NotHere,
@@ -489,7 +511,19 @@ mod tests {
         };
         assert_eq!(
             AdminError::from_command_rsp(UID, rsp),
-            Ok(vec!["gave 1000 x 202 to 100000001".to_owned()])
+            Ok(vec![Text::from("gave 1000 x 202 to 100000001")])
         );
+    }
+
+    #[test]
+    fn a_successful_reply_keeps_the_styles_the_game_sent() {
+        let gave = Text::new().plain("Gave ").value(1).plain(" Mora.");
+        let rsp = AdminCommandRsp {
+            output: vec![gave.to_plain()],
+            styled: vec![StyledLine::from(&gave)],
+            ..AdminCommandRsp::default()
+        };
+
+        assert_eq!(AdminError::from_command_rsp(UID, rsp), Ok(vec![gave]));
     }
 }
