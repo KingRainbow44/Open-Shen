@@ -86,7 +86,7 @@ pub enum AdminError {
     NotFound(String),
     #[error("{0}")]
     BadArgument(String),
-    #[error("refused with retcode {}", .0.0)]
+    #[error("{}", refused(*.0))]
     Rejected(Retcode),
     #[error("unknown command {0}")]
     UnknownCommand(String),
@@ -100,6 +100,15 @@ pub enum AdminError {
     Timeout(String),
     #[error("internal: {0}")]
     Internal(String),
+}
+
+/// `The game refused it (retcode 2034, RET_AVATAR_NOT_EXIST).`
+fn refused(retcode: Retcode) -> String {
+    let known = Retcode::KNOWN.iter().find(|(_, known)| *known == retcode);
+    match known {
+        Some((name, _)) => format!("The game refused it (retcode {}, RET_{name}).", retcode.0),
+        None => format!("The game refused it (retcode {}).", retcode.0),
+    }
 }
 
 impl fmt::Display for Caller {

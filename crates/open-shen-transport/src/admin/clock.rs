@@ -1,5 +1,8 @@
 //! The `Clock` op's arithmetic: the region's new offset and the lines that report it.
 
+use std::cmp::Ordering;
+
+use open_shen_commands::text::thousands;
 use open_shen_types::UnixMillis;
 
 use super::{AdminError, clock_op};
@@ -27,7 +30,7 @@ pub(super) fn next_offset(
 
     let reads = now.saturating_add(offset);
     if !(0..=LATEST_MS).contains(&reads) {
-        let refused = "the clock would read before 1970 or after 2106";
+        let refused = "The clock would read before 1970 or after 2106. Choose a time between them.";
         return Err(AdminError::BadArgument(refused.to_owned()));
     }
 
@@ -35,7 +38,7 @@ pub(super) fn next_offset(
 }
 
 fn unreadable() -> AdminError {
-    let refused = "the stored clock does not read; set or reset it instead";
+    let refused = "The stored clock cannot be read. Set or reset it instead of shifting it.";
     AdminError::Internal(refused.to_owned())
 }
 
@@ -55,17 +58,35 @@ pub(super) fn clock_lines(
         .map_or_else(|_| reads.to_string(), |at| at.to_string());
     let region = region.as_str();
     let mut lines = vec![format!(
-        "region {region} clock reads {at}, offset {:+}s",
-        after / 1000
+        "The clock of region {region} now reads {at}, {}.",
+        from_real_time(after)
     )];
     if before.is_some_and(|before| after < before) {
-        let held = "times saved at the later clock, such as cooldowns, wait out the difference";
-        let client = "connected 7.2 clients keep forward-dated state, such as the resin dialog \
-                      throttle, until restarted";
+        let held = "Times saved at the later clock, such as cooldowns, wait out the difference.";
+        let client = "Connected 7.2 clients keep forward-dated state, such as the resin dialog \
+                      throttle, until they restart.";
         lines.extend([held.to_owned(), client.to_owned()]);
     }
 
     lines
+}
+
+/// `86,400 seconds ahead of real time`, `in step with real time`.
+fn from_real_time(offset_ms: i64) -> String {
+    let seconds = offset_ms / 1000;
+    let amount = match seconds.unsigned_abs() {
+        1 => "1 second".to_owned(),
+        count => format!(
+            "{} seconds",
+            thousands(count.try_into().unwrap_or(i64::MAX))
+        ),
+    };
+
+    match seconds.cmp(&0) {
+        Ordering::Greater => format!("{amount} ahead of real time"),
+        Ordering::Less => format!("{amount} behind real time"),
+        Ordering::Equal => "in step with real time".to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -131,20 +152,22 @@ mod tests {
 
         assert_eq!(
             forward,
-            ["region dev clock reads 2026-11-19T11:06:40Z, offset +86400s"]
+            [
+                "The clock of region dev now reads 2026-11-19T11:06:40Z, 86,400 seconds ahead of real time."
+            ]
         );
         assert_eq!(
             back[0],
-            "region dev clock reads 2026-11-18T11:06:39Z, offset -1s"
+            "The clock of region dev now reads 2026-11-18T11:06:39Z, 1 second behind real time."
         );
         assert_eq!(
             back[1],
-            "times saved at the later clock, such as cooldowns, wait out the difference"
+            "Times saved at the later clock, such as cooldowns, wait out the difference."
         );
         assert_eq!(
             back[2],
-            "connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, \
-             until restarted"
+            "Connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, \
+             until they restart."
         );
         assert_eq!(back.len(), 3);
     }

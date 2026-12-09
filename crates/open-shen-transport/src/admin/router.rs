@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use open_shen_commands::text::thousands;
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -747,7 +748,7 @@ impl AdminRouter {
             return Err(AdminError::PlayerOffline(uid));
         }
 
-        Ok(vec![format!("kicked {uid}")])
+        Ok(vec![format!("Kicked player {uid}.")])
     }
 
     async fn online_count(&self, scope: &Scope) -> Result<Vec<String>, AdminError> {
@@ -757,10 +758,11 @@ impl AdminRouter {
             .await?;
         check(rsp.retcode)?;
 
-        let mut lines = vec![format!("{} online", rsp.total)];
+        let mut lines = vec![players_online(rsp.total)];
         for game in &rsp.games {
             let (id, online, saving) = (game.game_id, game.online, game.save_wait);
-            lines.push(format!("game {id}: {online} online, {saving} saving"));
+            let (online, saving) = (thousands(online.into()), thousands(saving.into()));
+            lines.push(format!("Game {id}: {online} online, {saving} saving."));
         }
 
         Ok(lines)
@@ -780,7 +782,10 @@ impl AdminRouter {
         let published = self.broker.publish(&route, &announce, &context).await;
         published.map_err(|error| broker_error("game", error))?;
 
-        Ok(vec!["announced".to_owned()])
+        Ok(vec![format!(
+            "Showed the announcement to every online player for {} seconds.",
+            op.seconds
+        )])
     }
 
     async fn send_mail(
@@ -800,7 +805,7 @@ impl AdminRouter {
         let rsp = self.ask(route, &request, "multi").await?;
 
         match Retcode(rsp.retcode) {
-            Retcode::SUCC => Ok(vec![format!("mail {} sent to {uid}", rsp.mail_id)]),
+            Retcode::SUCC => Ok(vec![format!("Sent mail {} to player {uid}.", rsp.mail_id)]),
             Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -823,7 +828,9 @@ impl AdminRouter {
         self.add_offline_op(scope, uid, op, fresh_request_id())
             .await?;
 
-        Ok(vec!["queued for next login".to_owned()])
+        Ok(vec![format!(
+            "Player {uid} is offline, so the items wait for their next login."
+        )])
     }
 
     /// Multi pushes it to the game an online player is on, else it applies at the next login.
@@ -837,7 +844,10 @@ impl AdminRouter {
             .add_offline_op(scope, uid, offline_op(op), fresh_request_id())
             .await?;
 
-        Ok(vec![format!("queued offline op {} for {uid}", added.seq)])
+        Ok(vec![format!(
+            "Queued offline op {} for player {uid}.",
+            added.seq
+        )])
     }
 
     /// A maybe-queued add is resent once under the same request id, which multi queues once.
@@ -1823,6 +1833,14 @@ pub fn text_mail(op: &SendMailOp) -> MailBody {
     }
 }
 
+/// `1 player is online.`, `3 players are online.`
+fn players_online(total: u32) -> String {
+    match total {
+        1 => "1 player is online.".to_owned(),
+        total => format!("{} players are online.", thousands(total.into())),
+    }
+}
+
 fn offline_op(op: offline_op::Op) -> OfflineOp {
     OfflineOp { op: Some(op), ..OfflineOp::default() }
 }
@@ -1956,6 +1974,8 @@ mod tests {
     };
 
     const UID: Uid = Uid(100_000_001);
+    const QUEUED_GRANT: &str =
+        "Player 100000001 is offline, so the items wait for their next login.";
 
     fn broker_in(bus: &InProcessBus, region: &str, kind: ServiceKind, id: u32) -> Broker {
         let scope = match kind.is_global() {
@@ -2317,7 +2337,7 @@ mod tests {
 
         let ran = router(&bus).run(give()).await;
 
-        assert_eq!(ran.unwrap().lines, ["queued for next login"]);
+        assert_eq!(ran.unwrap().lines, [QUEUED_GRANT]);
         let added = adds.recv().await.unwrap();
         assert_eq!(added.uid, UID.0);
         let Some(offline_op::Op::GrantItems(grant)) = added.op.unwrap().op else {
@@ -2383,11 +2403,7 @@ mod tests {
 
             let ran = router.run(give()).await;
 
-            assert_eq!(
-                ran.unwrap().lines,
-                ["queued for next login"],
-                "{unsettled:?}"
-            );
+            assert_eq!(ran.unwrap().lines, [QUEUED_GRANT], "{unsettled:?}");
             let ids = multi.await.unwrap();
             assert_ne!(ids[0], 0);
             assert_eq!(ids[1], ids[0], "{unsettled:?}");
@@ -2453,7 +2469,7 @@ mod tests {
         answer(&mut game, not_here()).await;
         answer(&mut game, not_here()).await;
 
-        assert_eq!(run.await.unwrap().unwrap().lines, ["queued for next login"]);
+        assert_eq!(run.await.unwrap().unwrap().lines, [QUEUED_GRANT]);
         assert_eq!(adds.recv().await.unwrap().uid, UID.0);
         assert!(adds.try_recv().is_err());
     }
@@ -2551,7 +2567,7 @@ mod tests {
             .run(request(admin_op::Op::Kick(KickOp::default())))
             .await;
 
-        assert_eq!(ran.unwrap().lines, ["kicked 100000001"]);
+        assert_eq!(ran.unwrap().lines, ["Kicked player 100000001."]);
         let kick = kicks.recv().await.unwrap();
         assert_eq!(
             (kick.uid, kick.reason),
@@ -2604,7 +2620,7 @@ mod tests {
 
         assert_eq!(
             ran.unwrap().lines,
-            ["3 online", "game 1: 3 online, 1 saving"]
+            ["3 players are online.", "Game 1: 3 online, 1 saving."]
         );
     }
 
@@ -2693,7 +2709,7 @@ mod tests {
 
         let ran = router(&bus).run(mail).await;
 
-        assert_eq!(ran.unwrap().lines, ["mail 5 sent to 100000001"]);
+        assert_eq!(ran.unwrap().lines, ["Sent mail 5 to player 100000001."]);
         let sent = mails.recv().await.unwrap();
         assert_eq!(sent.to_uid, UID.0);
         let body = sent.mail.unwrap();
@@ -3507,7 +3523,7 @@ mod tests {
 
         assert_eq!(
             audited.unwrap().lines,
-            ["queued offline op 0 for 100000001"]
+            ["Queued offline op 0 for player 100000001."]
         );
         assert!(charged.is_ok());
         let first = adds.recv().await.unwrap();
