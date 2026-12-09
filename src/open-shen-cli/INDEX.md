@@ -1,7 +1,7 @@
 # Index of `open-shen-cli/`
 
-The operator CLI over a region's admin gRPC API, one request per run, for Compose deployments
-and shells on the host.
+The operator CLI over a region's admin gRPC API, one request per run or a `shell` of command
+lines, for Compose deployments and shells on the host.
 
 ## Notes
 
@@ -10,13 +10,17 @@ and shells on the host.
 ---
 
 - `src/args.rs`: The clap tree (`account`, `player`, `server`, `mail global`, `activity
-  calendar` with its `disable-banner` and `enable-banner` shorthands, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`), the `OPEN_SHEN_ADMIN_*`
+  calendar` with its `disable-banner` and `enable-banner` shorthands, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`, `shell`), the `OPEN_SHEN_ADMIN_*`
   fallbacks, `ID:COUNT` items, RFC 3339 times, `KIND:P,...` calendar conditions,
   `<Message>.<field>=<number>` remaps, the plain `http://` loopback-only rule and the `run` words
   quoted for the game's line grammar.
 - `src/main.rs`: Connect (TLS with the system roots plus `--ca`), the bearer token, one call per
   command, the password read from stdin, export files written and read as `PlayerExport`, a
-  banner payload file, exit codes.
+  banner payload file, a refused `run` line printed as `shell` prints it, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
-  exit code of each gRPC status.
+  exit code of each gRPC status, a command's styled lines in ANSI color on a terminal and its
+  plain lines without control characters.
+- `src/shell.rs`: `shell`: a line editor over `RunCommand`, Tab completion and argument shapes
+  through `SuggestCommand`, paged `help` through `ListCommands`, the `target` the prompt shows,
+  Ctrl-C while a call waits.

@@ -2,7 +2,9 @@
 
 mod args;
 mod output;
+mod shell;
 
+use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -20,8 +22,8 @@ use tonic::{Code, Request, Status};
 use crate::args::{
     AccountCommand, ActivityCommand, AuditCommand, CalendarCommand, CalendarKind, CalendarSet, Cli,
     Command, ConditionArg, DeadCommand, GlobalMailCommand, ItemArg, MailCommand,
-    MaintenanceCommand, OfflineOpCommand, PlayerCommand, ProtoCommand, ServerCommand, Switch,
-    Verdict,
+    MaintenanceCommand, OfflineOpCommand, Output, PlayerCommand, ProtoCommand, ServerCommand,
+    Switch, Verdict,
 };
 use crate::output::Reply;
 
@@ -69,23 +71,55 @@ fn main() -> ExitCode {
         }
     };
 
+    // The shell blocks on each call from inside the editor, so it runs outside `block_on`.
+    if let Command::Shell { uid } = cli.command {
+        if cli.output == Output::Json {
+            eprintln!("error: shell prints text only; use run for JSON");
+            return ExitCode::from(output::USAGE);
+        }
+
+        return match runtime.block_on(connect(&cli)) {
+            Ok(client) => shell::run(&runtime, client, cli.region.clone(), uid),
+            Err(failure) => failed(failure),
+        };
+    }
+
     match runtime.block_on(run(&cli)) {
         Ok(reply) => {
-            let rendered = reply.render(cli.output);
+            let rendered = reply.render(cli.output, output::color(&io::stdout()));
             if !rendered.is_empty() {
                 println!("{rendered}");
             }
             ExitCode::SUCCESS
         }
-        Err(Failure::Usage(error)) => {
+        Err(Failure::Status(status)) if matches!(cli.command, Command::Run { .. }) => {
+            refused_line(&status)
+        }
+        Err(failure) => failed(failure),
+    }
+}
+
+/// A refused `run` line prints as the shell prints it, with its caret and usage lines.
+fn refused_line(status: &Status) -> ExitCode {
+    let refusal = shell::refusal(status);
+    for line in output::styled(&refusal, output::color(&io::stderr())) {
+        eprintln!("{line}");
+    }
+
+    ExitCode::from(output::exit_code(status.code()))
+}
+
+fn failed(failure: Failure) -> ExitCode {
+    match failure {
+        Failure::Usage(error) => {
             eprintln!("error: {error}");
             ExitCode::from(output::USAGE)
         }
-        Err(Failure::Connect(error)) => {
+        Failure::Connect(error) => {
             eprintln!("error: {error}");
             ExitCode::from(output::exit_code(Code::Unavailable))
         }
-        Err(Failure::Status(status)) => {
+        Failure::Status(status) => {
             eprintln!("error: {}", status.message());
             ExitCode::from(output::exit_code(status.code()))
         }
@@ -129,12 +163,13 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
             };
             Reply::Op(client.run_command(request).await?.into_inner())
         }
+        Command::Shell { .. } => unreachable!("main runs the shell before any call"),
     };
 
     Ok(reply)
 }
 
-/// One request per run, so the channel connects up front and a refused connection is exit 4.
+/// Connects up front, so a refused connection is exit 4 before any call or prompt.
 async fn connect(cli: &Cli) -> Result<Client, Failure> {
     let token = format!("Bearer {}", cli.token).parse();
     let token = token.map_err(|_| Failure::Usage("the token is not printable ASCII".into()))?;

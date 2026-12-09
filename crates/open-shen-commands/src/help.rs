@@ -65,40 +65,10 @@ impl<H> CommandRegistry<H> {
         layout: HelpLayout,
         page: u32,
     ) -> Result<Reply, ErrorKind> {
-        let mut list = self.list(held);
+        let commands = self.list(held).lines;
         let others = self.other_nodes(held).into_iter().map(permission_line);
-        let Some(per_page) = layout.commands_per_page() else {
-            list.lines.extend(others);
-            return Ok(list);
-        };
 
-        let pages = list.lines.len().div_ceil(per_page);
-        let index = usize::try_from(page).unwrap_or(usize::MAX);
-        if !(1..=pages).contains(&index) {
-            let pages = u32::try_from(pages).unwrap_or(u32::MAX);
-            return Err(ErrorKind::NoSuchPage { page, pages });
-        }
-
-        let mut lines = vec![Text::new().heading(format!("Commands (page {page} of {pages})"))];
-        lines.extend(
-            list.lines
-                .into_iter()
-                .skip((index - 1) * per_page)
-                .take(per_page),
-        );
-
-        // The footer shares the last message with the node lines, so chat stays at 10.
-        let breaks = match layout {
-            HelpLayout::Chat => (1..=lines.len()).collect(),
-            HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
-        };
-
-        if index == pages {
-            lines.extend(others);
-        }
-        lines.push(footer(index, pages));
-
-        Ok(Reply { status: Status::Info, lines, breaks })
+        paged(commands, others.collect(), layout, page)
     }
 
     /// `help <command> [subcommand...]`: the paths `held` may run there, and what they need.
@@ -383,6 +353,47 @@ impl<H> CommandTree<H> {
             .min_by_key(String::len)
             .unwrap_or_default()
     }
+}
+
+/// One page of `commands` between a header and a footer, `last` closing the last page.
+pub fn paged(
+    commands: Vec<Text>,
+    last: Vec<Text>,
+    layout: HelpLayout,
+    page: u32,
+) -> Result<Reply, ErrorKind> {
+    let Some(per_page) = layout.commands_per_page() else {
+        let lines = commands.into_iter().chain(last).collect();
+        return Ok(Reply { status: Status::Info, lines, breaks: Vec::new() });
+    };
+
+    let pages = commands.len().div_ceil(per_page);
+    let index = usize::try_from(page).unwrap_or(usize::MAX);
+    if !(1..=pages).contains(&index) {
+        let pages = u32::try_from(pages).unwrap_or(u32::MAX);
+        return Err(ErrorKind::NoSuchPage { page, pages });
+    }
+
+    let mut lines = vec![Text::new().heading(format!("Commands (page {page} of {pages})"))];
+    lines.extend(
+        commands
+            .into_iter()
+            .skip((index - 1) * per_page)
+            .take(per_page),
+    );
+
+    // The footer shares the last message with the node lines, so chat stays at 10.
+    let breaks = match layout {
+        HelpLayout::Chat => (1..=lines.len()).collect(),
+        HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
+    };
+
+    if index == pages {
+        lines.extend(last);
+    }
+    lines.push(footer(index, pages));
+
+    Ok(Reply { status: Status::Info, lines, breaks })
 }
 
 /// `Type help 3 for the next page, or help <command> for details.`

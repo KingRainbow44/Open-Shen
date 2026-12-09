@@ -2,6 +2,7 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use open_shen_commands::reader::quote;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tonic::codegen::http::Uri;
@@ -65,6 +66,12 @@ pub enum Command {
         uid: Option<u32>,
         #[arg(last = true, required = true)]
         line: Vec<String>,
+    },
+    /// Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
+    Shell {
+        /// The player lines aim at until `target` changes it.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        uid: Option<u32>,
     },
 }
 
@@ -632,20 +639,8 @@ pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
 
 /// The words as one line the game's console splits back into the same words.
 pub fn command_line(words: &[String]) -> String {
-    let quoted: Vec<String> = words.iter().map(|word| quote(word)).collect();
+    let quoted: Vec<String> = words.iter().map(|word| quote(word, false)).collect();
     quoted.join(" ")
-}
-
-/// Trailing backslashes stay outside the quotes: one before the closing quote escapes it.
-fn quote(word: &str) -> String {
-    let grouped = word.contains(|c: char| c.is_ascii_whitespace() || c == '"');
-    if !word.is_empty() && !grouped {
-        return word.to_owned();
-    }
-
-    let body = word.trim_end_matches('\\');
-    let trailing = &word[body.len()..];
-    format!("\"{}\"{trailing}", body.replace('"', "\\\""))
 }
 
 fn is_loopback(host: &str) -> bool {
@@ -876,6 +871,20 @@ mod tests {
             panic!("not a run");
         };
         assert_eq!((uid, line.join(" ")), (Some(7), "give 202".to_owned()));
+    }
+
+    #[test]
+    fn shell_refuses_uid_0_as_the_api_reads_it_as_no_target() {
+        let shell = |uid: &str| {
+            let full = ["open-shen-cli", "--token", "t", "shell", "--uid", uid];
+            Cli::try_parse_from(full).map(|cli| cli.command)
+        };
+
+        assert!(shell("0").is_err());
+        assert!(matches!(
+            shell("100000001"),
+            Ok(Command::Shell { uid: Some(100_000_001) })
+        ));
     }
 
     #[test]

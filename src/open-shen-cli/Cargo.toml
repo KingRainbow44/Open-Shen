@@ -8,11 +8,13 @@ publish.workspace = true
 [dependencies]
 clap = { workspace = true }
 open-shen-admin-api = { workspace = true }
+open-shen-commands = { workspace = true }
 prost = { workspace = true }
+rustyline = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["parsing"] }
-tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt"] }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt", "signal", "time"] }
 tonic = { workspace = true, features = ["channel", "tls-native-roots", "tls-ring"] }
 
 [lints]

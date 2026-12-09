@@ -14,7 +14,7 @@ server. Every call requires a token. The compose stacks define one token named `
 holds every permission. Its value is `ADMIN_TOKEN` in the stack's env file.
 
 In addition to the commands on this page, the CLI has `player`, `mail`, `activity`,
-`server announce`, `server quest-report` and `run` commands. `open-shen-cli --help` lists every
+`server announce` and `server quest-report` commands. `open-shen-cli --help` lists every
 command, and `--help` after any of them shows its options.
 
 ### Where the CLI comes from
@@ -132,6 +132,42 @@ section. `resources/open-shen.example.toml` contains a commented-out one:
 On `127.0.0.1`, the admin server needs no certificate and the CLI reaches it with its defaults.
 
 Any other `listen` address requires `[admin.tls] dir`. Without it, the binary exits with code 2.
+
+### Command lines: `run` and `shell`
+
+`run` sends one console command line to the game that registered the command, and prints its
+reply:
+
+```sh
+eu-cli run --uid 100000001 -- give 202 10
+```
+
+`--uid` is the remembered target: a line that leaves out its target runs on that player, and a
+target typed in the line takes precedence.
+
+`shell` reads command lines one after another, for interactive use:
+
+```sh
+eu-cli shell --uid 100000001
+```
+
+- Tab completes command names, subcommands, players and names such as items and quests, as the
+  server console does. When there is nothing to insert, Tab shows the shape of the next argument
+  after the cursor.
+- `help` lists the commands the token may run, 15 to a page, and `help <page>` shows another
+  page. `help <command>` shows every usage of one command, and `help <command> <subcommand>` only
+  the usages under that subcommand.
+- `target <uid>` remembers a player, and `target off` forgets it. The prompt shows the remembered
+  player (`@100000001 > `).
+- Ctrl-C clears the line being typed. While a reply is pending, Ctrl-C stops waiting for it, and
+  the server may still run the line. Ctrl-D closes the shell. History is kept until the shell
+  closes.
+
+`shell` prints text only and refuses `--output json`. Scripts use `run`.
+
+On a terminal, both commands print the styled words of a reply in color, and a reply that the
+game sends without styles prints plain. Color is off when the output is not a terminal, when
+`NO_COLOR` is set, or when `TERM` is `dumb`.
 
 ## Accounts
 

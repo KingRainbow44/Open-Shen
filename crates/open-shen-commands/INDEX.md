@@ -18,8 +18,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/grant.rs`: Permissions a parsed line needs, `.others` and `command.selector.many` after
   target expansion, `allowed_nodes` and `allows_any`.
 - `src/help.rs`: `HelpLayout` and `list`, `page`, `describe` and `unknown_command` on the
-  registry: what a caller may run, paged for the terminal or chat, one command's paths,
-  parameters, aliases, target and nodes.
+  registry: what a caller may run, paged for the terminal or chat (`paged`, also for a list
+  built elsewhere), one command's paths, parameters, aliases, target and nodes.
 - `src/lib.rs`: Module list and the crate's re-exports.
 - `src/line.rs`: `CommandRegistry::run_line`, one typed line to `LineOutcome`: run, reply, set
   target, invalid or denied.
