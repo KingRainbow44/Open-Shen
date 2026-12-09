@@ -4,7 +4,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Text, text};
+use open_shen_commands::{Reply, Status, Text, text};
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -617,7 +617,15 @@ impl AdminRouter {
                 let lines: Vec<String> = report.lines.iter().map(Text::to_plain).collect();
                 Err(AdminError::BadArgument(lines.join(" ")))
             }
-            report => Ok(AdminOutcome::from_texts(&report.lines)),
+            report => {
+                let reply = Reply {
+                    status: Status::Success,
+                    lines: report.lines,
+                    breaks: Vec::new(),
+                };
+
+                Ok(AdminOutcome::from_reply(&reply))
+            }
         }
     }
 
@@ -741,7 +749,10 @@ impl AdminRouter {
             (_, Some(uid)) => return self.on_game(scope, uid, request).await,
         };
 
-        lines.map(|lines| AdminOutcome::from_texts(&lines))
+        lines.map(|lines| {
+            let reply = Reply { status: Status::Success, lines, breaks: Vec::new() };
+            AdminOutcome::from_reply(&reply)
+        })
     }
 
     async fn kick(&self, scope: &Scope, uid: Uid) -> Result<Vec<Text>, AdminError> {
@@ -2018,7 +2029,6 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use open_shen_commands::Status;
     use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin};
     use open_shen_types::{ItemCount, ItemId, UnixMillis};
     use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};

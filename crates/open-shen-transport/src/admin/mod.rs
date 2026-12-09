@@ -7,7 +7,7 @@ mod router;
 
 use std::fmt;
 
-use open_shen_commands::{Reply, Status, Text};
+use open_shen_commands::{Reply, Status, Style, Text, render};
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
 pub use crate::proto::{
@@ -59,17 +59,18 @@ pub struct CommandLine {
 #[derive(Debug, PartialEq)]
 pub struct AdminOutcome {
     pub status: Status,
+    /// `render::plain`, with `Error: ` and carets, as readers older than `styled` print it.
     pub lines: Vec<String>,
-    /// The game's reply with its styles, empty when it sent only plain lines.
+    /// The reply's own lines, empty when all plain.
     pub styled: Vec<StyledLine>,
 }
 
 impl AdminOutcome {
-    pub fn from_texts(texts: &[Text]) -> Self {
+    pub fn from_reply(reply: &Reply) -> Self {
         Self {
-            status: Status::Success,
-            lines: texts.iter().map(Text::to_plain).collect(),
-            styled: texts.iter().map(StyledLine::from).collect(),
+            status: reply.status,
+            lines: render::plain(reply),
+            styled: styled_lines(&reply.lines),
         }
     }
 
@@ -81,16 +82,31 @@ impl AdminOutcome {
         }
     }
 
-    /// The styled lines, or the plain ones when the sender styled none.
+    /// The styled lines, else the plain ones without the `Error: ` the status already says.
     pub fn texts(&self) -> Vec<Text> {
-        match self.styled.is_empty() {
-            true => self
-                .lines
-                .iter()
-                .map(|line| Text::from(line.as_str()))
-                .collect(),
-            false => self.styled.iter().map(Text::from).collect(),
+        if !self.styled.is_empty() {
+            return self.styled.iter().map(Text::from).collect();
         }
+
+        let unprefixed = |(index, line): (usize, &String)| match (self.status, index) {
+            (Status::Error, 0) => Text::from(line.strip_prefix("Error: ").unwrap_or(line)),
+            _ => Text::from(line.as_str()),
+        };
+
+        self.lines.iter().enumerate().map(unprefixed).collect()
+    }
+}
+
+/// `lines` for the wire, or none when every span is plain.
+pub fn styled_lines(lines: &[Text]) -> Vec<StyledLine> {
+    let styled = lines
+        .iter()
+        .flat_map(Text::spans)
+        .any(|span| span.style != Style::Plain);
+
+    match styled {
+        true => lines.iter().map(StyledLine::from).collect(),
+        false => Vec::new(),
     }
 }
 
@@ -509,6 +525,27 @@ mod tests {
 
         assert_eq!(outcome.lines, ["Gave 1 Mora."]);
         assert_eq!(outcome.styled, styled);
+    }
+
+    #[test]
+    fn an_outcome_keeps_the_plain_form_with_carets_and_sends_styles_only_when_styled() {
+        let bad = Text::new().muted("give @s mora ").error("ten");
+        let refused = Reply::error("Expected a whole number.").line(bad);
+
+        let outcome = AdminOutcome::from_reply(&refused);
+        let plain = AdminOutcome::from_reply(&Reply::info("Pack 7.2.0 holds 2 quests."));
+
+        assert_eq!(
+            outcome.lines,
+            [
+                "Error: Expected a whole number.",
+                "give @s mora ten",
+                "             ^^^"
+            ]
+        );
+        assert_eq!(outcome.reply(), refused);
+        assert!(plain.styled.is_empty());
+        assert_eq!(plain.reply(), Reply::info("Pack 7.2.0 holds 2 quests."));
     }
 
     #[test]

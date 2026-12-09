@@ -15,8 +15,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   kick, online count, announce, mail, custom with its tree hash and canonical words, grant
   product, unlock map, godmode, audit result, charge-back, rename verdict, rename reset, world
   members),
-  `AdminErrorCode`, `AdminCommandReq/Rsp` (with the reply's `CommandStatus`) and
-  `RunCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
+  `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp` (the reply's `CommandStatus`,
+  `output` in the plain form older readers print, with `Error: ` and carets, and the reply's own
+  lines as `StyledLine`, `StyledSpan`, `TextStyle`, so the two may differ in line count),
   `SuggestCommandReq/Rsp` with `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
   and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
@@ -69,7 +70,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
 - `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
-  grants and language, sent on in `CallerInfo`), `AdminOutcome` (the status, the plain lines and their styled ones, `from_texts`, `texts` and `reply`), `AdminError` and its reply codes
+  grants and language, sent on in `CallerInfo`), `AdminOutcome` (the status, the plain lines
+  older readers print and the reply's styled ones, `from_reply`, `texts` and `reply`),
+  `styled_lines` (none when all plain), `AdminError` and its reply codes
   (`typed_set` and `caller_set` word a set that does not parse),
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
   `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the

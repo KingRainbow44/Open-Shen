@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::Line;
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Style, Suggestion, Text};
+use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Suggestion, render};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
-    QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, StyledLine, SuggestCommandReq,
-    SuggestCommandRsp, admin_op,
+    QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SuggestCommandReq,
+    SuggestCommandRsp, admin_op, styled_lines,
 };
 use open_shen_transport::catalogue::game;
 use open_shen_transport::{BrokerError, Delivery, Request, Service, Subscription};
@@ -103,21 +103,12 @@ async fn on_command(console: &Console, request: Request<AdminCommandReq, AdminCo
     }
 }
 
-/// `styled` stays empty for an all-plain reply, so a long report travels once.
+/// `output` is the plain form an older router prints; `styled` goes only when a span is styled.
 fn command_rsp(reply: &Reply) -> AdminCommandRsp {
-    let lines = &reply.lines;
-    let styled = lines
-        .iter()
-        .flat_map(Text::spans)
-        .any(|span| span.style != Style::Plain);
-
     AdminCommandRsp {
         retcode: Retcode::SUCC.0,
-        output: lines.iter().map(Text::to_plain).collect(),
-        styled: match styled {
-            true => lines.iter().map(StyledLine::from).collect(),
-            false => Vec::new(),
-        },
+        output: render::plain(reply),
+        styled: styled_lines(&reply.lines),
         status: reply.status.into(),
         ..AdminCommandRsp::default()
     }
@@ -191,17 +182,12 @@ async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp
     }
 }
 
-/// `output` and `styled` line for line; only `output` puts `Error: ` before an error.
+/// `command_rsp` for a raw line.
 fn run_rsp(reply: &Reply) -> RunCommandRsp {
-    let mut output: Vec<String> = reply.lines.iter().map(Text::to_plain).collect();
-    if let (Status::Error, Some(first)) = (reply.status, output.first_mut()) {
-        first.insert_str(0, "Error: ");
-    }
-
     RunCommandRsp {
         retcode: Retcode::SUCC.0,
-        output,
-        styled: reply.lines.iter().map(StyledLine::from).collect(),
+        output: render::plain(reply),
+        styled: styled_lines(&reply.lines),
         ..RunCommandRsp::default()
     }
 }
@@ -343,13 +329,16 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
 
 #[cfg(test)]
 mod tests {
+    use open_shen_commands::Text;
     use open_shen_proto::Packet;
     use open_shen_resources::{
         AcceptData, Lang, LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType,
         QuestExecType, QuestTables, ResourcePack, SubQuestRow, Table, TypeName,
     };
     use open_shen_transport::Context;
-    use open_shen_transport::admin::{AdminOp, CallerInfo, CommandStatus, GrantItemsOp, admin_op};
+    use open_shen_transport::admin::{
+        AdminOp, CallerInfo, CommandStatus, GrantItemsOp, StyledLine, admin_op,
+    };
     use open_shen_types::QuestId;
 
     use super::*;
@@ -381,18 +370,29 @@ mod tests {
     }
 
     #[test]
-    fn a_run_reply_has_a_styled_line_per_output_line_and_only_output_says_error() {
+    fn an_error_reply_keeps_its_legacy_output_beside_unprefixed_styled_lines() {
         let bad = Text::new().muted("give @s mora ").error("ten");
         let reply = Reply::error("Expected a whole number.").line(bad.clone());
 
-        let rsp = run_rsp(&reply);
+        let ran = run_rsp(&reply);
+        let routed = command_rsp(&reply);
 
-        assert_eq!(
-            rsp.output,
-            ["Error: Expected a whole number.", "give @s mora ten"]
-        );
-        assert_eq!(rsp.styled.len(), rsp.output.len());
-        assert_eq!(rsp.styled[1], StyledLine::from(&bad));
+        for (output, styled) in [(&ran.output, &ran.styled), (&routed.output, &routed.styled)] {
+            assert_eq!(
+                output,
+                &[
+                    "Error: Expected a whole number.",
+                    "give @s mora ten",
+                    "             ^^^"
+                ]
+            );
+            assert_eq!(
+                styled[0],
+                StyledLine::from(&Text::from("Expected a whole number."))
+            );
+            assert_eq!(styled[1], StyledLine::from(&bad));
+        }
+        assert_eq!(routed.status, CommandStatus::ERROR);
     }
 
     #[tokio::test]
