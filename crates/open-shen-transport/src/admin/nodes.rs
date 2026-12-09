@@ -111,7 +111,7 @@ impl AdminNode {
 
 /// The node an op needs, shared with the game's commands.
 ///
-/// `None` for a custom op.
+/// `None` for a custom op and the world-members read.
 pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
         admin_op::Op::GrantItems(_) => "command.give",
@@ -135,6 +135,8 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::Clock(_) => "command.time",
         // The game checks the registered spec's node when it parses the line.
         admin_op::Op::Custom(_) => return None,
+        // A read for `@w`; the dispatcher checks the selector once it knows who it reached.
+        admin_op::Op::WorldMembers(_) => return None,
     };
     Some(node)
 }
@@ -201,7 +203,7 @@ mod tests {
     use crate::admin::{
         AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
         OnlineCountOp, QuestAction, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
-        TeleportOp, UnlockMapOp,
+        TeleportOp, UnlockMapOp, WorldMembersOp,
     };
     use crate::proto::{
         AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
@@ -305,6 +307,14 @@ mod tests {
 
         let custom = admin_op::Op::Custom(CustomOp::default());
         assert_eq!(op_node(&custom), None);
+    }
+
+    #[test]
+    fn the_world_members_read_needs_no_node_so_at_w_alone_reaches_the_caller() {
+        let members = admin_op::Op::WorldMembers(WorldMembersOp::default());
+
+        assert!(required_nodes(&Caller::Player(OWN), &members, Some(OWN)).is_empty());
+        assert!(required_nodes(&Caller::Player(OWN), &members, Some(OTHER)).is_empty());
     }
 
     #[test]

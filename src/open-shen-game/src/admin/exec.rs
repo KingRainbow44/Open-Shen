@@ -4,8 +4,8 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, GameData, PlayerUid, Repeat, StaminaValue, TimerSpec, World,
-    WorldKind, schedule,
+    Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
+    TimerSpec, World, WorldKind, schedule,
 };
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -102,6 +102,7 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
         Some(admin_op::Op::UnlockMap(_)) => unlock_map(world, player),
         Some(admin_op::Op::GrantProduct(op)) => recharge(world, player, op),
+        Some(admin_op::Op::WorldMembers(_)) => Ok(world_members(world)),
         Some(
             admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
@@ -116,6 +117,18 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         )
         | None => Err(ExecError::WrongServer),
     }
+}
+
+/// One uid per line, lowest first, as the router's `world_members` reads them.
+fn world_members(world: &World) -> Vec<String> {
+    let mut uids: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    uids.sort_unstable();
+
+    uids.iter().map(ToString::to_string).collect()
 }
 
 /// Every GM reason carries `ItemLimitType::GM`: no caps, no total.
@@ -699,7 +712,7 @@ mod tests {
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
         WorldAreaRow, WorldAreaType,
     };
-    use open_shen_transport::admin::{HealOp, UnlockMapOp};
+    use open_shen_transport::admin::{HealOp, UnlockMapOp, WorldMembersOp};
     use open_shen_types::{
         AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
         PlayerDieType, TalkId, Uid, UnixMillis,
@@ -762,6 +775,17 @@ mod tests {
             args: args.iter().map(|&arg| arg.to_owned()).collect(),
             ..CustomOp::default()
         }))
+    }
+
+    #[test]
+    fn world_members_lists_every_player_of_the_world_lowest_uid_first() {
+        let (mut world, player) = world();
+        spawn_player(&mut world, Uid(100_000_000)).unwrap();
+        let members = op(admin_op::Op::WorldMembers(WorldMembersOp::default()));
+
+        let listed = exec(&mut world, player, &members);
+
+        assert_eq!(listed.unwrap(), ["100000000", "100000001"]);
     }
 
     #[test]

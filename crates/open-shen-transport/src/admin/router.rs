@@ -13,9 +13,9 @@ use tracing::warn;
 
 use super::clock::{clock_lines, next_offset};
 use super::{
-    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp, CommandLine,
-    ExportedBlock, ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange,
-    SuggestCommandReq, SuggestCommandRsp, admin_op, check_grant,
+    AdminError, AdminOp, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp,
+    CommandLine, ExportedBlock, ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange,
+    SuggestCommandReq, SuggestCommandRsp, WorldMembersOp, admin_op, check_grant,
 };
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::address::subject::SubjectError;
@@ -246,6 +246,45 @@ impl AdminRouter {
         check(rsp.retcode)?;
 
         Ok(rsp.players)
+    }
+
+    /// Every player in the world `uid` is in, lowest uid first, asked of the game hosting it.
+    ///
+    /// Writes no audit row: each op the selector then fans out to writes its own.
+    pub async fn world_members(&self, caller: &Caller, uid: Uid) -> Result<Vec<Uid>, AdminError> {
+        let scope = self.broker.scope().clone();
+        let members = WorldMembersOp::default();
+        let request = AdminRequest {
+            caller: caller.clone(),
+            region: None,
+            target: Some(uid),
+            server: None,
+            op: AdminOp {
+                op: Some(admin_op::Op::WorldMembers(members)),
+                ..AdminOp::default()
+            },
+            line: None,
+            language: None,
+        };
+
+        let lines = match self.on_game(&scope, uid, &request).await {
+            // A game older than the op reads it as unset.
+            Err(AdminError::WrongServer) => {
+                return Err(AdminError::BadArgument(format!(
+                    "The game of player {uid} is too old for @w. Update it, then try again."
+                )));
+            }
+            listed => listed?,
+        };
+        lines
+            .iter()
+            .map(|line| match line.parse() {
+                Ok(member) => Ok(Uid(member)),
+                Err(_) => Err(AdminError::Internal(format!(
+                    "the game listed {line:?} as a uid"
+                ))),
+            })
+            .collect()
     }
 
     /// `kind` 0 lists every kind.
@@ -1732,6 +1771,7 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::AvatarRenameAuditResult(_)) => "avatar_rename_audit_result",
         Some(admin_op::Op::ResetAvatarRename(_)) => "reset_avatar_rename",
         Some(admin_op::Op::Clock(_)) => "clock",
+        Some(admin_op::Op::WorldMembers(_)) => "world_members",
         None => "none",
     }
 }
@@ -2206,6 +2246,44 @@ mod tests {
         ));
         let lines = run.await.unwrap().unwrap().lines;
         assert_eq!(lines, ["gave 1000 x 202 to 100000001"]);
+    }
+
+    #[tokio::test]
+    async fn world_members_asks_the_hosting_game_and_reads_one_uid_per_line() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let router = router(&bus);
+
+        let members = tokio::spawn(async move { router.world_members(&console(), UID).await });
+        let members_rsp = AdminCommandRsp {
+            output: vec!["100000001".to_owned(), "100000002".to_owned()],
+            ..AdminCommandRsp::default()
+        };
+        let asked = answer(&mut game, members_rsp).await;
+
+        assert_eq!(asked.uid, UID.0);
+        assert!(matches!(
+            asked.op.unwrap().op,
+            Some(admin_op::Op::WorldMembers(_))
+        ));
+        let members = members.await.unwrap();
+        assert_eq!(members, Ok(vec![UID, Uid(100_000_002)]));
+    }
+
+    #[tokio::test]
+    async fn world_members_on_a_game_older_than_the_op_asks_for_an_update() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let router = router(&bus);
+
+        let members = tokio::spawn(async move { router.world_members(&console(), UID).await });
+        answer(&mut game, AdminError::WrongServer.to_command_rsp()).await;
+
+        let refused = members.await.unwrap();
+        let message = "The game of player 100000001 is too old for @w. Update it, then try again.";
+        assert_eq!(refused, Err(AdminError::BadArgument(message.to_owned())));
     }
 
     #[tokio::test]

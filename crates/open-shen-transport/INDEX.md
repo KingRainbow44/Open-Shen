@@ -13,9 +13,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's language), `AdminOp`
   (grant, teleport, spawn, set prop, quest, quest report, heal, kick, online count, announce,
   mail, custom with its tree hash, grant product, unlock map, godmode, audit result, charge-back,
-  rename verdict, rename reset), `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp`
-  (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`), `SuggestCommandReq/Rsp` with
-  `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
+  rename verdict, rename reset, world members), `AdminErrorCode`, `AdminCommandReq/Rsp` and
+  `RunCommandReq/Rsp` (styled lines as `StyledLine`, `StyledSpan`, `TextStyle`),
+  `SuggestCommandReq/Rsp` with `CommandSuggestion`, `ServerAnnounce`, `ExportedPlayer`
   and `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
@@ -74,8 +74,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
   the uid's multi partition, a named region), `run_command` (audited here only when no game
-  answers), `list_online`, `commands` (node's table with the stock rows) and `suggest` (on the
-  target's game, else the lowest live one), none of them audited, the account calls behind the grant guard
+  answers), `list_online`, `world_members`, `commands` (node's table with the stock rows) and
+  `suggest` (on the target's game, else the lowest live one), none of them audited, the account
+  calls behind the grant guard
   (`replace_permissions` too, a typed line's row carrying it), `find_players`, `player_status`,
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay

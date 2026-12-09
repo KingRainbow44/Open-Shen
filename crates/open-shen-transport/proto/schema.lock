@@ -75,6 +75,7 @@ message AdminOp
   field 18 clock ClockOp implicit oneof op
   field 19 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
+  field 21 world_members WorldMembersOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -1359,6 +1360,7 @@ message VerifyTokenRsp
 message VintageDividend
   field 1 uid uint32 implicit
   field 2 schedule_id uint32 implicit
+message WorldMembersOp
 enum AccountChange
   value 0 ACCOUNT_CHANGE_NONE
   value 1 ACCOUNT_CHANGE_PERMISSIONS
