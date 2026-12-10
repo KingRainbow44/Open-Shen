@@ -37,6 +37,6 @@ generic `main` every server binary calls.
   sends the lines to a `LinePrinter` instead (the console editor's) until its `PrinterGuard` drops.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
   `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
-- `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C on Windows) cancels its token, a
-  second one exits with 130.
+- `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C, Ctrl-Break or a closed console
+  on Windows) cancels its token, a second one exits with 130.
 - `tests/metrics_disabled.rs`: `install_metrics` with `enabled = false` sets no recorder.
