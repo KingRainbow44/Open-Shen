@@ -448,7 +448,8 @@ mod tests {
             target.serve(&route, Delivery::Fanout).await.unwrap();
         let mut audits = audits(&bus).await;
         let login_save = LoginSaveConfig::default();
-        let (mut env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let (mut env, _saves) =
+            env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
         env.data = Arc::new(quest_pack());
         let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
         let me = Uid(100_000_001);
@@ -463,10 +464,38 @@ mod tests {
         };
 
         let lines = [
-            ("quest fail @s 35104", "fail", QuestAction::FAIL, 35104, 0, 0),
-            ("quest rollback @s 351", "rollback", QuestAction::ROLLBACK, 351, 0, 0),
-            ("quest var @s 351 39 -2", "var", QuestAction::VAR, 351, 39, -2),
-            ("quest global @s 1001 2", "global", QuestAction::GLOBAL, 1001, 0, 2),
+            (
+                "quest fail @s 35104",
+                "fail",
+                QuestAction::FAIL,
+                35104,
+                0,
+                0,
+            ),
+            (
+                "quest rollback @s 351",
+                "rollback",
+                QuestAction::ROLLBACK,
+                351,
+                0,
+                0,
+            ),
+            (
+                "quest var @s 351 39 -2",
+                "var",
+                QuestAction::VAR,
+                351,
+                39,
+                -2,
+            ),
+            (
+                "quest global @s 1001 2",
+                "global",
+                QuestAction::GLOBAL,
+                1001,
+                0,
+                2,
+            ),
         ];
         for (line, sub, action, quest_id, index, value) in lines {
             let held = format!("command.quest.{sub}");
@@ -474,7 +503,10 @@ mod tests {
             let asked = within(locates.next()).await.unwrap();
             asked.reply(&located).await.unwrap();
             let routed = within(commands.next()).await.unwrap();
-            let (uid, op) = (routed.message.uid, routed.message.op.clone().and_then(|op| op.op));
+            let (uid, op) = (
+                routed.message.uid,
+                routed.message.op.clone().and_then(|op| op.op),
+            );
             routed.reply(&AdminCommandRsp::default()).await.unwrap();
             next_row(&mut audits).await;
 

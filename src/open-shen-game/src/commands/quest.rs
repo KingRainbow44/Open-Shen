@@ -140,13 +140,17 @@ fn var_op(args: &Args) -> Result<AdminOp, Failure> {
 fn global_op(args: &Args) -> Result<AdminOp, Failure> {
     let quest = quest_op(QuestAction::GLOBAL, args.u32("global_var")?);
 
-    Ok(stock_op(admin_op::Op::Quest(QuestOp { value: var_value(args)?, ..quest })))
+    Ok(stock_op(admin_op::Op::Quest(QuestOp {
+        value: var_value(args)?,
+        ..quest
+    })))
 }
 
 fn var_value(args: &Args) -> Result<i32, Failure> {
     let value = args.i64("value")?;
 
-    i32::try_from(value).map_err(|_| Failure::internal(format!("{value} does not fit a quest var.")))
+    i32::try_from(value)
+        .map_err(|_| Failure::internal(format!("{value} does not fit a quest var.")))
 }
 
 fn quest_op(action: QuestAction, quest_id: u32) -> QuestOp {
@@ -204,9 +208,18 @@ mod tests {
         };
 
         assert_eq!(set("quest fail @s 35104"), (QuestAction::FAIL, 35104, 0, 0));
-        assert_eq!(set("q rollback Lumine 351"), (QuestAction::ROLLBACK, 351, 0, 0));
-        assert_eq!(set("quest var @s 351 39 -2"), (QuestAction::VAR, 351, 39, -2));
-        assert_eq!(set("quest global @s 1001 2"), (QuestAction::GLOBAL, 1001, 0, 2));
+        assert_eq!(
+            set("q rollback Lumine 351"),
+            (QuestAction::ROLLBACK, 351, 0, 0)
+        );
+        assert_eq!(
+            set("quest var @s 351 39 -2"),
+            (QuestAction::VAR, 351, 39, -2)
+        );
+        assert_eq!(
+            set("quest global @s 1001 2"),
+            (QuestAction::GLOBAL, 1001, 0, 2)
+        );
         for line in [
             "quest fail @s 35104 force",
             "quest var @s 351 40 1",

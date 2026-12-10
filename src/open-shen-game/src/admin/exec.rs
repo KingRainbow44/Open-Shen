@@ -610,7 +610,9 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
 
         QuestAction::FAIL => {
             let not_running = || {
-                ExecError::Custom(format!("Quest {quest} is not running, so it cannot be failed."))
+                ExecError::Custom(format!(
+                    "Quest {quest} is not running, so it cannot be failed."
+                ))
             };
             if state(world, player, quest) != QuestState::Unfinished {
                 return Err(not_running());
@@ -689,11 +691,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
 }
 
 /// Sets a quest var as `SET_QUEST_VAR` does, so the conds reading it recheck.
-fn set_quest_var(
-    world: &mut World,
-    player: Entity,
-    op: &QuestOp,
-) -> Result<Vec<Text>, ExecError> {
+fn set_quest_var(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
     let (main, index, value) = (MainQuestId(op.quest_id), op.index, op.value);
     if parent_state(world, player, main).is_none() {
         let never = format!("Main quest {main} was never started.");
@@ -701,9 +699,8 @@ fn set_quest_var(
     }
 
     let write = VarWrite { index: index as usize, value, op: VarOp::Set };
-    write_quest_vars(world, player, main, &[write]).map_err(|_| {
-        ExecError::Custom(format!("Main quest {main} has no quest var {index}."))
-    })?;
+    write_quest_vars(world, player, main, &[write])
+        .map_err(|_| ExecError::Custom(format!("Main quest {main} has no quest var {index}.")))?;
 
     Ok(vec![text!(
         "Set quest var {index:value} of main quest {main:value} to {value:value}.",
@@ -734,7 +731,11 @@ fn set_quest_global_var(
 
     set_global_var(world, player, key, value);
 
-    Ok(vec![text!("Set quest global var {key:value} to {value:value}.", key, value)])
+    Ok(vec![text!(
+        "Set quest global var {key:value} to {value:value}.",
+        key,
+        value
+    )])
 }
 
 /// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
