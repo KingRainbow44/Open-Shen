@@ -1680,3 +1680,6 @@ booth`, `wintercamp snowman`), an amount or percent (`areaexplore <points|N%>`),
   no missing phase, command or legacy path; `COMMANDS.md` is current. In-game rounds 1 to 5
   ticked about 86 checks. Open: in-game checks only (round 6 running; Windows-host, second-game and
   zh-CN client checks waiting or blocked).
+- [12-10-2026] (13:13:11) `feat/quest-state-verbs` adds `tp <player> scene <scene>` (the scene's
+  born point, `TeleportOp.born = 6`, leaving field 5 to `to_uid`). The `<location>` rewrite of `tp`
+  keeps the `scene` literal beside it.

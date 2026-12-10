@@ -550,6 +550,11 @@ Accept, finish or fail a player's quests, or clear, finish or roll back a main.
 - `quest clear <player> <main_quest>`: Clear a main quest and its steps, so it can start again.
 - `quest finish-parent <player> <main_quest>`: Finish a running main quest and its open steps.
 - `quest rollback <player> <main_quest>`: Offer a running main quest's steps again from its first.
+- `quest state <player> <quest> unstarted`: Set a quest step to unstarted, running, finished or failed.
+- `quest state <player> <quest> running`: Set a quest step to unstarted, running, finished or failed.
+- `quest state <player> <quest> finished`: Set a quest step to unstarted, running, finished or failed.
+- `quest state <player> <quest> failed`: Set a quest step to unstarted, running, finished or failed.
+- `quest content <player> <quest> <list> <index> <progress>`: Set the progress of a running quest step's finish or fail content.
 - `quest var <player> <main_quest> <index> <value>`: Set one of a started main quest's quest vars.
 - `quest global <player> <global_var> <value>`: Set a quest global var.
 
@@ -557,7 +562,7 @@ Aliases: `q`.
 
 Targets an online player.
 
-Permissions: `command.quest`, `command.quest.accept`, `command.quest.force`, `command.quest.finish`, `command.quest.fail`, `command.quest.clear`, `command.quest.finish_parent`, `command.quest.rollback`, `command.quest.var`, `command.quest.global`, `command.quest.others`.
+Permissions: `command.quest`, `command.quest.accept`, `command.quest.force`, `command.quest.finish`, `command.quest.fail`, `command.quest.clear`, `command.quest.finish_parent`, `command.quest.rollback`, `command.quest.state`, `command.quest.content`, `command.quest.var`, `command.quest.global`, `command.quest.others`.
 
 ## quest-report
 
@@ -743,9 +748,10 @@ Permissions: `command.time`, `command.time.set`, `command.time.shift`, `command.
 
 ## tp
 
-Teleport a player to a position, in their scene or another.
+Teleport a player to a position or to a scene's born point.
 
 - `tp <player> <x> <y> <z> [scene]`
+- `tp <player> scene <scene>`
 
 Aliases: `teleport`.
 

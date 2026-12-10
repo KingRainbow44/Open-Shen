@@ -13,21 +13,24 @@ use super::stock_op;
 
 pub(super) fn tp() -> CommandDef<Handler> {
     let coordinate = |name| arg(name, ArgType::float(f32::MIN, f32::MAX));
+    let scene = || arg("scene", ArgType::lookup(LookupKey::Scene));
 
     command("tp", "command.tp")
         .alias("teleport")
-        .summary("Teleport a player to a position, in their scene or another.")
+        .summary("Teleport a player to a position or to a scene's born point.")
         .target(TargetRule::Online)
         .then(
-            player().then(
-                coordinate("x").then(
-                    coordinate("y").then(
-                        coordinate("z")
-                            .optional(arg("scene", ArgType::lookup(LookupKey::Scene)))
-                            .runs(Handler::Op(teleport_op)),
+            player()
+                .then(
+                    coordinate("x").then(
+                        coordinate("y").then(
+                            coordinate("z")
+                                .optional(scene())
+                                .runs(Handler::Op(teleport_op)),
+                        ),
                     ),
-                ),
-            ),
+                )
+                .then(literal("scene").then(scene().runs(Handler::Op(born_op)))),
         )
 }
 
@@ -86,6 +89,14 @@ fn teleport_op(args: &Args) -> Result<AdminOp, Failure> {
         x: args.f32("x")?,
         y: args.f32("y")?,
         z: args.f32("z")?,
+        ..TeleportOp::default()
+    })))
+}
+
+fn born_op(args: &Args) -> Result<AdminOp, Failure> {
+    Ok(stock_op(admin_op::Op::Teleport(TeleportOp {
+        scene_id: args.id("scene")?,
+        born: true,
         ..TeleportOp::default()
     })))
 }
@@ -152,6 +163,25 @@ mod tests {
         assert_eq!(op(tp(), "teleport @s 1 2 3 5"), teleport(1.0, 2.0, 3.0, 5));
         assert!(refused(tp(), "tp 1 2 3").starts_with("Error: "));
         assert!(refused(tp(), "tp @s 1 2 inf").starts_with("Error: "));
+    }
+
+    #[test]
+    fn tp_scene_takes_only_the_scene_and_leaves_the_coordinate_form_alone() {
+        let born = |scene_id| {
+            admin_op::Op::Teleport(TeleportOp { scene_id, born: true, ..TeleportOp::default() })
+        };
+
+        assert_eq!(op(tp(), "tp @s scene 3"), born(3));
+        assert_eq!(op(tp(), "teleport Lumine SCENE 5"), born(5));
+        assert_eq!(op(tp(), "tp @s 1 2 3 3"), teleport(1.0, 2.0, 3.0, 3));
+        for line in [
+            "tp @s scene",
+            "tp @s scene 3 1",
+            "tp @s 1 scene 3",
+            "tp scene 3",
+        ] {
+            assert!(refused(tp(), line).starts_with("Error: "), "{line}");
+        }
     }
 
     #[test]

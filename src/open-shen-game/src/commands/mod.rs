@@ -171,6 +171,8 @@ mod tests {
             "quest rollback @s 351",
             "quest var @s 351 39 -2",
             "quest global @s 1001 2",
+            "quest state @s 35104 finished",
+            "quest content @s 35104 fail 0 1",
             "questblock @s UNLOCK",
             "questblock Lumine normal",
             "questreport LIVE json m35104",
@@ -186,6 +188,7 @@ mod tests {
             "time reset",
             "teleport @s -1.5 2e3 7 3",
             "tp Lumine 1 2 3",
+            "tp @s scene 3",
             "unlockmap @s",
         ];
 
@@ -217,6 +220,11 @@ mod tests {
             "quest rollback @s 351",
             "quest var @s 351 0 1",
             "quest global @s 1 1",
+            "quest state @s 35104 running",
+            "quest state @s 35104 unstarted",
+            "quest state @s 35104 failed",
+            "quest state @s 35104 finished",
+            "quest content @s 35104 finish 0 1",
             "recharge @s mcoin 5001",
             "recharge @s card 5001",
             "recharge @s battle-pass",
@@ -228,6 +236,7 @@ mod tests {
             "time reset",
             "tp @s 1 2 3",
             "tp @s 1 2 3 3",
+            "tp @s scene 3",
             "unlockmap @s",
         ];
 

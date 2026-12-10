@@ -1,6 +1,7 @@
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 
 use crate::gate::BlockReason;
+use crate::state::QuestState;
 
 #[derive(Debug, thiserror::Error)]
 pub enum QuestError {
@@ -28,6 +29,14 @@ pub enum QuestError {
     CoopPoint(QuestId),
     #[error("quest {0} is not a rewind step")]
     NotRewind(QuestId),
+    #[error("quest {0} settled {1:?} on its own")]
+    Settled(QuestId, QuestState),
+    #[error("quest {quest} has {len} contents in that list, no index {index}")]
+    NoContent {
+        quest: QuestId,
+        index: usize,
+        len: usize,
+    },
 }
 
 impl QuestError {

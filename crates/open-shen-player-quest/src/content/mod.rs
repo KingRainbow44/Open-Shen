@@ -52,6 +52,13 @@ pub enum Step {
     Sub(u32),
 }
 
+/// A step's finish or fail contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentList {
+    Finish,
+    Fail,
+}
+
 impl Step {
     fn apply(self, counter: u32) -> u32 {
         match self {
@@ -1007,6 +1014,63 @@ pub(crate) fn reach(world: &mut World, player: Entity, quest: QuestId, index: us
     write_progress(world, player, quest, (finish, fail));
     send_progress(world, player, quest);
     check_state(world, player, quest);
+}
+
+/// Sets one counter of a live step and tells the client, without checking the step.
+pub(crate) fn set_progress(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    list: ContentList,
+    index: usize,
+    progress: u32,
+) {
+    rewrite(world, player, quest, list, |_, counters| {
+        if let Some(counter) = counters.get_mut(index) {
+            *counter = progress;
+        }
+    });
+}
+
+/// Sets every counter of `list` to its count and tells the client, without checking the step.
+pub(crate) fn fill(world: &mut World, player: Entity, quest: QuestId, list: ContentList) {
+    rewrite(world, player, quest, list, |contents, counters| {
+        for (content, counter) in contents.iter().zip(counters.iter_mut()) {
+            *counter = content.target();
+        }
+    });
+}
+
+fn rewrite(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    list: ContentList,
+    edit: impl FnOnce(&[QuestContent], &mut Vec<u32>),
+) {
+    let data = tables(world);
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
+        return;
+    };
+
+    let Some(live) = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+    else {
+        return;
+    };
+
+    let mut finish = live.finish_progress.clone();
+    let mut fail = live.fail_progress.clone();
+    let (contents, counters) = match list {
+        ContentList::Finish => (&row.finish_cond, &mut finish),
+        ContentList::Fail => (&row.fail_cond, &mut fail),
+    };
+    counters.resize(contents.len(), 0);
+    edit(contents, counters);
+
+    write_progress(world, player, quest, (finish, fail));
+    send_progress(world, player, quest);
 }
 
 /// Sends a quest's progress with both lists whole.
