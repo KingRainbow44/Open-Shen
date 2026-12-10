@@ -363,6 +363,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   chests (203 of the 231 scene 3 `1335*` groups holding a 70210101), and the tags those regions
   use have no `ChestDrop` row (079 "Chest drop tags"). Needs a drop for those chests, or a
   fallback by gadget, before they open. Tests: WLD-222.
+- [ ] **H10-2** Post-4.0 quest steps never run their begin execs or group logic (reported by the
+  human 2026-12-10). 600404 ("Defeat the Secret Source Automatons") never spawns dynamic group
+  133507034 by its guide point, and even loaded, the group has no trigger to send its "600404" Lua
+  notify; at 600406, Ineffa sits on nothing, as the prop groups 133504652, 133504653, 133504654 and
+  133504657 around her are never registered; 600407 never switches the team to Ineffa (trial avatar
+  10513, avatar 10000903, alone in the scene team) for the workshop clean up. Cause: those steps'
+  begin execs (`REGISTER_DYNAMIC_GROUP`, the trial avatar team) are missing (079 "Quest accept
+  data"), and the pack's groups newer than official 4.0 data carry members only, no triggers (079
+  "Server group, block and scene Lua"). Workaround: `dynamicgroup reg`, then `quest finish` for a
+  step a group would finish.
 
 ## 2. Unbuilt work
 
