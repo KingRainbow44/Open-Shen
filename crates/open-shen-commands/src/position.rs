@@ -7,7 +7,7 @@ use crate::arg::{ArgType, ArgValue};
 use crate::error::ErrorKind;
 use crate::lookup::LookupKey;
 use crate::parse::{Fail, FailKind, State, Walk, argument};
-use crate::player;
+use crate::player::{self, is_decimal};
 use crate::reader::Word;
 use crate::tree::NodeId;
 
@@ -177,12 +177,8 @@ impl<H> Walk<'_, H> {
         match reading {
             Reading::Player(uid) => {
                 let next = self.take_position(state, id, name, Position::Player(uid));
-                match self.walk(next) {
-                    Err(stopped) if *ty == ArgType::Location => {
-                        Err(self.scene_after_player(stopped, state.pos + 1))
-                    }
-                    walked => walked,
-                }
+                self.walk(next)
+                    .map_err(|stopped| self.past_player(stopped, state, name, ty))
             }
             Reading::Axes(axes) if *ty == ArgType::Location => {
                 self.location_axes(state, id, name, axes)
@@ -196,34 +192,47 @@ impl<H> Walk<'_, H> {
 
     /// Three words that all read as axes, else one word as a player; the error's word on a miss.
     pub(crate) fn read_position(&self, state: &State) -> Result<Reading, (usize, ErrorKind)> {
-        let rest = &self.words[state.pos..];
-        let words = &rest[..rest.len().min(AXES.len())];
-        let axes: Vec<Option<Axis>> = words.iter().map(|word| Axis::parse(&word.text)).collect();
-        if let [Some(x), Some(y), Some(z)] = axes[..] {
+        let words = self.axis_words(state);
+        if let [Some(x), Some(y), Some(z)] = words.iter().map(axis_of).collect::<Vec<_>>()[..] {
             return Ok(Reading::Axes([x, y, z]));
         }
 
         let Some(first) = words.first() else {
             return Err((state.pos, ErrorKind::Incomplete));
         };
-        let meant_axes = first.text.starts_with('~') || first.text.parse::<f32>().is_ok();
+        let meant_axes = (!first.quoted && first.text.starts_with('~')) || axis_of(first).is_some();
+        // A uid alone is a player, never one coordinate of three.
+        let lone_uid = words.len() == 1 && !first.quoted && is_decimal(&first.text);
 
         match player::one(first, self.cx.caller, self.cx.players) {
             Ok(uid) => Ok(Reading::Player(uid)),
-            Err(kind) if !meant_axes => Err((state.pos, kind)),
-            Err(_) => match axes.iter().position(Option::is_none) {
-                Some(at) => {
-                    let got = words[at].text.as_str().into();
-                    Err((
-                        state.pos + at,
-                        ErrorKind::NotACoordinate { axis: AXES[at], got },
-                    ))
-                }
-                None => Err((
-                    state.pos + axes.len(),
-                    ErrorKind::ShortPosition { got: axes.len() },
-                )),
-            },
+            Err(kind) if !meant_axes || lone_uid => Err((state.pos, kind)),
+            Err(_) => Err(self.not_axes(state)),
+        }
+    }
+
+    /// Up to three words from `state`, those a position may read as `x y z`.
+    fn axis_words(&self, state: &State) -> &[Word] {
+        let rest = &self.words[state.pos..];
+
+        &rest[..rest.len().min(AXES.len())]
+    }
+
+    /// Why the words meant as `x y z` are not: the first that is no axis, else too few of them.
+    fn not_axes(&self, state: &State) -> (usize, ErrorKind) {
+        let words = self.axis_words(state);
+        match words.iter().position(|word| axis_of(word).is_none()) {
+            Some(at) => {
+                let got = words[at].text.as_str().into();
+                (
+                    state.pos + at,
+                    ErrorKind::NotACoordinate { axis: AXES[at], got },
+                )
+            }
+            None => (
+                state.pos + words.len(),
+                ErrorKind::ShortPosition { got: words.len() },
+            ),
         }
     }
 
@@ -273,16 +282,24 @@ impl<H> Walk<'_, H> {
         }
     }
 
-    /// The word past a player was nothing the tree takes, so it was meant as a scene.
-    fn scene_after_player(&self, stopped: Fail, at: usize) -> Fail {
+    /// The word past a player was nothing the tree takes: more axes, or a location's scene.
+    fn past_player(&self, stopped: Fail, state: &State, name: &str, ty: &ArgType) -> Fail {
+        let at = state.pos + 1;
         let unread = matches!(stopped.kind, FailKind::Weak(_)) && stopped.pos == at;
-        match self.words.get(at) {
-            Some(word) if unread => {
-                let kind = ErrorKind::SceneAfterPlayer { got: word.text.as_str().into() };
-                Fail::specific(at, stopped.node, kind, argument("scene"))
-            }
-            _ => stopped,
+        let Some(word) = self.words.get(at).filter(|_| unread) else {
+            return stopped;
+        };
+
+        if axis_of(&self.words[state.pos]).is_some() && axis_of(word).is_some() {
+            let (pos, kind) = self.not_axes(state);
+            return Fail::specific(pos, state.node, kind, argument(name));
         }
+        if *ty != ArgType::Location {
+            return stopped;
+        }
+
+        let kind = ErrorKind::SceneAfterPlayer { got: word.text.as_str().into() };
+        Fail::specific(at, stopped.node, kind, argument("scene"))
     }
 
     /// On the position's node, past the one, three or four words `position` was read from.
@@ -304,6 +321,14 @@ impl<H> Walk<'_, H> {
         next.args.insert(name, value);
 
         next
+    }
+}
+
+/// A quoted word is text, as the `Player` type and completion read it, never an axis.
+pub(crate) fn axis_of(word: &Word) -> Option<Axis> {
+    match word.quoted {
+        true => None,
+        false => Axis::parse(&word.text),
     }
 }
 

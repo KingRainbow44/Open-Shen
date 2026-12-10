@@ -1755,6 +1755,54 @@ mod tests {
     }
 
     #[test]
+    fn numbers_after_a_known_uid_are_a_short_or_mistyped_position() {
+        let short = "A position is one player or three coordinates, x y z, but got 2 coordinates.";
+        let z_typo = ErrorKind::NotACoordinate { axis: "z", got: "2x".into() };
+
+        assert_eq!(typed(testing::tp(), "tp @s 100000002 5").error(), short);
+        assert_eq!(typed(testing::look(), "look @s 100000002 5").error(), short);
+        assert_eq!(
+            typed(testing::tp(), "tp @s 100000002 1 2x")
+                .parsed
+                .unwrap_err()
+                .kind,
+            z_typo
+        );
+    }
+
+    #[test]
+    fn a_lone_unknown_uid_or_a_nickname_like_inf_answers_as_a_player() {
+        assert_eq!(
+            typed(testing::tp(), "tp @s 100000003").error(),
+            "No known player has the uid 100000003. Write @100000003 to target it anyway."
+        );
+        for nickname in ["inf", "nan", "infinity"] {
+            let line = format!("tp @s {nickname}");
+
+            assert_eq!(
+                typed(testing::tp(), &line).error(),
+                format!("No online player is called \"{nickname}\"."),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_quoted_word_is_never_a_coordinate() {
+        assert_eq!(
+            typed(testing::look(), "look @s \"1\" 2 3").error(),
+            "No online player is called \"1\"."
+        );
+        assert_eq!(
+            typed(testing::look(), "look @s 1 2 \"~\"")
+                .parsed
+                .unwrap_err()
+                .kind,
+            ErrorKind::NotACoordinate { axis: "z", got: "~".into() }
+        );
+    }
+
+    #[test]
     fn a_position_takes_no_scene() {
         let run = typed(testing::look(), "look @s 1 2 3 3");
 

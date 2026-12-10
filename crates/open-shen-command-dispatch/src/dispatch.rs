@@ -1014,7 +1014,7 @@ fn outside_world(
         .find(|uid| *uid != caller && !in_world(*uid))
 }
 
-/// The player whose position `~` reads, when their line holds a word starting with `~`.
+/// Whose position `~` reads: a player whose line holds an unquoted word starting with `~`.
 fn reads_origin(line: &Line<'_>) -> Option<Uid> {
     let Caller::Player(uid) = line.caller else {
         return None;
@@ -1023,7 +1023,7 @@ fn reads_origin(line: &Line<'_>) -> Option<Uid> {
     let words = reader::read(line.text).unwrap_or_default();
     words
         .iter()
-        .any(|word| word.text.starts_with('~'))
+        .any(|word| !word.quoted && word.text.starts_with('~'))
         .then_some(uid)
 }
 
@@ -1406,7 +1406,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_players_line_with_a_tilde_word_reads_their_position() {
+    fn only_a_players_line_with_an_unquoted_tilde_word_reads_their_position() {
         let all = PermissionSet::all();
         let token = Line {
             caller: Caller::Token("ops".to_owned()),
@@ -1417,10 +1417,7 @@ mod tests {
             reads_origin(&snow_line(&all, "tp @s ~ ~10 ~")),
             Some(Uid(100_000_001))
         );
-        assert_eq!(
-            reads_origin(&snow_line(&all, "tp @s 1 \"~5\" 3")),
-            Some(Uid(100_000_001))
-        );
+        assert_eq!(reads_origin(&snow_line(&all, "tp @s 1 \"~5\" 3")), None);
         assert_eq!(reads_origin(&snow_line(&all, "tp @s 1 2 3")), None);
         assert_eq!(reads_origin(&token), None);
     }

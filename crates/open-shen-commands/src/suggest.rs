@@ -10,7 +10,7 @@ use crate::lookup::{Candidate, LookupCx, LookupKey};
 use crate::named;
 use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
 use crate::player::{self, Caller, OnlinePlayer};
-use crate::position::{AXES, Axis, Position, Reading};
+use crate::position::{AXES, Position, Reading, axis_of};
 use crate::reader::{Word, quote, read_partial};
 use crate::registry::{Builtin, CommandRegistry, Found};
 use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind};
@@ -587,7 +587,7 @@ impl<H> Walk<'_, H> {
         }
 
         // The line ends among the axes, so the word being typed is the next one.
-        let all_axes = rest.iter().all(|word| Axis::parse(&word.text).is_some());
+        let all_axes = rest.iter().all(|word| axis_of(word).is_some());
         if rest.len() < AXES.len() && all_axes {
             out.push((state.enter(id, self.words.len()), Reach::Axes(rest.len())));
         }
