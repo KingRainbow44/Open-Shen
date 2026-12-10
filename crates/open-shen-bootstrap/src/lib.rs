@@ -23,7 +23,7 @@ pub use http::limiter::{AddressLimiter, per_host};
 #[cfg(feature = "http")]
 pub use http::{HttpServeError, HttpService, serve_http};
 pub use logging::{
-    LinePrinter, LogGuard, LoggingError, PrinterGuard, init_logging, print_logs_with,
+    LinePrinter, LogGuard, LoggingError, PrinterGuard, ansi_output, init_logging, print_logs_with,
 };
 pub use metrics::{MetricsConfig, MetricsError, install_metrics};
 pub use shutdown::{ShutdownSignal, request_shutdown};
