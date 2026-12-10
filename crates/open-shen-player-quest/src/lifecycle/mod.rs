@@ -146,6 +146,20 @@ pub(crate) fn check_accept(
     }
 }
 
+/// The GM rerun's refusals, checked before it removes anything.
+pub(crate) fn check_rerun(world: &World, player: Entity, quest: QuestId) -> Result<(), QuestError> {
+    let data = tables(world);
+    let row = random::sub_row(world, player, data.quest(), quest)
+        .ok_or(QuestError::UnknownQuest(quest))?;
+    let main = random::main_row(world, player, data.quest(), row.main)
+        .ok_or(QuestError::UnknownQuest(quest))?;
+    if main.active_mode == PlayMode::Single && players(world, player) > 1 {
+        return Err(QuestError::SingleMode(quest));
+    }
+
+    Ok(())
+}
+
 /// The gate only holds a main back.
 ///
 /// Once a parent is live its steps answer to their own conds.
@@ -1040,7 +1054,7 @@ pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
 }
 
 /// Also moves every quest watching this one.
-fn emit_state(world: &mut World, player: Entity, quest: QuestId, state: QuestState) {
+pub(crate) fn emit_state(world: &mut World, player: Entity, quest: QuestId, state: QuestState) {
     if let Some(uid) = notify::uid(world, player) {
         let changed = QuestStateChanged { uid, quest_id: quest, state };
         emit(world, changed);

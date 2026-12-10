@@ -6,10 +6,13 @@ use open_shen_types::{MainQuestId, QuestId, Retcode};
 use tracing::{debug, warn};
 
 use crate::cond::{CondCx, eval_conds};
+use crate::content::{self, ContentList};
 use crate::error::QuestError;
 use crate::exec::run_execs;
 use crate::gate::{Gate, Startabilities, Startability};
-use crate::lifecycle::{accept_by_cond, check_accept, children_of, finished_once};
+use crate::lifecycle::{
+    accept_by_cond, check_accept, check_rerun, children_of, emit_state, finished_once, parent_live,
+};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{notify, random, tables};
@@ -201,8 +204,20 @@ pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Res
         return Err(Retcode::QUEST_NOT_EXIST);
     }
 
-    let Some(book) = world.get::<QuestBook>(player) else {
+    if world.get::<QuestBook>(player).is_none() {
         return Err(Retcode::QUEST_NOT_EXIST);
+    }
+
+    drop_main(world, player, main);
+    accept_by_cond(world, player);
+
+    Ok(())
+}
+
+/// Live steps removed, the record dropped, the client told of a finished main's lost steps.
+fn drop_main(world: &mut World, player: Entity, main: MainQuestId) {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
     };
 
     let removes: Vec<QuestOp> = children_of(book, main)
@@ -231,10 +246,205 @@ pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Res
     if told.is_some() {
         push(world, player, QuestOp::RemoveParent { main });
     }
+}
 
-    accept_by_cond(world, player);
+/// The GM `quest state`: moves a step to `to` from any state, its execs running as normal.
+///
+/// `None` and `Unstarted` take it out of the book; `Unfinished` drops an ended main to run again.
+pub fn set_state(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    to: QuestState,
+) -> Result<(), QuestError> {
+    let data = tables(world);
+    let main = random::sub_row(world, player, data.quest(), quest)
+        .ok_or(QuestError::UnknownQuest(quest))?
+        .main;
 
-    Ok(())
+    let ends = matches!(to, QuestState::Finished | QuestState::Failed);
+    if ends && state(world, player, quest) == to {
+        return Ok(());
+    }
+
+    let list = match to {
+        QuestState::None | QuestState::Unstarted => {
+            unstart(world, player, quest, main);
+            return Ok(());
+        }
+        QuestState::Unfinished => None,
+        QuestState::Finished => Some(ContentList::Finish),
+        QuestState::Failed => Some(ContentList::Fail),
+    };
+
+    let main_ended =
+        parent_state(world, player, main).is_some_and(|state| state != ParentQuestState::None);
+    if ends && main_ended && live(world, player, quest).is_err() {
+        record_child(world, player, quest, main, to);
+        return Ok(());
+    }
+
+    run_again(world, player, quest, main)?;
+
+    // Its contents may already hold when it starts, which ends it on its own.
+    let now = state(world, player, quest);
+    match list {
+        Some(list) if now == QuestState::Unfinished => end_now(world, player, quest, list),
+        _ if now == to => Ok(()),
+        _ => Err(QuestError::Settled(quest, now)),
+    }
+}
+
+/// An ended main's record of a step, set without its execs, which belong to a run that's over.
+fn record_child(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    main: MainQuestId,
+    to: QuestState,
+) {
+    if let Some(mut book) = world.get_mut::<QuestBook>(player)
+        && let Some(parent) = book.parents.get_mut(&main)
+    {
+        parent.children.insert(quest, to);
+    }
+
+    notify::send_parent_update(world, player, main);
+    emit_state(world, player, quest, to);
+}
+
+/// Fills a running step's list, then finishes or fails it.
+fn end_now(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    list: ContentList,
+) -> Result<(), QuestError> {
+    content::fill(world, player, quest, list);
+    let ended = match list {
+        ContentList::Finish => force_finish(world, player, quest),
+        ContentList::Fail => force_fail(world, player, quest),
+    };
+
+    ended.map_err(|_| QuestError::NotLive(quest))
+}
+
+/// Out of the book, a live main no other step holds cancelled, unless it has finishes or vars.
+fn unstart(world: &mut World, player: Entity, quest: QuestId, main: MainQuestId) {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+
+    if book.quest(quest).is_none() {
+        let recorded = world.get_mut::<QuestBook>(player).and_then(|mut book| {
+            let parent = book.parents.get_mut(&main)?;
+            parent.children.remove(&quest)
+        });
+        if recorded.is_some() {
+            notify::send_parent_update(world, player, main);
+            emit_state(world, player, quest, QuestState::None);
+        }
+        return;
+    }
+
+    let held_elsewhere = book
+        .quests()
+        .any(|live| live.main == main && live.id != quest);
+    let kept = book.parent(main).is_some_and(|parent| {
+        parent.total_finish_count > 0 || parent.quest_vars.iter().any(|&var| var != 0)
+    });
+    let drops_main = parent_live(book, main) && !held_elsewhere && !kept;
+    let remove = QuestOp::Remove {
+        quest,
+        tell: Tell::Client,
+        kind: RemoveKind::Rollback,
+    };
+
+    push(world, player, remove);
+    emit_state(world, player, quest, QuestState::None);
+    if drops_main {
+        push(world, player, QuestOp::CancelParent { main });
+    }
+}
+
+/// Running again past its accept conds and the gate, begin execs and all.
+///
+/// Refused with nothing removed if the accept would be.
+fn run_again(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    main: MainQuestId,
+) -> Result<(), QuestError> {
+    let held = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .map(|live| live.state);
+    if held == Some(QuestState::Unfinished) {
+        return Ok(());
+    }
+
+    let parent = parent_state(world, player, main);
+    let drops_main = parent.is_some_and(|state| state != ParentQuestState::None);
+    // The drop forgets a random main's roll, and with it the step's row.
+    if drops_main && random::is_random_parent(main) {
+        return Err(QuestError::ParentEnded(main));
+    }
+
+    check_rerun(world, player, quest)?;
+
+    if held.is_some() {
+        let remove = QuestOp::Remove {
+            quest,
+            tell: Tell::Client,
+            kind: RemoveKind::Rollback,
+        };
+        push(world, player, remove);
+    }
+
+    if drops_main {
+        drop_main(world, player, main);
+    }
+
+    if parent == Some(ParentQuestState::Finished) {
+        notify::send_cancel_finished(world, player, main);
+    }
+
+    force_accept(world, player, quest, Gate::Skip)
+}
+
+/// The GM `quest content`: one counter of a running step set, then the step checked.
+///
+/// The progress is clamped to the content's count, and `Ok` holds what was written.
+pub fn set_content(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    list: ContentList,
+    index: usize,
+    progress: u32,
+) -> Result<u32, QuestError> {
+    let data = tables(world);
+    let row = random::sub_row(world, player, data.quest(), quest)
+        .ok_or(QuestError::UnknownQuest(quest))?;
+    if state(world, player, quest) != QuestState::Unfinished {
+        return Err(QuestError::NotLive(quest));
+    }
+
+    let contents = match list {
+        ContentList::Finish => &row.finish_cond,
+        ContentList::Fail => &row.fail_cond,
+    };
+    let len = contents.len();
+    let content = contents
+        .get(index)
+        .ok_or(QuestError::NoContent { quest, index, len })?;
+    let progress = progress.min(content.target());
+
+    content::set_progress(world, player, quest, list, index, progress);
+    check_state(world, player, quest);
+
+    Ok(progress)
 }
 
 /// Finishes or fails a live quest whose counters say so, finish first.
@@ -373,16 +583,21 @@ pub(crate) fn main_quest_finished_cond(world: &World, player: Entity, params: [u
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_proto::game as wire;
 
     use super::*;
     use crate::gate::handler::Handlers;
     use crate::state::ParentQuest;
     use crate::testing::{
-        GLIDER_FIRST, GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, HIGH_MAIN, Harness, LOOP_BACK,
-        LOOP_FIRST, LOOP_LAST, LOOP_MAIN, MAIN_COLLECTION, PAIR_COLLECTION, REWIND, ROWLESS_REWIND,
-        ROWLESS_STEP, SINGLE,
+        AFTER_FAIL, FREE_REFRESH_QUEST, GLIDER_FIRST, GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP,
+        HIGH_MAIN, Harness, LOOP_BACK, LOOP_FIRST, LOOP_LAST, LOOP_MAIN, MAIN, MAIN_COLLECTION,
+        NEXT, PAIR_COLLECTION, QUEST, REFRESH_VAR, REWIND, ROWLESS_REWIND, ROWLESS_STEP, SINGLE,
+        SINGLE_QUEST, of,
     };
+    use crate::vars::{quest_global_var, set_global_var};
 
     fn finish_once(harness: &mut Harness, main: MainQuestId) {
         let mut parent = ParentQuest::new(main);
@@ -572,6 +787,284 @@ mod tests {
         assert_eq!(parent.state, ParentQuestState::Finished);
         assert_eq!(parent.total_finish_count, 1);
         assert_eq!(parent.children.len(), 3);
+    }
+
+    fn sent_progress(harness: &mut Harness) -> Vec<(u32, Vec<u32>, Vec<u32>)> {
+        let notifies: Vec<wire::QuestProgressUpdateNotify> = of(&harness.sent());
+        let lists = notifies.into_iter().map(|notify| {
+            let wire::QuestProgressUpdateNotify {
+                quest_id,
+                finish_progress_list,
+                fail_progress_list,
+                ..
+            } = notify;
+            (quest_id, finish_progress_list, fail_progress_list)
+        });
+
+        lists.collect()
+    }
+
+    #[test]
+    fn a_gm_state_finish_of_an_unstarted_step_fills_its_contents_and_runs_its_finish_execs() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        set_state(&mut harness.world, player, QUEST, QuestState::Finished).unwrap();
+        harness.settle();
+
+        let world = &harness.world;
+        assert_eq!(state(world, player, QUEST), QuestState::Finished);
+        assert_eq!(state(world, player, NEXT), QuestState::Unfinished);
+        assert_eq!(quest_global_var(world, player, 9002), 5);
+        assert!(sent_progress(&mut harness).contains(&(QUEST.0, vec![1], vec![0])));
+    }
+
+    #[test]
+    fn a_gm_state_fail_of_a_finished_step_removes_it_then_fails_it_and_its_main() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+        force_finish(&mut harness.world, player, QUEST).unwrap();
+        harness.settle();
+        harness.sent();
+        harness.clear_events();
+
+        set_state(&mut harness.world, player, QUEST, QuestState::Failed).unwrap();
+        harness.settle();
+
+        let states = harness.quest_states().into_iter();
+        let moves: Vec<QuestState> = states
+            .filter(|&(quest, _)| quest == QUEST)
+            .map(|(_, state)| state)
+            .collect();
+        assert_eq!(
+            moves,
+            [
+                QuestState::Unstarted,
+                QuestState::Unfinished,
+                QuestState::Failed
+            ]
+        );
+        assert!(
+            harness
+                .parent_states()
+                .contains(&(MAIN, ParentQuestState::Failed))
+        );
+        assert!(sent_progress(&mut harness).contains(&(QUEST.0, vec![0], vec![1])));
+    }
+
+    #[test]
+    fn a_gm_state_unstarted_removes_the_step_and_its_main_only_when_no_other_step_holds_it() {
+        let mut alone = Harness::with_live_quest();
+        let mut beside = Harness::with_live_quest();
+        force_finish(&mut beside.world, beside.player, QUEST).unwrap();
+        beside.settle();
+
+        set_state(&mut alone.world, alone.player, QUEST, QuestState::Unstarted).unwrap();
+        set_state(
+            &mut beside.world,
+            beside.player,
+            NEXT,
+            QuestState::Unstarted,
+        )
+        .unwrap();
+        alone.settle();
+        beside.settle();
+
+        assert_eq!(state(&alone.world, alone.player, QUEST), QuestState::None);
+        assert!(alone.book().parent(MAIN).is_none());
+        assert_eq!(state(&beside.world, beside.player, NEXT), QuestState::None);
+        assert_eq!(
+            state(&beside.world, beside.player, QUEST),
+            QuestState::Finished
+        );
+        assert!(beside.book().parent(MAIN).is_some());
+    }
+
+    #[test]
+    fn a_gm_state_running_on_a_finished_main_drops_its_record_tells_the_client_and_starts_it() {
+        let mut harness = Harness::with_finished_parent();
+        let player = harness.player;
+
+        let again = set_state(&mut harness.world, player, QUEST, QuestState::Finished);
+        let quiet = harness.quest_states().is_empty();
+        set_state(&mut harness.world, player, QUEST, QuestState::Unfinished).unwrap();
+        harness.settle();
+
+        let cancels: Vec<wire::CancelFinishParentQuestNotify> = of(&harness.sent());
+        let parent = harness.book().parent(MAIN).unwrap();
+        assert!(again.is_ok() && quiet);
+        assert_eq!(cancels.len(), 1);
+        assert_eq!(cancels[0].parent_quest_id, MAIN.0);
+        assert_eq!(
+            (parent.state, parent.total_finish_count),
+            (ParentQuestState::None, 0)
+        );
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
+        assert_eq!(state(&harness.world, player, NEXT), QuestState::None);
+    }
+
+    #[test]
+    fn a_gm_state_finish_on_a_finished_main_records_the_step_and_keeps_the_rest_of_the_record() {
+        let mut harness = Harness::with_finished_parent();
+        let player = harness.player;
+        if let Some(mut book) = harness.world.get_mut::<QuestBook>(player) {
+            let parent = book.parents.get_mut(&MAIN).unwrap();
+            parent.children.insert(NEXT, QuestState::Unstarted);
+            parent.children.insert(AFTER_FAIL, QuestState::Finished);
+            parent.quest_vars[0] = 7;
+        }
+
+        set_state(&mut harness.world, player, NEXT, QuestState::Finished).unwrap();
+        harness.settle();
+
+        let updates: Vec<wire::FinishedParentQuestUpdateNotify> = of(&harness.sent());
+        let parent = harness.book().parent(MAIN).unwrap();
+        let children = BTreeMap::from([
+            (QUEST, QuestState::Finished),
+            (NEXT, QuestState::Finished),
+            (AFTER_FAIL, QuestState::Finished),
+        ]);
+        assert_eq!(
+            (
+                parent.state,
+                parent.total_finish_count,
+                parent.quest_vars[0]
+            ),
+            (ParentQuestState::Finished, 1, 7)
+        );
+        assert_eq!(parent.children, children);
+        assert_eq!(updates.len(), 1);
+    }
+
+    #[test]
+    fn a_gm_state_refused_in_co_op_leaves_the_step_it_would_rerun_as_it_was() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        set_state(
+            &mut harness.world,
+            player,
+            SINGLE_QUEST,
+            QuestState::Finished,
+        )
+        .unwrap();
+        harness.settle();
+        harness.set_players(2);
+
+        let refused = set_state(&mut harness.world, player, SINGLE_QUEST, QuestState::Failed);
+        harness.settle();
+
+        assert!(matches!(refused, Err(QuestError::SingleMode(SINGLE_QUEST))));
+        assert_eq!(
+            state(&harness.world, player, SINGLE_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_gm_state_fail_of_a_step_that_finishes_as_it_starts_is_refused_naming_its_end() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        set_global_var(&mut harness.world, player, REFRESH_VAR, 3);
+        harness.settle();
+
+        let settled = set_state(
+            &mut harness.world,
+            player,
+            FREE_REFRESH_QUEST,
+            QuestState::Failed,
+        );
+        harness.settle();
+
+        assert!(matches!(
+            settled,
+            Err(QuestError::Settled(
+                FREE_REFRESH_QUEST,
+                QuestState::Finished
+            ))
+        ));
+        assert_eq!(
+            state(&harness.world, player, FREE_REFRESH_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_gm_state_unstarted_keeps_a_main_with_finishes_or_vars_and_cancels_an_empty_one() {
+        let mut finished_before = Harness::with_live_quest();
+        let mut with_vars = Harness::with_live_quest();
+        let mut empty = Harness::with_live_quest();
+        let edit = |harness: &mut Harness, edit: fn(&mut ParentQuest)| {
+            let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+            edit(book.parents.get_mut(&MAIN).unwrap());
+        };
+        edit(&mut finished_before, |parent| parent.total_finish_count = 1);
+        edit(&mut with_vars, |parent| parent.quest_vars[0] = 2);
+
+        for harness in [&mut finished_before, &mut with_vars, &mut empty] {
+            set_state(
+                &mut harness.world,
+                harness.player,
+                QUEST,
+                QuestState::Unstarted,
+            )
+            .unwrap();
+            harness.settle();
+        }
+
+        let parent = |harness: &Harness| harness.book().parent(MAIN).cloned();
+        let finishes = parent(&finished_before).map(|parent| parent.total_finish_count);
+        assert_eq!(finishes, Some(1));
+        assert_eq!(
+            parent(&with_vars).map(|parent| parent.quest_vars[0]),
+            Some(2)
+        );
+        assert!(parent(&empty).is_none());
+        assert!(
+            empty
+                .parent_states()
+                .contains(&(MAIN, ParentQuestState::Canceled))
+        );
+    }
+
+    #[test]
+    fn a_gm_state_unstarted_tells_the_quests_watching_the_step_that_it_left() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+
+        set_state(&mut harness.world, player, QUEST, QuestState::Unstarted).unwrap();
+        harness.settle();
+
+        assert!(harness.quest_states().contains(&(QUEST, QuestState::None)));
+    }
+
+    #[test]
+    fn a_gm_content_set_clamps_to_the_count_and_finishes_a_step_whose_conds_then_hold() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+
+        let set = set_content(&mut harness.world, player, QUEST, ContentList::Finish, 0, 5);
+        harness.settle();
+
+        assert_eq!(set.unwrap(), 1);
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Finished);
+        assert_eq!(state(&harness.world, player, NEXT), QuestState::Unfinished);
+        assert!(sent_progress(&mut harness).contains(&(QUEST.0, vec![1], vec![0])));
+    }
+
+    #[test]
+    fn a_gm_content_set_refuses_a_step_not_running_and_an_index_past_its_list() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+
+        let idle = set_content(&mut harness.world, player, NEXT, ContentList::Finish, 0, 1);
+        let past = set_content(&mut harness.world, player, QUEST, ContentList::Fail, 1, 1);
+
+        assert!(matches!(idle, Err(QuestError::NotLive(NEXT))));
+        assert!(matches!(
+            past,
+            Err(QuestError::NoContent { quest: QUEST, index: 1, len: 1 })
+        ));
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
     }
 
     #[test]

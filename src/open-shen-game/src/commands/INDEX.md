@@ -98,15 +98,18 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   `MPPLAY`, the seam's mp plays and feature-match's `force_match_by_gm`); the seam registers both
   with world-play's, feature-match's and world-group's plugins, as feature-match holds and saves
   the play records, so a build with world-play but no feature-match has neither command.
-- `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
+- `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `tp <player> scene <scene>` (the scene's
+  born point), `prop <player> <prop> <value>`,
   `unlockmap <player> [waypoints|statues|regions|domains|world]`, `godmode <player> on|off`,
   `heal <player>`, `kick <player>`.
 - `proto.rs`: `proto remap <version> <Message>.<field>=<number>... | clear <version> | load
   <version> <dir>`, gate changes through the router's `proto_op`, each subcommand needing only
   the admin API's node of its request.
 - `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish|fail <player> <quest>`,
-  `quest clear|finish-parent|rollback <player> <main_quest>`, `quest var <player> <main_quest>
-  <index> <value>`, `quest global <player> <global_var> <value>`.
+  `quest clear|finish-parent|rollback <player> <main_quest>`, `quest state <player> <quest>
+  <unstarted|running|finished|failed>`, `quest content <player> <quest> <finish|fail> <index>
+  <progress>`, `quest var <player> <main_quest> <index> <value>`, `quest global <player>
+  <global_var> <value>`.
 - `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
 - `registry.rs`: `CommandRegistry` (every command as a tree, `world_command`, `tree_hash` hashed

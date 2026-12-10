@@ -1041,6 +1041,8 @@ message QuestOp
   field 3 force bool implicit
   field 4 index uint32 implicit
   field 5 value int32 implicit
+  field 6 state QuestStepState implicit
+  field 7 list QuestContentList implicit
 message QuestReportOp
   field 1 json bool implicit
   field 2 main_id uint32 implicit
@@ -1279,6 +1281,7 @@ message TeleportOp
   field 2 x float implicit
   field 3 y float implicit
   field 4 z float implicit
+  field 6 born bool implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target
@@ -1527,6 +1530,18 @@ enum QuestAction
   value 6 QUEST_ACTION_ROLLBACK
   value 7 QUEST_ACTION_VAR
   value 8 QUEST_ACTION_GLOBAL
+  value 9 QUEST_ACTION_STATE
+  value 10 QUEST_ACTION_CONTENT
+enum QuestContentList
+  value 0 QUEST_CONTENT_LIST_NONE
+  value 1 QUEST_CONTENT_LIST_FINISH
+  value 2 QUEST_CONTENT_LIST_FAIL
+enum QuestStepState
+  value 0 QUEST_STEP_STATE_NONE
+  value 1 QUEST_STEP_STATE_UNSTARTED
+  value 2 QUEST_STEP_STATE_RUNNING
+  value 3 QUEST_STEP_STATE_FINISHED
+  value 4 QUEST_STEP_STATE_FAILED
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST

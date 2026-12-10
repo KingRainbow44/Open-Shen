@@ -20,12 +20,13 @@ message GrantItemsOp {
   repeated open_shen.common.ItemCount items = 1;
 }
 
-// scene_id 0: the current scene
+// scene_id 0: the current scene; born: the scene's born point, x, y and z unread
 message TeleportOp {
   uint32 scene_id = 1;
   float x = 2;
   float y = 3;
   float z = 4;
+  bool born = 6;
 }
 
 enum SpawnKind {
@@ -58,6 +59,22 @@ enum QuestAction {
   QUEST_ACTION_ROLLBACK = 6;
   QUEST_ACTION_VAR = 7;
   QUEST_ACTION_GLOBAL = 8;
+  QUEST_ACTION_STATE = 9;
+  QUEST_ACTION_CONTENT = 10;
+}
+
+enum QuestStepState {
+  QUEST_STEP_STATE_NONE = 0;
+  QUEST_STEP_STATE_UNSTARTED = 1;
+  QUEST_STEP_STATE_RUNNING = 2;
+  QUEST_STEP_STATE_FINISHED = 3;
+  QUEST_STEP_STATE_FAILED = 4;
+}
+
+enum QuestContentList {
+  QUEST_CONTENT_LIST_NONE = 0;
+  QUEST_CONTENT_LIST_FINISH = 1;
+  QUEST_CONTENT_LIST_FAIL = 2;
 }
 
 // force: accept past the startability gate
@@ -65,8 +82,10 @@ message QuestOp {
   QuestAction action = 1;
   uint32 quest_id = 2;  // a quest, main or global var id, by action
   bool force = 3;
-  uint32 index = 4;     // var only
-  int32 value = 5;      // var and global
+  uint32 index = 4;     // var and content
+  int32 value = 5;      // var, global and content progress
+  QuestStepState state = 6;    // state only
+  QuestContentList list = 7;   // content only
 }
 
 // main_id 0: every main quest

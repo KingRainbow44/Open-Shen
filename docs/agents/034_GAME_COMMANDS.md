@@ -2209,3 +2209,17 @@ None.
 - [12-09-2026] (10:58:08) The chat busy reply past 4 waiting lines is now "Too many lines are
   waiting for an answer. Wait for an answer, then send this line again." instead of `busy: wait
   for the last answer`.
+- [12-10-2026] (12:48:24) On `feat/quest-state-verbs`, for the GM panel's quest graph:
+  `quest state <player> <quest> <unstarted|running|finished|failed>` (`command.quest.state`) and
+  `quest content <player> <running_quest> <finish|fail> <index> <progress>`
+  (`command.quest.content`), over player-quest's new `set_state` and `set_content`; `QuestOp`
+  gains `state` and `list`, `QuestAction` gains `STATE` and `CONTENT`. `running` drops an ended
+  main's record (the `quest clear` removal without its accept-by-cond, plus
+  `CancelFinishParentQuestNotify` for a finished one) before the forced accept, refused first if
+  that accept would be; `finished` and `failed` on a step an ended main recorded only rewrite the
+  record; a step that settles on its own in another state is refused naming it; `unstarted`
+  cancels a live main no other step holds unless it has finishes or vars. `tp <player> scene
+  <scene>` teleports to the scene's born point through `TransferDest::Born` (`TeleportOp.born`,
+  field 6, as 088's position design holds field 5 for `to_uid`). Behaviour tests in
+  player-quest `api.rs`, parse and node tests in `commands/quest.rs` and `player_ops.rs`, reply
+  tests in `admin/exec.rs`. ACC-387, ACC-388 and ACC-389 added with unticked checks; not run.

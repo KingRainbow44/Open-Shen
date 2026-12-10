@@ -222,7 +222,8 @@ mod tests {
     use open_shen_commands::{ArgType, CommandTree, TargetRule, arg, command, literal, player};
     use open_shen_resources::{MainQuestRow, QuestTables, ResourcePack, SubQuestRow, Table};
     use open_shen_transport::admin::{
-        AdminCommandReq, AdminCommandRsp, CallerInfo, QuestAction, RunCommandReq, admin_op,
+        AdminCommandReq, AdminCommandRsp, CallerInfo, QuestAction, QuestContentList,
+        QuestStepState, RunCommandReq, admin_op,
     };
     use open_shen_transport::catalogue::{game, node, sdk};
     use open_shen_transport::proto::{
@@ -464,6 +465,7 @@ mod tests {
             ..LocatePlayersRsp::default()
         };
 
+        let (no_state, no_list) = (QuestStepState::default(), QuestContentList::default());
         let lines = [
             (
                 "quest fail @s 35104",
@@ -472,6 +474,8 @@ mod tests {
                 35104,
                 0,
                 0,
+                no_state,
+                no_list,
             ),
             (
                 "quest rollback @s 351",
@@ -480,6 +484,8 @@ mod tests {
                 351,
                 0,
                 0,
+                no_state,
+                no_list,
             ),
             (
                 "quest var @s 351 39 -2",
@@ -488,6 +494,8 @@ mod tests {
                 351,
                 39,
                 -2,
+                no_state,
+                no_list,
             ),
             (
                 "quest global @s 1001 2",
@@ -496,10 +504,35 @@ mod tests {
                 1001,
                 0,
                 2,
+                no_state,
+                no_list,
+            ),
+            (
+                "quest state @s 35104 failed",
+                "state",
+                QuestAction::STATE,
+                35104,
+                0,
+                0,
+                QuestStepState::FAILED,
+                no_list,
+            ),
+            (
+                "quest content @s 35104 fail 2 30",
+                "content",
+                QuestAction::CONTENT,
+                35104,
+                2,
+                30,
+                no_state,
+                QuestContentList::FAIL,
             ),
         ];
-        for (line, sub, action, quest_id, index, value) in lines {
-            let held = format!("command.quest.{sub}");
+        for (line, sub, action, quest_id, index, value, state, list) in lines {
+            let mut held = format!("command.quest.{sub}");
+            if sub == "state" {
+                held.push_str(",command.quest.force");
+            }
             let ran = spawn_line(&console, Caller::Player(me), &held, line);
             let asked = within(locates.next()).await.unwrap();
             asked.reply(&located).await.unwrap();
@@ -521,6 +554,7 @@ mod tests {
                 (action, quest_id, index, value),
                 "{line}"
             );
+            assert_eq!((quest.state, quest.list), (state, list), "{line}");
         }
     }
 

@@ -1535,7 +1535,7 @@ fn parent_state(state: ParentQuestState) -> &'static str {
     }
 }
 
-fn quest_state(state: QuestState) -> &'static str {
+pub(crate) fn quest_state(state: QuestState) -> &'static str {
     match state {
         QuestState::None | QuestState::Unstarted => "unstarted",
         QuestState::Unfinished => "running",

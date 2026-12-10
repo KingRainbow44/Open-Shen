@@ -1,7 +1,8 @@
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
 use super::{
-    AdminError, Caller, ProtoOp, QuestAction, SpawnKind, StandingChange, admin_op, clock_op,
+    AdminError, Caller, ProtoOp, QuestAction, QuestOp, QuestStepState, SpawnKind, StandingChange,
+    admin_op, clock_op,
 };
 
 /// The nodes of the admin methods that are not ops.
@@ -130,6 +131,8 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
             QuestAction::ROLLBACK => "command.quest.rollback",
             QuestAction::VAR => "command.quest.var",
             QuestAction::GLOBAL => "command.quest.global",
+            QuestAction::STATE => "command.quest.state",
+            QuestAction::CONTENT => "command.quest.content",
             _ => "command.quest",
         },
         admin_op::Op::Clock(clock) => match clock.change {
@@ -179,9 +182,16 @@ fn command_node(op: &admin_op::Op) -> Option<&'static str> {
 /// The node a flag of the op adds on top of the op's own: a forced quest accept's.
 pub fn flag_node(op: &admin_op::Op) -> Option<&'static str> {
     match op {
-        admin_op::Op::Quest(quest) if quest.force => Some("command.quest.force"),
+        admin_op::Op::Quest(quest) if quest.force || skips_gate(quest) => {
+            Some("command.quest.force")
+        }
         _ => None,
     }
+}
+
+/// Every `quest state` but `unstarted` accepts past the gate, as a forced accept does.
+fn skips_gate(quest: &QuestOp) -> bool {
+    quest.action == QuestAction::STATE && quest.state != QuestStepState::UNSTARTED
 }
 
 /// The op's node, plus its command's `.others` for a `command.*` op acting on another uid.
@@ -376,6 +386,22 @@ mod tests {
 
         assert_eq!(flag_node(&accept(false)), None);
         assert_eq!(flag_node(&accept(true)), Some("command.quest.force"));
+        let state = |state| {
+            admin_op::Op::Quest(QuestOp {
+                action: QuestAction::STATE,
+                quest_id: 35501,
+                state,
+                ..QuestOp::default()
+            })
+        };
+        assert_eq!(flag_node(&state(QuestStepState::UNSTARTED)), None);
+        for to in [
+            QuestStepState::RUNNING,
+            QuestStepState::FINISHED,
+            QuestStepState::FAILED,
+        ] {
+            assert_eq!(flag_node(&state(to)), Some("command.quest.force"));
+        }
         let own = required_nodes(&player, &accept(true), Some(OWN));
         let other = required_nodes(&player, &accept(true), Some(OTHER));
         assert_eq!(texts(&own), ["command.quest.accept", "command.quest.force"]);
@@ -426,6 +452,14 @@ mod tests {
             (
                 admin_op::Op::Quest(quest(QuestAction::GLOBAL)),
                 "command.quest.global",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::STATE)),
+                "command.quest.state",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::CONTENT)),
+                "command.quest.content",
             ),
             (
                 admin_op::Op::Spawn(spawn(SpawnKind::MONSTER)),

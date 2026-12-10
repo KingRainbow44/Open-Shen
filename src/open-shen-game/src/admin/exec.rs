@@ -15,20 +15,22 @@ use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
 use open_shen_player_core::scene_progress::{MapCategory, open_all, unlock_all};
+use open_shen_player_quest::content::ContentList;
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
     BlockReason, Gate, HandlerKind, QuestError, clear_parent, force_accept, force_fail,
     force_finish, force_finish_parent, parent_state, restart_parent, rollback_refuses,
-    rollback_removes, set_global_var, state,
+    rollback_removes, set_content, set_global_var, set_state, state,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction, QuestOp,
-    SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction,
+    QuestContentList, QuestOp, QuestStepState, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
+    UnlockMapCategory, UnlockMapOp, admin_op,
 };
 use open_shen_types::{
     GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId, QuestId,
@@ -199,7 +201,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<Text> {
     lines
 }
 
-/// Teleports the player to a position, keeping the avatar's facing.
+/// Teleports the player to a position, keeping the avatar's facing, or to a scene's born point.
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Text>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
@@ -213,7 +215,11 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.rot);
-    let dest = TransferDest::Pos { scene_id, pos, rot };
+    let dest = if op.born {
+        TransferDest::Born { scene_id }
+    } else {
+        TransferDest::Pos { scene_id, pos, rot }
+    };
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
 
     if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
@@ -234,6 +240,14 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
             .map_err(ExecError::Rejected)?;
     if let TransferStart::Started(token) = started {
         world.entity_mut(player).insert(ConsoleTeleport(token));
+    }
+
+    if op.born {
+        return Ok(vec![text!(
+            "Teleported player {uid:player} to the born point of scene {scene_id:value}.",
+            uid,
+            scene_id
+        )]);
     }
 
     let (x, y, z) = (op.x, op.y, op.z);
@@ -544,6 +558,13 @@ fn quest_refusal(error: &QuestError) -> String {
             format!("Quest {quest} is not under the current co-op point.")
         }
         QuestError::NotRewind(quest) => format!("Quest {quest} is not a rewind step."),
+        QuestError::NoContent { quest, index, len } => {
+            format!("Quest {quest} has no content {index}; that list holds {len}.")
+        }
+        QuestError::Settled(quest, state) => format!(
+            "Quest {quest} ended up {} on its own as it started.",
+            crate::gm_talk::quest_state(*state)
+        ),
     }
 }
 
@@ -681,13 +702,84 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
 
         QuestAction::VAR => set_quest_var(world, player, op),
         QuestAction::GLOBAL => set_quest_global_var(world, player, op),
+        QuestAction::STATE => set_step_state(world, player, op),
+        QuestAction::CONTENT => set_step_content(world, player, op),
 
         _ => Err(ExecError::Custom(
-            "The quest action must be accept, finish, fail, clear, finish-parent, rollback, var \
-             or global."
+            "The quest action must be accept, finish, fail, clear, finish-parent, rollback, var, \
+             global, state or content."
                 .to_owned(),
         )),
     }
+}
+
+/// Moves a step to any state, an ended main dropped first when the step must run again.
+fn set_step_state(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
+    let quest = QuestId(op.quest_id);
+    let (to, name) = match op.state {
+        QuestStepState::UNSTARTED => (QuestState::Unstarted, "unstarted"),
+        QuestStepState::RUNNING => (QuestState::Unfinished, "running"),
+        QuestStepState::FINISHED => (QuestState::Finished, "finished"),
+        QuestStepState::FAILED => (QuestState::Failed, "failed"),
+        _ => {
+            let wanted = "The quest state must be unstarted, running, finished or failed.";
+            return Err(ExecError::Custom(wanted.to_owned()));
+        }
+    };
+
+    set_state(world, player, quest, to).map_err(|error| match error {
+        QuestError::NotLive(_) => ExecError::QuestRefused(format!(
+            "Quest {quest} is not running, so it cannot be set to {name}."
+        )),
+        error => ExecError::QuestRefused(quest_refusal(&error)),
+    })?;
+
+    Ok(vec![text!(
+        "Set quest {quest:value} to {name:value}.",
+        quest,
+        name
+    )])
+}
+
+/// Sets one finish or fail content of a running step, which then finishes or fails if it holds.
+fn set_step_content(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+) -> Result<Vec<Text>, ExecError> {
+    let (quest, index) = (QuestId(op.quest_id), op.index);
+    let (list, name) = match op.list {
+        QuestContentList::FINISH => (ContentList::Finish, "finish"),
+        QuestContentList::FAIL => (ContentList::Fail, "fail"),
+        _ => {
+            let wanted = "The content list must be finish or fail.";
+            return Err(ExecError::Custom(wanted.to_owned()));
+        }
+    };
+
+    let Ok(asked) = u32::try_from(op.value) else {
+        let negative = format!("The progress must be 0 or more, not {}.", op.value);
+        return Err(ExecError::Custom(negative));
+    };
+    let progress = set_content(world, player, quest, list, index as usize, asked).map_err(
+        |error| match error {
+            QuestError::NotLive(_) => ExecError::Custom(format!(
+                "Quest {quest} is not running, so its progress cannot be set."
+            )),
+            QuestError::NoContent { len, .. } => ExecError::Custom(format!(
+                "Quest {quest} has no {name} content {index}; its {name} list holds {len}."
+            )),
+            error => ExecError::QuestRefused(quest_refusal(&error)),
+        },
+    )?;
+
+    Ok(vec![text!(
+        "Set {name:value} content {index:value} of quest {quest:value} to {progress:value}.",
+        name,
+        index,
+        quest,
+        progress
+    )])
 }
 
 /// Sets a quest var as `SET_QUEST_VAR` does, so the conds reading it recheck.
@@ -968,7 +1060,7 @@ mod tests {
         AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
         PlayerDieType, TalkId, Uid, UnixMillis,
     };
-    use open_shen_types::{PointId, SceneType};
+    use open_shen_types::{PointId, SceneType, Vec2};
     use open_shen_world_ability::Abilities;
     use open_shen_world_combat::StaminaRecovery;
     use open_shen_world_combat::vitals::stamina::StaminaMotion;
@@ -982,6 +1074,7 @@ mod tests {
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
+    use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
@@ -1961,7 +2054,7 @@ mod tests {
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
         let unset_text = "The quest action must be accept, finish, fail, clear, finish-parent, \
-                          rollback, var or global.";
+                          rollback, var, global, state or content.";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(again, not_live(FIRST));
     }
@@ -2002,6 +2095,60 @@ mod tests {
         assert_eq!(rowless, Err(ExecError::QuestRefused(refused)));
         assert_eq!(unended, reply(open));
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
+    }
+
+    #[test]
+    fn setting_a_quest_state_names_the_state_and_refuses_an_unknown_quest() {
+        let mut quests = QuestWorld::new();
+        let set = |quests: &mut QuestWorld, quest: QuestId, state| {
+            quests.run_op(QuestOp {
+                action: QuestAction::STATE,
+                quest_id: quest.0,
+                state,
+                ..QuestOp::default()
+            })
+        };
+
+        let finished = set(&mut quests, FIRST, QuestStepState::FINISHED);
+        let unknown = set(&mut quests, QuestId(99_999), QuestStepState::RUNNING);
+
+        let refused = "No quest has the id 99999.".to_owned();
+        assert_eq!(finished, reply("Set quest 90101 to finished."));
+        assert_eq!(quests.state(FIRST), QuestState::Finished);
+        assert_eq!(quests.state(NEXT), QuestState::Unfinished);
+        assert_eq!(unknown, Err(ExecError::QuestRefused(refused)));
+    }
+
+    #[test]
+    fn setting_a_content_finishes_a_running_step_and_refuses_an_idle_step_or_a_bad_index() {
+        let mut quests = QuestWorld::new();
+        let set = |quests: &mut QuestWorld, index, value| {
+            quests.run_op(QuestOp {
+                action: QuestAction::CONTENT,
+                quest_id: FIRST.0,
+                list: QuestContentList::FINISH,
+                index,
+                value,
+                ..QuestOp::default()
+            })
+        };
+
+        let idle = set(&mut quests, 0, 1);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        let past = set(&mut quests, 1, 1);
+        let negative = set(&mut quests, 0, -1);
+        let still = quests.state(FIRST);
+        let reached = set(&mut quests, 0, 9);
+
+        let idle_text = "Quest 90101 is not running, so its progress cannot be set.";
+        let past_text = "Quest 90101 has no finish content 1; its finish list holds 1.";
+        let negative_text = "The progress must be 0 or more, not -1.";
+        assert_eq!(idle, Err(ExecError::Custom(idle_text.to_owned())));
+        assert_eq!(past, Err(ExecError::Custom(past_text.to_owned())));
+        assert_eq!(negative, Err(ExecError::Custom(negative_text.to_owned())));
+        assert_eq!(still, QuestState::Unfinished);
+        assert_eq!(reached, reply("Set finish content 0 of quest 90101 to 1."));
+        assert_eq!(quests.state(FIRST), QuestState::Finished);
     }
 
     #[test]
@@ -2605,6 +2752,53 @@ mod tests {
             (dest.scene_id, dest.pos, dest.rot),
             (SceneId(3), spot, facing)
         );
+    }
+
+    #[test]
+    fn a_born_teleport_lands_on_the_scenes_born_point_and_refuses_an_unknown_scene() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let world_scene = SceneRow {
+            id: SceneId(3),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
+            ..SceneTables::default()
+        });
+
+        world.insert_resource(GameData(Arc::new(pack)));
+        let born_pos = Vec3 { x: 2747.0, y: 194.0, z: -1719.0 };
+        let layout = SceneLayout {
+            begin: Vec2::new(-5000.0, -5000.0),
+            size: Vec2::new(10000.0, 10000.0),
+            born_pos,
+            born_rot: Vec3::ZERO,
+            die_y: -1000.0,
+        };
+        let layouts = HashMap::from([(SceneId(3), layout)]);
+        world.insert_resource(SceneLayouts(Arc::new(layouts)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let born = |scene_id| {
+            op(admin_op::Op::Teleport(TeleportOp {
+                scene_id,
+                born: true,
+                ..TeleportOp::default()
+            }))
+        };
+
+        let unknown = exec(&mut world, player, &born(404), Lang::En);
+        let landed = exec(&mut world, player, &born(3), Lang::En);
+
+        let dest = world.get::<Entering>(player).unwrap().dest;
+        let text = "Teleported player 100000001 to the born point of scene 3.";
+        assert_eq!(unknown, Err(ExecError::Rejected(Retcode::INVALID_SCENE_ID)));
+        assert_eq!(landed, reply(text));
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), born_pos));
     }
 
     #[cfg(feature = "feature-shop")]

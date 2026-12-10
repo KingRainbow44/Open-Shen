@@ -67,11 +67,13 @@ pub const SPLIT_COMMANDS: &[SplitCommand] = &[
         subcommands: &[
             "accept",
             "clear",
+            "content",
             "fail",
             "finish",
             "finish_parent",
             "global",
             "rollback",
+            "state",
             "var",
         ],
         extra: &["force"],
