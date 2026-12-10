@@ -2,16 +2,15 @@
 
 use std::cmp::Ordering;
 
-use open_shen_types::{PermissionSet, Uid};
+use open_shen_types::PermissionSet;
 
 use crate::arg::{ArgType, ArgValue};
 use crate::args::Args;
 use crate::error::{ErrorKind, Expectation, ParseError, closest};
 use crate::help::HelpLayout;
-use crate::lookup::{Lookup, LookupCx, LookupKey};
+use crate::lookup::{Lookup, LookupCx};
 use crate::named;
 use crate::player::{self, Caller, PlayerSpec, Players};
-use crate::position::{AXES, Axis, Position};
 use crate::reader::{self, Word, quote};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, RunId, TargetRule};
 
@@ -182,7 +181,7 @@ pub(crate) struct State {
     pub(crate) args: Args,
     pub(crate) target: Option<PlayerSpec>,
     pub(crate) path: Vec<NodeId>,
-    canonical: Vec<String>,
+    pub(crate) canonical: Vec<String>,
     target_at: Option<usize>,
     target_left_out: bool,
     /// Which of the line's words the typed target was.
@@ -235,13 +234,13 @@ impl State {
 /// Why one reading of the line stopped, at which word.
 #[derive(Debug)]
 pub(crate) struct Fail {
-    pos: usize,
-    node: NodeId,
-    kind: FailKind,
+    pub(crate) pos: usize,
+    pub(crate) node: NodeId,
+    pub(crate) kind: FailKind,
 }
 
 #[derive(Debug)]
-enum FailKind {
+pub(crate) enum FailKind {
     /// One alternative's own error; merged with others at the same word, it becomes `expected`.
     Specific(ErrorKind, Expectation),
     Expected(Vec<Expectation>, Vec<Box<str>>),
@@ -260,7 +259,12 @@ impl Fail {
         }
     }
 
-    fn specific(pos: usize, node: NodeId, kind: ErrorKind, expected: Expectation) -> Self {
+    pub(crate) fn specific(
+        pos: usize,
+        node: NodeId,
+        kind: ErrorKind,
+        expected: Expectation,
+    ) -> Self {
         Self {
             pos,
             node,
@@ -269,7 +273,7 @@ impl Fail {
     }
 
     /// The error at the furthest word; at one word, every alternative's expectations merge.
-    fn furthest(mut fails: Vec<Fail>) -> Fail {
+    pub(crate) fn furthest(mut fails: Vec<Fail>) -> Fail {
         let pos = fails
             .iter()
             .map(|fail| fail.pos)
@@ -399,7 +403,7 @@ impl<'a, H> Walk<'a, H> {
         named::split(text, &self.every_param).is_some()
     }
 
-    fn walk(&self, state: State) -> Result<State, Fail> {
+    pub(crate) fn walk(&self, state: State) -> Result<State, Fail> {
         let node = self.tree.node(state.node);
         let Some(word) = self.words.get(state.pos) else {
             return match node.run {
@@ -837,144 +841,6 @@ impl<'a, H> Walk<'a, H> {
         })
     }
 
-    /// A player or `x y z`; a location may add a scene after `x y z` only.
-    fn position(&self, state: &State, id: NodeId, name: &str, ty: &ArgType) -> Result<State, Fail> {
-        let reading = self
-            .read_position(state)
-            .map_err(|(pos, kind)| Fail::specific(pos, state.node, kind, argument(name)))?;
-
-        match reading {
-            Reading::Player(uid) => {
-                let next = self.take_position(state, id, name, Position::Player(uid));
-                match self.walk(next) {
-                    Err(stopped) if *ty == ArgType::Location => {
-                        Err(self.scene_after_player(stopped, state.pos + 1))
-                    }
-                    walked => walked,
-                }
-            }
-            Reading::Axes(axes) if *ty == ArgType::Location => {
-                self.location_axes(state, id, name, axes)
-            }
-            Reading::Axes(axes) => {
-                let position = Position::Axes { axes, scene: None };
-                self.walk(self.take_position(state, id, name, position))
-            }
-        }
-    }
-
-    /// Three words that all read as axes, else one word as a player; the error's word on a miss.
-    pub(crate) fn read_position(&self, state: &State) -> Result<Reading, (usize, ErrorKind)> {
-        let rest = &self.words[state.pos..];
-        let words = &rest[..rest.len().min(AXES.len())];
-        let axes: Vec<Option<Axis>> = words.iter().map(|word| Axis::parse(&word.text)).collect();
-        if let [Some(x), Some(y), Some(z)] = axes[..] {
-            return Ok(Reading::Axes([x, y, z]));
-        }
-
-        let Some(first) = words.first() else {
-            return Err((state.pos, ErrorKind::Incomplete));
-        };
-        let meant_axes = first.text.starts_with('~') || first.text.parse::<f32>().is_ok();
-
-        match player::one(first, self.cx.caller, self.cx.players) {
-            Ok(uid) => Ok(Reading::Player(uid)),
-            Err(kind) if !meant_axes => Err((state.pos, kind)),
-            Err(_) => match axes.iter().position(Option::is_none) {
-                Some(at) => {
-                    let got = words[at].text.as_str().into();
-                    Err((
-                        state.pos + at,
-                        ErrorKind::NotACoordinate { axis: AXES[at], got },
-                    ))
-                }
-                None => Err((
-                    state.pos + axes.len(),
-                    ErrorKind::ShortPosition { got: axes.len() },
-                )),
-            },
-        }
-    }
-
-    /// `x y z`, then a scene when the next word reads as one, else none.
-    fn location_axes(
-        &self,
-        state: &State,
-        id: NodeId,
-        name: &str,
-        axes: [Axis; 3],
-    ) -> Result<State, Fail> {
-        let mut fails = Vec::new();
-        let at = state.pos + AXES.len();
-        if let Some(word) = self.words.get(at).filter(|word| !self.looks_named(word)) {
-            match self.scene(word, state) {
-                Ok(scene) => {
-                    let position = Position::Axes { axes, scene: Some(scene) };
-                    match self.walk(self.take_position(state, id, name, position)) {
-                        Ok(done) => return Ok(done),
-                        Err(fail) => fails.push(fail),
-                    }
-                }
-                Err(kind) => fails.push(Fail::specific(at, state.node, kind, argument("scene"))),
-            }
-        }
-
-        let position = Position::Axes { axes, scene: None };
-        match self.walk(self.take_position(state, id, name, position)) {
-            Ok(done) => Ok(done),
-            Err(fail) => {
-                fails.push(fail);
-                Err(Fail::furthest(fails))
-            }
-        }
-    }
-
-    /// A scene id or name, through the same lookup a `scene` argument uses.
-    pub(crate) fn scene(&self, word: &Word, state: &State) -> Result<u32, ErrorKind> {
-        let scene = ArgType::lookup(LookupKey::Scene);
-
-        match self.parse_value(&scene, "scene", word, state)? {
-            ArgValue::Id(id) => Ok(id),
-            _ => Err(ErrorKind::BadId {
-                noun: LookupKey::Scene.noun(),
-                got: word.text.as_str().into(),
-            }),
-        }
-    }
-
-    /// The word past a player was nothing the tree takes, so it was meant as a scene.
-    fn scene_after_player(&self, stopped: Fail, at: usize) -> Fail {
-        let unread = matches!(stopped.kind, FailKind::Weak(_)) && stopped.pos == at;
-        match self.words.get(at) {
-            Some(word) if unread => {
-                let kind = ErrorKind::SceneAfterPlayer { got: word.text.as_str().into() };
-                Fail::specific(at, stopped.node, kind, argument("scene"))
-            }
-            _ => stopped,
-        }
-    }
-
-    /// On the position's node, past the one, three or four words `position` was read from.
-    pub(crate) fn take_position(
-        &self,
-        state: &State,
-        id: NodeId,
-        name: &str,
-        position: Position,
-    ) -> State {
-        let words = match &position {
-            Position::Player(_) => 1,
-            Position::Axes { scene, .. } => AXES.len() + usize::from(scene.is_some()),
-        };
-
-        let mut next = state.enter(id, state.pos + words);
-        let value = ArgValue::Position(position);
-        value.canonical(&mut next.canonical);
-        next.args.insert(name, value);
-
-        next
-    }
-
     /// Every word from here on must be a named parameter in scope, each at most once.
     pub(crate) fn named(&self, mut state: State) -> Result<State, Fail> {
         let scope = state.scope(self.tree);
@@ -1063,14 +929,7 @@ impl<'a, H> Walk<'a, H> {
     }
 }
 
-/// What a position slot's words read as, before a location looks for its scene.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Reading {
-    Player(Uid),
-    Axes([Axis; 3]),
-}
-
-fn argument(name: &str) -> Expectation {
+pub(crate) fn argument(name: &str) -> Expectation {
     Expectation::Argument(name.into())
 }
 
@@ -1087,6 +946,7 @@ mod tests {
 
     use super::*;
     use crate::lookup::LookupKey;
+    use crate::position::{Axis, Position};
     use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
     use crate::tree::{CommandDef, arg, command, literal, player};
 

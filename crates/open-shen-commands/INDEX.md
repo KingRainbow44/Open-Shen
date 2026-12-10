@@ -42,8 +42,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait, `Caller` and
   `OnlinePlayer::reads_back`, `Candidate::reads_back` for a nickname in a player slot.
 - `src/position.rs`: `Position` (a player, or three `Axis` values, absolute or `~` relative, and a
-  location's scene), `Origin`, the caller's scene and position, and `Unresolved`, why `~` could not
-  be made absolute.
+  location's scene), `Origin`, the caller's scene and position, `Unresolved`, why `~` could not
+  be made absolute, and the walk's reading of a position slot (`Reading`, one player or three
+  axes, then a location's scene).
 - `src/reader.rs`: The tokenizer every frontend reads lines with, the CLI's `command_line` its
   inverse, with spans, partial reads, `quote` and `Word::typed`, a word written back as typed.
 - `src/registry.rs`: `CommandRegistry` with the `help` and `target` builtins, other games'
