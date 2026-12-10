@@ -87,7 +87,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (`replace_permissions` too, a typed line's row carrying it), `find_players`, `player_status`,
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
-  and discard, `proto_op` on every gate, `set_maintenance`, `list_audit`, the region clock op on
+  and discard, `proto_op` on every gate (a typed call's row carrying both lines),
+  `set_maintenance`, `list_audit`, the region clock op on
   sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
   (`clock.rs`); `audit` and the one row each call ends with, a routed custom op named by its
   command and carrying both lines, and `audit_outcome` (a reply's row: "ok", or a warning's or
