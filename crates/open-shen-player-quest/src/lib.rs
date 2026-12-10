@@ -11,6 +11,7 @@ pub mod daily;
 pub mod error;
 pub mod event;
 pub mod exec;
+mod focus;
 pub mod gate;
 pub mod giving;
 mod handlers;
@@ -98,6 +99,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, story::coop::on_login);
     registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
+    registrar.login_notify(BURST_RANK, focus::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
@@ -107,6 +109,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<event::DailyTaskFinished>(story::personal_line::on_daily_task_finished);
     registrar.on_event::<event::ParentQuestStateChanged>(daily::on_parent_quest_changed);
     registrar.on_event::<event::ParentQuestStateChanged>(talk::anecdote::on_parent_quest_changed);
+    registrar.on_event::<event::ParentQuestStateChanged>(focus::on_parent_quest_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_event::<WallClockRewound>(vars::time::on_clock_rewound);
     registrar.on_request(vars::on_update_quest_var);
@@ -114,8 +117,8 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(handlers::on_add_content_progress_batch);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
-    registrar.on_request(handlers::on_focus_quit);
-    registrar.on_request(handlers::on_quick_launch);
+    registrar.on_request(focus::on_focus_quit);
+    registrar.on_request(focus::on_quick_launch);
     registrar.on_request(handlers::on_unlock_external_system);
     registrar.on_request(occupancy::on_get_lacking_resource);
     registrar.on_notify(pages::abyss_war::on_start_level);
@@ -177,6 +180,10 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             trigger::on_player_event(world, event);
             story::personal_line::refresh(world, event.player);
             story::coop::refresh(world, event.player);
+        }
+        PlayerEventKind::OpenStateChanged { .. } => {
+            trigger::on_player_event(world, event);
+            focus::refresh(world, event.player);
         }
         _ => trigger::on_player_event(world, event),
     }

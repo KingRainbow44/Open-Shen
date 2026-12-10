@@ -205,6 +205,8 @@ pub struct QuestBook {
     pub(crate) last_dungeon_settle: BTreeMap<DungeonId, DungeonSettle>,
     /// Cleared only by queued triggers, so a logout saves it.
     pub(crate) unsettled_dungeon: Option<DungeonId>,
+    /// The main in focus mode, which only the quest menu enters.
+    pub(crate) focus: Option<MainQuestId>,
 }
 
 impl QuestBook {

@@ -7,7 +7,7 @@ use open_shen_types::{MainQuestId, QuestId, Uid};
 
 use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
-use crate::{occupancy, pages::inference, random};
+use crate::{focus, occupancy, pages::inference, random};
 
 /// `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
@@ -89,6 +89,7 @@ fn parent_wire(
     quest: &QuestTables,
 ) -> wire::ParentQuest {
     let mut wire = parent_proto(parent, quest);
+    wire.is_focus_mode = focus::focused(world, player) == Some(parent.id);
     let Some(info) = random::info_of(world, player, parent.id) else {
         return wire;
     };

@@ -12,6 +12,8 @@ message QuestCompBin {
   map<uint32, uint32> last_dungeon_settle = 5;
   // Chapters a quest was accepted into while their activity was open.
   repeated uint32 pre_open_chapters = 6;
+  // The main the quest menu's focus mode holds, 0 for none.
+  uint32 focus_main_id = 7;
 }
 
 message SubQuestBin {
