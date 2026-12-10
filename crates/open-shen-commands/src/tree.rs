@@ -339,9 +339,20 @@ impl<H: Clone> CommandDef<H> {
 
         let mut root = self.root;
         if let Some(base) = &base {
+            // Only a `grant` may repeat a node; two implied ones mean two literals clash.
+            let mut implied: Vec<Box<str>> = Vec::new();
             let optional = root.optional.as_deref_mut();
             for child in root.children.iter_mut().chain(optional) {
-                child.imply_subcommand(base);
+                let Some(node) = child.imply_subcommand(base) else {
+                    continue;
+                };
+
+                if implied.contains(&node) {
+                    let command = root.kind.name().into();
+                    return Err(RegistryError::NodeCollision { command, node });
+                }
+
+                implied.push(node);
             }
         }
 
@@ -446,14 +457,21 @@ impl<H> NodeDef<H> {
         }
     }
 
-    fn imply_subcommand(&mut self, base: &PermissionNode) {
-        if let NodeKind::Literal { name, .. } = &self.kind
-            && !self.value
-            && self.sub.is_none()
-        {
-            let word = name.replace('-', "_");
-            self.sub = Some(format!("{}.{word}", base.as_str()).into());
+    /// The node this literal now implies, unless it is a value or names its own.
+    fn imply_subcommand(&mut self, base: &PermissionNode) -> Option<Box<str>> {
+        let NodeKind::Literal { name, .. } = &self.kind else {
+            return None;
+        };
+
+        if self.value || self.sub.is_some() {
+            return None;
         }
+
+        let word = name.replace('-', "_");
+        let node: Box<str> = format!("{}.{word}", base.as_str()).into();
+        self.sub = Some(node.clone());
+
+        Some(node)
     }
 }
 

@@ -339,7 +339,7 @@ impl<H> CommandTree<H> {
         }
     }
 
-    /// The command's node, its `.others` and every subcommand node: valid, distinct, below it.
+    /// The command's node and every subcommand node: valid, below it and never its `.others`.
     fn check_nodes(&self) -> Result<(), RegistryError> {
         let Some(base) = self.permission() else {
             return Err(RegistryError::NoPermission(self.name().into()));
@@ -360,7 +360,7 @@ impl<H> CommandTree<H> {
                 return Err(RegistryError::BadNode(node.as_str().into()));
             }
 
-            // A subcommand node may repeat across branches, never as `.others`.
+            // A wire tree can't tell implied from granted, so `compile` checks implied repeats.
             if *node == granted[0] {
                 return Err(self.collision(node));
             }
@@ -1024,6 +1024,21 @@ mod tests {
             built(vec![others]).err(),
             Some(RegistryError::NodeCollision { .. })
         ));
+    }
+
+    #[test]
+    fn sibling_literals_implying_one_subcommand_node_fail_the_build() {
+        let def = command("quest", "command.quest")
+            .then(literal("finish-parent").runs("x"))
+            .then(literal("finish_parent").runs("y"));
+
+        assert_eq!(
+            built(vec![def]).err(),
+            Some(RegistryError::NodeCollision {
+                command: "quest".into(),
+                node: "command.quest.finish_parent".into()
+            })
+        );
     }
 
     #[test]
