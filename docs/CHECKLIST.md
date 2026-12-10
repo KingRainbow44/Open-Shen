@@ -14,7 +14,7 @@ them the in-game tests) in `docs/CATALOGUE.md`, which holds the details and the 
    unticked tests of each feature that match its setup.
 4. **Blocked and waiting**: blocked is what we cannot obtain (a path 7.2 lacks, server data no
    packet carries or a limited event that never reruns, a human decision); waiting is what is
-   obtainable and queued (a build, client recovery, server data).
+   obtainable and queued (a build, client recovery, a host, server data).
 
 Upkeep: a change that opens or closes an item updates this file in the same change. Tick a line
 here only when every ID on it is done in the catalogue (built, or every listed test ticked), then
@@ -579,7 +579,7 @@ Setup batches first, then the rest by sub-area.
 
 Bugs are in section 1. Blocked is data or a path we cannot obtain, with the reason: human
 decisions, prerequisites, then server data (079 entry titles). Waiting is obtainable and
-queued: builds, client recovery by method, then server data.
+queued: builds, client recovery by method, hosts, then server data.
 
 ### Blocked
 
@@ -669,7 +669,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (no 7.2 code reads `GetPlayerTokenRsp`'s unnamed bools 646, 11, 1352, 74 and 1: both reply handlers hand the reply to virtualized code, so the white list flag names stay guesses, 009 12-04): PLT-92, PRO-13
 - [ ] prerequisite (focus mode is entered only through quick launch, refused by PRO-331): PRO-330 (test)
 - [ ] prerequisite (no tower defense level opens: PRO-335 refuses the entry): PRO-336 (test)
-- [ ] prerequisite (a Windows host, which this rig lacks): ACC-363 (test)
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
@@ -749,6 +748,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
   undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
   a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
+- [ ] host (a Windows machine or VM): ACC-363 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)

@@ -22,6 +22,7 @@ client. `docs/CHECKLIST.md` orders everything still open; this file is where the
     `waiting: build (<what>)`; `blocked: server data (079 "<entry title>": <why not>)`,
     `blocked: human decision (<question>)`, `blocked: bug <id>`, and on a test
     `blocked: prerequisite (<what>)` when it needs a path 7.2 lacks.
+  - `waiting: host (<what>)`: a host or machine this rig lacks but could obtain.
   - `FAIL <date> <id>: <what was seen>` under a failing test. It stays until the test passes; then
     delete it and tick the test. Ids come from the client test runs (`L6-4`, `B-9`, `R04-2`, ...);
     `CAT-n` marks a failure filed here without one.
@@ -1483,25 +1484,25 @@ Crates: game (`commands/`, `console.rs`, `chat.rs`, `gm_talk.rs`), commands, com
   - [ ] **In-game:** in the all-in-one on a terminal, type `hel` at the console prompt and press Tab; the typed keys show at the prompt, Tab completes `help`, and Enter prints the command list.
     - reopened 2026-12-10: the Terminal refactor changed the code behind it
   - [ ] **In-game:** on a Windows host, run the all-in-one in a console window, type `hel` at the console prompt and press Tab; Tab completes `help`, and Enter prints the command list.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, in a console window, run `help`, then press Up at the empty prompt; the prompt shows `help` again.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, in a console window, type `gi` at the console prompt; grey text after the cursor shows `ve`, the rest of `give`, and the Right arrow key inserts it.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, press Ctrl+C at the empty console prompt; the log shows `shutdown requested` and the server stops with exit code 0.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, in a console window, press Ctrl+Break with a command typed at the prompt; the log shows `shutdown requested`, the servers stop, and the process exits with code 0.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, log in, walk, then close the server's console window; the process is gone within about 6 s, and after a restart the avatar spawns at its last position or an older one, since the saves may not finish.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, start the all-in-one from a program that hosts it in a pseudoconsole (`CreatePseudoConsole`); Tab completes `hel` to `help`, Up recalls the last command, a hint shows, and log lines print above the prompt.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, from a program that hosts the all-in-one in a pseudoconsole, write `\x03` to the pseudoconsole's input pipe at the empty prompt; the log shows `shutdown requested` and the process exits with code 0.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, start the all-in-one with `CREATE_NEW_PROCESS_GROUP`, then call `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, <its pid>)`; the log shows `shutdown requested`, the servers stop, and the process exits with code 0.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
   - [ ] **In-game:** on a Windows host, start the all-in-one with `CREATE_NEW_PROCESS_GROUP` from a program sharing its console, then press Ctrl+C at the empty console prompt; the log shows `shutdown requested`, the process exits with code 0, and the host program keeps running.
-    - blocked: prerequisite (a Windows host, which this rig lacks)
+    - waiting: host (a Windows machine or VM)
 - [x] **ACC-209** The chat console (the contact itself is FEA-95): lines sent to the Server contact run as commands, answered in order on one worker per player and login (a line from an ended login is dropped), the remembered target kept until `target off`, long replies split into 500-character messages (at most 10, the tenth a cut notice when more would follow). A reply to a line that left its target out for the remembered one (run, refused or denied, not answered as unknown) ends on "Commands aim at <target>.": on its last message when that fits, else as a message of its own, left out when that would be an eleventh message or the reply was cut.
   - unit-tested: game `a_players_lines_are_answered_in_order_in_their_world`, `a_target_is_remembered_until_target_off`, `a_worker_from_an_earlier_login_neither_runs_nor_answers`, `a_rebound_login_gets_a_worker_of_its_own`, `a_full_line_queue_answers_busy`, `a_line_typing_its_own_target_does_not_end_on_the_remembered_one`, `only_a_line_leaving_its_target_out_is_marked_as_using_the_remembered_one`; command-dispatch `a_refusal_says_whether_the_line_left_its_target_out_for_the_remembered_one`; commands `chat_starts_a_new_message_when_the_next_line_would_pass_500_characters`, `a_line_too_long_for_one_message_is_cut_without_markup`, `a_reply_past_ten_messages_ends_on_a_cut_notice`, `an_ending_that_fills_the_last_message_to_500_characters_joins_it`, `an_ending_one_character_past_500_gets_a_message_of_its_own`, `an_ending_joins_the_tenth_message_when_it_has_room`, `an_ending_with_no_room_in_ten_full_messages_is_left_out`, `a_cut_reply_ends_on_its_cut_notice_without_the_ending`, `only_a_line_that_leaves_its_target_out_says_so`
   - [x] **In-game:** Chat console target: send the server contact `target @<your uid>`, then `give @s 202 1`; the first reply says commands now aim at you and the second grants to you, in that order.
