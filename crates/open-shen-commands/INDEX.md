@@ -14,13 +14,15 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   canonical forms;
   `duration_seconds` reads `90` or descending `d`, `h`, `m`, `s` groups (`1h30m`) as seconds.
 - `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
-  panicking.
+  panicking; `destinations`, the players its positions name, and `resolve_positions`, which makes
+  every `~` absolute.
 - `src/doc.rs`: `CommandRegistry::reference`, the Markdown command reference page: summary, usage
   lines, named parameters, aliases, target and nodes per command.
 - `src/error.rs`: `ParseError` and `ErrorKind` with their messages, `Failure` for handlers, the
   did-you-mean over `strsim`.
 - `src/grant.rs`: Permissions a parsed line needs, `.others` and `command.selector.many` after
-  target expansion, `allowed_nodes` and `allows_any`.
+  target expansion (a position's named player counts for `.others` like a target), `allowed_nodes`
+  and `allows_any`.
 - `src/help.rs`: `HelpLayout` and `list`, `page`, `describe` and `unknown_command` on the
   registry: what a caller may run, paged for the terminal or chat (`paged`, also for a list
   built elsewhere), one command's paths, parameters, aliases, target and nodes.
