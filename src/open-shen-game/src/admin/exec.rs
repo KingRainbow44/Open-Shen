@@ -806,7 +806,7 @@ fn map_category(category: UnlockMapCategory) -> Result<MapCategory, ExecError> {
         UnlockMapCategory::DOMAINS => Ok(MapCategory::Domains),
         UnlockMapCategory::WORLD => Ok(MapCategory::World),
         _ => Err(ExecError::Custom(
-            "The map category must be waypoints, statues, domains or world.".to_owned(),
+            "The map category must be all, waypoints, statues, domains or world.".to_owned(),
         )),
     }
 }
