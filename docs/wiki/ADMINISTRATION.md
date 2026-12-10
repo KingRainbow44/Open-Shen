@@ -243,7 +243,8 @@ To make an existing account an administrator instead, use `account permissions`.
 An account's permissions are a comma-separated list of nodes:
 
 - `command.give` allows the player to run `give` on themselves. `command.give.others` also allows
-  them to target another player.
+  them to target another player. A line that names another player as a position, such as
+  `tp @s <player>`, needs the `.others` node as well.
 - `command.selector.many` allows the selectors for several players, `@a` (every player online in
   the region) and `@w` (every player in the world of the caller, or of the remembered target),
   on top of the command's own node and its `.others` node. A selector that reaches only the

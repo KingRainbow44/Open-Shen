@@ -22,15 +22,15 @@ Each usage line is one form of the command:
   leave `<player>` out;
 - `<player|x y z>` is a position: one player online on the target's game server, written as for
   `<player>` but never `@a` or `@w`, or three coordinates. A coordinate is a number, `~` for the
-  caller's own on that axis, or `~` followed by a number to add to it (`~ ~10 ~`, `100 ~ ~-5`).
-  `~` reads the position of the player who runs the line, so the console, the CLI and the admin
-  API type numbers. A `[scene]` may follow three coordinates only, and with `~` it must be the
-  caller's own scene.
+  caller's own coordinate on that axis, or `~` followed by a number to add to it (`~ ~10 ~`,
+  `100 ~ ~-5`). `~` reads the position of the player who runs the line, so the console, the CLI
+  and the admin API must type numbers, and it may only move a player in the caller's own world. A
+  `[scene]` may follow three coordinates only, and with `~` it must be the caller's own scene.
 
 Each section ends with the permission nodes of its command: the command's own node, those of its
 subcommands and of the words and named parameters that need their own grant, and `.others`, which
-a line aimed at another player needs. [Permissions](ADMINISTRATION.md#permissions) describes how
-nodes are granted.
+a line aimed at another player, or naming another player as a position, needs.
+[Permissions](ADMINISTRATION.md#permissions) describes how nodes are granted.
 ";
 
 impl<H> CommandRegistry<H> {
