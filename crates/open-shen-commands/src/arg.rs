@@ -43,7 +43,7 @@ pub enum ArgType {
     },
     /// `@s`, `@<uid>`, `@a`, `@w`, a uid or an online nickname; the command's target.
     Player,
-    /// One player, or `x y z` of floats, `~` or `~<n>`; only `Op` handlers get `~` resolved.
+    /// One player, or `x y z` of floats, `~` or `~<n>`; `~` stays unresolved in forwarded words.
     Position,
     /// A position, then an optional scene after `x y z` only.
     Location,
