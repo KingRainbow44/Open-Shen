@@ -387,7 +387,7 @@ async fn player(
             let on = *state == Switch::On;
             (*uid, Op::Godmode(v1::Godmode { on }))
         }
-        PlayerCommand::Unlockmap { uid } => (*uid, Op::UnlockMap(v1::UnlockMap {})),
+        PlayerCommand::Unlockmap { uid } => (*uid, Op::UnlockMap(v1::UnlockMap::default())),
         PlayerCommand::AuditResult { uid, kind, content, verdict } => {
             let kind = match kind {
                 args::AuditKind::Nickname => v1::audit_result::Kind::Nickname,

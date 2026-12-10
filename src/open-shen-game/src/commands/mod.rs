@@ -187,6 +187,7 @@ mod tests {
             "teleport @s -1.5 2e3 7 3",
             "tp Lumine 1 2 3",
             "unlockmap @s",
+            "unlockmap Lumine REGIONS",
         ];
 
         assert_canonical_round_trips(stock_commands(), &lines);
@@ -229,6 +230,10 @@ mod tests {
             "tp @s 1 2 3",
             "tp @s 1 2 3 3",
             "unlockmap @s",
+            "unlockmap @s waypoints",
+            "unlockmap @s statues",
+            "unlockmap @s domains",
+            "unlockmap @s world",
         ];
 
         assert_lines_need_their_ops_nodes(stock_commands(), &lines);

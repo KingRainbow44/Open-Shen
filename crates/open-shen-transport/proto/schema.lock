@@ -1330,6 +1330,7 @@ message UidStandingRsp
   field 3 deleted_at_ms uint64 implicit
   field 4 purge_after_ms uint64 implicit
 message UnlockMapOp
+  field 1 category UnlockMapCategory implicit
 message UnregisterServerNotify
 message UpdateBlueprintReq
   field 1 uid uint32 implicit
@@ -1573,3 +1574,9 @@ enum TunnelOpenRefusal
   value 0 TUNNEL_OPEN_REFUSAL_NONE
   value 1 TUNNEL_OPEN_REFUSAL_PROTOCOL_MISMATCH
   value 2 TUNNEL_OPEN_REFUSAL_DRAINING
+enum UnlockMapCategory
+  value 0 UNLOCK_MAP_CATEGORY_ALL
+  value 1 UNLOCK_MAP_CATEGORY_WAYPOINTS
+  value 2 UNLOCK_MAP_CATEGORY_STATUES
+  value 3 UNLOCK_MAP_CATEGORY_DOMAINS
+  value 4 UNLOCK_MAP_CATEGORY_WORLD
