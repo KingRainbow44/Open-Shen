@@ -159,6 +159,8 @@ pub enum Unresolved {
          them to you."
     )]
     OtherWorld { uid: Uid },
+    #[error("Player {uid} is offline. This command needs an online player.")]
+    Offline { uid: Uid },
 }
 
 impl<H> Walk<'_, H> {
@@ -475,6 +477,16 @@ mod tests {
             refused.to_string(),
             "Player 100000002 is not in your world, so ~ cannot place them. Use tp @100000002 @s \
              to bring them to you."
+        );
+    }
+
+    #[test]
+    fn an_offline_player_is_told_offline_rather_than_pointed_at_the_player_form() {
+        let refused = Unresolved::Offline { uid: Uid(100_000_002) };
+
+        assert_eq!(
+            refused.to_string(),
+            "Player 100000002 is offline. This command needs an online player."
         );
     }
 
