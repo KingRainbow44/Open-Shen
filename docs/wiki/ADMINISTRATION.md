@@ -144,6 +144,7 @@ eu-cli run --uid 100000001 -- give 202 10
 
 `--uid` is the remembered target: a line that leaves out its target runs on that player, and a
 target typed in the line takes precedence.
+`run` keeps no target between lines, so it refuses a `target` line; pass `--uid` instead.
 
 `shell` reads command lines one after another, for interactive use:
 
