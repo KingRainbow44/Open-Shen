@@ -108,6 +108,7 @@ open-shen-world-play = { workspace = true, optional = true }
 open-shen-world-scene = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
+rustyline = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 strsim = { workspace = true }
@@ -118,7 +119,9 @@ tracing = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
-rustyline = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 
 [build-dependencies]
 open-shen-protobuf-compiler = { workspace = true }

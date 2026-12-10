@@ -53,7 +53,6 @@ impl ConsoleHandle {
     }
 
     /// What the operator may type at `cursor`, a byte offset into `text`.
-    #[cfg(unix)]
     pub(crate) fn suggest(
         &self,
         text: &str,
@@ -72,7 +71,6 @@ impl ConsoleHandle {
     }
 
     /// The players `suggest` completes now; nobody before `run` serves.
-    #[cfg(unix)]
     pub(crate) async fn players(&self) -> Box<dyn Players + Send + Sync> {
         match self.get() {
             Some(console) => console.dispatcher.players().await,

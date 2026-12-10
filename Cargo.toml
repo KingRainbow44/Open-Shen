@@ -127,6 +127,7 @@ tower = "0.5.3"
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"
+windows-sys = "0.61.2"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 ys-kcp = { version = "1.2.2", features = ["byte-check"] }
 zeroize = "1.9.1"

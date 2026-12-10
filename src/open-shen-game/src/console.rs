@@ -12,14 +12,9 @@ use crate::config::ConsoleColor;
 use crate::{GameConfig, GameError, GameServer};
 
 /// Reads lines until EOF or `shutdown`, through the line editor when the terminal can hold one.
-pub async fn run_stdin(
-    handle: ConsoleHandle,
-    #[cfg_attr(not(unix), expect(unused_variables))] color: ConsoleColor,
-    shutdown: CancellationToken,
-) {
+pub async fn run_stdin(handle: ConsoleHandle, color: ConsoleColor, shutdown: CancellationToken) {
     ignore_sigttin();
 
-    #[cfg(unix)]
     if let Some(editor) = editor::start(&handle, color, &shutdown) {
         return editor.serve(&handle, &shutdown).await;
     }
@@ -136,14 +131,18 @@ fn ignore_sigttin() {
 fn ignore_sigttin() {}
 
 /// The line editor: history, Tab completion, hints, and log lines printed above the prompt.
-#[cfg(unix)]
 mod editor {
     use std::borrow::Cow;
     use std::ffi::OsStr;
-    use std::io::{self, IsTerminal, Write};
+    #[cfg(unix)]
+    use std::io::Write;
+    use std::io::{self, IsTerminal};
+    #[cfg(unix)]
     use std::mem::MaybeUninit;
+    #[cfg(unix)]
+    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc as std_mpsc};
+    use std::sync::{Arc, Mutex, PoisonError, mpsc as std_mpsc};
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
@@ -163,6 +162,8 @@ mod editor {
     use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
     use tracing::{debug, info, warn};
+    #[cfg(windows)]
+    use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
 
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
@@ -178,6 +179,7 @@ mod editor {
     /// Log lines waiting for the editor; past this, a line goes straight to stdout.
     const QUEUED_LOG_LINES: usize = 1024;
 
+    #[cfg(unix)]
     static SAVED: OnceLock<SavedMode> = OnceLock::new();
     /// Set around `readline`, the only time the terminal is raw.
     static READING: AtomicBool = AtomicBool::new(false);
@@ -199,10 +201,11 @@ mod editor {
         color: ConsoleColor,
         shutdown: &CancellationToken,
     ) -> Option<Editor> {
-        if !usable() {
+        if !Terminal::current().holds_editor() {
             return None;
         }
 
+        #[cfg(unix)]
         let saved = SavedMode::read()?;
         let color = color_depth(
             color,
@@ -256,8 +259,11 @@ mod editor {
             }
         };
 
-        ignore_sigttou();
-        hold_terminal(saved);
+        #[cfg(unix)]
+        {
+            ignore_sigttou();
+            hold_terminal(saved);
+        }
 
         Some(Editor {
             lines,
@@ -303,6 +309,7 @@ mod editor {
 
             // Nothing cancels a read, so a shutdown leaves the thread in it until exit.
             if READING.load(Ordering::SeqCst) {
+                #[cfg(unix)]
                 restore_terminal();
                 println!();
                 for line in unprinted(&queued) {
@@ -326,7 +333,7 @@ mod editor {
         lines: mpsc::Sender<String>,
         answers: std_mpsc::Receiver<Option<PlayerSpec>>,
         closing: CancellationToken,
-        suspended: Arc<AtomicBool>,
+        #[cfg_attr(windows, expect(unused_variables))] suspended: Arc<AtomicBool>,
     ) {
         let mut target = None;
         // No prompt after shutdown; one that races past this check is restored at exit.
@@ -343,6 +350,7 @@ mod editor {
 
             let line = match read {
                 Ok(line) => line,
+                #[cfg(unix)]
                 Err(ReadlineError::Interrupted) if suspended.swap(false, Ordering::SeqCst) => {
                     stop_job();
                     continue;
@@ -384,17 +392,24 @@ mod editor {
         }
     }
 
-    fn build(completion: Completion, suspended: Arc<AtomicBool>) -> rustyline::Result<LineEditor> {
+    fn build(
+        completion: Completion,
+        #[cfg_attr(windows, expect(unused_variables))] suspended: Arc<AtomicBool>,
+    ) -> rustyline::Result<LineEditor> {
         let config = Config::builder()
             .completion_type(CompletionType::List)
             .build();
         let mut editor = LineEditor::with_history(config, MemHistory::new())?;
         let ctrl_c = EventHandler::Conditional(Box::new(ClearTypedLine));
-        let ctrl_z = EventHandler::Conditional(Box::new(Suspend(suspended)));
 
         editor.set_helper(Some(completion));
         editor.bind_sequence(KeyEvent::ctrl('C'), ctrl_c);
-        editor.bind_sequence(KeyEvent::ctrl('Z'), ctrl_z);
+        // Windows has no job to stop, so its Ctrl-Z keeps rustyline's own meaning.
+        #[cfg(unix)]
+        editor.bind_sequence(
+            KeyEvent::ctrl('Z'),
+            EventHandler::Conditional(Box::new(Suspend(suspended))),
+        );
 
         Ok(editor)
     }
@@ -442,6 +457,7 @@ mod editor {
     }
 
     /// Ctrl-C on an empty line, or a SIGINT the editor caught: the shutdown handler takes it.
+    #[cfg(unix)]
     fn interrupt() {
         // SAFETY: `getpid` only reads the process id.
         let pid = unsafe { libc::getpid() };
@@ -454,7 +470,21 @@ mod editor {
         }
     }
 
+    /// Sends the shutdown handler a Ctrl-Break, since raw mode reads Ctrl-C as a key.
+    #[cfg(windows)]
+    fn interrupt() {
+        // Not Ctrl-C, a host's `CREATE_NEW_PROCESS_GROUP` turns those off for us.
+        // SAFETY: takes two plain integers and touches no memory of ours.
+        if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0) } == 0 {
+            warn!(
+                "Ctrl-C did not reach the shutdown handler: {}",
+                io::Error::last_os_error()
+            );
+        }
+    }
+
     /// Stops the job as Ctrl-Z does outside the editor.
+    #[cfg(unix)]
     fn stop_job() {
         // SAFETY: SIGTSTP to our own process group, whose default action stops it.
         if unsafe { libc::kill(0, libc::SIGTSTP) } != 0 {
@@ -485,19 +515,39 @@ mod editor {
         })
     }
 
-    fn usable() -> bool {
-        let dumb = std::env::var("TERM").is_ok_and(|term| term == "dumb");
+    /// What the terminal offers the editor, read once at startup.
+    #[derive(Clone, Copy, Debug)]
+    struct Terminal {
+        stdin: bool,
+        stdout: bool,
+        dumb: bool,
+        foreground: bool,
+    }
 
-        io::stdin().is_terminal() && io::stdout().is_terminal() && !dumb && foreground()
+    impl Terminal {
+        fn current() -> Self {
+            Self {
+                stdin: io::stdin().is_terminal(),
+                stdout: io::stdout().is_terminal(),
+                dumb: std::env::var("TERM").is_ok_and(|term| term == "dumb"),
+                foreground: foreground(),
+            }
+        }
+
+        fn holds_editor(self) -> bool {
+            self.stdin && self.stdout && !self.dumb && self.foreground
+        }
     }
 
     /// A `bg` mid-read then lets rustyline leave raw mode instead of stopping the server.
+    #[cfg(unix)]
     fn ignore_sigttou() {
         // SAFETY: `SIG_IGN` installs no handler, so nothing runs in signal context.
         unsafe { libc::signal(libc::SIGTTOU, libc::SIG_IGN) };
     }
 
     /// A shell's background job would stop on its first read, or fail it with SIGTTIN ignored.
+    #[cfg(unix)]
     fn foreground() -> bool {
         // SAFETY: `tcgetpgrp` only reads the terminal's foreground process group.
         let terminal = unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) };
@@ -507,10 +557,18 @@ mod editor {
         terminal == own
     }
 
+    /// A Windows console has no job control, so the server is always in its foreground.
+    #[cfg(windows)]
+    fn foreground() -> bool {
+        true
+    }
+
     /// Stdin's terminal mode before the editor, put back when the console stops.
+    #[cfg(unix)]
     #[derive(Clone, Copy)]
     struct SavedMode(libc::termios);
 
+    #[cfg(unix)]
     impl SavedMode {
         fn read() -> Option<Self> {
             let mut mode = MaybeUninit::uninit();
@@ -536,6 +594,7 @@ mod editor {
     }
 
     /// Restores the saved mode at exit and on a panic on `main`, if the editor is still reading.
+    #[cfg(unix)]
     fn hold_terminal(saved: SavedMode) {
         if SAVED.set(saved).is_err() {
             return;
@@ -558,10 +617,12 @@ mod editor {
     }
 
     /// A read still pending at exit would leave the shell without echo.
+    #[cfg(unix)]
     extern "C" fn restore_at_exit() {
         restore_terminal();
     }
 
+    #[cfg(unix)]
     fn restore_terminal() {
         let Some(saved) = SAVED.get() else {
             return;
@@ -593,8 +654,10 @@ mod editor {
     }
 
     /// Ctrl-Z ends the read first, so the job never stops with the terminal raw.
+    #[cfg(unix)]
     struct Suspend(Arc<AtomicBool>);
 
+    #[cfg(unix)]
     impl ConditionalEventHandler for Suspend {
         fn handle(&self, _: &Event, _: RepeatCount, _: bool, _: &EventContext<'_>) -> Option<Cmd> {
             self.0.store(true, Ordering::SeqCst);
@@ -861,6 +924,20 @@ mod editor {
             );
             assert_eq!(color_depth(ConsoleColor::Auto, set, truecolor), None);
             assert_eq!(color_depth(ConsoleColor::Never, None, truecolor), None);
+        }
+
+        #[test]
+        fn the_editor_takes_only_a_foreground_terminal_on_both_ends_that_is_not_dumb() {
+            for bits in 0..16_u8 {
+                let terminal = Terminal {
+                    stdin: bits & 1 != 0,
+                    stdout: bits & 2 != 0,
+                    dumb: bits & 4 != 0,
+                    foreground: bits & 8 != 0,
+                };
+
+                assert_eq!(terminal.holds_editor(), bits == 0b1011, "{terminal:?}");
+            }
         }
 
         #[test]
