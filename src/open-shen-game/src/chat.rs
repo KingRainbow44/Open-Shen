@@ -1,6 +1,6 @@
 //! The chat frontend: lines a player sends the server contact, answered as lines from it.
 
-use open_shen_command_dispatch::Line;
+use open_shen_command_dispatch::{Line, Remembers};
 use open_shen_commands::{HelpLayout, PlayerSpec, Text, render};
 use open_shen_ecs::prelude::{Component, Entity, PlayerIndex, Resource, World};
 use open_shen_feature_social::chat::contact::{self, ContactMessage, ContactProfile};
@@ -188,6 +188,7 @@ async fn run_line(
         caller: Caller::Player(uid),
         permissions: &online.permissions,
         remembered,
+        remembers: Remembers::Target,
         language: lang.map(Lang::suffix),
         help: HelpLayout::Chat,
         text: &line.text,

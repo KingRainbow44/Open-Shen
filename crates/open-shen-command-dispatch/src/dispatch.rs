@@ -37,6 +37,9 @@ const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
 const NO_WORLD: &str =
     "An operator has no world for @w. Remember a player with target, then @w means theirs.";
 
+const NO_MEMORY: &str =
+    "This line cannot remember a target. Type the player in each line, or use a console.";
+
 pub struct Dispatcher<K: Hooks> {
     hooks: K,
     router: AdminRouter,
@@ -62,10 +65,19 @@ pub struct Line<'a> {
     /// The console operator passes `PermissionSet::all()`.
     pub permissions: &'a PermissionSet,
     pub remembered: Option<PlayerSpec>,
+    pub remembers: Remembers,
     /// A client language code such as `EN`; `None` reads names in the process default.
     pub language: Option<&'a str>,
     pub help: HelpLayout,
     pub text: &'a str,
+}
+
+/// Whether the frontend keeps what a `target` line sets for its later lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Remembers {
+    Target,
+    /// A `target` line is refused, so it never reads as remembered.
+    Nothing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -466,6 +478,9 @@ impl<K: Hooks> Dispatcher<K> {
                 }
             }
             LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
+            LineOutcome::SetTarget(_) if line.remembers == Remembers::Nothing => {
+                Step::Done(Executed::invalid(Reply::error(NO_MEMORY))).into()
+            }
             LineOutcome::SetTarget(Some(PlayerSpec::World)) if cx.caller.uid().is_none() => {
                 Step::Done(Executed::invalid(Reply::error(NO_WORLD))).into()
             }
@@ -991,6 +1006,7 @@ mod tests {
             caller: Caller::Player(Uid(100_000_001)),
             permissions: &all,
             remembered,
+            remembers: Remembers::Target,
             language: None,
             help: HelpLayout::Terminal,
             text: "give ",
@@ -1123,6 +1139,7 @@ mod tests {
             caller: Caller::Player(Uid(100_000_001)),
             permissions: all,
             remembered: None,
+            remembers: Remembers::Target,
             language: None,
             help: HelpLayout::Terminal,
             text,
@@ -1217,6 +1234,7 @@ mod tests {
                 caller: Caller::Player(Uid(100_000_001)),
                 permissions: &held,
                 remembered: Some(PlayerSpec::Uid(LUMINE)),
+                remembers: Remembers::Target,
                 language: None,
                 help: HelpLayout::Terminal,
                 text,

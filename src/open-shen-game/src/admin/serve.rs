@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_command_dispatch::Line;
+use open_shen_command_dispatch::{Line, Remembers};
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Suggestion, render};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
@@ -204,6 +204,7 @@ pub(crate) async fn run(console: &Console, request: &RunCommandReq) -> Result<Re
         caller,
         permissions: &permissions,
         remembered: remembered(request.target_uid),
+        remembers: Remembers::Nothing,
         language: language(Some(&caller_info)),
         help: HelpLayout::Terminal,
         text: &request.line,
@@ -245,6 +246,7 @@ async fn suggest(
         caller,
         permissions: &permissions,
         remembered: remembered(request.target_uid),
+        remembers: Remembers::Nothing,
         language: language(Some(&caller_info)),
         help: HelpLayout::Terminal,
         text: &request.line,

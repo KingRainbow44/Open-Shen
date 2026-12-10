@@ -17,8 +17,9 @@ runs them on this process, and writes the audit rows the router never sees.
   language, the online table fetched again for a line naming a player it may lack, one fetch
   shared by overlapping lines, `online` by nickname prefix (`online_cached` without fetching), `@a` and `@w` asked of node and the
   hosting game, a holder of a node under a raw-words tree's own let through for its game to
-  check, a warning per command on each power-of-two refresh), `TargetChange`, the refusal row of
-  a line the caller may not run.
+  check, a warning per command on each power-of-two refresh), `TargetChange`, `Remembers` (a
+  `target` line is refused where the frontend keeps no target), the refusal row of a line the
+  caller may not run.
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's `@<uid>`,
   `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and kept for one release, the
   remembered target, the caller), `anchor`, the player whose world `@w` means, and `refused`, the

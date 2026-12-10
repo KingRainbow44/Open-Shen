@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use open_shen_command_dispatch::{Dispatcher, Executed, Line, TargetChange};
+use open_shen_command_dispatch::{Dispatcher, Executed, Line, Remembers, TargetChange};
 use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Suggestions};
 use open_shen_commands::{OnlinePlayer, Players};
 use open_shen_resources::Lang;
@@ -104,6 +104,7 @@ fn operator_line<'a>(
         caller: Caller::Console { server: console.env.broker.identity().id },
         permissions: all,
         remembered,
+        remembers: Remembers::Target,
         language: Some(console.lang.suffix()),
         help: HelpLayout::Terminal,
         text,
@@ -292,6 +293,7 @@ mod tests {
                 caller,
                 permissions: &held,
                 remembered: None,
+                remembers: Remembers::Target,
                 language: None,
                 help: HelpLayout::Unpaged,
                 text: line,
@@ -413,6 +415,7 @@ mod tests {
                 caller: Caller::Console { server: GAME },
                 permissions: &held,
                 remembered: None,
+                remembers: Remembers::Target,
                 language: Some("CHS"),
                 help: HelpLayout::Unpaged,
                 text: "give @100000001 202",
@@ -635,6 +638,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_admin_target_line_is_refused_since_the_caller_keeps_its_own() {
+        let (bus, game) = game_broker();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let request = RunCommandReq {
+            caller: Some(CallerInfo::from(&Caller::Token("ops".to_owned()))),
+            permissions: "*".to_owned(),
+            target_uid: 100_000_001,
+            line: "target @100000002".to_owned(),
+            ..RunCommandReq::default()
+        };
+
+        let refused =
+            tokio::spawn(async move { crate::admin::serve::run(&console, &request).await });
+        next_row(&mut audits).await;
+
+        let refused = within(refused).await.unwrap();
+        assert!(
+            matches!(refused, Err(AdminError::BadArgument(_))),
+            "{refused:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn an_admin_suggestion_completes_the_commands_the_token_may_run() {
         let (_bus, game) = game_broker();
         let console = console(game, Duration::from_secs(10));
@@ -643,6 +670,7 @@ mod tests {
             caller: Caller::Token("ops".to_owned()),
             permissions: &held,
             remembered: None,
+            remembers: Remembers::Nothing,
             language: None,
             help: HelpLayout::Terminal,
             text: "g",
@@ -731,6 +759,7 @@ mod tests {
                     caller: token,
                     permissions: &all,
                     remembered: None,
+                    remembers: Remembers::Nothing,
                     language: None,
                     help: HelpLayout::Terminal,
                     text: "give",

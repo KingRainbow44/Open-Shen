@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use open_shen_command_dispatch::{Hooks, Line};
+use open_shen_command_dispatch::{Hooks, Line, Remembers};
 use open_shen_commands::grant::others;
 use open_shen_commands::text::thousands;
 use open_shen_commands::{
@@ -974,7 +974,7 @@ async fn on_player<T: Send + 'static>(
     }
 }
 
-/// Runs the line as the player, reading and setting `target` only when a console line passes it.
+/// Runs the line as the player; `target` is read and set for a console line, refused otherwise.
 async fn run_line(
     env: &RuntimeEnv,
     uid: Uid,
@@ -987,14 +987,15 @@ async fn run_line(
         return not_serving();
     };
 
-    let mut memory = match target {
-        Some(target) => Some(target.lock().await),
-        None => None,
+    let (mut memory, remembers) = match target {
+        Some(target) => (Some(target.lock().await), Remembers::Target),
+        None => (None, Remembers::Nothing),
     };
     let line = Line {
         caller: Caller::Player(uid),
         permissions: held,
         remembered: memory.as_ref().and_then(|memory| memory.get()),
+        remembers,
         language: lang.map(Lang::suffix),
         help: HelpLayout::Unpaged,
         text: line,
@@ -2207,6 +2208,23 @@ mod tests {
             (true, lumine, lumine, lumine)
         );
         assert_eq!((off.target, target.lock().await.get()), (None, None));
+    }
+
+    #[tokio::test]
+    async fn a_page_target_line_is_refused_since_nothing_would_remember_it() {
+        let (env, _console) = serving(test_pack());
+        let online = online(&env, "*");
+        let target = SharedTarget::default();
+
+        for line in ["target @s", "target off"] {
+            let op = Op::Run { line: line.to_owned(), console: false };
+            let Ok(Data::Run(ran)) = run_op(&env, &online, UID, None, op, &target).await else {
+                panic!("a run answer expected");
+            };
+
+            assert!(!ran.success, "{line}: {:?}", ran.lines);
+            assert_eq!(ran.target, None, "{line}");
+        }
     }
 
     #[tokio::test]
