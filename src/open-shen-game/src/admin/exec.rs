@@ -2210,7 +2210,7 @@ mod tests {
 
     /// Scenes 3 and 101 with a locked waypoint each, and one closed map area.
     ///
-    /// Scene 3 also holds an open waypoint, a statue, a domain and a building point.
+    /// Scene 3 also holds an open waypoint, a statue, a domain and four other locked kinds.
     fn map_pack() -> ResourcePack {
         let point = |kind| ScenePoint { kind, ..ScenePoint::default() };
         let waypoint = |unlocked| ScenePoint { unlocked, ..point(ScenePointKind::SceneTransPoint) };
@@ -2225,6 +2225,9 @@ mod tests {
             (PointId(12), waypoint(true)),
             (PointId(13), point(ScenePointKind::DungeonEntry)),
             (PointId(14), point(ScenePointKind::SceneBuildingPoint)),
+            (PointId(15), point(ScenePointKind::VirtualTransPoint)),
+            (PointId(16), point(ScenePointKind::PersonalSceneJumpPoint)),
+            (PointId(17), point(ScenePointKind::SceneVehicleSummonPoint)),
         ]);
         let other = BTreeMap::from([(PointId(20), waypoint(false))]);
         let points = HashMap::from([
@@ -2269,7 +2272,16 @@ mod tests {
     }
 
     /// `map_pack`'s points that start locked, as scene and point.
-    const LOCKED_POINTS: [(u32, u32); 5] = [(3, 10), (3, 11), (3, 13), (3, 14), (101, 20)];
+    const LOCKED_POINTS: [(u32, u32); 8] = [
+        (3, 10),
+        (3, 11),
+        (3, 13),
+        (3, 14),
+        (3, 15),
+        (3, 16),
+        (3, 17),
+        (101, 20),
+    ];
 
     fn unlock_map_op(category: UnlockMapCategory) -> AdminOp {
         op(admin_op::Op::UnlockMap(UnlockMapOp {
@@ -2294,7 +2306,7 @@ mod tests {
         let first = exec(&mut world, player, &unlock, Lang::En);
         let again = exec(&mut world, player, &unlock, Lang::En);
 
-        assert_eq!(first, reply("Unlocked 5 points, 1 area and 1 map area."));
+        assert_eq!(first, reply("Unlocked 8 points, 1 area and 1 map area."));
         assert_eq!(again, reply("Unlocked 0 points, 0 areas and 0 map areas."));
         assert_eq!(opened(&world, player), LOCKED_POINTS);
         assert!(is_point_unlocked(&world, player, SceneId(3), PointId(12)));
