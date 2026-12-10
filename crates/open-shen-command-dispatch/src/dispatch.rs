@@ -671,9 +671,9 @@ impl<K: Hooks> Dispatcher<K> {
                 Box::pin(async move { account_call(router, caller, held, account, typed).await })
             }
             RunKind::Proto(op) => {
-                let caller = line.caller.clone();
+                let (caller, typed) = (line.caller.clone(), run.row.line);
                 Box::pin(async move {
-                    let sent = router.proto_op(&caller, None, op).await;
+                    let sent = router.proto_op(&caller, None, op, Some(typed)).await;
                     sent.map(|outcome| outcome.reply())
                 })
             }
