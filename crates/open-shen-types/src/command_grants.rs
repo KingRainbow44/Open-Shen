@@ -17,13 +17,6 @@ pub struct SplitCommand {
 /// Editing subcommands is harmless; a new command or extra node after release needs a data step.
 pub const SPLIT_COMMANDS: &[SplitCommand] = &[
     server_wide("admin.account.permissions", &["replace", "set"]),
-    // `proto`'s subcommands are gated by the admin API's proto nodes, older than the command.
-    SplitCommand {
-        node: "admin.proto",
-        subcommands: &[],
-        extra: &["remap", "schema"],
-        others: false,
-    },
     split("command.abysswar", &["start"]),
     split(
         "command.actdungeon",
@@ -389,10 +382,6 @@ mod tests {
         },
         Case {
             stored: "testing.widget.ignore_cd,admin.run",
-            migrated: None,
-        },
-        Case {
-            stored: "admin.proto.remap,admin.proto.schema",
             migrated: None,
         },
     ];

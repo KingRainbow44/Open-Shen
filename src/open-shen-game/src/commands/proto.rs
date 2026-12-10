@@ -14,27 +14,24 @@ pub(super) fn proto() -> CommandDef<Handler> {
     let version = || arg("version", ArgType::word("<version>"));
     let entries = ArgType::repeat(ArgType::word("<Message>.<field>=<number>"), 1);
 
-    // Value literals take no subcommand node, so the admin API's own nodes gate each one.
+    // Each subcommand takes its admin API node, so `admin.proto` alone runs none.
     command("proto", "admin.proto")
         .summary("Change how the region's gates read a protocol version until they restart.")
         .then(
             literal("remap")
-                .value()
-                .requires(AdminNode::ProtoRemap.as_str())
+                .grant(AdminNode::ProtoRemap.as_str())
                 .summary("Move message fields to other wire numbers.")
                 .then(version().then(arg("entries", entries).runs(Handler::Proto(remap_op)))),
         )
         .then(
             literal("clear")
-                .value()
-                .requires(AdminNode::ProtoRemap.as_str())
+                .grant(AdminNode::ProtoRemap.as_str())
                 .summary("Drop a version's remaps and its loaded schema.")
                 .then(version().runs(Handler::Proto(clear_op))),
         )
         .then(
             literal("load")
-                .value()
-                .requires(AdminNode::ProtoSchema.as_str())
+                .grant(AdminNode::ProtoSchema.as_str())
                 .summary("Load a version's schema from a folder on the gate hosts.")
                 .then(
                     version()
@@ -183,22 +180,23 @@ mod tests {
     }
 
     #[test]
-    fn each_subcommand_needs_the_admin_api_node_of_its_request() {
+    fn each_subcommand_needs_the_admin_api_node_of_its_request_alone() {
         for line in LINES {
             let api = AdminNode::proto(&built(line)).as_str();
-            assert_eq!(line_required(proto(), line), ["admin.proto", api], "{line}");
+            assert_eq!(line_required(proto(), line), [api], "{line}");
         }
 
-        let remapper = "admin.proto,admin.proto.remap";
-        assert!(matches!(run_as(proto(), remapper, LINES[1]), Ran::Proto(_)));
-        assert!(matches!(
-            run_as(proto(), remapper, LINES[2]),
-            Ran::Refused(_)
-        ));
-        assert!(matches!(
-            run_as(proto(), "admin.proto.remap", LINES[0]),
-            Ran::Refused(_)
-        ));
+        let runs = |held: &str, line: &str| matches!(run_as(proto(), held, line), Ran::Proto(_));
+        for line in &LINES[..2] {
+            assert!(runs("admin.proto.remap", line), "{line}");
+            assert!(!runs("admin.proto.schema", line), "{line}");
+        }
+        assert!(runs("admin.proto.schema", LINES[2]));
+        assert!(!runs("admin.proto.remap", LINES[2]));
+        for line in LINES {
+            assert!(runs("admin.proto.*", line), "{line}");
+            assert!(!runs("admin.proto", line), "{line}");
+        }
     }
 
     #[test]

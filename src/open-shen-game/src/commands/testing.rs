@@ -373,6 +373,11 @@ pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
         let trees = CommandTrees::new(vec![command]).expect("the command builds");
         let tree = &trees.commands()[0];
         let base = tree.permission().expect("a command has a node").as_str();
+        // `proto` takes the admin API's nodes, which stored grants already hold as they are.
+        if base == "admin.proto" {
+            continue;
+        }
+
         let below = |node: &open_shen_types::PermissionNode| {
             let rest = node.as_str().strip_prefix(base)?.strip_prefix('.')?;
             Some(rest.to_owned())
