@@ -29,8 +29,10 @@ pub enum CommandError {
     },
     #[error("world command {0} needs a target")]
     WorldNeedsTarget(String),
-    #[error("command {0} takes a position, whose ~ only an op handler gets resolved")]
-    PositionOutsideOp(String),
+    #[error(
+        "command {0} takes a position, but a world or remote handler forwards its ~ unresolved"
+    )]
+    PositionForwarded(String),
     #[error("command tree: {0}")]
     Tree(#[from] RegistryError),
 }
@@ -47,12 +49,14 @@ impl CommandRegistry {
             return Err(CommandError::WorldNeedsTarget(tree.name().to_owned()));
         }
 
-        // The dispatcher resolves `~` in `Args`, but a world command sends its words as typed.
-        let unresolved = trees.commands().iter().find(|tree| {
-            takes_position(tree) && runs(tree).any(|handler| !matches!(handler, Handler::Op(_)))
+        // The dispatcher resolves `~` in `Args`, but these send their words as typed.
+        let forwarded = trees.commands().iter().find(|tree| {
+            takes_position(tree)
+                && runs(tree)
+                    .any(|handler| matches!(handler, Handler::World(_) | Handler::Remote(_)))
         });
-        if let Some(tree) = unresolved {
-            return Err(CommandError::PositionOutsideOp(tree.name().to_owned()));
+        if let Some(tree) = forwarded {
+            return Err(CommandError::PositionForwarded(tree.name().to_owned()));
         }
 
         let world_hashes = trees
@@ -130,6 +134,7 @@ mod tests {
     use open_shen_ecs::prelude::{Entity, World};
 
     use super::*;
+    use crate::runtime::RuntimeEnv;
 
     fn snow(_: &mut World, _: Entity, _: &Args) -> Result<Reply, Failure> {
         Ok(Reply::success("It snows."))
@@ -151,16 +156,33 @@ mod tests {
         assert_eq!(built.err(), Some(refused));
     }
 
+    fn here(_: &RuntimeEnv, _: Args) -> Result<Reply, Failure> {
+        Ok(Reply::success("It is here."))
+    }
+
     #[test]
-    fn a_position_under_a_handler_other_than_an_op_fails_the_build() {
+    fn a_position_under_a_handler_that_forwards_its_words_fails_the_build() {
         let rain = command("rain", "command.rain")
             .target(TreeRule::Online)
             .then(player().then(arg("at", ArgType::Location).runs(Handler::World(snow))));
+        let hail = command("hail", "command.hail")
+            .target(TreeRule::Online)
+            .then(player().then(arg("at", ArgType::Position).runs(Handler::Remote(None))));
 
-        let built = CommandRegistry::new(vec![rain]);
+        let built = [rain, hail].map(|tree| CommandRegistry::new(vec![tree]).err());
 
-        let refused = CommandError::PositionOutsideOp("rain".to_owned());
-        assert_eq!(built.err(), Some(refused));
+        let refused =
+            ["rain", "hail"].map(|name| Some(CommandError::PositionForwarded(name.to_owned())));
+        assert_eq!(built, refused);
+    }
+
+    #[test]
+    fn a_position_under_a_local_handler_with_a_target_builds() {
+        let fog = command("fog", "command.fog")
+            .target(TreeRule::Online)
+            .then(player().then(arg("at", ArgType::Position).runs(Handler::Local(here))));
+
+        assert!(CommandRegistry::new(vec![fog]).is_ok());
     }
 
     #[test]
