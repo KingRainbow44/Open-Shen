@@ -561,7 +561,7 @@ impl<K: Hooks> Dispatcher<K> {
         let online = |uid| cx.players.known(uid);
         let args = match self.resolved(args, cx.caller, online, target.as_slice(), origin) {
             Ok(args) => args,
-            Err(step) => return step.into(),
+            Err(step) => return (*step).into(),
         };
         let raw = form.raw();
         let call = Call {
@@ -590,7 +590,7 @@ impl<K: Hooks> Dispatcher<K> {
         online: impl Fn(Uid) -> bool,
         targets: &[Uid],
         origin: Option<&Origin>,
-    ) -> Result<Args, Step<K::Local>> {
+    ) -> Result<Args, Box<Step<K::Local>>> {
         let in_world = |uid| {
             caller
                 .uid()
@@ -609,7 +609,7 @@ impl<K: Hooks> Dispatcher<K> {
             Ok(()) => Ok(args),
             Err(unresolved) => {
                 let reply = Reply::error(unresolved.to_string());
-                Err(Step::Done(Executed::invalid(reply)))
+                Err(Box::new(Step::Done(Executed::invalid(reply))))
             }
         }
     }
@@ -678,7 +678,7 @@ impl<K: Hooks> Dispatcher<K> {
         // `@a` and `@w` list only online players.
         let args = match self.resolved(args, caller, |_| true, &uids, origin.as_ref()) {
             Ok(args) => args,
-            Err(step) => return step,
+            Err(step) => return *step,
         };
         let raw = form.raw();
         let mut runs = Vec::with_capacity(uids.len());
