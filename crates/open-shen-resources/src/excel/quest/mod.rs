@@ -181,6 +181,9 @@ pub struct ChapterRow {
     pub chapter_icon: String,
     /// The act sprite, such as `UI_QuestType_Chapter_1`.
     pub chapter_serial_number_icon: String,
+    /// The quest book's order, not the id: 7.2's Nod-Krai prelude 1602 sorts before act I 1600.
+    #[serde(rename = "NMBFFEPAJDN")]
+    pub sort: u32,
 }
 
 /// `QuestResCollectionExcelConfigData`: only the id is used.

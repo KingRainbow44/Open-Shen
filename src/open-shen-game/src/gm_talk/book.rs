@@ -53,6 +53,7 @@ struct BookChapter {
     city: u32,
     num_hash: u32,
     title_hash: u32,
+    order: u32,
     icon: String,
     act_icon: String,
     begin: u32,
@@ -373,6 +374,7 @@ fn book_chapter(row: &ChapterRow, book: &QuestBook) -> BookChapter {
         city: row.city_id,
         num_hash: row.chapter_num_text_map_hash,
         title_hash: row.chapter_title_text_map_hash,
+        order: row.sort,
         icon: row.chapter_icon.clone(),
         act_icon: row.chapter_serial_number_icon.clone(),
         begin: row.begin_quest_id.0,
@@ -542,6 +544,7 @@ mod tests {
             chapter_title_text_map_hash: 4069653889,
             chapter_icon: "UI_ChapterIcon_Mengde".to_owned(),
             chapter_serial_number_icon: "UI_QuestType_Chapter_1".to_owned(),
+            sort: 1001,
             ..ChapterRow::default()
         };
         let city = CityRow {
@@ -660,7 +663,7 @@ mod tests {
             "startable": false, "blocked": ["NoAcceptData(35201)"]
         });
         let chapter = json!({
-            "id": 1001, "city": 1, "num_hash": 988250, "title_hash": 4069653889u32,
+            "id": 1001, "city": 1, "num_hash": 988250, "title_hash": 4069653889u32, "order": 1001,
             "icon": "UI_ChapterIcon_Mengde", "act_icon": "UI_QuestType_Chapter_1",
             "begin": 36301, "end": 31101, "level": 0, "state": "none"
         });

@@ -355,6 +355,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   boars spawn and die and the gallery times up with stage 1 `is_finish`, but 133002146's variable
   change never runs after 18 brutal or elite boar deaths, so no score reaches the gallery and no
   `record_value` shows. Tests: FEA-340.
+- [ ] **H10-1** Natlan investigation points and crude chests cannot be opened (reported by the
+  human 2026-12-10). In scene 3 group 133508409 (near -746 242 9593), search point 409001
+  (gadget 70210101) and Nata crude chest 409003 (gadget 73003003) answer the start with
+  `OPEN_CHEST`, then refuse the finish with -1: the chest has neither a `chest_drop_id` nor a
+  `drop_tag`. Cause: the pack's groups newer than official 4.0 data name no drop for their
+  chests (203 of the 231 scene 3 `1335*` groups holding a 70210101), and the tags those regions
+  use have no `ChestDrop` row (079 "Chest drop tags"). Needs a drop for those chests, or a
+  fallback by gadget, before they open. Tests: WLD-222.
 
 ## 2. Unbuilt work
 
