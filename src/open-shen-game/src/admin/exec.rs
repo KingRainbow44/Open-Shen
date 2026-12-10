@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Reply, Status, Text, text};
+use open_shen_commands::{Origin, Reply, Status, Text, text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -261,6 +261,14 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
         z,
         scene_id
     )])
+}
+
+/// The scene the player is in and where they stand, as `~` and a teleport to them read it.
+pub(crate) fn origin(world: &World, player: Entity) -> Option<Origin> {
+    let scene = world.get::<ScenePresence>(player)?.scene_id;
+    let pos = world.get::<PlayerLocation>(player)?.pos;
+
+    Some(Origin { scene: scene.0, pos: [pos.x, pos.y, pos.z] })
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.

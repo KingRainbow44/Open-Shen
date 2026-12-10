@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Line, Remembers};
-use open_shen_commands::{HelpLayout, PlayerSpec, Reply, Status, Suggestion, render};
+use open_shen_commands::{HelpLayout, Origin, PlayerSpec, Reply, Status, Suggestion, render};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
-use crate::admin::exec::exec;
+use crate::admin::exec::{exec, origin};
 use crate::admin::recheck::recheck;
 use crate::commands;
 use crate::commands::handle::Console;
@@ -150,6 +150,19 @@ pub(crate) async fn command(
             ))
         }
     }
+}
+
+/// Where `uid` stands, or `None` when they are on no world of this process or in no scene.
+pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Option<Origin> {
+    let world = env.login.locator.world_of(uid)?;
+    let read = world
+        .run(move |cx| {
+            let player = cx.world.resource::<PlayerIndex>().get(uid)?;
+            origin(cx.world, player)
+        })
+        .await;
+
+    read.ok().flatten()
 }
 
 /// Needs no player: the router sends it with uid 0.

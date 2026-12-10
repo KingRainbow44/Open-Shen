@@ -14,7 +14,8 @@ The game server: world tasks, login and save, offline operations.
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, godmode, quest, heal, custom: a plugin's world command, in the caller's language,
-  the world's members for `@w`), `ExecError` and its `AdminError` mapping. The
+  the world's members for `@w`), `ExecError` and its `AdminError` mapping, `origin`, a player's
+  scene and position. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
   lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
   target. `prop` sets every prop:
@@ -44,7 +45,7 @@ The game server: world tasks, login and save, offline operations.
   `R.game.{id}.admin.run` (`target_uid` the remembered target, a `target` line refused), both
   with the reply's status, its plain `output` and its styled lines when any span is styled;
   `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;
-  `announce_notify`.
+  `announce_notify`; `origin_of`, where a player on this process stands.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,

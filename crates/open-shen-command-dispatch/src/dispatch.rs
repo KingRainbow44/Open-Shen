@@ -9,7 +9,8 @@ use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
-    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
+    OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
+    Text, text,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
@@ -272,11 +273,16 @@ impl<K: Hooks> Dispatcher<K> {
 
     /// The reply, and whether a row was written for it.
     async fn audited(&self, line: &Line<'_>) -> (Executed, bool) {
-        let mut plan = self.plan_online(line).await;
+        let origin = match reads_origin(line) {
+            Some(uid) => self.hooks.origin(uid).await,
+            None => None,
+        };
+
+        let mut plan = self.plan_online(line, origin.as_ref()).await;
         let unknown = matches!(plan.planned, Planned::Step(Step::Unknown(_)));
         if unknown && self.unknown_refresh.claim() {
             self.refresh().await;
-            plan = self.plan_online(line).await;
+            plan = self.plan_online(line, origin.as_ref()).await;
         }
 
         let Plan { planned, remembered } = plan;
@@ -322,11 +328,15 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// `plan`, again on a fresh online table when the line named a player the old one may lack.
-    async fn plan_online(&self, line: &Line<'_>) -> Plan<K::Handler, K::Local> {
+    async fn plan_online(
+        &self,
+        line: &Line<'_>,
+        origin: Option<&Origin>,
+    ) -> Plan<K::Handler, K::Local> {
         let snapshot = self.online.current();
         {
             let watched = Watched::new(&snapshot);
-            let plan = self.plan(line, &watched);
+            let plan = self.plan(line, &watched, origin);
             // A remembered target stands in for a player the stale table lacks.
             let matters = plan.planned.failed() || line.remembered.is_some();
             if !watched.stale(matters) {
@@ -336,7 +346,7 @@ impl<K: Hooks> Dispatcher<K> {
 
         let snapshot = self.fresh_online(&snapshot).await;
 
-        self.plan(line, &*snapshot)
+        self.plan(line, &*snapshot, origin)
     }
 
     /// A table newer than `seen`, one fetch however many lines ask for it at once.
@@ -457,8 +467,13 @@ impl<K: Hooks> Dispatcher<K> {
         registry.suggest(line.text, cursor, &cx)
     }
 
-    /// Everything up to the first await, under the registry's lock.
-    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Plan<K::Handler, K::Local> {
+    /// Everything up to the first await, under the registry's lock; `~` reads `origin`.
+    fn plan(
+        &self,
+        line: &Line<'_>,
+        players: &dyn Players,
+        origin: Option<&Origin>,
+    ) -> Plan<K::Handler, K::Local> {
         let lookup = self.hooks.lookup(line.language);
         let held = self.held(line.permissions);
         let cx = Context {
@@ -472,7 +487,7 @@ impl<K: Hooks> Dispatcher<K> {
                 match aimed(dispatch.command, &dispatch.parsed, line, cx.caller) {
                     Ok(aimed) => {
                         let remembered = aimed.remembered;
-                        let planned = self.prepare(line, &cx, dispatch, aimed);
+                        let planned = self.prepare(line, &cx, dispatch, aimed, origin);
                         return Plan { planned, remembered };
                     }
                     Err(reply) => Step::Done(Executed::invalid(reply)).into(),
@@ -506,9 +521,16 @@ impl<K: Hooks> Dispatcher<K> {
         cx: &Context<'_>,
         dispatch: Dispatch<'_, K::Handler>,
         aimed: Aimed,
+        origin: Option<&Origin>,
     ) -> Planned<K::Handler, K::Local> {
         let tree = dispatch.command;
-        let Aimed { aim, args, form, .. } = aimed;
+        let Aimed { aim, mut args, form, .. } = aimed;
+
+        // Before any op is built, so none leaves this game holding `~`.
+        if let Err(unresolved) = args.resolve_positions(cx.caller, origin) {
+            let reply = Reply::error(unresolved.to_string());
+            return Step::Done(Executed::invalid(reply)).into();
+        }
 
         let target = match aim {
             Aim::Many(many) => {
@@ -936,6 +958,19 @@ fn no_world(remembers: Remembers) -> &'static str {
     }
 }
 
+/// The player whose position `~` reads, when their line holds a word starting with `~`.
+fn reads_origin(line: &Line<'_>) -> Option<Uid> {
+    let Caller::Player(uid) = line.caller else {
+        return None;
+    };
+
+    let words = reader::read(line.text).unwrap_or_default();
+    words
+        .iter()
+        .any(|word| word.text.starts_with('~'))
+        .then_some(uid)
+}
+
 fn caller_of(caller: &Caller) -> open_shen_commands::Caller {
     match caller {
         Caller::Player(uid) => open_shen_commands::Caller::Player(*uid),
@@ -1298,6 +1333,26 @@ mod tests {
             no_world(Remembers::Nothing),
             "An operator has no world for @w. Add @<uid> to the line instead."
         );
+    }
+
+    #[test]
+    fn only_a_players_line_with_a_tilde_word_reads_their_position() {
+        let all = PermissionSet::all();
+        let token = Line {
+            caller: Caller::Token("ops".to_owned()),
+            ..snow_line(&all, "tp @s ~ ~10 ~")
+        };
+
+        assert_eq!(
+            reads_origin(&snow_line(&all, "tp @s ~ ~10 ~")),
+            Some(Uid(100_000_001))
+        );
+        assert_eq!(
+            reads_origin(&snow_line(&all, "tp @s 1 \"~5\" 3")),
+            Some(Uid(100_000_001))
+        );
+        assert_eq!(reads_origin(&snow_line(&all, "tp @s 1 2 3")), None);
+        assert_eq!(reads_origin(&token), None);
     }
 
     #[test]
