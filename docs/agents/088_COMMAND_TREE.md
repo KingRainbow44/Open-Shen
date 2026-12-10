@@ -1118,9 +1118,13 @@ pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
   command's `.others`, as a target other than the caller does; `tp @s @s` and coordinates need
   only `command.tp`. `Args::destinations` lists a line's position players, and
   `CommandTree::for_target` counts them with the target's uids, so every command with a position
-  gets it. The dispatcher refuses with the usual permission reply and audit row. The router's
-  `required_nodes`, which the target's game rechecks and the admin service applies, counts the
-  `TeleportToPlayerOp` destination the same way.
+  gets it. The dispatcher refuses with the usual permission reply and audit row. Only a target's
+  check counts them, so the game's `CommandRegistry::new` refuses a position in a command with no
+  target (`CommandError::PositionWithoutTarget`). The router's `required_nodes`, which the target's
+  game rechecks and the admin service applies, counts the `TeleportToPlayerOp` destination the
+  same way. Admin API v1 `RunOp` cannot build `TeleportToPlayerOp`, as it cannot build `Clock` or
+  `WorldMembers`; an operator reaches it through a `RunCommand` `tp` line, where the router's
+  `required_nodes` still applies.
 - **Resolution** (human: `~` is the caller's position; orchestrator (c)): the dispatcher resolves
   every relative axis on the caller's own game, after the grants pass and before the handler
   builds anything, through a hook, `Hooks::origin(uid)`, which reads the caller's scene and avatar
@@ -1133,33 +1137,39 @@ pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
   - A relative position with a scene other than the caller's current one is refused
     (orchestrator (d)). A relative position takes the caller's scene.
   - `~` may only move the caller or a player in the caller's own world (`Hooks::same_world`, one
-    world task on this game); anyone else is refused before resolving, pointing at
+    world task on this game); anyone else online is refused before resolving, pointing at
     `tp @<uid> @s`, since the caller's scene id would land them in their own world (orchestrator,
-    2026-12-10, after writer (g)). An operator's `~` is refused for having no position instead.
+    2026-12-10, after writer (g)). One the online table lacks is told they are offline instead.
+    An operator's `~` is refused for having no position instead.
   - An axis whose sum leaves the `f32` range is refused.
-  - The canonical words, and so the audit row, keep `~`. A `World` command's canonical words would
-    reach the target unresolved, so only `Op` handlers take a position until that is built; the
-    game's `CommandRegistry::new` refuses any other with `CommandError::PositionOutsideOp`, over
-    the stock commands and every plugin's. The core registry cannot check it, as its handler type
-    is generic.
+  - The canonical words, and so the audit row, keep `~`. A `World` or `Remote` command forwards
+    its words as typed, so they would reach the target unresolved; until that is built the game's
+    `CommandRegistry::new` refuses a position under either with `CommandError::PositionForwarded`,
+    over the stock commands and every plugin's. `Op`, `Local`, `Account` and `Proto` handlers get
+    the resolved `Args`. The core registry cannot check it, as its handler type is generic.
 - **Destination player** (human: same game; orchestrator (e)): the op carries the destination
   uid, and the target's game, before it runs the op, reads that player's scene and position from
   their world on the same process. A destination offline or on another game process is refused
-  with one sentence naming both players; one between scenes is told it is still loading. A
+  with one sentence naming both players; one between scenes, or held by this game but not yet in
+  its player index, is told it is still loading; one at a spot that is not finite is told the
+  server cannot read its position. A
   destination standing in another world's scene sends the target to that scene id in the
   target's own world, as an absolute `tp` with a scene does.
 - **`tp`** is `tp <player> <player|x y z [scene]>`. Coordinates keep `TeleportOp`; a player
   travels as a new `AdminOp` variant, `TeleportToPlayerOp { uint32 to_uid = 1 }` (field 22), node
   `command.tp`, audited as `teleport_to_player`. A game older than the variant reads the op as
   unset and answers `WrongServer`, so the line is refused, not misread (as the duration forms,
-  §2.12, §4).
+  §2.12, §4); the router turns that into a sentence saying the target's game server must be
+  updated before it can teleport to a player, as `@w` does.
 - **Wire.** `position` and `location` in JSON, `CommandPositionArg` (field 10) and
   `CommandLocationArg` (field 11) of `CommandArgType`, empty messages. An older reader reads them
   as `ArgType::Unknown`, which passes the rest of the line on (§2.12).
 - **Completion.** The first slot offers the online nicknames, as the `Player` type lists them,
   and `~` to a player caller only. After one or two axes it offers `~` (again only to a player)
   and hints the rest (`<y> <z>`); after three in a `Location` it offers scenes. Every frontend
-  shares this through core `suggest`.
+  shares this through core `suggest`. A player caller on the admin run or suggest path whose game
+  does not host them is still offered `~`, since `Context` cannot tell where they stand; the line
+  is refused for an unread position when it runs.
 - **Tests.** Unit: the grammar (1 word, 3 words, two words refused, mixed axes, `inf`, `~abc`,
   quoted words), the form decision with its errors, the canonical and JSON round trips, the wire
   round trip and the old reader's `Unknown`, suggestions, the resolution maths and refusals (b),
@@ -1491,7 +1501,7 @@ Orchestrator decisions of 2026-12-08, 2026-12-09 and 2026-12-10 during the migra
     refused.
   - (g, writer) A relative position takes the caller's scene, so it never lands at the caller's
     coordinates in the target's other scene. It may only move the caller or a player in the
-    caller's world; anyone else is refused and pointed at `tp <player> @s`.
+    caller's world; anyone else is refused and pointed at `tp @<uid> @s`.
   - (h, writer) The caller's position is read only for a player's line holding a word that starts
     with `~`; a relative axis anywhere else in such a line costs one wasted world query.
   - (i) A teleport to a player travels as its own `AdminOp` variant, `TeleportToPlayerOp`, so a
