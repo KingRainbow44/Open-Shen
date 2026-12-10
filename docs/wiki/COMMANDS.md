@@ -530,6 +530,16 @@ Targets an online player.
 
 Permissions: `command.setprop`, `command.setprop.others`.
 
+## proto
+
+Change how the region's gates read a protocol version until they restart.
+
+- `proto remap <version> <entries>...`: Move message fields to other wire numbers.
+- `proto clear <version>`: Drop a version's remaps and its loaded schema.
+- `proto load <version> <dir>`: Load a version's schema from a folder on the gate hosts.
+
+Permissions: `admin.proto`, `admin.proto.remap`, `admin.proto.schema`.
+
 ## quest
 
 Accept, finish or fail a player's quests, or clear, finish or roll back a main.

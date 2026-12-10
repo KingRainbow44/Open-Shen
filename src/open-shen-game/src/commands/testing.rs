@@ -17,7 +17,7 @@ use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::item::BagLimits;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-use open_shen_transport::admin::{admin_op, flag_node, op_node};
+use open_shen_transport::admin::{ProtoOp, admin_op, flag_node, op_node};
 use open_shen_types::{AvatarId, PermissionNode, PermissionSet, SPLIT_COMMANDS, Uid, UnixMillis};
 
 use super::handler::{CommandTrees, Handler};
@@ -76,6 +76,7 @@ impl Players for Two {
 pub(crate) enum Ran {
     Op(admin_op::Op),
     Account(AccountCall),
+    Proto(ProtoOp),
     /// A world command's handler with the args the target's world would get.
     World(WorldExec, Args),
     /// A local command's args, as this process would run them.
@@ -119,6 +120,7 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
     let built = match *dispatch.handler {
         Handler::Op(build) => build(args).map(|op| Ran::Op(op.op.expect("a built op is set"))),
         Handler::Account(build) => build(args).map(Ran::Account),
+        Handler::Proto(build) => build(args).map(Ran::Proto),
         Handler::World(exec) => Ok(Ran::World(exec, args.clone())),
         Handler::Local(_) => Ok(Ran::Local(args.clone())),
         other => panic!("{line} runs {other:?}, which builds nothing here"),
@@ -220,6 +222,7 @@ pub(crate) fn op(command: CommandDef<Handler>, line: &str) -> admin_op::Op {
     match run(command, line) {
         Ran::Op(op) => op,
         Ran::Account(call) => panic!("{line} made the account call {call:?}"),
+        Ran::Proto(op) => panic!("{line} made the gate change {op:?}"),
         Ran::World(..) | Ran::Local(_) => panic!("{line} builds no op"),
         Ran::Refused(lines) => panic!("{line} was refused: {lines:?}"),
     }
@@ -230,7 +233,9 @@ pub(crate) fn world_args(command: CommandDef<Handler>, line: &str) -> Args {
     match run(command, line) {
         Ran::World(_, args) => args,
         Ran::Refused(lines) => panic!("{line} was refused: {lines:?}"),
-        Ran::Op(_) | Ran::Account(_) | Ran::Local(_) => panic!("{line} runs nowhere but a world"),
+        Ran::Op(_) | Ran::Account(_) | Ran::Proto(_) | Ran::Local(_) => {
+            panic!("{line} runs nowhere but a world")
+        }
     }
 }
 
@@ -257,6 +262,7 @@ pub(crate) fn refused(command: CommandDef<Handler>, line: &str) -> String {
         Ran::Refused(lines) => lines.into_iter().next().unwrap_or_default(),
         Ran::Op(op) => panic!("{line} built {op:?}"),
         Ran::Account(call) => panic!("{line} made the account call {call:?}"),
+        Ran::Proto(op) => panic!("{line} made the gate change {op:?}"),
         Ran::World(..) | Ran::Local(_) => panic!("{line} ran"),
     }
 }

@@ -3,7 +3,7 @@
 use open_shen_command_dispatch::{AccountCall, Call, Prepared};
 use open_shen_commands::{Args, Failure, RAW_WORDS, Reply};
 use open_shen_ecs::prelude::WorldExec;
-use open_shen_transport::admin::{AdminOp, CustomOp, admin_op};
+use open_shen_transport::admin::{AdminOp, CustomOp, ProtoOp, admin_op};
 
 use crate::runtime::RuntimeEnv;
 
@@ -15,6 +15,9 @@ pub type OpBuilder = fn(&Args) -> Result<AdminOp, Failure>;
 /// Builds the account call of a typed command, made with the caller's own set as `held`.
 pub type AccountBuilder = fn(&Args) -> Result<AccountCall, Failure>;
 
+/// Builds the protocol change of a typed command, which the router sends to every gate.
+pub type ProtoBuilder = fn(&Args) -> Result<ProtoOp, Failure>;
+
 /// Runs a typed command on this process with no target, off the async threads.
 pub type LocalBuilder = fn(&RuntimeEnv, Args) -> Result<Reply, Failure>;
 
@@ -25,6 +28,7 @@ pub enum Handler {
     Remote(Option<u64>),
     Op(OpBuilder),
     Account(AccountBuilder),
+    Proto(ProtoBuilder),
     Local(LocalBuilder),
     /// A plugin's command: its typed and canonical words travel as a `CustomOp` to the target.
     World(WorldExec),
@@ -43,7 +47,7 @@ impl LocalRun {
     }
 }
 
-/// What a parsed line makes: an op to route, a local run or an account call.
+/// What a parsed line makes: an op to route, a local run, an account call or a gate change.
 pub fn prepare(call: &Call<'_, Handler>, tree_hash: u64) -> Result<Prepared<LocalRun>, Reply> {
     match *call.handler {
         Handler::Op(build) => build(call.args)
@@ -51,6 +55,9 @@ pub fn prepare(call: &Call<'_, Handler>, tree_hash: u64) -> Result<Prepared<Loca
             .map_err(|failure| failure.reply()),
         Handler::Account(build) => build(call.args)
             .map(Prepared::Account)
+            .map_err(|failure| failure.reply()),
+        Handler::Proto(build) => build(call.args)
+            .map(Prepared::Proto)
             .map_err(|failure| failure.reply()),
         Handler::Local(exec) => Ok(Prepared::Local(LocalRun { exec, args: call.args.clone() })),
         Handler::World(_) => Ok(Prepared::Route(typed(call, tree_hash))),
