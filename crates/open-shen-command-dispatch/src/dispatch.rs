@@ -10,7 +10,7 @@ use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
     OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
-    Text, text,
+    Text, Unresolved, text,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
@@ -558,7 +558,7 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
-        let args = match resolved(args, cx.caller, origin) {
+        let args = match self.resolved(args, cx.caller, target.as_slice(), origin) {
             Ok(args) => args,
             Err(step) => return step.into(),
         };
@@ -577,6 +577,39 @@ impl<K: Hooks> Dispatcher<K> {
             Err(step) => *step,
         };
         step.into()
+    }
+
+    /// Every `~` made absolute once the grants passed, so no op leaves this game holding one.
+    ///
+    /// `~` may only move a player in the caller's own world, whose scene ids it reads.
+    fn resolved(
+        &self,
+        mut args: Args,
+        caller: open_shen_commands::Caller,
+        targets: &[Uid],
+        origin: Option<&Origin>,
+    ) -> Result<Args, Step<K::Local>> {
+        let in_world = |uid| {
+            caller
+                .uid()
+                .is_some_and(|me| self.hooks.same_world(me, uid))
+        };
+        let outside = match args.holds_relative() {
+            true => outside_world(caller.uid(), targets, in_world),
+            false => None,
+        };
+        let resolved = match outside {
+            Some(uid) => Err(Unresolved::OtherWorld { uid }),
+            None => args.resolve_positions(caller, origin),
+        };
+
+        match resolved {
+            Ok(()) => Ok(args),
+            Err(unresolved) => {
+                let reply = Reply::error(unresolved.to_string());
+                Err(Step::Done(Executed::invalid(reply)))
+            }
+        }
     }
 
     /// The run of a line aimed at `target`, or the step that answers it instead.
@@ -640,7 +673,7 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node);
         }
 
-        let args = match resolved(args, caller, origin.as_ref()) {
+        let args = match self.resolved(args, caller, &uids, origin.as_ref()) {
             Ok(args) => args,
             Err(step) => return step,
         };
@@ -965,19 +998,20 @@ fn no_world(remembers: Remembers) -> &'static str {
     }
 }
 
-/// Every `~` made absolute, once the grants passed, so no op leaves this game holding one.
-fn resolved<L>(
-    mut args: Args,
-    caller: open_shen_commands::Caller,
-    origin: Option<&Origin>,
-) -> Result<Args, Step<L>> {
-    match args.resolve_positions(caller, origin) {
-        Ok(()) => Ok(args),
-        Err(unresolved) => {
-            let reply = Reply::error(unresolved.to_string());
-            Err(Step::Done(Executed::invalid(reply)))
-        }
-    }
+/// The first of `targets` outside the caller's world, whose scene ids `~` would misread.
+///
+/// An operator has no world; their `~` is refused for having no position instead.
+fn outside_world(
+    caller: Option<Uid>,
+    targets: &[Uid],
+    in_world: impl Fn(Uid) -> bool,
+) -> Option<Uid> {
+    let caller = caller?;
+
+    targets
+        .iter()
+        .copied()
+        .find(|uid| *uid != caller && !in_world(*uid))
 }
 
 /// The player whose position `~` reads, when their line holds a word starting with `~`.
@@ -1355,6 +1389,20 @@ mod tests {
             no_world(Remembers::Nothing),
             "An operator has no world for @w. Add @<uid> to the line instead."
         );
+    }
+
+    #[test]
+    fn a_tilde_moves_only_the_caller_or_a_player_in_their_world() {
+        let (me, beside, away) = (Uid(100_000_001), Uid(100_000_002), Uid(100_000_003));
+        let in_world = |uid: Uid| uid == beside;
+
+        assert_eq!(outside_world(Some(me), &[me], in_world), None);
+        assert_eq!(outside_world(Some(me), &[beside], in_world), None);
+        assert_eq!(
+            outside_world(Some(me), &[beside, away], in_world),
+            Some(away)
+        );
+        assert_eq!(outside_world(None, &[away], in_world), None);
     }
 
     #[test]

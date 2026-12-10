@@ -82,6 +82,15 @@ impl Hooks for GameHooks {
 
         Box::pin(async move { origin_of(&env, uid).await })
     }
+
+    fn same_world(&self, uid: Uid, other: Uid) -> bool {
+        let locator = &self.env.login.locator;
+        let (Some(world), Some(other)) = (locator.world_of(uid), locator.world_of(other)) else {
+            return false;
+        };
+
+        world.id() == other.id()
+    }
 }
 
 /// A panicked command's dump goes to the log, never into the reply.

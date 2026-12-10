@@ -147,6 +147,12 @@ impl Args {
             .collect()
     }
 
+    pub fn holds_relative(&self) -> bool {
+        let relative = |value: &ArgValue| matches!(value, ArgValue::Position(position) if position.is_relative());
+
+        self.values.iter().any(|(_, value)| relative(value))
+    }
+
     /// Makes every relative position absolute against `origin`, where `caller` stands.
     ///
     /// `origin` is `None` for an operator, or a player whose position could not be read.

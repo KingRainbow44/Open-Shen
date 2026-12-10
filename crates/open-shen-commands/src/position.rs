@@ -154,6 +154,11 @@ pub enum Unresolved {
     OtherScene { scene: u32, current: u32 },
     #[error("A coordinate with ~ goes past the largest value a coordinate can hold.")]
     TooFar,
+    #[error(
+        "Player {uid} is not in your world, so ~ cannot place them. Use tp @{uid} @s to bring \
+         them to you."
+    )]
+    OtherWorld { uid: Uid },
 }
 
 impl<H> Walk<'_, H> {
@@ -435,6 +440,17 @@ mod tests {
         let at_the_edge = Origin { pos: [f32::MAX, 0.0, 0.0], ..ORIGIN };
 
         assert_eq!(far.resolve(&at_the_edge), Err(Unresolved::TooFar));
+    }
+
+    #[test]
+    fn a_player_outside_the_callers_world_is_pointed_at_the_player_form() {
+        let refused = Unresolved::OtherWorld { uid: Uid(100_000_002) };
+
+        assert_eq!(
+            refused.to_string(),
+            "Player 100000002 is not in your world, so ~ cannot place them. Use tp @100000002 @s \
+             to bring them to you."
+        );
     }
 
     #[test]

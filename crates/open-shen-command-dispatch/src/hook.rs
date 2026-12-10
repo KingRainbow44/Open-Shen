@@ -40,6 +40,9 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Where the player `uid` stands, for `~`; `None` when they stand in no scene here.
     fn origin(&self, uid: Uid) -> BoxFuture<Option<Origin>>;
+
+    /// Whether both players are in one world on this game, so `~` may move one beside the other.
+    fn same_world(&self, uid: Uid, other: Uid) -> bool;
 }
 
 /// A parsed line on its way to its handler.
