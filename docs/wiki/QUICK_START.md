@@ -253,19 +253,10 @@ On Windows, Ctrl+Break also stops the server.
 
 > [!WARNING]
 > Closing the console window starts the same shutdown, but Windows ends the process about 5
-> seconds later, so the saves may not finish. Use Ctrl+C or Ctrl+Break instead, or one of the
-> methods below when a program hosts the server.
+> seconds later, so the saves may not finish. Use Ctrl+C or Ctrl+Break instead.
 
-A program that hosts the server on Windows stops it as follows:
-
-- **Pseudoconsole (ConPTY).** The host is not attached to the server's console and cannot send it
-  a console event. It writes `\x03` (Ctrl+C) to the pseudoconsole's input pipe, twice if a
-  command may be typed at the prompt, since the first one clears the command. Closing the
-  pseudoconsole also stops the server, under the same 5-second limit as closing a window.
-- **Shared console.** The host starts the server with `CREATE_NEW_PROCESS_GROUP` and calls
-  `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, <server process id>)`. It never passes 0 as the
-  process group, which signals every process on the console, the host included. Under this flag,
-  Windows ignores Ctrl+C events for the server, so Ctrl+C stops it only at the line editor prompt.
+A program that hosts the server on Windows stops it as
+[ADMINISTRATION.md](ADMINISTRATION.md#a-program-that-hosts-the-server-on-windows) describes.
 
 Do not start the server with `start /b`. The server then shares the input of `cmd.exe`, and the
 two compete for every key pressed.

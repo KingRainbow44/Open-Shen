@@ -1,7 +1,8 @@
 # Administration
 
 This page covers day-to-day operation of a deployed server: the admin CLI, accounts, permissions,
-maintenance windows, the audit log and login announcements.
+maintenance windows, the audit log, login announcements and stopping a server that another
+program hosts on Windows.
 
 Commands on this page use the env-file form from
 [DEPLOYING.md](DEPLOYING.md#env-files-and-compose_file) and run from the root of the release's
@@ -492,3 +493,22 @@ services:
 
 For the all-in-one, change `sdk:` to `open-shen:` and append the file to `solo.env` instead. The
 folder must be readable by uid 10001. Apply the change with `up -d`.
+
+## A program that hosts the server on Windows
+
+A program that runs the server on Windows stops it as follows:
+
+- **Pseudoconsole (ConPTY).** The host is not attached to the server's console and cannot send it
+  a console event. It writes one `\x03` (Ctrl+C) to the pseudoconsole's input pipe. If a command
+  was typed at the prompt, the first `\x03` only clears it. The host writes another `\x03` only
+  if the log does not show a line ending in `shutdown requested`. Closing the pseudoconsole also
+  stops the server, but Windows ends the process about 5 seconds later, so the saves may not
+  finish.
+- **Shared console.** The host starts the server with `CREATE_NEW_PROCESS_GROUP` and calls
+  `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, <server process id>)`. It never passes 0 as the
+  process group, which signals every process on the console, the host included. Under this flag,
+  Windows ignores Ctrl+C events for the server, so Ctrl+C stops it only at the line editor prompt.
+
+> [!WARNING]
+> Once the log shows `shutdown requested`, a further `\x03` is a second Ctrl+C. The server then
+> exits at once with status 130, without saving the players.
