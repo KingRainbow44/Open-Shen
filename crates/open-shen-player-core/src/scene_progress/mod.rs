@@ -121,6 +121,41 @@ impl Unlocked {
     }
 }
 
+/// Which points `unlock_all` opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapCategory {
+    /// Every point the rule may open: building, vehicle and jump points too.
+    All,
+    /// `SceneTransPoint`s other than the statues.
+    Waypoints,
+    /// The Statues of the Seven, the `TOWER` trans points.
+    Statues,
+    /// `DungeonEntry` points.
+    Domains,
+    /// Waypoints, statues and domains.
+    World,
+}
+
+impl MapCategory {
+    fn includes(self, point: &ScenePoint) -> bool {
+        let waypoint = point.kind == ScenePointKind::SceneTransPoint;
+        let statue = waypoint && point.trans_type == TransPointType::Tower;
+        let domain = point.kind == ScenePointKind::DungeonEntry;
+        match self {
+            Self::All => true,
+            Self::Waypoints => waypoint && !statue,
+            Self::Statues => statue,
+            Self::Domains => domain,
+            Self::World => waypoint || domain,
+        }
+    }
+
+    /// The level 1 areas and map areas open with the statues that lift their fog.
+    pub fn opens_areas(self) -> bool {
+        matches!(self, Self::All | Self::Statues | Self::World)
+    }
+}
+
 /// A locked point never, a recorded one, then the config flag.
 pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let recorded = scene_points(world, player, scene);
@@ -441,8 +476,13 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Unlocks every point and area minus quest doors, one notify of each kind.
-pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
+/// Unlocks the category's points and areas minus quest doors, one notify of each kind.
+pub fn unlock_all(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    category: MapCategory,
+) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
     let mut unlocked = Unlocked { scene, ..Unlocked::default() };
     let Some(file) = data.scene().points.get(&scene) else {
@@ -450,7 +490,9 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
     };
 
     for (id, config) in &file.points {
-        let opens = can_be_unlocked(config) && !is_quest_door(&data, scene, *id, config);
+        let opens = category.includes(config)
+            && can_be_unlocked(config)
+            && !is_quest_door(&data, scene, *id, config);
         // An already unlocked point is unfrozen too; the client builds its door from it.
         if opens && config.group_limit {
             unfreeze_group_limit(world, player, scene, *id);
@@ -462,7 +504,13 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
         }
     }
 
-    for area in level1_areas(world, scene) {
+    let areas = if category.opens_areas() {
+        level1_areas(world, scene)
+    } else {
+        Vec::new()
+    };
+
+    for area in areas {
         if record_area(world, player, scene, area) {
             unlocked.areas.push(area);
         }
@@ -1239,7 +1287,7 @@ pub(crate) mod tests {
     fn unlock_all_sends_every_point_then_every_area() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
         assert_eq!(unlocked.points.len(), 6);
         assert_eq!(unlocked.areas, [1]);
         let sent = harness.sent();
@@ -1252,7 +1300,7 @@ pub(crate) mod tests {
         assert_eq!(areas.area_list, [1]);
         assert!(is_point_unlocked(&harness.world, player, TEYVAT, STATUE));
 
-        let again = unlock_all(&mut harness.world, player, TEYVAT);
+        let again = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
         assert!(again.points.is_empty() && again.areas.is_empty());
     }
 
@@ -1261,7 +1309,7 @@ pub(crate) mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
 
-        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
         harness.settle();
 
         let emitted = harness.events().into_iter().filter(|kind| {
@@ -1296,7 +1344,7 @@ pub(crate) mod tests {
         assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
         harness.sent();
 
-        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
 
         assert!(!unlocked.points.contains(&DOMAIN));
         let unfrozen = UnfreezeGroupLimitNotify {
@@ -1446,7 +1494,7 @@ pub(crate) mod tests {
         let player = harness.player;
         hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
 
-        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
 
         assert_eq!(unlocked.points.len(), 5);
         assert!(!is_point_unlocked(&harness.world, player, TEYVAT, DOMAIN));
@@ -1457,7 +1505,7 @@ pub(crate) mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
 
-        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
 
         assert_eq!(unlocked.points.len(), 6);
         assert!(!is_point_unlocked(

@@ -114,7 +114,17 @@ message GrantProductOp {
   uint32 config_id = 2;
 }
 
-message UnlockMapOp {}
+enum UnlockMapCategory {
+  UNLOCK_MAP_CATEGORY_ALL = 0;        // every point, area and map area
+  UNLOCK_MAP_CATEGORY_WAYPOINTS = 1;
+  UNLOCK_MAP_CATEGORY_STATUES = 2;    // with the areas and map fog
+  UNLOCK_MAP_CATEGORY_DOMAINS = 3;
+  UNLOCK_MAP_CATEGORY_WORLD = 4;      // waypoints, statues and domains
+}
+
+message UnlockMapOp {
+  UnlockMapCategory category = 1;
+}
 
 message GodmodeOp {
   bool on = 1;

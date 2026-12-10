@@ -32,8 +32,8 @@ map pins, gadget chain levels, tree hits and seen monsters a player owns.
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`
   (refused for a point `hold_unexplored` holds until `release_unexplored`, official
-  `not_explored_set`), `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (skips a held
-  point; leaves a door to its quest when a
+  `not_explored_set`), `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (only the points of
+  its `MapCategory`, and the areas only for `All`, `Statues` and `World`; skips a held point; leaves a door to its quest when a
   step locks it or each dungeon is a story one or a step's `ENTER_DUNGEON` goal; returns
   `Unlocked`, whose `events` the caller emits),
   `set_point_hidden`, `set_points_hidden` (one notify for the list),

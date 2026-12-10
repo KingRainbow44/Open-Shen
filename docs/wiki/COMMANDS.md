@@ -765,9 +765,12 @@ Permissions: `command.train`, `command.train.call`, `command.train.others`.
 
 ## unlockmap
 
-Unlock every waypoint, area and map fog for a player.
+Unlock every waypoint, area and map fog for a player, or one category of them.
 
-- `unlockmap <player>`
+- `unlockmap <player> [waypoints]`: Unlock the waypoints only.
+- `unlockmap <player> [statues]`: Unlock the statues, the areas and the map fog.
+- `unlockmap <player> [domains]`: Unlock the domain entrances only.
+- `unlockmap <player> [world]`: Unlock the waypoints, statues and domains, with the areas and map fog.
 
 Targets an online player.
 

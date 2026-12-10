@@ -259,7 +259,16 @@ message Godmode {
   bool on = 1;
 }
 
-message UnlockMap {}
+message UnlockMap {
+  enum Category {
+    CATEGORY_ALL = 0;  // every point, area and map area
+    WAYPOINTS = 1;
+    STATUES = 2;       // with the areas and map fog
+    DOMAINS = 3;
+    WORLD = 4;         // waypoints, statues and domains
+  }
+  Category category = 1;
+}
 
 message GrantProduct {
   enum Kind {

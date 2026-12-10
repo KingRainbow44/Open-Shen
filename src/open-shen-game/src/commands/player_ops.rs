@@ -4,7 +4,8 @@ use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, TargetRule, arg, command, literal, player,
 };
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, UnlockMapOp, admin_op,
+    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, UnlockMapCategory, UnlockMapOp,
+    admin_op,
 };
 
 use super::handler::Handler;
@@ -46,10 +47,43 @@ pub(super) fn prop() -> CommandDef<Handler> {
 }
 
 pub(super) fn unlockmap() -> CommandDef<Handler> {
+    let category = |name, summary, build| {
+        literal(name)
+            .value()
+            .summary(summary)
+            .runs(Handler::Op(build))
+    };
+
     command("unlockmap", "command.unlockmap")
-        .summary("Unlock every waypoint, area and map fog for a player.")
+        .summary("Unlock every waypoint, area and map fog for a player, or one category of them.")
         .target(TargetRule::Online)
-        .then(player().runs(Handler::Op(unlock_map_op)))
+        .then(
+            player()
+                .runs(Handler::Op(unlock_map_op))
+                .then(category(
+                    "waypoints",
+                    "Unlock the waypoints only.",
+                    unlock_waypoints_op,
+                ))
+                .then(
+                    category(
+                        "statues",
+                        "Unlock the statues, the areas and the map fog.",
+                        unlock_statues_op,
+                    )
+                    .alias("regions"),
+                )
+                .then(category(
+                    "domains",
+                    "Unlock the domain entrances only.",
+                    unlock_domains_op,
+                ))
+                .then(category(
+                    "world",
+                    "Unlock the waypoints, statues and domains, with the areas and map fog.",
+                    unlock_world_op,
+                )),
+        )
 }
 
 pub(super) fn godmode() -> CommandDef<Handler> {
@@ -103,7 +137,30 @@ fn prop_op(args: &Args) -> Result<AdminOp, Failure> {
 }
 
 fn unlock_map_op(_: &Args) -> Result<AdminOp, Failure> {
-    Ok(stock_op(admin_op::Op::UnlockMap(UnlockMapOp::default())))
+    Ok(unlock_map(UnlockMapCategory::ALL))
+}
+
+fn unlock_waypoints_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(unlock_map(UnlockMapCategory::WAYPOINTS))
+}
+
+fn unlock_statues_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(unlock_map(UnlockMapCategory::STATUES))
+}
+
+fn unlock_domains_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(unlock_map(UnlockMapCategory::DOMAINS))
+}
+
+fn unlock_world_op(_: &Args) -> Result<AdminOp, Failure> {
+    Ok(unlock_map(UnlockMapCategory::WORLD))
+}
+
+fn unlock_map(category: UnlockMapCategory) -> AdminOp {
+    stock_op(admin_op::Op::UnlockMap(UnlockMapOp {
+        category,
+        ..UnlockMapOp::default()
+    }))
 }
 
 fn godmode_on_op(_: &Args) -> Result<AdminOp, Failure> {
@@ -179,20 +236,51 @@ mod tests {
     }
 
     #[test]
-    fn the_player_ops_without_arguments_take_only_the_target() {
-        let unlock = admin_op::Op::UnlockMap(UnlockMapOp::default());
+    fn unlockmap_takes_an_optional_category_after_the_target() {
+        let unlock =
+            |category| admin_op::Op::UnlockMap(UnlockMapOp { category, ..UnlockMapOp::default() });
 
-        assert_eq!(op(unlockmap(), "unlockmap @s"), unlock);
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s"),
+            unlock(UnlockMapCategory::ALL)
+        );
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s waypoints"),
+            unlock(UnlockMapCategory::WAYPOINTS)
+        );
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s statues"),
+            unlock(UnlockMapCategory::STATUES)
+        );
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s REGIONS"),
+            unlock(UnlockMapCategory::STATUES)
+        );
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s domains"),
+            unlock(UnlockMapCategory::DOMAINS)
+        );
+        assert_eq!(
+            op(unlockmap(), "unlockmap @s world"),
+            unlock(UnlockMapCategory::WORLD)
+        );
+        for line in [
+            "unlockmap",
+            "unlockmap @s chests",
+            "unlockmap @s world domains",
+        ] {
+            assert!(refused(unlockmap(), line).starts_with("Error: "), "{line}");
+        }
+    }
+
+    #[test]
+    fn the_player_ops_without_arguments_take_only_the_target() {
         assert_eq!(op(heal(), "h @s"), admin_op::Op::Heal(HealOp::default()));
         assert_eq!(
             op(kick(), "kick Lumine"),
             admin_op::Op::Kick(KickOp::default())
         );
-        for (command, line) in [
-            (unlockmap(), "unlockmap"),
-            (heal(), "heal"),
-            (kick(), "kick @s now"),
-        ] {
+        for (command, line) in [(heal(), "heal"), (kick(), "kick @s now")] {
             assert!(refused(command, line).starts_with("Error: "), "{line}");
         }
     }

@@ -29,9 +29,9 @@ The game server: world tasks, login and save, offline operations.
   main refused), `quest var` and `quest global` through `write_quest_vars` and `set_global_var`.
   `heal` revives and refills every field avatar of the player through world-combat's `revive` and
   `heal` under `AddGm`. `unlockmap` is
-  player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
-  point and area event in its own deferred call so the settle guard never drops one, then
-  `open_all` on the map areas.
+  player-core's `unlock_all` on every scene of the scene table for the op's `MapCategory`, quest
+  doors left out, each point and area event in its own deferred call so the settle guard never
+  drops one, then `open_all` on the map areas when the category opens areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
   `recharge battle-pass` grants the paid battle pass track.
 - `src/admin/recheck.rs`: `recheck`, a routed op's nodes against the grants its caller sent:

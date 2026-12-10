@@ -99,7 +99,7 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   with world-play's, feature-match's and world-group's plugins, as feature-match holds and saves
   the play records, so a build with world-play but no feature-match has neither command.
 - `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
-  `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
+  `unlockmap <player> [waypoints|statues|regions|domains|world]`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
 - `proto.rs`: `proto remap <version> <Message>.<field>=<number>... | clear <version> | load
   <version> <dir>`, gate changes through the router's `proto_op`, each subcommand needing only
   the admin API's node of its request.

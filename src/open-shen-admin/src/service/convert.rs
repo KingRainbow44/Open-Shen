@@ -7,7 +7,7 @@ use open_shen_transport::admin::{
     AdminError, AdminOp, AnnounceOp, CommandSuggestion, ExportedBlock, ExportedPlayer, GodmodeOp,
     GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, ProtoOp, QuestAction,
     QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, StyledLine,
-    SuggestCommandRsp, TeleportOp, UnlockMapOp, admin_op, text_mail,
+    SuggestCommandRsp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op, text_mail,
 };
 use open_shen_transport::proto::{
     AccountInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult, BanAccountReq,
@@ -95,7 +95,7 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
         Api::Godmode(godmode) => {
             admin_op::Op::Godmode(GodmodeOp { on: godmode.on, ..GodmodeOp::default() })
         }
-        Api::UnlockMap(_) => admin_op::Op::UnlockMap(UnlockMapOp::default()),
+        Api::UnlockMap(unlock) => admin_op::Op::UnlockMap(unlock_map_op(unlock)?),
         Api::GrantProduct(product) => admin_op::Op::GrantProduct(product_op(product)?),
         Api::QuestReport(report) => admin_op::Op::QuestReport(QuestReportOp {
             json: report.json,
@@ -159,6 +159,25 @@ fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> 
         config_id: product.config_id,
         ..GrantProductOp::default()
     })
+}
+
+/// An unknown category is refused, as prost's getter would read it as all.
+fn unlock_map_op(unlock: &v1::UnlockMap) -> Result<UnlockMapOp, AdminError> {
+    let category = match v1::unlock_map::Category::try_from(unlock.category) {
+        Ok(v1::unlock_map::Category::All) => UnlockMapCategory::ALL,
+        Ok(v1::unlock_map::Category::Waypoints) => UnlockMapCategory::WAYPOINTS,
+        Ok(v1::unlock_map::Category::Statues) => UnlockMapCategory::STATUES,
+        Ok(v1::unlock_map::Category::Domains) => UnlockMapCategory::DOMAINS,
+        Ok(v1::unlock_map::Category::World) => UnlockMapCategory::WORLD,
+        Err(_) => {
+            return Err(AdminError::BadArgument(
+                "The map category must be CATEGORY_ALL, WAYPOINTS, STATUES, DOMAINS or WORLD."
+                    .to_owned(),
+            ));
+        }
+    };
+
+    Ok(UnlockMapOp { category, ..UnlockMapOp::default() })
 }
 
 /// A forced finish is refused as the console refuses `quest finish --force`.
@@ -713,7 +732,7 @@ mod tests {
             Api::Announce(v1::Announce { text: "Restart".to_owned(), seconds: 60 }),
             Api::SendMail(mail),
             Api::Godmode(v1::Godmode { on: true }),
-            Api::UnlockMap(v1::UnlockMap {}),
+            Api::UnlockMap(v1::UnlockMap { category: v1::unlock_map::Category::Statues as i32 }),
             Api::GrantProduct(v1::GrantProduct {
                 kind: v1::grant_product::Kind::Card as i32,
                 config_id: 101,
@@ -771,7 +790,9 @@ mod tests {
                     assert_eq!((mail.expire_days, mail.item_limit_type), (7, 7));
                 }
                 (Api::Godmode(_), admin_op::Op::Godmode(godmode)) => assert!(godmode.on),
-                (Api::UnlockMap(_), admin_op::Op::UnlockMap(_)) => {}
+                (Api::UnlockMap(_), admin_op::Op::UnlockMap(unlock)) => {
+                    assert_eq!(unlock.category, UnlockMapCategory::STATUES);
+                }
                 (Api::GrantProduct(_), admin_op::Op::GrantProduct(product)) => {
                     assert_eq!((product.kind, product.config_id), (ProductKind::CARD, 101));
                 }
@@ -819,6 +840,24 @@ mod tests {
         let spawn = v1::run_op_request::Op::Spawn(v1::Spawn::default());
         assert!(matches!(
             run_op(&run_op_of(spawn)),
+            Err(AdminError::BadArgument(_))
+        ));
+    }
+
+    #[test]
+    fn an_unlock_map_without_a_category_unlocks_everything() {
+        let unlock = v1::run_op_request::Op::UnlockMap(v1::UnlockMap::default());
+        let Some(admin_op::Op::UnlockMap(op)) = run_op(&run_op_of(unlock)).unwrap().op else {
+            panic!("not an unlock map");
+        };
+        assert_eq!(op.category, UnlockMapCategory::ALL);
+    }
+
+    #[test]
+    fn an_unknown_unlock_map_category_is_a_bad_argument() {
+        let unlock = v1::run_op_request::Op::UnlockMap(v1::UnlockMap { category: 99 });
+        assert!(matches!(
+            run_op(&run_op_of(unlock)),
             Err(AdminError::BadArgument(_))
         ));
     }

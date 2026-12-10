@@ -14,7 +14,7 @@ use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
-use open_shen_player_core::scene_progress::{open_all, unlock_all};
+use open_shen_player_core::scene_progress::{MapCategory, open_all, unlock_all};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
@@ -28,7 +28,7 @@ use open_shen_proto::game::{
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction, QuestOp,
-    SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op,
 };
 use open_shen_types::{
     GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId, QuestId,
@@ -111,7 +111,7 @@ pub fn exec(
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player),
-        Some(admin_op::Op::UnlockMap(_)) => unlock_map(world, player),
+        Some(admin_op::Op::UnlockMap(op)) => unlock_map(world, player, op),
         Some(admin_op::Op::GrantProduct(op)) => recharge(world, player, op),
         Some(admin_op::Op::WorldMembers(_)) => Ok(world_members(world)),
         Some(
@@ -762,13 +762,14 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> 
     ])
 }
 
-/// Unlocks every scene's points and areas, quest doors aside, and the map areas.
-fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> {
+/// Unlocks the category's points in every scene, quest doors aside, and its areas and map areas.
+fn unlock_map(world: &mut World, player: Entity, op: &UnlockMapOp) -> Result<Vec<Text>, ExecError> {
+    let category = map_category(op.category)?;
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
     let mut events = Vec::new();
     for scene in data.scene().scenes.iter() {
-        let unlocked = unlock_all(world, player, scene.id);
+        let unlocked = unlock_all(world, player, scene.id, category);
         points += unlocked.points.len();
         areas += unlocked.areas.len();
         events.extend(unlocked.events());
@@ -776,7 +777,11 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError>
 
     queue_map_events(world, player, events);
 
-    let map_areas = open_all(world, player);
+    let map_areas = if category.opens_areas() {
+        open_all(world, player)
+    } else {
+        0
+    };
 
     let points = i64::try_from(points).unwrap_or(i64::MAX);
     let areas = i64::try_from(areas).unwrap_or(i64::MAX);
@@ -791,6 +796,19 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError>
         .plain(".");
 
     Ok(vec![line])
+}
+
+fn map_category(category: UnlockMapCategory) -> Result<MapCategory, ExecError> {
+    match category {
+        UnlockMapCategory::ALL => Ok(MapCategory::All),
+        UnlockMapCategory::WAYPOINTS => Ok(MapCategory::Waypoints),
+        UnlockMapCategory::STATUES => Ok(MapCategory::Statues),
+        UnlockMapCategory::DOMAINS => Ok(MapCategory::Domains),
+        UnlockMapCategory::WORLD => Ok(MapCategory::World),
+        _ => Err(ExecError::Custom(
+            "The map category must be waypoints, statues, domains or world.".to_owned(),
+        )),
+    }
 }
 
 /// A whole map in one settle also trips its guard, so the events go out a batch at a time.
@@ -943,9 +961,9 @@ mod tests {
     };
     use open_shen_resources::{
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-        WorldAreaRow, WorldAreaType,
+        TransPointType, WorldAreaRow, WorldAreaType,
     };
-    use open_shen_transport::admin::{HealOp, UnlockMapOp, WorldMembersOp};
+    use open_shen_transport::admin::{HealOp, WorldMembersOp};
     use open_shen_types::{
         AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
         PlayerDieType, TalkId, Uid, UnixMillis,
@@ -2190,17 +2208,23 @@ mod tests {
         (world, player)
     }
 
-    /// Scenes 3 and 101 with a locked waypoint each and an open one in 3, and one closed map area.
+    /// Scenes 3 and 101 with a locked waypoint each, and one closed map area.
+    ///
+    /// Scene 3 also holds an open waypoint, a statue, a domain and a building point.
     fn map_pack() -> ResourcePack {
-        let waypoint = |unlocked| ScenePoint {
-            kind: ScenePointKind::SceneTransPoint,
-            unlocked,
-            ..ScenePoint::default()
+        let point = |kind| ScenePoint { kind, ..ScenePoint::default() };
+        let waypoint = |unlocked| ScenePoint { unlocked, ..point(ScenePointKind::SceneTransPoint) };
+        let statue = ScenePoint {
+            trans_type: TransPointType::Tower,
+            ..point(ScenePointKind::SceneTransPoint)
         };
 
         let teyvat = BTreeMap::from([
             (PointId(10), waypoint(false)),
+            (PointId(11), statue),
             (PointId(12), waypoint(true)),
+            (PointId(13), point(ScenePointKind::DungeonEntry)),
+            (PointId(14), point(ScenePointKind::SceneBuildingPoint)),
         ]);
         let other = BTreeMap::from([(PointId(20), waypoint(false))]);
         let points = HashMap::from([
@@ -2244,6 +2268,24 @@ mod tests {
         pack
     }
 
+    /// `map_pack`'s points that start locked, as scene and point.
+    const LOCKED_POINTS: [(u32, u32); 5] = [(3, 10), (3, 11), (3, 13), (3, 14), (101, 20)];
+
+    fn unlock_map_op(category: UnlockMapCategory) -> AdminOp {
+        op(admin_op::Op::UnlockMap(UnlockMapOp {
+            category,
+            ..UnlockMapOp::default()
+        }))
+    }
+
+    fn opened(world: &World, player: Entity) -> Vec<(u32, u32)> {
+        let unlocked = |&(scene, point): &(u32, u32)| {
+            is_point_unlocked(world, player, SceneId(scene), PointId(point))
+        };
+
+        LOCKED_POINTS.into_iter().filter(unlocked).collect()
+    }
+
     #[test]
     fn unlock_map_unlocks_every_point_of_the_tables() {
         let (mut world, player) = map_world();
@@ -2252,14 +2294,79 @@ mod tests {
         let first = exec(&mut world, player, &unlock, Lang::En);
         let again = exec(&mut world, player, &unlock, Lang::En);
 
-        assert_eq!(first, reply("Unlocked 2 points, 1 area and 1 map area."));
+        assert_eq!(first, reply("Unlocked 5 points, 1 area and 1 map area."));
         assert_eq!(again, reply("Unlocked 0 points, 0 areas and 0 map areas."));
-        for (scene, point) in [(3, 10), (3, 12), (101, 20)] {
-            let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
-            assert!(unlocked, "point {point} of scene {scene}");
-        }
-
+        assert_eq!(opened(&world, player), LOCKED_POINTS);
+        assert!(is_point_unlocked(&world, player, SceneId(3), PointId(12)));
         assert!(is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_waypoints_leaves_the_statues_domains_and_fog_locked() {
+        let (mut world, player) = map_world();
+        let unlock = unlock_map_op(UnlockMapCategory::WAYPOINTS);
+
+        let unlocked = exec(&mut world, player, &unlock, Lang::En);
+
+        assert_eq!(
+            unlocked,
+            reply("Unlocked 2 points, 0 areas and 0 map areas.")
+        );
+        assert_eq!(opened(&world, player), [(3, 10), (101, 20)]);
+        assert!(!is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_statues_opens_the_statues_with_the_areas_and_map_areas() {
+        let (mut world, player) = map_world();
+        let unlock = unlock_map_op(UnlockMapCategory::STATUES);
+
+        let unlocked = exec(&mut world, player, &unlock, Lang::En);
+
+        assert_eq!(unlocked, reply("Unlocked 1 point, 1 area and 1 map area."));
+        assert_eq!(opened(&world, player), [(3, 11)]);
+        assert!(is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_domains_opens_only_the_domain_entries() {
+        let (mut world, player) = map_world();
+        let unlock = unlock_map_op(UnlockMapCategory::DOMAINS);
+
+        let unlocked = exec(&mut world, player, &unlock, Lang::En);
+
+        assert_eq!(
+            unlocked,
+            reply("Unlocked 1 point, 0 areas and 0 map areas.")
+        );
+        assert_eq!(opened(&world, player), [(3, 13)]);
+        assert!(!is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_world_opens_waypoints_statues_domains_and_areas_but_no_building_point() {
+        let (mut world, player) = map_world();
+        let unlock = unlock_map_op(UnlockMapCategory::WORLD);
+
+        let unlocked = exec(&mut world, player, &unlock, Lang::En);
+
+        assert_eq!(unlocked, reply("Unlocked 4 points, 1 area and 1 map area."));
+        assert_eq!(
+            opened(&world, player),
+            [(3, 10), (3, 11), (3, 13), (101, 20)]
+        );
+        assert!(is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_refuses_an_unknown_category() {
+        let (mut world, player) = map_world();
+        let unlock = unlock_map_op(UnlockMapCategory(99));
+
+        let refused = exec(&mut world, player, &unlock, Lang::En);
+
+        assert!(matches!(refused, Err(ExecError::Custom(_))), "{refused:?}");
+        assert!(opened(&world, player).is_empty());
     }
 
     #[test]

@@ -16,8 +16,8 @@ pub use crate::proto::{
     CommandStatus, CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp,
     GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp,
     QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind,
-    SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapOp,
-    WorldMembersOp, admin_op, caller_info, clock_op,
+    SpawnOp, StyledLine, SuggestCommandReq, SuggestCommandRsp, TeleportOp, UnlockMapCategory,
+    UnlockMapOp, WorldMembersOp, admin_op, caller_info, clock_op,
 };
 pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
