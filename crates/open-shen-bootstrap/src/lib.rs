@@ -26,4 +26,4 @@ pub use logging::{
     LinePrinter, LogGuard, LoggingError, PrinterGuard, init_logging, print_logs_with,
 };
 pub use metrics::{MetricsConfig, MetricsError, install_metrics};
-pub use shutdown::ShutdownSignal;
+pub use shutdown::{ShutdownSignal, request_shutdown};

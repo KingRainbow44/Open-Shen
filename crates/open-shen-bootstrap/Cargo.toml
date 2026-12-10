@@ -17,7 +17,7 @@ open-shen-common = { workspace = true }
 open-shen-transport = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "signal", "sync"] }
 tokio-util = { workspace = true }
 toml = { workspace = true }
 tracing = { workspace = true }
