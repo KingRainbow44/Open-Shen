@@ -165,13 +165,22 @@ async fn with_destination(env: &RuntimeEnv, uid: Uid, op: AdminOp) -> Result<Adm
     Ok(AdminOp { op: Some(admin_op::Op::Teleport(teleport)), ..op })
 }
 
-/// The teleport to `at`, where player `to` stands; `None` when they stand nowhere here.
-fn to_player(uid: Uid, to: Uid, at: Option<Origin>) -> Result<TeleportOp, AdminError> {
-    let Some(at) = at else {
-        return Err(AdminError::BadArgument(format!(
-            "Player {to} is offline or on another game server, so player {uid} cannot be \
-             teleported to them."
-        )));
+/// The teleport to `at`, where player `to` stands.
+fn to_player(uid: Uid, to: Uid, at: Result<Origin, Unplaced>) -> Result<TeleportOp, AdminError> {
+    let at = match at {
+        Ok(at) => at,
+        Err(Unplaced::Away) => {
+            return Err(AdminError::BadArgument(format!(
+                "Player {to} is offline or on another game server, so player {uid} cannot be \
+                 teleported to them."
+            )));
+        }
+        Err(Unplaced::Loading) => {
+            return Err(AdminError::BadArgument(format!(
+                "Player {to} is still loading into a scene, so player {uid} cannot be teleported \
+                 to them yet. Try again in a moment."
+            )));
+        }
     };
 
     let [x, y, z] = at.pos;
@@ -185,17 +194,30 @@ fn to_player(uid: Uid, to: Uid, at: Option<Origin>) -> Result<TeleportOp, AdminE
     })
 }
 
-/// Where `uid` stands, or `None` when they are on no world of this process or in no scene.
-pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Option<Origin> {
-    let world = env.login.locator.world_of(uid)?;
+/// Why a player's spot can't be read on this process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unplaced {
+    /// Offline, or on another game process.
+    Away,
+    /// Here, but between scenes.
+    Loading,
+}
+
+/// Where `uid` stands, read on the world of this process that holds them.
+pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Result<Origin, Unplaced> {
+    let world = env.login.locator.world_of(uid).ok_or(Unplaced::Away)?;
     let read = world
         .run(move |cx| {
-            let player = cx.world.resource::<PlayerIndex>().get(uid)?;
-            origin(cx.world, player)
+            let player = cx
+                .world
+                .resource::<PlayerIndex>()
+                .get(uid)
+                .ok_or(Unplaced::Away)?;
+            origin(cx.world, player).ok_or(Unplaced::Loading)
         })
         .await;
 
-    read.ok().flatten()
+    read.unwrap_or(Err(Unplaced::Away))
 }
 
 /// Needs no player: the router sends it with uid 0.
@@ -470,7 +492,7 @@ mod tests {
     fn a_teleport_to_a_player_goes_to_their_scene_and_spot() {
         let at = Origin { scene: 3, pos: [10.0, 20.0, -30.0] };
 
-        let teleport = to_player(Uid(100_000_001), Uid(100_000_002), Some(at));
+        let teleport = to_player(Uid(100_000_001), Uid(100_000_002), Ok(at));
 
         let wanted = TeleportOp {
             scene_id: 3,
@@ -480,6 +502,15 @@ mod tests {
             ..TeleportOp::default()
         };
         assert_eq!(teleport, Ok(wanted));
+    }
+
+    #[test]
+    fn a_teleport_to_a_player_still_loading_says_so() {
+        let refused = to_player(Uid(100_000_001), Uid(100_000_002), Err(Unplaced::Loading));
+
+        let sentence = "Player 100000002 is still loading into a scene, so player 100000001 \
+                        cannot be teleported to them yet. Try again in a moment.";
+        assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
     }
 
     #[tokio::test]

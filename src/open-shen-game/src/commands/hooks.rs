@@ -80,7 +80,7 @@ impl Hooks for GameHooks {
     fn origin(&self, uid: Uid) -> BoxFuture<Option<Origin>> {
         let env = self.env.clone();
 
-        Box::pin(async move { origin_of(&env, uid).await })
+        Box::pin(async move { origin_of(&env, uid).await.ok() })
     }
 
     fn same_world(&self, uid: Uid, other: Uid) -> bool {

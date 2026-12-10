@@ -265,11 +265,16 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
 }
 
 /// The scene the player is in and where they stand, as `~` and a teleport to them read it.
+///
+/// `None` between scenes, or while the client's last spot isn't finite.
 pub(crate) fn origin(world: &World, player: Entity) -> Option<Origin> {
     let scene = world.get::<ScenePresence>(player)?.scene_id;
     let pos = world.get::<PlayerLocation>(player)?.pos;
+    let pos = [pos.x, pos.y, pos.z];
 
-    Some(Origin { scene: scene.0, pos: [pos.x, pos.y, pos.z] })
+    pos.iter()
+        .all(|axis| axis.is_finite())
+        .then_some(Origin { scene: scene.0, pos })
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
@@ -2723,6 +2728,22 @@ mod tests {
             matches!(refused, Err(ExecError::Rejected(Retcode::IN_TRANSFER))),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn a_player_between_scenes_or_at_no_finite_spot_has_no_origin() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        assert!(origin(&world, player).is_some());
+
+        world.get_mut::<PlayerLocation>(player).unwrap().pos.y = f32::NAN;
+        let lost = origin(&world, player);
+        world.entity_mut(player).remove::<ScenePresence>();
+        let loading = origin(&world, player);
+
+        assert_eq!((lost, loading), (None, None));
     }
 
     #[test]
