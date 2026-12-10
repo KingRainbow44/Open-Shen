@@ -642,23 +642,40 @@ mod tests {
         let (bus, game) = game_broker();
         let mut audits = audits(&bus).await;
         let console = console(game, Duration::from_secs(10));
-        let request = RunCommandReq {
-            caller: Some(CallerInfo::from(&Caller::Token("ops".to_owned()))),
-            permissions: "*".to_owned(),
-            target_uid: 100_000_001,
-            line: "target @100000002".to_owned(),
-            ..RunCommandReq::default()
-        };
+        let memory = "Nothing here remembers a target. Add @<uid> to each line instead.";
 
-        let refused =
-            tokio::spawn(async move { crate::admin::serve::run(&console, &request).await });
-        next_row(&mut audits).await;
+        let lines = [
+            ("target @100000002", "run target"),
+            ("t @100000002", "run t"),
+            ("target off", "run target"),
+        ];
 
-        let refused = within(refused).await.unwrap();
-        assert!(
-            matches!(refused, Err(AdminError::BadArgument(_))),
-            "{refused:?}"
-        );
+        for (line, op) in lines {
+            let request = RunCommandReq {
+                caller: Some(CallerInfo::from(&Caller::Token("ops".to_owned()))),
+                permissions: "*".to_owned(),
+                target_uid: 100_000_001,
+                line: line.to_owned(),
+                ..RunCommandReq::default()
+            };
+            let console = console.clone();
+
+            let refused =
+                tokio::spawn(async move { crate::admin::serve::run(&console, &request).await });
+            let entry = next_row(&mut audits).await;
+
+            let refused = within(refused).await.unwrap();
+            assert_eq!(
+                refused,
+                Err(AdminError::BadArgument(memory.to_owned())),
+                "{line}"
+            );
+            assert_eq!(
+                (entry.op.as_str(), entry.outcome.as_str()),
+                (op, memory),
+                "{line}"
+            );
+        }
     }
 
     #[tokio::test]

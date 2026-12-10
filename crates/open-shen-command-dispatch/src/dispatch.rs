@@ -37,8 +37,9 @@ const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
 const NO_WORLD: &str =
     "An operator has no world for @w. Remember a player with target, then @w means theirs.";
 
-const NO_MEMORY: &str =
-    "This line cannot remember a target. Type the player in each line, or use a console.";
+const NO_WORLD_TYPED: &str = "An operator has no world for @w. Add @<uid> to the line instead.";
+
+const NO_MEMORY: &str = "Nothing here remembers a target. Add @<uid> to each line instead.";
 
 pub struct Dispatcher<K: Hooks> {
     hooks: K,
@@ -76,7 +77,7 @@ pub struct Line<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Remembers {
     Target,
-    /// A `target` line is refused, so it never reads as remembered.
+    /// The frontend keeps no target of its own; `remembered` may still carry one per line.
     Nothing,
 }
 
@@ -478,13 +479,9 @@ impl<K: Hooks> Dispatcher<K> {
                 }
             }
             LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
-            LineOutcome::SetTarget(_) if line.remembers == Remembers::Nothing => {
-                Step::Done(Executed::invalid(Reply::error(NO_MEMORY))).into()
+            LineOutcome::SetTarget(target) => {
+                Step::Done(set_target(target, line.remembers, cx.caller)).into()
             }
-            LineOutcome::SetTarget(Some(PlayerSpec::World)) if cx.caller.uid().is_none() => {
-                Step::Done(Executed::invalid(Reply::error(NO_WORLD))).into()
-            }
-            LineOutcome::SetTarget(target) => Step::Done(Executed::target(target)).into(),
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
                 match registry.find(&denied.command) {
@@ -653,7 +650,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Many::World => {
                 let Some(anchor) = anchor(caller_of(&line.caller), line.remembered) else {
-                    return Err(AdminError::BadArgument(NO_WORLD.to_owned()));
+                    return Err(AdminError::BadArgument(no_world(line.remembers).to_owned()));
                 };
                 self.router.world_members(&line.caller, anchor).await
             }
@@ -914,6 +911,28 @@ fn context<'a>(
         lookup,
         players,
         help: line.help,
+    }
+}
+
+/// A `target` line's answer, refused where nothing would keep it.
+fn set_target(
+    target: Option<PlayerSpec>,
+    remembers: Remembers,
+    caller: open_shen_commands::Caller,
+) -> Executed {
+    match target {
+        _ if remembers == Remembers::Nothing => Executed::invalid(Reply::error(NO_MEMORY)),
+        Some(PlayerSpec::World) if caller.uid().is_none() => {
+            Executed::invalid(Reply::error(NO_WORLD))
+        }
+        target => Executed::target(target),
+    }
+}
+
+fn no_world(remembers: Remembers) -> &'static str {
+    match remembers {
+        Remembers::Target => NO_WORLD,
+        Remembers::Nothing => NO_WORLD_TYPED,
     }
 }
 
@@ -1247,6 +1266,38 @@ mod tests {
 
         assert!(refused_on_memory("give mora"));
         assert!(!refused_on_memory("give @100000002 mora"));
+    }
+
+    #[test]
+    fn a_target_line_is_refused_where_the_frontend_remembers_nothing() {
+        let operator = open_shen_commands::Caller::Operator;
+        let refused = |target| set_target(target, Remembers::Nothing, operator);
+
+        for target in [Some(PlayerSpec::Uid(LUMINE)), Some(PlayerSpec::World), None] {
+            let refused = refused(target);
+
+            assert_eq!(
+                plain(&refused.reply),
+                ["Error: Nothing here remembers a target. Add @<uid> to each line instead."]
+            );
+            assert_eq!(refused.target, TargetChange::Keep);
+        }
+        assert_eq!(
+            set_target(None, Remembers::Target, operator).target,
+            TargetChange::Clear
+        );
+    }
+
+    #[test]
+    fn at_w_without_a_world_is_not_told_to_remember_one_where_nothing_does() {
+        assert_eq!(
+            no_world(Remembers::Target),
+            "An operator has no world for @w. Remember a player with target, then @w means theirs."
+        );
+        assert_eq!(
+            no_world(Remembers::Nothing),
+            "An operator has no world for @w. Add @<uid> to the line instead."
+        );
     }
 
     #[test]
