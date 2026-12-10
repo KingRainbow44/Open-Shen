@@ -126,6 +126,10 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
             QuestAction::FINISH => "command.quest.finish",
             QuestAction::CLEAR => "command.quest.clear",
             QuestAction::FINISH_PARENT => "command.quest.finish_parent",
+            QuestAction::FAIL => "command.quest.fail",
+            QuestAction::ROLLBACK => "command.quest.rollback",
+            QuestAction::VAR => "command.quest.var",
+            QuestAction::GLOBAL => "command.quest.global",
             _ => "command.quest",
         },
         admin_op::Op::Clock(clock) => match clock.change {
@@ -406,6 +410,22 @@ mod tests {
             (
                 admin_op::Op::Quest(quest(QuestAction::FINISH_PARENT)),
                 "command.quest.finish_parent",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::FAIL)),
+                "command.quest.fail",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::ROLLBACK)),
+                "command.quest.rollback",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::VAR)),
+                "command.quest.var",
+            ),
+            (
+                admin_op::Op::Quest(quest(QuestAction::GLOBAL)),
+                "command.quest.global",
             ),
             (
                 admin_op::Op::Spawn(spawn(SpawnKind::MONSTER)),

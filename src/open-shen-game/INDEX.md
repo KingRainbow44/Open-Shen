@@ -24,7 +24,9 @@ The game server: world tasks, login and save, offline operations.
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
   skipped with `force`) or `force_finish`, refused for a step that is not running, or for
   `quest clear <player> <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
-  `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`).
+  `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`);
+  `quest fail` `force_fail` (a running step only), `quest rollback` `restart_parent` (an ended
+  main refused), `quest var` and `quest global` through `write_quest_vars` and `set_global_var`.
   `heal` revives and refills every field avatar of the player through world-combat's `revive` and
   `heal` under `AddGm`. `unlockmap` is
   player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
@@ -87,13 +89,25 @@ The game server: world tasks, login and save, offline operations.
   on `main`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
-- `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin registers it): a plain
+- `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
   console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
-  lines), `avatars`, `items`, `quests` or `names` request, in `GmTalkRsp`; console lines share
+  lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
+  once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
   one remembered target per uid until logout. Each `names` row carries `unique`: the name,
   inserted as completion inserts it (quoted where needed), resolves to this row alone; player
   rows follow the same rule against node's online table (`Candidate::reads_back`,
   `OnlinePlayer::reads_back`).
+- `src/gm_talk/book.rs`: The `quest_book` and `quest_main` replies: every pack and held random
+  main with its gate verdict and chapter, one main's steps merged with recorded ones, its end execs.
+- `src/gm_talk/chain.rs`: The `quest_chain` reply over `Links::reach` and `expand`: the caps and
+  `truncated`, stubs, talks, and `stalls`; `PackChains` keeps the pack's `Links`, player-quest's
+  `ChainCheck` and each main's stall verdict once per pack.
+- `src/gm_talk/links.rs`: `Node`, `Edge`, `Links`: every pack edge between steps, talks, quest and
+  global vars and chapters, `reach`, the breadth-first walk over mains, and `expand`, which lists
+  the walk's stubs a request names.
+- `src/gm_talk/watch.rs`: The `quests` event: `QuestWatch`, ended by a `Login` hook or `Grants`
+  left with no quest node (`holds_quest`), and the tick system that pushes a subscriber one event
+  naming each changed main and global var.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown

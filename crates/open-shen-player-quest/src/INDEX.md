@@ -27,7 +27,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `render_json` for `quest-report --shape`.
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_finish_parent` (official
   GM `QUEST FINISH FATHER`), `force_fail`, `cancel_parent`,
-  `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
+  `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `restart_parent` (the GM
+  `ROLLBACK_PARENT_QUEST` of a running main), `check_state`, `state`,
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
@@ -307,7 +308,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
-  one pack, plugin list and handler table, shared by every world; the world paths read it.
+  one pack, plugin list and handler table, shared by every world; the world paths and GM talk's quest book read it.
 - `gate/report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers, talk execs included),
   `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_lines` (the
@@ -452,8 +453,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `scripts/rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
   `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
   `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
-- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`with_parents`, hidden
-  test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
+- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`of_main`, `global_vars`; `with_parents`
+  and `with_live`, hidden test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
   the unlocked deduction words and conclusions, the quest check records), `CheckRecord`, `WordState`, `Done`, `Chapter`, `Notified`,
   `DungeonSettle`.
 - `story/config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,

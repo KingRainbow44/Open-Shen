@@ -209,6 +209,9 @@ pub struct TriggerRow {
 pub struct CityRow {
     pub city_id: u32,
     pub area_id_vec: Vec<u32>,
+    /// Scrambled in 7.2.
+    #[serde(alias = "CCOHMABLMMK")]
+    pub city_name_text_map_hash: u32,
 }
 
 /// `MapAreaConfigData`: one fog area of the map.
@@ -655,6 +658,14 @@ mod tests {
         .unwrap();
         assert_eq!(rows[0].city_id, 1);
         assert_eq!(rows[0].area_id_vec, [1, 2, 3, 4, 10, 77]);
+    }
+
+    #[test]
+    fn a_7_2_city_row_reads_its_name_from_the_scrambled_key() {
+        let row: CityRow =
+            serde_json::from_str(r#"{"CCOHMABLMMK": 3559383185, "cityId": 1}"#).unwrap();
+
+        assert_eq!(row.city_name_text_map_hash, 3559383185);
     }
 
     #[test]

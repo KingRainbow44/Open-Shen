@@ -99,8 +99,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   the play records, so a build with world-play but no feature-match has neither command.
 - `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
   `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
-- `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish <player> <quest>`,
-  `quest clear|finish-parent <player> <main_quest>`.
+- `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish|fail <player> <quest>`,
+  `quest clear|finish-parent|rollback <player> <main_quest>`, `quest var <player> <main_quest>
+  <index> <value>`, `quest global <player> <global_var> <value>`.
 - `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
 - `registry.rs`: `CommandRegistry` (every command as a tree, `world_command`, `tree_hash` hashed

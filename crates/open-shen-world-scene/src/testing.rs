@@ -343,8 +343,16 @@ fn pack() -> ResourcePack {
         area(5, SceneId(3), WorldAreaType::Level1, CITYLESS_AREA, 0),
     ];
     let cities = vec![
-        CityRow { city_id: 1, area_id_vec: vec![AREA, UNSHAPED_AREA] },
-        CityRow { city_id: 2, area_id_vec: vec![LOCKED_WORLD_AREA] },
+        CityRow {
+            city_id: 1,
+            area_id_vec: vec![AREA, UNSHAPED_AREA],
+            ..CityRow::default()
+        },
+        CityRow {
+            city_id: 2,
+            area_id_vec: vec![LOCKED_WORLD_AREA],
+            ..CityRow::default()
+        },
     ];
     let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();

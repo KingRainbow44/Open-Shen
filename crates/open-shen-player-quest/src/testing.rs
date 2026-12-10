@@ -1065,6 +1065,7 @@ pub(crate) fn test_tables() -> QuestTables {
             need_player_level: HIGH_LEVEL,
             activity_id: HIGH_ACTIVITY,
             in_activity_need_player_level: IN_ACTIVITY_LEVEL,
+            ..ChapterRow::default()
         },
     ];
     let global_vars = vec![
@@ -2467,7 +2468,11 @@ fn scene_tables() -> SceneTables {
         ]),
     };
 
-    let city = CityRow { city_id: CITY, area_id_vec: vec![CITY_AREA] };
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![CITY_AREA],
+        ..CityRow::default()
+    };
     let city_area = WorldAreaRow {
         id: 1,
         scene_id: SceneId(3),

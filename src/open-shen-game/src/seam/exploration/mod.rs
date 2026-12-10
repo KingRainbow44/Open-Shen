@@ -2094,7 +2094,11 @@ suites = {
         pack.set_item(ItemTables::default());
         pack.set_dungeon(DungeonTables::default());
         pack.set_drops(DropTables::default());
-        let city = CityRow { city_id: CAMP_CITY.0, area_id_vec: vec![AREA] };
+        let city = CityRow {
+            city_id: CAMP_CITY.0,
+            area_id_vec: vec![AREA],
+            ..CityRow::default()
+        };
         let interval = RefreshPolicyRow {
             id: 1,
             refresh_type: RefreshType::Interval,

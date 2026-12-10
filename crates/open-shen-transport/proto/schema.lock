@@ -1039,6 +1039,8 @@ message QuestOp
   field 1 action QuestAction implicit
   field 2 quest_id uint32 implicit
   field 3 force bool implicit
+  field 4 index uint32 implicit
+  field 5 value int32 implicit
 message QuestReportOp
   field 1 json bool implicit
   field 2 main_id uint32 implicit
@@ -1520,6 +1522,10 @@ enum QuestAction
   value 2 QUEST_ACTION_FINISH
   value 3 QUEST_ACTION_CLEAR
   value 4 QUEST_ACTION_FINISH_PARENT
+  value 5 QUEST_ACTION_FAIL
+  value 6 QUEST_ACTION_ROLLBACK
+  value 7 QUEST_ACTION_VAR
+  value 8 QUEST_ACTION_GLOBAL
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST

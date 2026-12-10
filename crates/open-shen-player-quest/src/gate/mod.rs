@@ -254,13 +254,13 @@ impl Memo {
 static MEMOS: Mutex<Vec<Arc<Memo>>> = Mutex::new(Vec::new());
 
 /// `startability_with` on a world's pack, plugins and handlers, each main worked out once.
-pub(crate) struct Startabilities {
+pub struct Startabilities {
     pack: Arc<ResourcePack>,
     memo: Arc<Memo>,
 }
 
 impl Startabilities {
-    pub(crate) fn of(world: &World) -> Self {
+    pub fn of(world: &World) -> Self {
         let (pack, plugins, handlers) = (tables(world), plugins(world), Handlers::of(world));
         let mut memos = MEMOS.lock().unwrap_or_else(PoisonError::into_inner);
         let found = memos
@@ -283,7 +283,7 @@ impl Startabilities {
         Self { pack, memo }
     }
 
-    pub(crate) fn get(&self, main: MainQuestId) -> Startability {
+    pub fn get(&self, main: MainQuestId) -> Startability {
         self.read(main, Startability::clone)
     }
 

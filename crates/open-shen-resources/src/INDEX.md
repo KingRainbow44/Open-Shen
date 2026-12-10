@@ -120,7 +120,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `aibeta.friendliness` (`ConfigAiBeta`).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block,
-  `QuestShowType`, `subIdSet`) from
+  `QuestShowType`, `subIdSet`, description text hashes) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
@@ -430,13 +430,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
 - `excel/quest/mod.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits, `res_id`, and the server-only `video_key` and `aes_key`),
-  `ChapterRow` (with the pre-open `activity_id` and `in_activity_need_player_level`),
+  `activeMode` the 7.2 binout omits, `res_id`, title and description text hashes, and the
+  server-only `video_key` and `aes_key`), `ChapterRow` (with the pre-open `activity_id` and
+  `in_activity_need_player_level`, its text hashes, icons and city),
   `QuestResCollectionRow` (`QuestResCollectionExcelConfigData`, its id), `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
-  `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
+  `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`, and `excel_name`.
 - `excel/quest/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start
   time.
 - `excel/quest/place.rs`: `QuestPlaceRow` (`QuestPlaceConfigData`): a place and the steps it
@@ -470,7 +471,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists,
   `towerPointId` and `terrainType`), `WorldAreaType`, `AreaTerrainType`, `WorldRow`
-  (`WorldExcelConfigData`), `CityRow` (`CityConfigData`), `TransPointRewardRow`
+  (`WorldExcelConfigData`), `CityRow` (`CityConfigData`, its name hash under the scrambled 7.2
+  key), `TransPointRewardRow`
   (`TransPointRewardConfigData`, keyed by scene and point, with its groups and unlock areas),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),

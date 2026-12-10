@@ -54,13 +54,19 @@ enum QuestAction {
   QUEST_ACTION_FINISH = 2;
   QUEST_ACTION_CLEAR = 3;
   QUEST_ACTION_FINISH_PARENT = 4;
+  QUEST_ACTION_FAIL = 5;
+  QUEST_ACTION_ROLLBACK = 6;
+  QUEST_ACTION_VAR = 7;
+  QUEST_ACTION_GLOBAL = 8;
 }
 
-// force: accept past the startability gate; clear and finish parent take a main id
+// force: accept past the startability gate
 message QuestOp {
   QuestAction action = 1;
-  uint32 quest_id = 2;
+  uint32 quest_id = 2;  // a quest, main or global var id, by action
   bool force = 3;
+  uint32 index = 4;     // var only
+  int32 value = 5;      // var and global
 }
 
 // main_id 0: every main quest
