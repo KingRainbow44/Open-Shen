@@ -262,8 +262,10 @@ impl<H> Here<'_, H> {
         found.hints.push(ty.hint(""));
     }
 
+    /// Only for a player: the console, the CLI and the admin API stand nowhere `~` could read.
     fn tilde(&self, found: &mut Suggestions) {
-        if !self.partial.quoted && starts_with("~", &self.partial.text) {
+        let stands = matches!(self.cx.caller, Caller::Player(_));
+        if stands && !self.partial.quoted && starts_with("~", &self.partial.text) {
             found.push("~".to_owned(), "~".to_owned());
         }
     }
@@ -956,6 +958,21 @@ mod tests {
         assert_eq!(found.hints, ["<player|x y z [scene]>"]);
         assert_eq!(inserts(&at_tp("tp @s ~")), ["~"]);
         assert_eq!(inserts(&at_tp("tp @s lu")), ["Lumine"]);
+    }
+
+    #[test]
+    fn a_caller_with_no_position_is_offered_no_tilde() {
+        let held = PermissionSet::all();
+        let cx = Context {
+            caller: Caller::Operator,
+            ..testing::context(&held, TargetSource::None)
+        };
+        let registry = CommandRegistry::new(vec![testing::tp()]).unwrap();
+        let at = |line: &str| registry.suggest(line, line.len(), &cx);
+
+        assert_eq!(inserts(&at("tp @7 ")), ["Lumine", "@7", "@8"]);
+        assert!(at("tp @7 1 ").items.is_empty());
+        assert_eq!(at("tp @7 1 ").hints, ["<y> <z>"]);
     }
 
     #[test]
