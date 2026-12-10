@@ -1,11 +1,12 @@
 //! The pack table and name kind behind each lookup key.
 
-use open_shen_commands::{LookupCx, LookupKey};
+use open_shen_commands::{ArgValue, Lookup, LookupCx, LookupKey, Resolved};
 use open_shen_player_core::item::classify;
 use open_shen_proto::game::GCGLevelType;
 use open_shen_resources::{AvatarRow, NameKind, ResourcePack, Row, Table};
 use open_shen_types::{ItemId, MonsterId, PointId, SceneId};
 
+use super::PackLookup;
 use super::choices::gcg_level_type_of;
 
 /// The argument a `point` reads its scene from, so the scene comes first in the grammar.
@@ -79,7 +80,8 @@ pub(super) fn name_kind(key: LookupKey, cx: &LookupCx<'_>) -> Option<NameKind> {
 }
 
 /// Group keys are world state, so any id passes and the target checks it.
-pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupCx<'_>) -> bool {
+pub(super) fn has_row(lookup: &PackLookup<'_>, key: LookupKey, id: u32, cx: &LookupCx<'_>) -> bool {
+    let pack = lookup.pack;
     match key {
         LookupKey::AbyssWarLevel => row(&pack.quest().abyss_war_levels, id),
         LookupKey::Activity => row(&pack.activity().activities, id),
@@ -114,7 +116,7 @@ pub(super) fn has_row(pack: &ResourcePack, key: LookupKey, id: u32, cx: &LookupC
         LookupKey::MonsterAffix => row(&pack.monster().affixes, id),
         LookupKey::MpPlay => row(&pack.dungeon().mp_play_matches, id),
         LookupKey::OpenState => row(&pack.avatar().open_states, id),
-        LookupKey::Point => is_point(pack, id, cx),
+        LookupKey::Point => is_point(lookup, id, cx),
         LookupKey::ProductCard => row(&pack.shop().card_products, id),
         LookupKey::ProductMcoin => row(&pack.shop().mcoin_products, id),
         LookupKey::Quest | LookupKey::RunningQuest => row(&pack.quest().subs, id),
@@ -159,7 +161,8 @@ pub(super) fn offers(pack: &ResourcePack, key: LookupKey, id: u32) -> bool {
 }
 
 /// The ids a key with no names completes by, none for named and group keys.
-pub(super) fn ids(pack: &ResourcePack, key: LookupKey, cx: &LookupCx<'_>) -> Vec<u32> {
+pub(super) fn ids(lookup: &PackLookup<'_>, key: LookupKey, cx: &LookupCx<'_>) -> Vec<u32> {
+    let pack = lookup.pack;
     match key {
         LookupKey::Fungus => keys(&pack.activity().fungus.fungus),
         LookupKey::FungusCultivate => keys(&pack.activity().fungus.cultivates),
@@ -167,7 +170,7 @@ pub(super) fn ids(pack: &ResourcePack, key: LookupKey, cx: &LookupCx<'_>) -> Vec
         LookupKey::GcgLevel => gcg_levels(pack, cx).unwrap_or_default(),
         LookupKey::IrodoriLevel => keys(&pack.activity().irodori_chess.levels),
         LookupKey::IrodoriTheme => keys(&pack.activity().irodori_flower_themes),
-        LookupKey::Point => points(pack, cx),
+        LookupKey::Point => points(lookup, cx),
         LookupKey::Talk => keys(&pack.quest().talk.talks),
         LookupKey::VintageHunt => keys(&pack.activity().vintage_hunts),
         _ => Vec::new(),
@@ -247,27 +250,41 @@ fn item_rank(pack: &ResourcePack, id: u32) -> Option<u32> {
         .filter(|rank| *rank > 0)
 }
 
-/// Checked once the scene is parsed; before that, any id passes.
-fn is_point(pack: &ResourcePack, id: u32, cx: &LookupCx<'_>) -> bool {
-    let Ok(scene) = cx.parsed.id(SCENE_ARG) else {
+/// Checked once the scene reads as one id; until then, any id passes.
+fn is_point(lookup: &PackLookup<'_>, id: u32, cx: &LookupCx<'_>) -> bool {
+    let Some(scene) = scene(lookup, cx) else {
         return true;
     };
 
-    pack.scene()
+    lookup
+        .pack
+        .scene()
         .points
         .get(&SceneId(scene))
         .is_some_and(|points| points.points.contains_key(&PointId(id)))
 }
 
-fn points(pack: &ResourcePack, cx: &LookupCx<'_>) -> Vec<u32> {
-    let Ok(scene) = cx.parsed.id(SCENE_ARG) else {
+fn points(lookup: &PackLookup<'_>, cx: &LookupCx<'_>) -> Vec<u32> {
+    let Some(scene) = scene(lookup, cx) else {
         return Vec::new();
     };
 
-    let scene = pack.scene().points.get(&SceneId(scene));
+    let scene = lookup.pack.scene().points.get(&SceneId(scene));
     scene.map_or_else(Vec::new, |points| {
         points.points.keys().map(|id| id.0).collect()
     })
+}
+
+/// Reads the parsed scene, resolving the name a GM panel's `names` sends as typed.
+fn scene(lookup: &PackLookup<'_>, cx: &LookupCx<'_>) -> Option<u32> {
+    match cx.parsed.get(SCENE_ARG)? {
+        ArgValue::Id(id) => Some(*id),
+        ArgValue::Word(word) => match lookup.resolve(LookupKey::Scene, word, cx) {
+            Resolved::One(id) => Some(id),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn level_type(cx: &LookupCx<'_>) -> Option<GCGLevelType> {
