@@ -365,7 +365,7 @@ pub(crate) fn assert_lines_need_their_ops_nodes(
     }
 }
 
-/// Each command's subcommand and extra nodes are the ones `SPLIT_COMMANDS` lists for it.
+/// Each command's subcommand and extra nodes, each once, are the ones `SPLIT_COMMANDS` lists.
 ///
 /// Missing there, a command's exact grants never gained `command.x.*` and reach no subcommand.
 pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
@@ -373,8 +373,8 @@ pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
         let trees = CommandTrees::new(vec![command]).expect("the command builds");
         let tree = &trees.commands()[0];
         let base = tree.permission().expect("a command has a node").as_str();
-        // `proto` takes the admin API's nodes, which stored grants already hold as they are.
-        if base == "admin.proto" {
+        // Its node runs nothing beside granted branches, so no stored grant needs a split.
+        if !tree.names_own_node() {
             continue;
         }
 
@@ -394,6 +394,7 @@ pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
             .chain(params.filter_map(|param| param.requires.as_ref()));
         let mut extra: Vec<String> = extras.filter_map(below).collect();
         subcommands.sort();
+        subcommands.dedup();
         extra.sort();
         extra.dedup();
 
