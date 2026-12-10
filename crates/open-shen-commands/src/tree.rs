@@ -467,12 +467,16 @@ impl<H> NodeDef<H> {
             return None;
         }
 
-        let word = name.replace('-', "_");
-        let node: Box<str> = format!("{}.{word}", base.as_str()).into();
+        let node: Box<str> = implied_node(base, name).into();
         self.sub = Some(node.clone());
 
         Some(node)
     }
+}
+
+/// `command.quest.finish_parent`, the node `finish-parent` under `command.quest` implies.
+pub(crate) fn implied_node(base: &PermissionNode, word: &str) -> String {
+    format!("{}.{}", base.as_str(), word.replace('-', "_"))
 }
 
 fn compile_node<H: Clone>(

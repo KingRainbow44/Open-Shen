@@ -308,11 +308,13 @@ impl<H> CommandTree<H> {
 
     /// Every grant a line around `node` may need, `.others` included.
     pub(crate) fn nodes_around(&self, node: NodeId) -> Vec<PermissionNode> {
-        let mut nodes: Vec<PermissionNode> = self.permission().cloned().into_iter().collect();
+        let own = self.permission().filter(|_| self.names_own_node());
+        let mut nodes: Vec<PermissionNode> = own.cloned().into_iter().collect();
         for id in self.around(node) {
             let at = self.node(id);
+            let path = at.permission.iter().filter(|_| id != Self::ROOT);
             let params = at.named.iter().filter_map(|param| param.requires.as_ref());
-            for granted in at.permission.iter().chain(&at.requires).chain(params) {
+            for granted in path.chain(&at.requires).chain(params) {
                 if !nodes.contains(granted) {
                     nodes.push(granted.clone());
                 }
@@ -514,6 +516,29 @@ mod tests {
                 "Permission: command.summon.beast",
                 "Permission: command.summon.elite",
                 "Permission: command.summon.others",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_star_holder_is_not_shown_a_command_node_that_runs_nothing_beside_granted_branches() {
+        let registry = CommandRegistry::new(vec![testing::proto()]).unwrap();
+        let lines = plain(
+            &registry
+                .describe("proto", &[], &PermissionSet::all())
+                .unwrap(),
+        );
+        let nodes: Vec<&str> = lines
+            .iter()
+            .map(String::as_str)
+            .filter(|line| line.starts_with("Permission:"))
+            .collect();
+
+        assert_eq!(
+            nodes,
+            [
+                "Permission: admin.proto.remap",
+                "Permission: admin.proto.schema"
             ]
         );
     }

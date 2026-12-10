@@ -4,7 +4,7 @@ use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
 use crate::parse::Parsed;
 use crate::player::{Caller, PlayerSpec};
-use crate::tree::{CommandTree, NodeId};
+use crate::tree::{CommandTree, NodeId, NodeKind, implied_node};
 
 /// Every multi-player selector needs it on top of the command's own grants.
 pub const SELECTOR_MANY: &str = "command.selector.many";
@@ -25,10 +25,7 @@ impl<H> CommandTree<H> {
 
     /// The deepest node on `path`, plus every extra one along it.
     fn path_required(&self, path: &[NodeId]) -> Vec<PermissionNode> {
-        let deepest = path
-            .iter()
-            .rev()
-            .find_map(|node| self.node(*node).permission.clone());
+        let deepest = self.deepest(path);
         let extras = path
             .iter()
             .filter_map(|node| self.node(*node).requires.clone());
@@ -81,6 +78,61 @@ impl<H> CommandTree<H> {
         }
 
         allowed
+    }
+
+    /// Should help and refusals name the command's node? Not if it runs nothing and a branch grants.
+    pub fn names_own_node(&self) -> bool {
+        let Some(base) = self.permission() else {
+            return true;
+        };
+
+        self.grants_through(Self::ROOT).contains(base) || !self.has_grant(base)
+    }
+
+    /// The deepest grant of each runnable path through `node`, each once, in tree order.
+    pub fn grants_through(&self, node: NodeId) -> Vec<PermissionNode> {
+        let mut grants: Vec<PermissionNode> = Vec::new();
+        let mut stack = vec![self.path_to(node)];
+        while let Some(path) = stack.pop() {
+            let last = *path.last().expect("paths are never empty");
+            let runs = self.node(last).run.is_some();
+            if let Some(grant) = self.deepest(&path).filter(|_| runs)
+                && !grants.contains(&grant)
+            {
+                grants.push(grant);
+            }
+
+            for child in self.node(last).children.iter().rev() {
+                let mut longer = path.clone();
+                longer.push(*child);
+                stack.push(longer);
+            }
+        }
+
+        grants
+    }
+
+    /// Whether some node took a `grant`: one below the first level, or not `<command>.<word>`.
+    fn has_grant(&self, base: &PermissionNode) -> bool {
+        let first = &self.node(Self::ROOT).children;
+        let granted = |id: NodeId| {
+            let node = self.node(id);
+            match (&node.permission, &node.kind) {
+                (None, _) => false,
+                (Some(permission), NodeKind::Literal { name, .. }) if first.contains(&id) => {
+                    permission.as_str() != implied_node(base, name)
+                }
+                (Some(_), _) => true,
+            }
+        };
+
+        (1..self.nodes().len() as u32).map(NodeId).any(granted)
+    }
+
+    fn deepest(&self, path: &[NodeId]) -> Option<PermissionNode> {
+        path.iter()
+            .rev()
+            .find_map(|node| self.node(*node).permission.clone())
     }
 
     fn path_allowed(&self, path: &[NodeId], held: &PermissionSet) -> bool {
@@ -188,6 +240,22 @@ mod tests {
 
         assert!(named("quest") && named("accept"));
         assert!(!named("finish") && !named("force"));
+    }
+
+    #[test]
+    fn only_a_node_that_runs_nothing_beside_granted_branches_goes_unnamed() {
+        let named = |def: CommandDef<Handler>| def.compile().unwrap().names_own_node();
+        let proto = testing::proto().compile().unwrap();
+        let (clear, _) = proto.children(CommandTree::<Handler>::ROOT).nth(1).unwrap();
+
+        assert!(named(testing::give()) && named(testing::quest()));
+        assert!(named(testing::proto().runs("status")));
+        assert!(!proto.names_own_node());
+        assert_eq!(
+            nodes(&proto.grants_through(CommandTree::<Handler>::ROOT)),
+            ["admin.proto.remap", "admin.proto.schema"]
+        );
+        assert_eq!(nodes(&proto.grants_through(clear)), ["admin.proto.remap"]);
     }
 
     #[test]

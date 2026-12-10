@@ -538,7 +538,7 @@ Change how the region's gates read a protocol version until they restart.
 - `proto clear <version>`: Drop a version's remaps and its loaded schema.
 - `proto load <version> <dir>`: Load a version's schema from a folder on the gate hosts.
 
-Permissions: `admin.proto`, `admin.proto.remap`, `admin.proto.schema`.
+Permissions: `admin.proto.remap`, `admin.proto.schema`.
 
 ## quest
 
