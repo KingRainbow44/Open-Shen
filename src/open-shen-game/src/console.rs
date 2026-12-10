@@ -162,8 +162,6 @@ mod editor {
     use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
     use tracing::{debug, info, warn};
-    #[cfg(windows)]
-    use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent};
 
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
@@ -470,17 +468,10 @@ mod editor {
         }
     }
 
-    /// Sends the shutdown handler a Ctrl-Break, since raw mode reads Ctrl-C as a key.
+    /// Raw mode reads Ctrl-C as a key, so no console event reaches the shutdown handler.
     #[cfg(windows)]
     fn interrupt() {
-        // Not Ctrl-C, a host's `CREATE_NEW_PROCESS_GROUP` turns those off for us.
-        // SAFETY: takes two plain integers and touches no memory of ours.
-        if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0) } == 0 {
-            warn!(
-                "Ctrl-C did not reach the shutdown handler: {}",
-                io::Error::last_os_error()
-            );
-        }
+        open_shen_bootstrap::request_shutdown();
     }
 
     /// Stops the job as Ctrl-Z does outside the editor.
