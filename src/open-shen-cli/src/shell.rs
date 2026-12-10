@@ -272,7 +272,7 @@ fn input(line: &str) -> Input {
     if name.eq_ignore_ascii_case("help") {
         return Input::Help(rest.iter().map(|word| word.text.clone()).collect());
     }
-    if !name.eq_ignore_ascii_case("target") {
+    if !is_target(name) {
         return Input::Run;
     }
 
@@ -285,6 +285,10 @@ fn input(line: &str) -> Input {
             Input::BadTarget(texts.join(" "))
         }
     }
+}
+
+fn is_target(name: &str) -> bool {
+    name.eq_ignore_ascii_case("target") || name.eq_ignore_ascii_case("t")
 }
 
 /// `100000001` or `@100000001`; 0 is the API's "no target".
@@ -301,7 +305,7 @@ fn uid(word: &str) -> Option<u32> {
 fn target_candidates(before: &str) -> Option<(usize, Vec<Pair>)> {
     let (name, rest) = before.trim_start().split_once(char::is_whitespace)?;
     let name = name.strip_prefix(['/', '!']).unwrap_or(name);
-    if !name.eq_ignore_ascii_case("target") {
+    if !is_target(name) {
         return None;
     }
 
@@ -554,6 +558,8 @@ mod tests {
         assert_eq!(input("!target @100000001"), Input::Aim(100_000_001));
         assert_eq!(input("target 100000001"), Input::Aim(100_000_001));
         assert_eq!(input("target OFF"), Input::ForgetTarget);
+        assert_eq!(input("t 100000001"), Input::Aim(100_000_001));
+        assert_eq!(input("T off"), Input::ForgetTarget);
     }
 
     #[test]
@@ -749,6 +755,7 @@ mod tests {
         };
 
         assert_eq!(shown("target "), Some((7, vec!["off".to_owned()])));
+        assert_eq!(shown("t "), Some((2, vec!["off".to_owned()])));
         assert_eq!(shown("/TARGET O"), Some((8, vec!["off".to_owned()])));
         assert_eq!(shown("target Lu"), Some((7, Vec::new())));
         assert_eq!(shown("target off x"), Some((7, Vec::new())));
