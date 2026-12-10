@@ -199,7 +199,7 @@ pub struct NodeDef<H> {
     optional: Option<Box<NodeDef<H>>>,
     run: Option<H>,
     value: bool,
-    /// The subcommand grant `compile` gives a first-level literal.
+    /// The path's node from here: a `grant` at any depth, or what `compile` implies.
     sub: Option<Box<str>>,
     requires: Option<Box<str>>,
     named: Vec<ParamDef>,
@@ -424,7 +424,7 @@ impl<H> NodeDef<H> {
         self
     }
 
-    /// The path's own grant from here on, in place of `<command>.<word>`; branches may share it.
+    /// The path's node from here, even on a `value()`, over `<command>.<word>` and outer nodes.
     pub fn grant(mut self, permission: &str) -> Self {
         self.sub = Some(permission.into());
         self
