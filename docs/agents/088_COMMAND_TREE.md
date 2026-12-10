@@ -1348,8 +1348,8 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
   unknown kind as `ArgType::Unknown`, which passes the rest of the line on (§2.3, §2.12).
 - `time shift` reads its magnitude with the shared, strict duration parser (B.3).
 - 2026-12-09: a `target` line is refused where the frontend keeps no target (a GM talk `run`
-  without `console`, an admin `run`), and the errors there advise `@<uid>`, never `target`
-  (§2.6, §2.14).
+  without `console`, an admin `run`), and the dispatcher's errors there advise `@<uid>`; the
+  parser's `MissingTarget` still names `target` (§2.6, §2.14).
 - The combat and scene world commands are gated in the seam on exactly the plugins they need;
   `sceneplay` and `mpplay` need the feature-match plugin (§2.1).
 - `gcg hp ... char` changes the player's own copy, the opponent's only when the player fields
