@@ -396,7 +396,8 @@ Each type parses one word unless noted, suggests completions, and describes itse
 `Duration` is a wire type of its own (`duration` in JSON, `CommandDurationArg` in the transport
 proto, field 9 of the argument type), an accepted deviation from the "`Word` with a hint" of
 Appendix B.3 (closing wave). `time shift` reads its magnitude with the same parser and takes its
-own sign. A game older than the type cannot read it (§2.12).
+own sign. A game older than the type cannot read it (§2.12). `Position` and `Location`, which
+read one to four words, are wire types the same way (§2.17).
 
 Every type but `Lookup` and `Player` is a primitive the core owns. `Lookup` is the domain type
 (question 42), and Appendix B lists every key with its table:
@@ -1070,6 +1071,77 @@ custom command is named by its command name instead of `custom`. The extra front
 `admin.run` goes, so such a line writes one row. The dispatcher writes rows only for what never
 reaches the router: refusals and `Local` calls. All of it is phase C0.
 
+### 2.17 Positions and locations
+
+Two argument types (human, 2026-12-10), on `feat/commands-position-argument`, for `tp` first.
+
+| `ArgType` | Words | Parses | Usage |
+|---|---|---|---|
+| `Position` | 1 or 3 | a player to go to, or `x y z` | `<player\|x y z>` |
+| `Location` | 1, 3 or 4 | a `Position`, then a scene after `x y z` only | `<player\|x y z [scene]>` |
+
+```rust
+pub enum Axis { Absolute(f32), Relative(f32) }
+
+pub enum Position {
+    /// Where this player stands; `@s` is already the caller's uid.
+    Player(Uid),
+    /// `scene` only ever follows three axes, and only in a `Location`.
+    Axes { axes: [Axis; 3], scene: Option<u32> },
+}
+
+/// Where the caller stands, read on their own game.
+pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
+```
+
+- **Grammar.** An axis is a finite float, `~` or `~<float>` (`~-5`); each axis is absolute or
+  relative on its own, so `~ 200 ~-5` mixes them. `~abc`, `~inf`, `inf` and `NaN` are no axis.
+  The player form is `@<uid>`, `@s` from a player, a known bare uid or an online nickname, read as
+  the `Player` type reads them; `@a` and `@w` are refused, since a position names one player.
+- **Which form** (orchestrator (a)): the three-word form when the next three words all read as
+  axes, else one word as a player. When that word is no player and looks like an axis (it starts
+  with `~` or reads as a float), the error names the first word of the three that is no axis, or,
+  with fewer than three words left, says a position is one player or three coordinates; two words
+  are refused this way, with the usage.
+- **Location's scene** goes through the `scene` lookup, as `tp`'s `scene` did, and only after
+  `x y z` (orchestrator (f)); a word after the player form is refused with that sentence.
+- **Value.** `ArgValue::Position(Position)`, read by `Args::position`. It survives the JSON of GM
+  talk's `names` args. Its canonical words are `@<uid>`, or the three axes, a relative one kept as
+  `~` or `~<n>`, then the scene id; they parse back to the same value.
+- **Resolution** (human: `~` is the caller's position; orchestrator (c)): the dispatcher resolves
+  every relative axis on the caller's own game, before the handler builds anything, through a new
+  hook, `Hooks::origin(uid)`, which reads the caller's scene and avatar position from their world.
+  It reads it only for a player's line holding a word that starts with `~`, so no other line pays
+  for a world query. Resolving is pure: `Args::resolve_positions(caller, origin)`.
+  - A line from the console, the CLI or the admin API has no position, so a relative axis is
+    refused with a sentence asking for X Y Z (orchestrator (b)). A player whose position cannot
+    be read is told the same.
+  - A relative position with a scene other than the caller's current one is refused
+    (orchestrator (d)). A relative position takes the caller's scene, so `tp <player> ~ ~10 ~`
+    lands in the caller's scene even when the target stands in another.
+  - An axis whose sum leaves the `f32` range is refused.
+  - The canonical words, and so the audit row, keep `~`. A `World` command's canonical words would
+    reach the target unresolved, so only `Op` handlers take a position until that is built.
+- **Destination player** (human: same game; orchestrator (e)): the op carries the destination
+  uid, and the target's game, before it runs the op, reads that player's scene and position from
+  their world on the same process. A destination offline or on another game process is refused
+  with one sentence naming both players. A destination standing in another world's scene sends
+  the target to that scene id in the target's own world, as an absolute `tp` with a scene does.
+- **`tp`** is `tp <player> <location>`: `TeleportOp` gains `uint32 to_uid = 5`, 0 for the
+  absolute form, so `tp @s 1 2 3 [scene]` keeps its op. A game older than the field ignores it
+  and teleports to (0, 0, 0) in the current scene; accepted for a rolling deploy.
+- **Wire.** `position` and `location` in JSON, `CommandPositionArg` (field 10) and
+  `CommandLocationArg` (field 11) of `CommandArgType`, empty messages. An older reader reads them
+  as `ArgType::Unknown`, which passes the rest of the line on (§2.12).
+- **Completion.** The first slot offers the online nicknames, as the `Player` type lists them,
+  and `~`. After one or two axes it offers `~` and hints the rest (`<y> <z>`); after three in a
+  `Location` it offers scenes. Every frontend shares this through core `suggest`.
+- **Tests.** Unit: the grammar (1 word, 3 words, two words refused, mixed axes, `inf`, `~abc`),
+  the form decision, the canonical and JSON round trips, the wire round trip and the old reader's
+  `Unknown`, suggestions, the resolution maths and refusals (b), (d), (f), the destination
+  refusal (e) and `tp`'s op. In-game (ACC-222): a teleport to a player, `tp @s ~ ~10 ~` from chat,
+  mixed axes, `~` from the console, `~` with another scene, a destination on another game.
+
 ## 3. Phases
 
 Each phase is one branch, gated (`rust.md`), reviewed by two adversarial reviewers, fixed by a
@@ -1376,6 +1448,24 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
   stored grant changes, and any frontend may run it for a holder of those nodes. A peer built
   before shared grants rejects a node-listed tree whose branches share one; accepted, since the
   stock `proto` is not node-listed.
+- (2026-12-10) Positions and locations (§2.17):
+  - (a) The three-word form is taken when the next three words all read as coordinates;
+    otherwise one word is read as a player.
+  - (b) The console, the CLI and the admin API have no position; a line with `~` from them is
+    refused with a sentence telling them to type X Y Z.
+  - (c) `~` resolves to absolute on the caller's own game, before any op leaves it.
+  - (d) A location with `~` and a scene id is refused unless the scene is the caller's current
+    one.
+  - (e) The destination player must be online on the same game process as the moved player; the
+    op carries the destination uid, and the target's game reads that player's scene and position.
+  - (f) A location's scene may only follow the three-word form; a fourth word after a player is
+    refused.
+  - (g, writer) A relative position takes the caller's scene, so it never lands at the caller's
+    coordinates in the target's other scene.
+  - (h, writer) The caller's position is read only for a player's line holding a word that starts
+    with `~`; a relative axis anywhere else in such a line costs one wasted world query.
+  - (i, writer) An older game ignores `to_uid` and teleports the target to (0, 0, 0) in their
+    scene during a rolling deploy.
 
 Resolved:
 
