@@ -160,8 +160,7 @@ mod editor {
     use tracing::{debug, info, warn};
     #[cfg(windows)]
     use windows_sys::Win32::System::Console::{
-        CONSOLE_MODE, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle,
-        STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
+        CONSOLE_MODE, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
     };
 
     use super::serve_lines;
@@ -210,7 +209,11 @@ mod editor {
             std::env::var_os("COLORTERM").as_deref(),
         );
         #[cfg(windows)]
-        let color = if ansi_output() { color } else { None };
+        let color = if open_shen_bootstrap::ansi_output() {
+            color
+        } else {
+            None
+        };
         let players: SharedPlayers = Arc::new(Mutex::new(Box::new(NoPlayers)));
         let suspended = Arc::new(AtomicBool::new(false));
         let completion = Completion {
@@ -613,21 +616,6 @@ mod editor {
                 _ => Ok(()),
             }
         }
-    }
-
-    /// Conhost prints ANSI escapes as text until stdout turns VT processing on.
-    #[cfg(windows)]
-    fn ansi_output() -> bool {
-        let mut mode = 0;
-        // SAFETY: `GetStdHandle` takes a constant and touches no memory of ours.
-        let stdout = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
-        // SAFETY: `mode` is a live `u32` the call writes.
-        if unsafe { GetConsoleMode(stdout, &mut mode) } == 0 {
-            return false;
-        }
-
-        // SAFETY: `stdout` is the handle the mode was just read from.
-        unsafe { SetConsoleMode(stdout, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0 }
     }
 
     /// Restores the saved mode at exit and on a panic on `main`, if the editor is still reading.
