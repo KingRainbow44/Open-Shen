@@ -134,15 +134,11 @@ fn ignore_sigttin() {}
 mod editor {
     use std::borrow::Cow;
     use std::ffi::OsStr;
-    #[cfg(unix)]
-    use std::io::Write;
-    use std::io::{self, IsTerminal};
+    use std::io::{self, IsTerminal, Write};
     #[cfg(unix)]
     use std::mem::MaybeUninit;
-    #[cfg(unix)]
-    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError, mpsc as std_mpsc};
+    use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc as std_mpsc};
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
@@ -162,6 +158,10 @@ mod editor {
     use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
     use tracing::{debug, info, warn};
+    #[cfg(windows)]
+    use windows_sys::Win32::System::Console::{
+        CONSOLE_MODE, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
+    };
 
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
@@ -177,7 +177,6 @@ mod editor {
     /// Log lines waiting for the editor; past this, a line goes straight to stdout.
     const QUEUED_LOG_LINES: usize = 1024;
 
-    #[cfg(unix)]
     static SAVED: OnceLock<SavedMode> = OnceLock::new();
     /// Set around `readline`, the only time the terminal is raw.
     static READING: AtomicBool = AtomicBool::new(false);
@@ -203,7 +202,6 @@ mod editor {
             return None;
         }
 
-        #[cfg(unix)]
         let saved = SavedMode::read()?;
         let color = color_depth(
             color,
@@ -262,6 +260,8 @@ mod editor {
             ignore_sigttou();
             hold_terminal(saved);
         }
+        #[cfg(windows)]
+        let _ = SAVED.set(saved);
 
         Some(Editor {
             lines,
@@ -307,7 +307,6 @@ mod editor {
 
             // Nothing cancels a read, so a shutdown leaves the thread in it until exit.
             if READING.load(Ordering::SeqCst) {
-                #[cfg(unix)]
                 restore_terminal();
                 println!();
                 for line in unprinted(&queued) {
@@ -334,7 +333,7 @@ mod editor {
         #[cfg_attr(windows, expect(unused_variables))] suspended: Arc<AtomicBool>,
     ) {
         let mut target = None;
-        // No prompt after shutdown; one that races past this check is restored at exit.
+        // No prompt after shutdown; on Unix, one that races past this check is restored at exit.
         while !closing.is_cancelled() {
             // After a Ctrl-Z mid-line and `bg`, raw mode would take the terminal from the shell.
             if !foreground() {
@@ -584,6 +583,35 @@ mod editor {
         }
     }
 
+    /// Stdin's console mode before the editor, put back when the console stops.
+    #[cfg(windows)]
+    #[derive(Clone, Copy)]
+    struct SavedMode(CONSOLE_MODE);
+
+    #[cfg(windows)]
+    impl SavedMode {
+        fn read() -> Option<Self> {
+            let mut mode = 0;
+            // SAFETY: `GetStdHandle` takes a constant and touches no memory of ours.
+            let stdin = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+            // SAFETY: `mode` is a live `u32` the call writes.
+            let read = unsafe { GetConsoleMode(stdin, &mut mode) };
+
+            (read != 0).then_some(Self(mode))
+        }
+
+        fn restore(&self) -> io::Result<()> {
+            // SAFETY: `GetStdHandle` takes a constant and touches no memory of ours.
+            let stdin = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+            // SAFETY: `self.0` is a mode `GetConsoleMode` read from this same handle.
+            let restored = unsafe { SetConsoleMode(stdin, self.0) };
+            match restored {
+                0 => Err(io::Error::last_os_error()),
+                _ => Ok(()),
+            }
+        }
+    }
+
     /// Restores the saved mode at exit and on a panic on `main`, if the editor is still reading.
     #[cfg(unix)]
     fn hold_terminal(saved: SavedMode) {
@@ -613,7 +641,6 @@ mod editor {
         restore_terminal();
     }
 
-    #[cfg(unix)]
     fn restore_terminal() {
         let Some(saved) = SAVED.get() else {
             return;
