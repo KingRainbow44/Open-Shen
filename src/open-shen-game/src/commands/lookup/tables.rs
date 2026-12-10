@@ -250,7 +250,7 @@ fn item_rank(pack: &ResourcePack, id: u32) -> Option<u32> {
         .filter(|rank| *rank > 0)
 }
 
-/// Checked once the scene is parsed; before that, any id passes.
+/// Checked once the scene reads as one id; until then, any id passes.
 fn is_point(lookup: &PackLookup<'_>, id: u32, cx: &LookupCx<'_>) -> bool {
     let Some(scene) = scene(lookup, cx) else {
         return true;
