@@ -2346,6 +2346,30 @@ mod tests {
         assert!(no_scene.unwrap().is_empty());
     }
 
+    #[tokio::test]
+    async fn a_point_request_reads_its_scene_from_a_name_sent_as_a_word() {
+        let mut pack = fixture_pack();
+        let isle = NameRow {
+            kind: NameKind::Scene,
+            id: 3,
+            name: "Fixture Isle".to_owned(),
+            alias: false,
+        };
+        let scenes = BTreeMap::from([(Lang::En, vec![isle])]);
+        pack.set_names(NameIndex::from_rows(scenes));
+        let (env, _console) = serving(pack);
+        let online = online(&env, "");
+        let request = r#"{"v": 1, "id": 1, "op": "names", "kind": "point", "target": "@s",
+            "args": {"values": [["scene", {"word": "Fixture Isle"}]]}}"#;
+
+        let Op::Names(query) = parse_request(request).unwrap().op else {
+            panic!("a names request expected");
+        };
+        let found = names(&env, &online, UID, None, query).await;
+
+        assert_eq!(ids(&found.unwrap()), [1, 2]);
+    }
+
     /// Node's online table, answering every `ListOnline` with `players`.
     async fn node_online(bus: &InProcessBus, players: &[(Uid, &str)]) {
         let node = broker(bus, ServiceKind::Node, 1);
