@@ -5,8 +5,8 @@ use open_shen_commands::{
     player,
 };
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, UnlockMapCategory, UnlockMapOp,
-    admin_op,
+    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, TeleportToPlayerOp,
+    UnlockMapCategory, UnlockMapOp, admin_op,
 };
 
 use super::handler::Handler;
@@ -110,25 +110,28 @@ pub(super) fn kick() -> CommandDef<Handler> {
 
 /// Scene 0 travels as "the current scene"; a player as their uid, for the target's game to read.
 fn teleport_op(args: &Args) -> Result<AdminOp, Failure> {
-    let teleport = match args.position("location")? {
-        Position::Player(uid) => TeleportOp { to_uid: uid.0, ..TeleportOp::default() },
+    let op = match args.position("location")? {
+        Position::Player(uid) => admin_op::Op::TeleportToPlayer(TeleportToPlayerOp {
+            to_uid: uid.0,
+            ..TeleportToPlayerOp::default()
+        }),
         position @ Position::Axes { scene, .. } => {
             let Some([x, y, z]) = position.absolute() else {
                 return Err(Failure::internal(
                     "The position still holds ~, which the line path resolves before tp.",
                 ));
             };
-            TeleportOp {
+            admin_op::Op::Teleport(TeleportOp {
                 scene_id: scene.unwrap_or(0),
                 x,
                 y,
                 z,
                 ..TeleportOp::default()
-            }
+            })
         }
     };
 
-    Ok(stock_op(admin_op::Op::Teleport(teleport)))
+    Ok(stock_op(op))
 }
 
 fn born_op(args: &Args) -> Result<AdminOp, Failure> {
@@ -252,9 +255,12 @@ mod tests {
 
     #[test]
     fn tp_to_a_player_carries_their_uid_for_the_targets_game() {
-        let to_lumine = TeleportOp { to_uid: LUMINE.0, ..TeleportOp::default() };
+        let to_lumine = TeleportToPlayerOp { to_uid: LUMINE.0, ..TeleportToPlayerOp::default() };
 
-        assert_eq!(op(tp(), "tp @s Lumine"), admin_op::Op::Teleport(to_lumine));
+        assert_eq!(
+            op(tp(), "tp @s Lumine"),
+            admin_op::Op::TeleportToPlayer(to_lumine)
+        );
     }
 
     #[test]

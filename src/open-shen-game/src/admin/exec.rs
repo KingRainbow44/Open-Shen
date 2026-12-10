@@ -126,7 +126,8 @@ pub fn exec(
             | admin_op::Op::ChargeBack(_)
             | admin_op::Op::AvatarRenameAuditResult(_)
             | admin_op::Op::ResetAvatarRename(_)
-            | admin_op::Op::Clock(_),
+            | admin_op::Op::Clock(_)
+            | admin_op::Op::TeleportToPlayer(_),
         )
         | None => Err(ExecError::WrongServer),
     };

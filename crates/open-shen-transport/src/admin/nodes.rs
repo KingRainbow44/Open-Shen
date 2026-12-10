@@ -152,7 +152,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
 fn command_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
         admin_op::Op::GrantItems(_) => "command.give",
-        admin_op::Op::Teleport(_) => "command.tp",
+        admin_op::Op::Teleport(_) | admin_op::Op::TeleportToPlayer(_) => "command.tp",
         admin_op::Op::Spawn(_) => "command.spawn",
         admin_op::Op::SetProp(_) => "command.setprop",
         admin_op::Op::Quest(_) => "command.quest",
@@ -195,6 +195,8 @@ fn skips_gate(quest: &QuestOp) -> bool {
 }
 
 /// The op's node, plus its command's `.others` for a `command.*` op acting on another uid.
+///
+/// A teleport to a player names a second uid, which counts the same as the target.
 pub fn required_nodes(
     caller: &Caller,
     op: &admin_op::Op,
@@ -204,7 +206,12 @@ pub fn required_nodes(
         return Vec::new();
     };
 
-    let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
+    let is_caller = |uid: Uid| matches!(caller, Caller::Player(caller) if *caller == uid);
+    let destination = match op {
+        admin_op::Op::TeleportToPlayer(teleport) => Some(Uid(teleport.to_uid)),
+        _ => None,
+    };
+    let own = target.is_some_and(is_caller) && destination.is_none_or(is_caller);
 
     let untargeted = matches!(
         op,
@@ -247,7 +254,7 @@ mod tests {
     use crate::admin::{
         AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
         OnlineCountOp, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp,
-        UnlockMapOp, WorldMembersOp,
+        TeleportToPlayerOp, UnlockMapOp, WorldMembersOp,
     };
     use crate::proto::{
         AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
@@ -369,6 +376,29 @@ mod tests {
             let other = required_nodes(&player, &op, Some(OTHER));
             assert_eq!(texts(&own), [node]);
             assert_eq!(texts(&other), [node.to_owned(), format!("{node}.others")]);
+        }
+    }
+
+    #[test]
+    fn a_teleport_to_another_player_needs_the_others_node_even_when_moving_oneself() {
+        let player = Caller::Player(OWN);
+        let to = |uid: Uid| {
+            admin_op::Op::TeleportToPlayer(TeleportToPlayerOp {
+                to_uid: uid.0,
+                ..TeleportToPlayerOp::default()
+            })
+        };
+
+        assert_eq!(op_node(&to(OTHER)), Some("command.tp"));
+        assert_eq!(
+            texts(&required_nodes(&player, &to(OWN), Some(OWN))),
+            ["command.tp"]
+        );
+        for (to_uid, target) in [(OTHER, OWN), (OWN, OTHER)] {
+            assert_eq!(
+                texts(&required_nodes(&player, &to(to_uid), Some(target))),
+                ["command.tp", "command.tp.others"]
+            );
         }
     }
 

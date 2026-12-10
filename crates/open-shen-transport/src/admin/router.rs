@@ -1852,6 +1852,7 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::ResetAvatarRename(_)) => "reset_avatar_rename",
         Some(admin_op::Op::Clock(_)) => "clock",
         Some(admin_op::Op::WorldMembers(_)) => "world_members",
+        Some(admin_op::Op::TeleportToPlayer(_)) => "teleport_to_player",
         None => "none",
     }
 }

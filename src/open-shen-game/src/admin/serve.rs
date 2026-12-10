@@ -155,12 +155,9 @@ pub(crate) async fn command(
 
 /// A teleport to a player made one to where they stand, read on this process.
 async fn with_destination(env: &RuntimeEnv, uid: Uid, op: AdminOp) -> Result<AdminOp, AdminError> {
-    let Some(admin_op::Op::Teleport(teleport)) = &op.op else {
+    let Some(admin_op::Op::TeleportToPlayer(teleport)) = &op.op else {
         return Ok(op);
     };
-    if teleport.to_uid == 0 {
-        return Ok(op);
-    }
 
     let to = Uid(teleport.to_uid);
     let teleport = to_player(uid, to, origin_of(env, to).await)?;
@@ -389,7 +386,7 @@ mod tests {
     };
     use open_shen_transport::Context;
     use open_shen_transport::admin::{
-        AdminOp, CallerInfo, CommandStatus, GrantItemsOp, StyledLine, admin_op,
+        AdminOp, CallerInfo, CommandStatus, GrantItemsOp, StyledLine, TeleportToPlayerOp, admin_op,
     };
     use open_shen_types::QuestId;
 
@@ -489,12 +486,15 @@ mod tests {
     async fn a_teleport_to_a_player_not_on_this_game_is_refused_with_both_uids() {
         let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
         harness.log_in_new(1, 100_000_001).await;
-        let teleport = TeleportOp { to_uid: 100_000_002, ..TeleportOp::default() };
+        let teleport = TeleportToPlayerOp {
+            to_uid: 100_000_002,
+            ..TeleportToPlayerOp::default()
+        };
         let request = AdminCommandReq {
             uid: 100_000_001,
             caller: Some(CallerInfo::default()),
             op: Some(AdminOp {
-                op: Some(admin_op::Op::Teleport(teleport)),
+                op: Some(admin_op::Op::TeleportToPlayer(teleport)),
                 ..AdminOp::default()
             }),
             ..AdminCommandReq::default()

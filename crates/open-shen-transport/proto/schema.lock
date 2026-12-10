@@ -77,6 +77,7 @@ message AdminOp
   field 19 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
   field 21 world_members WorldMembersOp implicit oneof op
+  field 22 teleport_to_player TeleportToPlayerOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -1285,8 +1286,9 @@ message TeleportOp
   field 2 x float implicit
   field 3 y float implicit
   field 4 z float implicit
-  field 5 to_uid uint32 implicit
   field 6 born bool implicit
+message TeleportToPlayerOp
+  field 1 to_uid uint32 implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target
