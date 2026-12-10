@@ -1161,6 +1161,11 @@ pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
   unset and answers `WrongServer`, so the line is refused, not misread (as the duration forms,
   §2.12, §4); the router turns that into a sentence saying the target's game server must be
   updated before it can teleport to a player, as `@w` does.
+- **`tp <player> scene <scene>`** (from `feat/quest-state-verbs`) stays beside the `location`
+  argument, sending `TeleportOp { scene_id, born: true }` (field 6; field 5, the branch's old
+  `to_uid`, stays unused). The parser tries a matching literal before any argument and does not
+  backtrack, so `tp @s scene 3` is the born-point form; a player named `scene` is reached as
+  `@<uid>`. Completion in the slot after the target offers `scene` beside `~` and the players.
 - **Wire.** `position` and `location` in JSON, `CommandPositionArg` (field 10) and
   `CommandLocationArg` (field 11) of `CommandArgType`, empty messages. An older reader reads them
   as `ArgType::Unknown`, which passes the rest of the line on (§2.12).
