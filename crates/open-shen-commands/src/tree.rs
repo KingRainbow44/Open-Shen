@@ -413,6 +413,12 @@ impl<H> NodeDef<H> {
         self
     }
 
+    /// The path's own grant from here on, in place of `<command>.<word>`; branches may share it.
+    pub fn grant(mut self, permission: &str) -> Self {
+        self.sub = Some(permission.into());
+        self
+    }
+
     pub fn named(self, prefix: &str, name: &str, ty: ArgType) -> Self {
         self.param(param(prefix, name, ty))
     }
@@ -443,6 +449,7 @@ impl<H> NodeDef<H> {
     fn imply_subcommand(&mut self, base: &PermissionNode) {
         if let NodeKind::Literal { name, .. } = &self.kind
             && !self.value
+            && self.sub.is_none()
         {
             let word = name.replace('-', "_");
             self.sub = Some(format!("{}.{word}", base.as_str()).into());
@@ -574,6 +581,23 @@ mod tests {
             Some("command.quest.force")
         );
         assert_eq!(permission(&kill, "self"), None);
+    }
+
+    #[test]
+    fn a_granted_literal_takes_its_grant_in_place_of_the_implied_node() {
+        let def = command::<Handler>("proto", "admin.proto")
+            .then(literal("remap").runs("remap"))
+            .then(literal("clear").grant("admin.proto.remap").runs("clear"));
+        let proto = def.compile().unwrap();
+
+        assert_eq!(
+            permission(&proto, "clear").as_deref(),
+            Some("admin.proto.remap")
+        );
+        assert_eq!(
+            permission(&proto, "remap").as_deref(),
+            Some("admin.proto.remap")
+        );
     }
 
     #[test]

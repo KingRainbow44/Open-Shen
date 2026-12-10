@@ -360,11 +360,14 @@ impl<H> CommandTree<H> {
                 return Err(RegistryError::BadNode(node.as_str().into()));
             }
 
-            if granted.contains(node) {
+            // A subcommand node may repeat across branches, never as `.others`.
+            if *node == granted[0] {
                 return Err(self.collision(node));
             }
 
-            granted.push(node.clone());
+            if !granted.contains(node) {
+                granted.push(node.clone());
+            }
         }
 
         for extra in self.extra_nodes() {
@@ -1006,6 +1009,21 @@ mod tests {
                 node: "command.quest.others".into()
             })
         );
+    }
+
+    #[test]
+    fn branches_may_share_a_subcommand_node_but_not_the_others_node() {
+        let shared = command("proto", "admin.proto")
+            .then(literal("remap").runs("x"))
+            .then(literal("clear").grant("admin.proto.remap").runs("y"));
+        let others = command("proto", "admin.proto")
+            .then(literal("clear").grant("admin.proto.others").runs("y"));
+
+        assert!(built(vec![shared]).is_ok());
+        assert!(matches!(
+            built(vec![others]).err(),
+            Some(RegistryError::NodeCollision { .. })
+        ));
     }
 
     #[test]
