@@ -254,8 +254,9 @@ Otherwise, the console reads plain lines without the features below.
 - **Keys.** Ctrl+C clears a typed command; on an empty prompt, it stops the server. Ctrl+D closes
   the console and leaves the server running. On Linux and macOS, Ctrl+Z suspends the server as in
   any shell; after `bg`, the server keeps running in the background without its console.
-- **Color.** Replies and hints are colored unless `color = "never"` is set or the `NO_COLOR`
-  environment variable is set to a value that is not empty.
+- **Color.** Replies and hints are colored unless `color = "never"` is set, the `NO_COLOR`
+  environment variable is set to a value that is not empty, or a Windows console cannot turn on
+  virtual terminal processing.
 
 > [!WARNING]
 > A server binary older than the `color` key refuses a configuration file that contains it.

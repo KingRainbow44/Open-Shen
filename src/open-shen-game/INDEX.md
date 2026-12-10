@@ -85,9 +85,10 @@ The game server: world tasks, login and save, offline operations.
   replies and hints unless `[game.console] color = "never"` or `NO_COLOR`, in-memory history, Tab
   completion and grey hints through the dispatcher's `suggest` over players refreshed in the
   background, log lines queued to a thread that prints them above the prompt, the remembered
-  target in the prompt, Ctrl-C clearing a typed line or else starting the shutdown (a Ctrl-Break
-  event on Windows), and on Unix only Ctrl-Z stopping the job (`bg` turns the editor off) and the
-  terminal mode restored on shutdown, at exit and on a panic on `main`.
+  target in the prompt, Ctrl-C clearing a typed line or else starting the shutdown (through
+  `request_shutdown` on Windows), the input mode restored on shutdown, and on Unix only Ctrl-Z
+  stopping the job (`bg` turns the editor off) and the terminal mode restored at exit and on a
+  panic on `main`. A Windows console that cannot turn on VT processing gets no colors.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
