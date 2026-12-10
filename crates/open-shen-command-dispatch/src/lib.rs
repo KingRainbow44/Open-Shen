@@ -10,5 +10,5 @@ mod online;
 mod outcome;
 mod remote;
 
-pub use dispatch::{Dispatcher, Executed, Line, TargetChange};
+pub use dispatch::{Dispatcher, Executed, Line, Remembers, TargetChange};
 pub use hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};

@@ -3,6 +3,8 @@
 use open_shen_commands::{Caller, CommandTree, PlayerSpec, Reply, TargetRule};
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
+use crate::dispatch::Remembers;
+
 /// Who a line aims at once its words and the remembered target are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Aim {
@@ -47,6 +49,7 @@ pub(crate) fn aim<W: AsRef<str>>(
     typed: Option<PlayerSpec>,
     words: &mut Vec<W>,
     remembered: Option<PlayerSpec>,
+    remembers: Remembers,
     caller: Caller,
 ) -> Result<Aim, Reply> {
     if rule == TargetRule::None {
@@ -62,9 +65,12 @@ pub(crate) fn aim<W: AsRef<str>>(
             Reply::error("Only a player can target @s. Add @<uid> to the line instead.")
         }),
         None => caller.uid().map(Aim::One).ok_or_else(|| {
-            Reply::error(
-                "This command needs a target. Add @<uid> to the line, or remember one with target.",
-            )
+            Reply::error(match remembers {
+                Remembers::Target => {
+                    "This command needs a target. Add @<uid> to the line, or remember one with target."
+                }
+                Remembers::Nothing => "This command needs a target. Add @<uid> to the line.",
+            })
         }),
     }
 }
@@ -146,7 +152,14 @@ mod tests {
         caller: Caller,
     ) -> (Result<Aim, Reply>, Vec<String>) {
         let mut words = words(line);
-        let aimed = aim(TargetRule::Player, None, &mut words, remembered, caller);
+        let aimed = aim(
+            TargetRule::Player,
+            None,
+            &mut words,
+            remembered,
+            Remembers::Target,
+            caller,
+        );
 
         (aimed, words)
     }
@@ -163,7 +176,14 @@ mod tests {
     fn a_server_wide_command_aims_at_nobody_and_keeps_its_words() {
         let mut words = words("30 ask @100000002 for help");
 
-        let aimed = aim(TargetRule::None, None, &mut words, None, Caller::Operator);
+        let aimed = aim(
+            TargetRule::None,
+            None,
+            &mut words,
+            None,
+            Remembers::Target,
+            Caller::Operator,
+        );
 
         assert_eq!(aimed, Ok(Aim::Nobody));
         assert_eq!(words.len(), 5);
@@ -260,7 +280,31 @@ mod tests {
     fn an_operator_with_no_target_at_all_is_refused() {
         let (aimed, _) = legacy_aim("202", None, Caller::Operator);
 
-        assert!(aimed.is_err());
+        assert_eq!(
+            open_shen_commands::render::plain(&aimed.unwrap_err()),
+            [
+                "Error: This command needs a target. Add @<uid> to the line, or remember one with target."
+            ]
+        );
+    }
+
+    #[test]
+    fn an_operator_on_a_frontend_that_remembers_nothing_is_not_told_to_remember_one() {
+        let mut words = words("202");
+
+        let aimed = aim(
+            TargetRule::Player,
+            None,
+            &mut words,
+            None,
+            Remembers::Nothing,
+            Caller::Operator,
+        );
+
+        assert_eq!(
+            open_shen_commands::render::plain(&aimed.unwrap_err()),
+            ["Error: This command needs a target. Add @<uid> to the line."]
+        );
     }
 
     #[test]
@@ -273,6 +317,7 @@ mod tests {
             typed,
             &mut words,
             None,
+            Remembers::Target,
             Caller::Player(ME),
         );
 

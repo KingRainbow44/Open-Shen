@@ -41,9 +41,10 @@ The game server: world tasks, login and save, offline operations.
   warning.
 - `src/admin/serve.rs`: `R.game.{id}.admin.command` (in the caller's language, else the
   console's; `recheck` first, a `QuestReport` op answered here before any player lookup),
-  `R.game.{id}.admin.run` (`target_uid` the remembered target), both with the reply's status, its
-  plain `output` and its styled lines when any span is styled; `R.game.{id}.admin.suggest`,
-  `R.game.server.announce` and the 30 s command table refresh; `announce_notify`.
+  `R.game.{id}.admin.run` (`target_uid` the remembered target, a `target` line refused), both
+  with the reply's status, its plain `output` and its styled lines when any span is styled;
+  `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;
+  `announce_notify`.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
@@ -93,10 +94,10 @@ The game server: world tasks, login and save, offline operations.
   console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
   lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
   once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
-  one remembered target per uid until logout. Each `names` row carries `unique`: the name,
-  inserted as completion inserts it (quoted where needed), resolves to this row alone; player
-  rows follow the same rule against node's online table (`Candidate::reads_back`,
-  `OnlinePlayer::reads_back`).
+  one remembered target per uid until logout, and a `target` line without console is refused.
+  Each `names` row carries `unique`: the name, inserted as completion inserts it (quoted where
+  needed), resolves to this row alone; player rows follow the same rule against node's online
+  table (`Candidate::reads_back`, `OnlinePlayer::reads_back`).
 - `src/gm_talk/book.rs`: The `quest_book` and `quest_main` replies: every pack and held random
   main with its gate verdict and chapter, one main's steps merged with recorded ones, its end execs.
 - `src/gm_talk/chain.rs`: The `quest_chain` reply over `Links::reach` and `expand`: the caps and

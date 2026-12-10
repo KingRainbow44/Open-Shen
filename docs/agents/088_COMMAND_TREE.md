@@ -645,8 +645,9 @@ The `Player` argument (questions 2 and 3); all of it is part 1.
 - GM talk remembers a target too (ACC-350, closing wave): a `target` line sent as a plain GM talk
   line or as a `run` with `"console": true` is remembered for the player's later lines of either
   kind until logout, within one game process. A `run` without `console` neither reads nor sets
-  it, so the GM UI's page actions still carry their target (§4). `hello` and the `run` reply
-  report the remembered target; the `run` reply carries no chat-style ending.
+  it, so the GM UI's page actions still carry their target (§4), and a `target` line sent that
+  way is refused. `hello` and the `run` reply report the remembered target; the `run` reply
+  carries no chat-style ending.
 - Multi-player forms need `command.selector.many` (§2.7).
 
 ### 2.7 Permissions
@@ -1034,6 +1035,7 @@ parses it and checks the command's node. In part 1 (questions 18 and 41):
   its `Lookup` accepts any word, so names are checked on the game. It refuses a malformed line
   with the same error the game would give.
 - `RunCommand.target_uid` is the remembered target for that line; a typed target overrides it.
+  The API keeps no target between lines, so a `target` line itself is refused.
 - The CLI gains `shell`: a `rustyline` editor whose completer calls `SuggestCommand`. `run` stays
   for scripts.
 - The admin service's typed ops (`RunOp`) and their nodes (`AdminNode`, `required_nodes` in
@@ -1345,6 +1347,9 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
 - `Duration` stays a wire argument type, a deviation from Appendix B.3; an older reader reads its
   unknown kind as `ArgType::Unknown`, which passes the rest of the line on (§2.3, §2.12).
 - `time shift` reads its magnitude with the shared, strict duration parser (B.3).
+- 2026-12-09: a `target` line is refused where the frontend keeps no target (a GM talk `run`
+  without `console`, an admin `run`), and the dispatcher's errors there advise `@<uid>`; the
+  parser's `MissingTarget` still names `target` (§2.6, §2.14).
 - The combat and scene world commands are gated in the seam on exactly the plugins they need;
   `sceneplay` and `mpplay` need the feature-match plugin (§2.1).
 - `gcg hp ... char` changes the player's own copy, the opponent's only when the player fields

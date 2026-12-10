@@ -80,7 +80,14 @@ pub(crate) fn aimed<H>(
         .collect();
     let typed = parsed.target.filter(|_| !parsed.target_left_out());
     let before = words.len();
-    let aim = aim(tree.target(), typed, &mut words, line.remembered, caller)?;
+    let aim = aim(
+        tree.target(),
+        typed,
+        &mut words,
+        line.remembered,
+        line.remembers,
+        caller,
+    )?;
     let own = typed.is_some() || words.len() < before;
     let remembered = line.remembered.is_some() && aim != Aim::Nobody && !own;
 
