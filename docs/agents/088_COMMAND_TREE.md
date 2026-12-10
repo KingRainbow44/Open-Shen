@@ -14,8 +14,8 @@ Start planning. If you have any open questions, bank them for me to answer later
 
 Status: rewritten to match the human's decisions of 2026-12-08 (§6). Part 1 is the full
 migration; there is no thin tree. The questions those decisions leave open are in §7. Every phase
-but G is merged on `main`, with the closing wave's fixes, C6 and the message voice pass (Progress).
-G is on a branch in `open-shen-tools`, waiting on the licence question (55).
+is merged: on `main` with the closing wave's fixes, C6 and the message voice pass, and G on
+`open-shen-tools` main (Progress). Open are only the in-game checks still waiting or blocked.
 
 The plan in one paragraph: commands get a typed tree (literals, typed arguments, named
 parameters, required permission nodes) held in a new pure crate, `open-shen-commands`, and a
@@ -865,10 +865,10 @@ when the batches are done.
   behaviour is unverified: thread safety when called from the tracing worker, lines printed while
   no read is pending, and how it meets the lossy `non_blocking` queue. Verifying them is the
   first step of phase F.
-- The editor is `#[cfg(unix)]`; other platforms keep the plain line reader, since bootstrap
-  still has a Windows path (`crates/open-shen-bootstrap/src/shutdown.rs:74-79`).
+- The editor runs on Unix and on a Windows console or pseudoconsole.
 - The editor runs only when stdin and stdout are TTYs, `TERM` is not `dumb`, and the process is
-  in the foreground (`tcgetpgrp(0) == getpgrp()`). Otherwise the current line reader stays.
+  in the foreground (`tcgetpgrp(0) == getpgrp()`, Unix only). Otherwise the current line reader
+  stays.
 - `Completer` calls `suggest` with the console caller (`*`) over the local tree and node's trees,
   the game's `Lookup` for names, and a cached copy of node's online list for nicknames, since the
   completer cannot wait on an RPC. `Hinter` shows the rest of the best suggestion, or the next
@@ -882,7 +882,8 @@ when the batches are done.
   shutdown: it sends SIGINT to the process (`libc::kill(getpid(), SIGINT)`), so the existing
   `ShutdownSignal` (`crates/open-shen-bootstrap/src/shutdown.rs`) handles it, the all-in-one
   included, where the game only holds a child token. A second Ctrl-C then forces the exit as
-  today. Ctrl-D closes the console only, as EOF does today.
+  today. On Windows it calls `request_shutdown` instead, since a console event would reach every
+  process on the console. Ctrl-D closes the console only, as EOF does today.
 - The terminal mode is restored on shutdown and in a panic hook, since `process::exit` skips
   destructors.
 - History lives in memory only (question 14).
@@ -1322,9 +1323,8 @@ Settled by the orchestrator on 2026-12-08 so the work can proceed; the human may
   and online nicknames), every lookup kind through `names`, enum values, named parameter keys
   and values, usage hints and did-you-mean. World-state values stay in the later part on both
   sides, so the GM UI never offers less than the console.
-- 55 (open with the human; blocks only the release of phase G): `open-shen-tools` depends on
-  `open-shen-commands`, so the two licences meet. Recommendation: dual-license
-  `open-shen-commands` and `open-shen-types`, the crates the GM UI links.
+- 55 (settled by the human, 2026-12-09): `open-shen-tools` depends on `open-shen-commands`, so
+  the two licences meet. The GM UI and overlay ship as AGPL-3.0-only; no crate is relicensed.
 - 56: the auto-agent commit hook requires its `Co-authored-by:` trailer. The user's own enforced
   hook wins over the no-attribution rule: its trailer is added to commits, and nothing else.
 
@@ -1672,3 +1672,11 @@ booth`, `wintercamp snowman`), an amount or percent (`areaexplore <points|N%>`),
   artifact. Open: G (branch in `open-shen-tools`, licence question 55 and the other session's
   commit), quest fail, rollback, var and global (another session's branch), every in-game check
   (recorded unticked; no client in this run).
+- [12-10-2026] (02:35:26) Merged since: G on `open-shen-tools` main (`cd2d028`, console
+  completion, styled replies, `unique` names), quest fail, rollback, var and global (`307e58215`),
+  the gate stdin hand-off and the `proto` command with `NodeDef::grant` (`f3bb36070`), `target`
+  refused where nothing remembers it (`d5fdacd09`), the point lookup reading a scene name
+  (`c292343d1`) and the console editor on Windows (`e7f4bedbe`). A third completeness sweep found
+  no missing phase, command or legacy path; `COMMANDS.md` is current. In-game rounds 1 to 5
+  ticked about 86 checks. Open: in-game checks only (round 6 running; Windows-host, second-game and
+  zh-CN client checks waiting or blocked).
