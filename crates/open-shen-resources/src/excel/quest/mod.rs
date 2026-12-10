@@ -214,6 +214,9 @@ pub struct QuickLaunchRow {
     /// `"3,1340"`: the scene and point the launch moves the player to. Scrambled in 7.2.
     #[serde(alias = "KBKANJBFLHG")]
     pub trans_point: String,
+    /// Scrambled in 7.2. Only these rows may enter focus mode.
+    #[serde(alias = "NONGFANODMO")]
+    pub skips_accept_conds: bool,
 }
 
 impl QuickLaunchRow {
@@ -540,6 +543,17 @@ mod tests {
         let row: QuickLaunchRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.trans_point(), None);
+    }
+
+    #[test]
+    fn a_quick_launch_row_reads_its_scrambled_cond_skip_flag() {
+        let json = r#"{"questId": 600020, "mainQuestId": 6000, "NONGFANODMO": true}"#;
+        let flagged: QuickLaunchRow = serde_json::from_str(json).unwrap();
+        let json = r#"{"questId": 1600001, "mainQuestId": 16000}"#;
+        let plain: QuickLaunchRow = serde_json::from_str(json).unwrap();
+
+        assert!(flagged.skips_accept_conds);
+        assert!(!plain.skips_accept_conds);
     }
 
     #[test]

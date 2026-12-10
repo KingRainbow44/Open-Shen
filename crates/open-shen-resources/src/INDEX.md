@@ -435,7 +435,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `in_activity_need_player_level`, its text hashes, icons and city),
   `QuestResCollectionRow` (`QuestResCollectionExcelConfigData`, its id), `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuickLaunchRow` (`QuestQuickLaunchExcelConfigData`: the step, its main,
-  the open state name and the scene and point, the scrambled 7.2 `KBKANJBFLHG`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
+  the open state name, the accept cond skip flag, the scrambled 7.2 `NONGFANODMO`, and the scene
+  and point, the scrambled 7.2 `KBKANJBFLHG`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`, and `excel_name`.
