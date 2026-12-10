@@ -1,9 +1,10 @@
-//! `quest`: accept or finish a player's quest steps, clear or finish their main quests.
+//! `quest`: accept, finish or fail a player's quest steps, end or roll back mains, set vars.
 
 use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, NodeDef, TargetRule, arg, command, literal,
     player,
 };
+use open_shen_player_quest::state::QUEST_VAR_COUNT;
 use open_shen_transport::admin::{AdminOp, QuestAction, QuestOp, admin_op};
 
 use super::handler::{Handler, OpBuilder};
@@ -20,7 +21,7 @@ pub(super) fn quest() -> CommandDef<Handler> {
 
     command("quest", "command.quest")
         .alias("q")
-        .summary("Accept or finish a player's quests, or clear or finish a main quest.")
+        .summary("Accept, finish or fail a player's quests, or clear, finish or roll back a main.")
         .target(TargetRule::Online)
         .then(
             literal("accept")
@@ -32,6 +33,10 @@ pub(super) fn quest() -> CommandDef<Handler> {
                 .summary("Finish a running quest step, as its own finish would."),
         )
         .then(
+            verb("fail", LookupKey::RunningQuest, fail_op)
+                .summary("Fail a running quest step, running its fail execs."),
+        )
+        .then(
             verb("clear", LookupKey::MainQuest, clear_op)
                 .summary("Clear a main quest and its steps, so it can start again."),
         )
@@ -39,6 +44,38 @@ pub(super) fn quest() -> CommandDef<Handler> {
             verb("finish-parent", LookupKey::MainQuest, finish_parent_op)
                 .summary("Finish a running main quest and its open steps."),
         )
+        .then(
+            verb("rollback", LookupKey::MainQuest, rollback_op)
+                .summary("Offer a running main quest's steps again from its first."),
+        )
+        .then(
+            literal("var")
+                .summary("Set one of a started main quest's quest vars.")
+                .then(player().then(main_quest().then(var_index().then(value(var_op))))),
+        )
+        .then(
+            literal("global")
+                .summary("Set a quest global var.")
+                .then(player().then(global_var().then(value(global_op)))),
+        )
+}
+
+fn main_quest() -> NodeDef<Handler> {
+    arg("main_quest", ArgType::lookup(LookupKey::MainQuest))
+}
+
+fn var_index() -> NodeDef<Handler> {
+    arg("index", ArgType::int(0, QUEST_VAR_COUNT as i64 - 1))
+}
+
+fn global_var() -> NodeDef<Handler> {
+    arg("global_var", ArgType::int(0, i64::from(u32::MAX)))
+}
+
+fn value(build: OpBuilder) -> NodeDef<Handler> {
+    let ty = ArgType::int(i64::from(i32::MIN), i64::from(i32::MAX));
+
+    arg("value", ty).runs(Handler::Op(build))
 }
 
 /// `<verb> <player> <quest>`.
@@ -66,6 +103,12 @@ fn finish_op(args: &Args) -> Result<AdminOp, Failure> {
     Ok(stock_op(admin_op::Op::Quest(quest)))
 }
 
+fn fail_op(args: &Args) -> Result<AdminOp, Failure> {
+    let quest = quest_op(QuestAction::FAIL, args.id("quest")?);
+
+    Ok(stock_op(admin_op::Op::Quest(quest)))
+}
+
 fn clear_op(args: &Args) -> Result<AdminOp, Failure> {
     let quest = quest_op(QuestAction::CLEAR, args.id("main_quest")?);
 
@@ -76,6 +119,34 @@ fn finish_parent_op(args: &Args) -> Result<AdminOp, Failure> {
     let quest = quest_op(QuestAction::FINISH_PARENT, args.id("main_quest")?);
 
     Ok(stock_op(admin_op::Op::Quest(quest)))
+}
+
+fn rollback_op(args: &Args) -> Result<AdminOp, Failure> {
+    let quest = quest_op(QuestAction::ROLLBACK, args.id("main_quest")?);
+
+    Ok(stock_op(admin_op::Op::Quest(quest)))
+}
+
+fn var_op(args: &Args) -> Result<AdminOp, Failure> {
+    let quest = quest_op(QuestAction::VAR, args.id("main_quest")?);
+
+    Ok(stock_op(admin_op::Op::Quest(QuestOp {
+        index: args.u32("index")?,
+        value: var_value(args)?,
+        ..quest
+    })))
+}
+
+fn global_op(args: &Args) -> Result<AdminOp, Failure> {
+    let quest = quest_op(QuestAction::GLOBAL, args.u32("global_var")?);
+
+    Ok(stock_op(admin_op::Op::Quest(QuestOp { value: var_value(args)?, ..quest })))
+}
+
+fn var_value(args: &Args) -> Result<i32, Failure> {
+    let value = args.i64("value")?;
+
+    i32::try_from(value).map_err(|_| Failure::internal(format!("{value} does not fit a quest var.")))
 }
 
 fn quest_op(action: QuestAction, quest_id: u32) -> QuestOp {
@@ -123,6 +194,28 @@ mod tests {
             quested("quest finish-parent @100000002 351"),
             (QuestAction::FINISH_PARENT, 351, false)
         );
+    }
+
+    #[test]
+    fn fail_rollback_var_and_global_take_the_target_then_their_ids_and_values() {
+        let set = |line| match op(quest(), line) {
+            admin_op::Op::Quest(quest) => (quest.action, quest.quest_id, quest.index, quest.value),
+            other => panic!("{line} built {other:?}"),
+        };
+
+        assert_eq!(set("quest fail @s 35104"), (QuestAction::FAIL, 35104, 0, 0));
+        assert_eq!(set("q rollback Lumine 351"), (QuestAction::ROLLBACK, 351, 0, 0));
+        assert_eq!(set("quest var @s 351 39 -2"), (QuestAction::VAR, 351, 39, -2));
+        assert_eq!(set("quest global @s 1001 2"), (QuestAction::GLOBAL, 1001, 0, 2));
+        for line in [
+            "quest fail @s 35104 force",
+            "quest var @s 351 40 1",
+            "quest var @s 351 0",
+            "quest global @s 1001 2147483648",
+            "quest rollback 351",
+        ] {
+            assert!(refused(quest(), line).starts_with("Error: "), "{line}");
+        }
     }
 
     #[test]

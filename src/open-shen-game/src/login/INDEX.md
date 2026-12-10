@@ -47,7 +47,8 @@ node bookkeeping, kicks, ping and the client language.
   `on_session_open` (picks the session's hotfix entry by the
   ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
   (closes `TransferFailed` past `transfer_timeout_ms`) and `take_transfer`, `on_frame`, `on_session_closed`, the reconnect hold timer (none
-  armed once stopping), the game's own `plugin` (GM talk's `GmTalkReq` included).
+  armed once stopping), the game's own `plugin` (calls GM talk's `register`: `GmTalkReq`, the `quests` event's tick
+  system and its Login hook).
 - `nickname.rs`: Each player's nickname to node's `player.nickname` at login and on every rename
   (registered by the seam), and `nicknames`, a world's players for a re-announce.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`

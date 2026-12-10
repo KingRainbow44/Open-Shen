@@ -47,6 +47,20 @@ pub enum LogicType {
 }
 
 impl LogicType {
+    pub const fn excel_name(self) -> &'static str {
+        match self {
+            Self::None => "LOGIC_NONE",
+            Self::And => "LOGIC_AND",
+            Self::Or => "LOGIC_OR",
+            Self::Not => "LOGIC_NOT",
+            Self::AAndEtcOr => "LOGIC_A_AND_ETCOR",
+            Self::AAndBAndEtcOr => "LOGIC_A_AND_B_AND_ETCOR",
+            Self::AOrEtcAnd => "LOGIC_A_OR_ETCAND",
+            Self::AOrBOrEtcAnd => "LOGIC_A_OR_B_OR_ETCAND",
+            Self::AAndBOrEtcAnd => "LOGIC_A_AND_B_OR_ETCAND",
+        }
+    }
+
     /// An empty list holds, whatever the comb.
     pub fn eval(self, holds: &[bool]) -> bool {
         let all = |slice: &[bool]| slice.iter().all(|&held| held);
@@ -122,6 +136,8 @@ pub struct MainQuestRow {
     pub id: MainQuestId,
     #[serde(rename = "type")]
     pub kind: MainQuestType,
+    pub title_text_map_hash: u32,
+    pub desc_text_map_hash: u32,
     /// Hidden mains are internal plumbing the quest book never lists.
     pub show_type: QuestShowType,
     pub active_mode: PlayMode,
@@ -157,6 +173,14 @@ pub struct ChapterRow {
     pub activity_id: u32,
     /// Replaces `need_player_level` when pre-open.
     pub in_activity_need_player_level: u32,
+    /// 0 for none.
+    pub city_id: u32,
+    /// The "Chapter I: Act I" line.
+    pub chapter_num_text_map_hash: u32,
+    pub chapter_title_text_map_hash: u32,
+    pub chapter_icon: String,
+    /// The act sprite, such as `UI_QuestType_Chapter_1`.
+    pub chapter_serial_number_icon: String,
 }
 
 /// `QuestResCollectionExcelConfigData`: only the id is used.
@@ -469,6 +493,65 @@ mod tests {
             (2005, 21)
         );
         assert_eq!(row.need_player_level, 32);
+    }
+
+    #[test]
+    fn every_logic_type_s_excel_name_reads_back_as_itself() {
+        let all = [
+            LogicType::None,
+            LogicType::And,
+            LogicType::Or,
+            LogicType::Not,
+            LogicType::AAndEtcOr,
+            LogicType::AAndBAndEtcOr,
+            LogicType::AOrEtcAnd,
+            LogicType::AOrBOrEtcAnd,
+            LogicType::AAndBOrEtcAnd,
+        ];
+
+        for comb in all {
+            let read: LogicType = serde_json::from_value(comb.excel_name().into()).unwrap();
+            assert_eq!(read, comb);
+        }
+    }
+
+    #[test]
+    fn a_7_2_chapter_row_reads_its_texts_icons_and_city() {
+        let json = r#"{"FOGHOPGBDML": "CHAPTER_STYLE_TYPE_AQ", "beginQuestId": 36301,
+            "chapterIcon": "UI_ChapterIcon_Mengde", "chapterNumTextMapHash": 988250,
+            "chapterSerialNumberIcon": "UI_QuestType_Chapter_1",
+            "chapterTitleTextMapHash": 4069653889, "cityId": 1, "endQuestId": 31101, "id": 1001}"#;
+
+        let row: ChapterRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (
+                row.chapter_num_text_map_hash,
+                row.chapter_title_text_map_hash
+            ),
+            (988250, 4069653889)
+        );
+        assert_eq!(
+            (
+                row.chapter_icon.as_str(),
+                row.chapter_serial_number_icon.as_str()
+            ),
+            ("UI_ChapterIcon_Mengde", "UI_QuestType_Chapter_1")
+        );
+        assert_eq!(row.city_id, 1);
+    }
+
+    #[test]
+    fn a_main_row_reads_its_title_and_description_hashes() {
+        let json = r#"{"descTextMapHash": 4068818431, "id": 347, "titleTextMapHash": 2825689497,
+            "unlockDescTextMapHash": 1346977019}"#;
+
+        let row: MainQuestRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.title_text_map_hash, row.desc_text_map_hash),
+            (2825689497, 4068818431)
+        );
     }
 
     #[test]

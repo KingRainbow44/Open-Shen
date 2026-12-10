@@ -322,7 +322,11 @@ fn scene_tables() -> SceneTables {
         area(FAR_AREA, TEYVAT),
         area(ISLAND_AREA, ISLAND),
     ];
-    let city = CityRow { city_id: CITY, area_id_vec: vec![AREA, FAR_AREA] };
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![AREA, FAR_AREA],
+        ..CityRow::default()
+    };
     let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
     let scenes = vec![
         scene(TEYVAT, SceneType::World),

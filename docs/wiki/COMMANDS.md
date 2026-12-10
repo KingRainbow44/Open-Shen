@@ -532,18 +532,22 @@ Permissions: `command.setprop`, `command.setprop.others`.
 
 ## quest
 
-Accept or finish a player's quests, or clear or finish a main quest.
+Accept, finish or fail a player's quests, or clear, finish or roll back a main.
 
 - `quest accept <player> <quest> [force]`: Accept a quest step; force skips the startability gate.
 - `quest finish <player> <quest>`: Finish a running quest step, as its own finish would.
+- `quest fail <player> <quest>`: Fail a running quest step, running its fail execs.
 - `quest clear <player> <main_quest>`: Clear a main quest and its steps, so it can start again.
 - `quest finish-parent <player> <main_quest>`: Finish a running main quest and its open steps.
+- `quest rollback <player> <main_quest>`: Offer a running main quest's steps again from its first.
+- `quest var <player> <main_quest> <index> <value>`: Set one of a started main quest's quest vars.
+- `quest global <player> <global_var> <value>`: Set a quest global var.
 
 Aliases: `q`.
 
 Targets an online player.
 
-Permissions: `command.quest`, `command.quest.accept`, `command.quest.force`, `command.quest.finish`, `command.quest.clear`, `command.quest.finish_parent`, `command.quest.others`.
+Permissions: `command.quest`, `command.quest.accept`, `command.quest.force`, `command.quest.finish`, `command.quest.fail`, `command.quest.clear`, `command.quest.finish_parent`, `command.quest.rollback`, `command.quest.var`, `command.quest.global`, `command.quest.others`.
 
 ## quest-report
 

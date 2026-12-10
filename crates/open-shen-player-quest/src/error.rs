@@ -16,6 +16,8 @@ pub enum QuestError {
     NotLive(QuestId),
     #[error("parent {0} is not live")]
     ParentNotLive(MainQuestId),
+    #[error("parent {0} has ended")]
+    ParentEnded(MainQuestId),
     #[error("accept conds of {0} do not hold")]
     CondsNotMet(QuestId),
     #[error("single-mode quest {0} refused in multiplayer")]

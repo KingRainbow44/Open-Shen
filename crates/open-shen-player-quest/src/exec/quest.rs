@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
-use open_shen_types::{QuestId, Retcode};
+use open_shen_types::{MainQuestId, QuestId, Retcode};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
@@ -46,10 +46,16 @@ pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
     Ok(())
 }
 
-/// Children removed, the parent dropped, each child offered again.
 pub(super) fn rollback_parent_quest(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
-    let data = tables(cx.world);
-    let children = data.quest().subs_of(cx.main);
+    restart_parent(cx.world, cx.player, cx.main);
+
+    Ok(())
+}
+
+/// Children removed, the parent dropped, each child offered again.
+pub(crate) fn restart_parent(world: &mut World, player: Entity, main: MainQuestId) {
+    let data = tables(world);
+    let children = data.quest().subs_of(main);
 
     let removes = children.iter().map(|&quest| QuestOp::Remove {
         quest,
@@ -63,11 +69,9 @@ pub(super) fn rollback_parent_quest(cx: &mut ExecCx, _: &QuestExec) -> Result<()
         gate: Gate::Honour,
     });
 
-    let drop = QuestOp::RemoveParent { main: cx.main };
+    let drop = QuestOp::RemoveParent { main };
 
-    push_all(cx.world, cx.player, removes.chain([drop]).chain(accepts));
-
-    Ok(())
+    push_all(world, player, removes.chain([drop]).chain(accepts));
 }
 
 pub(super) fn update_parent_quest_reward_index(

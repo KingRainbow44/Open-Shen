@@ -221,8 +221,9 @@ impl Console {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{ArgType, CommandTree, TargetRule, arg, command, literal, player};
+    use open_shen_resources::{MainQuestRow, QuestTables, ResourcePack, SubQuestRow, Table};
     use open_shen_transport::admin::{
-        AdminCommandReq, AdminCommandRsp, CallerInfo, RunCommandReq, admin_op,
+        AdminCommandReq, AdminCommandRsp, CallerInfo, QuestAction, RunCommandReq, admin_op,
     };
     use open_shen_transport::catalogue::{game, node, sdk};
     use open_shen_transport::proto::{
@@ -237,14 +238,14 @@ mod tests {
         Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
         ServerId, Service, ServiceKind,
     };
-    use open_shen_types::{PermissionNode, Uid};
+    use open_shen_types::{MainQuestId, PermissionNode, QuestId, Uid};
 
     use super::*;
     use crate::commands::handler::{CommandTrees, Handler};
     use crate::commands::world;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, within};
+    use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, test_pack, within};
 
     fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
         let identity = Identity::new(scope, kind, GAME).unwrap();
@@ -429,6 +430,84 @@ mod tests {
         assert_eq!(caller.language, "CHS");
         let grants = "-command.tp,command.give,command.give.others";
         assert_eq!(caller.grants.as_deref(), Some(grants));
+    }
+
+    #[tokio::test]
+    async fn the_quest_book_subcommands_route_their_op_for_at_s_on_their_own_grants() {
+        let (bus, game) = game_broker();
+        let node = region(&bus, ServiceKind::Node);
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let other = ServerId::new(2).unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let identity = Identity::new(dev, ServiceKind::Game, other).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let target = Broker::in_process(&bus, identity, &config);
+        let route = target.route_to(&game::ADMIN_COMMAND, other);
+        let mut commands: Service<AdminCommandReq, AdminCommandRsp> =
+            target.serve(&route, Delivery::Fanout).await.unwrap();
+        let mut audits = audits(&bus).await;
+        let login_save = LoginSaveConfig::default();
+        let (mut env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        env.data = Arc::new(quest_pack());
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+        let me = Uid(100_000_001);
+        let located = LocatePlayersRsp {
+            players: vec![PlayerLocation {
+                uid: me.0,
+                presence: PlayerPresence::ONLINE,
+                game_id: other.get(),
+                ..PlayerLocation::default()
+            }],
+            ..LocatePlayersRsp::default()
+        };
+
+        let lines = [
+            ("quest fail @s 35104", "fail", QuestAction::FAIL, 35104, 0, 0),
+            ("quest rollback @s 351", "rollback", QuestAction::ROLLBACK, 351, 0, 0),
+            ("quest var @s 351 39 -2", "var", QuestAction::VAR, 351, 39, -2),
+            ("quest global @s 1001 2", "global", QuestAction::GLOBAL, 1001, 0, 2),
+        ];
+        for (line, sub, action, quest_id, index, value) in lines {
+            let held = format!("command.quest.{sub}");
+            let ran = spawn_line(&console, Caller::Player(me), &held, line);
+            let asked = within(locates.next()).await.unwrap();
+            asked.reply(&located).await.unwrap();
+            let routed = within(commands.next()).await.unwrap();
+            let (uid, op) = (routed.message.uid, routed.message.op.clone().and_then(|op| op.op));
+            routed.reply(&AdminCommandRsp::default()).await.unwrap();
+            next_row(&mut audits).await;
+
+            assert_eq!(within(ran).await.unwrap().error, None, "{line}");
+            assert_eq!(uid, me.0, "{line}");
+            let Some(admin_op::Op::Quest(quest)) = op else {
+                panic!("{line} routed {op:?}");
+            };
+            assert_eq!(
+                (quest.action, quest.quest_id, quest.index, quest.value),
+                (action, quest_id, index, value),
+                "{line}"
+            );
+        }
+    }
+
+    /// Main 351 and its step 35104, which the quest lookups check a decimal id against.
+    fn quest_pack() -> ResourcePack {
+        let main = MainQuestRow { id: MainQuestId(351), ..MainQuestRow::default() };
+        let step = SubQuestRow {
+            id: QuestId(35104),
+            main: MainQuestId(351),
+            ..SubQuestRow::default()
+        };
+        let mut pack = test_pack();
+        pack.set_quest(QuestTables::new(
+            Table::from_rows("mains", vec![main]).unwrap(),
+            Table::from_rows("subs", vec![step]).unwrap(),
+            Table::default(),
+            Table::default(),
+        ));
+
+        pack
     }
 
     #[tokio::test]

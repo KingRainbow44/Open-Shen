@@ -668,7 +668,11 @@ fn pari_rows() -> Vec<OfferingPariRow> {
 }
 
 fn scene_tables() -> SceneTables {
-    let city = CityRow { city_id: CITY, area_id_vec: vec![AREA_1, AREA_2] };
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![AREA_1, AREA_2],
+        ..CityRow::default()
+    };
     let area = |id| WorldAreaRow {
         id,
         scene_id: SceneId(CITY_SCENE),

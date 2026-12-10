@@ -215,6 +215,33 @@ impl QuestBook {
         Self { parents: parents.collect(), ..Self::default() }
     }
 
+    /// Test support: adds live `quests` and `chapters`, public for other crates' tests.
+    #[doc(hidden)]
+    pub fn with_live(
+        mut self,
+        quests: impl IntoIterator<Item = SubQuest>,
+        chapters: impl IntoIterator<Item = Chapter>,
+    ) -> Self {
+        self.quests
+            .extend(quests.into_iter().map(|quest| (quest.id, quest)));
+        self.chapters
+            .extend(chapters.into_iter().map(|chapter| (chapter.id, chapter)));
+
+        self
+    }
+
+    /// A book holding only `main`'s parent and live steps.
+    pub fn of_main(&self, main: MainQuestId) -> Self {
+        let quests = self.quests.values().filter(|quest| quest.main == main);
+        let parents = self.parents.get(&main).cloned();
+
+        Self {
+            quests: quests.map(|quest| (quest.id, quest.clone())).collect(),
+            parents: parents.map(|parent| (main, parent)).into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
     /// The live quest first, then the state its ended parent recorded, else `None`.
     pub fn state(&self, quest: QuestId, main: MainQuestId) -> QuestState {
         if let Some(live) = self.quests.get(&quest) {
@@ -245,6 +272,11 @@ impl QuestBook {
 
     pub fn parents(&self) -> impl Iterator<Item = &ParentQuest> {
         self.parents.values()
+    }
+
+    /// Only the values that differ from their row default.
+    pub fn global_vars(&self) -> &BTreeMap<u32, i32> {
+        &self.global_vars
     }
 }
 

@@ -104,7 +104,7 @@ mod tests {
     use open_shen_ecs::prelude::{Entity, World, WorldExec};
     use open_shen_transport::ServerId;
     use open_shen_transport::admin::{
-        AdminOp, Caller, CallerInfo, CustomOp, GrantItemsOp, admin_op,
+        AdminOp, Caller, CallerInfo, CustomOp, GrantItemsOp, QuestAction, QuestOp, admin_op,
     };
     use open_shen_types::Uid;
 
@@ -206,6 +206,17 @@ mod tests {
 
         assert_eq!(rechecked(&own), Ok(()));
         assert_eq!(rechecked(&token), denied("command.give.others"));
+    }
+
+    #[test]
+    fn a_quest_fail_op_needs_the_fail_node() {
+        let fail =
+            || admin_op::Op::Quest(QuestOp { action: QuestAction::FAIL, ..QuestOp::default() });
+        let held = request(Caller::Player(UID), Some("command.quest.fail"), fail());
+        let accept = request(Caller::Player(UID), Some("command.quest.accept"), fail());
+
+        assert_eq!(rechecked(&held), Ok(()));
+        assert_eq!(rechecked(&accept), denied("command.quest.fail"));
     }
 
     #[test]

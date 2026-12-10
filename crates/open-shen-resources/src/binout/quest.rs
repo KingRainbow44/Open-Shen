@@ -28,6 +28,8 @@ pub struct SubQuestRow {
     pub main: MainQuestId,
     pub order: u32,
     pub show_type: QuestShowType,
+    pub desc_text_map_hash: u32,
+    pub step_desc_text_map_hash: u32,
     /// 0 for a step in no set.
     pub sub_id_set: u32,
     #[serde(skip)]
@@ -154,6 +156,28 @@ mod tests {
             TypeName::Known(QuestExecType::RollbackQuest)
         );
         assert!(second.accept.is_none());
+    }
+
+    #[test]
+    fn a_sub_quest_reads_its_description_hashes_and_0_without_them() {
+        let described: SubQuestRow = serde_json::from_str(
+            r#"{"subId": 103001, "mainId": 1030, "descTextMapHash": 573649119,
+                "stepDescTextMapHash": 3933880845}"#,
+        )
+        .unwrap();
+        let bare: SubQuestRow = serde_json::from_str(r#"{"subId": 35301, "mainId": 353}"#).unwrap();
+
+        assert_eq!(
+            (
+                described.desc_text_map_hash,
+                described.step_desc_text_map_hash
+            ),
+            (573649119, 3933880845)
+        );
+        assert_eq!(
+            (bare.desc_text_map_hash, bare.step_desc_text_map_hash),
+            (0, 0)
+        );
     }
 
     #[test]

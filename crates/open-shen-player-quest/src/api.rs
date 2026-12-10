@@ -259,6 +259,29 @@ pub fn rollback_parent(
     Ok(())
 }
 
+/// The GM rollback of a whole main, as `ROLLBACK_PARENT_QUEST` runs it.
+///
+/// Refused once the main ended, since the rollback drops its record.
+pub fn restart_parent(
+    world: &mut World,
+    player: Entity,
+    main: MainQuestId,
+) -> Result<(), QuestError> {
+    if tables(world).quest().mains.get(main).is_none() {
+        return Err(QuestError::UnknownMain(main));
+    }
+
+    match parent_state(world, player, main) {
+        None => return Err(QuestError::ParentNotLive(main)),
+        Some(ParentQuestState::None) => {}
+        Some(_) => return Err(QuestError::ParentEnded(main)),
+    }
+
+    crate::exec::restart_parent(world, player, main);
+
+    Ok(())
+}
+
 /// `None` for a quest with no row as for one never accepted.
 pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState {
     let data = tables(world);
@@ -514,6 +537,41 @@ mod tests {
         let refused = force_finish_parent(&mut harness.world, player, rowless);
 
         assert!(matches!(refused, Err(QuestError::UnknownMain(main)) if main == rowless));
+    }
+
+    #[test]
+    fn a_gm_restart_refuses_a_main_never_started_and_one_with_no_row() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let rowless = MainQuestId(99_999);
+
+        let unstarted = restart_parent(&mut harness.world, player, GLIDER_MAIN);
+        let unknown = restart_parent(&mut harness.world, player, rowless);
+
+        assert!(matches!(
+            unstarted,
+            Err(QuestError::ParentNotLive(GLIDER_MAIN))
+        ));
+        assert!(matches!(unknown, Err(QuestError::UnknownMain(main)) if main == rowless));
+    }
+
+    #[test]
+    fn a_gm_restart_refuses_a_finished_main_and_keeps_its_record() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        force_accept(&mut harness.world, player, GLIDER_FIRST, Gate::Skip).unwrap();
+        force_finish_parent(&mut harness.world, player, GLIDER_MAIN).unwrap();
+        harness.settle();
+
+        let refused = restart_parent(&mut harness.world, player, GLIDER_MAIN);
+        harness.settle();
+
+        let book = harness.world.get::<QuestBook>(player).unwrap();
+        let parent = book.parent(GLIDER_MAIN).unwrap();
+        assert!(matches!(refused, Err(QuestError::ParentEnded(GLIDER_MAIN))));
+        assert_eq!(parent.state, ParentQuestState::Finished);
+        assert_eq!(parent.total_finish_count, 1);
+        assert_eq!(parent.children.len(), 3);
     }
 
     #[test]

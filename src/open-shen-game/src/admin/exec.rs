@@ -16,9 +16,11 @@ use open_shen_player_core::item::{
 };
 use open_shen_player_core::scene_progress::{open_all, unlock_all};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
+use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
-    BlockReason, Gate, HandlerKind, QuestError, clear_parent, force_accept, force_finish,
-    force_finish_parent, parent_state, rollback_refuses, rollback_removes, state,
+    BlockReason, Gate, HandlerKind, QuestError, clear_parent, force_accept, force_fail,
+    force_finish, force_finish_parent, parent_state, restart_parent, rollback_refuses,
+    rollback_removes, set_global_var, state,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
@@ -528,6 +530,7 @@ fn quest_refusal(error: &QuestError) -> String {
             format!("Quest {quest} is not running, so it cannot be finished.")
         }
         QuestError::ParentNotLive(main) => format!("Main quest {main} was never started."),
+        QuestError::ParentEnded(main) => format!("Main quest {main} has ended."),
         QuestError::CondsNotMet(quest) => {
             format!("The accept conditions of quest {quest} do not hold.")
         }
@@ -567,7 +570,7 @@ fn handler(kind: HandlerKind) -> &'static str {
     }
 }
 
-/// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
+/// Runs one `quest` action, its finishes and fails running their execs as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(quest_refusal(&error));
@@ -605,6 +608,18 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
             Ok(vec![text!("Finished quest {quest:value}.", quest)])
         }
 
+        QuestAction::FAIL => {
+            let not_running = || {
+                ExecError::Custom(format!("Quest {quest} is not running, so it cannot be failed."))
+            };
+            if state(world, player, quest) != QuestState::Unfinished {
+                return Err(not_running());
+            }
+            force_fail(world, player, quest).map_err(|_| not_running())?;
+
+            Ok(vec![text!("Failed quest {quest:value}.", quest)])
+        }
+
         QuestAction::CLEAR => {
             let main = MainQuestId(op.quest_id);
             clear_parent(world, player, main)
@@ -638,10 +653,88 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
             Ok(vec![line])
         }
 
+        QuestAction::ROLLBACK => {
+            let main = MainQuestId(op.quest_id);
+            restart_parent(world, player, main).map_err(|error| match error {
+                QuestError::ParentNotLive(_) => {
+                    ExecError::Custom(format!("Main quest {main} was never started."))
+                }
+                QuestError::ParentEnded(_) => ExecError::Custom(format!(
+                    "Main quest {main} has ended, so only quest clear restarts it."
+                )),
+                error => refused(error),
+            })?;
+
+            let line = match parent_state(world, player, main) {
+                Some(_) => text!("Rolled back main quest {main:value}.", main),
+                None => text!(
+                    "Rolled back main quest {main:value}, then dropped it, because no step \
+                     accepted again.",
+                    main
+                ),
+            };
+
+            Ok(vec![line])
+        }
+
+        QuestAction::VAR => set_quest_var(world, player, op),
+        QuestAction::GLOBAL => set_quest_global_var(world, player, op),
+
         _ => Err(ExecError::Custom(
-            "The quest action must be accept, finish, clear or finish-parent.".to_owned(),
+            "The quest action must be accept, finish, fail, clear, finish-parent, rollback, var \
+             or global."
+                .to_owned(),
         )),
     }
+}
+
+/// Sets a quest var as `SET_QUEST_VAR` does, so the conds reading it recheck.
+fn set_quest_var(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+) -> Result<Vec<Text>, ExecError> {
+    let (main, index, value) = (MainQuestId(op.quest_id), op.index, op.value);
+    if parent_state(world, player, main).is_none() {
+        let never = format!("Main quest {main} was never started.");
+        return Err(ExecError::Custom(never));
+    }
+
+    let write = VarWrite { index: index as usize, value, op: VarOp::Set };
+    write_quest_vars(world, player, main, &[write]).map_err(|_| {
+        ExecError::Custom(format!("Main quest {main} has no quest var {index}."))
+    })?;
+
+    Ok(vec![text!(
+        "Set quest var {index:value} of main quest {main:value} to {value:value}.",
+        index,
+        main,
+        value
+    )])
+}
+
+/// Sets a global var as `SET_QUEST_GLOBAL_VAR` does, so the conds reading it recheck.
+fn set_quest_global_var(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+) -> Result<Vec<Text>, ExecError> {
+    let (key, value) = (op.quest_id, op.value);
+    if !world
+        .resource::<GameData>()
+        .0
+        .quest()
+        .global_vars
+        .contains(key)
+    {
+        return Err(ExecError::Custom(format!(
+            "No quest global var has the id {key}."
+        )));
+    }
+
+    set_global_var(world, player, key, value);
+
+    Ok(vec![text!("Set quest global var {key:value} to {value:value}.", key, value)])
 }
 
 /// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
@@ -841,8 +934,8 @@ mod tests {
         AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
         ItemTables, LogicType, MainQuestRow, MaterialRow, MonsterAffixRow, MonsterRow,
         MonsterTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
-        QuestTables, ResourcePack, Sites, SubQuestRow, Table, TalkExec, TalkExecType, TalkRow,
-        TalkTables, TypeName, WeaponTables,
+        QuestGlobalVarRow, QuestTables, ResourcePack, Sites, SubQuestRow, Table, TalkExec,
+        TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         GadgetConfigs, GadgetRow, GadgetTables, VehicleConfig, VehicleStamina, VehicleType,
@@ -1529,6 +1622,12 @@ mod tests {
     /// Main 904's only step, finished by `TALK`, which saves itself as finished.
     const TALKED_STEP: QuestId = QuestId(90401);
     const TALK: TalkId = TalkId(90401);
+    /// Main 907's first step, then `VAR_STEP`, accepted once its quest var 0 is 2.
+    const VAR_FIRST: QuestId = QuestId(90701);
+    const VAR_STEP: QuestId = QuestId(90702);
+    /// Main 908's only step, accepted once `GLOBAL_KEY` is 5.
+    const GLOBAL_STEP: QuestId = QuestId(90801);
+    const GLOBAL_KEY: u32 = 9001;
 
     fn sub_quest(id: QuestId, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
         SubQuestRow {
@@ -1593,6 +1692,18 @@ mod tests {
             ..sub_quest(NEXT, 901, 2, vec![after_first.clone()])
         };
 
+        let var_is_2 = QuestCond {
+            kind: TypeName::Known(QuestCondType::QuestVarEqual),
+            params: vec![0, 2, 0, 0, 0],
+            ..QuestCond::default()
+        };
+
+        let global_is_5 = QuestCond {
+            kind: TypeName::Known(QuestCondType::QuestGlobalVarEqual),
+            params: vec![i64::from(GLOBAL_KEY), 5, 0, 0, 0],
+            ..QuestCond::default()
+        };
+
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
             next,
@@ -1601,6 +1712,9 @@ mod tests {
             talked_step,
             rewind(CONDED_REWIND, 905, vec![after_first]),
             rewind(FREE_REWIND, 906, Vec::new()),
+            sub_quest(VAR_FIRST, 907, 1, Vec::new()),
+            sub_quest(VAR_STEP, 907, 2, vec![var_is_2]),
+            sub_quest(GLOBAL_STEP, 908, 1, vec![global_is_5]),
         ];
         let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
         let mains = vec![
@@ -1610,12 +1724,15 @@ mod tests {
             main(904),
             main(905),
             main(906),
+            main(907),
+            main(908),
         ];
+        let global = QuestGlobalVarRow { id: GLOBAL_KEY, ..QuestGlobalVarRow::default() };
         let mut quests = QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
-            Table::default(),
+            Table::from_rows("global vars", vec![global]).unwrap(),
         );
         let save_talk = TalkExec {
             kind: TypeName::Known(TalkExecType::SaveTalkId),
@@ -1671,13 +1788,26 @@ mod tests {
         }
 
         fn run(&mut self, action: QuestAction, quest: QuestId, force: bool) -> Ran {
-            let op = op(admin_op::Op::Quest(QuestOp {
+            self.run_op(QuestOp {
                 action,
                 quest_id: quest.0,
                 force,
                 ..QuestOp::default()
-            }));
+            })
+        }
 
+        fn set(&mut self, action: QuestAction, id: u32, index: u32, value: i32) -> Ran {
+            self.run_op(QuestOp {
+                action,
+                quest_id: id,
+                index,
+                value,
+                ..QuestOp::default()
+            })
+        }
+
+        fn run_op(&mut self, quest: QuestOp) -> Ran {
+            let op = op(admin_op::Op::Quest(quest));
             let ran = exec(&mut self.world, self.player, &op, Lang::En);
 
             let routes = self.registry.routes();
@@ -1811,7 +1941,8 @@ mod tests {
 
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
-        let unset_text = "The quest action must be accept, finish, clear or finish-parent.";
+        let unset_text = "The quest action must be accept, finish, fail, clear, finish-parent, \
+                          rollback, var or global.";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(again, not_live(FIRST));
     }
@@ -1852,6 +1983,100 @@ mod tests {
         assert_eq!(rowless, Err(ExecError::QuestRefused(refused)));
         assert_eq!(unended, reply(open));
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
+    }
+
+    #[test]
+    fn failing_a_quest_fails_only_a_running_one() {
+        let mut quests = QuestWorld::new();
+
+        let unstarted = quests.run(QuestAction::FAIL, FIRST, false);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        let failed = quests.run(QuestAction::FAIL, FIRST, false);
+
+        let not_running = format!("Quest {FIRST} is not running, so it cannot be failed.");
+        assert_eq!(unstarted, Err(ExecError::Custom(not_running)));
+        assert_eq!(failed, reply("Failed quest 90101."));
+        assert_eq!(quests.state(FIRST), QuestState::Failed);
+    }
+
+    #[test]
+    fn rolling_back_a_main_offers_its_steps_again_from_the_first() {
+        let mut quests = QuestWorld::new();
+
+        let unstarted = quests.run(QuestAction::ROLLBACK, QuestId(901), false);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        quests.run(QuestAction::FINISH, FIRST, false).unwrap();
+        let rolled = quests.run(QuestAction::ROLLBACK, QuestId(901), false);
+
+        let never = "Main quest 901 was never started.".to_owned();
+        assert_eq!(unstarted, Err(ExecError::Custom(never)));
+        assert_eq!(rolled, reply("Rolled back main quest 901."));
+        assert_eq!(quests.state(FIRST), QuestState::Unfinished);
+        assert_eq!(quests.state(NEXT), QuestState::None);
+    }
+
+    #[test]
+    fn rolling_back_a_finished_main_points_at_clear_and_keeps_it_finished() {
+        let mut quests = QuestWorld::new();
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        quests
+            .run(QuestAction::FINISH_PARENT, QuestId(901), false)
+            .unwrap();
+
+        let refused = quests.run(QuestAction::ROLLBACK, QuestId(901), false);
+
+        let ended = "Main quest 901 has ended, so only quest clear restarts it.".to_owned();
+        assert_eq!(refused, Err(ExecError::Custom(ended)));
+        let main = parent_state(&quests.world, quests.player, MainQuestId(901));
+        assert_eq!(main, Some(ParentQuestState::Finished));
+    }
+
+    #[test]
+    fn rolling_back_a_main_whose_first_step_no_longer_accepts_says_it_was_dropped() {
+        let mut quests = QuestWorld::new();
+        quests.set(QuestAction::GLOBAL, GLOBAL_KEY, 0, 5).unwrap();
+        quests.set(QuestAction::GLOBAL, GLOBAL_KEY, 0, 4).unwrap();
+
+        let rolled = quests.run(QuestAction::ROLLBACK, QuestId(908), false);
+
+        let dropped =
+            "Rolled back main quest 908, then dropped it, because no step accepted again.";
+        assert_eq!(rolled, reply(dropped));
+        assert_eq!(quests.state(GLOBAL_STEP), QuestState::None);
+    }
+
+    #[test]
+    fn setting_a_quest_var_accepts_the_step_whose_cond_reads_it() {
+        let mut quests = QuestWorld::new();
+
+        let unheld = quests.set(QuestAction::VAR, 907, 0, 2);
+        quests.run(QuestAction::ACCEPT, VAR_FIRST, false).unwrap();
+        let waiting = quests.state(VAR_STEP);
+        let set = quests.set(QuestAction::VAR, 907, 0, 2);
+        let past_the_last = quests.set(QuestAction::VAR, 907, 40, 1);
+
+        let never = "Main quest 907 was never started.".to_owned();
+        let no_var = "Main quest 907 has no quest var 40.".to_owned();
+        assert_eq!(unheld, Err(ExecError::Custom(never)));
+        assert_eq!(waiting, QuestState::None);
+        assert_eq!(set, reply("Set quest var 0 of main quest 907 to 2."));
+        assert_eq!(quests.state(VAR_STEP), QuestState::Unfinished);
+        assert_eq!(past_the_last, Err(ExecError::Custom(no_var)));
+    }
+
+    #[test]
+    fn setting_a_global_var_accepts_the_step_whose_cond_reads_it() {
+        let mut quests = QuestWorld::new();
+
+        let rowless = quests.set(QuestAction::GLOBAL, 4242, 0, 5);
+        let set = quests.set(QuestAction::GLOBAL, GLOBAL_KEY, 0, 5);
+
+        let no_row = "No quest global var has the id 4242.".to_owned();
+        assert_eq!(rowless, Err(ExecError::Custom(no_row)));
+        assert_eq!(set, reply("Set quest global var 9001 to 5."));
+        let value = open_shen_player_quest::quest_global_var(&quests.world, quests.player, 9001);
+        assert_eq!(value, 5);
+        assert_eq!(quests.state(GLOBAL_STEP), QuestState::Unfinished);
     }
 
     /// An avatar of `player` with 1000 max HP, alive and full, in the player's view of `scene`.

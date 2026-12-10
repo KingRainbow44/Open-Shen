@@ -12,19 +12,21 @@ use open_shen_commands::{
     LookupCx, LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,
 };
 use open_shen_ecs::prelude::{
-    Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, Outbox, PlayerIndex, World,
+    Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, IntoScheduleConfigs, Outbox, Phase,
+    PlayerIndex, PlayerPhase, Registrar, World,
 };
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::{self, profile::Profile};
 use open_shen_player_core::item::{self, Reliquary, Weapon};
 use open_shen_player_core::team::Teams;
-use open_shen_player_quest::quest_global_var;
 use open_shen_player_quest::random::{is_random_quest, sub_row};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
+use open_shen_player_quest::talk::is_talk_finished;
+use open_shen_player_quest::{Startabilities, quest_global_var};
 use open_shen_proto::game::{GmTalkReq, GmTalkRsp, LanguageType};
 use open_shen_resources::{
     AvatarRow, AvatarTables, Lang, MainQuestRow, MainQuestType, NameIndex, NameKind, QualityType,
-    QuestContent, QuestShowType, ResourcePack, SubQuestRow, TypeName,
+    QuestContent, QuestContentType, QuestShowType, ResourcePack, SubQuestRow, TypeName,
 };
 use open_shen_transport::admin::Caller;
 use open_shen_types::{AvatarId, QuestId, WeaponType};
@@ -42,6 +44,14 @@ use crate::commands::registry::{CommandRegistry, one_line_usage};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, WorldError, defer};
+
+mod book;
+mod chain;
+mod links;
+mod watch;
+
+use book::{EndExecs, MainDetail, QuestBookList, quest_book, quest_main};
+use chain::{ChainPlan, ChainRead, ChainReply, ChainWants, MAX_DEPTH, MAX_EXPAND, PackChains};
 
 const PROTOCOL_VERSION: u32 = 1;
 const RETCODE_OK: i32 = 0;
@@ -73,7 +83,7 @@ struct Envelope {
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
-#[serde(tag = "op", rename_all = "lowercase")]
+#[serde(tag = "op", rename_all = "snake_case")]
 enum Op {
     Hello,
     Run {
@@ -88,6 +98,20 @@ enum Op {
     /// Read through `NameFields`, so its kind and target refusals keep our wording.
     #[serde(skip_deserializing)]
     Names(NameQuery),
+    QuestBook,
+    QuestMain {
+        main: MainQuestId, // Not `id`: that's the envelope's request id.
+    },
+    Subscribe {
+        topics: Vec<Topic>,
+    },
+    QuestChain {
+        main: MainQuestId,
+        #[serde(default)]
+        depth: u32,
+        #[serde(default)]
+        expand: Vec<MainQuestId>,
+    },
 }
 
 /// One slot's names, matched as `run` would match them in the same line.
@@ -116,6 +140,14 @@ struct NameFields {
 enum NameSource {
     Player,
     Lookup(LookupKey),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Topic {
+    Quests,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -160,6 +192,7 @@ struct Failure {
 enum Code {
     BadRequest,
     Permission,
+    NotFound,
     Internal,
 }
 
@@ -172,6 +205,15 @@ enum Data {
     Items(ItemPage),
     Quests(QuestList),
     Names(NameList),
+    QuestBook(QuestBookList),
+    QuestMain(MainDetail),
+    Subscribe(Topics),
+    QuestChain(ChainReply),
+}
+
+#[derive(Debug, Serialize)]
+struct Topics {
+    topics: Vec<Topic>,
 }
 
 #[derive(Debug, Serialize)]
@@ -304,13 +346,14 @@ struct CondEntry {
     count: u32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 struct GlobalVar {
     id: u32,
     value: i32,
 }
 
 /// What `quests` reads off the world, so the list builds without holding it.
+#[derive(Default)]
 struct QuestSnapshot {
     book: QuestBook,
     random_rows: BTreeMap<QuestId, SubQuestRow>,
@@ -405,8 +448,16 @@ impl Reply {
     }
 }
 
+pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.on_notify::<GmTalkReq>(on_gm_talk);
+    registrar.on_player(PlayerPhase::Login, watch::end_on_login);
+    registrar.tick(|schedule| {
+        schedule.add_systems(watch::push_quest_events.in_set(Phase::Feature));
+    });
+}
+
 /// Answers on the async threads, since a line or a pack scan must not hold the world.
-pub(crate) fn on_gm_talk(world: &mut World, ctx: &HandlerCtx, req: GmTalkReq) {
+fn on_gm_talk(world: &mut World, ctx: &HandlerCtx, req: GmTalkReq) {
     let Ok(mut player) = world.get_entity_mut(ctx.player) else {
         return;
     };
@@ -619,8 +670,17 @@ fn parse_request(msg: &str) -> Result<Request, (Value, Failure)> {
         _ => Op::deserialize(&value).map_err(|error| (id.clone(), bad(error)))?,
     };
 
-    if let Op::Items(query) = &mut op {
-        query.limit = query.limit.min(MAX_ITEMS);
+    match &mut op {
+        Op::Items(query) => query.limit = query.limit.min(MAX_ITEMS),
+        Op::QuestChain { expand, .. } if expand.len() > MAX_EXPAND => {
+            let message = format!(
+                "The request expands {} mains, but the game expands at most {MAX_EXPAND}.",
+                expand.len()
+            );
+            return Err((id, Failure::new(Code::BadRequest, message)));
+        }
+        Op::QuestChain { depth, .. } => *depth = (*depth).min(MAX_DEPTH),
+        _ => {}
     }
 
     Ok(Request { id, lang: envelope.lang.map(LanguageType), op })
@@ -637,17 +697,29 @@ fn bad(error: serde_json::Error) -> Failure {
 
 /// Ops that run a console line check its own node there instead.
 fn check(op: &Op, held: &PermissionSet) -> Result<(), Failure> {
-    if *op != Op::Quests {
+    let quest_op = matches!(
+        op,
+        Op::Quests | Op::QuestBook | Op::QuestMain { .. } | Op::QuestChain { .. }
+    );
+    if !quest_op || holds_quest(held) {
         return Ok(());
     }
 
-    match holds_quest(held) {
-        true => Ok(()),
-        false => Err(Failure::new(
-            Code::Permission,
-            format!("You do not have the permission {QUEST_NODE}, which this request needs."),
-        )),
-    }
+    Err(Failure::new(
+        Code::Permission,
+        format!("You do not have the permission {QUEST_NODE}, which this request needs."),
+    ))
+}
+
+/// The known topics the player may hear, each once.
+fn allowed_topics(asked: &[Topic], held: &PermissionSet) -> Vec<Topic> {
+    let allowed = |topic: &&Topic| match topic {
+        Topic::Quests => holds_quest(held),
+        Topic::Unknown => false,
+    };
+    let topics: BTreeSet<Topic> = asked.iter().filter(allowed).copied().collect();
+
+    topics.into_iter().collect()
 }
 
 /// Whether `held` reaches the quest command at all: its own node or any subcommand's.
@@ -744,6 +816,130 @@ async fn run_op(
             let list = list.await.map_err(|error| search_failed("quest", &error))?;
             Ok(Data::Quests(list))
         }
+        Op::QuestBook => {
+            let read = on_player(online, uid, |world, player| {
+                (quest_snapshot(world, player), Startabilities::of(world))
+            });
+            let (snapshot, gate) = read.await?;
+            let (data, snapshot) = (env.data.clone(), snapshot.unwrap_or_default());
+            let book = tokio::task::spawn_blocking(move || {
+                quest_book(&data, lang, |main| gate.get(main), &snapshot)
+            });
+            let book = book.await.map_err(|error| {
+                Failure::new(Code::Internal, format!("the quest book: {error}"))
+            })?;
+            Ok(Data::QuestBook(book))
+        }
+        Op::QuestMain { main } => {
+            let read = on_player(online, uid, move |world, player| {
+                (
+                    main_snapshot(world, player, main),
+                    EndExecs::of(world, main),
+                )
+            });
+            let (snapshot, end) = read.await?;
+            let detail = quest_main(&env.data, main, &snapshot, end);
+            let detail = detail.ok_or_else(|| no_main(main))?;
+            Ok(Data::QuestMain(detail))
+        }
+        Op::Subscribe { topics } => {
+            let topics = allowed_topics(&topics, &online.permissions);
+            subscribe(online, uid, topics.contains(&Topic::Quests)).await?;
+            Ok(Data::Subscribe(Topics { topics }))
+        }
+        Op::QuestChain { main, depth, expand } => {
+            let chain = quest_chain(env, online, uid, lang, main, depth, expand).await?;
+            Ok(Data::QuestChain(chain.ok_or_else(|| no_main(main))?))
+        }
+    }
+}
+
+fn no_main(main: MainQuestId) -> Failure {
+    Failure::new(Code::NotFound, format!("no main quest {main}"))
+}
+
+/// Refused once the request's login has ended, so an old session's subscribe can't leak in.
+async fn subscribe(online: &OnlineEntry, uid: Uid, quests: bool) -> Result<(), Failure> {
+    let epoch = online.epoch;
+    let ran = online
+        .world
+        .run(move |cx| {
+            let current = cx.env().login.locator.get(uid);
+            current.filter(|online| online.epoch == epoch)?;
+            let player = cx.world.resource::<PlayerIndex>().get(uid)?;
+            watch::watch(cx.world, player, quests);
+
+            Some(())
+        })
+        .await;
+
+    match ran {
+        Ok(Some(())) => Ok(()),
+        Ok(None) => Err(Failure::new(Code::Internal, "the player left the world")),
+        Err(error) => Err(Failure::new(Code::Internal, error.to_string())),
+    }
+}
+
+/// Plans on a blocking thread, reads the player in their world, then renders and walks.
+async fn quest_chain(
+    env: &RuntimeEnv,
+    online: &OnlineEntry,
+    uid: Uid,
+    lang: Lang,
+    main: MainQuestId,
+    depth: u32,
+    expand: Vec<MainQuestId>,
+) -> Result<Option<ChainReply>, Failure> {
+    let blocking = |error: tokio::task::JoinError| {
+        Failure::new(Code::Internal, format!("the quest chain: {error}"))
+    };
+
+    let data = env.data.clone();
+    let plan = tokio::task::spawn_blocking(move || {
+        let chains = PackChains::of(&data);
+        let plan = ChainPlan::new(&data, &chains.links, main, depth, &expand);
+        (chains, plan)
+    });
+    let (chains, plan) = plan.await.map_err(blocking)?;
+
+    let wants = plan.wants();
+    let read = on_player(online, uid, move |world, player| {
+        chain_read(world, player, &wants)
+    });
+    let read = read.await?;
+
+    let data = env.data.clone();
+    let reply = tokio::task::spawn_blocking(move || {
+        let stalls = chains.stalls(&plan);
+        plan.render(&data, lang, read, stalls)
+    });
+
+    reply.await.map_err(blocking)
+}
+
+fn chain_read(world: &World, player: Entity, wants: &ChainWants) -> ChainRead {
+    let book = world.get::<QuestBook>(player).cloned().unwrap_or_default();
+    let random_rows = random_rows(world, player, &book);
+    let global_vars = wants
+        .global_vars
+        .iter()
+        .map(|&id| GlobalVar { id, value: quest_global_var(world, player, id) });
+    let end = wants
+        .mains
+        .iter()
+        .map(|&main| (main, EndExecs::of(world, main)));
+    let finished = wants.talks.iter().copied();
+
+    ChainRead {
+        snapshot: QuestSnapshot {
+            book,
+            random_rows,
+            global_vars: global_vars.collect(),
+        },
+        end: end.collect(),
+        finished_talks: finished
+            .filter(|&talk| is_talk_finished(world, player, talk))
+            .collect(),
     }
 }
 
@@ -1176,13 +1372,7 @@ fn fill_owned(world: &mut World, player: Entity, items: &mut [ItemEntry]) {
 fn quest_snapshot(world: &World, player: Entity) -> Option<QuestSnapshot> {
     let data = world.resource::<GameData>().0.clone();
     let book = world.get::<QuestBook>(player)?.clone();
-
-    let mut random_rows = BTreeMap::new();
-    for quest in book.quests().filter(|quest| is_random_quest(quest.id)) {
-        if let Some(row) = sub_row(world, player, data.quest(), quest.id) {
-            random_rows.insert(quest.id, row.into_owned());
-        }
-    }
+    let random_rows = random_rows(world, player, &book);
 
     let global_vars = data.quest().global_vars.iter();
     let global_vars = global_vars.map(|row| GlobalVar {
@@ -1195,6 +1385,31 @@ fn quest_snapshot(world: &World, player: Entity) -> Option<QuestSnapshot> {
         random_rows,
         global_vars: global_vars.collect(),
     })
+}
+
+/// `quest_snapshot` of one main, with no global vars.
+fn main_snapshot(world: &World, player: Entity, main: MainQuestId) -> QuestSnapshot {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return QuestSnapshot::default();
+    };
+
+    let book = book.of_main(main);
+    let random_rows = random_rows(world, player, &book);
+
+    QuestSnapshot { book, random_rows, global_vars: Vec::new() }
+}
+
+fn random_rows(world: &World, player: Entity, book: &QuestBook) -> BTreeMap<QuestId, SubQuestRow> {
+    let data = world.resource::<GameData>().0.clone();
+
+    let mut random_rows = BTreeMap::new();
+    for quest in book.quests().filter(|quest| is_random_quest(quest.id)) {
+        if let Some(row) = sub_row(world, player, data.quest(), quest.id) {
+            random_rows.insert(quest.id, row.into_owned());
+        }
+    }
+
+    random_rows
 }
 
 /// Every parent the book holds with its live or recorded steps, then the global vars.
@@ -1281,10 +1496,7 @@ fn recorded_sub(data: &ResourcePack, lang: Lang, id: QuestId, state: QuestState)
 
 fn conds(conds: &[QuestContent], progress: &[u32]) -> Vec<CondEntry> {
     let entry = |(index, cond): (usize, &QuestContent)| CondEntry {
-        kind: match &cond.kind {
-            TypeName::Known(kind) => kind.excel_name().to_owned(),
-            TypeName::Unknown(name) => name.to_string(),
-        },
+        kind: type_name(&cond.kind, QuestContentType::excel_name),
         params: cond.params.clone(),
         progress: progress.get(index).copied().unwrap_or(0),
         count: cond.count,
@@ -1328,6 +1540,13 @@ fn quest_state(state: QuestState) -> &'static str {
         QuestState::Unfinished => "running",
         QuestState::Finished => "finished",
         QuestState::Failed => "failed",
+    }
+}
+
+fn type_name<T: Copy>(kind: &TypeName<T>, excel_name: fn(T) -> &'static str) -> String {
+    match kind {
+        TypeName::Known(kind) => excel_name(*kind).to_owned(),
+        TypeName::Unknown(name) => name.to_string(),
     }
 }
 
@@ -1569,6 +1788,34 @@ mod tests {
     }
 
     #[test]
+    fn the_quest_book_and_quest_main_ops_read_their_fields() {
+        let book = parse_request(r#"{"v": 1, "id": 4, "op": "quest_book", "lang": 1}"#);
+        let main = parse_request(r#"{"v": 1, "id": 5, "op": "quest_main", "main": 351}"#);
+        let no_main = failure(r#"{"v": 1, "id": 6, "op": "quest_main"}"#);
+
+        assert_eq!(book.unwrap().op, Op::QuestBook);
+        let main = main.unwrap();
+        assert_eq!(
+            (main.id, main.op),
+            (json!(5), Op::QuestMain { main: MainQuestId(351) })
+        );
+        assert_eq!(no_main, (json!(6), Code::BadRequest));
+    }
+
+    #[test]
+    fn the_quest_book_and_quest_main_need_command_quest() {
+        let main = Op::QuestMain { main: MainQuestId(351) };
+
+        let book = check(&Op::QuestBook, &held("command.give"));
+        let one = check(&main, &held("command.give"));
+        let granted = check(&main, &held("command.quest"));
+
+        assert_eq!(book.unwrap_err().code, Code::Permission);
+        assert_eq!(one.unwrap_err().code, Code::Permission);
+        assert_eq!(granted, Ok(()));
+    }
+
+    #[test]
     fn replies_encode_as_the_protocol_document_spells_them() {
         let list = CommandTrees::new(vec![command("list", "command.list").runs(())]).unwrap();
         let lines = RunLines {
@@ -1786,6 +2033,89 @@ mod tests {
         );
         assert!(world.resource::<Outbox>().is_empty());
         assert_eq!(in_flight.0.load(Ordering::Relaxed), IN_FLIGHT_LIMIT);
+    }
+
+    #[test]
+    fn a_subscribe_keeps_only_the_known_topics_the_player_may_hear() {
+        let msg =
+            r#"{"v": 1, "id": 9, "op": "subscribe", "topics": ["quests", "weather", "quests"]}"#;
+        let asked = parse_request(msg).unwrap();
+        let none = failure(r#"{"v": 1, "id": 10, "op": "subscribe"}"#);
+
+        let Op::Subscribe { topics } = asked.op else {
+            panic!("a subscribe expected");
+        };
+        assert_eq!(topics, [Topic::Quests, Topic::Unknown, Topic::Quests]);
+        assert_eq!(
+            allowed_topics(&topics, &held("command.quest")),
+            [Topic::Quests]
+        );
+        assert!(allowed_topics(&topics, &held("command.give")).is_empty());
+        assert_eq!(
+            check(&Op::Subscribe { topics }, &PermissionSet::empty()),
+            Ok(())
+        );
+        assert_eq!(none, (json!(10), Code::BadRequest));
+    }
+
+    #[test]
+    fn a_quest_chain_clamps_its_depth_and_needs_command_quest() {
+        let deep =
+            parse_request(r#"{"v": 1, "id": 11, "op": "quest_chain", "main": 351, "depth": 9}"#);
+        let bare = parse_request(r#"{"v": 1, "id": 12, "op": "quest_chain", "main": 351}"#);
+        let main = MainQuestId(351);
+        let chain = Op::QuestChain { main, depth: 1, expand: Vec::new() };
+
+        let deep_chain = Op::QuestChain { main, depth: MAX_DEPTH, expand: Vec::new() };
+        assert_eq!(deep.unwrap().op, deep_chain);
+        assert_eq!(
+            bare.unwrap().op,
+            Op::QuestChain { main, depth: 0, expand: Vec::new() }
+        );
+        assert_eq!(
+            check(&chain, &held("command.give")).unwrap_err().code,
+            Code::Permission
+        );
+        assert_eq!(check(&chain, &held("command.quest")), Ok(()));
+    }
+
+    #[test]
+    fn a_quest_chain_expands_up_to_eight_integer_mains() {
+        let chain = |expand: &str| {
+            format!(r#"{{"v": 1, "id": 13, "op": "quest_chain", "main": 355, "expand": {expand}}}"#)
+        };
+        let nine = format!("{:?}", [360; 9]);
+
+        let two = parse_request(&chain("[360, 361]")).unwrap().op;
+
+        let expand = vec![MainQuestId(360), MainQuestId(361)];
+        assert_eq!(
+            two,
+            Op::QuestChain { main: MainQuestId(355), depth: 0, expand }
+        );
+        assert!(parse_request(&chain(&format!("{:?}", [360; 8]))).is_ok());
+        for bad in [
+            nine.as_str(),
+            "360",
+            r#"["360"]"#,
+            "[360.5]",
+            "[-1]",
+            "null",
+        ] {
+            assert_eq!(failure(&chain(bad)), (json!(13), Code::BadRequest), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_subscribe_reply_lists_the_topics_now_on() {
+        let topics = Data::Subscribe(Topics { topics: vec![Topic::Quests] });
+
+        let reply = json_rsp(Reply::new(json!(9), Ok(topics)));
+
+        assert_eq!(
+            reply.msg,
+            r#"{"v":1,"id":9,"ok":true,"data":{"topics":["quests"]}}"#
+        );
     }
 
     fn online(env: &RuntimeEnv, permissions: &str) -> OnlineEntry {
@@ -2105,5 +2435,153 @@ mod tests {
         assert_eq!((rsp.retcode, &reply["ok"]), (RETCODE_OK, &json!(true)));
         assert_eq!(reply["data"]["lines"][0].as_str(), Some(text.as_str()));
         assert!(reply["data"].get("styled").is_none());
+    }
+
+    /// Writes the quest ops' replies for a fresh player into `GM_TALK_DUMP`, for the panel's tests.
+    #[test]
+    #[ignore = "needs OPEN_SHEN_TEST_PACK and GM_TALK_DUMP; run with --ignored"]
+    fn the_quest_replies_for_a_fresh_player_dump_to_files() {
+        use open_shen_ecs::prelude::{
+            Registrar, SaveEnvelope, Schedule, SettleLimits, WorldInit, WorldKind, WorldRole,
+            settle,
+        };
+        use open_shen_resources::{Area, ResourcesConfig};
+
+        let (Some(pack), Some(out)) = (
+            std::env::var_os("OPEN_SHEN_TEST_PACK"),
+            std::env::var_os("GM_TALK_DUMP"),
+        ) else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK or GM_TALK_DUMP is unset");
+            return;
+        };
+
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        let config = ResourcesConfig { path: pack.into() };
+        let areas = [
+            Area::Avatar,
+            Area::Weapon,
+            Area::Item,
+            Area::Drop,
+            Area::Quest,
+            Area::Scene,
+            Area::Npc,
+            Area::Names,
+        ];
+        let data = Arc::new(ResourcePack::load(&config, &areas).unwrap());
+
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_quest::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: data.clone(),
+            now: open_shen_types::UnixMillis(1_795_003_200_000),
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, mut react) = (parts.world, parts.react);
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        registry.run_player_hooks(&mut world, PlayerPhase::FirstLogin, player);
+        registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        let mut id = 0;
+        let mut dump = |name: &str, result: Result<Data, Failure>| {
+            id += 1;
+            let msg = json_rsp(Reply::new(json!(id), result)).msg;
+            eprintln!("{name}: {} bytes", msg.len());
+            std::fs::write(out.join(format!("{name}.json")), msg).unwrap();
+        };
+
+        let snapshot = quest_snapshot(&world, player).unwrap();
+        let gate = Startabilities::of(&world);
+        let book = quest_book(&data, Lang::En, |main| gate.get(main), &snapshot);
+        dump("quest_book", Ok(Data::QuestBook(book)));
+
+        let quests = data.quest();
+        let mut ids = quests.mains.iter().map(|row| row.id);
+        let bare = ids.find(|&main| quests.subs_of(main).is_empty()).unwrap();
+        for main in [351, 352, 355, bare.0, 30000].map(MainQuestId) {
+            let snapshot = main_snapshot(&world, player, main);
+            let detail = quest_main(&data, main, &snapshot, EndExecs::of(&world, main));
+            let detail = detail.map(Data::QuestMain).ok_or_else(|| no_main(main));
+            dump(&format!("quest_main_{main}"), detail);
+        }
+
+        let chains = PackChains::new(&data);
+        let reach = |&main: &MainQuestId| {
+            let (depths, truncated) = chains.links.reach(main, MAX_DEPTH);
+            (truncated, depths.len(), std::cmp::Reverse(main))
+        };
+        let big = quests
+            .mains
+            .iter()
+            .map(|row| row.id)
+            .max_by_key(reach)
+            .unwrap();
+        let chain = |main: u32, depth: u32, expand: &[MainQuestId]| {
+            let plan = ChainPlan::new(&data, &chains.links, MainQuestId(main), depth, expand);
+            let read = chain_read(&world, player, &plan.wants());
+            plan.render(&data, Lang::En, read, chains.stalls(&plan))
+                .unwrap()
+        };
+        for (main, depth) in [(355, 0), (355, 1), (355, 3), (big.0, 3)] {
+            dump(
+                &format!("quest_chain_{main}_d{depth}"),
+                Ok(Data::QuestChain(chain(main, depth, &[]))),
+            );
+        }
+
+        // Dumped last so the other files keep their request ids.
+        let one_out = serde_json::to_value(chain(355, 1, &[])).unwrap();
+        let stubs = one_out["stubs"].as_array().unwrap().iter().take(2);
+        let id = |stub: &Value| u32::try_from(stub["id"].as_u64().unwrap()).unwrap();
+        let stubs: Vec<u32> = stubs.map(id).collect();
+        let expand: Vec<MainQuestId> = stubs.iter().map(|&main| MainQuestId(main)).collect();
+        let first = chain(355, 1, &expand[..1]);
+        let first_name = format!("quest_chain_355_d1_x{}", stubs[0]);
+        let expanded = chain(355, 1, &expand);
+        let expanded_name = format!("quest_chain_355_d1_x{}_{}", stubs[0], stubs[1]);
+
+        let grants = crate::login::Grants(held("command.quest"));
+        world.entity_mut(player).insert(grants);
+        watch::watch(&mut world, player, true);
+        let topics = Topics { topics: vec![Topic::Quests] };
+        dump("subscribe", Ok(Data::Subscribe(topics)));
+        dump(&first_name, Ok(Data::QuestChain(first)));
+        dump(&expanded_name, Ok(Data::QuestChain(expanded)));
+
+        let mut tick = Schedule::default();
+        tick.add_systems(watch::push_quest_events);
+        tick.run(&mut world);
+        world.resource_mut::<Outbox>().take();
+        let opening = QuestId(35104);
+        open_shen_player_quest::force_finish(&mut world, player, opening).unwrap();
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+        tick.run(&mut world);
+        let sent = world.resource_mut::<Outbox>().take();
+        let events = sent
+            .into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::GmTalkRsp(rsp) => Some(rsp.msg),
+                _ => None,
+            });
+        let [event] = events.collect::<Vec<_>>().try_into().unwrap();
+        eprintln!("event_quests: {} bytes", event.len());
+        std::fs::write(out.join("event_quests.json"), event).unwrap();
     }
 }

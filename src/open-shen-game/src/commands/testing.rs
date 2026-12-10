@@ -359,9 +359,6 @@ pub(crate) fn assert_lines_need_their_ops_nodes(
     }
 }
 
-/// In `SPLIT_COMMANDS` ahead of the quest book's grammar, which brings them to `quest`.
-const QUEST_BOOK_SUBCOMMANDS: [&str; 4] = ["fail", "global", "rollback", "var"];
-
 /// Each command's subcommand and extra nodes are the ones `SPLIT_COMMANDS` lists for it.
 ///
 /// Missing there, a command's exact grants never gained `command.x.*` and reach no subcommand.
@@ -394,9 +391,6 @@ pub(crate) fn assert_split_as_listed(commands: Vec<CommandDef<Handler>>) {
             Some(split) => (split.subcommands.to_vec(), split.extra.to_vec()),
             None => (Vec::new(), Vec::new()),
         };
-        if base == "command.quest" {
-            listed_subcommands.retain(|sub| !QUEST_BOOK_SUBCOMMANDS.contains(sub));
-        }
         listed_subcommands.sort_unstable();
         listed_extra.sort_unstable();
 

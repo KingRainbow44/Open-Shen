@@ -236,7 +236,7 @@ pub enum CommandError {
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
-| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear\|finish-parent <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
+| `quest` | `q` | `quest accept <player> <quest> [force] \| quest finish\|fail <player> <quest> \| quest clear\|finish-parent\|rollback <player> <main_quest> \| quest var <player> <main_quest> <index> <value> \| quest global <player> <global_var> <value>` | `command.quest.<sub>`; `force` also `command.quest.force` | Online | `Quest` | 058, 087 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
 | `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |

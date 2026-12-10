@@ -43,15 +43,17 @@ use open_shen_resources::ResourcePack;
 
 pub use api::{
     accept, cancel_parent, check_state, clear_parent, force_accept, force_fail, force_finish,
-    force_finish_parent, is_quest_finished, parent_state, rollback_parent, rollback_refuses,
-    rollback_removes, state,
+    force_finish_parent, is_quest_finished, parent_state, restart_parent, rollback_parent,
+    rollback_refuses, rollback_removes, state,
 };
 pub use config::QuestConfig;
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
 pub use exec::state::EXEC_STATE;
 pub use gate::handler::{Needs, Provenance};
-pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
+pub use gate::{
+    BlockReason, BlockReasonKind, Gate, HandlerKind, Startabilities, Startability, startability,
+};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
 pub use persist::tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};

@@ -774,7 +774,11 @@ mod tests {
             row(2, testing::LOCKED_WORLD, elsewhere),
             row(3, SceneId(3), in_city),
         ];
-        let city = CityRow { city_id: 1, area_id_vec: vec![elsewhere, in_city] };
+        let city = CityRow {
+            city_id: 1,
+            area_id_vec: vec![elsewhere, in_city],
+            ..CityRow::default()
+        };
         let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
         let road_points: Vec<Vec3> = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
         let level1 = [cityless, elsewhere, in_city]
