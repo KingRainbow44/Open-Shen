@@ -1,10 +1,13 @@
 use std::io;
 
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 
 use crate::Exit;
+
+static REQUESTED: Notify = Notify::const_new();
 
 /// The process's only signal handler.
 ///
@@ -23,11 +26,11 @@ impl ShutdownSignal {
         let token = CancellationToken::new();
         let cancel = token.clone();
         let listener = tokio::spawn(async move {
-            signals.next().await;
+            next_signal(&mut signals).await;
             info!("shutdown requested");
             cancel.cancel();
 
-            signals.next().await;
+            next_signal(&mut signals).await;
             error!("second shutdown signal, exiting without waiting for servers");
             std::process::exit(Exit::Forced as i32);
         });
@@ -43,6 +46,18 @@ impl ShutdownSignal {
 impl Drop for ShutdownSignal {
     fn drop(&mut self) {
         self.listener.abort();
+    }
+}
+
+/// Counts as a shutdown signal, for a console that reads Ctrl-C as a key.
+pub fn request_shutdown() {
+    REQUESTED.notify_one();
+}
+
+async fn next_signal(signals: &mut Signals) {
+    tokio::select! {
+        () = signals.next() => {}
+        () = REQUESTED.notified() => {}
     }
 }
 
@@ -71,15 +86,47 @@ impl Signals {
 }
 
 #[cfg(windows)]
-struct Signals(tokio::signal::windows::CtrlC);
+struct Signals {
+    ctrl_c: tokio::signal::windows::CtrlC,
+    ctrl_break: tokio::signal::windows::CtrlBreak,
+    /// Windows kills the process a few seconds after a closed console's event, shut down or not.
+    ctrl_close: tokio::signal::windows::CtrlClose,
+}
 
 #[cfg(windows)]
 impl Signals {
     fn new() -> io::Result<Self> {
-        tokio::signal::windows::ctrl_c().map(Self)
+        use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close};
+        Ok(Self {
+            ctrl_c: ctrl_c()?,
+            ctrl_break: ctrl_break()?,
+            ctrl_close: ctrl_close()?,
+        })
     }
 
     async fn next(&mut self) {
-        self.0.recv().await;
+        tokio::select! {
+            _ = self.ctrl_c.recv() => {}
+            _ = self.ctrl_break.recv() => {}
+            _ = self.ctrl_close.recv() => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_request_cancels_the_token_as_a_signal_does() {
+        let signal = ShutdownSignal::install().unwrap();
+        let token = signal.token();
+
+        request_shutdown();
+
+        let cancelled = tokio::time::timeout(Duration::from_secs(5), token.cancelled());
+        assert!(cancelled.await.is_ok());
     }
 }

@@ -14,7 +14,7 @@ them the in-game tests) in `docs/CATALOGUE.md`, which holds the details and the 
    unticked tests of each feature that match its setup.
 4. **Blocked and waiting**: blocked is what we cannot obtain (a path 7.2 lacks, server data no
    packet carries or a limited event that never reruns, a human decision); waiting is what is
-   obtainable and queued (a build, client recovery, server data).
+   obtainable and queued (a build, client recovery, a host, server data).
 
 Upkeep: a change that opens or closes an item updates this file in the same change. Tick a line
 here only when every ID on it is done in the catalogue (built, or every listed test ticked), then
@@ -413,7 +413,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
-- [ ] **ACC 1.39** Consoles, targets and permissions (12 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
+- [ ] **ACC 1.39** Consoles, targets and permissions (13 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
 - [ ] **ACC 1.40** Item, prop and character commands (5 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
 - [ ] **ACC 1.41** World and combat commands (22 tests): ACC-222, ACC-223, ACC-224, ACC-225, ACC-226, ACC-227, ACC-229, ACC-230, ACC-231, ACC-232, ACC-233, ACC-291, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (10 tests): ACC-234, ACC-235, ACC-273, ACC-274, ACC-329, ACC-348
@@ -579,7 +579,7 @@ Setup batches first, then the rest by sub-area.
 
 Bugs are in section 1. Blocked is data or a path we cannot obtain, with the reason: human
 decisions, prerequisites, then server data (079 entry titles). Waiting is obtainable and
-queued: builds, client recovery by method, then server data.
+queued: builds, client recovery by method, hosts, then server data.
 
 ### Blocked
 
@@ -748,6 +748,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
   undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
   a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
+- [ ] host (a Windows machine or VM): ACC-363 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)

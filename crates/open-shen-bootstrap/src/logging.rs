@@ -1,5 +1,5 @@
 use std::env::VarError;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 use std::sync::{Mutex, PoisonError};
 
 use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
@@ -43,24 +43,16 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     let filter = EnvFilter::try_new(&directives)
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
 
+    let ansi = ansi_output();
     let (writer, worker) = non_blocking(Output(io::stdout()));
     let dropped = writer.error_counter();
     let registry = tracing_subscriber::registry().with(filter);
     let installed = match config.format {
         LogFormat::Text => registry
-            .with(
-                fmt::layer()
-                    .with_ansi(io::stdout().is_terminal())
-                    .with_writer(writer),
-            )
+            .with(fmt::layer().with_ansi(ansi).with_writer(writer))
             .try_init(),
         LogFormat::Pretty => registry
-            .with(
-                fmt::layer()
-                    .pretty()
-                    .with_ansi(io::stdout().is_terminal())
-                    .with_writer(writer),
-            )
+            .with(fmt::layer().pretty().with_ansi(ansi).with_writer(writer))
             .try_init(),
         LogFormat::Json => registry
             .with(fmt::layer().json().with_span_list(true).with_writer(writer))
@@ -70,6 +62,34 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     installed.map_err(|_| LoggingError::AlreadySet)?;
 
     Ok(LogGuard { _worker: worker, dropped })
+}
+
+/// Whether stdout takes ANSI escapes; on Windows this first turns VT processing on.
+#[cfg(not(windows))]
+pub fn ansi_output() -> bool {
+    use std::io::IsTerminal;
+
+    io::stdout().is_terminal()
+}
+
+/// Whether stdout takes ANSI escapes; on Windows this first turns VT processing on.
+#[cfg(windows)]
+pub fn ansi_output() -> bool {
+    use windows_sys::Win32::System::Console::{
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_OUTPUT_HANDLE,
+        SetConsoleMode,
+    };
+
+    let mut mode = 0;
+    // SAFETY: `GetStdHandle` takes a constant and touches no memory of ours.
+    let stdout = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+    // SAFETY: `mode` is a live `u32` the call writes.
+    if unsafe { GetConsoleMode(stdout, &mut mode) } == 0 {
+        return false;
+    }
+
+    // SAFETY: `stdout` is the handle the mode was just read from.
+    unsafe { SetConsoleMode(stdout, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0 }
 }
 
 /// Takes one formatted log line, for a line editor that keeps its prompt below the log.
