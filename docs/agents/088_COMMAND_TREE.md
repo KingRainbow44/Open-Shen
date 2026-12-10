@@ -1095,53 +1095,78 @@ pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
 ```
 
 - **Grammar.** An axis is a finite float, `~` or `~<float>` (`~-5`); each axis is absolute or
-  relative on its own, so `~ 200 ~-5` mixes them. `~abc`, `~inf`, `inf` and `NaN` are no axis.
-  The player form is `@<uid>`, `@s` from a player, a known bare uid or an online nickname, read as
-  the `Player` type reads them; `@a` and `@w` are refused, since a position names one player.
+  relative on its own, so `~ 200 ~-5` mixes them. `~abc`, `~inf`, `inf` and `NaN` are no axis,
+  and a quoted word is never one, as the `Player` type and completion read quotes. The player
+  form is `@<uid>`, `@s` from a player, a known bare uid or an online nickname, read as the
+  `Player` type reads them; `@a` and `@w` are refused, since a position names one player.
 - **Which form** (orchestrator (a)): the three-word form when the next three words all read as
-  axes, else one word as a player. When that word is no player and looks like an axis (it starts
-  with `~` or reads as a float), the error names the first word of the three that is no axis, or,
-  with fewer than three words left, says a position is one player or three coordinates; two words
-  are refused this way, with the usage.
+  axes, else one word as a player. When that word is no player, the error is the `Player` type's
+  unless the word looks like an axis (unquoted, starting with `~` or reading as a finite float)
+  and is not a bare uid standing alone. An axis-like word gets the first of up to three words that
+  is no axis, named with its axis, or, with every word an axis but fewer than three, the sentence
+  that a position is one player or three coordinates; two words are refused this way. So
+  `tp @s 5` and an offline nickname `inf` answer as players, and `tp @s 1 2` as two coordinates.
+  A known uid followed by a word that reads as an axis gets the same position error as if the uid
+  were no player (`tp @s <uid> 5` is two coordinates, `tp @s <uid> 1 2x` names z).
 - **Location's scene** goes through the `scene` lookup, as `tp`'s `scene` did, and only after
-  `x y z` (orchestrator (f)); a word after the player form is refused with that sentence. The
-  admin service's shape check, which has no pack, reads any scene name as id 0.
+  `x y z` (orchestrator (f)); any other word after the player form is refused with that sentence.
+  The admin service's shape check, which has no pack, reads any scene name as id 0.
 - **Value.** `ArgValue::Position(Position)`, read by `Args::position`. It survives the JSON of GM
   talk's `names` args. Its canonical words are `@<uid>`, or the three axes, a relative one kept as
   `~` or `~<n>`, then the scene id; they parse back to the same value.
+- **Destination grant** (human, 2026-12-10): a destination player other than the caller needs the
+  command's `.others`, as a target other than the caller does; `tp @s @s` and coordinates need
+  only `command.tp`. `Args::destinations` lists a line's position players, and
+  `CommandTree::for_target` counts them with the target's uids, so every command with a position
+  gets it. The dispatcher refuses with the usual permission reply and audit row. The router's
+  `required_nodes`, which the target's game rechecks and the admin service applies, counts the
+  `TeleportToPlayerOp` destination the same way.
 - **Resolution** (human: `~` is the caller's position; orchestrator (c)): the dispatcher resolves
-  every relative axis on the caller's own game, before the handler builds anything, through a new
-  hook, `Hooks::origin(uid)`, which reads the caller's scene and avatar position from their world.
-  It reads it only for a player's line holding a word that starts with `~`, so no other line pays
-  for a world query. Resolving is pure: `Args::resolve_positions(caller, origin)`.
+  every relative axis on the caller's own game, after the grants pass and before the handler
+  builds anything, through a hook, `Hooks::origin(uid)`, which reads the caller's scene and avatar
+  position from their world. It reads it only for a player's line holding an unquoted word that
+  starts with `~`, so no other line pays for a world query. Resolving is pure:
+  `Args::resolve_positions(caller, origin)`.
   - A line from the console, the CLI or the admin API has no position, so a relative axis is
     refused with a sentence asking for X Y Z (orchestrator (b)). A player whose position cannot
-    be read is told the same.
+    be read, between scenes or at a spot that is not finite, is told the same.
   - A relative position with a scene other than the caller's current one is refused
-    (orchestrator (d)). A relative position takes the caller's scene, so `tp <player> ~ ~10 ~`
-    lands in the caller's scene even when the target stands in another.
+    (orchestrator (d)). A relative position takes the caller's scene.
+  - `~` may only move the caller or a player in the caller's own world (`Hooks::same_world`, one
+    world task on this game); anyone else is refused before resolving, pointing at
+    `tp @<uid> @s`, since the caller's scene id would land them in their own world (orchestrator,
+    2026-12-10, after writer (g)). An operator's `~` is refused for having no position instead.
   - An axis whose sum leaves the `f32` range is refused.
   - The canonical words, and so the audit row, keep `~`. A `World` command's canonical words would
-    reach the target unresolved, so only `Op` handlers take a position until that is built.
+    reach the target unresolved, so only `Op` handlers take a position until that is built; the
+    game's `CommandRegistry::new` refuses any other with `CommandError::PositionOutsideOp`, over
+    the stock commands and every plugin's. The core registry cannot check it, as its handler type
+    is generic.
 - **Destination player** (human: same game; orchestrator (e)): the op carries the destination
   uid, and the target's game, before it runs the op, reads that player's scene and position from
   their world on the same process. A destination offline or on another game process is refused
-  with one sentence naming both players. A destination standing in another world's scene sends
-  the target to that scene id in the target's own world, as an absolute `tp` with a scene does.
-- **`tp`** is `tp <player> <location>`: `TeleportOp` gains `uint32 to_uid = 5`, 0 for the
-  absolute form, so `tp @s 1 2 3 [scene]` keeps its op. A game older than the field ignores it
-  and teleports to (0, 0, 0) in the current scene; accepted for a rolling deploy.
+  with one sentence naming both players; one between scenes is told it is still loading. A
+  destination standing in another world's scene sends the target to that scene id in the
+  target's own world, as an absolute `tp` with a scene does.
+- **`tp`** is `tp <player> <player|x y z [scene]>`. Coordinates keep `TeleportOp`; a player
+  travels as a new `AdminOp` variant, `TeleportToPlayerOp { uint32 to_uid = 1 }` (field 22), node
+  `command.tp`, audited as `teleport_to_player`. A game older than the variant reads the op as
+  unset and answers `WrongServer`, so the line is refused, not misread (as the duration forms,
+  §2.12, §4).
 - **Wire.** `position` and `location` in JSON, `CommandPositionArg` (field 10) and
   `CommandLocationArg` (field 11) of `CommandArgType`, empty messages. An older reader reads them
   as `ArgType::Unknown`, which passes the rest of the line on (§2.12).
 - **Completion.** The first slot offers the online nicknames, as the `Player` type lists them,
-  and `~`. After one or two axes it offers `~` and hints the rest (`<y> <z>`); after three in a
-  `Location` it offers scenes. Every frontend shares this through core `suggest`.
-- **Tests.** Unit: the grammar (1 word, 3 words, two words refused, mixed axes, `inf`, `~abc`),
-  the form decision, the canonical and JSON round trips, the wire round trip and the old reader's
-  `Unknown`, suggestions, the resolution maths and refusals (b), (d), (f), the destination
-  refusal (e) and `tp`'s op. In-game (ACC-222): a teleport to a player, `tp @s ~ ~10 ~` from chat,
-  mixed axes, `~` from the console, `~` with another scene, a destination on another game.
+  and `~` to a player caller only. After one or two axes it offers `~` (again only to a player)
+  and hints the rest (`<y> <z>`); after three in a `Location` it offers scenes. Every frontend
+  shares this through core `suggest`.
+- **Tests.** Unit: the grammar (1 word, 3 words, two words refused, mixed axes, `inf`, `~abc`,
+  quoted words), the form decision with its errors, the canonical and JSON round trips, the wire
+  round trip and the old reader's `Unknown`, suggestions, the resolution maths and refusals (b),
+  (d), (f), the world check, the destination grant, the registry guard, the destination refusals
+  (e) and `tp`'s ops. In-game (ACC-222): a teleport to a player, the destination grant,
+  `tp @s ~ ~10 ~` from chat, mixed axes, `~` from the console, `~` with another scene, an offline
+  destination, `~` for a player in another world.
 
 ## 3. Phases
 
@@ -1221,6 +1246,8 @@ Parallel work:
     `GcgGmHp.lookup` and so changes the player's own copy of the character.
   - The new duration forms (`1h30m`) against an older target game, which cannot read them; the
     line is refused, not misread.
+  - `tp <player> <player>` against an older target game, which reads `TeleportToPlayerOp` as no
+    op and answers that the request does not run on that server; refused, not misread (§2.17).
 
 ## 5. Found along the way
 
@@ -1401,7 +1428,7 @@ Settled by the orchestrator on 2026-12-08 so the work can proceed; the human may
 - 56: the auto-agent commit hook requires its `Co-authored-by:` trailer. The user's own enforced
   hook wins over the no-attribution rule: its trailer is added to commits, and nothing else.
 
-Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the human may veto any:
+Orchestrator decisions of 2026-12-08, 2026-12-09 and 2026-12-10 during the migration; the human may veto any:
 
 - Phase G: `open-shen-tools` depends on `open-shen-commands` by path (a git revision with a
   `[patch]` later), and a stable-toolchain check of `open-shen-commands` and `open-shen-types`
@@ -1459,14 +1486,17 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
     one.
   - (e) The destination player must be online on the same game process as the moved player; the
     op carries the destination uid, and the target's game reads that player's scene and position.
+    A destination other than the caller needs `.others` (human, 2026-12-10).
   - (f) A location's scene may only follow the three-word form; a fourth word after a player is
     refused.
   - (g, writer) A relative position takes the caller's scene, so it never lands at the caller's
-    coordinates in the target's other scene.
+    coordinates in the target's other scene. It may only move the caller or a player in the
+    caller's world; anyone else is refused and pointed at `tp <player> @s`.
   - (h, writer) The caller's position is read only for a player's line holding a word that starts
     with `~`; a relative axis anywhere else in such a line costs one wasted world query.
-  - (i, writer) An older game ignores `to_uid` and teleports the target to (0, 0, 0) in their
-    scene during a rolling deploy.
+  - (i) A teleport to a player travels as its own `AdminOp` variant, `TeleportToPlayerOp`, so a
+    game older than it answers `WrongServer` during a rolling deploy instead of teleporting the
+    target to (0, 0, 0).
 
 Resolved:
 
