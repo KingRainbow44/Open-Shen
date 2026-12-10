@@ -35,7 +35,7 @@ impl<'a> PackLookup<'a> {
     }
 
     fn by_id(&self, key: LookupKey, id: u32, cx: &LookupCx<'_>) -> Resolved {
-        match tables::has_row(self.pack, key, id, cx) {
+        match tables::has_row(self, key, id, cx) {
             true => Resolved::One(id),
             false => Resolved::None { closest: Vec::new() },
         }
@@ -198,7 +198,7 @@ impl Lookup for PackLookup<'_> {
         }
 
         let Some(kind) = tables::name_kind(key, cx) else {
-            return ids_by_prefix(tables::ids(self.pack, key, cx), prefix);
+            return ids_by_prefix(tables::ids(self, key, cx), prefix);
         };
 
         let mut found: Vec<Candidate> = Vec::new();
@@ -1001,6 +1001,30 @@ mod tests {
         assert_eq!(point(&no_scene, "9"), Resolved::One(9));
         assert_eq!(suggest_in(&pack, &in_scene, LookupKey::Point, ""), [1, 2]);
         assert!(suggest_in(&pack, &no_scene, LookupKey::Point, "").is_empty());
+    }
+
+    #[test]
+    fn a_point_reads_its_scene_from_a_name_that_names_one_scene() {
+        let names = vec![
+            row(NameKind::Scene, 3, "Fixture Isle"),
+            row(NameKind::Scene, 4, "Fixture Twin"),
+            row(NameKind::Scene, 5, "Fixture Twin"),
+        ];
+        let mut pack = fixture_pack();
+        pack.set_names(NameIndex::from_rows(BTreeMap::from([(Lang::En, names)])));
+
+        let in_scene = |scene: ArgValue| -> Args { [(SCENE_ARG, scene)].into_iter().collect() };
+        let named = |name: &str| in_scene(ArgValue::Word(name.into()));
+        let points = |parsed: Args| suggest_in(&pack, &parsed, LookupKey::Point, "");
+
+        assert_eq!(points(in_scene(ArgValue::Id(3))), [1, 2]);
+        assert_eq!(points(named("Fixture Isle")), [1, 2]);
+        assert_eq!(
+            resolve_in(&pack, &named("Fixture Isle"), LookupKey::Point, "9"),
+            none()
+        );
+        assert!(points(named("Fixture Twin")).is_empty());
+        assert!(points(named("Nowhere")).is_empty());
     }
 
     #[test]
