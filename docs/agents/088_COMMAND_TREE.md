@@ -1104,7 +1104,8 @@ pub struct Origin { pub scene: u32, pub pos: [f32; 3] }
   with fewer than three words left, says a position is one player or three coordinates; two words
   are refused this way, with the usage.
 - **Location's scene** goes through the `scene` lookup, as `tp`'s `scene` did, and only after
-  `x y z` (orchestrator (f)); a word after the player form is refused with that sentence.
+  `x y z` (orchestrator (f)); a word after the player form is refused with that sentence. The
+  admin service's shape check, which has no pack, reads any scene name as id 0.
 - **Value.** `ArgValue::Position(Position)`, read by `Args::position`. It survives the JSON of GM
   talk's `names` args. Its canonical words are `@<uid>`, or the three axes, a relative one kept as
   `~` or `~<n>`, then the scene id; they parse back to the same value.
