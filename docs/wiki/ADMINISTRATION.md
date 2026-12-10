@@ -378,10 +378,11 @@ Two nodes allow live protocol changes on every gate of the region:
 
 The same nodes gate both the admin API, which `open-shen-cli proto` calls, and the game's `proto`
 command. The exact node `admin.proto` allows neither; `admin.proto.*`, `admin.*` and `*` allow
-both. The game command runs from every frontend, so an account holding one of these nodes can
-also run it in chat to the Server contact (with `[game.console] chat = true`) or through the GM
-mod's `GmTalkReq`. The game server's console holds every permission and can always run it. Grant
-these nodes only to accounts trusted to change how every gate decodes the client.
+both. The game command runs from every frontend. A token holding one of these nodes and
+`admin.run` can run it with `open-shen-cli run` or `shell`, and an account holding one of them can
+run it in chat to the Server contact (with `[game.console] chat = true`). The game server's
+console holds every node. Grant these nodes only to accounts and tokens trusted to change how
+every gate decodes the client.
 
 ### Changing permissions
 
