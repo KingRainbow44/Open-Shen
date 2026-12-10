@@ -126,8 +126,10 @@ struct Expand<H> {
     tree: CommandTree<H>,
     run: RunId,
     many: Many,
+    /// Still holding `~`, resolved against `origin` once the grants pass.
     args: Args,
     form: Form,
+    origin: Option<Origin>,
 }
 
 struct Run<L> {
@@ -524,19 +526,14 @@ impl<K: Hooks> Dispatcher<K> {
         origin: Option<&Origin>,
     ) -> Planned<K::Handler, K::Local> {
         let tree = dispatch.command;
-        let Aimed { aim, mut args, form, .. } = aimed;
-
-        // Before any op is built, so none leaves this game holding `~`.
-        if let Err(unresolved) = args.resolve_positions(cx.caller, origin) {
-            let reply = Reply::error(unresolved.to_string());
-            return Step::Done(Executed::invalid(reply)).into();
-        }
+        let Aimed { aim, args, form, .. } = aimed;
 
         let target = match aim {
             Aim::Many(many) => {
                 let run = dispatch.parsed.run;
                 let tree = tree.clone();
-                return Planned::Expand(Expand { tree, run, many, args, form });
+                let origin = origin.copied();
+                return Planned::Expand(Expand { tree, run, many, args, form, origin });
             }
             Aim::One(uid) => Some(uid),
             Aim::Nobody => None,
@@ -548,6 +545,7 @@ impl<K: Hooks> Dispatcher<K> {
                 tree,
                 PlayerSpec::Uid(uid),
                 &[uid],
+                &args.destinations(),
                 cx.caller,
                 line.permissions,
             )
@@ -560,6 +558,10 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
+        let args = match resolved(args, cx.caller, origin) {
+            Ok(args) => args,
+            Err(step) => return step.into(),
+        };
         let raw = form.raw();
         let call = Call {
             command: tree.name(),
@@ -625,9 +627,10 @@ impl<K: Hooks> Dispatcher<K> {
             Err(error) => return Step::Done(Executed::ran(Err(error))),
         };
 
-        let Expand { tree, run, many, args, form } = expand;
+        let Expand { tree, run, many, args, form, origin } = expand;
         let caller = caller_of(&line.caller);
-        if let Some(node) = refused(&tree, many.spec(), &uids, caller, line.permissions) {
+        let named = args.destinations();
+        if let Some(node) = refused(&tree, many.spec(), &uids, &named, caller, line.permissions) {
             let canonical = form.line(&tree, Some(many.spec()));
             let row = LineRow {
                 command: tree.name(),
@@ -637,6 +640,10 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node);
         }
 
+        let args = match resolved(args, caller, origin.as_ref()) {
+            Ok(args) => args,
+            Err(step) => return step,
+        };
         let raw = form.raw();
         let mut runs = Vec::with_capacity(uids.len());
         for uid in uids {
@@ -955,6 +962,21 @@ fn no_world(remembers: Remembers) -> &'static str {
     match remembers {
         Remembers::Target => NO_WORLD,
         Remembers::Nothing => NO_WORLD_TYPED,
+    }
+}
+
+/// Every `~` made absolute, once the grants passed, so no op leaves this game holding one.
+fn resolved<L>(
+    mut args: Args,
+    caller: open_shen_commands::Caller,
+    origin: Option<&Origin>,
+) -> Result<Args, Step<L>> {
+    match args.resolve_positions(caller, origin) {
+        Ok(()) => Ok(args),
+        Err(unresolved) => {
+            let reply = Reply::error(unresolved.to_string());
+            Err(Step::Done(Executed::invalid(reply)))
+        }
     }
 }
 

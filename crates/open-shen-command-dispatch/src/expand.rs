@@ -88,10 +88,12 @@ pub(crate) fn anchor(caller: Caller, remembered: Option<PlayerSpec>) -> Option<U
 /// The first grant aiming at `uids`, expanded from `target`, needs that `held` lacks.
 ///
 /// One player alone needs no selector grant, so `@w` alone in a world is like `@s`.
+/// A player the line `named` elsewhere, such as a position's, needs `.others` the same way.
 pub(crate) fn refused<H>(
     tree: &CommandTree<H>,
     target: PlayerSpec,
     uids: &[Uid],
+    named: &[Uid],
     caller: Caller,
     held: &PermissionSet,
 ) -> Option<PermissionNode> {
@@ -100,7 +102,7 @@ pub(crate) fn refused<H>(
         _ => target,
     };
 
-    tree.for_target(target, uids, caller)
+    tree.for_target(target, uids, named, caller)
         .into_iter()
         .find(|node| !held.allows(node))
 }
@@ -345,6 +347,7 @@ mod tests {
                 give,
                 PlayerSpec::Uid(uid),
                 &[uid],
+                &[],
                 Caller::Player(ME),
                 &held,
             )
@@ -356,11 +359,28 @@ mod tests {
             give,
             PlayerSpec::Uid(OTHER),
             &[OTHER],
+            &[],
             Caller::Player(ME),
             &both,
         );
         assert_eq!(with_both, None);
-        let console = refused(give, PlayerSpec::Uid(ME), &[ME], Caller::Operator, &held);
+        let to_other = refused(
+            give,
+            PlayerSpec::Uid(ME),
+            &[ME],
+            &[OTHER],
+            Caller::Player(ME),
+            &held,
+        );
+        assert_eq!(texts(to_other).as_deref(), Some("command.give.others"));
+        let console = refused(
+            give,
+            PlayerSpec::Uid(ME),
+            &[ME],
+            &[],
+            Caller::Operator,
+            &held,
+        );
         assert!(console.is_some());
     }
 
@@ -375,6 +395,7 @@ mod tests {
             give,
             PlayerSpec::All,
             &[ME, OTHER],
+            &[],
             Caller::Player(ME),
             &held,
         );
@@ -382,6 +403,7 @@ mod tests {
             give,
             PlayerSpec::World,
             &[ME, OTHER],
+            &[],
             Caller::Operator,
             &many,
         );
@@ -398,7 +420,7 @@ mod tests {
 
         for many in [PlayerSpec::World, PlayerSpec::All] {
             assert_eq!(
-                refused(give, many, &[ME], Caller::Player(ME), &held),
+                refused(give, many, &[ME], &[], Caller::Player(ME), &held),
                 None,
                 "{many}"
             );

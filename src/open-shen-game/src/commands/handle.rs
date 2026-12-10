@@ -645,6 +645,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn teleporting_to_another_player_without_the_others_grant_is_refused_with_its_row() {
+        let (bus, game) = game_broker();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let player = Caller::Player(Uid(100_000_001));
+
+        let refused = spawn_line(&console, player, "command.tp", "tp @s @100000002");
+        let entry = next_row(&mut audits).await;
+
+        let executed = within(refused).await.unwrap();
+        let others = AdminError::PermissionDenied("command.tp.others".to_owned());
+        assert_eq!(executed.error, Some(others));
+        assert_eq!(
+            (entry.target_uid, entry.canonical_line.as_str()),
+            (100_000_001, "tp @100000001 @100000002")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_others_refusal_comes_before_a_tilde_is_read() {
+        let (bus, game) = game_broker();
+        let mut audits = audits(&bus).await;
+        let console = console(game, Duration::from_secs(10));
+        let player = Caller::Player(Uid(100_000_001));
+
+        let refused = spawn_line(&console, player, "command.tp", "tp @100000002 ~ ~10 ~");
+        next_row(&mut audits).await;
+
+        let executed = within(refused).await.unwrap();
+        let others = AdminError::PermissionDenied("command.tp.others".to_owned());
+        assert_eq!(executed.error, Some(others));
+    }
+
+    #[tokio::test]
     async fn a_typed_target_beats_the_target_uid_of_an_admin_line() {
         let (bus, game) = game_broker();
         let mut audits = audits(&bus).await;

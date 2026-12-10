@@ -1,5 +1,6 @@
 //! `Args`: a parsed line's values by argument name, read with `?` and never a panic.
 
+use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
 use crate::arg::ArgValue;
@@ -135,6 +136,17 @@ impl Args {
         }
     }
 
+    /// The players the line's positions name, who need `.others` like the target does.
+    pub fn destinations(&self) -> Vec<Uid> {
+        self.values
+            .iter()
+            .filter_map(|(_, value)| match value {
+                ArgValue::Position(Position::Player(uid)) => Some(*uid),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Makes every relative position absolute against `origin`, where `caller` stands.
     ///
     /// `origin` is `None` for an operator, or a player whose position could not be read.
@@ -197,8 +209,6 @@ fn mistyped(name: &str, wanted: &str) -> Failure {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Uid;
-
     use super::*;
     use crate::error::FailureKind;
     use crate::position::Axis;
@@ -299,6 +309,12 @@ mod tests {
         ]
         .into_iter()
         .collect()
+    }
+
+    #[test]
+    fn destinations_are_the_players_positions_name() {
+        assert_eq!(with_positions().destinations(), [Uid(7)]);
+        assert!(args().destinations().is_empty());
     }
 
     #[test]
