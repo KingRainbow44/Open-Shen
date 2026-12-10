@@ -153,9 +153,7 @@ impl Args {
         self.values.iter().any(|(_, value)| relative(value))
     }
 
-    /// Makes every relative position absolute against `origin`, where `caller` stands.
-    ///
-    /// `origin` is `None` for an operator, or a player whose position could not be read.
+    /// Adds `origin` to every relative axis; it's `None` for an operator or an unread position.
     pub fn resolve_positions(
         &mut self,
         caller: Caller,
