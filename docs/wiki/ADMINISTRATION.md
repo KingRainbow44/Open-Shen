@@ -367,6 +367,22 @@ The commands that gain subcommand nodes, by node: `admin.account.permissions` (`
 > `command.quest.others,command.quest.force`. Before rolling back, record every grant that relies
 > on subcommand nodes, and check those grants again after the next upgrade.
 
+### Protocol nodes
+
+Two nodes allow live protocol changes on every gate of the region:
+
+- `admin.proto.remap` allows `proto remap` and `proto clear`, which move a field to another wire
+  number and restore the compiled numbers.
+- `admin.proto.schema` allows `proto load`, which loads a version's schema from a folder on the
+  gate hosts.
+
+The same nodes gate both the admin API, which `open-shen-cli proto` calls, and the game's `proto`
+command. The exact node `admin.proto` allows neither; `admin.proto.*`, `admin.*` and `*` allow
+both. The game command runs from every frontend, so an account holding one of these nodes can
+also run it in chat to the Server contact (with `[game.console] chat = true`) or through the GM
+mod's `GmTalkReq`. The game server's console holds every permission and can always run it. Grant
+these nodes only to accounts trusted to change how every gate decodes the client.
+
 ### Changing permissions
 
 Set one account's permissions (the account id comes from `account get`):
