@@ -115,7 +115,8 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
 - `registry.rs`: `CommandRegistry` (every command as a tree, `world_command`, `tree_hash` hashed
   once at build; `declare` for the plugins' nodes checked outside any command), `CommandError`
-  (a world command with no target, a position under a handler other than an op).
+  (a world command with no target, a position under a world or remote handler or in a command
+  with no target).
 - `remote.rs`: `reported`, what node gets: the builtins without a tree, every command with its
   tree.
 - `role_combat.rs`: With feature-role-combat, `rolecombat win|reset <player>`, a world command:

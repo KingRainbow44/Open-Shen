@@ -33,6 +33,8 @@ pub enum CommandError {
         "command {0} takes a position, but a world or remote handler forwards its ~ unresolved"
     )]
     PositionForwarded(String),
+    #[error("command {0} takes a position but no target, so a player it names skips .others")]
+    PositionWithoutTarget(String),
     #[error("command tree: {0}")]
     Tree(#[from] RegistryError),
 }
@@ -57,6 +59,14 @@ impl CommandRegistry {
         });
         if let Some(tree) = forwarded {
             return Err(CommandError::PositionForwarded(tree.name().to_owned()));
+        }
+
+        // A position's player counts for `.others` only beside a target.
+        let untargeted = trees.commands().iter().find(|tree| {
+            takes_position(tree) && tree.target() == open_shen_commands::TargetRule::None
+        });
+        if let Some(tree) = untargeted {
+            return Err(CommandError::PositionWithoutTarget(tree.name().to_owned()));
         }
 
         let world_hashes = trees
@@ -183,6 +193,17 @@ mod tests {
             .then(player().then(arg("at", ArgType::Position).runs(Handler::Local(here))));
 
         assert!(CommandRegistry::new(vec![fog]).is_ok());
+    }
+
+    #[test]
+    fn a_position_in_a_command_without_a_target_fails_the_build() {
+        let fog = command("fog", "command.fog")
+            .then(arg("at", ArgType::Position).runs(Handler::Local(here)));
+
+        let built = CommandRegistry::new(vec![fog]);
+
+        let refused = CommandError::PositionWithoutTarget("fog".to_owned());
+        assert_eq!(built.err(), Some(refused));
     }
 
     #[test]
