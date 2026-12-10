@@ -404,7 +404,7 @@ mod editor {
 
         editor.set_helper(Some(completion));
         editor.bind_sequence(KeyEvent::ctrl('C'), ctrl_c);
-        // Windows has no job to stop, so its Ctrl-Z keeps rustyline's own meaning.
+        // Windows has no job to stop, so Ctrl-Z stays unbound there.
         #[cfg(unix)]
         editor.bind_sequence(
             KeyEvent::ctrl('Z'),
