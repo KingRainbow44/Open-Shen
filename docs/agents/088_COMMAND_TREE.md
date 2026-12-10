@@ -1355,6 +1355,10 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
   (§2.7). This narrows the §6 line on admin tokens and configs, which the human may veto.
 - `*` and `command.*` holders gain `command.selector.many` when phase T lands. This is intended:
   they already hold every command node.
+- (2026-12-09) The game's `proto remap|clear|load` command takes the admin API's nodes as they
+  are: `admin.proto.remap` for remap and clear, `admin.proto.schema` for load, each through a
+  literal's `grant`, and `admin.proto` alone runs none. It has no `SPLIT_COMMANDS` entry, so no
+  stored grant changes, and any frontend may run it for a holder of those nodes.
 
 Resolved:
 
