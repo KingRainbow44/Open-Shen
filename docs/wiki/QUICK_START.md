@@ -245,8 +245,11 @@ With the admin server on `127.0.0.1:22400`, the CLI defaults reach it without fu
 ## Stopping the server
 
 Press Ctrl+C in the server window. The server saves every player before it exits, so wait for it
-to finish instead of closing the window. On Linux and macOS, a Ctrl+C at the console prompt first
-clears any command typed there; press it again on the empty prompt to stop the server.
+to finish instead of closing the window. A Ctrl+C at the console prompt first clears any command
+typed there; press it again on the empty prompt to stop the server.
+
+On Windows, Ctrl+Break also stops the server. A program that hosts the server in its own process
+group stops it the same way by sending `CTRL_BREAK_EVENT` with `GenerateConsoleCtrlEvent`.
 
 ## Data location
 

@@ -233,13 +233,14 @@ contact_name_card_id = 210001  # the default
   head icon (an avatar id; the default is the traveler's) and name card (the default is the
   starting name card that every player holds).
 
-On Linux and macOS, the console uses a line editor when all of the following hold:
+The console uses a line editor when all of the following hold:
 
-- Standard input and standard output are both a terminal.
+- Standard input and standard output are both a terminal. On Windows, a console window and a
+  pseudoconsole (ConPTY) both count.
 - `TERM` is not `dumb`.
-- The server runs in the foreground of its shell.
+- On Linux and macOS, the server runs in the foreground of its shell.
 
-Otherwise, and always on Windows, the console reads plain lines without the features below.
+Otherwise, the console reads plain lines without the features below.
 
 - **Completion.** Tab completes command names, subcommands, names such as items, and the
   nicknames of players online in the region. When several completions remain, a second Tab
@@ -251,8 +252,8 @@ Otherwise, and always on Windows, the console reads plain lines without the feat
 - **Target.** After `target <player>`, the prompt shows the remembered target, for example
   `@100000001 > `.
 - **Keys.** Ctrl+C clears a typed command; on an empty prompt, it stops the server. Ctrl+D closes
-  the console and leaves the server running. Ctrl+Z suspends the server as in any shell; after
-  `bg`, the server keeps running in the background without its console.
+  the console and leaves the server running. On Linux and macOS, Ctrl+Z suspends the server as in
+  any shell; after `bg`, the server keeps running in the background without its console.
 - **Color.** Replies and hints are colored unless `color = "never"` is set or the `NO_COLOR`
   environment variable is set to a value that is not empty.
 
