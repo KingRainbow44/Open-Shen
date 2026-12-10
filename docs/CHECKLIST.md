@@ -411,7 +411,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-176, ACC-177
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
-- [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
+- [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (4 tests): ACC-193, ACC-195
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
 - [ ] **ACC 1.39** Consoles, targets and permissions (9 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
 - [ ] **ACC 1.40** Item, prop and character commands (5 tests): ACC-216, ACC-217, ACC-218, ACC-219, ACC-220, ACC-272, ACC-326, ACC-346
