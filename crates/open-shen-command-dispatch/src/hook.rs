@@ -4,7 +4,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use open_shen_commands::{Args, Lookup, Reply};
-use open_shen_transport::admin::{AdminError, AdminOp};
+use open_shen_transport::admin::{AdminError, AdminOp, ProtoOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
 
@@ -61,6 +61,8 @@ pub enum Prepared<L> {
     Local(L),
     /// An account call through the router, with the caller's own set as `held`.
     Account(AccountCall),
+    /// A protocol change the router sends to every gate of the region.
+    Proto(ProtoOp),
 }
 
 #[derive(Clone, Debug, PartialEq)]

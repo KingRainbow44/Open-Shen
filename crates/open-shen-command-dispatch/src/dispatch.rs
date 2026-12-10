@@ -12,7 +12,7 @@ use open_shen_commands::{
     OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, audit_outcome, flag_node,
+    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
 };
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
@@ -125,6 +125,7 @@ enum RunKind<L> {
     Route(Box<AdminRequest>),
     Local(L),
     Account(AccountCall),
+    Proto(ProtoOp),
 }
 
 impl Executed {
@@ -571,6 +572,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
             Ok(Prepared::Account(account)) => RunKind::Account(account),
+            Ok(Prepared::Proto(op)) => RunKind::Proto(op),
             Err(reply) => return Err(Box::new(Step::Done(Executed::invalid(reply)))),
         };
 
@@ -667,6 +669,13 @@ impl<K: Hooks> Dispatcher<K> {
                 let (caller, held) = (line.caller.clone(), line.permissions.clone());
                 let typed = run.row.line;
                 Box::pin(async move { account_call(router, caller, held, account, typed).await })
+            }
+            RunKind::Proto(op) => {
+                let caller = line.caller.clone();
+                Box::pin(async move {
+                    let sent = router.proto_op(&caller, None, op).await;
+                    sent.map(|outcome| outcome.reply())
+                })
             }
         }
     }
