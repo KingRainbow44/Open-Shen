@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use open_shen_commands::{Args, Lookup, Reply};
+use open_shen_commands::{Args, Lookup, Origin, Reply};
 use open_shen_transport::admin::{AdminError, AdminOp, ProtoOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
@@ -37,6 +37,12 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Resolves names in `language`, a client language code such as `EN`.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_>;
+
+    /// Where the player `uid` stands, for `~`; `None` when they stand in no scene here.
+    fn origin(&self, uid: Uid) -> BoxFuture<Option<Origin>>;
+
+    /// Whether both players are in one world on this game, so `~` may move one beside the other.
+    fn same_world(&self, uid: Uid, other: Uid) -> bool;
 }
 
 /// A parsed line on its way to its handler.

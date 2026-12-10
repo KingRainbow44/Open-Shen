@@ -3,14 +3,16 @@
 use std::time::Duration;
 
 use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
-use open_shen_commands::{Lookup, Reply};
+use open_shen_commands::{Lookup, Origin, Reply};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
+use open_shen_types::Uid;
 use tokio::task::JoinError;
 use tracing::warn;
 
 use super::handler::{self, Handler, LocalRun};
 use super::lookup::PackLookup;
+use crate::admin::serve::origin_of;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) struct GameHooks {
@@ -73,6 +75,21 @@ impl Hooks for GameHooks {
         let lookup = PackLookup::new(&self.env.data, self.lang_of(language));
 
         Box::new(lookup.with_groups(self.env.preset.group_index()))
+    }
+
+    fn origin(&self, uid: Uid) -> BoxFuture<Option<Origin>> {
+        let env = self.env.clone();
+
+        Box::pin(async move { origin_of(&env, uid).await.ok() })
+    }
+
+    fn same_world(&self, uid: Uid, other: Uid) -> bool {
+        let locator = &self.env.login.locator;
+        let (Some(world), Some(other)) = (locator.world_of(uid), locator.world_of(other)) else {
+            return false;
+        };
+
+        world.id() == other.id()
     }
 }
 

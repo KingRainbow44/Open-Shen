@@ -29,6 +29,11 @@ message TeleportOp {
   bool born = 6;
 }
 
+// To where to_uid stands, read on the target's game; an older game answers WRONG_SERVER
+message TeleportToPlayerOp {
+  uint32 to_uid = 1;
+}
+
 enum SpawnKind {
   SPAWN_KIND_NONE = 0;
   SPAWN_KIND_MONSTER = 1;
@@ -184,6 +189,7 @@ message AdminOp {
     AvatarRenameAuditResult avatar_rename_audit_result = 19;  // appended as an offline op
     ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
     WorldMembersOp world_members = 21;                        // what @w means, read by the router
+    TeleportToPlayerOp teleport_to_player = 22;
   }
 }
 

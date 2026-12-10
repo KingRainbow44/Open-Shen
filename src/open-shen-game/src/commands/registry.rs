@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_commands::{CommandDef, CommandTree, RegistryError, Text};
+use open_shen_commands::{ArgType, CommandDef, CommandTree, NodeKind, RegistryError, Text};
 use open_shen_ecs::prelude::DeclaredNode;
 use open_shen_types::{PermissionError, PermissionNode};
 
@@ -29,6 +29,12 @@ pub enum CommandError {
     },
     #[error("world command {0} needs a target")]
     WorldNeedsTarget(String),
+    #[error(
+        "command {0} takes a position, but a world or remote handler forwards its ~ unresolved"
+    )]
+    PositionForwarded(String),
+    #[error("command {0} takes a position but no target, so a player it names skips .others")]
+    PositionWithoutTarget(String),
     #[error("command tree: {0}")]
     Tree(#[from] RegistryError),
 }
@@ -43,6 +49,24 @@ impl CommandRegistry {
             .find(|tree| is_world(tree) && tree.target() == open_shen_commands::TargetRule::None);
         if let Some(tree) = untargeted {
             return Err(CommandError::WorldNeedsTarget(tree.name().to_owned()));
+        }
+
+        // The dispatcher resolves `~` in `Args`, but these send their words as typed.
+        let forwarded = trees.commands().iter().find(|tree| {
+            takes_position(tree)
+                && runs(tree)
+                    .any(|handler| matches!(handler, Handler::World(_) | Handler::Remote(_)))
+        });
+        if let Some(tree) = forwarded {
+            return Err(CommandError::PositionForwarded(tree.name().to_owned()));
+        }
+
+        // A position's player counts for `.others` only beside a target.
+        let untargeted = trees.commands().iter().find(|tree| {
+            takes_position(tree) && tree.target() == open_shen_commands::TargetRule::None
+        });
+        if let Some(tree) = untargeted {
+            return Err(CommandError::PositionWithoutTarget(tree.name().to_owned()));
         }
 
         let world_hashes = trees
@@ -100,6 +124,15 @@ fn runs(tree: &CommandTree<Handler>) -> impl Iterator<Item = &Handler> {
         .map(|run| tree.run(run))
 }
 
+fn takes_position(tree: &CommandTree<Handler>) -> bool {
+    tree.nodes().iter().any(|node| {
+        matches!(
+            node.kind,
+            NodeKind::Argument { ty: ArgType::Position | ArgType::Location, .. }
+        )
+    })
+}
+
 /// A plugin's command, which the target's world runs.
 pub(super) fn is_world(tree: &CommandTree<Handler>) -> bool {
     runs(tree).any(|handler| matches!(handler, Handler::World(_)))
@@ -107,10 +140,11 @@ pub(super) fn is_world(tree: &CommandTree<Handler>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_commands::{Args, Failure, Reply, TargetRule as TreeRule, command, player};
+    use open_shen_commands::{Args, Failure, Reply, TargetRule as TreeRule, arg, command, player};
     use open_shen_ecs::prelude::{Entity, World};
 
     use super::*;
+    use crate::runtime::RuntimeEnv;
 
     fn snow(_: &mut World, _: Entity, _: &Args) -> Result<Reply, Failure> {
         Ok(Reply::success("It snows."))
@@ -129,6 +163,46 @@ mod tests {
         let built = CommandRegistry::new(vec![rain]);
 
         let refused = CommandError::WorldNeedsTarget("rain".to_owned());
+        assert_eq!(built.err(), Some(refused));
+    }
+
+    fn here(_: &RuntimeEnv, _: Args) -> Result<Reply, Failure> {
+        Ok(Reply::success("It is here."))
+    }
+
+    #[test]
+    fn a_position_under_a_handler_that_forwards_its_words_fails_the_build() {
+        let rain = command("rain", "command.rain")
+            .target(TreeRule::Online)
+            .then(player().then(arg("at", ArgType::Location).runs(Handler::World(snow))));
+        let hail = command("hail", "command.hail")
+            .target(TreeRule::Online)
+            .then(player().then(arg("at", ArgType::Position).runs(Handler::Remote(None))));
+
+        let built = [rain, hail].map(|tree| CommandRegistry::new(vec![tree]).err());
+
+        let refused =
+            ["rain", "hail"].map(|name| Some(CommandError::PositionForwarded(name.to_owned())));
+        assert_eq!(built, refused);
+    }
+
+    #[test]
+    fn a_position_under_a_local_handler_with_a_target_builds() {
+        let fog = command("fog", "command.fog")
+            .target(TreeRule::Online)
+            .then(player().then(arg("at", ArgType::Position).runs(Handler::Local(here))));
+
+        assert!(CommandRegistry::new(vec![fog]).is_ok());
+    }
+
+    #[test]
+    fn a_position_in_a_command_without_a_target_fails_the_build() {
+        let fog = command("fog", "command.fog")
+            .then(arg("at", ArgType::Position).runs(Handler::Local(here)));
+
+        let built = CommandRegistry::new(vec![fog]);
+
+        let refused = CommandError::PositionWithoutTarget("fog".to_owned());
         assert_eq!(built.err(), Some(refused));
     }
 

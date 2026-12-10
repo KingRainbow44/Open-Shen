@@ -1,9 +1,12 @@
 //! `Args`: a parsed line's values by argument name, read with `?` and never a panic.
 
+use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
 use crate::arg::ArgValue;
 use crate::error::Failure;
+use crate::player::Caller;
+use crate::position::{Origin, Position, Unresolved};
 
 /// A handler that panics takes its whole world down, so every getter returns a `Failure`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -126,6 +129,54 @@ impl Args {
             .collect()
     }
 
+    pub fn position(&self, name: &str) -> Result<&Position, Failure> {
+        match self.value(name)? {
+            ArgValue::Position(position) => Ok(position),
+            _ => Err(mistyped(name, "a position")),
+        }
+    }
+
+    /// The players the line's positions name, who need `.others` like the target does.
+    pub fn destinations(&self) -> Vec<Uid> {
+        self.values
+            .iter()
+            .filter_map(|(_, value)| match value {
+                ArgValue::Position(Position::Player(uid)) => Some(*uid),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn holds_relative(&self) -> bool {
+        let relative = |value: &ArgValue| matches!(value, ArgValue::Position(position) if position.is_relative());
+
+        self.values.iter().any(|(_, value)| relative(value))
+    }
+
+    /// Adds `origin` to every relative axis; it's `None` for an operator or an unread position.
+    pub fn resolve_positions(
+        &mut self,
+        caller: Caller,
+        origin: Option<&Origin>,
+    ) -> Result<(), Unresolved> {
+        for (_, value) in &mut self.values {
+            let ArgValue::Position(position) = value else {
+                continue;
+            };
+            if !position.is_relative() {
+                continue;
+            }
+
+            let origin = origin.ok_or(match caller {
+                Caller::Operator => Unresolved::NoPosition,
+                Caller::Player(_) => Unresolved::Unread,
+            })?;
+            *position = position.resolve(origin)?;
+        }
+
+        Ok(())
+    }
+
     fn list(&self, name: &str) -> Result<&[ArgValue], Failure> {
         match self.value(name)? {
             ArgValue::List(values) => Ok(values),
@@ -164,6 +215,7 @@ fn mistyped(name: &str, wanted: &str) -> Failure {
 mod tests {
     use super::*;
     use crate::error::FailureKind;
+    use crate::position::Axis;
 
     fn args() -> Args {
         let mut args = Args::default();
@@ -243,6 +295,83 @@ mod tests {
         assert_eq!(args.u32("count"), Ok(3));
     }
 
+    fn relative() -> Position {
+        let axes = [
+            Axis::Relative(0.0),
+            Axis::Relative(10.0),
+            Axis::Absolute(5.0),
+        ];
+        Position::Axes { axes, scene: None }
+    }
+
+    fn with_positions() -> Args {
+        let located = Position::Axes { axes: [Axis::Absolute(1.0); 3], scene: Some(3) };
+        [
+            ("to", ArgValue::Position(relative())),
+            ("near", ArgValue::Position(Position::Player(Uid(7)))),
+            ("at", ArgValue::Position(located)),
+        ]
+        .into_iter()
+        .collect()
+    }
+
+    #[test]
+    fn destinations_are_the_players_positions_name() {
+        assert_eq!(with_positions().destinations(), [Uid(7)]);
+        assert!(args().destinations().is_empty());
+    }
+
+    #[test]
+    fn positions_survive_json() {
+        let args = with_positions();
+
+        let json = serde_json::to_string(&args).unwrap();
+
+        assert_eq!(serde_json::from_str::<Args>(&json).unwrap(), args);
+    }
+
+    #[test]
+    fn relative_positions_resolve_against_the_callers_origin() {
+        let mut args = with_positions();
+        let origin = Origin { scene: 3, pos: [100.0, 50.0, 0.0] };
+
+        args.resolve_positions(Caller::Player(Uid(1)), Some(&origin))
+            .unwrap();
+
+        let resolved = Position::Axes {
+            axes: [100.0, 60.0, 5.0].map(Axis::Absolute),
+            scene: Some(3),
+        };
+        assert_eq!(args.position("to"), Ok(&resolved));
+        assert_eq!(args.position("near"), Ok(&Position::Player(Uid(7))));
+    }
+
+    #[test]
+    fn a_relative_position_without_an_origin_says_whose_is_missing() {
+        let mut from_console = with_positions();
+        let mut from_player = with_positions();
+
+        let console = from_console.resolve_positions(Caller::Operator, None);
+        let player = from_player.resolve_positions(Caller::Player(Uid(1)), None);
+
+        assert_eq!(console, Err(Unresolved::NoPosition));
+        assert_eq!(player, Err(Unresolved::Unread));
+        assert_eq!(
+            console.unwrap_err().to_string(),
+            "A position with ~ starts from your own, and the console, the CLI and the admin API \
+             have none. Type the position as X Y Z."
+        );
+    }
+
+    #[test]
+    fn absolute_positions_need_no_origin() {
+        let mut args: Args = [("at", ArgValue::Position(Position::Player(Uid(7))))]
+            .into_iter()
+            .collect();
+
+        assert_eq!(args.resolve_positions(Caller::Operator, None), Ok(()));
+    }
+
     #[test]
     fn a_missing_or_mistyped_name_is_an_internal_failure_not_a_panic() {
         let args = args();
@@ -254,6 +383,7 @@ mod tests {
             args.ids("title").unwrap_err(),
             args.str("avatars").unwrap_err(),
             args.strs("avatars").unwrap_err(),
+            args.position("item").unwrap_err(),
         ];
 
         for failure in failures {

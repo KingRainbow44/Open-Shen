@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ErrorKind, closest};
 use crate::lookup::{Lookup, LookupCx, LookupKey, Resolved};
 use crate::player::is_decimal;
+use crate::position::Position;
 use crate::reader::{Word, quote};
 use crate::text::{counted, thousands};
 
@@ -42,6 +43,10 @@ pub enum ArgType {
     },
     /// `@s`, `@<uid>`, `@a`, `@w`, a uid or an online nickname; the command's target.
     Player,
+    /// One player, or `x y z` of floats, `~` or `~<n>`; `~` stays unresolved in forwarded words.
+    Position,
+    /// A position, then an optional scene after `x y z` only.
+    Location,
     /// The rest of the line, its words joined by one space.
     Greedy {
         max_chars: usize,
@@ -123,7 +128,11 @@ impl ArgType {
     pub(crate) fn is_single_word(&self) -> bool {
         !matches!(
             self,
-            Self::Player | Self::Greedy { .. } | Self::Repeat { .. }
+            Self::Player
+                | Self::Position
+                | Self::Location
+                | Self::Greedy { .. }
+                | Self::Repeat { .. }
         )
     }
 
@@ -156,13 +165,15 @@ impl ArgType {
             Self::Lookup { key: LookupKey::Unknown, .. } => format!("<{name}>"),
             Self::Lookup { key, .. } => format!("<{name}> ({} name or id)", key.noun()),
             Self::Player => format!("<{name}> (@s, @a, @w, a uid or a nickname)"),
+            Self::Position => "<player|x y z>".to_owned(),
+            Self::Location => "<player|x y z [scene]>".to_owned(),
             Self::Greedy { .. } => format!("<{name}...>"),
             Self::Repeat { element, .. } => format!("{}...", element.hint(name)),
             Self::Word { .. } | Self::Choice { .. } | Self::Unknown => format!("<{name}>"),
         }
     }
 
-    /// Parses one word; `Player` and `Greedy` are the walk's to handle.
+    /// Parses one word; `Player`, `Greedy` and positions are the walk's to handle.
     pub(crate) fn parse_word(
         &self,
         name: &str,
@@ -179,7 +190,9 @@ impl ArgType {
             Self::Choice { names, prefix } => choice(name, text, names, prefix.as_deref()),
             Self::Lookup { key, checked } => resolve(*key, *checked, text, lookup, cx),
             Self::Repeat { element, .. } => element.parse_word(name, word, lookup, cx),
-            Self::Player | Self::Greedy { .. } => Err(ErrorKind::NotOneWord { name: name.into() }),
+            Self::Player | Self::Position | Self::Location | Self::Greedy { .. } => {
+                Err(ErrorKind::NotOneWord { name: name.into() })
+            }
         }
     }
 }
@@ -196,6 +209,7 @@ pub enum ArgValue {
     Id(u32),
     Text(Box<str>),
     List(Vec<ArgValue>),
+    Position(Position),
 }
 
 impl ArgValue {
@@ -208,6 +222,7 @@ impl ArgValue {
             Self::Choice(name) => out.push(quote(name, false)),
             Self::Word(text) | Self::Text(text) => out.push(quote(text, true)),
             Self::List(values) => values.iter().for_each(|value| value.canonical(out)),
+            Self::Position(position) => position.canonical(out),
         }
     }
 
@@ -223,6 +238,12 @@ impl ArgValue {
                 .map(Self::canonical_bare)
                 .collect::<Vec<_>>()
                 .join(","),
+            // Spaced, so the parameter check refuses it; a position is never a parameter anyway.
+            Self::Position(position) => {
+                let mut words = Vec::new();
+                position.canonical(&mut words);
+                words.join(" ")
+            }
         }
     }
 }
@@ -669,6 +690,26 @@ mod tests {
     }
 
     #[test]
+    fn positions_name_themselves_on_the_wire_and_an_older_build_reads_neither() {
+        let named = [
+            (ArgType::Position, "position"),
+            (ArgType::Location, "location"),
+        ];
+
+        for (ty, id) in named {
+            let json = serde_json::to_value(&ty).unwrap();
+
+            assert_eq!(json, serde_json::json!({ "id": id }));
+            assert_eq!(serde_json::from_value::<ArgType>(json).unwrap(), ty);
+        }
+        let newer = serde_json::json!({ "id": "orbit" });
+        assert_eq!(
+            serde_json::from_value::<ArgType>(newer).unwrap(),
+            ArgType::Unknown
+        );
+    }
+
+    #[test]
     fn hints_name_the_shape_completion_cannot_fill() {
         assert_eq!(
             ArgType::int(1, 1_000_000).hint("count"),
@@ -688,6 +729,7 @@ mod tests {
         );
         assert_eq!(ArgType::word("<H[:M]>").hint("time"), "<H[:M]>");
         assert_eq!(ArgType::greedy(500).hint("text"), "<text...>");
+        assert_eq!(ArgType::Location.hint("location"), "<player|x y z [scene]>");
         assert_eq!(
             ArgType::lookup(LookupKey::Activity).hint("activity"),
             "<activity> (activity name or id)"

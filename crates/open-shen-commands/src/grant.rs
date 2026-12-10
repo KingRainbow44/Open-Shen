@@ -34,14 +34,20 @@ impl<H> CommandTree<H> {
     }
 
     /// What aiming at `uids`, expanded from `target`, adds: `.others` and the selector grant.
+    ///
+    /// `named` are the line's other players, such as a position's, and count for `.others`.
     pub fn for_target(
         &self,
         target: PlayerSpec,
         uids: &[Uid],
+        named: &[Uid],
         caller: Caller,
     ) -> Vec<PermissionNode> {
         let mut nodes = Vec::new();
-        let others_too = uids.iter().any(|uid| caller.uid() != Some(*uid));
+        let others_too = uids
+            .iter()
+            .chain(named)
+            .any(|uid| caller.uid() != Some(*uid));
         if others_too && let Some(base) = self.permission() {
             nodes.push(others(base));
         }
@@ -263,18 +269,36 @@ mod tests {
         let tree = testing::quest().compile().unwrap();
         let me = Caller::Player(ME);
 
-        assert!(tree.for_target(PlayerSpec::Caller, &[ME], me).is_empty());
+        assert!(
+            tree.for_target(PlayerSpec::Caller, &[ME], &[], me)
+                .is_empty()
+        );
         assert_eq!(
-            nodes(&tree.for_target(PlayerSpec::Uid(LUMINE), &[LUMINE], me)),
+            nodes(&tree.for_target(PlayerSpec::Uid(LUMINE), &[LUMINE], &[], me)),
             ["command.quest.others"]
         );
         assert_eq!(
-            nodes(&tree.for_target(PlayerSpec::World, &[ME, LUMINE], me)),
+            nodes(&tree.for_target(PlayerSpec::World, &[ME, LUMINE], &[], me)),
             ["command.quest.others", "command.selector.many"]
         );
         assert_eq!(
-            nodes(&tree.for_target(PlayerSpec::Uid(ME), &[ME], Caller::Operator)),
+            nodes(&tree.for_target(PlayerSpec::Uid(ME), &[ME], &[], Caller::Operator)),
             ["command.quest.others"]
+        );
+    }
+
+    #[test]
+    fn another_player_the_line_names_needs_others_like_the_target() {
+        let tree = testing::tp().compile().unwrap();
+        let me = Caller::Player(ME);
+
+        assert!(
+            tree.for_target(PlayerSpec::Caller, &[ME], &[ME], me)
+                .is_empty()
+        );
+        assert_eq!(
+            nodes(&tree.for_target(PlayerSpec::Caller, &[ME], &[LUMINE], me)),
+            ["command.tp.others"]
         );
     }
 

@@ -19,11 +19,13 @@ runs them on this process, and writes the audit rows the router never sees.
   hosting game, a holder of a node under a raw-words tree's own let through for its game to
   check, a warning per command on each power-of-two refresh), `TargetChange`, `Remembers` (a
   `target` line is refused where the frontend keeps no target), the refusal row of a line the
-  caller may not run.
+  caller may not run, `~` positions made absolute against the caller's `origin` once the grants
+  pass and before any op is built (read only for a player's line with a `~` word; refused for a
+  moved player outside the caller's world).
 - `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's `@<uid>`,
   `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and kept for one release, the
   remembered target, the caller), `anchor`, the player whose world `@w` means, and `refused`, the
-  `.others` and `command.selector.many` grants that adds.
+  `.others` and `command.selector.many` grants that adds (`.others` for a position's player too).
 - `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, each on the deadline `track`
   gives it, cut off at `FAN_OUT_DEADLINE`, none sent with under `MIN_CALL_TIME` of it left, and
   `fold`, a count line (none confirmed in time when every call ran out of time), then the replies
@@ -36,9 +38,9 @@ runs them on this process, and writes the audit rows the router never sees.
   as typed and as a line (`Form::Legacy`, `LegacyWord`, `legacy_args`, `legacy_line`), for
   tree-less peers and kept for one release.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
-  per-call deadline, `remote` by the tree hash another game sent, `lookup`), `Call` (with the
-  canonical and typed words a routed world command carries), `Prepared` (`Proto`, a gate change
-  for the router's `proto_op`), `AccountCall`.
+  per-call deadline, `remote` by the tree hash another game sent, `lookup`, `origin`, where a
+  player stands, `same_world`), `Call` (with the canonical and typed words a routed world command
+  carries), `Prepared` (`Proto`, a gate change for the router's `proto_op`), `AccountCall`.
 - `src/lib.rs`: The crate's public items.
 - `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
   `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a

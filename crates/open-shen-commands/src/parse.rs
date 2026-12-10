@@ -181,7 +181,7 @@ pub(crate) struct State {
     pub(crate) args: Args,
     pub(crate) target: Option<PlayerSpec>,
     pub(crate) path: Vec<NodeId>,
-    canonical: Vec<String>,
+    pub(crate) canonical: Vec<String>,
     target_at: Option<usize>,
     target_left_out: bool,
     /// Which of the line's words the typed target was.
@@ -234,13 +234,13 @@ impl State {
 /// Why one reading of the line stopped, at which word.
 #[derive(Debug)]
 pub(crate) struct Fail {
-    pos: usize,
-    node: NodeId,
-    kind: FailKind,
+    pub(crate) pos: usize,
+    pub(crate) node: NodeId,
+    pub(crate) kind: FailKind,
 }
 
 #[derive(Debug)]
-enum FailKind {
+pub(crate) enum FailKind {
     /// One alternative's own error; merged with others at the same word, it becomes `expected`.
     Specific(ErrorKind, Expectation),
     Expected(Vec<Expectation>, Vec<Box<str>>),
@@ -259,7 +259,12 @@ impl Fail {
         }
     }
 
-    fn specific(pos: usize, node: NodeId, kind: ErrorKind, expected: Expectation) -> Self {
+    pub(crate) fn specific(
+        pos: usize,
+        node: NodeId,
+        kind: ErrorKind,
+        expected: Expectation,
+    ) -> Self {
         Self {
             pos,
             node,
@@ -268,7 +273,7 @@ impl Fail {
     }
 
     /// The error at the furthest word; at one word, every alternative's expectations merge.
-    fn furthest(mut fails: Vec<Fail>) -> Fail {
+    pub(crate) fn furthest(mut fails: Vec<Fail>) -> Fail {
         let pos = fails
             .iter()
             .map(|fail| fail.pos)
@@ -398,7 +403,7 @@ impl<'a, H> Walk<'a, H> {
         named::split(text, &self.every_param).is_some()
     }
 
-    fn walk(&self, state: State) -> Result<State, Fail> {
+    pub(crate) fn walk(&self, state: State) -> Result<State, Fail> {
         let node = self.tree.node(state.node);
         let Some(word) = self.words.get(state.pos) else {
             return match node.run {
@@ -579,6 +584,7 @@ impl<'a, H> Walk<'a, H> {
             ArgType::Player => self.player(state, id),
             ArgType::Greedy { max_chars } => self.greedy(state, id, name, *max_chars),
             ArgType::Repeat { min, .. } => self.repeat(state, id, name, ty, *min),
+            ArgType::Position | ArgType::Location => self.position(state, id, name, ty),
             ArgType::Unknown => self.unchecked(state, id, name),
             _ => {
                 let word = &self.words[state.pos];
@@ -923,7 +929,7 @@ impl<'a, H> Walk<'a, H> {
     }
 }
 
-fn argument(name: &str) -> Expectation {
+pub(crate) fn argument(name: &str) -> Expectation {
     Expectation::Argument(name.into())
 }
 
@@ -940,6 +946,7 @@ mod tests {
 
     use super::*;
     use crate::lookup::LookupKey;
+    use crate::position::{Axis, Position};
     use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
     use crate::tree::{CommandDef, arg, command, literal, player};
 
@@ -1305,8 +1312,8 @@ mod tests {
         );
         assert_eq!(
             tp.error(),
-            "\"100000002\" reads both as the target and as <x> for the remembered target. Write \
-             the target as @<uid> or @s."
+            "\"100000002\" reads both as the target and as <location> for the remembered target. \
+             Write the target as @<uid> or @s."
         );
         assert_eq!(
             remembered(testing::tp(), "tp @100000002 1 2 3").target(),
@@ -1652,5 +1659,214 @@ mod tests {
         let canonical = run.parsed.as_ref().unwrap().canonical_line(&run.tree);
 
         assert_eq!(canonical, "announce 90 \"Hi\"");
+    }
+
+    fn located(axes: [Axis; 3], scene: Option<u32>) -> Position {
+        Position::Axes { axes, scene }
+    }
+
+    fn position(run: &Run, name: &str) -> Position {
+        run.args().position(name).unwrap().clone()
+    }
+
+    #[test]
+    fn a_position_reads_one_player_or_three_coordinates() {
+        let player = typed(testing::look(), "look @s lumine");
+        let axes = typed(testing::look(), "look @s 1 2.5 -3");
+
+        assert_eq!(position(&player, "at"), Position::Player(LUMINE));
+        assert_eq!(
+            position(&axes, "at"),
+            located([1.0, 2.5, -3.0].map(Axis::Absolute), None)
+        );
+    }
+
+    #[test]
+    fn each_axis_is_absolute_or_relative_on_its_own() {
+        let run = typed(testing::look(), "look @s ~ 200 ~-5");
+
+        let axes = [
+            Axis::Relative(0.0),
+            Axis::Absolute(200.0),
+            Axis::Relative(-5.0),
+        ];
+        assert_eq!(position(&run, "at"), located(axes, None));
+    }
+
+    #[test]
+    fn three_coordinates_win_over_a_known_uid_and_one_word_is_a_player() {
+        let coordinates = typed(testing::look(), "look @s 100000002 1 2");
+        let player = typed(testing::look(), "look @s 100000002");
+
+        let axes = [100_000_002.0, 1.0, 2.0].map(Axis::Absolute);
+        assert_eq!(position(&coordinates, "at"), located(axes, None));
+        assert_eq!(position(&player, "at"), Position::Player(LUMINE));
+    }
+
+    #[test]
+    fn at_s_is_the_callers_uid_and_many_players_are_refused() {
+        let me = typed(testing::look(), "look @s @s");
+        let many = typed(testing::look(), "look @s @a");
+
+        assert_eq!(position(&me, "at"), Position::Player(ME));
+        assert_eq!(
+            many.error(),
+            "\"@a\" names more than one player, and a position names one. Type @<uid> or a \
+             nickname."
+        );
+    }
+
+    #[test]
+    fn two_coordinates_are_refused_as_neither_form() {
+        let run = typed(testing::look(), "look @s 1 2");
+        let error = run.parsed.as_ref().unwrap_err();
+
+        assert_eq!(
+            run.error(),
+            "A position is one player or three coordinates, x y z, but got 2 coordinates."
+        );
+        assert_eq!(error.span, 11..11);
+    }
+
+    #[test]
+    fn a_word_that_is_no_coordinate_is_named_with_its_axis() {
+        let cases = [
+            ("look @s ~abc 2 3", "x", "~abc"),
+            ("look @s 1 inf 3", "y", "inf"),
+            ("look @s 1 2 NaN", "z", "NaN"),
+        ];
+
+        for (line, axis, got) in cases {
+            let run = typed(testing::look(), line);
+
+            assert_eq!(
+                run.parsed.as_ref().unwrap_err().kind,
+                ErrorKind::NotACoordinate { axis, got: got.into() },
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_word_neither_player_nor_coordinate_answers_as_a_player() {
+        let run = typed(testing::look(), "look @s Lumi");
+
+        assert_eq!(run.error(), "No online player is called \"Lumi\".");
+    }
+
+    #[test]
+    fn numbers_after_a_known_uid_are_a_short_or_mistyped_position() {
+        let short = "A position is one player or three coordinates, x y z, but got 2 coordinates.";
+        let z_typo = ErrorKind::NotACoordinate { axis: "z", got: "2x".into() };
+
+        assert_eq!(typed(testing::tp(), "tp @s 100000002 5").error(), short);
+        assert_eq!(typed(testing::look(), "look @s 100000002 5").error(), short);
+        assert_eq!(
+            typed(testing::tp(), "tp @s 100000002 1 2x")
+                .parsed
+                .unwrap_err()
+                .kind,
+            z_typo
+        );
+    }
+
+    #[test]
+    fn a_lone_unknown_uid_or_a_nickname_like_inf_answers_as_a_player() {
+        assert_eq!(
+            typed(testing::tp(), "tp @s 100000003").error(),
+            "No known player has the uid 100000003. Write @100000003 to target it anyway."
+        );
+        for nickname in ["inf", "nan", "infinity"] {
+            let line = format!("tp @s {nickname}");
+
+            assert_eq!(
+                typed(testing::tp(), &line).error(),
+                format!("No online player is called \"{nickname}\"."),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_quoted_word_is_never_a_coordinate() {
+        assert_eq!(
+            typed(testing::look(), "look @s \"1\" 2 3").error(),
+            "No online player is called \"1\"."
+        );
+        assert_eq!(
+            typed(testing::look(), "look @s 1 2 \"~\"")
+                .parsed
+                .unwrap_err()
+                .kind,
+            ErrorKind::NotACoordinate { axis: "z", got: "~".into() }
+        );
+    }
+
+    #[test]
+    fn a_position_takes_no_scene() {
+        let run = typed(testing::look(), "look @s 1 2 3 3");
+
+        assert_eq!(run.error(), "The command ends before \"3\".");
+    }
+
+    #[test]
+    fn a_location_takes_a_scene_after_three_coordinates() {
+        let run = typed(testing::tp(), "tp @s 1 ~ 3 teyvat");
+
+        let axes = [
+            Axis::Absolute(1.0),
+            Axis::Relative(0.0),
+            Axis::Absolute(3.0),
+        ];
+        assert_eq!(position(&run, "location"), located(axes, Some(3)));
+        assert_eq!(
+            typed(testing::tp(), "tp @s 1 2 3 99").error(),
+            "No scene has the id 99."
+        );
+    }
+
+    #[test]
+    fn a_location_refuses_a_scene_after_a_player() {
+        let run = typed(testing::tp(), "tp @s lumine 3");
+
+        assert_eq!(
+            run.error(),
+            "A scene may only follow three coordinates, x y z, so \"3\" cannot follow a player."
+        );
+    }
+
+    #[test]
+    fn a_relative_axis_stays_relative_in_the_canonical_line() {
+        let run = typed(testing::tp(), "tp @s ~ ~10 ~-2.5 3");
+
+        let canonical = run.parsed.as_ref().unwrap().canonical_line(&run.tree);
+
+        assert_eq!(canonical, "tp ~ ~10 ~-2.5 3");
+    }
+
+    #[test]
+    fn positions_parse_back_from_their_canonical_line() {
+        type Case = (fn() -> CommandDef<Handler>, &'static str);
+        let cases: [Case; 5] = [
+            (testing::tp, "tp @s ~ ~10 ~-2.5"),
+            (testing::tp, "tp @s lumine"),
+            (testing::tp, "tp @s @s"),
+            (testing::tp, "tp @s 1 ~ 3 teyvat"),
+            (testing::look, "look @s -1 2e3 ~0"),
+        ];
+
+        for (def, line) in cases {
+            let first = typed(def(), line);
+            let parsed = first.parsed.as_ref().unwrap();
+            let canonical = parsed.canonical_line(&first.tree);
+
+            let again = parse_as(
+                def(),
+                &canonical,
+                TargetSource::Supplied(PlayerSpec::Caller),
+            );
+
+            assert_eq!(again.parsed.unwrap().args, parsed.args, "{canonical}");
+        }
     }
 }

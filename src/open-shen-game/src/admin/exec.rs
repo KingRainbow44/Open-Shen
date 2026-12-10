@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Reply, Status, Text, text};
+use open_shen_commands::{Origin, Reply, Status, Text, text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -126,7 +126,8 @@ pub fn exec(
             | admin_op::Op::ChargeBack(_)
             | admin_op::Op::AvatarRenameAuditResult(_)
             | admin_op::Op::ResetAvatarRename(_)
-            | admin_op::Op::Clock(_),
+            | admin_op::Op::Clock(_)
+            | admin_op::Op::TeleportToPlayer(_),
         )
         | None => Err(ExecError::WrongServer),
     };
@@ -261,6 +262,34 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
         z,
         scene_id
     )])
+}
+
+/// Why a player's spot can't be read on this process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unplaced {
+    /// Offline, or on another game process.
+    Away,
+    /// Here, but between scenes or not yet in the player index.
+    Loading,
+    /// Here, but the client's last spot isn't finite.
+    NoSpot,
+}
+
+/// The scene the player is in and where they stand, as `~` and a teleport to them read it.
+pub(crate) fn origin(world: &World, player: Entity) -> Result<Origin, Unplaced> {
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or(Unplaced::Loading)?;
+    let pos = world
+        .get::<PlayerLocation>(player)
+        .ok_or(Unplaced::Loading)?
+        .pos;
+    let pos = [pos.x, pos.y, pos.z];
+
+    match pos.iter().all(|axis| axis.is_finite()) {
+        true => Ok(Origin { scene: scene.scene_id.0, pos }),
+        false => Err(Unplaced::NoSpot),
+    }
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
@@ -2713,6 +2742,25 @@ mod tests {
         assert!(
             matches!(refused, Err(ExecError::Rejected(Retcode::IN_TRANSFER))),
             "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_player_between_scenes_or_at_no_finite_spot_has_no_origin() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        assert!(origin(&world, player).is_ok());
+
+        world.get_mut::<PlayerLocation>(player).unwrap().pos.y = f32::NAN;
+        let lost = origin(&world, player);
+        world.entity_mut(player).remove::<ScenePresence>();
+        let loading = origin(&world, player);
+
+        assert_eq!(
+            (lost, loading),
+            (Err(Unplaced::NoSpot), Err(Unplaced::Loading))
         );
     }
 

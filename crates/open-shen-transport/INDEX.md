@@ -14,7 +14,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   sent, and language), `AdminOp` (grant, teleport, spawn, set prop, quest, quest report, heal,
   kick, online count, announce, mail, custom with its tree hash and canonical words, grant
   product, unlock map, godmode, audit result, charge-back, rename verdict, rename reset, world
-  members),
+  members, teleport to a player, which an older game answers `WRONG_SERVER`),
   `AdminErrorCode`, `AdminCommandReq/Rsp` and `RunCommandReq/Rsp` (the reply's `CommandStatus`,
   `output` in the plain form older readers print, with `Error: ` and carets, and the reply's own
   lines as `StyledLine`, `StyledSpan`, `TextStyle`, so the two may differ in line count),
@@ -44,7 +44,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route, `ListCommandsReq.stock`),
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
-  `CommandArgType`, `CommandDurationArg` among its kinds), summary and tree hash;
+  `CommandArgType`, `CommandDurationArg`, `CommandPositionArg` and `CommandLocationArg` among its
+  kinds), summary and tree hash;
   `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an

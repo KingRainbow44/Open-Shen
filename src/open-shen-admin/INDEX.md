@@ -26,7 +26,7 @@ sets, each call checked and handed to `AdminRouter`.
   `RunOp` sends the token's set as the request's grants, which the target game checks again.
 - `src/service/tree.rs`: Node's command trees as a registry, each row read by
   `CommandInfo::row_tree` as a game reads it: the shape check of a `run` line (any
-  word a name or a player; a command the token holds no node of, or games list with different
+  word a name or a player, a location's scene name read as id 0; a command the token holds no node of, or games list with different
   trees, left to the game), the commands a token may run with their usage.
 - `src/service/status.rs`: `AdminError` to `tonic::Status`.
 - `src/tls.rs`: The loopback-only plaintext rule, loading or generating `cert.pem` and `key.pem`

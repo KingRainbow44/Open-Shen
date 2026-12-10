@@ -1,11 +1,12 @@
 //! Stock ops on one online player: teleport, props, the map, godmode, healing and kicking.
 
 use open_shen_commands::{
-    ArgType, Args, CommandDef, Failure, LookupKey, TargetRule, arg, command, literal, player,
+    ArgType, Args, CommandDef, Failure, LookupKey, Position, TargetRule, arg, command, literal,
+    player,
 };
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, UnlockMapCategory, UnlockMapOp,
-    admin_op,
+    AdminOp, GodmodeOp, HealOp, KickOp, SetPropOp, TeleportOp, TeleportToPlayerOp,
+    UnlockMapCategory, UnlockMapOp, admin_op,
 };
 
 use super::handler::Handler;
@@ -13,25 +14,16 @@ use super::lookup::choices::{player_prop, player_prop_of};
 use super::stock_op;
 
 pub(super) fn tp() -> CommandDef<Handler> {
-    let coordinate = |name| arg(name, ArgType::float(f32::MIN, f32::MAX));
-    let scene = || arg("scene", ArgType::lookup(LookupKey::Scene));
+    let scene = arg("scene", ArgType::lookup(LookupKey::Scene));
 
     command("tp", "command.tp")
         .alias("teleport")
-        .summary("Teleport a player to a position or to a scene's born point.")
+        .summary("Teleport a player to another player, a position or a scene's born point.")
         .target(TargetRule::Online)
         .then(
             player()
-                .then(
-                    coordinate("x").then(
-                        coordinate("y").then(
-                            coordinate("z")
-                                .optional(scene())
-                                .runs(Handler::Op(teleport_op)),
-                        ),
-                    ),
-                )
-                .then(literal("scene").then(scene().runs(Handler::Op(born_op)))),
+                .then(arg("location", ArgType::Location).runs(Handler::Op(teleport_op)))
+                .then(literal("scene").then(scene.runs(Handler::Op(born_op)))),
         )
 }
 
@@ -116,15 +108,30 @@ pub(super) fn kick() -> CommandDef<Handler> {
         .then(player().runs(Handler::Op(kick_op)))
 }
 
-/// Scene 0 travels as "the current scene".
+/// Scene 0 travels as "the current scene"; a player as their uid, for the target's game to read.
 fn teleport_op(args: &Args) -> Result<AdminOp, Failure> {
-    Ok(stock_op(admin_op::Op::Teleport(TeleportOp {
-        scene_id: args.id_or("scene", 0)?,
-        x: args.f32("x")?,
-        y: args.f32("y")?,
-        z: args.f32("z")?,
-        ..TeleportOp::default()
-    })))
+    let op = match args.position("location")? {
+        Position::Player(uid) => admin_op::Op::TeleportToPlayer(TeleportToPlayerOp {
+            to_uid: uid.0,
+            ..TeleportToPlayerOp::default()
+        }),
+        position @ Position::Axes { scene, .. } => {
+            let Some([x, y, z]) = position.absolute() else {
+                return Err(Failure::internal(
+                    "The position still holds ~, which the line path resolves before tp.",
+                ));
+            };
+            admin_op::Op::Teleport(TeleportOp {
+                scene_id: scene.unwrap_or(0),
+                x,
+                y,
+                z,
+                ..TeleportOp::default()
+            })
+        }
+    };
+
+    Ok(stock_op(op))
 }
 
 fn born_op(args: &Args) -> Result<AdminOp, Failure> {
@@ -200,7 +207,7 @@ fn kick_op(_: &Args) -> Result<AdminOp, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::testing::{op, refused};
+    use crate::commands::testing::{LUMINE, op, refused, suggested};
 
     fn teleport(x: f32, y: f32, z: f32, scene_id: u32) -> admin_op::Op {
         admin_op::Op::Teleport(TeleportOp { scene_id, x, y, z, ..TeleportOp::default() })
@@ -239,6 +246,32 @@ mod tests {
         ] {
             assert!(refused(tp(), line).starts_with("Error: "), "{line}");
         }
+    }
+
+    #[test]
+    fn completion_after_the_target_offers_scene_beside_the_players_and_a_tilde() {
+        assert_eq!(suggested(tp(), "tp @s "), ["Me", "Lumine", "~", "scene"]);
+    }
+
+    #[test]
+    fn tp_to_a_player_carries_their_uid_for_the_targets_game() {
+        let to_lumine = TeleportToPlayerOp { to_uid: LUMINE.0, ..TeleportToPlayerOp::default() };
+
+        assert_eq!(
+            op(tp(), "tp @s Lumine"),
+            admin_op::Op::TeleportToPlayer(to_lumine)
+        );
+    }
+
+    #[test]
+    fn tp_refuses_two_coordinates_and_a_scene_after_a_player() {
+        assert!(refused(tp(), "tp @s 1 2").starts_with("Error: A position is one player"));
+        assert!(refused(tp(), "tp @s Lumine 3").starts_with("Error: A scene may only follow"));
+    }
+
+    #[test]
+    fn a_relative_position_never_reaches_the_op_unresolved() {
+        assert!(refused(tp(), "tp @s ~ ~10 ~").starts_with("Error: "));
     }
 
     #[test]

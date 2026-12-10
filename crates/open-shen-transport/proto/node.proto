@@ -93,6 +93,8 @@ message CommandArgType {
     CommandGreedyArg greedy = 7;
     CommandRepeatArg repeat = 8;
     CommandDurationArg duration = 9;
+    CommandPositionArg position = 10;
+    CommandLocationArg location = 11;
   }
 }
 
@@ -127,6 +129,10 @@ message CommandLookupArg {
 }
 
 message CommandPlayerArg {}
+
+message CommandPositionArg {}
+
+message CommandLocationArg {}
 
 message CommandGreedyArg {
   uint64 max_chars = 1;

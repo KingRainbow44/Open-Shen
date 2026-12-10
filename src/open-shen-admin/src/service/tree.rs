@@ -25,9 +25,11 @@ struct Nobody;
 struct Anyone;
 
 impl Lookup for AnyName {
-    fn resolve(&self, _: LookupKey, word: &str, _: &LookupCx<'_>) -> Resolved {
+    fn resolve(&self, key: LookupKey, word: &str, _: &LookupCx<'_>) -> Resolved {
         match word.parse() {
             Ok(id) => Resolved::One(id),
+            // A location keeps its scene as an id, so a scene name stands in as one.
+            Err(_) if key == LookupKey::Scene => Resolved::One(0),
             Err(_) => Resolved::Word(word.into()),
         }
     }
@@ -283,6 +285,25 @@ mod tests {
     #[test]
     fn any_name_passes_for_the_game_to_check() {
         assert_eq!(check(r#"give @100000001 "no such item" 10"#, None), Ok(()));
+    }
+
+    #[test]
+    fn a_location_by_scene_name_tilde_or_player_passes_for_the_game_to_check() {
+        let tp = command("tp", "command.tp")
+            .target(TargetRule::Online)
+            .then(player().then(arg("location", ArgType::Location).runs(())));
+        let registry = node_registry(&[info(tp)]);
+        let lines = [
+            "tp @100000001 1 2 3 teyvat",
+            "tp @100000001 ~ ~10 ~",
+            "tp @100000001 Lumine",
+        ];
+
+        for line in lines {
+            let checked = check_line(&registry, line, None, &PermissionSet::all());
+
+            assert_eq!(checked.map_err(|reply| plain(&reply)), Ok(()), "{line}");
+        }
     }
 
     #[test]

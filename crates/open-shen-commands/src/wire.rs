@@ -330,6 +330,8 @@ fn feed_type(ty: &ArgType, hash: &mut Hash) {
             hash.byte(u8::from(*checked));
         }
         ArgType::Player => hash.text("player"),
+        ArgType::Position => hash.text("position"),
+        ArgType::Location => hash.text("location"),
         ArgType::Greedy { max_chars } => {
             hash.text("greedy");
             hash.number(*max_chars as u64);
@@ -690,6 +692,23 @@ mod tests {
         assert_eq!(read, announce);
         assert_eq!(read.into_tree().unwrap().flatten(), announce);
         assert_ne!(as_int.hash(), announce.hash());
+    }
+
+    #[test]
+    fn positions_survive_json_and_hash_apart_from_each_other() {
+        let tp = testing::tp().compile().unwrap().flatten();
+        let mut as_position = tp.clone();
+        as_position.nodes[2].kind =
+            NodeKind::Argument { name: "location".into(), ty: ArgType::Position };
+
+        for tree in [&tp, &as_position] {
+            let json = serde_json::to_string(tree).unwrap();
+            let read: FlatTree = serde_json::from_str(&json).unwrap();
+
+            assert_eq!(&read, tree);
+            assert_eq!(&read.into_tree().unwrap().flatten(), tree);
+        }
+        assert_ne!(as_position.hash(), tp.hash());
     }
 
     #[test]

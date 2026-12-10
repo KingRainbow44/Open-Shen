@@ -107,10 +107,13 @@ fn token(kind: &NodeKind, optional: bool) -> String {
         (NodeKind::Argument { name, ty }, false) => match ty {
             ArgType::Repeat { .. } => format!("<{name}>..."),
             ArgType::Greedy { .. } => format!("<{name}...>"),
+            ArgType::Position | ArgType::Location => ty.hint(name),
             _ => format!("<{name}>"),
         },
         (NodeKind::Argument { name, ty }, true) => match ty {
             ArgType::Repeat { .. } | ArgType::Greedy { .. } => format!("[{name}...]"),
+            ArgType::Position => "[player|x y z]".to_owned(),
+            ArgType::Location => "[player|x y z [scene]]".to_owned(),
             _ => format!("[{name}]"),
         },
     }
@@ -164,6 +167,21 @@ mod tests {
         assert_eq!(
             lines(find("announce"), CommandTree::<&str>::ROOT),
             ["announce <seconds> <text...>"]
+        );
+    }
+
+    #[test]
+    fn a_position_shows_both_of_its_forms() {
+        let tp = testing::tp().compile().unwrap();
+        let look = testing::look().compile().unwrap();
+
+        assert_eq!(
+            lines(&tp, CommandTree::<&str>::ROOT),
+            ["tp <player> <player|x y z [scene]>"]
+        );
+        assert_eq!(
+            lines(&look, CommandTree::<&str>::ROOT),
+            ["look <player> <player|x y z>"]
         );
     }
 

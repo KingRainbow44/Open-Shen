@@ -748,6 +748,16 @@ impl AdminRouter {
                     ran => ran,
                 };
             }
+            (admin_op::Op::TeleportToPlayer(_), Some(uid)) => {
+                return match self.on_game(scope, uid, request).await {
+                    // A game older than the op reads it as unset.
+                    Err(AdminError::WrongServer) => Err(AdminError::BadArgument(format!(
+                        "The game server of player {uid} must be updated before it can \
+                         teleport to a player."
+                    ))),
+                    ran => ran,
+                };
+            }
             (_, Some(uid)) => return self.on_game(scope, uid, request).await,
         };
 
@@ -1852,6 +1862,7 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::ResetAvatarRename(_)) => "reset_avatar_rename",
         Some(admin_op::Op::Clock(_)) => "clock",
         Some(admin_op::Op::WorldMembers(_)) => "world_members",
+        Some(admin_op::Op::TeleportToPlayer(_)) => "teleport_to_player",
         None => "none",
     }
 }
@@ -2044,7 +2055,7 @@ mod tests {
     use crate::address::subject::{Delivery, QueueGroup};
     use crate::admin::{
         CommandLine, CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp, ProductKind,
-        QuestReportOp, TeleportOp, UnlockMapOp,
+        QuestReportOp, TeleportOp, TeleportToPlayerOp, UnlockMapOp,
     };
     use crate::broker::in_process::InProcessBus;
     use crate::broker::incoming::Service;
@@ -2406,6 +2417,28 @@ mod tests {
 
         let refused = members.await.unwrap();
         let message = "The game of player 100000001 is too old for @w. Update it, then try again.";
+        assert_eq!(refused, Err(AdminError::BadArgument(message.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn a_teleport_to_a_player_on_a_game_older_than_the_op_asks_for_an_update() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+        let teleport = TeleportToPlayerOp {
+            to_uid: 100_000_002,
+            ..TeleportToPlayerOp::default()
+        };
+
+        let run = request(admin_op::Op::TeleportToPlayer(teleport));
+        let ran = tokio::spawn(async move { router.run(run).await });
+        answer(&mut game, AdminError::WrongServer.to_command_rsp()).await;
+
+        let message = "The game server of player 100000001 must be updated before it can teleport \
+                       to a player.";
+        let refused = ran.await.unwrap();
         assert_eq!(refused, Err(AdminError::BadArgument(message.to_owned())));
     }
 

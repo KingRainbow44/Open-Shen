@@ -83,17 +83,24 @@ fn custom_required(
         Err(error) => return Err(AdminError::BadArgument(error.kind.to_string())),
     };
 
-    Ok([tree.required(&parsed), aimed(tree, caller, uid)].concat())
+    let named = parsed.args.destinations();
+
+    Ok([tree.required(&parsed), aimed(tree, caller, uid, &named)].concat())
 }
 
-/// `.others` when `uid` is not the caller.
-fn aimed(tree: &CommandTree<Handler>, caller: &Caller, uid: Uid) -> Vec<PermissionNode> {
+/// `.others` when `uid`, or a player the line `named`, is not the caller.
+fn aimed(
+    tree: &CommandTree<Handler>,
+    caller: &Caller,
+    uid: Uid,
+    named: &[Uid],
+) -> Vec<PermissionNode> {
     let caller = match caller {
         Caller::Player(uid) => open_shen_commands::Caller::Player(*uid),
         Caller::Console { .. } | Caller::Token(_) => open_shen_commands::Caller::Operator,
     };
 
-    tree.for_target(PlayerSpec::Uid(uid), &[uid], caller)
+    tree.for_target(PlayerSpec::Uid(uid), &[uid], named, caller)
 }
 
 #[cfg(test)]

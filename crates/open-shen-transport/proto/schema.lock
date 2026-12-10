@@ -77,6 +77,7 @@ message AdminOp
   field 19 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
   field 21 world_members WorldMembersOp implicit oneof op
+  field 22 teleport_to_player TeleportToPlayerOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -188,6 +189,8 @@ message CommandArgType
   field 7 greedy CommandGreedyArg implicit oneof kind
   field 8 repeat CommandRepeatArg implicit oneof kind
   field 9 duration CommandDurationArg implicit oneof kind
+  field 10 position CommandPositionArg implicit oneof kind
+  field 11 location CommandLocationArg implicit oneof kind
 message CommandArgument
   field 1 name string implicit
   field 2 arg_type CommandArgType implicit
@@ -218,6 +221,7 @@ message CommandIntArg
 message CommandLiteral
   field 1 name string implicit
   field 2 aliases string repeated
+message CommandLocationArg
 message CommandLookupArg
   field 1 key string implicit
   field 2 checked bool implicit
@@ -228,6 +232,7 @@ message CommandNamedParam
   field 4 requires string implicit
   field 5 summary string implicit
 message CommandPlayerArg
+message CommandPositionArg
 message CommandRepeatArg
   field 1 element CommandArgType implicit
   field 2 min uint64 implicit
@@ -1282,6 +1287,8 @@ message TeleportOp
   field 3 y float implicit
   field 4 z float implicit
   field 6 born bool implicit
+message TeleportToPlayerOp
+  field 1 to_uid uint32 implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target

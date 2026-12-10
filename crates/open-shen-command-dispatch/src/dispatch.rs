@@ -9,7 +9,8 @@ use open_shen_commands::reader;
 use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
-    OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
+    OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
+    Text, Unresolved, text,
 };
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
@@ -125,8 +126,10 @@ struct Expand<H> {
     tree: CommandTree<H>,
     run: RunId,
     many: Many,
+    /// Still holding `~`, resolved against `origin` once the grants pass.
     args: Args,
     form: Form,
+    origin: Option<Origin>,
 }
 
 struct Run<L> {
@@ -272,11 +275,16 @@ impl<K: Hooks> Dispatcher<K> {
 
     /// The reply, and whether a row was written for it.
     async fn audited(&self, line: &Line<'_>) -> (Executed, bool) {
-        let mut plan = self.plan_online(line).await;
+        let origin = match reads_origin(line) {
+            Some(uid) => self.hooks.origin(uid).await,
+            None => None,
+        };
+
+        let mut plan = self.plan_online(line, origin.as_ref()).await;
         let unknown = matches!(plan.planned, Planned::Step(Step::Unknown(_)));
         if unknown && self.unknown_refresh.claim() {
             self.refresh().await;
-            plan = self.plan_online(line).await;
+            plan = self.plan_online(line, origin.as_ref()).await;
         }
 
         let Plan { planned, remembered } = plan;
@@ -322,11 +330,15 @@ impl<K: Hooks> Dispatcher<K> {
     }
 
     /// `plan`, again on a fresh online table when the line named a player the old one may lack.
-    async fn plan_online(&self, line: &Line<'_>) -> Plan<K::Handler, K::Local> {
+    async fn plan_online(
+        &self,
+        line: &Line<'_>,
+        origin: Option<&Origin>,
+    ) -> Plan<K::Handler, K::Local> {
         let snapshot = self.online.current();
         {
             let watched = Watched::new(&snapshot);
-            let plan = self.plan(line, &watched);
+            let plan = self.plan(line, &watched, origin);
             // A remembered target stands in for a player the stale table lacks.
             let matters = plan.planned.failed() || line.remembered.is_some();
             if !watched.stale(matters) {
@@ -336,7 +348,7 @@ impl<K: Hooks> Dispatcher<K> {
 
         let snapshot = self.fresh_online(&snapshot).await;
 
-        self.plan(line, &*snapshot)
+        self.plan(line, &*snapshot, origin)
     }
 
     /// A table newer than `seen`, one fetch however many lines ask for it at once.
@@ -457,8 +469,13 @@ impl<K: Hooks> Dispatcher<K> {
         registry.suggest(line.text, cursor, &cx)
     }
 
-    /// Everything up to the first await, under the registry's lock.
-    fn plan(&self, line: &Line<'_>, players: &dyn Players) -> Plan<K::Handler, K::Local> {
+    /// Everything up to the first await, under the registry's lock; `~` reads `origin`.
+    fn plan(
+        &self,
+        line: &Line<'_>,
+        players: &dyn Players,
+        origin: Option<&Origin>,
+    ) -> Plan<K::Handler, K::Local> {
         let lookup = self.hooks.lookup(line.language);
         let held = self.held(line.permissions);
         let cx = Context {
@@ -472,7 +489,7 @@ impl<K: Hooks> Dispatcher<K> {
                 match aimed(dispatch.command, &dispatch.parsed, line, cx.caller) {
                     Ok(aimed) => {
                         let remembered = aimed.remembered;
-                        let planned = self.prepare(line, &cx, dispatch, aimed);
+                        let planned = self.prepare(line, &cx, dispatch, aimed, origin);
                         return Plan { planned, remembered };
                     }
                     Err(reply) => Step::Done(Executed::invalid(reply)).into(),
@@ -506,6 +523,7 @@ impl<K: Hooks> Dispatcher<K> {
         cx: &Context<'_>,
         dispatch: Dispatch<'_, K::Handler>,
         aimed: Aimed,
+        origin: Option<&Origin>,
     ) -> Planned<K::Handler, K::Local> {
         let tree = dispatch.command;
         let Aimed { aim, args, form, .. } = aimed;
@@ -514,7 +532,8 @@ impl<K: Hooks> Dispatcher<K> {
             Aim::Many(many) => {
                 let run = dispatch.parsed.run;
                 let tree = tree.clone();
-                return Planned::Expand(Expand { tree, run, many, args, form });
+                let origin = origin.copied();
+                return Planned::Expand(Expand { tree, run, many, args, form, origin });
             }
             Aim::One(uid) => Some(uid),
             Aim::Nobody => None,
@@ -526,6 +545,7 @@ impl<K: Hooks> Dispatcher<K> {
                 tree,
                 PlayerSpec::Uid(uid),
                 &[uid],
+                &args.destinations(),
                 cx.caller,
                 line.permissions,
             )
@@ -538,6 +558,11 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
+        let online = |uid| cx.players.known(uid);
+        let args = match self.resolved(args, cx.caller, online, target.as_slice(), origin) {
+            Ok(args) => args,
+            Err(step) => return (*step).into(),
+        };
         let raw = form.raw();
         let call = Call {
             command: tree.name(),
@@ -553,6 +578,40 @@ impl<K: Hooks> Dispatcher<K> {
             Err(step) => *step,
         };
         step.into()
+    }
+
+    /// Every `~` made absolute once the grants passed, so no op leaves this game holding one.
+    ///
+    /// `~` may only move a player in the caller's own world, whose scene ids it reads.
+    fn resolved(
+        &self,
+        mut args: Args,
+        caller: open_shen_commands::Caller,
+        online: impl Fn(Uid) -> bool,
+        targets: &[Uid],
+        origin: Option<&Origin>,
+    ) -> Result<Args, Box<Step<K::Local>>> {
+        let in_world = |uid| {
+            caller
+                .uid()
+                .is_some_and(|me| self.hooks.same_world(me, uid))
+        };
+        let outside = match args.holds_relative() {
+            true => outside_world(caller.uid(), targets, in_world, online),
+            false => None,
+        };
+        let resolved = match outside {
+            Some(unresolved) => Err(unresolved),
+            None => args.resolve_positions(caller, origin),
+        };
+
+        match resolved {
+            Ok(()) => Ok(args),
+            Err(unresolved) => {
+                let reply = Reply::error(unresolved.to_string());
+                Err(Box::new(Step::Done(Executed::invalid(reply))))
+            }
+        }
     }
 
     /// The run of a line aimed at `target`, or the step that answers it instead.
@@ -603,9 +662,10 @@ impl<K: Hooks> Dispatcher<K> {
             Err(error) => return Step::Done(Executed::ran(Err(error))),
         };
 
-        let Expand { tree, run, many, args, form } = expand;
+        let Expand { tree, run, many, args, form, origin } = expand;
         let caller = caller_of(&line.caller);
-        if let Some(node) = refused(&tree, many.spec(), &uids, caller, line.permissions) {
+        let named = args.destinations();
+        if let Some(node) = refused(&tree, many.spec(), &uids, &named, caller, line.permissions) {
             let canonical = form.line(&tree, Some(many.spec()));
             let row = LineRow {
                 command: tree.name(),
@@ -615,6 +675,11 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node);
         }
 
+        // `@a` and `@w` list only online players.
+        let args = match self.resolved(args, caller, |_| true, &uids, origin.as_ref()) {
+            Ok(args) => args,
+            Err(step) => return *step,
+        };
         let raw = form.raw();
         let mut runs = Vec::with_capacity(uids.len());
         for uid in uids {
@@ -934,6 +999,40 @@ fn no_world(remembers: Remembers) -> &'static str {
         Remembers::Target => NO_WORLD,
         Remembers::Nothing => NO_WORLD_TYPED,
     }
+}
+
+/// Why `~` can't move the first of `targets` outside the caller's world.
+///
+/// An operator has no world; their `~` is refused for having no position instead.
+fn outside_world(
+    caller: Option<Uid>,
+    targets: &[Uid],
+    in_world: impl Fn(Uid) -> bool,
+    online: impl Fn(Uid) -> bool,
+) -> Option<Unresolved> {
+    let caller = caller?;
+    let uid = targets
+        .iter()
+        .copied()
+        .find(|uid| *uid != caller && !in_world(*uid))?;
+
+    match online(uid) {
+        true => Some(Unresolved::OtherWorld { uid }),
+        false => Some(Unresolved::Offline { uid }),
+    }
+}
+
+/// Whose position `~` reads: a player whose line holds an unquoted word starting with `~`.
+fn reads_origin(line: &Line<'_>) -> Option<Uid> {
+    let Caller::Player(uid) = line.caller else {
+        return None;
+    };
+
+    let words = reader::read(line.text).unwrap_or_default();
+    words
+        .iter()
+        .any(|word| !word.quoted && word.text.starts_with('~'))
+        .then_some(uid)
 }
 
 fn caller_of(caller: &Caller) -> open_shen_commands::Caller {
@@ -1298,6 +1397,49 @@ mod tests {
             no_world(Remembers::Nothing),
             "An operator has no world for @w. Add @<uid> to the line instead."
         );
+    }
+
+    #[test]
+    fn a_tilde_moves_only_the_caller_or_a_player_in_their_world() {
+        let (me, beside, away) = (Uid(100_000_001), Uid(100_000_002), Uid(100_000_003));
+        let gone = Uid(100_000_004);
+        let in_world = |uid: Uid| uid == beside;
+        let online = |uid: Uid| uid != gone;
+        let outside = |caller, targets: &[Uid]| outside_world(caller, targets, in_world, online);
+
+        assert_eq!(outside(Some(me), &[me]), None);
+        assert_eq!(outside(Some(me), &[beside]), None);
+        assert_eq!(
+            outside(Some(me), &[beside, away]),
+            Some(Unresolved::OtherWorld { uid: away })
+        );
+        assert_eq!(outside(None, &[away]), None);
+    }
+
+    #[test]
+    fn a_tilde_for_an_offline_player_says_they_are_offline() {
+        let (me, gone) = (Uid(100_000_001), Uid(100_000_004));
+
+        let refused = outside_world(Some(me), &[gone], |_| false, |uid| uid != gone);
+
+        assert_eq!(refused, Some(Unresolved::Offline { uid: gone }));
+    }
+
+    #[test]
+    fn only_a_players_line_with_an_unquoted_tilde_word_reads_their_position() {
+        let all = PermissionSet::all();
+        let token = Line {
+            caller: Caller::Token("ops".to_owned()),
+            ..snow_line(&all, "tp @s ~ ~10 ~")
+        };
+
+        assert_eq!(
+            reads_origin(&snow_line(&all, "tp @s ~ ~10 ~")),
+            Some(Uid(100_000_001))
+        );
+        assert_eq!(reads_origin(&snow_line(&all, "tp @s 1 \"~5\" 3")), None);
+        assert_eq!(reads_origin(&snow_line(&all, "tp @s 1 2 3")), None);
+        assert_eq!(reads_origin(&token), None);
     }
 
     #[test]

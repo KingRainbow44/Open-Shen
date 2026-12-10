@@ -19,12 +19,18 @@ Each usage line is one form of the command:
 - `<player>` is `@<uid>`, `@s` (the player who runs the line), `@a` (every online player), `@w`
   (every player in the caller's world), or the uid or nickname of an online player. An offline
   player takes `@<uid>`. `@a` and `@w` need `command.selector.many`. After `target`, a line may
-  leave `<player>` out.
+  leave `<player>` out;
+- `<player|x y z>` is a position: one player online on the target's game server, written as for
+  `<player>` but never `@a` or `@w`, or three coordinates. A coordinate is a number, `~` for the
+  caller's own coordinate on that axis, or `~` followed by a number to add to it (`~ ~10 ~`,
+  `100 ~ ~-5`). `~` reads the position of the player who runs the line, so the console, the CLI
+  and the admin API must type numbers, and it may only move a player in the caller's own world. A
+  `[scene]` may follow three coordinates only, and with `~` it must be the caller's own scene.
 
 Each section ends with the permission nodes of its command: the command's own node, those of its
 subcommands and of the words and named parameters that need their own grant, and `.others`, which
-a line aimed at another player needs. [Permissions](ADMINISTRATION.md#permissions) describes how
-nodes are granted.
+a line aimed at another player, or naming another player as a position, needs.
+[Permissions](ADMINISTRATION.md#permissions) describes how nodes are granted.
 
 ## abysswar
 
@@ -748,9 +754,9 @@ Permissions: `command.time`, `command.time.set`, `command.time.shift`, `command.
 
 ## tp
 
-Teleport a player to a position or to a scene's born point.
+Teleport a player to another player, a position or a scene's born point.
 
-- `tp <player> <x> <y> <z> [scene]`
+- `tp <player> <player|x y z [scene]>`
 - `tp <player> scene <scene>`
 
 Aliases: `teleport`.

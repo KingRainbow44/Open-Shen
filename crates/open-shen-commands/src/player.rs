@@ -149,6 +149,17 @@ pub(crate) fn parse(
     }
 }
 
+/// The one player a position goes to; `@s` is the caller's own uid.
+pub(crate) fn one(word: &Word, caller: Caller, players: &dyn Players) -> Result<Uid, ErrorKind> {
+    match parse(word, caller, players)? {
+        PlayerSpec::Uid(uid) => Ok(uid),
+        PlayerSpec::Caller => caller.uid().ok_or(ErrorKind::SelfNeedsPlayer),
+        PlayerSpec::All | PlayerSpec::World => {
+            Err(ErrorKind::ManyAsPosition { got: word.text.as_str().into() })
+        }
+    }
+}
+
 fn nickname(name: &str, players: &dyn Players) -> Result<PlayerSpec, ErrorKind> {
     let lowered = name.to_lowercase();
     let matching: Vec<Uid> = players
