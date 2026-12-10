@@ -8,9 +8,9 @@ use open_shen_types::{PermissionError, PermissionNode};
 
 use crate::proto::{
     CommandArgType, CommandArgument, CommandChoiceArg, CommandDurationArg, CommandFloatArg,
-    CommandGreedyArg, CommandInfo, CommandIntArg, CommandLiteral, CommandLookupArg,
-    CommandNamedParam, CommandPlayerArg, CommandRepeatArg, CommandTargetRule, CommandTreeNode,
-    CommandWordArg, command_arg_type, command_tree_node,
+    CommandGreedyArg, CommandInfo, CommandIntArg, CommandLiteral, CommandLocationArg,
+    CommandLookupArg, CommandNamedParam, CommandPlayerArg, CommandPositionArg, CommandRepeatArg,
+    CommandTargetRule, CommandTreeNode, CommandWordArg, command_arg_type, command_tree_node,
 };
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -246,6 +246,8 @@ impl From<&ArgType> for CommandArgType {
                 ..CommandLookupArg::default()
             }),
             ArgType::Player => command_arg_type::Kind::Player(CommandPlayerArg::default()),
+            ArgType::Position => command_arg_type::Kind::Position(CommandPositionArg::default()),
+            ArgType::Location => command_arg_type::Kind::Location(CommandLocationArg::default()),
             ArgType::Greedy { max_chars } => command_arg_type::Kind::Greedy(CommandGreedyArg {
                 max_chars: *max_chars as u64,
                 ..CommandGreedyArg::default()
@@ -352,6 +354,8 @@ fn arg_type(ty: Option<&CommandArgType>) -> Option<ArgType> {
             checked: lookup.checked,
         },
         command_arg_type::Kind::Player(_) => ArgType::Player,
+        command_arg_type::Kind::Position(_) => ArgType::Position,
+        command_arg_type::Kind::Location(_) => ArgType::Location,
         command_arg_type::Kind::Greedy(greedy) => {
             ArgType::Greedy { max_chars: count(greedy.max_chars) }
         }
@@ -429,7 +433,7 @@ mod tests {
                 summary: "Spawn something.".into(),
                 ..node(
                     literal("spawn", &["sp", "summon"]),
-                    &[1, 2, 3, 4, 5, 6, 7, 8, 9],
+                    &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
                 )
             },
             FlatNode {
@@ -465,6 +469,8 @@ mod tests {
                 &[],
             ),
             node(argument("for", ArgType::duration(0, 3600)), &[]),
+            node(argument("at", ArgType::Position), &[]),
+            node(argument("to", ArgType::Location), &[]),
         ];
 
         FlatTree { target: TargetRule::Online, nodes }
@@ -594,6 +600,20 @@ mod tests {
         assert_eq!(
             tree.nodes[3].kind,
             argument("clock", ArgType::word("<H[:M]>"))
+        );
+    }
+
+    #[test]
+    fn positions_are_fields_an_older_build_skips_and_reads_as_unknown() {
+        let position = CommandArgType::from(&ArgType::Position).encode_to_vec();
+        let location = CommandArgType::from(&ArgType::Location).encode_to_vec();
+
+        // Fields 10 and 11, empty: past field 9, the last kind a build before them reads.
+        assert_eq!(position, [0x52, 0x00]);
+        assert_eq!(location, [0x5A, 0x00]);
+        assert_eq!(
+            arg_type(Some(&CommandArgType::default())),
+            Some(ArgType::Unknown)
         );
     }
 

@@ -8,11 +8,12 @@ use crate::arg::{ArgType, strip_prefix};
 use crate::grant::{SELECTOR_MANY, others};
 use crate::lookup::{Candidate, LookupCx, LookupKey};
 use crate::named;
-use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
-use crate::player::{self, Caller};
+use crate::parse::{Context, Reading, State, TargetSource, Walk, drop_command_mark};
+use crate::player::{self, Caller, OnlinePlayer};
+use crate::position::{AXES, Axis, Position};
 use crate::reader::{Word, quote, read_partial};
 use crate::registry::{Builtin, CommandRegistry, Found};
-use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind};
+use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Suggestions {
@@ -167,27 +168,38 @@ fn in_tree<H>(
     walk.frontier(State::start(CommandTree::<H>::ROOT), &mut states);
 
     let at = Here { tree, walk: &walk, allowed, partial, cx };
-    for (state, named_only) in states {
+    for (state, reach) in states {
         if !allowed[state.node.0 as usize] {
             continue;
         }
 
-        if !named_only {
-            at.children(&state, found);
-        }
-
-        // A repeat has no children; what follows one element is another.
         let node = tree.node(state.node);
-        if !named_only
-            && let NodeKind::Argument { name, ty: ty @ ArgType::Repeat { .. } } = &node.kind
-        {
-            at.argument(name, ty, &state, found);
+        match reach {
+            Reach::Axes(typed) => {
+                at.axes(typed, found);
+                continue;
+            }
+            Reach::Open => {
+                at.children(&state, found);
+                at.inside(node, &state, found);
+            }
+            Reach::Named => {}
         }
 
         if node.run.is_some() {
             at.named(&state, found);
         }
     }
+}
+
+/// How far a reading of the line got.
+pub(crate) enum Reach {
+    /// On its node, the next word free.
+    Open,
+    /// Past named parameters, so only more of them follow.
+    Named,
+    /// Inside a position, after this many of its axes.
+    Axes(usize),
 }
 
 /// One suggestion pass over a tree: the walk, the caller's allowed nodes and the word typed.
@@ -200,6 +212,72 @@ struct Here<'a, H> {
 }
 
 impl<H> Here<'_, H> {
+    /// What the argument the reading stands on still takes: a repeat's next element, a scene.
+    fn inside(&self, node: &Node, state: &State, found: &mut Suggestions) {
+        let NodeKind::Argument { name, ty } = &node.kind else {
+            return;
+        };
+
+        match ty {
+            // A repeat has no children; what follows one element is another.
+            ArgType::Repeat { .. } => self.argument(name, ty, state, found),
+            ArgType::Location => self.scenes(name, state, found),
+            _ => {}
+        }
+    }
+
+    /// A location's scene, offered only right after its `x y z`.
+    fn scenes(&self, name: &str, state: &State, found: &mut Suggestions) {
+        let Ok(Position::Axes { scene: None, .. }) = state.args.position(name) else {
+            return;
+        };
+
+        let lookup_cx = LookupCx { target: state.target.as_ref(), parsed: &state.args };
+        let candidates = self
+            .cx
+            .lookup
+            .suggest(LookupKey::Scene, &self.partial.text, &lookup_cx);
+        self.names(LookupKey::Scene, &lookup_cx, &candidates, "", found);
+    }
+
+    /// `~` and the axes still to come, after `typed` of them.
+    fn axes(&self, typed: usize, found: &mut Suggestions) {
+        self.tilde(found);
+
+        let rest: Vec<String> = AXES[typed..]
+            .iter()
+            .map(|axis| format!("<{axis}>"))
+            .collect();
+        found.hints.push(rest.join(" "));
+    }
+
+    /// The first word of a position: online players by nickname, and `~`.
+    fn destinations(&self, ty: &ArgType, found: &mut Suggestions) {
+        let online = self.cx.players.online(&self.partial.text);
+        for player in &online {
+            self.nickname(player, &online, found);
+        }
+
+        self.tilde(found);
+        found.hints.push(ty.hint(""));
+    }
+
+    fn tilde(&self, found: &mut Suggestions) {
+        if !self.partial.quoted && starts_with("~", &self.partial.text) {
+            found.push("~".to_owned(), "~".to_owned());
+        }
+    }
+
+    /// A nickname goes in as typed when it reads back to this player alone, else as `@<uid>`.
+    fn nickname(&self, player: &OnlinePlayer, online: &[OnlinePlayer], found: &mut Suggestions) {
+        let nickname = &player.nickname;
+        let label = format!("{nickname} ({})", player.uid);
+        match player.reads_back(online, |word| self.walk.is_parameter(word)) {
+            true => found.push(quote(nickname, false), label),
+            false => found.push(format!("@{}", player.uid), label),
+        }
+    }
+
     fn children(&self, state: &State, found: &mut Suggestions) {
         let partial = self.partial;
         for (id, child) in self.tree.children(state.node) {
@@ -241,6 +319,7 @@ impl<H> Here<'_, H> {
                 self.names(*key, &lookup_cx, &candidates, "", found);
             }
             ArgType::Repeat { element, .. } => self.argument(name, element, state, found),
+            ArgType::Position | ArgType::Location => self.destinations(ty, found),
             _ => found.hints.push(ty.hint(name)),
         }
     }
@@ -277,12 +356,7 @@ impl<H> Here<'_, H> {
                 continue;
             }
 
-            let nickname = &player.nickname;
-            let label = format!("{nickname} ({})", player.uid);
-            match player.reads_back(&online, |word| self.walk.is_parameter(word)) {
-                true => found.push(quote(nickname, false), label),
-                false => found.push(format!("@{}", player.uid), label),
-            }
+            self.nickname(player, &online, found);
         }
     }
 
@@ -383,9 +457,9 @@ impl<H> Here<'_, H> {
 
 impl<H> Walk<'_, H> {
     /// Readings that take every word; flagged ones ended in named parameters, so only more follow.
-    pub(crate) fn frontier(&self, state: State, out: &mut Vec<(State, bool)>) {
+    pub(crate) fn frontier(&self, state: State, out: &mut Vec<(State, Reach)>) {
         let Some(word) = self.words.get(state.pos) else {
-            out.push((state, false));
+            out.push((state, Reach::Open));
             return;
         };
 
@@ -415,7 +489,7 @@ impl<H> Walk<'_, H> {
         if self.tree.node(state.node).run.is_some()
             && let Ok(done) = self.named(state)
         {
-            out.push((done, true));
+            out.push((done, Reach::Named));
         }
     }
 
@@ -425,7 +499,7 @@ impl<H> Walk<'_, H> {
         id: NodeId,
         word: &Word,
         named: bool,
-        out: &mut Vec<(State, bool)>,
+        out: &mut Vec<(State, Reach)>,
     ) {
         let supplied = matches!(self.cx.target, TargetSource::Supplied(_));
         let explicit = !word.quoted && word.text.starts_with('@');
@@ -448,11 +522,14 @@ impl<H> Walk<'_, H> {
         id: NodeId,
         name: &str,
         ty: &ArgType,
-        out: &mut Vec<(State, bool)>,
+        out: &mut Vec<(State, Reach)>,
     ) {
         let rest = &self.words[state.pos..];
         let taken = rest.iter().take_while(|word| !self.looks_named(word));
         match ty {
+            ArgType::Position | ArgType::Location => {
+                self.frontier_position(state, id, name, ty, out)
+            }
             ArgType::Greedy { .. } => {
                 let count = taken.count();
                 self.frontier(state.enter(id, state.pos + count), out);
@@ -471,6 +548,48 @@ impl<H> Walk<'_, H> {
                     self.frontier(next, out);
                 }
             }
+        }
+    }
+}
+
+impl<H> Walk<'_, H> {
+    /// Each reading of a position slot, and one inside it when the line ends among its axes.
+    fn frontier_position(
+        &self,
+        state: &State,
+        id: NodeId,
+        name: &str,
+        ty: &ArgType,
+        out: &mut Vec<(State, Reach)>,
+    ) {
+        let rest = &self.words[state.pos..];
+        match self.read_position(state) {
+            Ok(Reading::Player(uid)) => {
+                let position = Position::Player(uid);
+                self.frontier(self.take_position(state, id, name, position), out);
+            }
+            Ok(Reading::Axes(axes)) => {
+                let position = Position::Axes { axes, scene: None };
+                self.frontier(self.take_position(state, id, name, position), out);
+
+                let scene = rest
+                    .get(AXES.len())
+                    .filter(|word| !self.looks_named(word))
+                    .and_then(|word| self.scene(word, state).ok());
+                if *ty == ArgType::Location
+                    && let Some(scene) = scene
+                {
+                    let position = Position::Axes { axes, scene: Some(scene) };
+                    self.frontier(self.take_position(state, id, name, position), out);
+                }
+            }
+            Err(_) => {}
+        }
+
+        // The line ends among the axes, so the word being typed is the next one.
+        let all_axes = rest.iter().all(|word| Axis::parse(&word.text).is_some());
+        if rest.len() < AXES.len() && all_axes {
+            out.push((state.enter(id, self.words.len()), Reach::Axes(rest.len())));
         }
     }
 }
@@ -819,5 +938,43 @@ mod tests {
             found.hints,
             ["<seconds> (1 to 3,600 seconds, for example 90 or 1m30s)"]
         );
+    }
+
+    fn at_tp(line: &str) -> Suggestions {
+        let held = PermissionSet::all();
+        let cx = testing::context(&held, TargetSource::None);
+        let registry = CommandRegistry::new(vec![testing::tp(), testing::look()]).unwrap();
+
+        registry.suggest(line, line.len(), &cx)
+    }
+
+    #[test]
+    fn a_position_offers_online_players_and_a_tilde_first() {
+        let found = at_tp("tp @s ");
+
+        assert_eq!(inserts(&found), ["Lumine", "@7", "@8", "~"]);
+        assert_eq!(found.hints, ["<player|x y z [scene]>"]);
+        assert_eq!(inserts(&at_tp("tp @s ~")), ["~"]);
+        assert_eq!(inserts(&at_tp("tp @s lu")), ["Lumine"]);
+    }
+
+    #[test]
+    fn a_position_hints_the_axes_still_to_come() {
+        let one = at_tp("tp @s 1 ");
+        let two = at_tp("look @s ~ ~5 ");
+
+        assert_eq!(inserts(&one), ["~"]);
+        assert_eq!(one.hints, ["<y> <z>"]);
+        assert_eq!(two.hints, ["<z>"]);
+    }
+
+    #[test]
+    fn a_location_offers_scenes_after_three_coordinates_only() {
+        let found = at_tp("tp @s 1 2 ~ ");
+
+        assert_eq!(inserts(&found), ["Teyvat"]);
+        assert!(at_tp("look @s 1 2 ~ ").items.is_empty());
+        assert!(at_tp("tp @s lumine ").items.is_empty());
+        assert!(at_tp("tp @s 1 2 3 teyvat ").items.is_empty());
     }
 }

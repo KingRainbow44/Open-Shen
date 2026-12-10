@@ -2,15 +2,16 @@
 
 use std::cmp::Ordering;
 
-use open_shen_types::PermissionSet;
+use open_shen_types::{PermissionSet, Uid};
 
 use crate::arg::{ArgType, ArgValue};
 use crate::args::Args;
 use crate::error::{ErrorKind, Expectation, ParseError, closest};
 use crate::help::HelpLayout;
-use crate::lookup::{Lookup, LookupCx};
+use crate::lookup::{Lookup, LookupCx, LookupKey};
 use crate::named;
 use crate::player::{self, Caller, PlayerSpec, Players};
+use crate::position::{AXES, Axis, Position};
 use crate::reader::{self, Word, quote};
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, RunId, TargetRule};
 
@@ -579,6 +580,7 @@ impl<'a, H> Walk<'a, H> {
             ArgType::Player => self.player(state, id),
             ArgType::Greedy { max_chars } => self.greedy(state, id, name, *max_chars),
             ArgType::Repeat { min, .. } => self.repeat(state, id, name, ty, *min),
+            ArgType::Position | ArgType::Location => self.position(state, id, name, ty),
             ArgType::Unknown => self.unchecked(state, id, name),
             _ => {
                 let word = &self.words[state.pos];
@@ -835,6 +837,144 @@ impl<'a, H> Walk<'a, H> {
         })
     }
 
+    /// A player or `x y z`; a location may add a scene after `x y z` only.
+    fn position(&self, state: &State, id: NodeId, name: &str, ty: &ArgType) -> Result<State, Fail> {
+        let reading = self
+            .read_position(state)
+            .map_err(|(pos, kind)| Fail::specific(pos, state.node, kind, argument(name)))?;
+
+        match reading {
+            Reading::Player(uid) => {
+                let next = self.take_position(state, id, name, Position::Player(uid));
+                match self.walk(next) {
+                    Err(stopped) if *ty == ArgType::Location => {
+                        Err(self.scene_after_player(stopped, state.pos + 1))
+                    }
+                    walked => walked,
+                }
+            }
+            Reading::Axes(axes) if *ty == ArgType::Location => {
+                self.location_axes(state, id, name, axes)
+            }
+            Reading::Axes(axes) => {
+                let position = Position::Axes { axes, scene: None };
+                self.walk(self.take_position(state, id, name, position))
+            }
+        }
+    }
+
+    /// Three words that all read as axes, else one word as a player; the error's word on a miss.
+    pub(crate) fn read_position(&self, state: &State) -> Result<Reading, (usize, ErrorKind)> {
+        let rest = &self.words[state.pos..];
+        let words = &rest[..rest.len().min(AXES.len())];
+        let axes: Vec<Option<Axis>> = words.iter().map(|word| Axis::parse(&word.text)).collect();
+        if let [Some(x), Some(y), Some(z)] = axes[..] {
+            return Ok(Reading::Axes([x, y, z]));
+        }
+
+        let Some(first) = words.first() else {
+            return Err((state.pos, ErrorKind::Incomplete));
+        };
+        let meant_axes = first.text.starts_with('~') || first.text.parse::<f32>().is_ok();
+
+        match player::one(first, self.cx.caller, self.cx.players) {
+            Ok(uid) => Ok(Reading::Player(uid)),
+            Err(kind) if !meant_axes => Err((state.pos, kind)),
+            Err(_) => match axes.iter().position(Option::is_none) {
+                Some(at) => {
+                    let got = words[at].text.as_str().into();
+                    Err((
+                        state.pos + at,
+                        ErrorKind::NotACoordinate { axis: AXES[at], got },
+                    ))
+                }
+                None => Err((
+                    state.pos + axes.len(),
+                    ErrorKind::ShortPosition { got: axes.len() },
+                )),
+            },
+        }
+    }
+
+    /// `x y z`, then a scene when the next word reads as one, else none.
+    fn location_axes(
+        &self,
+        state: &State,
+        id: NodeId,
+        name: &str,
+        axes: [Axis; 3],
+    ) -> Result<State, Fail> {
+        let mut fails = Vec::new();
+        let at = state.pos + AXES.len();
+        if let Some(word) = self.words.get(at).filter(|word| !self.looks_named(word)) {
+            match self.scene(word, state) {
+                Ok(scene) => {
+                    let position = Position::Axes { axes, scene: Some(scene) };
+                    match self.walk(self.take_position(state, id, name, position)) {
+                        Ok(done) => return Ok(done),
+                        Err(fail) => fails.push(fail),
+                    }
+                }
+                Err(kind) => fails.push(Fail::specific(at, state.node, kind, argument("scene"))),
+            }
+        }
+
+        let position = Position::Axes { axes, scene: None };
+        match self.walk(self.take_position(state, id, name, position)) {
+            Ok(done) => Ok(done),
+            Err(fail) => {
+                fails.push(fail);
+                Err(Fail::furthest(fails))
+            }
+        }
+    }
+
+    /// A scene id or name, through the same lookup a `scene` argument uses.
+    pub(crate) fn scene(&self, word: &Word, state: &State) -> Result<u32, ErrorKind> {
+        let scene = ArgType::lookup(LookupKey::Scene);
+
+        match self.parse_value(&scene, "scene", word, state)? {
+            ArgValue::Id(id) => Ok(id),
+            _ => Err(ErrorKind::BadId {
+                noun: LookupKey::Scene.noun(),
+                got: word.text.as_str().into(),
+            }),
+        }
+    }
+
+    /// The word past a player was nothing the tree takes, so it was meant as a scene.
+    fn scene_after_player(&self, stopped: Fail, at: usize) -> Fail {
+        let unread = matches!(stopped.kind, FailKind::Weak(_)) && stopped.pos == at;
+        match self.words.get(at) {
+            Some(word) if unread => {
+                let kind = ErrorKind::SceneAfterPlayer { got: word.text.as_str().into() };
+                Fail::specific(at, stopped.node, kind, argument("scene"))
+            }
+            _ => stopped,
+        }
+    }
+
+    /// On the position's node, past the one, three or four words `position` was read from.
+    pub(crate) fn take_position(
+        &self,
+        state: &State,
+        id: NodeId,
+        name: &str,
+        position: Position,
+    ) -> State {
+        let words = match &position {
+            Position::Player(_) => 1,
+            Position::Axes { scene, .. } => AXES.len() + usize::from(scene.is_some()),
+        };
+
+        let mut next = state.enter(id, state.pos + words);
+        let value = ArgValue::Position(position);
+        value.canonical(&mut next.canonical);
+        next.args.insert(name, value);
+
+        next
+    }
+
     /// Every word from here on must be a named parameter in scope, each at most once.
     pub(crate) fn named(&self, mut state: State) -> Result<State, Fail> {
         let scope = state.scope(self.tree);
@@ -921,6 +1061,13 @@ impl<'a, H> Walk<'a, H> {
 
         Fail::specific(state.pos, state.node, kind, Expectation::Parameter)
     }
+}
+
+/// What a position slot's words read as, before a location looks for its scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Reading {
+    Player(Uid),
+    Axes([Axis; 3]),
 }
 
 fn argument(name: &str) -> Expectation {
@@ -1305,8 +1452,8 @@ mod tests {
         );
         assert_eq!(
             tp.error(),
-            "\"100000002\" reads both as the target and as <x> for the remembered target. Write \
-             the target as @<uid> or @s."
+            "\"100000002\" reads both as the target and as <location> for the remembered target. \
+             Write the target as @<uid> or @s."
         );
         assert_eq!(
             remembered(testing::tp(), "tp @100000002 1 2 3").target(),
@@ -1652,5 +1799,166 @@ mod tests {
         let canonical = run.parsed.as_ref().unwrap().canonical_line(&run.tree);
 
         assert_eq!(canonical, "announce 90 \"Hi\"");
+    }
+
+    fn located(axes: [Axis; 3], scene: Option<u32>) -> Position {
+        Position::Axes { axes, scene }
+    }
+
+    fn position(run: &Run, name: &str) -> Position {
+        run.args().position(name).unwrap().clone()
+    }
+
+    #[test]
+    fn a_position_reads_one_player_or_three_coordinates() {
+        let player = typed(testing::look(), "look @s lumine");
+        let axes = typed(testing::look(), "look @s 1 2.5 -3");
+
+        assert_eq!(position(&player, "at"), Position::Player(LUMINE));
+        assert_eq!(
+            position(&axes, "at"),
+            located([1.0, 2.5, -3.0].map(Axis::Absolute), None)
+        );
+    }
+
+    #[test]
+    fn each_axis_is_absolute_or_relative_on_its_own() {
+        let run = typed(testing::look(), "look @s ~ 200 ~-5");
+
+        let axes = [
+            Axis::Relative(0.0),
+            Axis::Absolute(200.0),
+            Axis::Relative(-5.0),
+        ];
+        assert_eq!(position(&run, "at"), located(axes, None));
+    }
+
+    #[test]
+    fn three_coordinates_win_over_a_known_uid_and_one_word_is_a_player() {
+        let coordinates = typed(testing::look(), "look @s 100000002 1 2");
+        let player = typed(testing::look(), "look @s 100000002");
+
+        let axes = [100_000_002.0, 1.0, 2.0].map(Axis::Absolute);
+        assert_eq!(position(&coordinates, "at"), located(axes, None));
+        assert_eq!(position(&player, "at"), Position::Player(LUMINE));
+    }
+
+    #[test]
+    fn at_s_is_the_callers_uid_and_many_players_are_refused() {
+        let me = typed(testing::look(), "look @s @s");
+        let many = typed(testing::look(), "look @s @a");
+
+        assert_eq!(position(&me, "at"), Position::Player(ME));
+        assert_eq!(
+            many.error(),
+            "\"@a\" names more than one player, and a position names one. Type @<uid> or a \
+             nickname."
+        );
+    }
+
+    #[test]
+    fn two_coordinates_are_refused_as_neither_form() {
+        let run = typed(testing::look(), "look @s 1 2");
+        let error = run.parsed.as_ref().unwrap_err();
+
+        assert_eq!(
+            run.error(),
+            "A position is one player or three coordinates, x y z, but got 2 coordinates."
+        );
+        assert_eq!(error.span, 11..11);
+    }
+
+    #[test]
+    fn a_word_that_is_no_coordinate_is_named_with_its_axis() {
+        let cases = [
+            ("look @s ~abc 2 3", "x", "~abc"),
+            ("look @s 1 inf 3", "y", "inf"),
+            ("look @s 1 2 NaN", "z", "NaN"),
+        ];
+
+        for (line, axis, got) in cases {
+            let run = typed(testing::look(), line);
+
+            assert_eq!(
+                run.parsed.as_ref().unwrap_err().kind,
+                ErrorKind::NotACoordinate { axis, got: got.into() },
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_word_neither_player_nor_coordinate_answers_as_a_player() {
+        let run = typed(testing::look(), "look @s Lumi");
+
+        assert_eq!(run.error(), "No online player is called \"Lumi\".");
+    }
+
+    #[test]
+    fn a_position_takes_no_scene() {
+        let run = typed(testing::look(), "look @s 1 2 3 3");
+
+        assert_eq!(run.error(), "The command ends before \"3\".");
+    }
+
+    #[test]
+    fn a_location_takes_a_scene_after_three_coordinates() {
+        let run = typed(testing::tp(), "tp @s 1 ~ 3 teyvat");
+
+        let axes = [
+            Axis::Absolute(1.0),
+            Axis::Relative(0.0),
+            Axis::Absolute(3.0),
+        ];
+        assert_eq!(position(&run, "location"), located(axes, Some(3)));
+        assert_eq!(
+            typed(testing::tp(), "tp @s 1 2 3 99").error(),
+            "No scene has the id 99."
+        );
+    }
+
+    #[test]
+    fn a_location_refuses_a_scene_after_a_player() {
+        let run = typed(testing::tp(), "tp @s lumine 3");
+
+        assert_eq!(
+            run.error(),
+            "A scene may only follow three coordinates, x y z, so \"3\" cannot follow a player."
+        );
+    }
+
+    #[test]
+    fn a_relative_axis_stays_relative_in_the_canonical_line() {
+        let run = typed(testing::tp(), "tp @s ~ ~10 ~-2.5 3");
+
+        let canonical = run.parsed.as_ref().unwrap().canonical_line(&run.tree);
+
+        assert_eq!(canonical, "tp ~ ~10 ~-2.5 3");
+    }
+
+    #[test]
+    fn positions_parse_back_from_their_canonical_line() {
+        type Case = (fn() -> CommandDef<Handler>, &'static str);
+        let cases: [Case; 5] = [
+            (testing::tp, "tp @s ~ ~10 ~-2.5"),
+            (testing::tp, "tp @s lumine"),
+            (testing::tp, "tp @s @s"),
+            (testing::tp, "tp @s 1 ~ 3 teyvat"),
+            (testing::look, "look @s -1 2e3 ~0"),
+        ];
+
+        for (def, line) in cases {
+            let first = typed(def(), line);
+            let parsed = first.parsed.as_ref().unwrap();
+            let canonical = parsed.canonical_line(&first.tree);
+
+            let again = parse_as(
+                def(),
+                &canonical,
+                TargetSource::Supplied(PlayerSpec::Caller),
+            );
+
+            assert_eq!(again.parsed.unwrap().args, parsed.args, "{canonical}");
+        }
     }
 }

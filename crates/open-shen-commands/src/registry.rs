@@ -573,9 +573,12 @@ impl<H> CommandTree<H> {
                     && self.valid_type(element, false)
                     && !has_children
             }
-            ArgType::Word { .. } | ArgType::Lookup { .. } | ArgType::Player | ArgType::Unknown => {
-                true
-            }
+            ArgType::Word { .. }
+            | ArgType::Lookup { .. }
+            | ArgType::Player
+            | ArgType::Position
+            | ArgType::Location
+            | ArgType::Unknown => true,
         }
     }
 
@@ -852,6 +855,24 @@ mod tests {
                 ),
                 "{min} to {max}"
             );
+        }
+    }
+
+    #[test]
+    fn a_position_repeated_or_as_a_named_parameter_fails_the_build() {
+        let repeated = command("go", "command.go")
+            .then(arg("stops", ArgType::repeat(ArgType::Position, 1)).runs("go"));
+        let named = command("go", "command.go").then(
+            arg("speed", ArgType::int(1, 9))
+                .named("at", "at", ArgType::Location)
+                .runs("go"),
+        );
+
+        for def in [repeated, named] {
+            assert!(matches!(
+                built(vec![def]).err(),
+                Some(RegistryError::BadArgType { .. })
+            ));
         }
     }
 

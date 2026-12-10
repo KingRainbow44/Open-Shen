@@ -43,6 +43,8 @@ impl Lookup for Pack {
             }
             (LookupKey::CatchableMonster, "crab") => Resolved::One(CRAB + 1),
             (LookupKey::MonsterAffix, "fire") => Resolved::One(1),
+            (LookupKey::Scene, "teyvat" | "3") => Resolved::One(3),
+            (LookupKey::Scene, _) => Resolved::None { closest: Vec::new() },
             (LookupKey::Talk, "7") => match (cx.parsed.id("scene"), cx.target) {
                 (Ok(scene), Some(_)) => Resolved::One(scene * 100 + 7),
                 _ => Resolved::None { closest: Vec::new() },
@@ -67,6 +69,7 @@ impl Lookup for Pack {
                 candidate(35104, "Prologue"),
                 candidate(35200, "Song of the Dragon"),
             ],
+            LookupKey::Scene => vec![candidate(3, "Teyvat")],
             _ => Vec::new(),
         };
 
@@ -267,21 +270,18 @@ pub(crate) fn prop() -> CommandDef<Handler> {
         )
 }
 
-/// `tp <player> <x> <y> <z> [scene]`: floats, then a scene id.
+/// `tp <player> <location>`: another player, or `x y z` and a scene.
 pub(crate) fn tp() -> CommandDef<Handler> {
-    let coordinate = |name| arg(name, ArgType::float(f32::MIN, f32::MAX));
+    command("tp", "command.tp")
+        .target(TargetRule::Online)
+        .then(player().then(arg("location", ArgType::Location).runs("tp")))
+}
 
-    command("tp", "command.tp").target(TargetRule::Online).then(
-        player().then(
-            coordinate("x").then(
-                coordinate("y").then(
-                    coordinate("z")
-                        .optional(arg("scene", ArgType::int(1, 99_999)))
-                        .runs("tp"),
-                ),
-            ),
-        ),
-    )
+/// `look <player> <position>`: a position with no scene.
+pub(crate) fn look() -> CommandDef<Handler> {
+    command("look", "command.look")
+        .target(TargetRule::Online)
+        .then(player().then(arg("at", ArgType::Position).runs("look")))
 }
 
 /// `drop <player> <item>` with an `x` parameter beside the item slot.

@@ -188,6 +188,8 @@ message CommandArgType
   field 7 greedy CommandGreedyArg implicit oneof kind
   field 8 repeat CommandRepeatArg implicit oneof kind
   field 9 duration CommandDurationArg implicit oneof kind
+  field 10 position CommandPositionArg implicit oneof kind
+  field 11 location CommandLocationArg implicit oneof kind
 message CommandArgument
   field 1 name string implicit
   field 2 arg_type CommandArgType implicit
@@ -218,6 +220,7 @@ message CommandIntArg
 message CommandLiteral
   field 1 name string implicit
   field 2 aliases string repeated
+message CommandLocationArg
 message CommandLookupArg
   field 1 key string implicit
   field 2 checked bool implicit
@@ -228,6 +231,7 @@ message CommandNamedParam
   field 4 requires string implicit
   field 5 summary string implicit
 message CommandPlayerArg
+message CommandPositionArg
 message CommandRepeatArg
   field 1 element CommandArgType implicit
   field 2 min uint64 implicit

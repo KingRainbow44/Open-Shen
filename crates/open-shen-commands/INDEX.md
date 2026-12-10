@@ -9,8 +9,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 
 ---
 
-- `src/arg.rs`: `ArgType` (int, float, duration, word, choice, lookup, player, greedy, repeat,
-  and the unknown-type fallback), `ArgValue`, single-word parsing and canonical forms;
+- `src/arg.rs`: `ArgType` (int, float, duration, word, choice, lookup, player, position,
+  location, greedy, repeat, and the unknown-type fallback), `ArgValue`, single-word parsing and
+  canonical forms;
   `duration_seconds` reads `90` or descending `d`, `h`, `m`, `s` groups (`1h30m`) as seconds.
 - `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
   panicking.
@@ -40,6 +41,9 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   `command_name`.
 - `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait, `Caller` and
   `OnlinePlayer::reads_back`, `Candidate::reads_back` for a nickname in a player slot.
+- `src/position.rs`: `Position` (a player, or three `Axis` values, absolute or `~` relative, and a
+  location's scene), `Origin`, the caller's scene and position, and `Unresolved`, why `~` could not
+  be made absolute.
 - `src/reader.rs`: The tokenizer every frontend reads lines with, the CLI's `command_line` its
   inverse, with spans, partial reads, `quote` and `Word::typed`, a word written back as typed.
 - `src/registry.rs`: `CommandRegistry` with the `help` and `target` builtins, other games'
@@ -52,7 +56,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   `unity_rich`, chat messages packed by whole lines with player text unable to open a tag
   (`unity_rich_ending` adds a closing line where it fits).
 - `src/suggest.rs`: `CommandRegistry::suggest`, completion at a cursor within the caller's
-  grants: commands, literals, players, names, parameters and their values, hints.
+  grants: commands, literals, players, names, parameters and their values, positions (nicknames,
+  `~`, the axes left, a location's scene), hints.
 - `src/testing.rs`: Test-only fixtures: a stub pack, online players and sample commands.
 - `src/text.rs`: `Style`, `Span`, `Text`, `Reply` with its chat `breaks`, and the `text!` macro.
 - `src/tree.rs`: `CommandTree`, its nodes and the builder: `command`, `literal`, `arg`, `param`,

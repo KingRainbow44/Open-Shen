@@ -6,7 +6,7 @@ use std::ops::Range;
 use open_shen_types::Uid;
 
 use crate::lookup::Candidate;
-use crate::text::{Reply, Text, thousands};
+use crate::text::{Reply, Text, counted, thousands};
 use crate::tree::NodeId;
 
 /// One chat message; an ambiguity lists only the candidates that fit in it.
@@ -169,6 +169,21 @@ pub enum ErrorKind {
     NoSuchPlayer { name: Box<str> },
     #[error("\"{name}\" names {} online players: {}. Type the uid instead.", .uids.len(), list(.uids))]
     AmbiguousPlayer { name: Box<str>, uids: Vec<Uid> },
+    #[error("Expected a coordinate for {axis}, such as 120, ~ or ~-5, but got \"{got}\".")]
+    NotACoordinate { axis: &'static str, got: Box<str> },
+    #[error(
+        "A position is one player or three coordinates, x y z, but got {}.",
+        counted(*.got as i64, "coordinate", "coordinates")
+    )]
+    ShortPosition { got: usize },
+    #[error(
+        "\"{got}\" names more than one player, and a position names one. Type @<uid> or a nickname."
+    )]
+    ManyAsPosition { got: Box<str> },
+    #[error(
+        "A scene may only follow three coordinates, x y z, so \"{got}\" cannot follow a player."
+    )]
+    SceneAfterPlayer { got: Box<str> },
     #[error("The {name} is {chars} characters long, over the limit of {max}.")]
     TooLong {
         name: Box<str>,
