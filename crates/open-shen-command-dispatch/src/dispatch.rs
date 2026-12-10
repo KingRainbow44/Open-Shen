@@ -558,7 +558,8 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node).into();
         }
 
-        let args = match self.resolved(args, cx.caller, target.as_slice(), origin) {
+        let online = |uid| cx.players.known(uid);
+        let args = match self.resolved(args, cx.caller, online, target.as_slice(), origin) {
             Ok(args) => args,
             Err(step) => return step.into(),
         };
@@ -586,6 +587,7 @@ impl<K: Hooks> Dispatcher<K> {
         &self,
         mut args: Args,
         caller: open_shen_commands::Caller,
+        online: impl Fn(Uid) -> bool,
         targets: &[Uid],
         origin: Option<&Origin>,
     ) -> Result<Args, Step<K::Local>> {
@@ -595,11 +597,11 @@ impl<K: Hooks> Dispatcher<K> {
                 .is_some_and(|me| self.hooks.same_world(me, uid))
         };
         let outside = match args.holds_relative() {
-            true => outside_world(caller.uid(), targets, in_world),
+            true => outside_world(caller.uid(), targets, in_world, online),
             false => None,
         };
         let resolved = match outside {
-            Some(uid) => Err(Unresolved::OtherWorld { uid }),
+            Some(unresolved) => Err(unresolved),
             None => args.resolve_positions(caller, origin),
         };
 
@@ -673,7 +675,8 @@ impl<K: Hooks> Dispatcher<K> {
             return row.step(line, node);
         }
 
-        let args = match self.resolved(args, caller, &uids, origin.as_ref()) {
+        // `@a` and `@w` list only online players.
+        let args = match self.resolved(args, caller, |_| true, &uids, origin.as_ref()) {
             Ok(args) => args,
             Err(step) => return step,
         };
@@ -998,20 +1001,25 @@ fn no_world(remembers: Remembers) -> &'static str {
     }
 }
 
-/// The first of `targets` outside the caller's world, whose scene ids `~` would misread.
+/// Why `~` can't move the first of `targets` outside the caller's world.
 ///
 /// An operator has no world; their `~` is refused for having no position instead.
 fn outside_world(
     caller: Option<Uid>,
     targets: &[Uid],
     in_world: impl Fn(Uid) -> bool,
-) -> Option<Uid> {
+    online: impl Fn(Uid) -> bool,
+) -> Option<Unresolved> {
     let caller = caller?;
-
-    targets
+    let uid = targets
         .iter()
         .copied()
-        .find(|uid| *uid != caller && !in_world(*uid))
+        .find(|uid| *uid != caller && !in_world(*uid))?;
+
+    match online(uid) {
+        true => Some(Unresolved::OtherWorld { uid }),
+        false => Some(Unresolved::Offline { uid }),
+    }
 }
 
 /// Whose position `~` reads: a player whose line holds an unquoted word starting with `~`.
@@ -1394,15 +1402,27 @@ mod tests {
     #[test]
     fn a_tilde_moves_only_the_caller_or_a_player_in_their_world() {
         let (me, beside, away) = (Uid(100_000_001), Uid(100_000_002), Uid(100_000_003));
+        let gone = Uid(100_000_004);
         let in_world = |uid: Uid| uid == beside;
+        let online = |uid: Uid| uid != gone;
+        let outside = |caller, targets: &[Uid]| outside_world(caller, targets, in_world, online);
 
-        assert_eq!(outside_world(Some(me), &[me], in_world), None);
-        assert_eq!(outside_world(Some(me), &[beside], in_world), None);
+        assert_eq!(outside(Some(me), &[me]), None);
+        assert_eq!(outside(Some(me), &[beside]), None);
         assert_eq!(
-            outside_world(Some(me), &[beside, away], in_world),
-            Some(away)
+            outside(Some(me), &[beside, away]),
+            Some(Unresolved::OtherWorld { uid: away })
         );
-        assert_eq!(outside_world(None, &[away], in_world), None);
+        assert_eq!(outside(None, &[away]), None);
+    }
+
+    #[test]
+    fn a_tilde_for_an_offline_player_says_they_are_offline() {
+        let (me, gone) = (Uid(100_000_001), Uid(100_000_004));
+
+        let refused = outside_world(Some(me), &[gone], |_| false, |uid| uid != gone);
+
+        assert_eq!(refused, Some(Unresolved::Offline { uid: gone }));
     }
 
     #[test]
