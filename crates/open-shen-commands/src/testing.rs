@@ -304,6 +304,28 @@ pub(crate) fn heal() -> CommandDef<Handler> {
         .then(player().runs("heal"))
 }
 
+/// Every branch takes a `grant`, two of them the same one, so `admin.proto` alone runs none.
+pub(crate) fn proto() -> CommandDef<Handler> {
+    let version = || arg("version", ArgType::word("<version>"));
+
+    command("proto", "admin.proto")
+        .then(
+            literal("remap")
+                .grant("admin.proto.remap")
+                .then(version().runs("remap")),
+        )
+        .then(
+            literal("clear")
+                .grant("admin.proto.remap")
+                .then(version().runs("clear")),
+        )
+        .then(
+            literal("load")
+                .grant("admin.proto.schema")
+                .then(version().runs("load")),
+        )
+}
+
 pub(crate) fn registry() -> CommandRegistry<Handler> {
     let defs = vec![
         give(),

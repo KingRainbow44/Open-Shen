@@ -14,10 +14,11 @@ detection, the per-version decode and encode, limits and the operator protocol c
   500 frames per 5000 ms, `close_on_packet_flood` off by default, `cmd_frequency` rows by
   command name, none by default),
   `max_inbound_bytes`, `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
-  `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
+  `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`;
+  `stdin_commands`, set only in code, off when the all-in-one leaves stdin to the game.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
-  down watcher, sdk account change watcher, the proto operations service, load report, encode
-  drop reader and node presence,
+  down watcher, sdk account change watcher, the proto operations service, the stdin `proto`
+  reader when `stdin_commands` is on, load report, encode drop reader and node presence,
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
   routing's drain hook before the udp stop, an error when the udp task dies, during the drain
   too) and `GateError`.

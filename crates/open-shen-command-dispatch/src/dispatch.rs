@@ -12,7 +12,7 @@ use open_shen_commands::{
     OnlinePlayer, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource, Text, text,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, audit_outcome, flag_node,
+    AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
 };
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ListCommandsReq;
@@ -125,6 +125,7 @@ enum RunKind<L> {
     Route(Box<AdminRequest>),
     Local(L),
     Account(AccountCall),
+    Proto(ProtoOp),
 }
 
 impl Executed {
@@ -473,7 +474,8 @@ impl<K: Hooks> Dispatcher<K> {
                 let reply = denied.reply();
                 match registry.find(&denied.command) {
                     Some(Found::Command(tree)) => {
-                        let (step, remembered) = refusal(tree, line, &cx, denied.node, reply);
+                        let missing = denied.node.as_str();
+                        let (step, remembered) = refusal(tree, line, &cx, missing, reply);
                         return Plan { planned: step.into(), remembered };
                     }
                     _ => Step::Done(Executed::invalid(reply)).into(),
@@ -571,6 +573,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Ok(Prepared::Local(local)) => RunKind::Local(local),
             Ok(Prepared::Account(account)) => RunKind::Account(account),
+            Ok(Prepared::Proto(op)) => RunKind::Proto(op),
             Err(reply) => return Err(Box::new(Step::Done(Executed::invalid(reply)))),
         };
 
@@ -668,6 +671,13 @@ impl<K: Hooks> Dispatcher<K> {
                 let typed = run.row.line;
                 Box::pin(async move { account_call(router, caller, held, account, typed).await })
             }
+            RunKind::Proto(op) => {
+                let (caller, typed) = (line.caller.clone(), run.row.line);
+                Box::pin(async move {
+                    let sent = router.proto_op(&caller, None, op, Some(typed)).await;
+                    sent.map(|outcome| outcome.reply())
+                })
+            }
         }
     }
 
@@ -720,11 +730,11 @@ impl LineRow<'_> {
             node.as_str()
         ));
 
-        self.refused(line, node, reply)
+        self.refused(line, node.as_str(), reply)
     }
 
-    fn refused<L>(&self, line: &Line<'_>, node: PermissionNode, reply: Reply) -> Step<L> {
-        let refused = AdminError::PermissionDenied(node.as_str().to_owned());
+    fn refused<L>(&self, line: &Line<'_>, missing: &str, reply: Reply) -> Step<L> {
+        let refused = AdminError::PermissionDenied(missing.to_owned());
 
         Step::Refused(Executed::failed(reply, refused), self.row(line))
     }
@@ -735,7 +745,7 @@ fn refusal<H, L>(
     tree: &CommandTree<H>,
     line: &Line<'_>,
     cx: &Context<'_>,
-    node: PermissionNode,
+    missing: &str,
     reply: Reply,
 ) -> (Step<L>, bool) {
     let all = PermissionSet::all();
@@ -764,7 +774,7 @@ fn refusal<H, L>(
         canonical: &canonical,
     };
 
-    (row.refused(line, node, reply), remembered)
+    (row.refused(line, missing, reply), remembered)
 }
 
 /// A line no command parsed: unknown, refused as unknown, or wrong.
@@ -787,12 +797,30 @@ fn invalid<H, L>(
         Some(Found::Command(tree)) if !help && !tree.allows_any(line.permissions) => {
             match tree.permission() {
                 // No aim line: it would show the command exists.
-                Some(node) => refusal(tree, line, cx, node.clone(), reply).0,
+                Some(node) => refusal(tree, line, cx, &missing(tree, node, line.text), reply).0,
                 None => Step::Done(Executed::invalid(reply)),
             }
         }
         Some(_) => Step::Done(Executed::invalid(reply)),
     }
+}
+
+/// What a caller holding none of `tree`'s nodes lacks: `node`, or what the typed branch grants.
+fn missing<H>(tree: &CommandTree<H>, node: &PermissionNode, line: &str) -> String {
+    if tree.names_own_node() {
+        return node.as_str().to_owned();
+    }
+
+    let root = CommandTree::<H>::ROOT;
+    let words = command_words(line);
+    let branch = words.get(1).and_then(|word| {
+        tree.children(root)
+            .find(|(_, child)| child.kind.matches_literal(word))
+    });
+    let grants = tree.grants_through(branch.map_or(root, |(id, _)| id));
+    let grants: Vec<&str> = grants.iter().map(PermissionNode::as_str).collect();
+
+    grants.join(" or ")
 }
 
 /// A flag's node is known only once the handler built its op: `quest accept --force`.
@@ -917,7 +945,7 @@ fn command_words(line: &str) -> Vec<String> {
 mod tests {
     use open_shen_commands::{
         ArgType, Candidate, LookupCx, LookupKey, OnlinePlayer, RAW_WORDS, Resolved, TargetRule,
-        arg, command, player,
+        arg, command, literal, player,
     };
     use open_shen_transport::proto::{CommandInfo, ListCommandsRsp, RegisteredCommand};
 
@@ -985,6 +1013,47 @@ mod tests {
         let after = gate.claim();
 
         assert_eq!([first, soon, early, after], [true, false, false, true]);
+    }
+
+    /// `proto`, whose branches all take a `grant`, and `quest`, whose literals imply theirs.
+    fn granted_and_implied() -> CommandRegistry<()> {
+        let branch = |word: &str, grant: &str| {
+            let version = arg("version", ArgType::word("<version>")).runs(());
+            literal(word).grant(grant).then(version)
+        };
+        let proto = command("proto", "admin.proto")
+            .then(branch("remap", "admin.proto.remap"))
+            .then(branch("clear", "admin.proto.remap"))
+            .then(branch("load", "admin.proto.schema"));
+        let quest = command("quest", "command.quest")
+            .then(literal("accept").then(arg("quest", ArgType::int(1, 99_999)).runs(())));
+
+        CommandRegistry::new(vec![proto, quest]).unwrap()
+    }
+
+    /// The error a caller holding only `command.give` is refused `text` with.
+    fn refused_with(text: &str) -> Option<AdminError> {
+        let held = PermissionSet::parse("command.give").unwrap();
+        let line = snow_line(&held, text);
+        let cx = context(&line, &Mora, &Lumine);
+        let registry = granted_and_implied();
+
+        match invalid::<(), ()>(&registry, &line, &cx, Reply::error("Unknown.")) {
+            Step::Refused(executed, _) => executed.error,
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_caller_holding_no_node_of_a_granted_command_is_refused_the_nodes_its_line_needs() {
+        let denied = |node: &str| Some(AdminError::PermissionDenied(node.to_owned()));
+        let either = denied("admin.proto.remap or admin.proto.schema");
+
+        assert_eq!(refused_with("proto clear v72"), denied("admin.proto.remap"));
+        assert_eq!(refused_with("proto LOAD v72"), denied("admin.proto.schema"));
+        assert_eq!(refused_with("proto"), either);
+        assert_eq!(refused_with("proto bogus v72"), either);
+        assert_eq!(refused_with("quest accept 351"), denied("command.quest"));
     }
 
     #[test]
@@ -1155,7 +1224,7 @@ mod tests {
             let cx = context(&line, &Mora, &Lumine);
             let tree = &registry.commands()[0];
 
-            refusal::<_, ()>(tree, &line, &cx, node.clone(), Reply::error("Denied.")).1
+            refusal::<_, ()>(tree, &line, &cx, node.as_str(), Reply::error("Denied.")).1
         };
 
         assert!(refused_on_memory("give mora"));

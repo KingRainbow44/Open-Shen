@@ -590,6 +590,7 @@ impl AdminRouter {
         caller: &Caller,
         region: Option<Region>,
         op: ProtoOp,
+        line: Option<CommandLine>,
     ) -> Result<AdminOutcome, AdminError> {
         let scope = self.scope(region.as_ref());
         let name = match &op {
@@ -607,7 +608,8 @@ impl AdminRouter {
             Err(error) => error.to_string(),
         };
 
-        self.record(caller, &name, &scope, None, outcome).await;
+        self.write_line(caller, &name, &scope, None, line, outcome)
+            .await;
 
         match sent? {
             report if report.unreached == report.gates => {
@@ -4449,7 +4451,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
-            .proto_op(&token(), None, remap())
+            .proto_op(&token(), None, remap(), None)
             .await
             .unwrap();
 
@@ -4501,7 +4503,7 @@ mod tests {
             ..ProtoLoadSchemaReq::default()
         });
 
-        let ran = router(&bus).proto_op(&token(), None, load).await;
+        let ran = router(&bus).proto_op(&token(), None, load, None).await;
 
         assert_eq!(
             ran.unwrap().lines,
@@ -4526,7 +4528,7 @@ mod tests {
         let mut audits = audits(&bus).await;
         let router = router(&bus);
 
-        let run = tokio::spawn(async move { router.proto_op(&token(), None, remap()).await });
+        let run = tokio::spawn(async move { router.proto_op(&token(), None, remap(), None).await });
         let append = audits.next().await.unwrap();
         let outcome = append.message.entry.clone().unwrap().outcome;
         append.reply(&AppendAuditRsp::default()).await.unwrap();
@@ -4557,6 +4559,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_proto_op_typed_as_a_command_is_audited_with_both_lines() {
+        let bus = InProcessBus::new();
+        let servers = vec![server_info(ServiceKind::Gate, 1, ServerStatus::LIVE)];
+        let _lists = listed(&bus, servers).await;
+        let _gate = remapper(&bus, 1, "").await;
+        let mut audits = audits(&bus).await;
+        let router = router(&bus);
+        let line = CommandLine {
+            typed: "PROTO remap v72 SceneEntityInfo.entity_id=9".to_owned(),
+            canonical: "proto remap v72 SceneEntityInfo.entity_id=9".to_owned(),
+        };
+
+        let run =
+            tokio::spawn(async move { router.proto_op(&token(), None, remap(), Some(line)).await });
+        let append = audits.next().await.unwrap();
+        let entry = append.message.entry.clone().unwrap();
+        append.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        assert!(run.await.unwrap().is_ok());
+        assert_eq!(
+            (
+                entry.op.as_str(),
+                entry.line.as_str(),
+                entry.canonical_line.as_str()
+            ),
+            (
+                "proto_remap v72",
+                "PROTO remap v72 SceneEntityInfo.entity_id=9",
+                "proto remap v72 SceneEntityInfo.entity_id=9"
+            )
+        );
+    }
+
+    #[tokio::test]
     async fn a_proto_op_no_gate_took_is_an_error_naming_each_gate() {
         let bus = InProcessBus::new();
         let servers = vec![
@@ -4568,7 +4604,7 @@ mod tests {
         let _second = remapper(&bus, 2, "no field SceneEntityInfo.entity_id").await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+        let ran = router(&bus).proto_op(&token(), None, remap(), None).await;
 
         let lines = "Gate 1 could not apply the remaps for v72: no field \
                      SceneEntityInfo.entity_id. Gate 2 could not apply the remaps for v72: no \
@@ -4586,7 +4622,7 @@ mod tests {
         let _lists = listed(&bus, servers).await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+        let ran = router(&bus).proto_op(&token(), None, remap(), None).await;
 
         assert_eq!(ran, Err(AdminError::Unavailable("gate".to_owned())));
     }
@@ -4597,7 +4633,7 @@ mod tests {
         let _lists = listed(&bus, Vec::new()).await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+        let ran = router(&bus).proto_op(&token(), None, remap(), None).await;
 
         assert_eq!(ran, Err(AdminError::Unavailable("gate".to_owned())));
     }

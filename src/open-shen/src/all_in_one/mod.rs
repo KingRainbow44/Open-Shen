@@ -333,6 +333,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
     }
 
     merge_dispatch_into_sdk(&mut servers);
+    leave_stdin_to_the_console(&mut servers);
     let budget = shutdown_budget(&common, &servers);
     if !budget.world_reserve.is_zero() && budget.total <= budget.world_reserve {
         return Err(ConfigError::Invalid {
@@ -414,6 +415,19 @@ fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
     };
 
     servers.insert(sdk_at, server);
+}
+
+/// Two stdin readers split the typed keys, so the gate's is off while the game console reads.
+fn leave_stdin_to_the_console(servers: &mut [LoadedServer]) {
+    let console_reads = servers.iter().any(
+        |server| matches!(&server.config, ServerConfig::Game(game) if game.game.console.stdin),
+    );
+
+    for server in servers {
+        if let ServerConfig::Gate(gate) = &mut server.config {
+            gate.stdin_commands = !console_reads;
+        }
+    }
 }
 
 /// The in-process broker for everyone and the in-memory game tunnel, whatever the file says.
@@ -1391,6 +1405,32 @@ mod tests {
         );
         let edge = &servers.last().unwrap().config;
         assert!(matches!(edge, ServerConfig::SdkWithDispatch(..)));
+    }
+
+    fn gate_reads_stdin(console_stdin: &str) -> bool {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let env = [
+            ("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned()),
+            (
+                "OPEN_SHEN__GAME__CONSOLE__STDIN".to_owned(),
+                console_stdin.to_owned(),
+            ),
+        ];
+        let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+        let (_, servers) = configure(&mut example).unwrap();
+        servers
+            .iter()
+            .find_map(|server| match &server.config {
+                ServerConfig::Gate(gate) => Some(gate.stdin_commands),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn the_gate_reads_stdin_only_while_the_game_console_does_not() {
+        assert!(!gate_reads_stdin("true"));
+        assert!(gate_reads_stdin("false"));
     }
 
     #[test]

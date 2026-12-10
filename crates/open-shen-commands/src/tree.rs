@@ -199,7 +199,7 @@ pub struct NodeDef<H> {
     optional: Option<Box<NodeDef<H>>>,
     run: Option<H>,
     value: bool,
-    /// The subcommand grant `compile` gives a first-level literal.
+    /// The path's node from here: a `grant` at any depth, or what `compile` implies.
     sub: Option<Box<str>>,
     requires: Option<Box<str>>,
     named: Vec<ParamDef>,
@@ -339,9 +339,20 @@ impl<H: Clone> CommandDef<H> {
 
         let mut root = self.root;
         if let Some(base) = &base {
+            // Only a `grant` may repeat a node; two implied ones mean two literals clash.
+            let mut implied: Vec<Box<str>> = Vec::new();
             let optional = root.optional.as_deref_mut();
             for child in root.children.iter_mut().chain(optional) {
-                child.imply_subcommand(base);
+                let Some(node) = child.imply_subcommand(base) else {
+                    continue;
+                };
+
+                if implied.contains(&node) {
+                    let command = root.kind.name().into();
+                    return Err(RegistryError::NodeCollision { command, node });
+                }
+
+                implied.push(node);
             }
         }
 
@@ -413,6 +424,12 @@ impl<H> NodeDef<H> {
         self
     }
 
+    /// The path's node from here, even on a `value()`, over `<command>.<word>` and outer nodes.
+    pub fn grant(mut self, permission: &str) -> Self {
+        self.sub = Some(permission.into());
+        self
+    }
+
     pub fn named(self, prefix: &str, name: &str, ty: ArgType) -> Self {
         self.param(param(prefix, name, ty))
     }
@@ -440,14 +457,26 @@ impl<H> NodeDef<H> {
         }
     }
 
-    fn imply_subcommand(&mut self, base: &PermissionNode) {
-        if let NodeKind::Literal { name, .. } = &self.kind
-            && !self.value
-        {
-            let word = name.replace('-', "_");
-            self.sub = Some(format!("{}.{word}", base.as_str()).into());
+    /// The node this literal now implies, unless it is a value or names its own.
+    fn imply_subcommand(&mut self, base: &PermissionNode) -> Option<Box<str>> {
+        let NodeKind::Literal { name, .. } = &self.kind else {
+            return None;
+        };
+
+        if self.value || self.sub.is_some() {
+            return None;
         }
+
+        let node: Box<str> = implied_node(base, name).into();
+        self.sub = Some(node.clone());
+
+        Some(node)
     }
+}
+
+/// `command.quest.finish_parent`, the node `finish-parent` under `command.quest` implies.
+pub(crate) fn implied_node(base: &PermissionNode, word: &str) -> String {
+    format!("{}.{}", base.as_str(), word.replace('-', "_"))
 }
 
 fn compile_node<H: Clone>(
@@ -574,6 +603,23 @@ mod tests {
             Some("command.quest.force")
         );
         assert_eq!(permission(&kill, "self"), None);
+    }
+
+    #[test]
+    fn a_granted_literal_takes_its_grant_in_place_of_the_implied_node() {
+        let def = command::<Handler>("proto", "admin.proto")
+            .then(literal("remap").runs("remap"))
+            .then(literal("clear").grant("admin.proto.remap").runs("clear"));
+        let proto = def.compile().unwrap();
+
+        assert_eq!(
+            permission(&proto, "clear").as_deref(),
+            Some("admin.proto.remap")
+        );
+        assert_eq!(
+            permission(&proto, "remap").as_deref(),
+            Some("admin.proto.remap")
+        );
     }
 
     #[test]

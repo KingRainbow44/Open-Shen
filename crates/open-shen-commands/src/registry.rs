@@ -339,7 +339,7 @@ impl<H> CommandTree<H> {
         }
     }
 
-    /// The command's node, its `.others` and every subcommand node: valid, distinct, below it.
+    /// The command's node and every subcommand node: valid, below it and never its `.others`.
     fn check_nodes(&self) -> Result<(), RegistryError> {
         let Some(base) = self.permission() else {
             return Err(RegistryError::NoPermission(self.name().into()));
@@ -360,11 +360,14 @@ impl<H> CommandTree<H> {
                 return Err(RegistryError::BadNode(node.as_str().into()));
             }
 
-            if granted.contains(node) {
+            // A wire tree can't tell implied from granted, so `compile` checks implied repeats.
+            if *node == granted[0] {
                 return Err(self.collision(node));
             }
 
-            granted.push(node.clone());
+            if !granted.contains(node) {
+                granted.push(node.clone());
+            }
         }
 
         for extra in self.extra_nodes() {
@@ -1004,6 +1007,36 @@ mod tests {
             Some(RegistryError::NodeCollision {
                 command: "quest".into(),
                 node: "command.quest.others".into()
+            })
+        );
+    }
+
+    #[test]
+    fn branches_may_share_a_subcommand_node_but_not_the_others_node() {
+        let shared = command("proto", "admin.proto")
+            .then(literal("remap").runs("x"))
+            .then(literal("clear").grant("admin.proto.remap").runs("y"));
+        let others = command("proto", "admin.proto")
+            .then(literal("clear").grant("admin.proto.others").runs("y"));
+
+        assert!(built(vec![shared]).is_ok());
+        assert!(matches!(
+            built(vec![others]).err(),
+            Some(RegistryError::NodeCollision { .. })
+        ));
+    }
+
+    #[test]
+    fn sibling_literals_implying_one_subcommand_node_fail_the_build() {
+        let def = command("quest", "command.quest")
+            .then(literal("finish-parent").runs("x"))
+            .then(literal("finish_parent").runs("y"));
+
+        assert_eq!(
+            built(vec![def]).err(),
+            Some(RegistryError::NodeCollision {
+                command: "quest".into(),
+                node: "command.quest.finish_parent".into()
             })
         );
     }

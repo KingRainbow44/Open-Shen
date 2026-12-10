@@ -83,7 +83,8 @@ impl AdminRouter {
         result
     }
 
-    async fn write_line(
+    /// Also for a call whose outcome is more than ok or its error, like a partial proto op.
+    pub(super) async fn write_line(
         &self,
         caller: &Caller,
         op: &str,
@@ -99,19 +100,6 @@ impl AdminRouter {
         }
 
         self.audit(entry).await;
-    }
-
-    /// For a call whose outcome is more than ok or its error, like a partial proto op.
-    pub(super) async fn record(
-        &self,
-        caller: &Caller,
-        op: &str,
-        scope: &Scope,
-        target: Option<Uid>,
-        outcome: String,
-    ) {
-        self.audit(audit_entry(caller, op, scope, target, outcome))
-            .await;
     }
 }
 

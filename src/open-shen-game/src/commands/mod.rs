@@ -23,6 +23,7 @@ mod permission;
 #[cfg(feature = "world-play")]
 mod play;
 mod player_ops;
+mod proto;
 mod quest;
 mod quest_report;
 pub mod registry;
@@ -93,6 +94,7 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         coop::mpblock(),
         permission::permission(),
         player_ops::prop(),
+        proto::proto(),
         quest::quest(),
         quest_report::quest_report(),
         coop::questblock(),

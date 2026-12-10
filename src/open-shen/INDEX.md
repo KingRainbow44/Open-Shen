@@ -13,12 +13,13 @@ the all-in-one `open-shen` binary.
   `PLUGIN_API` (`(plugin API 1)`).
 - `src/all_in_one/edge.rs`: sdk with dispatch's router merged onto its listener, sdk's `unknown`
   answering every route's wrong methods, `EdgeError`.
-- `src/all_in_one/mod.rs`: The all-in-one: `plan_servers` (multi and admin in the `Services`
-  stage), the forced in-process broker and `mem` tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
-  order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest), the
-  game from `GameBuilder::stock` with its stdin console, a `shutdown_timeout_ms` within the
-  game's save drain refused, the game's `quest-report` and `watcher-report` subcommands, and
-  `[sdk] pack_path` defaulted from `[resources] path`.
+- `src/all_in_one/mod.rs`: The all-in-one: `plan_servers` (multi and admin in the `Services` stage),
+  the forced in-process broker and `mem` tunnel, the default `sqlite://data/accounts.db` and
+  `sqlite://data/region-<name>.db`, start order gated on each server's `server.ping` (60 s for the
+  game's stage, 5 s for the rest), the game from `GameBuilder::stock` with its stdin console (the
+  gate reads stdin only when that console is off), a `shutdown_timeout_ms` within the game's save
+  drain refused, the game's `quest-report` and `watcher-report` subcommands, and `[sdk] pack_path`
+  defaulted from `[resources] path`.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner`, `ShutdownBudget` and `RunOutcome`: stages
   stop from `Edge` to `Registry` within one `[server] shutdown_timeout_ms`, the game's save drain
   and a margin kept from the stages before `World`.

@@ -36,7 +36,8 @@ runs them on this process, and writes the audit rows the router never sees.
   tree-less peers and kept for one release.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
   per-call deadline, `remote` by the tree hash another game sent, `lookup`), `Call` (with the
-  canonical and typed words a routed world command carries), `Prepared`, `AccountCall`.
+  canonical and typed words a routed world command carries), `Prepared` (`Proto`, a gate change
+  for the router's `proto_op`), `AccountCall`.
 - `src/lib.rs`: The crate's public items.
 - `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
   `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a

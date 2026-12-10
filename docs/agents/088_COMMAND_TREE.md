@@ -697,6 +697,16 @@ Every line is checked against required grants (questions 5 and 37):
   reserves the command name `selector`.
 - The registry validates every implied node and its `-<node>.others` form within the 56-byte
   cap, and rejects a subcommand literal that collides with `others` or an extra node.
+- **`NodeDef::grant`** lets a literal name its own node in place of the implied one, at any
+  depth and even on a `.value()` literal; a nested grant replaces the outer node for its path.
+  Only granted nodes may repeat across branches: two implied nodes that collide, such as sibling
+  literals `finish-parent` and `finish_parent`, still fail the build. When every branch grants,
+  the command's node runs no line alone and grants nothing alone, so `help`, `COMMANDS.md` and
+  refusals leave it out: a caller holding none of the nodes is told the node of the branch they
+  typed, or every node some line would run on. A tree counts as granting when no line runs on its
+  node alone and some node is not the implied `<command>.<word>` of a first-level literal, since
+  a tree read from the wire cannot tell the two apart. `SPLIT_COMMANDS` lists only commands with
+  implied subcommand nodes.
 - `help`, suggestions and `hello.tree` are filtered to what the caller may run. GM talk keeps
   `allowed: false` entries so the panel can grey them out: `allowed` is per node in
   `hello.tree`, and a command is `allowed` when some runnable path under it is, so the GM UI's
@@ -1355,6 +1365,12 @@ Orchestrator decisions of 2026-12-08 and 2026-12-09 during the migration; the hu
   (§2.7). This narrows the §6 line on admin tokens and configs, which the human may veto.
 - `*` and `command.*` holders gain `command.selector.many` when phase T lands. This is intended:
   they already hold every command node.
+- (2026-12-09) The game's `proto remap|clear|load` command takes the admin API's nodes as they
+  are: `admin.proto.remap` for remap and clear, `admin.proto.schema` for load, each through a
+  literal's `grant`, and `admin.proto` alone runs none. It has no `SPLIT_COMMANDS` entry, so no
+  stored grant changes, and any frontend may run it for a holder of those nodes. A peer built
+  before shared grants rejects a node-listed tree whose branches share one; accepted, since the
+  stock `proto` is not node-listed.
 
 Resolved:
 

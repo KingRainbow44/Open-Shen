@@ -215,7 +215,8 @@ contact_avatar_id = 10000005   # the default
 contact_name_card_id = 210001  # the default
 ```
 
-- **`stdin`.** With `false`, the server does not read its terminal.
+- **`stdin`.** With `false`, the server does not read its terminal. In the all-in-one, the
+  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
 - **`language`.** The text map in which the console reads and prints names, such as those of

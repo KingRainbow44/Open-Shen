@@ -59,11 +59,12 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   from node's table, with `suggest` and `lang_of`, a line naming no language sent in the
   console's; `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's
   per uid; `NoPlayers`.
-- `handler.rs`: `Handler` (`Op`, `Account`, `Local` and `World` for this game's commands, or
-  another game's command), `OpBuilder`, `AccountBuilder`, `LocalBuilder`, `LocalRun` (a local
-  command's args), `prepare` (a built op or account call, a world command's typed and canonical
-  words as a `CustomOp` with its tree hash, another game's with the hash that game sent; for a
-  tree-less peer's command, `Remote(None)`, its raw words, kept for one release).
+- `handler.rs`: `Handler` (`Op`, `Account`, `Proto`, `Local` and `World` for this game's commands,
+  or another game's command), `OpBuilder`, `AccountBuilder`, `ProtoBuilder`, `LocalBuilder`,
+  `LocalRun` (a local command's args), `prepare` (a built op, account call or gate change, a
+  world command's typed and canonical words as a `CustomOp` with its tree hash, another game's
+  with the hash that game sent; for a tree-less peer's command, `Remote(None)`, its raw words,
+  kept for one release).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
@@ -99,6 +100,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   the play records, so a build with world-play but no feature-match has neither command.
 - `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `prop <player> <prop> <value>`,
   `unlockmap <player>`, `godmode <player> on|off`, `heal <player>`, `kick <player>`.
+- `proto.rs`: `proto remap <version> <Message>.<field>=<number>... | clear <version> | load
+  <version> <dir>`, gate changes through the router's `proto_op`, each subcommand needing only
+  the admin API's node of its request.
 - `quest.rs`: `quest accept <player> <quest> [force]`, `quest finish|fail <player> <quest>`,
   `quest clear|finish-parent|rollback <player> <main_quest>`, `quest var <player> <main_quest>
   <index> <value>`, `quest global <player> <global_var> <value>`.

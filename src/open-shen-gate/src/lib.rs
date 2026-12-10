@@ -108,7 +108,9 @@ async fn listen_and_serve(
     let shared = gate_shared(&config, region.clone(), region_pad, &keys, driver.clone());
 
     // A thread: a blocked read stalls exit. Run in the background on a tty, SIGTTIN stops the gate.
-    std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
+    if config.stdin_commands {
+        std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
+    }
 
     let (connector, tunnel_events) =
         TunnelConnector::new(broker.clone(), TunnelDialConfig::default());

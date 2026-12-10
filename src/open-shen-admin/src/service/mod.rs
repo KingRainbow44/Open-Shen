@@ -186,7 +186,7 @@ impl Admin {
         let call = self
             .check(request, "proto_op", region.as_ref(), None, &[node])
             .await?;
-        let ran = self.router.proto_op(&call.caller, region, op).await;
+        let ran = self.router.proto_op(&call.caller, region, op, None).await;
 
         Ok(Response::new(op_reply(ran.map_err(bad)?)))
     }

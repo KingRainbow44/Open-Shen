@@ -34,6 +34,9 @@ pub struct GateConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// Should the gate read `proto` commands from stdin? The all-in-one leaves it to the game.
+    #[serde(skip)]
+    pub stdin_commands: bool,
 }
 
 /// `[gate.kcp]`, one field per `KcpConfig` field an operator tunes.
@@ -96,6 +99,7 @@ impl Default for GateConfig {
             limits: LimitsConfig::default(),
             keys_dir: PathBuf::new(),
             heartbeat_interval: Duration::from_secs(5),
+            stdin_commands: true,
         }
     }
 }
@@ -383,6 +387,7 @@ mod tests {
         assert_eq!(config.limits.login_deadline_ms, 30_000);
         assert_eq!(config.keys_dir, PathBuf::from(KEYS_DIR));
         assert_eq!(config.heartbeat_interval, Duration::from_millis(7000));
+        assert!(config.stdin_commands);
     }
 
     #[test]
