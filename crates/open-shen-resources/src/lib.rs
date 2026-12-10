@@ -427,7 +427,7 @@ pub use excel::quest::scenery::SubSceneryRow;
 pub use excel::quest::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
-    QuestExec, QuestGlobalVarRow, QuestResCollectionRow, TribalChapterRow,
+    QuestExec, QuestGlobalVarRow, QuestResCollectionRow, QuickLaunchRow, TribalChapterRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::reward::RewardRow;

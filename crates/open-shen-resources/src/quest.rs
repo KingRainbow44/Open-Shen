@@ -29,7 +29,7 @@ use crate::excel::quest::scenery::SubSceneryRow;
 use crate::excel::quest::talk::TalkTables;
 use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow,
-    TribalChapterRow,
+    QuickLaunchRow, TribalChapterRow,
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::json::{Presence, read_dir, read_rows};
@@ -85,6 +85,7 @@ const ANECDOTE_AREA_EXCEL: &str = "ExcelBinOutput/AnecdoteAreaExcelConfigData.js
 const ANECDOTE_CONST_EXCEL: &str = "ExcelBinOutput/AnecdoteConstExcelConfigData.json";
 const CHECK_EXCEL: &str = "ExcelBinOutput/QuestCheckExcelConfigData.json";
 const CHECK_BONUS_EXCEL: &str = "ExcelBinOutput/QuestCheckBonusExcelConfigData.json";
+const QUICK_LAUNCH_EXCEL: &str = "ExcelBinOutput/QuestQuickLaunchExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -127,6 +128,8 @@ pub struct QuestTables {
     /// Both optional: a pack without them has no quest check.
     pub checks: Table<QuestCheckRow>,
     pub check_bonuses: Table<QuestCheckBonusRow>,
+    /// Optional, keyed by the quest the launch accepts.
+    pub quick_launches: Table<QuickLaunchRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -511,6 +514,8 @@ impl QuestTables {
 
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
+        let quick_launches =
+            read_table_as(pack, QUICK_LAUNCH_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -550,6 +555,7 @@ impl QuestTables {
                 anecdote_guide,
                 checks,
                 check_bonuses,
+                quick_launches,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -599,6 +605,7 @@ impl QuestTables {
             self.anecdote_areas.len(),
             self.checks.len(),
             self.check_bonuses.len(),
+            self.quick_launches.len(),
         ]
     }
 }

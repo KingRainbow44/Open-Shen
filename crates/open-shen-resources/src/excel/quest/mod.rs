@@ -14,7 +14,7 @@ pub(crate) mod random;
 pub(crate) mod scenery;
 pub(crate) mod talk;
 
-use open_shen_types::{ChapterId, MainQuestId, QuestId, RewardId};
+use open_shen_types::{ChapterId, MainQuestId, PointId, QuestId, RewardId, SceneId};
 use serde::{Deserialize, Deserializer};
 
 use crate::binout::quest::QuestShowType;
@@ -200,6 +200,30 @@ pub struct TribalChapterRow {
     pub chapter_id: ChapterId,
 }
 
+/// `QuestQuickLaunchExcelConfigData`: a quest the quest menu can launch ahead of its chain.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuickLaunchRow {
+    pub quest_id: QuestId,
+    pub main_quest_id: MainQuestId,
+    /// An open state name, such as `OPEN_STATE_QUEST_QUICKLAUNCH_NK`.
+    pub open_state: String,
+    /// `"3,1340"`: the scene and point the launch moves the player to. Scrambled in 7.2.
+    #[serde(alias = "KBKANJBFLHG")]
+    pub trans_point: String,
+}
+
+impl QuickLaunchRow {
+    /// None for an empty or malformed point.
+    pub fn trans_point(&self) -> Option<(SceneId, PointId)> {
+        let (scene, point) = self.trans_point.split_once(',')?;
+        let scene = scene.trim().parse().ok()?;
+        let point = point.trim().parse().ok()?;
+
+        Some((SceneId(scene), PointId(point)))
+    }
+}
+
 /// `QuestGlobalVarConfigData`.
 ///
 /// Most 7.2 rows carry no `defaultValue`, so they start at 0.
@@ -353,6 +377,13 @@ impl Row for TribalChapterRow {
     }
 }
 
+impl Row for QuickLaunchRow {
+    type Key = QuestId;
+    fn key(&self) -> QuestId {
+        self.quest_id
+    }
+}
+
 impl Row for QuestGlobalVarRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -493,6 +524,19 @@ mod tests {
             (2005, 21)
         );
         assert_eq!(row.need_player_level, 32);
+    }
+
+    #[test]
+    fn a_quick_launch_row_reads_its_scrambled_point_as_scene_and_point() {
+        let json = r#"{"questId": 500001, "mainQuestId": 5000, "KBKANJBFLHG": "3,1340"}"#;
+        let row: QuickLaunchRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.trans_point(), Some((SceneId(3), PointId(1340))));
+
+        let json = r#"{"questId": 600020, "mainQuestId": 6000}"#;
+        let row: QuickLaunchRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.trans_point(), None);
     }
 
     #[test]
