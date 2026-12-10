@@ -264,17 +264,32 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
     )])
 }
 
+/// Why a player's spot can't be read on this process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unplaced {
+    /// Offline, or on another game process.
+    Away,
+    /// Here, but between scenes or not yet in the player index.
+    Loading,
+    /// Here, but the client's last spot isn't finite.
+    NoSpot,
+}
+
 /// The scene the player is in and where they stand, as `~` and a teleport to them read it.
-///
-/// `None` between scenes, or while the client's last spot isn't finite.
-pub(crate) fn origin(world: &World, player: Entity) -> Option<Origin> {
-    let scene = world.get::<ScenePresence>(player)?.scene_id;
-    let pos = world.get::<PlayerLocation>(player)?.pos;
+pub(crate) fn origin(world: &World, player: Entity) -> Result<Origin, Unplaced> {
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or(Unplaced::Loading)?;
+    let pos = world
+        .get::<PlayerLocation>(player)
+        .ok_or(Unplaced::Loading)?
+        .pos;
     let pos = [pos.x, pos.y, pos.z];
 
-    pos.iter()
-        .all(|axis| axis.is_finite())
-        .then_some(Origin { scene: scene.0, pos })
+    match pos.iter().all(|axis| axis.is_finite()) {
+        true => Ok(Origin { scene: scene.scene_id.0, pos }),
+        false => Err(Unplaced::NoSpot),
+    }
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
@@ -2736,14 +2751,17 @@ mod tests {
         let registry = crate::coop::testing::registry();
         let mut world = crate::coop::testing::world(&registry, uid);
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
-        assert!(origin(&world, player).is_some());
+        assert!(origin(&world, player).is_ok());
 
         world.get_mut::<PlayerLocation>(player).unwrap().pos.y = f32::NAN;
         let lost = origin(&world, player);
         world.entity_mut(player).remove::<ScenePresence>();
         let loading = origin(&world, player);
 
-        assert_eq!((lost, loading), (None, None));
+        assert_eq!(
+            (lost, loading),
+            (Err(Unplaced::NoSpot), Err(Unplaced::Loading))
+        );
     }
 
     #[test]

@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
-use crate::admin::exec::{exec, origin};
+use crate::admin::exec::{Unplaced, exec, origin};
 use crate::admin::recheck::recheck;
 use crate::commands;
 use crate::commands::handle::Console;
@@ -181,6 +181,12 @@ fn to_player(uid: Uid, to: Uid, at: Result<Origin, Unplaced>) -> Result<Teleport
                  to them yet. Try again in a moment."
             )));
         }
+        Err(Unplaced::NoSpot) => {
+            return Err(AdminError::BadArgument(format!(
+                "Player {to} has no position the server can read, so player {uid} cannot be \
+                 teleported to them."
+            )));
+        }
     };
 
     let [x, y, z] = at.pos;
@@ -194,15 +200,6 @@ fn to_player(uid: Uid, to: Uid, at: Result<Origin, Unplaced>) -> Result<Teleport
     })
 }
 
-/// Why a player's spot can't be read on this process.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unplaced {
-    /// Offline, or on another game process.
-    Away,
-    /// Here, but between scenes.
-    Loading,
-}
-
 /// Where `uid` stands, read on the world of this process that holds them.
 pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Result<Origin, Unplaced> {
     let world = env.login.locator.world_of(uid).ok_or(Unplaced::Away)?;
@@ -212,8 +209,8 @@ pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Result<Origin, Unpl
                 .world
                 .resource::<PlayerIndex>()
                 .get(uid)
-                .ok_or(Unplaced::Away)?;
-            origin(cx.world, player).ok_or(Unplaced::Loading)
+                .ok_or(Unplaced::Loading)?;
+            origin(cx.world, player)
         })
         .await;
 
@@ -510,6 +507,15 @@ mod tests {
 
         let sentence = "Player 100000002 is still loading into a scene, so player 100000001 \
                         cannot be teleported to them yet. Try again in a moment.";
+        assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
+    }
+
+    #[test]
+    fn a_teleport_to_a_player_with_no_readable_spot_says_so() {
+        let refused = to_player(Uid(100_000_001), Uid(100_000_002), Err(Unplaced::NoSpot));
+
+        let sentence = "Player 100000002 has no position the server can read, so player \
+                        100000001 cannot be teleported to them.";
         assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
     }
 
