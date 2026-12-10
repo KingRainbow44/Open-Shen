@@ -98,7 +98,7 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   `MPPLAY`, the seam's mp plays and feature-match's `force_match_by_gm`); the seam registers both
   with world-play's, feature-match's and world-group's plugins, as feature-match holds and saves
   the play records, so a build with world-play but no feature-match has neither command.
-- `player_ops.rs`: `tp <player> <x> <y> <z> [scene]`, `tp <player> scene <scene>` (the scene's
+- `player_ops.rs`: `tp <player> <player|x y z [scene]>`, `tp <player> scene <scene>` (the scene's
   born point), `prop <player> <prop> <value>`,
   `unlockmap <player> [waypoints|statues|regions|domains|world]`, `godmode <player> on|off`,
   `heal <player>`, `kick <player>`.
@@ -148,7 +148,7 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   parses to, a line's canonical form with its target, `run_world` on a world for a world command
   (`run_world_styled` for its styled lines), the check that a batch's subcommand nodes match
   `SPLIT_COMMANDS` (for a built tree too), the check that canonical lines parse back to the same
-  arguments, the nodes a line needs
+  arguments, what completion offers at a line's end (`suggested`), the nodes a line needs
   (`line_required`) and the check that they are the ones its op needs for every op a command
   builds, and the avatar fixture pack with its unborn and born worlds.
 - `time.rs`: `time set <RFC 3339> | shift <+-duration> | reset` into a `Clock` op, which the router

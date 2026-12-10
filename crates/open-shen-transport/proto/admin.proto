@@ -26,6 +26,7 @@ message TeleportOp {
   float x = 2;
   float y = 3;
   float z = 4;
+  uint32 to_uid = 5; // not 0: to where this player stands, on the target's game; the rest unset
   bool born = 6;
 }
 

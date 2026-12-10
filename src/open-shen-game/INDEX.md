@@ -41,7 +41,8 @@ The game server: world tasks, login and save, offline operations.
   as kept for one release, that doesn't parse here); no grants sent runs it with a throttled
   warning.
 - `src/admin/serve.rs`: `R.game.{id}.admin.command` (in the caller's language, else the
-  console's; `recheck` first, a `QuestReport` op answered here before any player lookup),
+  console's; `recheck` first, a `QuestReport` op answered here before any player lookup, a
+  teleport to a player read from where they stand on this process),
   `R.game.{id}.admin.run` (`target_uid` the remembered target, a `target` line refused), both
   with the reply's status, its plain `output` and its styled lines when any span is styled;
   `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;

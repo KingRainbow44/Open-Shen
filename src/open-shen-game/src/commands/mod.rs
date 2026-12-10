@@ -140,7 +140,7 @@ mod tests {
         };
 
         assert_eq!(target("mail 100000002 Hello Body"), Err(both("<title>")));
-        assert_eq!(target("tp 100000002 1 2 3"), Err(both("<x>")));
+        assert_eq!(target("tp 100000002 1 2 3"), Err(both("<location>")));
         assert_eq!(
             target("mail @100000002 Hello Body"),
             Ok(Some(PlayerSpec::Uid(LUMINE)))

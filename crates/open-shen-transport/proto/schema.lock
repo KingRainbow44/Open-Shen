@@ -1285,6 +1285,7 @@ message TeleportOp
   field 2 x float implicit
   field 3 y float implicit
   field 4 z float implicit
+  field 5 to_uid uint32 implicit
   field 6 born bool implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target

@@ -9,9 +9,9 @@ use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
-    AdminCommandReq, AdminCommandRsp, AdminError, Caller, CallerInfo, CommandSuggestion,
+    AdminCommandReq, AdminCommandRsp, AdminError, AdminOp, Caller, CallerInfo, CommandSuggestion,
     QuestReportOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SuggestCommandReq,
-    SuggestCommandRsp, admin_op, styled_lines,
+    SuggestCommandRsp, TeleportOp, admin_op, styled_lines,
 };
 use open_shen_transport::catalogue::game;
 use open_shen_transport::{BrokerError, Delivery, Request, Service, Subscription};
@@ -132,6 +132,7 @@ pub(crate) async fn command(
     }
 
     let world = env.login.locator.world_of(uid).ok_or(AdminError::NotHere)?;
+    let op = with_destination(env, uid, op).await?;
     let ran = world
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
@@ -150,6 +151,41 @@ pub(crate) async fn command(
             ))
         }
     }
+}
+
+/// A teleport to a player made one to where they stand, read on this process.
+async fn with_destination(env: &RuntimeEnv, uid: Uid, op: AdminOp) -> Result<AdminOp, AdminError> {
+    let Some(admin_op::Op::Teleport(teleport)) = &op.op else {
+        return Ok(op);
+    };
+    if teleport.to_uid == 0 {
+        return Ok(op);
+    }
+
+    let to = Uid(teleport.to_uid);
+    let teleport = to_player(uid, to, origin_of(env, to).await)?;
+
+    Ok(AdminOp { op: Some(admin_op::Op::Teleport(teleport)), ..op })
+}
+
+/// The teleport to `at`, where player `to` stands; `None` when they stand nowhere here.
+fn to_player(uid: Uid, to: Uid, at: Option<Origin>) -> Result<TeleportOp, AdminError> {
+    let Some(at) = at else {
+        return Err(AdminError::BadArgument(format!(
+            "Player {to} is offline or on another game server, so player {uid} cannot be \
+             teleported to them."
+        )));
+    };
+
+    let [x, y, z] = at.pos;
+
+    Ok(TeleportOp {
+        scene_id: at.scene,
+        x,
+        y,
+        z,
+        ..TeleportOp::default()
+    })
 }
 
 /// Where `uid` stands, or `None` when they are on no world of this process or in no scene.
@@ -431,6 +467,44 @@ mod tests {
             command(&env, Lang::En, &request).await,
             Err(AdminError::NotHere)
         );
+    }
+
+    #[test]
+    fn a_teleport_to_a_player_goes_to_their_scene_and_spot() {
+        let at = Origin { scene: 3, pos: [10.0, 20.0, -30.0] };
+
+        let teleport = to_player(Uid(100_000_001), Uid(100_000_002), Some(at));
+
+        let wanted = TeleportOp {
+            scene_id: 3,
+            x: 10.0,
+            y: 20.0,
+            z: -30.0,
+            ..TeleportOp::default()
+        };
+        assert_eq!(teleport, Ok(wanted));
+    }
+
+    #[tokio::test]
+    async fn a_teleport_to_a_player_not_on_this_game_is_refused_with_both_uids() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(1, 100_000_001).await;
+        let teleport = TeleportOp { to_uid: 100_000_002, ..TeleportOp::default() };
+        let request = AdminCommandReq {
+            uid: 100_000_001,
+            caller: Some(CallerInfo::default()),
+            op: Some(AdminOp {
+                op: Some(admin_op::Op::Teleport(teleport)),
+                ..AdminOp::default()
+            }),
+            ..AdminCommandReq::default()
+        };
+
+        let refused = command(&harness.env, Lang::En, &request).await;
+
+        let sentence = "Player 100000002 is offline or on another game server, so player \
+                        100000001 cannot be teleported to them.";
+        assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
     }
 
     #[tokio::test]

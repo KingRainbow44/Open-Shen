@@ -129,6 +129,16 @@ pub(crate) fn run_as(command: CommandDef<Handler>, held: &str, line: &str) -> Ra
     built.unwrap_or_else(|failure| Ran::Refused(render::plain(&failure.reply())))
 }
 
+/// What completion inserts at the end of `line` through `command` alone, for me holding every node.
+pub(crate) fn suggested(command: CommandDef<Handler>, line: &str) -> Vec<String> {
+    let trees = CommandTrees::new(vec![command]).expect("the command builds");
+    let held = PermissionSet::all();
+    let cx = context(&held, TargetSource::None);
+    let found = trees.suggest(line, line.len(), &cx);
+
+    found.items.into_iter().map(|item| item.insert).collect()
+}
+
 /// What `line` parses to through `command` alone, typed by me holding every node.
 ///
 /// The reply's first line when it runs nothing, as a world command's line never builds here.
