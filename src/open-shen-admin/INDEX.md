@@ -12,7 +12,9 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/auth.rs`: `TokenAuth` (token validation at start, the bearer interceptor), `TokenCaller`
   and `constant_time_eq`.
 - `src/config.rs`: `[admin]` (`AdminConfig`, `AdminTlsConfig`, `TokenConfig` with the token
-  redacted from Debug) and `load_config`, which refuses a non-loopback `listen` without TLS.
+  redacted from Debug) and `load_config`, which refuses a non-loopback `listen` without TLS and
+  a `language` that is no client language's BCP 47 tag; the server's own refusals and command
+  summaries are `locales/en-US/admin.ftl` messages in that language.
 - `src/lib.rs`: `run` (binds `listen`), `run_on` (tokens, TLS, ping, node presence, the tonic
   server on a bound listener) and `AdminServerError`.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.

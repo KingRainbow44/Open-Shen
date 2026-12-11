@@ -6,6 +6,7 @@ use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_server::AdminService;
 use open_shen_commands::parse::command_name;
 use open_shen_commands::render::message;
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::{
     AdminError, AdminNode, AdminOutcome, AdminRequest, AdminRouter, Caller, ProtoOp,
     StandingChange, SuggestCommandReq, op_name, required_nodes,
@@ -15,13 +16,14 @@ use open_shen_transport::{Region, Scope, ServerId};
 use open_shen_types::{AccountId, PermissionNode, PermissionSet, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
 
-use crate::auth::{BAD_TOKEN, TokenCaller};
+use crate::auth::{TokenCaller, bad_token};
 use status::status;
 
 /// The gRPC methods: the token's check, then the router call that does the work.
 pub struct Admin {
     router: AdminRouter,
     scope: Scope,
+    locale: Locale,
 }
 
 /// What a method needs from its request before the router runs.
@@ -31,8 +33,9 @@ struct Call {
 }
 
 impl Admin {
-    pub fn new(router: AdminRouter, scope: Scope) -> Self {
-        Self { router, scope }
+    /// Its own refusals and command summaries are written in `locale`.
+    pub fn new(router: AdminRouter, scope: Scope, locale: Locale) -> Self {
+        Self { router, scope, locale }
     }
 
     /// Checks the token holds every node and returns its caller.
@@ -46,7 +49,7 @@ impl Admin {
         target: Option<Uid>,
         nodes: &[PermissionNode],
     ) -> Result<Call, Status> {
-        let token = token(request)?;
+        let token = token(request, self.locale)?;
         let caller = Caller::Token(token.name.clone());
         let Some(missing) = nodes.iter().find(|node| !token.permissions.allows(node)) else {
             return Ok(Call { token, caller });
@@ -56,10 +59,10 @@ impl Admin {
         self.audit_refusal(&caller, op, region, target, &refused, None)
             .await;
 
-        Err(Status::permission_denied(format!(
-            "You do not have the permission {}, which this request needs.",
-            missing.as_str()
-        )))
+        let args = [("node", missing.as_str().into())];
+        let denied = self.locale.format("admin-server-permission-denied", &args);
+
+        Err(Status::permission_denied(denied))
     }
 
     /// The row of a call refused before the router ran, which would have written it.
@@ -102,7 +105,7 @@ impl Admin {
         let refused = match self.router.commands(region.cloned()).await {
             Ok(rows) => {
                 let registry = tree::node_registry(tree::agreed(&rows));
-                match tree::check_line(&registry, line, target, held) {
+                match tree::check_line(&registry, line, target, held, self.locale) {
                     Ok(()) => return Ok(()),
                     Err(reply) => AdminError::BadArgument(message(&reply)),
                 }
@@ -140,7 +143,7 @@ impl Admin {
         request: Request<v1::PlayerIdRequest>,
         change: StandingChange,
     ) -> Result<Response<v1::PlayerStandingReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let uid = request.get_ref().uid;
         let node = AdminNode::uid_standing(change).node();
         let op = standing_op(change, "player");
@@ -167,7 +170,7 @@ impl Admin {
         node: AdminNode,
     ) -> Result<(Call, Option<Region>, Uid, u64), Status> {
         let dead = request.get_ref();
-        let region = convert::region(&dead.region).map_err(bad)?;
+        let region = convert::region(&dead.region, self.locale).map_err(bad)?;
         let uid = Uid(dead.uid);
         let call = self
             .check(request, op, region.as_ref(), Some(uid), &[node.node()])
@@ -193,14 +196,14 @@ impl Admin {
 
     /// `""` is the admin server's own region, which a scope always names here.
     fn region_or_own(&self, name: &str) -> Result<Region, Status> {
-        if let Some(region) = convert::region(name).map_err(bad)? {
+        if let Some(region) = convert::region(name, self.locale).map_err(bad)? {
             return Ok(region);
         }
 
         match &self.scope {
             Scope::Region(region) => Ok(region.clone()),
             Scope::Global => Err(Status::invalid_argument(
-                "This request needs a region. Name one.",
+                self.locale.text("admin-server-region-needed"),
             )),
         }
     }
@@ -209,10 +212,10 @@ impl Admin {
 /// The interceptor put it there.
 ///
 /// A request without one never got past it.
-fn token<T>(request: &Request<T>) -> Result<TokenCaller, Status> {
+fn token<T>(request: &Request<T>, locale: Locale) -> Result<TokenCaller, Status> {
     let token = request.extensions().get::<TokenCaller>().cloned();
 
-    token.ok_or_else(|| Status::unauthenticated(BAD_TOKEN))
+    token.ok_or_else(|| bad_token(locale))
 }
 
 fn bad(error: AdminError) -> Status {
@@ -310,7 +313,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::FindPlayersRequest>,
     ) -> Result<Response<v1::FindPlayersReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::PlayerFind.node();
         let call = self
             .check(&request, "find_players", region.as_ref(), None, &[node])
@@ -328,7 +331,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::PlayerStatusRequest>,
     ) -> Result<Response<v1::PlayerStatusReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::PlayerStatus.node();
         let call = self
             .check(&request, "player_status", region.as_ref(), None, &[node])
@@ -346,12 +349,12 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::RunOpRequest>,
     ) -> Result<Response<v1::OpReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
-        let op = convert::run_op(request.get_ref()).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
+        let op = convert::run_op(request.get_ref(), self.locale).map_err(bad)?;
         let target = target(request.get_ref().target_uid);
         let server = ServerId::new(request.get_ref().server_id);
         let internal = op.op.as_ref().expect("convert::run_op always sets the op");
-        let caller = Caller::Token(token(&request)?.name);
+        let caller = Caller::Token(token(&request, self.locale)?.name);
         let nodes = required_nodes(&caller, internal, target);
         let name = op_name(Some(internal));
         let call = self
@@ -376,7 +379,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::RunCommandRequest>,
     ) -> Result<Response<v1::OpReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let target_uid = request.get_ref().target_uid;
         let node = AdminNode::Run.node();
         let call = self
@@ -414,7 +417,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ListCommandsRequest>,
     ) -> Result<Response<v1::ListCommandsReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::Run.node();
         let call = self
             .check(&request, "list_commands", region.as_ref(), None, &[node])
@@ -422,7 +425,7 @@ impl AdminService for Admin {
         let rows = self.router.commands(region).await.map_err(bad)?;
 
         let registry = tree::node_registry(tree::every(&rows));
-        let commands = tree::listed(&registry, &call.token.permissions);
+        let commands = tree::listed(&registry, &call.token.permissions, self.locale);
 
         Ok(Response::new(v1::ListCommandsReply { commands }))
     }
@@ -431,7 +434,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::SuggestCommandRequest>,
     ) -> Result<Response<v1::SuggestCommandReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::Run.node();
         let call = self
             .check(&request, "suggest_command", region.as_ref(), None, &[node])
@@ -453,8 +456,8 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ListServersRequest>,
     ) -> Result<Response<v1::ListServersReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
-        let kind = convert::server_kind(&request.get_ref().kind).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
+        let kind = convert::server_kind(&request.get_ref().kind, self.locale).map_err(bad)?;
         let node = AdminNode::ServerList.node();
         let call = self
             .check(&request, "list_servers", region.as_ref(), None, &[node])
@@ -471,7 +474,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ExportPlayerRequest>,
     ) -> Result<Response<v1::PlayerExport>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let uid = Uid(request.get_ref().uid);
         let node = AdminNode::PlayerExport.node();
         let call = self
@@ -494,7 +497,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ImportPlayerRequest>,
     ) -> Result<Response<v1::ImportPlayerReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let uid = Uid(request.get_ref().uid);
         let node = AdminNode::PlayerImport.node();
         let call = self
@@ -508,7 +511,7 @@ impl AdminService for Admin {
             .await?;
         let request = request.into_inner();
         let export = request.export.unwrap_or_default();
-        let player = match convert::exported_player(export) {
+        let player = match convert::exported_player(export, self.locale) {
             Ok(player) => player,
             Err(refused) => {
                 let region = region.as_ref();
@@ -580,7 +583,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::BanPlayerRequest>,
     ) -> Result<Response<v1::PlayerStandingReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let uid = request.get_ref().uid;
         let node = AdminNode::PlayerBan.node();
         let call = self
@@ -625,7 +628,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::SendGlobalMailRequest>,
     ) -> Result<Response<v1::GlobalMailReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::MailGlobal.node();
         let call = self
             .check(&request, "send_global_mail", region.as_ref(), None, &[node])
@@ -645,7 +648,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::RevokeGlobalMailRequest>,
     ) -> Result<Response<v1::Empty>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::MailGlobal.node();
         let call = self
             .check(
@@ -672,7 +675,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::SetCalendarEntriesRequest>,
     ) -> Result<Response<v1::Empty>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::ActivityCalendar.node();
         let call = self
             .check(
@@ -696,7 +699,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::RemoveCalendarEntriesRequest>,
     ) -> Result<Response<v1::Empty>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let node = AdminNode::ActivityCalendar.node();
         let op = "remove_calendar_entries";
         let call = self
@@ -715,7 +718,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ListDeadOpsRequest>,
     ) -> Result<Response<v1::ListDeadOpsReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let uid = target(request.get_ref().uid);
         let node = AdminNode::OfflineOpRead.node();
         let call = self
@@ -782,7 +785,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::RemapProtoRequest>,
     ) -> Result<Response<v1::OpReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let op = convert::remap(request.get_ref());
 
         self.proto_op(&request, region, op).await
@@ -792,7 +795,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::ProtoVersionRequest>,
     ) -> Result<Response<v1::OpReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let op = convert::clear_remaps(request.get_ref());
 
         self.proto_op(&request, region, op).await
@@ -802,7 +805,7 @@ impl AdminService for Admin {
         &self,
         request: Request<v1::LoadProtoSchemaRequest>,
     ) -> Result<Response<v1::OpReply>, Status> {
-        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let region = convert::region(&request.get_ref().region, self.locale).map_err(bad)?;
         let op = convert::load_schema(request.get_ref());
 
         self.proto_op(&request, region, op).await
@@ -836,7 +839,7 @@ impl AdminService for Admin {
         let call = self
             .check(&request, "set_maintenance", Some(&region), None, &[node])
             .await?;
-        let window = match convert::maintenance_window(request.get_ref()) {
+        let window = match convert::maintenance_window(request.get_ref(), self.locale) {
             Ok(window) => window,
             Err(refused) => {
                 let region = Some(&region);
