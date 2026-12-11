@@ -448,6 +448,7 @@ mod tests {
         harness.world.get_mut::<QuestBook>(player).unwrap().focus = Some(MainQuestId(902));
 
         assert_eq!(launch(&mut harness, true), Retcode::QUEST_IN_FOCUS_MODE);
+        assert!(harness.book().quest(QUEST).is_none());
     }
 
     #[test]
@@ -484,6 +485,37 @@ mod tests {
     }
 
     #[test]
+    fn a_launch_of_a_quest_without_a_row_is_refused() {
+        let mut harness = Harness::new();
+        open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
+
+        assert_eq!(
+            launch_of(&mut harness, NEXT, false),
+            Retcode::QUEST_NOT_EXIST
+        );
+        assert!(harness.book().quest(NEXT).is_none());
+    }
+
+    #[test]
+    fn a_launch_of_a_finished_main_answers_fail() {
+        let mut harness = Harness::with_finished_parent();
+        open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
+
+        assert_eq!(launch(&mut harness, false), Retcode::FAIL);
+        assert!(harness.book().quest(QUEST).is_none());
+    }
+
+    #[test]
+    fn a_launch_of_a_live_main_accepts_nothing_again() {
+        let mut harness = Harness::with_live_quest();
+        open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
+        harness.clear_events();
+
+        assert_eq!(launch(&mut harness, false), Retcode::SUCC);
+        assert!(harness.quest_states().is_empty());
+    }
+
+    #[test]
     fn quitting_leaves_the_focus_and_a_second_quit_is_refused() {
         let mut harness = focused_harness();
 
@@ -502,6 +534,25 @@ mod tests {
 
         assert_eq!(harness.book().focus, None);
         assert_eq!(focus_notifies(&mut harness), vec![(false, Vec::new())]);
+    }
+
+    #[test]
+    fn the_focused_main_failing_ends_the_focus() {
+        let mut harness = focused_harness();
+
+        harness.push(QuestOp::Fail { quest: QUEST });
+
+        assert!(harness.book().parent(MAIN).is_none());
+        assert_eq!(harness.book().focus, None);
+    }
+
+    #[test]
+    fn cancelling_the_focused_main_ends_the_focus() {
+        let mut harness = focused_harness();
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
+        assert_eq!(harness.book().focus, None);
     }
 
     #[test]
