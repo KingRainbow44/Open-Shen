@@ -2232,3 +2232,29 @@ its permission node).
   finish, fail and cancel actions QST-18 listed as missing were already built under QST-9, so
   QST-18 is complete. The pose is placed at the entry (placed form, else the dungeon scene's
   dummy point); the 7.2 pack holds both forms. Each new test was seen failing first.
+- [12-11-2026] (16:21:59) C-58 design, on `fix/player-quest-leave-scene-loop`. `LEAVE_SCENE`
+  keeps its start refresh: official 3.4 `refreshProgress` sets it on both lists when the player
+  stands in another scene, so 801101 accepted outside 20180 fails at once.
+  The loop is ours: the rollback to 801113 removes 801101, and the start of 801113 reruns the
+  main's accepts (`quest_var_changed`), whose 801115 cond still holds, so 801101 is accepted,
+  fails and rolls back again until the drain cap.
+- [12-11-2026] (17:05:00) C-58 narrowed after review. A blanket hold on every step a rollback
+  removed failed stranded 10003's 1000310 (re-accepted as a post quest of 1000315 finishing at
+  its start) and 8011's 801103 (fails on entering the own world, an event, and is re-accepted
+  by 801114's start). Now `run_start` asks `rolls_back_at_start` before the start refresh: when
+  the refresh would settle the step and the settling exec list holds a `ROLLBACK_QUEST`, the
+  step goes into `QuestOps.start_rollbacks` for the drain, and a `Cond` or `PostQuest` accept of
+  it whose conds hold is refused (`QuestError::StartRolledBack`; the post form closes the loop
+  where the rollback target finishes at its own start and accepts the step as its post quest). Each refusal also lands in
+  `QuestOps.start_refused`, which outlives the drain (not saved: a login rederives it); every
+  `EnterScene` and `TransferFinished` trigger takes the set and accepts each step of a live
+  parent whose start would no longer roll back, keeping the rest. The finish form is covered
+  too: 4006814 (`LEAVE_SCENE` 20133 in an OR finish) and 7310205 to 7310211
+  (`GADGET_STATE_CHANGE`) finish at start into a rollback whose accept still holds; every other
+  finish-exec rollback in the pack either can't finish at start or loses its accept cond to
+  the rollback (7107806's target resets the time var it reads). Tests, `lifecycle`: the 8011
+  loop drain (one fail), the next drain in 20180, a scene entry outside 20180 then in it (the
+  retry), 801103's event fail and 10003's post quest retry; the last three were seen failing
+  on the blanket hold. Later: the post quest loop test (seen failing on the `Cond`-only refusal),
+  the retry on `TransferFinished` and an entry whose main finished. Not unit tested: the
+  client's view (QST-87, 8010 to 8012 checks).

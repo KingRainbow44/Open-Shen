@@ -26,7 +26,8 @@ use crate::gate::handler::{
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
-use crate::state::{ParentQuestState, QuestBook, QuestState};
+use crate::reads::WorldReads;
+use crate::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::tables;
 use crate::trigger::QuestTrigger;
 use crate::{giving, pages::bargain, pages::rename, random, story::coop, talk, vars};
@@ -851,6 +852,32 @@ pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     write_progress(world, player, quest, (finish, fail));
     send_progress(world, player, quest);
     check_state(world, player, quest);
+}
+
+/// The counters `row`'s start refresh would give it, live or not, left unwritten.
+pub(crate) fn start_progress(world: &World, player: Entity, row: &SubQuestRow) -> SubQuest {
+    let minutes = (WorldReads::of(world).game_minutes)(world).unwrap_or(0);
+    let mut quest = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(row.id))
+        .cloned()
+        .unwrap_or_else(|| SubQuest {
+            start_game_minutes: u32::try_from(minutes).unwrap_or(u32::MAX),
+            ..SubQuest::default()
+        });
+
+    let handlers = Handlers::of(world);
+    let cx = ContentCx {
+        world,
+        player,
+        quest: row.id,
+        main: row.main,
+        start_game_minutes: quest.start_game_minutes,
+    };
+    refresh_all(&cx, &handlers, &row.finish_cond, &mut quest.finish_progress);
+    refresh_all(&cx, &handlers, &row.fail_cond, &mut quest.fail_progress);
+
+    quest
 }
 
 /// `unfinished` cut to `readers` and the rolled random steps, whose rows the tables lack.

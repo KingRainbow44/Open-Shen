@@ -35,6 +35,7 @@ pub(in crate::content) fn leave_scene(
     left.then_some(Step::Set(1))
 }
 
+/// Holds for a step started in another scene, so a fail cond on it fails the step at once.
 pub(in crate::content) fn leave_scene_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
     (*content.params.first()? != i64::from(scene_id.0)).then_some(1)
@@ -725,6 +726,25 @@ mod tests {
         assert_eq!(got(enter(3, Entered::MyWorld)), None);
         let entered = enter(5, Entered::MyWorld);
         assert_eq!(leave_scene(&cx(&harness), &no_scene, &entered), None);
+    }
+
+    #[test]
+    fn leave_scene_is_set_at_the_refresh_when_standing_in_another_scene() {
+        let mut harness = Harness::new();
+        let left = content(QuestContentType::LeaveScene, &[20180, 0]);
+        assert_eq!(leave_scene_now(&cx(&harness), &left), None);
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert_eq!(leave_scene_now(&cx(&harness), &left), Some(1));
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20180), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert_eq!(leave_scene_now(&cx(&harness), &left), None);
     }
 
     #[test]

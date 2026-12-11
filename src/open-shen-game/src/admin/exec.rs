@@ -577,6 +577,9 @@ fn quest_refusal(error: &QuestError) -> String {
         QuestError::CondsNotMet(quest) => {
             format!("The accept conditions of quest {quest} do not hold.")
         }
+        QuestError::StartRolledBack(quest) => {
+            format!("Quest {quest} rolled back as it started; it is tried again on a scene entry.")
+        }
         QuestError::SingleMode(quest) => {
             format!("Quest {quest} runs only outside co-op. Leave co-op and try again.")
         }
