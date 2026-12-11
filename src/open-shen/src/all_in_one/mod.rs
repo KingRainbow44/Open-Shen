@@ -14,6 +14,7 @@ use open_shen_admin::{AdminConfig, TokenAuth};
 use open_shen_bootstrap::{
     CommonConfig, ConfigDoc, ConfigError, Exit, LogGuard, LoggingConfig, RunMode, ServerArgs,
     ShutdownSignal, block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
+    shutdown_when_exits,
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
@@ -34,7 +35,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 use edge::serve_sdk_with_dispatch;
 pub use stages::{BoxError, RunOutcome, ShutdownBudget, Stage, StageRunner};
 
-const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
+const USAGE: &str = "usage: open-shen [--config <path>] [--watch-pid <pid>] [--help] [--version]";
 const PROCESS: &str = "all-in-one";
 /// Every stage gets this for its pings before the next one starts, `World` included.
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -144,7 +145,7 @@ pub fn main() -> ExitCode {
             eprintln!("{error}\n{USAGE}");
             Exit::BadConfig
         }
-        Ok(ServerArgs { mode, config }) => match mode {
+        Ok(ServerArgs { mode, config, watch_pid }) => match mode {
             RunMode::Help => {
                 println!("{USAGE}");
                 Exit::Clean
@@ -161,7 +162,7 @@ pub fn main() -> ExitCode {
                 .enable_all()
                 .build()
             {
-                Ok(runtime) => block_on_and_stop(runtime, start(config.as_deref())),
+                Ok(runtime) => block_on_and_stop(runtime, start(config.as_deref(), watch_pid)),
                 Err(error) => {
                     eprintln!("tokio runtime: {error}");
                     Exit::Failed
@@ -173,7 +174,7 @@ pub fn main() -> ExitCode {
     ExitCode::from(exit as u8)
 }
 
-async fn start(explicit: Option<&Path>) -> Exit {
+async fn start(explicit: Option<&Path>, watch_pid: Option<u32>) -> Exit {
     // Step 1: Load the config and start logging.
     let mut doc = match ConfigDoc::load(explicit) {
         Ok(doc) => doc,
@@ -218,6 +219,13 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     };
+
+    if let Some(pid) = watch_pid
+        && let Err(error) = shutdown_when_exits(pid)
+    {
+        error!("--watch-pid {pid}: {error}");
+        return Exit::Failed;
+    }
 
     let shutdown = signal.token();
     let metrics = exporter.map(|exporter| {
