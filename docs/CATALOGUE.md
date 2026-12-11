@@ -10204,8 +10204,9 @@ Crates: player-quest (`gate/mod.rs`, `gate/report.rs`, `gate/handler.rs`), game 
   - [ ] **In-game:** start main 8009 at its first step (`quest accept @<uid> 800901 force`); talk 800901 finishes 800901 and 800902 starts.
     - [12-11-2026] not reached: talk NPC 4108 is in no group of the pack, and the tester did not find where the client places it.
   - [x] **In-game:** in scene 20180, start main 8010 at its first step (`quest accept @<uid> 801002 force`); talk 801002 finishes 801002, talk 801003 (NPC 13072) finishes 801003, the client's plot finishes 801018, and 801004 starts.
-  - [ ] **In-game:** start main 8011 at its first step (`quest accept @<uid> 801115 force`) outside scene 20180; 801113 and 801101 start and stay running until the player enters 20180.
+  - [ ] **In-game:** start main 8011 at its first step (`quest accept @<uid> 801115 force`) outside scene 20180; 801101 fails once at its start, the rollback leaves 801113 and 801112 running and 801101 out of the quest list, and the session stays up.
     - FAIL 2026-12-11 C-58: 801101's `LEAVE_SCENE` 20180 fail cond is set by the accept refresh, its `ROLLBACK_QUEST` 801113 re-accepts it, and the fail and rollback repeat until the ops guard drops them and the gate closes the session; the loop runs again at the next login.
+    - [12-11-2026] fix on `fix/player-quest-leave-scene-loop`, not run in-game: the start refresh still fails 801101 outside 20180 (official 3.4 does too), but a step a rollback removed failed is no longer accepted again by its conds in the same drain. Until 801101's accept data names 801113's finish, only a relog accepts it again.
   - [ ] **In-game:** in scene 20180, start main 8012 at its first step (`quest accept @<uid> 801221 force`); 801221 finishes at once, 801214 and 801201 start, and plot 801201 by its guide finishes 801201.
     - [12-11-2026] in 20180, 801221 finished at once and 801214 and 801201 started without the C-58 loop; plot 801201 was not seen at its guide (-856 159 2224), so it is not judged.
   - [ ] **In-game:** start main 8016 at its first step (`quest accept @<uid> 801601 force`); talk 801601 finishes 801601 and 801611 starts.

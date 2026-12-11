@@ -390,6 +390,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and fail and rollback repeat until the quest ops guard drops them and the gate closes the
   session; it repeats at the next login. Many post-3.4 mains pair `LEAVE_SCENE` with
   `ROLLBACK_QUEST` (8010, 8012, 5028, 6015, 6019, 7026, ...). Tests: QST-87.
+  - 12-11: fix on `fix/player-quest-leave-scene-loop`, untested in-game: a step a rollback
+    removed failed is not accepted again by its conds in the same drain.
 - [ ] **C-59** Main 77115 stops at 7711505: no group Lua in the pack sends its "Q7711505" Lua
   notify (079 "Server group, block and scene Lua"). Tests: QST-94.
 

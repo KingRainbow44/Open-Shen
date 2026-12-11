@@ -2232,3 +2232,18 @@ its permission node).
   finish, fail and cancel actions QST-18 listed as missing were already built under QST-9, so
   QST-18 is complete. The pose is placed at the entry (placed form, else the dungeon scene's
   dummy point); the 7.2 pack holds both forms. Each new test was seen failing first.
+- [12-11-2026] (16:21:59) C-58 design, on `fix/player-quest-leave-scene-loop`. `LEAVE_SCENE`
+  keeps its start refresh: official 3.4 `refreshProgress` sets it on both lists when the player
+  stands in another scene, so 801101 accepted outside 20180 fails at once.
+  The loop is ours: the rollback to 801113 removes 801101, and the start of 801113 reruns the
+  main's accepts (`quest_var_changed`), whose 801115 cond still holds, so 801101 is accepted,
+  fails and rolls back again until the drain cap. Fix: `QuestOps` remembers each step a rollback
+  removed in the `Failed` state for the rest of the drain, and `check_accept` refuses a `Cond` or
+  `PostQuest` accept of it there (`QuestError::FailedThisDrain`). The rollback's own re-accept of
+  its target (`Exec`, `Gm`) and the steps it removed unfailed (801112) are untouched; the next
+  drain may accept it again. Tests, `lifecycle`: the 8011 shape outside its scene ends the drain
+  with the room step gone, the door step and the side step live, one fail; inside the scene the
+  next drain accepts it; `content/world/scene.rs` pins the start refresh. Not unit tested: the
+  game client's view (QST-87 in-game check). Not fixed: what accepts 801101 again after 801113
+  finishes is accept data (the pack names only 801115), and a self-rollback whose start refresh
+  fails it again could still loop (none of the 88 self-rollbacks has a `LEAVE_SCENE` fail cond).
