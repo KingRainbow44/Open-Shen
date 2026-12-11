@@ -13,6 +13,7 @@ use crate::event::ParentQuestStateChanged;
 use crate::gate::Gate;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{self, audience};
+use crate::ops::AcceptSource;
 use crate::state::{ParentQuestState, QuestBook};
 use crate::{api, tables};
 
@@ -167,8 +168,17 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
         return Err(Retcode::QUEST_IN_FOCUS_MODE);
     }
 
+    if focus && !row.skips_accept_conds {
+        return Err(Retcode::PARENT_QUEST_CANNOT_START_FOCUS);
+    }
+
     if !parent_live(book, main) {
-        api::force_accept(world, player, quest, Gate::Honour).map_err(|error| {
+        let accepted = if row.skips_accept_conds {
+            api::force_accept(world, player, quest, Gate::Honour)
+        } else {
+            api::accept(world, player, quest, AcceptSource::Cond)
+        };
+        accepted.map_err(|error| {
             debug!("quick launch of {quest} refused: {error:?}");
             Retcode::FAIL
         })?;
@@ -238,7 +248,8 @@ mod tests {
     use super::*;
     use crate::ops::QuestOp;
     use crate::testing::{
-        FOCUS_OPEN_STATE, Harness, MAIN, NEXT, QUEST, QUICK_LAUNCH_OPEN_STATE, UID, of,
+        FOCUS_OPEN_STATE, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST,
+        QUICK_LAUNCH_OPEN_STATE, REWIND, TestHandlers, UID, of,
     };
 
     fn open(harness: &mut Harness, id: u32) {
@@ -247,8 +258,12 @@ mod tests {
     }
 
     fn launch(harness: &mut Harness, focus: bool) -> Retcode {
+        launch_of(harness, QUEST, focus)
+    }
+
+    fn launch_of(harness: &mut Harness, quest: QuestId, focus: bool) -> Retcode {
         let req = wire::QuestQuickLaunchReq {
-            quest_id: QUEST.0,
+            quest_id: quest.0,
             is_enter_focus_mode: focus,
             ..Default::default()
         };
@@ -374,6 +389,35 @@ mod tests {
         assert_eq!(focus[0].focused_parent_quest_id_list, vec![MAIN.0]);
         assert!(focus[0].is_focus_mode);
         assert!(parents.last().unwrap().parent_quest_list[0].is_focus_mode);
+    }
+
+    #[test]
+    fn a_launch_of_a_row_without_the_skip_flag_honours_its_accept_conds() {
+        let mut harness = Harness::new();
+        open(&mut harness, PLAIN_LAUNCH_OPEN_STATE);
+        harness.handlers(TestHandlers::Refuse);
+
+        assert_eq!(launch_of(&mut harness, REWIND, false), Retcode::FAIL);
+        assert!(harness.book().quest(REWIND).is_none());
+
+        harness.handlers(TestHandlers::Accept);
+
+        assert_eq!(launch_of(&mut harness, REWIND, false), Retcode::SUCC);
+        assert!(harness.book().quest(REWIND).is_some());
+    }
+
+    #[test]
+    fn a_focus_launch_of_a_row_without_the_skip_flag_is_refused() {
+        let mut harness = Harness::new();
+        open(&mut harness, PLAIN_LAUNCH_OPEN_STATE);
+        open(&mut harness, FOCUS_OPEN_STATE);
+
+        assert_eq!(
+            launch_of(&mut harness, REWIND, true),
+            Retcode::PARENT_QUEST_CANNOT_START_FOCUS
+        );
+        assert!(harness.book().quest(REWIND).is_none());
+        assert_eq!(harness.book().focus, None);
     }
 
     #[test]

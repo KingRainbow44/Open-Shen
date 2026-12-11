@@ -85,6 +85,8 @@ pub(crate) const MAIN: MainQuestId = MainQuestId(901);
 pub(crate) const QUICK_LAUNCH_OPEN_STATE: u32 = 5811;
 /// `OPEN_STATE_QUEST_FOCUS`.
 pub(crate) const FOCUS_OPEN_STATE: u32 = 4601;
+/// `OPEN_STATE_QUEST_QUICKLAUNCH_DURIN`, for `REWIND` and `HIGH_QUEST`: rows that keep conds.
+pub(crate) const PLAIN_LAUNCH_OPEN_STATE: u32 = 6205;
 pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished, and finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
@@ -1135,8 +1137,20 @@ pub(crate) fn test_tables() -> QuestTables {
         main_quest_id: MAIN,
         open_state: "OPEN_STATE_QUEST_QUICKLAUNCH_NK".to_owned(),
         trans_point: "3,1340".to_owned(),
+        skips_accept_conds: true,
     };
-    tables.quick_launches = Table::from_rows("quick launches", vec![launch]).unwrap();
+    let plain_launch = |quest_id, main_quest_id| QuickLaunchRow {
+        quest_id,
+        main_quest_id,
+        open_state: "OPEN_STATE_QUEST_QUICKLAUNCH_DURIN".to_owned(),
+        ..QuickLaunchRow::default()
+    };
+    let launches = vec![
+        launch,
+        plain_launch(REWIND, REWIND_MAIN),
+        plain_launch(HIGH_QUEST, HIGH_MAIN),
+    ];
+    tables.quick_launches = Table::from_rows("quick launches", launches).unwrap();
     add_random(&mut tables);
 
     tables
@@ -1804,6 +1818,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         open_state(4105),
         open_state(QUICK_LAUNCH_OPEN_STATE),
         open_state(FOCUS_OPEN_STATE),
+        open_state(PLAIN_LAUNCH_OPEN_STATE),
     ];
     let level_lock = LevelLockRow {
         world_level: 0,
