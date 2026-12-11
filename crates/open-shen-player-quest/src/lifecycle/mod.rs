@@ -802,11 +802,7 @@ fn rollback_parent(
             tell: Tell::Client,
             kind: RemoveKind::Rollback,
         },
-        QuestOp::Accept {
-            quest: to,
-            source,
-            gate: Gate::Honour,
-        },
+        QuestOp::Accept { quest: to, source, gate: Gate::Honour },
     ];
     push_all(world, player, again);
 
