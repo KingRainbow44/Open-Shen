@@ -381,8 +381,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `AddQuestProgress`, so none of its six Lua notify keys there has a sender (079 "Server group,
   block and scene Lua"). Bug beside it: a `PRESENT_AT_SPECIFIC_SCENE` step (600244) started while
   a same-scene teleport is still unanswered never finishes, as the start check reads no location
-  then and a same-scene entry raises no scene entered event (the player-quest side is fixed,
-  untested in-game). Tests: QST-91, QST-214.
+  then and a same-scene entry raises no scene entered event (the player-quest side is fixed and
+  passes in-game 12-11). Tests: QST-91, QST-214.
 - [ ] **C-57** Main 75197's 7519703 giving NPC 21814 sits in dynamic group 133008043, which no
   step registers (079 "Quest accept data"); with `dynamicgroup reg` the main completes. Tests:
   QST-94.
@@ -393,10 +393,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   702616 loop this way; 5028, 6015, 6019, 6028, 7028, 7005, 8009, 8016 and 8017 pair the two too
   but never could, as their accept cond is the rollback target finishing. 4006814 and 7310205 to
   7310211 have the finish-exec form (finished at start, then rolled back). Tests: QST-87.
-  - 12-11: fixed, untested in-game: a step whose start refresh ends it into its own rollback is
-    not accepted again by its conds in that drain, and is tried again at the next scene entry.
+  - 12-11: fixed: a step whose start refresh ends it into its own rollback is not accepted again
+    by its conds in that drain, and is tried again at the next scene entry. Passes in-game for
+    8010, 8011 (also across a relog) and 8012 outside 20180; 7026's 702616 not run.
 - [ ] **C-59** Main 77115 stops at 7711505: no group Lua in the pack sends its "Q7711505" Lua
   notify (079 "Server group, block and scene Lua"). Tests: QST-94.
+- [ ] **C-60** Main 74131 stops at 7413116: no group Lua in the pack sends its "Q7413116" Lua
+  notify, and its group 133402126 has monsters but no triggers (079 "Server group, block and
+  scene Lua"). Tests: QST-94.
 
 ## 2. Unbuilt work
 
