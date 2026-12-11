@@ -2986,6 +2986,7 @@ dependencies = [
  "clap",
  "open-shen-admin-api",
  "open-shen-commands",
+ "open-shen-i18n",
  "prost",
  "rustyline",
  "serde",

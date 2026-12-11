@@ -13,10 +13,12 @@ lines, for Compose deployments and shells on the host.
   calendar` with its `disable-banner` and `enable-banner` shorthands, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`, `shell`), the `OPEN_SHEN_ADMIN_*`
   fallbacks, `ID:COUNT` items, RFC 3339 times, `KIND:P,...` calendar conditions,
   `<Message>.<field>=<number>` remaps, the plain `http://` loopback-only rule and the `run` words
-  quoted for the game's line grammar.
-- `src/main.rs`: Connect (TLS with the system roots plus `--ca`), the bearer token, one call per
-  command, the password read from stdin, export files written and read as `PlayerExport`, a
-  banner payload file, a refused `run` line printed as `shell` prints it, exit codes.
+  quoted for the game's line grammar; `command`, the tree with `--language` and its help read from
+  `operator.ftl`, and `language`, the tag read ahead of clap.
+- `src/main.rs`: The operator's `Locale` every printed line is read in, connect (TLS with the
+  system roots plus `--ca`), the bearer token, one call per command, the password read from stdin,
+  export files written and read as `PlayerExport`, a banner payload file, a refused `run` line
+  printed as `shell` prints it, exit codes.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor, an audit row with its typed and canonical line), the
   exit code of each gRPC status, a command's styled lines in ANSI color on a terminal, tinted by

@@ -172,6 +172,10 @@ the color of its status, such as red for an error. A reply that the game sends w
 prints plain. Color is off when the output is not a terminal, when
 `NO_COLOR` is set, or when `TERM` is `dumb`.
 
+`--language` sets the language of the help and of the text the CLI writes itself, as a BCP 47
+tag such as `ja-JP`. `OPEN_SHEN_ADMIN_LANGUAGE` replaces the flag, and `en-US` is the default.
+A command reply prints as the server sent it.
+
 ## Accounts
 
 A player can obtain an account in three ways:

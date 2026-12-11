@@ -9,6 +9,7 @@ publish.workspace = true
 clap = { workspace = true }
 open-shen-admin-api = { workspace = true }
 open-shen-commands = { workspace = true }
+open-shen-i18n = { workspace = true }
 prost = { workspace = true }
 rustyline = { workspace = true }
 serde = { workspace = true }

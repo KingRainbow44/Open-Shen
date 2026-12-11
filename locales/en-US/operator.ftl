@@ -1,0 +1,131 @@
+### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
+
+## Help
+
+operator-cli-summary = Operator commands against a region's admin server.
+operator-cli-param-endpoint = `https://` uses TLS; plain `http://` only reaches a loopback address.
+operator-cli-param-token = Prefer the variable: an argument shows up in process lists.
+operator-cli-param-ca = A PEM certificate to trust besides the system roots, such as the server's `cert.pem`.
+operator-cli-param-region = Another region than the admin server's own.
+operator-cli-param-language = The language of help and replies, a BCP 47 tag such as `ja-JP`.
+operator-cli-account-create-summary = The password is one line read from stdin, never an argument.
+operator-cli-account-permissions-replace-summary = Every account holding exactly FROM gets TO.
+operator-cli-account-ban-summary = Permanent without `--until`.
+operator-cli-account-ban-param-reason = The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
+operator-cli-player-tp-param-scene = 0: the current scene.
+operator-cli-player-quest-param-force = Accept past the startability gate; refused on a finish.
+operator-cli-player-mail-param-item-limit-type = The item limit type the claim counts under; 0, none, as official muip mails.
+operator-cli-player-audit-result-summary = A moderation verdict on the nickname or signature the player set.
+operator-cli-player-rename-audit-result-summary = A moderation verdict on the item rename `rename_id` names, waiting as `name`.
+operator-cli-player-rename-reset-summary = Clears the avatar's set name; the reason picks the mail.
+operator-cli-player-charge-back-summary = `currency` is its item id; the balance may go below zero.
+operator-cli-player-ban-summary = Permanent without `--until`.
+operator-cli-player-ban-param-reason = The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
+operator-cli-player-export-summary = The last save; an online player's unsaved changes are not in it.
+operator-cli-player-import-summary = Replaces the whole stored player; it must be offline.
+operator-cli-server-list-param-kind = A server kind such as `game`; every kind when left out.
+operator-cli-server-quest-report-summary = The live quest report of one game, the lowest live one without `--server`.
+operator-cli-server-quest-report-param-main = One main quest; every one when left out.
+operator-cli-mail-global-send-param-begin = The send time when left out.
+operator-cli-mail-global-send-param-created-before = Accounts created at or after it never get the mail; the send time when left out.
+operator-cli-activity-calendar-disable-banner-summary = Sets a banner entry that ended now; `remove banner` brings a permanent one's default back.
+operator-cli-activity-calendar-enable-banner-summary = Sets a banner entry from now until `--end`, 2031-01-01 UTC when left out.
+operator-cli-activity-calendar-set-activity-param-conditions = `KIND:P,...`, a `NewActivityCondType` code and its params; every one must hold.
+operator-cli-activity-calendar-set-banner-param-payload = The encoded `BannerOverridesBin`, sent as is; the row's lists without it.
+operator-cli-offline-op-dead-list-param-limit = dbgate lists at most 100 a page.
+operator-cli-offline-op-dead-list-param-after-uid = The cursor a full page prints last.
+operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, as in `SceneEntityInfo.entity_id=9`.
+operator-cli-proto-load-summary = `dir` is a path on the gate hosts.
+operator-cli-audit-list-summary = Newest first.
+operator-cli-audit-list-param-caller = The audit form, such as `token ops` or `player 100000001`.
+operator-cli-run-summary = Runs a command line on a game that registered it.
+operator-cli-shell-summary = Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
+operator-cli-shell-param-uid = The player lines aim at until `target` changes it.
+
+## Arguments
+
+operator-cli-language-invalid = "{ $text }" is not a language of this build. Pass a BCP 47 tag such as en-US or ja-JP.
+operator-cli-item-invalid = "{ $text }" is not an item stack. Write it as ID:COUNT, as in 202:1000.
+operator-cli-time-invalid = "{ $text }" is not an RFC 3339 time ({ $error }). Write it as in 2026-11-20T18:00:00Z.
+operator-cli-condition-invalid = "{ $text }" is not a condition. Write it as KIND:P,..., as in 3:20,1.
+operator-cli-remap-invalid = "{ $text }" is not a remap. Write it as <Message>.<field>=<number>, as in SceneEntityInfo.entity_id=9.
+operator-cli-endpoint-unparsed = The endpoint "{ $endpoint }" is not a valid URL ({ $error }).
+operator-cli-endpoint-userinfo = The endpoint carries a user name or password, which hides the real host. Pass the token with --token instead.
+operator-cli-endpoint-clear = The endpoint "{ $endpoint }" would send the token in the clear. Use https:// for a remote host.
+operator-cli-endpoint-scheme = The endpoint "{ $endpoint }" starts with neither http:// nor https://. Start it with https://.
+
+## Errors
+
+operator-cli-error = Error: { $message }
+operator-cli-runtime-failed = The async runtime did not start: { $error }.
+operator-cli-shell-text-only = The shell prints text only. Use run for JSON output.
+operator-cli-token-not-ascii = The token must be printable ASCII. Check it for stray characters.
+operator-cli-endpoint-invalid = The endpoint is not a valid URL: { $error }.
+operator-cli-tls-failed = The TLS setup failed: { $error }.
+operator-cli-connect-failed = Could not connect to { $endpoint }: { $error }. Check the endpoint and that the server is running.
+operator-cli-password-unread = Could not read the password from stdin: { $error }.
+operator-cli-password-missing = Standard input held no password. Pipe the password in on one line.
+operator-cli-import-not-export = { $file } is not a player export ({ $error }). Pass a file that player export wrote.
+operator-cli-time-before-1970 = The time { $time } is before 1970. Pass a later time.
+operator-cli-read-failed = Could not read { $path }: { $error }.
+operator-cli-write-failed = Could not write { $path }: { $error }.
+
+## Replies
+
+operator-cli-global-mail-sent = Sent global mail { $id }.
+operator-cli-global-mail-revoked = Global mail { $id } is no longer stored.
+operator-cli-calendar-removed = The calendar holds no { $kind ->
+        [banner] banner schedule
+        [battle-pass] battle pass season
+       *[activity] activity schedule
+    } { $id }.
+operator-cli-calendar-set-activity = Set activity schedule { $schedule } for activity { $activity } on the calendar, from { $begin } to { $end }.
+operator-cli-calendar-set-banner = Set banner schedule { $schedule } for banner { $banner } on the calendar, from { $begin } to { $end }.
+operator-cli-calendar-set-battle-pass = Set battle pass season { $season } with schedule { $schedule } on the calendar, from { $begin } to { $end }.
+operator-cli-banner-disabled = Disabled banner { $banner } on banner schedule { $schedule }.
+operator-cli-banner-enabled = Enabled banner { $banner } on banner schedule { $schedule } until { $until }.
+operator-cli-dead-op-discarded = Discarded dead op { $seq } for player { $uid }.
+operator-cli-maintenance-scheduled = Scheduled maintenance for region { $region } from { $begin } to { $end }.
+operator-cli-maintenance-scheduled-own = Scheduled maintenance for the admin server's region from { $begin } to { $end }.
+operator-cli-maintenance-cleared = Cleared the maintenance of region { $region }.
+operator-cli-maintenance-cleared-own = Cleared the maintenance of the admin server's region.
+operator-cli-imported = Imported player { $uid } with data version { $version }.
+operator-cli-exported = Exported player { $uid } at data version { $version }, with { $blocks ->
+        [one] { $blocks } block
+       *[other] { $blocks } blocks
+    }, to { $file }.
+operator-cli-permissions-unchanged = No account held that permission set, so nothing changed.
+operator-cli-permissions-replaced = Replaced the permission set on { $accounts ->
+        [one] { $accounts } account
+       *[other] { $accounts } accounts
+    }.
+operator-cli-account = { $id }  { $username }  [{ $permissions }]  banned until { $banned-until }  deleted at { $deleted-at }
+operator-cli-standing = { $uid }  banned until { $banned-until }  deleted at { $deleted-at }  purge after { $purge-after }
+operator-cli-presence = { $uid }  { $state ->
+        [online] online
+        [saving] saving
+        [offline] offline
+       *[logging-in] logging in
+    }  game { $game }  gate { $gate }
+operator-cli-server = { $kind } { $id }  { $state }  load { $load }/{ $max-load }
+operator-cli-dead-op = { $uid }  { $seq }  kind { $kind }  parked at { $parked-at }  { $reason }
+operator-cli-dead-ops-none = No dead ops match.
+operator-cli-dead-ops-more = There may be more dead ops. For the next page, run { $command } with the same global options.
+operator-cli-dead-op-queued = Dead op { $seq } for player { $uid } is already queued as change { $change }.
+operator-cli-dead-op-requeued = Queued dead op { $seq } again as change { $change } for player { $uid }.
+operator-cli-audit-none = No audit rows match.
+operator-cli-audit-typed = typed: { $line }
+operator-cli-audit-ran = ran: { $line }
+
+## Shell
+
+operator-cli-editor-failed = The line editor did not start: { $error }.
+operator-cli-line-unread = Could not read a line: { $error }.
+operator-cli-target = Commands aim at @{ $uid }.
+operator-cli-target-none = Commands aim at no remembered player. Type target <uid> to remember one.
+operator-cli-target-set = Commands now aim at @{ $uid }.
+operator-cli-target-cleared = Commands no longer aim at a remembered player.
+operator-cli-target-invalid = Expected a uid, @<uid> or off, but got "{ $word }".
+operator-cli-wait-stopped = Stopped waiting for the server. It may still run the line.
+operator-cli-no-commands = This token may run no commands in this region.
+operator-cli-aliases = Aliases: { $aliases }.
