@@ -1,4 +1,4 @@
-//! Each main's chain run through the real quest code, the client's part assumed done once.
+//! Each main's chain run through the real quest code, the client's part assumed done.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -525,11 +525,12 @@ impl Writers {
     }
 }
 
-/// What the walk already used, each firing once.
+/// What the walk already used: a talk or key fired, a content driven, an accept made.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Spent {
     Talk(TalkId),
-    Plot(u32),
+    /// A talk heard for a step's finish content.
+    Heard(QuestId, TalkId),
     Lua(Box<str>),
     Content(QuestId, usize),
     Accept(QuestId),
@@ -600,6 +601,15 @@ struct CondProbe {
 enum Accepts {
     Unassisted,
     Any,
+}
+
+/// Whether a pass fires an event that would fail its step rather than finish it.
+///
+/// A player meets the step's other objectives first, so those fire only once nothing else moves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Failing {
+    Wait,
+    Fire,
 }
 
 impl<'a> Walk<'a> {
@@ -702,7 +712,9 @@ impl<'a> Walk<'a> {
         state(&self.world, self.player, quest)
     }
 
-    /// One action, lowest step first: an unassisted accept, a client event, any accept, a decline.
+    /// One action, lowest step first: an unassisted accept, a client event, any accept, the rest.
+    ///
+    /// The rest: a side talk, an event that fails its step, a decline.
     fn act(&mut self) -> bool {
         self.note_ended();
         let steps = self.steps.clone();
@@ -712,12 +724,19 @@ impl<'a> Walk<'a> {
         let acted = steps
             .iter()
             .any(|&step| self.try_accept(step, Accepts::Unassisted))
-            || moving.iter().any(|&step| self.try_finish(step))
+            || moving
+                .iter()
+                .any(|&step| self.try_finish(step, Failing::Wait))
             || steps
                 .iter()
                 .any(|&step| self.try_accept(step, Accepts::Any))
             || self.try_side_talk()
-            || declining.iter().any(|&step| self.try_finish(step));
+            || moving
+                .iter()
+                .any(|&step| self.try_finish(step, Failing::Fire))
+            || declining
+                .iter()
+                .any(|&step| self.try_finish(step, Failing::Fire));
         if acted {
             self.settled();
         }
@@ -758,6 +777,28 @@ impl<'a> Walk<'a> {
         live.map_or_else(Vec::new, |live| live.finish_progress.clone())
     }
 
+    /// Whether the step's fail comb holds once `content`'s event counts among its fail contents.
+    fn would_fail(&self, step: QuestId, content: &QuestContent) -> bool {
+        let Some(row) = self.data.quest().subs.get(step) else {
+            return false;
+        };
+
+        let book = self.world.get::<QuestBook>(self.player);
+        let live = book.and_then(|book| book.quest(step));
+        let progress = live.map_or(&[][..], |live| &live.fail_progress[..]);
+        let holds: Vec<bool> = row
+            .fail_cond
+            .iter()
+            .enumerate()
+            .map(|(index, fail)| {
+                let count = progress.get(index).copied().unwrap_or(0);
+                same_event(fail, content) || count >= fail.target()
+            })
+            .collect();
+
+        holds.contains(&true) && row.fail_cond_comb.eval(&holds)
+    }
+
     fn reached(&self, quest: QuestId, contents: &[QuestContent]) -> Vec<bool> {
         let progress = self.progress(quest);
         let reached = |(index, content): (usize, &QuestContent)| {
@@ -769,7 +810,7 @@ impl<'a> Walk<'a> {
         contents.iter().enumerate().map(reached).collect()
     }
 
-    fn try_finish(&mut self, step: QuestId) -> bool {
+    fn try_finish(&mut self, step: QuestId, failing: Failing) -> bool {
         if self.state(step) != QuestState::Unfinished {
             return false;
         }
@@ -780,12 +821,20 @@ impl<'a> Walk<'a> {
         };
 
         let progress = self.progress(step);
+        let reached = self.reached(step, &row.finish_cond);
         for (index, content) in row.finish_cond.iter().enumerate() {
-            let count = progress.get(index).copied().unwrap_or(0);
-            if count >= content.target() {
+            if reached[index] {
                 continue;
             }
 
+            let mut with_it = reached.clone();
+            with_it[index] = true;
+            let finishes = row.finish_cond_comb.eval(&with_it);
+            if failing == Failing::Wait && !finishes && self.would_fail(step, content) {
+                continue;
+            }
+
+            let count = progress.get(index).copied().unwrap_or(0);
             let times = content.target() - count;
             let acted = match self.check.content_class(self.main, content) {
                 Class::Server => false,
@@ -801,7 +850,7 @@ impl<'a> Walk<'a> {
         false
     }
 
-    /// Fires the content's event.
+    /// Fires the content's event: a plot or Lua key once per content, a talk once per step.
     ///
     /// A plot or Lua key counted `times` more is raised that often.
     fn drive(&mut self, step: QuestId, index: usize, content: &QuestContent, times: u32) -> bool {
@@ -809,19 +858,20 @@ impl<'a> Walk<'a> {
             return false;
         }
 
+        // Official hears every send, so each content needing a plot or key gets it raised.
         match content.kind.known() {
-            Some(QuestContentType::CompleteTalk) => self.play(step, first_talk(&content.params)),
+            Some(QuestContentType::CompleteTalk) => self.hear(step, first_talk(&content.params)),
             Some(QuestContentType::CompleteAnyTalk) => {
                 let listed = listed_talks(&content.param_str);
-                listed.into_iter().any(|talk| self.play(step, talk))
+                listed.into_iter().any(|talk| self.hear(step, talk))
             }
             Some(QuestContentType::FinishPlot) => {
-                let plot = content.params.first().copied().unwrap_or(0);
-                let plot = u32::try_from(plot).unwrap_or(0);
-                if !self.spent.insert(Spent::Plot(plot)) {
+                if !self.spent.insert(Spent::Content(step, index)) {
                     return false;
                 }
 
+                let plot = content.params.first().copied().unwrap_or(0);
+                let plot = u32::try_from(plot).unwrap_or(0);
                 for _ in 0..times {
                     finish_plot(&mut self.world, self.player, plot);
                 }
@@ -830,7 +880,15 @@ impl<'a> Walk<'a> {
 
                 true
             }
-            Some(QuestContentType::LuaNotify) => self.notify(step, &content.param_str, times),
+            Some(QuestContentType::LuaNotify) => {
+                if !self.spent.insert(Spent::Content(step, index)) {
+                    return false;
+                }
+
+                self.raise(step, &content.param_str, times);
+
+                true
+            }
             _ => self.assume_content(step, index, content, Class::Client),
         }
     }
@@ -878,28 +936,46 @@ impl<'a> Walk<'a> {
 
         self.spent.insert(Spent::Talk(talk));
         self.note_vars_read(talk);
-
-        if on_talk(&mut self.world, self.player, NPC, talk).is_err() {
-            self.refused_talks.push(talk);
-        }
-
-        self.touch(step, Touch::Talk(talk));
+        self.talk_to(step, talk);
 
         true
     }
 
-    fn notify(&mut self, step: QuestId, key: &str, times: u32) -> bool {
-        if !self.spent.insert(Spent::Lua(key.into())) {
+    /// Plays a talk a live step finishes on, once per step, again if its begin conds hold.
+    fn hear(&mut self, step: QuestId, talk: TalkId) -> bool {
+        if self.spent.contains(&Spent::Heard(step, talk)) {
             return false;
         }
 
+        if self.spent.contains(&Spent::Talk(talk)) {
+            if !self.can_begin(talk) {
+                return false;
+            }
+            self.talk_to(step, talk);
+        } else if !self.play(step, talk) {
+            return false;
+        }
+
+        self.spent.insert(Spent::Heard(step, talk));
+
+        true
+    }
+
+    fn talk_to(&mut self, step: QuestId, talk: TalkId) {
+        let refused = on_talk(&mut self.world, self.player, NPC, talk).is_err();
+        if refused && !self.refused_talks.contains(&talk) {
+            self.refused_talks.push(talk);
+        }
+        self.touch(step, Touch::Talk(talk));
+    }
+
+    /// Raises a Lua key, which no accept cond takes again.
+    fn raise(&mut self, step: QuestId, key: &str, times: u32) {
+        self.spent.insert(Spent::Lua(key.into()));
         for _ in 0..times {
             lua_notify(&mut self.world, self.player, key);
         }
-
         self.touch(step, Touch::LuaNotify(key.into()));
-
-        true
     }
 
     /// Sets the client-only vars a talk lacks, as the client's `QuestUpdateQuestVarReq` would.
@@ -1150,9 +1226,7 @@ impl<'a> Walk<'a> {
             Some(QuestCondType::CompleteTalk) => {
                 self.play(step, first_talk(&cond.params));
             }
-            Some(QuestCondType::LuaNotify) => {
-                self.notify(step, &lua_key(cond), 1);
-            }
+            Some(QuestCondType::LuaNotify) => self.raise(step, &lua_key(cond), 1),
             _ => self.touch(step, touch),
         }
     }
@@ -1612,6 +1686,10 @@ fn writes_vars(tables: &QuestTables, talk: TalkId) -> bool {
     };
 
     row.finish_exec.iter().any(var_exec)
+}
+
+fn same_event(fail: &QuestContent, finish: &QuestContent) -> bool {
+    (&fail.kind, &fail.params, &fail.param_str) == (&finish.kind, &finish.params, &finish.param_str)
 }
 
 fn first_talk(params: &[i64]) -> TalkId {
@@ -2321,6 +2399,136 @@ mod tests {
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let chosen = Touchpoint { quest: LAST, touch: Touch::Talk(TALK) };
         assert!(report.touchpoints.contains(&chosen));
+    }
+
+    fn live(quest: QuestId) -> TalkCond {
+        let unfinished = QuestState::Unfinished.code().to_string();
+        TalkCond {
+            kind: TypeName::Known(QuestCondType::StateEqual),
+            params: strings(&[&quest.0.to_string(), &unfinished]),
+        }
+    }
+
+    fn touched(quests: [QuestId; 2], touch: Touch) -> Vec<Touchpoint> {
+        let touch = |quest| Touchpoint { quest, touch: touch.clone() };
+        quests.map(touch).into()
+    }
+
+    /// The 7.2 client offers a talk again whenever its begin conds hold.
+    #[test]
+    fn a_talk_two_steps_finish_on_is_played_again_once_its_begin_conds_hold_for_the_later_one() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![talked(TALK)]),
+            last(vec![talked(TALK)]),
+        ];
+        let mut shared = talk(TALK, vec![live(FIRST), live(LAST)], Vec::new());
+        shared.begin_cond_comb = LogicType::Or;
+
+        let report = check(subs, vec![shared]).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(
+            report.touchpoints,
+            touched([FIRST, LAST], Touch::Talk(TALK))
+        );
+    }
+
+    #[test]
+    fn a_talk_beginning_only_while_the_earlier_step_is_live_is_not_played_again() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![talked(TALK)]),
+            last(vec![talked(TALK)]),
+        ];
+        let talks = vec![talk(TALK, vec![live(FIRST)], Vec::new())];
+
+        let report = check(subs, talks).walk(MAIN);
+
+        let stall = Stall::Spent(Touch::Talk(TALK));
+        assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
+    }
+
+    #[test]
+    fn a_lua_key_two_steps_finish_on_is_raised_again_for_the_later_one() {
+        let notified = QuestContent {
+            param_str: "Q90101".into(),
+            ..content(QuestContentType::LuaNotify, &[0, 0])
+        };
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![notified.clone()]),
+            last(vec![notified]),
+        ];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let raised = Touch::LuaNotify("Q90101".into());
+        assert_eq!(report.touchpoints, touched([FIRST, LAST], raised));
+    }
+
+    #[test]
+    fn a_plot_two_steps_finish_on_is_raised_again_for_the_later_one() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![plot(FIRST)]),
+        ];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(
+            report.touchpoints,
+            touched([FIRST, LAST], Touch::Plot(FIRST.0))
+        );
+    }
+
+    /// The player finishes the side step first, as a talk before it fails the step.
+    #[test]
+    fn a_talk_a_step_also_fails_on_waits_for_the_step_s_other_objectives() {
+        let side = QuestId(90103);
+        let side_finished = [side.0.into(), QuestState::Finished.code().into()];
+        let mut waiting = last(vec![
+            content(QuestContentType::QuestStateEqual, &side_finished),
+            talked(TALK),
+        ]);
+        waiting.fail_cond = vec![
+            talked(TALK),
+            content(QuestContentType::QuestStateNotEqual, &side_finished),
+        ];
+
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            waiting,
+            step(side, vec![after(FIRST)], vec![plot(side)]),
+        ];
+        let talks = vec![talk(TALK, Vec::new(), Vec::new())];
+
+        let report = check(subs, talks).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    /// A talk on a gadget off any group fails as official, so the player takes the other.
+    #[test]
+    fn an_any_talk_content_plays_its_next_talk_once_the_first_is_refused() {
+        let set_state = TalkExec {
+            kind: TypeName::Known(TalkExecType::SetGadgetState),
+            params: strings(&["201"]),
+        };
+
+        let mut groupless = talk(TALK, Vec::new(), vec![set_state]);
+        groupless.extra_load_mark_id = vec![1001, 0];
+        let either = QuestContent {
+            param_str: format!("{TALK},{OTHER_TALK}").into(),
+            ..content(QuestContentType::CompleteAnyTalk, &[])
+        };
+        let mut only = step(FIRST, Vec::new(), vec![either]);
+        only.finish_parent = true;
+        let talks = vec![groupless, talk(OTHER_TALK, Vec::new(), Vec::new())];
+
+        let report = check(vec![only], talks).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(report.refused_talks, [TALK]);
     }
 
     #[test]
