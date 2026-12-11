@@ -117,12 +117,13 @@ and the registration page.
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
 - `src/http/register/mod.rs`: `GET` and `POST /account/register` (`Register`) and the client's
   register link `/login-platform/index.html`, 5 attempts per address (IPv6 per /64) per hour through
-  bootstrap's `AddressLimiter`.
+  bootstrap's `AddressLimiter`; with `frontend_url` all three redirect to `<frontend_url>/register`.
 - `src/http/register/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`,
   `read_siteverify`.
 - `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths; `getAlertAnn` also under
   `/common/hk4eugc_global/`), `StubSet` with the
-  `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`.
+  `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`;
+  `client_registration` (open whenever `frontend_url` is set, for `disable_regist`).
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
   for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
   registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task

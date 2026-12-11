@@ -17,7 +17,7 @@ use crate::http::announce::{Announcements, AnnouncementsConfig};
 use crate::http::gate::GateEndpoint;
 use crate::http::geoip::{GeoIpConfig, is_country_code};
 use crate::http::patch::http_origin;
-use crate::http::stubs::StubSet;
+use crate::http::stubs::{StubSet, client_registration};
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
@@ -283,7 +283,8 @@ fn check_nonzero(config: &SdkConfig) -> Result<(), (&'static str, String)> {
 
 fn check_static_files(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     let static_dir = config.static_dir.as_deref();
-    StubSet::load(static_dir, config.registration, &Value::Array(Vec::new()))
+    let registration = client_registration(config);
+    StubSet::load(static_dir, registration, &Value::Array(Vec::new()))
         .map_err(|error| ("static_dir", error.to_string()))?;
     Announcements::load(&config.announcements, static_dir)
         .map_err(|error| ("announcements", error.to_string()))?;

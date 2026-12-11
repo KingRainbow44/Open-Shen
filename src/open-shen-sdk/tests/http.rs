@@ -28,6 +28,7 @@ const VERIFY_STOKEN: &str = "/hk4e_global/account/ma-passport/token/verifySToken
 const SHIELD_LOGIN: &str = "/hk4e_global/mdk/shield/api/login";
 const SHIELD_VERIFY: &str = "/hk4e_global/mdk/shield/api/verify";
 const GRANTER_LOGIN: &str = "/hk4e_global/combo/granter/login/v2/login";
+const LOAD_CONFIG: &str = "/hk4e_global/mdk/shield/api/loadConfig";
 
 struct Harness {
     router: Router,
@@ -585,6 +586,18 @@ async fn logins_of_an_unverified_email_answer_the_verify_text() {
     let answer = harness.granter_login(&id.0.to_string(), token).await;
     assert_eq!(retcode(&answer), -111, "{answer}");
     assert_eq!(answer["message"], VERIFY_TEXT);
+}
+
+#[tokio::test]
+async fn a_frontend_url_shows_the_register_button_while_registration_is_closed() {
+    let (_, body) = harness("").await.get(LOAD_CONFIG).await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["data"]["disable_regist"], true);
+
+    let frontend = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"";
+    let (_, body) = harness(frontend).await.get(LOAD_CONFIG).await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["data"]["disable_regist"], false);
 }
 
 #[tokio::test]

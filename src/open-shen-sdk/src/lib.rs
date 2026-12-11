@@ -102,7 +102,16 @@ pub async fn start(
 
     let background = spawn_background(&config, &broker, &services, stopping).await?;
 
-    let register = Register::new(services.accounts, turnstile, config.http.clone());
+    let frontend_url = config
+        .frontend
+        .as_ref()
+        .and_then(|frontend| frontend.frontend_url.clone());
+    let register = Register::new(
+        services.accounts,
+        turnstile,
+        config.http.clone(),
+        frontend_url,
+    );
     let mut router = register
         .router()
         .merge(http::router(state))
