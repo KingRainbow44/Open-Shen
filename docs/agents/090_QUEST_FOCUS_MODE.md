@@ -100,8 +100,7 @@ module's deferred handler `0x1534B49D0`, and both paths run.
   resource exclusion reason "excluded by focus quest": official focus mode rebuilds the world
   without other quests' content. Not built here (below).
 - Unresolved: what makes the focus toggle itself appear in the quick launch dialog. The rows'
-  unnamed bool (`NONGFANODMO`) is the likely gate, but no reader was traced, so the server neither
-  names nor checks it.
+  unnamed bool (`NONGFANODMO`) is the likely gate, but no reader was traced.
 
 ## Data findings
 
@@ -109,6 +108,10 @@ module's deferred handler `0x1534B49D0`, and both paths run.
   `VirtualTransPoint` with the Natlan archon quest map mark, so it is the launch's teleport.
 - The Nod-Krai rows: 600020 (main 6000) on `OPEN_STATE_QUEST_QUICKLAUNCH_NODKRAI` (6017),
   600401 (main 6004) on `OPEN_STATE_QUEST_QUICKLAUNCH_NK` (5811).
+- `NONGFANODMO` is on 7 rows. The 6 without it (Escoffier 1404401, Skirk 1503410, Durin 1600001,
+  Varka 1600901, Linnea 1601801, Lohen 1001101) have client-openable open states and accept conds
+  `QUEST_COND_PERSONAL_LINE_UNLOCK` plus a global var, so a launch skipping their conds would
+  bypass the line. The server reads the flag as "the launch skips the accept conds" (I).
 - The quick launch open states' conds are plain AR and quest conds, which `open_state::recheck`
   already opens; the `allowClientOpen` ones are opened by the client.
 
@@ -118,11 +121,13 @@ Behaviour marked (C) is read from the client, (D) from the data, (I) inferred.
 
 `open-shen-resources`:
 - `QuickLaunchRow { quest_id: QuestId, main_quest_id: MainQuestId, open_state: String,
-  trans_point: String }` (`trans_point` aliases `KBKANJBFLHG`), `QuestTables::quick_launches:
+  trans_point: String, skips_accept_conds: bool }` (`trans_point` aliases `KBKANJBFLHG`,
+  `skips_accept_conds` aliases `NONGFANODMO`), `QuestTables::quick_launches:
   Table<QuickLaunchRow>`, optional. `QuickLaunchRow::trans_point() -> Option<(SceneId,
   PointId)>` parses `"3,1340"`.
 
-`open-shen-types`: `Retcode::QUEST_IN_FOCUS_MODE` (417), `QUEST_FOCUS_OPENSTATE_OFF` (424).
+`open-shen-types`: `Retcode::QUEST_IN_FOCUS_MODE` (417), `PARENT_QUEST_CANNOT_START_FOCUS` (419),
+`BAN_OPEARATE_FOCUS` (421, the proto's spelling), `QUEST_FOCUS_OPENSTATE_OFF` (424).
 
 `open-shen-player-quest`, new module `focus.rs`:
 - `QuestBook.focus: Option<MainQuestId>`, saved as `QuestCompBin.focus_main_id` (7). One focused
@@ -132,34 +137,44 @@ Behaviour marked (C) is read from the client, (D) from the data, (I) inferred.
   to launch).
 - `send_quick_launch(world, player)`: `QuestQuickLaunchUpdateNotify` with `launchable`, at login
   (burst rank) and whenever an open state changes or a parent ends (C: the list drives the menu).
-- `on_quick_launch`: no row -> `QUEST_NOT_EXIST`; open state closed -> 425 (C); main finished ->
-  `FAIL` (I); focus asked and `OPEN_STATE_QUEST_FOCUS` (4601) closed -> 424 (C retcode, I check);
-  focus asked while another main is focused -> 417 (C retcode, I check). Then the row's quest is
-  accepted through `force_accept(.., Gate::Honour)` unless it is already live or done (accept
-  conds skipped, the startability gate kept: launching exists to skip the chain before it), a
-  refusal of that answers `FAIL`; the player moves to the row's point through player-core's
+- `on_quick_launch`: no row -> `QUEST_NOT_EXIST`; open state closed -> 425 (C); not alone in the
+  own world (`WorldFacts::in_mp`) -> 421 (C retcode, I check); main finished -> `FAIL` (I); another
+  main focused -> 417 (C retcode, I check); focus asked and `OPEN_STATE_QUEST_FOCUS` (4601) closed
+  -> 424 (C retcode, I check); focus asked on a row without `skips_accept_conds` -> 419 (I). Then,
+  unless the main already runs, the row's quest is accepted: a flagged row through
+  `force_accept(.., Gate::Honour)` (accept conds skipped, the startability gate kept: launching
+  exists to skip the chain before it), any other through `accept` with its conds. A refusal, or a
+  step left `Unstarted` after the drain (its chapter can't begin yet), answers `FAIL`, with no move
+  and no focus. A rollback to a flagged row's step (the login's `rollback_all` included)
+  re-accepts it as `Gm`, so a relog keeps a launch whose conds never held; the player moves to the row's point through player-core's
   `TransferPlayer` intent with `TransferDest::Point` (D); with focus, focus enters. Reply `SUCC`, quest and flag echoed.
 - `enter(world, player, main)` / `leave(world, player)`: set or clear `QuestBook.focus`, send
   `QuestFocusModeNotify { is_focus_mode, focused_parent_quest_id_list }` and the parent's
   `FinishedParentQuestUpdateNotify`, whose `is_focus_mode` follows the book (C fields).
 - `on_focus_quit`: not focused -> 418 (C); else leave, `SUCC`, reason echoed.
-- Focus ends when the focused parent finishes, fails or is cancelled (`ParentQuestStateChanged`)
-  or is cleared or rolled back (`drop_main`) (I).
+- Focus ends whenever its main is no longer a live parent once the outermost op drain ends
+  (`focus::drop_dangling`, from `ops::push_all`): a finish, fail, cancel, clear, a restart that
+  accepts nothing again, and at the login refresh a saved focus whose main is gone (I).
 - At login the burst also carries `QuestFocusModeNotify` when a focus is saved (I: the parent list
   carries the flag too).
 
 Not built: the reconnect on entering focus and the world without other quests' content (the
 client's resource exclusion), the focus cooldown (416, field 10), the gallery (422) and trial
-avatar (423) refusals, the quit hint list (field 12), the rows' focus bool, the reply's field 12.
+avatar (423) refusals, the quit hint list (field 12), the reply's field 12.
 
 Tests:
-- resources: the row parses its point, a row without one has none.
+- resources: the row parses its point, a row without one has none, the flag reads from its
+  scrambled name.
 - player-quest unit tests (Harness with a fixture quick launch row): the launchable list follows
   the open state and the main's finish; a closed open state refuses with 425; a launch accepts
   the row's quest; a focus launch with 4601 closed refuses with 424; a focus launch enters focus,
   sends the notify and marks the parent; a second focus refuses with 417; the quit leaves and a
   quit without focus answers 418; the focused parent's finish ends focus; focus survives the save
-  round trip.
+  round trip. Review fixes: an unflagged row honours its conds and refuses focus with 419; a
+  relog through save and login keeps a launched step whose conds fail; a restart accepting
+  nothing, a fail, a cancel and a stale saved focus end the focus; 421 with another player; 417
+  for another main while focused; `FAIL` for a step left unstarted, a finished main, and
+  `QUEST_NOT_EXIST` for no row; an already live main accepts nothing again.
 - proto: the 7.2 notify's list at 11 and flag at 13, `ParentQuest`'s flag at 9.
 - In-game (unticked): the menu shows quick launch on main 6000 and 6004 with the Nod-Krai open
   states, launching enters focus; quitting focus; a quick launch with the open state closed.
@@ -172,3 +187,7 @@ Tests:
   the burst and the `OpenStateChanged` / `ParentQuestStateChanged` hooks resend the list only when
   it changed. Catalogue: QST-311 (quick launch), QST-312 (focus), PRO-330 and PRO-331 reworked;
   every in-game check unticked. Tests green: player-quest, resources, types, proto.
+- [12-10-2026] (19:20:00) Review fixes: unflagged rows keep their accept conds and refuse focus
+  (419), a rollback re-accepts a flagged row's step past its conds, focus ends after any drain
+  that leaves its main not live (the login refresh included), launches refuse in multiplayer (421)
+  and while another main is focused (417), and a step left unstarted answers `FAIL`.
