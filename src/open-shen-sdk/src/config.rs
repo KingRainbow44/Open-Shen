@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 use crate::http::announce::{Announcements, AnnouncementsConfig};
 use crate::http::gate::GateEndpoint;
 use crate::http::geoip::{GeoIpConfig, is_country_code};
+use crate::http::patch::http_origin;
 use crate::http::stubs::StubSet;
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
@@ -70,6 +71,8 @@ pub struct SdkConfig {
     pub pack_path: Option<PathBuf>,
     /// What `getGateAddress` lists. Unset, that path answers 404.
     pub gate_address: Option<GateEndpoint>,
+    /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.
+    pub public_url: Option<String>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     /// From `[crypto]`, set by `load_config`.
@@ -78,6 +81,15 @@ pub struct SdkConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// `[dispatch] public_url`, set by `load_config`, for `/server.json`.
+    #[serde(skip)]
+    pub dispatch_url: Option<String>,
+}
+
+/// The one `[dispatch]` key the sdk reads; the rest is dispatch's to check.
+#[derive(Default, Deserialize)]
+struct DispatchUrl {
+    public_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -128,13 +140,16 @@ impl SdkConfig {
     }
 }
 
-/// Reads `[sdk]`, `[crypto]` and `[broker]`.
+/// Reads `[sdk]`, `[crypto]`, `[broker]` and `[dispatch] public_url`.
 ///
 /// The password key is loaded so a bad one fails here.
 pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     let mut config: SdkConfig = doc.section("sdk")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
+    let dispatch: DispatchUrl = doc.section_or_default("dispatch")?;
+    config.public_url = origin_url("sdk", config.public_url)?;
+    config.dispatch_url = origin_url("dispatch", dispatch.public_url)?;
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {
@@ -159,6 +174,21 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     }
 
     Ok(config)
+}
+
+/// A `public_url` as the origin `/server.json` serves; the compose's empty one is unset.
+fn origin_url(section: &str, url: Option<String>) -> Result<Option<String>, ConfigError> {
+    let Some(url) = url.filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+
+    http_origin(&url)
+        .map(Some)
+        .ok_or_else(|| ConfigError::Invalid {
+            path: section.into(),
+            key: "public_url",
+            detail: format!("`{url}` is not a bare http(s) origin"),
+        })
 }
 
 /// `pem` or `der` under `keys_dir`, never both.
@@ -534,5 +564,30 @@ kind = "in_process"
         let missing = "[crypto]\nkeys_dir = \"does/not/exist\"";
         let doc = ConfigDoc::from_parts(&format!("{text}\n{missing}"), Vec::new()).unwrap();
         assert_eq!(rejected_key(load_config(&doc)), "password_transport");
+    }
+
+    #[test]
+    fn public_urls_must_be_bare_origins() {
+        let config = load("public_url = \"https://play.example.org/\"", "").unwrap();
+        assert_eq!(
+            config.public_url.as_deref(),
+            Some("https://play.example.org")
+        );
+        assert_eq!(load("public_url = \"\"", "").unwrap().public_url, None);
+        assert_eq!(
+            rejected_key(load("public_url = \"https://x.org/sdk\"", "")),
+            "public_url"
+        );
+
+        let dispatch = |url: &str| load("", &format!("[dispatch]\npublic_url = \"{url}\""));
+        let config = dispatch("HTTPS://d.example.org").unwrap();
+        assert_eq!(
+            config.dispatch_url.as_deref(),
+            Some("https://d.example.org")
+        );
+        assert_eq!(
+            rejected_key(dispatch("https://d.example.org/x")),
+            "public_url"
+        );
     }
 }

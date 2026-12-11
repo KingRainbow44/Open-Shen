@@ -1,0 +1,244 @@
+# Client patch: `--server <url>` and the `offline` edition
+
+(Local paths in the brief below are elided.)
+
+## Feature 1: `--server <url>` launch argument (patch)
+Decided by the human:
+- The user passes a URL such as `https://openshen.net` or `https://openshen.net/server.json`. A URL with an empty path or `/` fetches `<url>/server.json`; any other path is fetched as given. A scheme-less `host[:port]` (what the YS Compass launcher passes today, e.g. `127.0.0.1:8085`) is treated as `http://`.
+- The JSON is flat camelCase key-value pairs: `sdkServer` (URL of the SDK server), `dispatchServer` (URL of the dispatch server), `sdkKey` (RSAKeyValue XML, the same format `/starlight/patchConfig`'s `sdkKey` uses; absent means the client keeps its own SDK key, like `useSdkRsa: false` today), `dispatchKey` (SPKI PEM, the same format as today's `checkSignKey`).
+- SDK traffic goes to `sdkServer`, dispatch traffic to `dispatchServer`. Today the patch sends every redirected domain to one origin (`redirect.rs`, `win/http.rs`, `win/winhttp.rs`, `win/dns.rs`): split it so each request goes to the right one. Work out from the code and the server's routes which hosts/paths are dispatch and which are SDK.
+- A fetch or parse failure with `--server` given: message box naming the failure, then exit (the existing failure path in `win/mod.rs`). No fallback.
+- Without `--server`, behaviour stays as today: localhost (or `config.toml` / `--ps-addr` / `--ps-port`) and `/starlight/patchConfig`, falling back to the built-in keys.
+Server side (outer repo): serve `GET /server.json` next to `/starlight/patchConfig` (`src/open-shen-sdk/src/http/patch.rs`, the router in `src/open-shen-sdk/src/http/mod.rs`, the all-in-one in `src/open-shen/src/all_in_one/`) with those four keys, filled from the server's own config (its public SDK and dispatch URLs; find what config already exists for advertised addresses). Keep `/starlight/patchConfig` working.
+
+## Feature 2: `offline` cargo feature (patch)
+A compile flag; the offline edition lets the patch run the whole server stack. Decided:
+- At startup the patch reads `HKEY_LOCAL_MACHINE\Software\Open Shen` (HKLM ONLY, never HKCU: the game, and so the patch, runs elevated, and HKCU is writable by any unelevated process; that would be a privilege escalation): `ServerPath` (REG_SZ, full path of the server executable), `ServerSha256` (REG_SZ, lowercase hex SHA-256 of that file), `UserDir` (REG_SZ, the server's data folder holding `resources.zip`). The installer (another agent, in parallel) writes these in its elevated step; use exactly these names.
+- If the keys are absent or the file doesn't exist: behave like the regular edition and log it. If the hash doesn't match: message box, exit, never run the file.
+- Open the file with a share mode that denies write and delete, hash it through that handle, and start the process from the same path while still holding the handle (no swap between check and launch). Verify on Windows semantics that `CreateProcessW` can still open it.
+- Start the server so it uses `UserDir`; mirror how the YS Compass launcher starts its Local server (search for where it spawns `open-shen`: arguments, config, ports, resources) and the installer layout (the installer's `README.md`). Read only; don't edit those repos.
+- Wait for the server's HTTP to answer (within a deadline, via `deadline.rs`) before the game continues, then route the client to it (localhost, the port the server uses) and fetch its keys from it.
+- When the game exits, stop the server gracefully (it saves on Ctrl+C/INT; a hard kill loses unsaved players), with a job object or similar as the backstop so it never outlives the game.
+- Linux too (human: "both now"): under Wine the installer writes the same keys into the prefix's registry with a `Z:\` path, and `ServerPath` may be a native Linux ELF. Detect that, verify the hash the same way, and start it as a native process from inside Wine (research how: Wine can start Unix executables; check what works in Proton/Wine today, e.g. `CreateProcessW` on an ELF, `start.exe /unix`). Graceful stop must work there too (SIGINT to the native process). Under Wine there is no privilege boundary, so the HKLM rule is about Windows.
+
+## Process (`testing.md`)
+1. Design first: write `docs/agents/091_SERVER_URL_AND_OFFLINE.md` in the outer worktree (plan format per `docs/agents/README.md`): types, signatures, routing table, registry contract, launch/stop sequence for Windows and Wine, which parts get unit tests and which get in-game checks.
+2. Tests first for the pure parts (URL normalisation, `server.json` parsing, routing decisions, hash compare, registry value parsing, ELF detection, the server's `/server.json` body): watch them fail, then implement.
+3. `win/` code builds only for Windows: build both editions with `cargo xwin` through bq. Linux unit tests via bq too.
+4. Record in-game checks, unticked, in `docs/CATALOGUE.md` under a client patch feature (add one if missing; read the catalogue's "How to use"), and update `docs/CHECKLIST.md` per its rules. Update the INDEX.md files and `config.example.toml`/`README.md` for the new flag and feature.
+5. Commit on your branches in small commits following `git log --oneline -30` style in each repo, signed: `git commit -S -F <msgfile>`. No co-author or session lines. Never push, never merge to main.
+
+---
+
+# Agent - Design
+
+## Routing
+
+The server side already draws the line: the compose's Caddy sends `/query_region_list`,
+`/query_cur_region` and `/query_security_file` to dispatch and everything else to sdk.
+
+| Request | Hooked at | Goes to |
+|---|---|---|
+| URL path `/query_region_list` or `/query_security_file` | `MakeInitialUrl`, `BrowserLoadUrl` | `dispatchServer` |
+| URL path `/query_cur_region...` | same | left alone (its host comes from the region list) |
+| Any other http(s) URL | same | `sdkServer` |
+| A URL already on either origin | same | left alone |
+| `WinHttpConnect` to a redirected domain | `winhttp.rs` | `sdkServer`, secure flag cleared only for an http `sdkServer` |
+| `getaddrinfo` of the two global dispatch hosts | `dns.rs` | `0.0.0.0`, unchanged |
+
+WinHTTP only sees the host at connect time, and only the SDK's own requests use it, so it goes to
+`sdkServer`. Without `--server` both origins are the configured one, which is today's behaviour.
+
+## Types and signatures (client crate)
+
+Pure, tested on Linux:
+
+- `config.rs`
+  - `ServerUrl { origin: Origin, path: String }`, `ServerUrl::parse(&str) -> Result<Self, ConfigError>`:
+    scheme-less is http, an empty path or `/` becomes `/server.json`, the query is kept, the
+    fragment dropped, only http and https.
+  - `parse_origin(&str) -> Result<Origin, ConfigError>`: a `sdkServer`/`dispatchServer` value,
+    scheme required, no path past `/`.
+  - `Origins { sdk: Origin, dispatch: Origin }`, `Origins::single(Origin)`.
+  - `server_arg(&[String]) -> Result<Option<ServerUrl>, ConfigError>`: `--server <url>` or
+    `--server=<url>`, read apart from `apply_args`, so a bad `--ps-port` before it cannot hide
+    it; any error is the failure box. Never read from `config.toml`.
+  - `ServerUrl::without_query()`: what the log and the box show, since a query may carry a token.
+- `keys.rs`: `parse_server_json(&[u8]) -> Result<(Origins, PatchKeys), KeyError>`.
+- `redirect.rs`: `rewrite_url(&Origins, &str) -> Rewrite`, `Service::{Sdk, Dispatch}`,
+  `service_for_path(&str) -> Service`.
+- `offline.rs`
+  - `Install { server_path: String, server_sha256: [u8; 32], user_dir: String }`,
+    `Install::from_values(Option<String> x3) -> Result<Option<Install>, OfflineError>`: any value
+    missing is `None` (regular edition), a malformed hash or an empty path is an error.
+  - `parse_sha256_hex(&str) -> Option<[u8; 32]>` (64 lowercase hex digits only).
+  - `is_elf(&[u8]) -> bool` (`7f 45 4c 46`).
+  - `server_config(resources: &str) -> String`: YS Compass's local-only default `open-shen.toml`,
+    byte for byte, so Compass later takes it as its own file. Its test checks the pack path
+    quoting and the local listeners, not a golden copy of Compass's file.
+  - `http_port(&str) -> Option<u16>` (`[sdk.http] listen`), `stop_wait(&str) -> Duration`
+    (`[server] shutdown_timeout_ms`, default 90 s, plus 5 s).
+  - `command_line(&[&str]) -> String`: MSVC argv quoting, which Wine's `build_argv` reads back.
+  - `environment_block(Vec<(String, String)>, &str) -> Vec<u16>`: drops any case of an inherited
+    `OPEN_SHEN_ADMIN_TOKEN`, adds ours, sorts by upper-cased name as Windows expects.
+  - `WINE_WRAPPER`: the `/bin/sh -c` script that runs a native server (below), `WINE_IDLE_BEATS`.
+
+Windows only:
+
+- `win/fetch.rs`: `get(&Origin, &str path, deadline)` returning the body; `patch_config(&Origin)`
+  and `server_json(&ServerUrl)` on top of it.
+- `win/offline.rs` (feature `offline`): `start() -> Result<Option<Local>, OfflineError>`,
+  `Local::wait_ready()`. Nothing runs at DLL detach.
+- `win/fetch.rs`: `FetchError::server_json_headline`, the box's first line per cause.
+
+## Init order
+
+- Config and arguments; a bad `--server` is the failure box here, before anything else.
+- memprotect, then the hooks, always first: no request leaves unhooked.
+- `--server`: fetch `server.json` (3 s deadline) -> origins, keys, or the failure box naming the
+  cause (404, invalid JSON, timeout, unreachable).
+- Otherwise: offline only, start the server -> origins (the configured one, or
+  `127.0.0.1:<port>` of the started server) -> offline only, wait for `/healthz` -> fetch
+  `/starlight/patchConfig` -> keys.
+- Origins and keys sit in two `OnceLock`s, origins set first. Every hook that moves a request
+  waits on the origins, every hook that reaches a server or swaps a key on the keys
+  (`OnceLock::wait`). The game's own thread blocks at its first request, not before, for at most
+  the 3 s fetch with `--server`, or the offline start plus 300 s of readiness plus the 3 s key
+  fetch. A failure in that window is the failure box, which suspends the waiting threads.
+
+## Offline edition
+
+Registry contract: `HKLM\Software\Open Shen` (64-bit view), REG_SZ `ServerPath`, `ServerSha256`,
+`UserDir`. Read with `RegGetValueW`, nothing from HKCU.
+
+Server layout, as YS Compass runs its Local server: working folder `<UserDir>\server`, argument
+`--config <UserDir>\server\open-shen.toml`, `[resources] path = <UserDir>\resources.zip`, keys
+from `resources/keys` under the working folder, `OPEN_SHEN_ADMIN_TOKEN` set to 32 random
+alphanumerics (Compass's config has an `[admin]` token the server refuses to start without). A
+missing `open-shen.toml` is written from `server_config`; an existing one is used as it is, and
+its `[sdk.http] listen` port is where the client goes.
+
+Windows:
+
+1. Open `ServerPath` with `GENERIC_READ` and `FILE_SHARE_READ` only: no writer, no delete, no
+   rename while the handle lives. Hash it through the handle.
+2. Mismatch: message box and exit. An ELF outside Wine: message box and exit.
+3. Start it from the same path while the handle is held. The image open asks for execute and
+   read access with read and delete sharing: execute counts as read for sharing, our handle holds
+   read only, so it succeeds. The server never runs elevated (human, 2026-12-11): the exe, its
+   folder and `UserDir` are user-writable (a swap before the hash, a DLL beside the exe, hostile
+   files in `UserDir`), so an elevated server is an escalation path whatever the hash says. The
+   hash stays as an integrity check. `launch(game_elevated, shell_token)` decides:
+
+   | Game elevated | Unelevated shell token | Launch |
+   |---|---|---|
+   | no | any | `Plain`: `CreateProcessW` with the game's own token |
+   | yes | yes | `ShellToken`: `CreateProcessWithTokenW` with the shell's token |
+   | yes | no | `Refuse`: message box and exit, never an elevated server |
+
+   The shell's token: `GetShellWindow` -> `GetWindowThreadProcessId` -> `OpenProcess` ->
+   `OpenProcessToken` -> `DuplicateTokenEx` (primary), refused when `TokenElevation` says the
+   shell itself is elevated (UAC off). An unelevated game never tries it:
+   `CreateProcessWithTokenW` needs `SeImpersonatePrivilege`, which only the elevated token holds,
+   and its own token is already the user's. The token is taken before any file is touched, so a
+   refused launch writes nothing.
+4. `UserDir` is user-writable, so a junction or object-manager link there could turn an elevated
+   create into an arbitrary one. Every `UserDir` operation (the `server` folder, the config read
+   and write, the log create) runs while impersonating the shell token
+   (`ImpersonateLoggedOnUser`, `RevertToSelf` on drop), and the log handle the server gets was
+   opened with the user's access only. The spawn itself runs unimpersonated:
+   `CreateProcessWithTokenW` needs the game's `SeImpersonatePrivilege`.
+5. One server at a time: `CreateMutexW("Local\OpenShenOfflineServer")`, already there (or
+   access denied, another session's) is a box. The mutex is duplicated into the server while it
+   is suspended, so it stays claimed until the server's last save, and a quick relaunch waits.
+   Then nothing may answer on `127.0.0.1:<port>` (500 ms connect probe), else a box: a stale
+   server's `/healthz` must not pass for ours.
+6. Flags: suspended, new hidden console, Unicode environment (sorted, any case of an inherited
+   admin token dropped); stdout and stderr to `<UserDir>\server\open-shen.log`, inheritable only
+   across the `CreateProcess*` call. On the plain path that log is the only inherited handle
+   (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`); the secondary logon service takes no attribute list and
+   passes the std handles alone. Arguments: `--config <path> --watch-pid <game pid>`.
+7. Resume it, close the file handle.
+8. Stop: the server watches the game itself. `--watch-pid` (bootstrap, both the all-in-one and
+   the lone servers) opens the pid with `SYNCHRONIZE` on Windows, polls `kill(pid, 0)` every
+   500 ms on Unix, and requests the normal graceful shutdown once it exits, however it exits:
+   quit, crash, `TerminateProcess`, Task Manager. A pid it cannot open fails the server's start,
+   which the readiness wait reports. Elevated game, unelevated server: a process's
+   `SYNCHRONIZE` maps to execute access, which the mandatory label leaves open to a medium
+   process; that the elevated game's DACL grants it too is unverified until the in-game Task
+   Manager check runs. If it does not, every offline start fails loudly, never silently.
+   There is no job: `KILL_ON_JOB_CLOSE` kills before the save, and without it a job does nothing.
+   Nothing runs at `DLL_PROCESS_DETACH` (no wait under the loader lock, nothing read from the
+   user-writable config there).
+
+Wine (`wine_get_version` in ntdll):
+
+1. Same open and hash. `ServerPath` converts with `wine_get_unix_file_name`.
+2. An ELF starts through `CreateProcessW` on `/bin/sh` (its DOS path from
+   `wine_get_dos_file_name`): Wine's `NtCreateUserProcess` forks and execs a non-PE image. It
+   hands back no process handle and no pid, so `WINE_WRAPPER` does the watching:
+   - runs the server in the background with its output in `open-shen.log`;
+   - reads the heartbeat file once a second; the game rewrites it once a second from its own
+     thread. `WINE_IDLE_BEATS` (30) reads in a row without a change mean the game is gone, long
+     enough for a pack load or a busy wineserver to stall the heartbeat thread: `SIGTERM`, then
+     `SIGKILL` once `stop_wait` passes. Not `SIGINT`: a non-interactive `sh` starts its
+     background jobs with `SIGINT` ignored, and the server takes `SIGTERM` the same way. The
+     Wine pid the patch knows is not a Unix pid, so `--watch-pid` cannot serve here;
+   - appends to `open-shen.log`, so a server still saving from the last session keeps its lines
+     (the mutex dies with the game here, so the port probe is the second-instance guard);
+   - writes the server's exit code to `.offline-exit`, which the readiness wait reads to stop
+     early.
+   Counting unchanged reads instead of comparing clocks keeps a suspended machine from stopping
+   a live game's server on resume.
+3. A PE server under Wine takes the Windows path without the token change, `--watch-pid`
+   included (Wine pids work between Wine processes).
+4. The executable handle guards nothing under Wine: the native exec runs after the patch has
+   closed it and Unix ignores share modes. Wine has no privilege boundary, so the hash stays an
+   integrity check only.
+
+Readiness: `GET /healthz` on `127.0.0.1:<port>` every 500 ms within one 300 s deadline through
+`deadline::run` (Compass waits as long: pack loading). Each round checks the server's exit
+first, then `/healthz`, so ours exiting on a taken port never passes on another server's answer.
+Failure: message box naming the log, then exit.
+
+Known and left as they are (human to decide):
+
+- Offline trusts whatever answers on the local port once ours is up, as the regular edition
+  trusts `localhost`.
+- With UAC off the shell runs elevated, so there is no unelevated token and offline refuses.
+
+`--server` wins over the offline server: with it given, nothing is started.
+
+## Server side
+
+- `sdkServer` is `[sdk] public_url` when set, else the request's own origin (the announcement
+  board's `base_url`: trusted proxy headers, then `Host`, then the listen address), which must
+  pass `patch::http_origin` (`scheme://host[:port]`, the client's `parse_origin` rules) or the
+  answer is 400. `dispatchServer` is `[dispatch] public_url` when the shared file sets one, else
+  the same origin (the all-in-one and the compose's Caddy serve both there). The infra compose
+  sets `OPEN_SHEN__SDK__PUBLIC_URL` to `https://$PUBLIC_DOMAIN` when a domain is set, empty
+  otherwise; empty counts as unset. `Cache-Control: no-store`.
+- `load_config` holds both `public_url`s to bare origins (trailing `/` dropped, scheme
+  lowercased), so the sdk never serves a value the patch refuses.
+- `patch::ServerKeys::new(&PublicKey, Option<&PublicKey>)`, encoded once at startup into
+  `SdkState::server_keys`; `patch::server_json_body(sdk, dispatch, &ServerKeys) -> String`.
+  `GET /server.json` answers it, 404 without a server key like `/starlight/patchConfig`.
+- `SdkConfig::dispatch_url`, read by the sdk's `load_config` from `[dispatch] public_url` through
+  a lenient struct, so the rest of `[dispatch]` stays dispatch's to check; `SdkConfig::public_url`.
+- bootstrap: `ServerArgs::watch_pid` (`--watch-pid <pid>`), `shutdown_when_exits(pid)`.
+
+## Tests and in-game checks
+
+Unit tests: URL normalisation, origin parsing, `--server` argument forms and errors, the URL
+without its query, `server.json` parsing, routing, registry value parsing and the hash format,
+ELF detection, the config template's quoting and listeners, port and stop-wait reading,
+command-line quoting, the environment block, the Wine wrapper's exit code and its `SIGTERM` on a
+still heartbeat (Linux), bootstrap's `--watch-pid` parsing and process watch (Unix), and the
+sdk's `/server.json` body, route, `public_url`, origin check, forwarded origin and no-store.
+
+In-game (unticked in `docs/CATALOGUE.md`, PLT-320 and PLT-322 in 14.1, PLT-321 in 14.4): `--server` against a server with
+`/server.json`, split origins, a bad URL's failure box; the offline edition starting, routing to,
+and stopping the local server on Windows and under Proton, a killed or crashed game still
+saving (Windows and Proton), the hash-mismatch box and a matching hash starting, the absent
+registry keys falling back to the regular edition, an older server's 404, an invalid `--server`,
+the `--server=` form, a port in use, and a second instance.

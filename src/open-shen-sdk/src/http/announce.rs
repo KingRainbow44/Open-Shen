@@ -346,7 +346,7 @@ fn content_type(path: &str) -> Option<&'static str> {
 }
 
 /// `X-Forwarded-Proto` and `-Host` from a trusted proxy, else `http://` and `Host`.
-fn base_url(http: &HttpConfig, peer: SocketAddr, headers: &HeaderMap) -> String {
+pub(crate) fn base_url(http: &HttpConfig, peer: SocketAddr, headers: &HeaderMap) -> String {
     if http.trusts(peer.ip())
         && let Some(proto) = last_value(headers, "x-forwarded-proto")
         && matches!(proto, "http" | "https")
