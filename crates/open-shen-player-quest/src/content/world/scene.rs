@@ -41,13 +41,20 @@ pub(in crate::content) fn leave_scene_now(cx: &ContentCx, content: &QuestContent
     (*content.params.first()? != i64::from(scene_id.0)).then_some(1)
 }
 
-/// Recovered from `LEAVE_SCENE`: set on entering `params[0]`, or being there at the refresh.
+/// Recovered from `LEAVE_SCENE`: set on entry, a finished transfer or presence in `params[0]`.
 pub(in crate::content) fn present_at_specific_scene(
     _: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let (scene_id, _) = entered(event)?;
+    // A same-scene entry raises no `EnterScene`, only `TransferFinished`.
+    let scene_id = match *event {
+        ContentEvent::World(
+            QuestTrigger::EnterScene { scene_id, .. } | QuestTrigger::TransferFinished { scene_id },
+        ) => scene_id,
+        _ => return None,
+    };
+
     first_is(content, scene_id.0).then_some(Step::Set(1))
 }
 
@@ -762,6 +769,19 @@ mod tests {
             present_at_specific_scene_now(&cx(&harness), &present),
             Some(1)
         );
+    }
+
+    #[test]
+    fn present_at_specific_scene_sets_when_a_transfer_finishes_in_its_scene() {
+        let harness = Harness::new();
+        let present = content(QuestContentType::PresentAtSpecificScene, &[20299, 0]);
+        let finished = |scene| {
+            ContentEvent::World(QuestTrigger::TransferFinished { scene_id: SceneId(scene) })
+        };
+        let got = |event| present_at_specific_scene(&cx(&harness), &present, &event);
+
+        assert_eq!(got(finished(20299)), Some(Step::Set(1)));
+        assert_eq!(got(finished(3)), None);
     }
 
     #[test]

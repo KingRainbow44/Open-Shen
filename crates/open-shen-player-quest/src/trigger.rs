@@ -28,6 +28,10 @@ pub enum QuestTrigger {
     },
     /// A successful `SceneTransToPointReq`.
     ManualTransport,
+    /// A transfer finished in `scene_id`, same-scene ones too. Only presence objectives read it.
+    TransferFinished {
+        scene_id: SceneId,
+    },
     LeaveQuestSceneRange {
         quest: QuestId,
     },
@@ -273,6 +277,9 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             set_unsettled(world, player, None);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
         }
+        QuestTrigger::TransferFinished { .. } => {
+            accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
+        }
         QuestTrigger::EnterDungeon { dungeon_id } => {
             set_unsettled(world, player, Some(dungeon_id));
             exec::run_held(world, player, dungeon_id);
@@ -506,8 +513,8 @@ mod tests {
         COMMON_DEPOT, CRICKET, CRICKET_OR_QUEST, CRICKET_QUEST, ELEMENT_QUEST, ENDED_SCHEDULE,
         FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, GLOBAL_NOT_QUEST,
         HISTORY_QUEST, Harness, INTERVAL_QUEST, ITEM_COUNT_QUEST, LUA_QUEST, MAIN, MATERIAL,
-        PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST, TRAVELER,
-        UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
+        PRESENT_QUEST, PRESENT_STEP, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST,
+        TAG_QUEST, TRAVELER, UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -849,6 +856,64 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, PRESENT_QUEST),
             QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_finished_transfer_accepts_quests_waiting_on_being_there() {
+        let mut harness = with_built_conds();
+        let finished = QuestTrigger::TransferFinished { scene_id: SceneId(20299) };
+
+        trigger(&mut harness.world, harness.player, finished);
+        harness.settle();
+        assert!(harness.book().quest(PRESENT_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+
+        trigger(&mut harness.world, harness.player, finished);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_present_step_started_before_the_location_exists_finishes_on_the_transfer() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: PRESENT_STEP,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Unfinished
+        );
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+        let finished = |scene| QuestTrigger::TransferFinished { scene_id: SceneId(scene) };
+
+        trigger(&mut harness.world, harness.player, finished(3));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Unfinished
+        );
+
+        trigger(&mut harness.world, harness.player, finished(20299));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Finished
         );
     }
 
