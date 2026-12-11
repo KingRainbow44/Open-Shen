@@ -300,8 +300,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `focus.rs`: The quest menu's quick launch and focus mode: `QuestQuickLaunchUpdateNotify` (rows
   whose named open state is open and whose main never finished, in the login burst and again when
   an open state or a parent changes it), `QuestQuickLaunchReq` (refusals, the row's step accepted
-  through `force_accept`, a move to its point, focus entered when asked), `QuestFocusQuitReq`, and
-  the focus ending with its main.
+  through `force_accept` when the row skips accept conds and `accept` otherwise, a move to its
+  point, focus entered when asked), `QuestFocusQuitReq`, and `drop_dangling`, which ends a focus
+  whose main is no longer live after each outermost op drain.
 - `gate/handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER`
   (the plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet,
   which keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads,
