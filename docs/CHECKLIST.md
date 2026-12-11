@@ -372,7 +372,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   begin execs (`REGISTER_DYNAMIC_GROUP`, the trial avatar team) are missing (079 "Quest accept
   data"), and the pack's groups newer than official 4.0 data carry members only, no triggers (079
   "Server group, block and scene Lua"). Workaround: `dynamicgroup reg`, then `quest finish` for a
-  step a group would finish.
+  step a group would finish. The pack now carries 600404's register of 133507034 and the group's
+  monster death trigger (in-game check not yet run); 600406 and 600407 still lack theirs.
 
 ## 2. Unbuilt work
 
