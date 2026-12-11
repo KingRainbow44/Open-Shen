@@ -28,9 +28,7 @@ pub enum QuestTrigger {
     },
     /// A successful `SceneTransToPointReq`.
     ManualTransport,
-    /// A transfer completed in `scene_id`, a same-scene one included.
-    ///
-    /// Only the `PRESENT_AT_SPECIFIC_SCENE` accepts and contents hear it.
+    /// A transfer finished in `scene_id`, same-scene ones too. Only presence objectives read it.
     TransferFinished {
         scene_id: SceneId,
     },
@@ -515,8 +513,8 @@ mod tests {
         COMMON_DEPOT, CRICKET, CRICKET_OR_QUEST, CRICKET_QUEST, ELEMENT_QUEST, ENDED_SCHEDULE,
         FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, GLOBAL_NOT_QUEST,
         HISTORY_QUEST, Harness, INTERVAL_QUEST, ITEM_COUNT_QUEST, LUA_QUEST, MAIN, MATERIAL,
-        PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST, TRAVELER,
-        UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
+        PRESENT_QUEST, PRESENT_STEP, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST,
+        TAG_QUEST, TRAVELER, UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -881,6 +879,41 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, PRESENT_QUEST),
             QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_present_step_started_before_the_location_exists_finishes_on_the_transfer() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: PRESENT_STEP,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Unfinished
+        );
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+        let finished = |scene| QuestTrigger::TransferFinished { scene_id: SceneId(scene) };
+
+        trigger(&mut harness.world, harness.player, finished(3));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Unfinished
+        );
+
+        trigger(&mut harness.world, harness.player, finished(20299));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_STEP),
+            QuestState::Finished
         );
     }
 
