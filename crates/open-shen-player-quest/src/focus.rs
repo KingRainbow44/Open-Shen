@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::is_open;
 use open_shen_player_core::intent::{TransferDest, TransferPlayer, TransferReason};
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game as wire;
 use open_shen_resources::QuickLaunchRow;
 use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
@@ -152,6 +153,10 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
         .ok_or(Retcode::QUEST_NOT_EXIST)?;
     if !row_open(world, player, row) {
         return Err(Retcode::QUEST_QUICK_LAUNCH_OPENSTATE_OFF);
+    }
+
+    if WorldFacts::of(world, player).in_mp() {
+        return Err(Retcode::BAN_OPEARATE_FOCUS);
     }
 
     let book = world.get::<QuestBook>(player).ok_or(Retcode::FAIL)?;
@@ -443,6 +448,17 @@ mod tests {
             Retcode::QUEST_IN_FOCUS_MODE
         );
         assert!(harness.book().quest(REWIND).is_none());
+    }
+
+    #[test]
+    fn a_launch_is_refused_while_another_player_is_in_the_world() {
+        let mut harness = Harness::new();
+        open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
+        open(&mut harness, FOCUS_OPEN_STATE);
+        harness.set_players(2);
+
+        assert_eq!(launch(&mut harness, true), Retcode::BAN_OPEARATE_FOCUS);
+        assert!(harness.book().quest(QUEST).is_none());
     }
 
     #[test]
