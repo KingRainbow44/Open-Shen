@@ -14,7 +14,7 @@ use crate::gate::Gate;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{self, audience};
 use crate::ops::AcceptSource;
-use crate::state::{ParentQuestState, QuestBook};
+use crate::state::QuestBook;
 use crate::{api, tables};
 
 const OPEN_STATE_QUEST_FOCUS: OpenStateId = OpenStateId(4601);
@@ -125,9 +125,12 @@ fn set_focus(world: &mut World, player: Entity, main: MainQuestId, on: bool) {
     notify::send_parent_update(world, player, main);
 }
 
-/// Ends focus if `main` holds it.
-pub(crate) fn end(world: &mut World, player: Entity, main: MainQuestId) {
-    if focused(world, player) == Some(main) {
+/// Ends a focus whose main is no longer a live parent.
+pub(crate) fn drop_dangling(world: &mut World, player: Entity) {
+    let dangling = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.focus.filter(|&main| !parent_live(book, main)));
+    if let Some(main) = dangling {
         set_focus(world, player, main, false);
     }
 }
@@ -137,9 +140,6 @@ pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStat
         return;
     };
 
-    if event.state != ParentQuestState::None {
-        end(world, player, event.main_id);
-    }
     refresh(world, player);
 }
 
@@ -462,6 +462,43 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.book().focus, None);
+    }
+
+    #[test]
+    fn a_restart_whose_accepts_are_refused_ends_the_focus() {
+        let mut harness = focused_harness();
+        harness.handlers(TestHandlers::Refuse);
+
+        api::restart_parent(&mut harness.world, harness.player, MAIN).unwrap();
+        harness.settle();
+
+        assert!(harness.book().parent(MAIN).is_none());
+        assert_eq!(harness.book().focus, None);
+        assert_eq!(focus_notifies(&mut harness), vec![(false, Vec::new())]);
+    }
+
+    #[test]
+    fn a_restart_that_accepts_again_keeps_the_focus() {
+        let mut harness = focused_harness();
+
+        api::restart_parent(&mut harness.world, harness.player, MAIN).unwrap();
+        harness.settle();
+
+        assert!(harness.book().quest(QUEST).is_some());
+        assert_eq!(harness.book().focus, Some(MAIN));
+    }
+
+    #[test]
+    fn a_login_drops_a_saved_focus_whose_main_is_not_live() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.get_mut::<QuestBook>(player).unwrap().focus = Some(MainQuestId(902));
+
+        harness.login();
+        notify_all(&mut harness.world, player);
+
+        assert_eq!(harness.book().focus, None);
+        assert!(focus_notifies(&mut harness).is_empty());
     }
 
     #[test]

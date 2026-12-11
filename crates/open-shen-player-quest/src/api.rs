@@ -15,7 +15,7 @@ use crate::lifecycle::{
 };
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
-use crate::{focus, notify, random, tables};
+use crate::{notify, random, tables};
 
 /// Checks now, then queues the accept, which checks again when it runs.
 pub fn accept(
@@ -216,7 +216,6 @@ pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Res
 
 /// Live steps removed, the record dropped, the client told of a finished main's lost steps.
 fn drop_main(world: &mut World, player: Entity, main: MainQuestId) {
-    focus::end(world, player, main);
     let Some(book) = world.get::<QuestBook>(player) else {
         return;
     };
