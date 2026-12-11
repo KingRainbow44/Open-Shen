@@ -1,14 +1,16 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
 use std::collections::{HashMap, VecDeque};
+use std::fmt::{self, Display};
 use std::time::Duration;
 
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Origin, Reply, Status, Text, text};
+use open_shen_commands::{Origin, Reply, Status, Text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
 };
+use open_shen_i18n::Locale;
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{
@@ -54,6 +56,7 @@ use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::warn;
 
+use crate::admin::{said, styled};
 use crate::commands::{self, Commands, MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 use crate::coop::reachable;
 
@@ -65,34 +68,79 @@ const MAP_EVENT_PERIOD: Duration = Duration::from_millis(250);
 #[derive(Component, Debug, Default)]
 pub(crate) struct PendingMapEvents(VecDeque<PlayerEventKind>);
 
-#[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
+/// `into_admin` writes its text in the caller's locale; `Display` writes en-US.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecError {
-    #[error("{}", AdminError::Rejected(*.0))]
     Rejected(Retcode),
-    #[error("{0}")]
+    /// Already in the caller's locale.
     Custom(String),
-    #[error("This game has no command called {0}.")]
     UnknownCommand(String),
-    #[error("{what} must be from {} to {}.", thousands(*.min), thousands(*.max))]
     OutOfBounds {
+        /// A message id, or a prop name shown as is.
         what: &'static str,
         min: i64,
         max: i64,
     },
-    #[error("No player property is called {0}.")]
     UnknownProp(String),
-    #[error("This op does not run on a game server.")]
     WrongServer,
-    #[error("{0}")]
+    /// Already in the caller's locale.
     QuestRefused(String),
     /// `spawned` came before the failure and were despawned, and `error` names the cause.
-    #[error("Spawn {} of {count} failed, so none were kept: {error}.", .spawned + 1)]
     Spawn {
         spawned: u32,
         count: u32,
         error: String,
     },
 }
+
+impl ExecError {
+    fn message(&self, locale: Locale) -> String {
+        match self {
+            Self::Rejected(retcode) => AdminError::Rejected(*retcode).to_string(),
+            Self::Custom(text) | Self::QuestRefused(text) => text.clone(),
+            Self::UnknownCommand(command) => {
+                said(locale, "admin-unknown-command", &[("command", command)])
+            }
+            Self::OutOfBounds { what, min, max } => {
+                let what = locale
+                    .lookup(what, &[])
+                    .unwrap_or_else(|| (*what).to_owned());
+                let (min, max) = (thousands(*min), thousands(*max));
+
+                said(
+                    locale,
+                    "admin-out-of-bounds",
+                    &[("what", &what), ("min", &min), ("max", &max)],
+                )
+            }
+            Self::UnknownProp(prop) => said(locale, "admin-unknown-prop", &[("prop", prop)]),
+            Self::WrongServer => locale.text("admin-wrong-server"),
+            Self::Spawn { spawned, count, error } => said(
+                locale,
+                "admin-spawn-failed",
+                &[("nth", &(spawned + 1)), ("count", count), ("error", error)],
+            ),
+        }
+    }
+
+    /// The router's error, its text in `locale`.
+    pub fn into_admin(self, locale: Locale) -> AdminError {
+        match self {
+            Self::Rejected(retcode) => AdminError::Rejected(retcode),
+            Self::WrongServer => AdminError::WrongServer,
+            Self::UnknownCommand(_) => AdminError::UnknownCommand(self.message(locale)),
+            other => AdminError::BadArgument(other.message(locale)),
+        }
+    }
+}
+
+impl fmt::Display for ExecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Locale::default()))
+    }
+}
+
+impl std::error::Error for ExecError {}
 
 /// Runs one online op, a world command reading names in `lang`.
 ///
@@ -104,17 +152,18 @@ pub fn exec(
     op: &AdminOp,
     lang: Lang,
 ) -> Result<Reply, ExecError> {
+    let locale = Locale::from(lang);
     let lines = match &op.op {
-        Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
-        Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
-        Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
-        Some(admin_op::Op::SetProp(op)) => set(world, player, op),
+        Some(admin_op::Op::GrantItems(op)) => give(world, player, op, locale),
+        Some(admin_op::Op::Teleport(op)) => teleport(world, player, op, locale),
+        Some(admin_op::Op::Spawn(op)) => spawn(world, player, op, locale),
+        Some(admin_op::Op::SetProp(op)) => set(world, player, op, locale),
         Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang),
-        Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
-        Some(admin_op::Op::Quest(op)) => quest(world, player, op),
-        Some(admin_op::Op::Heal(_)) => heal_team(world, player),
-        Some(admin_op::Op::UnlockMap(op)) => unlock_map(world, player, op),
-        Some(admin_op::Op::GrantProduct(op)) => recharge(world, player, op),
+        Some(admin_op::Op::Godmode(op)) => godmode(world, player, op, locale),
+        Some(admin_op::Op::Quest(op)) => quest(world, player, op, locale),
+        Some(admin_op::Op::Heal(_)) => heal_team(world, player, locale),
+        Some(admin_op::Op::UnlockMap(op)) => unlock_map(world, player, op, locale),
+        Some(admin_op::Op::GrantProduct(op)) => recharge(world, player, op, locale),
         Some(admin_op::Op::WorldMembers(_)) => Ok(world_members(world)),
         Some(
             admin_op::Op::Kick(_)
@@ -151,7 +200,12 @@ fn world_members(world: &World) -> Vec<Text> {
 const GM_REASON: ActionReason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
 
 /// The bag check first, so a refused grant adds nothing.
-fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Text>, ExecError> {
+fn give(
+    world: &mut World,
+    player: Entity,
+    op: &GrantItemsOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
     check_grant(world, player, &items, GM_REASON)
         .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
@@ -163,11 +217,11 @@ fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Text
         .map(|uid| uid.0)
         .unwrap_or_default();
 
-    Ok(gave(&items, &report.lost, uid))
+    Ok(gave(&items, &report.lost, uid, locale))
 }
 
 /// Each line as given, less what the grant lost of its item.
-fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<Text> {
+fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid, locale: Locale) -> Vec<Text> {
     let mut lost_of: HashMap<ItemId, u32> = HashMap::new();
     for line in lost {
         let held = lost_of.entry(line.item).or_default();
@@ -183,19 +237,17 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<Text> {
             cut
         });
         let added = line.count - cut;
-        let (item, added) = (line.item, thousands(added.into()));
-        let gave = text!(
-            "Gave {added:value} of item {item:value} to player {uid:player}.",
-            added,
-            item,
-            uid
-        );
+        let (item, added, kept) = (line.item, thousands(added.into()), thousands(cut.into()));
+        let args: [(&str, &dyn Display); 4] = [
+            ("count:value", &added),
+            ("item:value", &item),
+            ("uid:player", &uid),
+            ("cut:value", &kept),
+        ];
+
         lines.push(match cut {
-            0 => gave,
-            cut => gave.append(text!(
-                " A cap kept back {cut:value} more.",
-                cut = thousands(cut.into())
-            )),
+            0 => styled(locale, "admin-gave", &args[..3]),
+            _ => styled(locale, "admin-gave-capped", &args),
         });
     }
 
@@ -203,7 +255,12 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<Text> {
 }
 
 /// Teleports the player to a position, keeping the avatar's facing, or to a scene's born point.
-fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Text>, ExecError> {
+fn teleport(
+    world: &mut World,
+    player: Entity,
+    op: &TeleportOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
         .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
@@ -226,14 +283,13 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
     if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
         && !reachable(uid, &cross)
     {
-        let world_of = match cross.kind {
-            WorldKind::Home => "home",
-            WorldKind::Big => "world",
+        let unreachable = match cross.kind {
+            WorldKind::Home => "admin-teleport-unreachable-home",
+            WorldKind::Big => "admin-teleport-unreachable-world",
         };
-        let owner = cross.owner;
-        return Err(ExecError::Custom(format!(
-            "Scene {scene_id} is in the {world_of} of player {owner}, which a teleport cannot reach."
-        )));
+        let args: [(&str, &dyn Display); 2] = [("scene", &scene_id), ("owner", &cross.owner)];
+
+        return Err(ExecError::Custom(said(locale, unreachable, &args)));
     }
 
     let started =
@@ -244,24 +300,19 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<Te
     }
 
     if op.born {
-        return Ok(vec![text!(
-            "Teleported player {uid:player} to the born point of scene {scene_id:value}.",
-            uid,
-            scene_id
-        )]);
+        let args: [(&str, &dyn Display); 2] = [("uid:player", &uid), ("scene:value", &scene_id)];
+        return Ok(vec![styled(locale, "admin-teleported-born", &args)]);
     }
 
-    let (x, y, z) = (op.x, op.y, op.z);
+    let args: [(&str, &dyn Display); 5] = [
+        ("uid:player", &uid),
+        ("x:value", &op.x),
+        ("y:value", &op.y),
+        ("z:value", &op.z),
+        ("scene:value", &scene_id),
+    ];
 
-    Ok(vec![text!(
-        "Teleported player {uid:player} to ({x:value}, {y:value}, {z:value}) in scene \
-         {scene_id:value}.",
-        uid,
-        x,
-        y,
-        z,
-        scene_id
-    )])
+    Ok(vec![styled(locale, "admin-teleported", &args)])
 }
 
 /// Why a player's spot can't be read on this process.
@@ -293,11 +344,16 @@ pub(crate) fn origin(world: &World, player: Entity) -> Result<Origin, Unplaced> 
 }
 
 /// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
-fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<Text>, ExecError> {
-    within("The count", op.count, SPAWN_COUNT)?;
-    within("The distance ahead", op.ahead_m, SPAWN_AHEAD_M)?;
+fn spawn(
+    world: &mut World,
+    player: Entity,
+    op: &SpawnOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
+    within("admin-bound-count", op.count, SPAWN_COUNT)?;
+    within("admin-bound-ahead", op.ahead_m, SPAWN_AHEAD_M)?;
     if op.kind == SpawnKind::MONSTER {
-        within("The level", op.level, MONSTER_LEVEL)?;
+        within("admin-bound-level", op.level, MONSTER_LEVEL)?;
     }
 
     let presence = *world
@@ -315,7 +371,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<Text>, E
 
     let mut spawned = Vec::new();
     for index in 0..op.count {
-        match spawn_one(world, presence.scene, owner, at, op) {
+        match spawn_one(world, presence.scene, owner, at, op, locale) {
             Ok(entity) => spawned.push(entity),
             Err(error) => {
                 despawn_all(world, &spawned);
@@ -324,17 +380,14 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<Text>, E
         }
     }
 
-    let kind = match op.kind {
-        SpawnKind::MONSTER => "monster",
-        _ => "gadget",
+    let message = match op.kind {
+        SpawnKind::MONSTER => "admin-spawned-monster",
+        _ => "admin-spawned-gadget",
     };
 
-    Ok(vec![text!(
-        "Spawned {count:value} of {kind} {id:value}.",
-        count = op.count,
-        kind,
-        id = op.id
-    )])
+    let args: [(&str, &dyn Display); 2] = [("count:value", &op.count), ("id:value", &op.id)];
+
+    Ok(vec![styled(locale, message, &args)])
 }
 
 /// Unity's yaw: 0 faces +z, 90 faces +x.
@@ -384,6 +437,7 @@ fn spawn_one(
     owner: Uid,
     at: PlayerLocation,
     op: &SpawnOp,
+    locale: Locale,
 ) -> Result<Entity, String> {
     let spawned = match op.kind {
         SpawnKind::MONSTER => {
@@ -422,7 +476,10 @@ fn spawn_one(
 
             spawn_gadget(world, gadget)
         }
-        other => return Err(format!("spawn kind {} is unknown", other.0)),
+        other => {
+            let kind = other.0;
+            return Err(said(locale, "admin-spawn-unknown-kind", &[("kind", &kind)]));
+        }
     };
 
     spawned.map_err(|error: SpawnError| error.to_string())
@@ -445,7 +502,12 @@ fn spawn_owned_vehicle(
 }
 
 /// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
-fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<Text>, ExecError> {
+fn set(
+    world: &mut World,
+    player: Entity,
+    op: &SetPropOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let prop =
         PlayerProp::from_name(&op.prop).ok_or_else(|| ExecError::UnknownProp(op.prop.clone()))?;
     if let Some((min, max)) = settable_bounds(prop)
@@ -462,13 +524,14 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<Text>, E
 
     let value = thousands(props::prop(world, player, prop));
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+    let prop = format!("PROP_{}", prop.name());
+    let args: [(&str, &dyn Display); 3] = [
+        ("prop:value", &prop),
+        ("uid:player", &uid),
+        ("value:value", &value),
+    ];
 
-    Ok(vec![text!(
-        "Set {prop:value} of player {uid:player} to {value:value}.",
-        prop = format!("PROP_{}", prop.name()),
-        uid,
-        value
-    )])
+    Ok(vec![styled(locale, "admin-prop-set", &args)])
 }
 
 /// Currency and stamina props are `u32` counts where the prop table names no bounds.
@@ -536,80 +599,107 @@ fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) 
     change_avatar_stamina(world, player, avatar, delta, StaminaReason::Gm, false);
 }
 
-fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Text>, ExecError> {
+fn godmode(
+    world: &mut World,
+    player: Entity,
+    op: &GodmodeOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     let mut player = world.entity_mut(player);
     if op.on {
         player.insert(GmInvincible);
-        return Ok(vec![text!(
-            "The avatars of player {uid:player} now take no damage.",
-            uid
+        return Ok(vec![styled(
+            locale,
+            "admin-godmode-on",
+            &[("uid:player", &uid)],
         )]);
     }
 
     player.remove::<GmInvincible>();
 
-    Ok(vec![text!(
-        "The avatars of player {uid:player} take damage again.",
-        uid
+    Ok(vec![styled(
+        locale,
+        "admin-godmode-off",
+        &[("uid:player", &uid)],
     )])
 }
 
 /// A refused quest change as the caller reads it.
-fn quest_refusal(error: &QuestError) -> String {
+fn quest_refusal(error: &QuestError, locale: Locale) -> String {
+    let of_quest = |id, quest: &QuestId| said(locale, id, &[("quest", quest)]);
+    let of_main = |id, main: &MainQuestId| said(locale, id, &[("main", main)]);
+
     match error {
-        QuestError::UnknownQuest(quest) => format!("No quest has the id {quest}."),
-        QuestError::UnknownMain(main) => format!("No main quest has the id {main}."),
-        QuestError::Blocked(main, reasons) => {
-            let reasons: Vec<String> = reasons.iter().map(block_reason).collect();
-            format!(
-                "Main quest {main} cannot start on this server ({}). Add force to accept it \
-                 anyway.",
-                reasons.join("; ")
-            )
+        QuestError::UnknownQuest(id) => of_quest("admin-quest-unknown", id),
+        QuestError::UnknownMain(id) => of_main("admin-quest-unknown-main", id),
+        QuestError::Blocked(id, reasons) => {
+            let reasons: Vec<String> = reasons
+                .iter()
+                .map(|reason| block_reason(reason, locale))
+                .collect();
+            let args: [(&str, &dyn Display); 2] = [("main", id), ("reasons", &reasons.join("; "))];
+
+            said(locale, "admin-quest-blocked", &args)
         }
-        QuestError::Exists(quest) => format!("Quest {quest} is already in the quest log."),
-        QuestError::NotLive(quest) => {
-            format!("Quest {quest} is not running, so it cannot be finished.")
-        }
-        QuestError::ParentNotLive(main) => format!("Main quest {main} was never started."),
-        QuestError::ParentEnded(main) => format!("Main quest {main} has ended."),
-        QuestError::CondsNotMet(quest) => {
-            format!("The accept conditions of quest {quest} do not hold.")
-        }
-        QuestError::StartRolledBack(quest) => {
-            format!("Quest {quest} rolled back as it started; it is tried again on a scene entry.")
-        }
-        QuestError::SingleMode(quest) => {
-            format!("Quest {quest} runs only outside co-op. Leave co-op and try again.")
-        }
-        QuestError::ParentDone(main) => {
-            format!("Main quest {main} is already finished and does not repeat.")
-        }
-        QuestError::CoopPoint(quest) => {
-            format!("Quest {quest} is not under the current co-op point.")
-        }
-        QuestError::NotRewind(quest) => format!("Quest {quest} is not a rewind step."),
+        QuestError::Exists(id) => of_quest("admin-quest-exists", id),
+        QuestError::NotLive(id) => of_quest("admin-quest-not-live", id),
+        QuestError::ParentNotLive(id) => of_main("admin-quest-main-never-started", id),
+        QuestError::ParentEnded(id) => of_main("admin-quest-main-ended", id),
+        QuestError::CondsNotMet(id) => of_quest("admin-quest-conds-not-met", id),
+        QuestError::StartRolledBack(id) => of_quest("admin-quest-start-rolled-back", id),
+        QuestError::SingleMode(id) => of_quest("admin-quest-single-mode", id),
+        QuestError::ParentDone(id) => of_main("admin-quest-main-done", id),
+        QuestError::CoopPoint(id) => of_quest("admin-quest-coop-point", id),
+        QuestError::NotRewind(id) => of_quest("admin-quest-not-rewind", id),
         QuestError::NoContent { quest, index, len } => {
-            format!("Quest {quest} has no content {index}; that list holds {len}.")
+            let args: [(&str, &dyn Display); 3] =
+                [("quest", quest), ("index", index), ("len", len)];
+            said(locale, "admin-quest-no-content", &args)
         }
-        QuestError::Settled(quest, state) => format!(
-            "Quest {quest} ended up {} on its own as it started.",
-            crate::gm_talk::quest_state(*state)
-        ),
+        QuestError::Settled(quest, state) => {
+            let state = crate::gm_talk::quest_state(*state);
+            let args: [(&str, &dyn Display); 2] = [("quest", quest), ("state", &state)];
+
+            said(locale, "admin-quest-settled", &args)
+        }
     }
 }
 
-fn block_reason(reason: &BlockReason) -> String {
+fn block_reason(reason: &BlockReason, locale: Locale) -> String {
     match reason {
-        BlockReason::NoSubQuests => "it has no steps".to_owned(),
-        BlockReason::NoAcceptData(quest) => format!("step {quest} has no accept data"),
-        BlockReason::NoFinishData(quest) => format!("step {quest} has no finish data"),
-        BlockReason::NoExhibitionData(id) => format!("exhibition {id} has no data"),
-        BlockReason::UnknownTypeName(name) => format!("this server cannot read {name}"),
-        BlockReason::Unsupported(kind) => format!("this server does not run {}", handler(*kind)),
+        BlockReason::NoSubQuests => locale.text("admin-quest-block-no-steps"),
+        BlockReason::NoAcceptData(quest) => said(
+            locale,
+            "admin-quest-block-no-accept-data",
+            &[("quest", quest)],
+        ),
+        BlockReason::NoFinishData(quest) => said(
+            locale,
+            "admin-quest-block-no-finish-data",
+            &[("quest", quest)],
+        ),
+        BlockReason::NoExhibitionData(id) => said(
+            locale,
+            "admin-quest-block-no-exhibition-data",
+            &[("id", id)],
+        ),
+        BlockReason::UnknownTypeName(name) => {
+            said(locale, "admin-quest-block-unknown-type", &[("name", name)])
+        }
+        BlockReason::Unsupported(kind) => {
+            let handler = handler(*kind);
+            said(
+                locale,
+                "admin-quest-block-unsupported",
+                &[("handler", &handler)],
+            )
+        }
         BlockReason::NeedsPlugin { kind, plugin } => {
-            format!("{} needs the {plugin} plugin", handler(*kind))
+            let handler = handler(*kind);
+            let args: [(&str, &dyn Display); 2] = [("handler", &handler), ("plugin", plugin)];
+
+            said(locale, "admin-quest-block-needs-plugin", &args)
         }
     }
 }
@@ -624,28 +714,29 @@ fn handler(kind: HandlerKind) -> &'static str {
 }
 
 /// Runs one `quest` action, its finishes and fails running their execs as normal.
-fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
+fn quest(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let quest = QuestId(op.quest_id);
-    let refused = |error: QuestError| ExecError::QuestRefused(quest_refusal(&error));
+    let main = MainQuestId(op.quest_id);
+    let refused = |error: QuestError| ExecError::QuestRefused(quest_refusal(&error, locale));
+    let of_quest = |id| styled(locale, id, &[("quest:value", &quest)]);
+    let of_main = |id| styled(locale, id, &[("main:value", &main)]);
+    let refusal = |id| ExecError::Custom(said(locale, id, &[("quest", &quest), ("main", &main)]));
 
     match op.action {
         QuestAction::ACCEPT => {
             let gate = if op.force { Gate::Skip } else { Gate::Honour };
             force_accept(world, player, quest, gate).map_err(refused)?;
 
-            let mut lines = vec![text!("Accepted quest {quest:value}.", quest)];
+            let mut lines = vec![of_quest("admin-quest-accepted")];
             if rollback_removes(world, quest) {
-                lines.push(text!(
-                    "Quest {quest:value} is a rewind step with no accept row, so a relog or \
-                     rollback drops it.",
-                    quest
-                ));
+                lines.push(of_quest("admin-quest-rewind-no-row"));
             } else if rollback_refuses(world, player, quest) {
-                lines.push(text!(
-                    "Quest {quest:value} is a rewind step whose accept conditions fail, so a \
-                     relog or rollback drops it.",
-                    quest
-                ));
+                lines.push(of_quest("admin-quest-rewind-conds-fail"));
             }
 
             Ok(lines)
@@ -658,119 +749,94 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, E
             }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
 
-            Ok(vec![text!("Finished quest {quest:value}.", quest)])
+            Ok(vec![of_quest("admin-quest-finished")])
         }
 
         QuestAction::FAIL => {
-            let not_running = || {
-                ExecError::Custom(format!(
-                    "Quest {quest} is not running, so it cannot be failed."
-                ))
-            };
+            let not_running = || refusal("admin-quest-not-running-fail");
             if state(world, player, quest) != QuestState::Unfinished {
                 return Err(not_running());
             }
             force_fail(world, player, quest).map_err(|_| not_running())?;
 
-            Ok(vec![text!("Failed quest {quest:value}.", quest)])
+            Ok(vec![of_quest("admin-quest-failed")])
         }
 
         QuestAction::CLEAR => {
-            let main = MainQuestId(op.quest_id);
-            clear_parent(world, player, main)
-                .map_err(|_| ExecError::Custom(format!("No main quest has the id {main}.")))?;
-            Ok(vec![text!("Cleared main quest {main:value}.", main)])
+            clear_parent(world, player, main).map_err(|_| refusal("admin-quest-unknown-main"))?;
+            Ok(vec![of_main("admin-quest-main-cleared")])
         }
 
         QuestAction::FINISH_PARENT => {
-            let main = MainQuestId(op.quest_id);
             let was_finished =
                 parent_state(world, player, main) == Some(ParentQuestState::Finished);
             let ended = force_finish_parent(world, player, main).map_err(|error| match error {
-                QuestError::ParentNotLive(_) => {
-                    ExecError::Custom(format!("Main quest {main} was never started."))
-                }
+                QuestError::ParentNotLive(_) => refusal("admin-quest-main-never-started"),
                 error => refused(error),
             })?;
 
             let line = if ended {
-                text!("Finished main quest {main:value}.", main)
+                of_main("admin-quest-main-finished")
             } else if was_finished {
-                text!("Main quest {main:value} was already finished.", main)
+                of_main("admin-quest-main-already-finished")
             } else {
-                text!(
-                    "Main quest {main:value} did not finish, because a step refused its accept or \
-                     finish.",
-                    main
-                )
+                of_main("admin-quest-main-not-finished")
             };
 
             Ok(vec![line])
         }
 
         QuestAction::ROLLBACK => {
-            let main = MainQuestId(op.quest_id);
             restart_parent(world, player, main).map_err(|error| match error {
-                QuestError::ParentNotLive(_) => {
-                    ExecError::Custom(format!("Main quest {main} was never started."))
-                }
-                QuestError::ParentEnded(_) => ExecError::Custom(format!(
-                    "Main quest {main} has ended, so only quest clear restarts it."
-                )),
+                QuestError::ParentNotLive(_) => refusal("admin-quest-main-never-started"),
+                QuestError::ParentEnded(_) => refusal("admin-quest-main-ended-rollback"),
                 error => refused(error),
             })?;
 
             let line = match parent_state(world, player, main) {
-                Some(_) => text!("Rolled back main quest {main:value}.", main),
-                None => text!(
-                    "Rolled back main quest {main:value}, then dropped it, because no step \
-                     accepted again.",
-                    main
-                ),
+                Some(_) => of_main("admin-quest-main-rolled-back"),
+                None => of_main("admin-quest-main-rolled-back-dropped"),
             };
 
             Ok(vec![line])
         }
 
-        QuestAction::VAR => set_quest_var(world, player, op),
-        QuestAction::GLOBAL => set_quest_global_var(world, player, op),
-        QuestAction::STATE => set_step_state(world, player, op),
-        QuestAction::CONTENT => set_step_content(world, player, op),
+        QuestAction::VAR => set_quest_var(world, player, op, locale),
+        QuestAction::GLOBAL => set_quest_global_var(world, player, op, locale),
+        QuestAction::STATE => set_step_state(world, player, op, locale),
+        QuestAction::CONTENT => set_step_content(world, player, op, locale),
 
-        _ => Err(ExecError::Custom(
-            "The quest action must be accept, finish, fail, clear, finish-parent, rollback, var, \
-             global, state or content."
-                .to_owned(),
-        )),
+        _ => Err(ExecError::Custom(locale.text("admin-quest-bad-action"))),
     }
 }
 
 /// Moves a step to any state, an ended main dropped first when the step must run again.
-fn set_step_state(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
+fn set_step_state(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let quest = QuestId(op.quest_id);
     let (to, name) = match op.state {
         QuestStepState::UNSTARTED => (QuestState::Unstarted, "unstarted"),
         QuestStepState::RUNNING => (QuestState::Unfinished, "running"),
         QuestStepState::FINISHED => (QuestState::Finished, "finished"),
         QuestStepState::FAILED => (QuestState::Failed, "failed"),
-        _ => {
-            let wanted = "The quest state must be unstarted, running, finished or failed.";
-            return Err(ExecError::Custom(wanted.to_owned()));
-        }
+        _ => return Err(ExecError::Custom(locale.text("admin-quest-bad-state"))),
     };
 
     set_state(world, player, quest, to).map_err(|error| match error {
-        QuestError::NotLive(_) => ExecError::QuestRefused(format!(
-            "Quest {quest} is not running, so it cannot be set to {name}."
-        )),
-        error => ExecError::QuestRefused(quest_refusal(&error)),
+        QuestError::NotLive(_) => {
+            let args: [(&str, &dyn Display); 2] = [("quest", &quest), ("state", &name)];
+            ExecError::QuestRefused(said(locale, "admin-quest-not-running-state", &args))
+        }
+        error => ExecError::QuestRefused(quest_refusal(&error, locale)),
     })?;
 
-    Ok(vec![text!(
-        "Set quest {quest:value} to {name:value}.",
-        quest,
-        name
-    )])
+    let args: [(&str, &dyn Display); 2] = [("quest:value", &quest), ("state:value", &name)];
+
+    Ok(vec![styled(locale, "admin-quest-state-set", &args)])
 }
 
 /// Sets one finish or fail content of a running step, which then finishes or fails if it holds.
@@ -778,60 +844,79 @@ fn set_step_content(
     world: &mut World,
     player: Entity,
     op: &QuestOp,
+    locale: Locale,
 ) -> Result<Vec<Text>, ExecError> {
     let (quest, index) = (QuestId(op.quest_id), op.index);
     let (list, name) = match op.list {
         QuestContentList::FINISH => (ContentList::Finish, "finish"),
         QuestContentList::FAIL => (ContentList::Fail, "fail"),
-        _ => {
-            let wanted = "The content list must be finish or fail.";
-            return Err(ExecError::Custom(wanted.to_owned()));
-        }
+        _ => return Err(ExecError::Custom(locale.text("admin-quest-bad-list"))),
     };
 
     let Ok(asked) = u32::try_from(op.value) else {
-        let negative = format!("The progress must be 0 or more, not {}.", op.value);
+        let negative = said(
+            locale,
+            "admin-quest-negative-progress",
+            &[("value", &op.value)],
+        );
         return Err(ExecError::Custom(negative));
     };
     let progress = set_content(world, player, quest, list, index as usize, asked).map_err(
         |error| match error {
-            QuestError::NotLive(_) => ExecError::Custom(format!(
-                "Quest {quest} is not running, so its progress cannot be set."
+            QuestError::NotLive(_) => ExecError::Custom(said(
+                locale,
+                "admin-quest-not-running-progress",
+                &[("quest", &quest)],
             )),
-            QuestError::NoContent { len, .. } => ExecError::Custom(format!(
-                "Quest {quest} has no {name} content {index}; its {name} list holds {len}."
-            )),
-            error => ExecError::QuestRefused(quest_refusal(&error)),
+            QuestError::NoContent { len, .. } => {
+                let args: [(&str, &dyn Display); 4] = [
+                    ("quest", &quest),
+                    ("list", &name),
+                    ("index", &index),
+                    ("len", &len),
+                ];
+                ExecError::Custom(said(locale, "admin-quest-no-list-content", &args))
+            }
+            error => ExecError::QuestRefused(quest_refusal(&error, locale)),
         },
     )?;
 
-    Ok(vec![text!(
-        "Set {name:value} content {index:value} of quest {quest:value} to {progress:value}.",
-        name,
-        index,
-        quest,
-        progress
-    )])
+    let args: [(&str, &dyn Display); 4] = [
+        ("list:value", &name),
+        ("index:value", &index),
+        ("quest:value", &quest),
+        ("progress:value", &progress),
+    ];
+
+    Ok(vec![styled(locale, "admin-quest-content-set", &args)])
 }
 
 /// Sets a quest var as `SET_QUEST_VAR` does, so the conds reading it recheck.
-fn set_quest_var(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<Text>, ExecError> {
+fn set_quest_var(
+    world: &mut World,
+    player: Entity,
+    op: &QuestOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
     let (main, index, value) = (MainQuestId(op.quest_id), op.index, op.value);
     if parent_state(world, player, main).is_none() {
-        let never = format!("Main quest {main} was never started.");
+        let never = said(locale, "admin-quest-main-never-started", &[("main", &main)]);
         return Err(ExecError::Custom(never));
     }
 
     let write = VarWrite { index: index as usize, value, op: VarOp::Set };
-    write_quest_vars(world, player, main, &[write])
-        .map_err(|_| ExecError::Custom(format!("Main quest {main} has no quest var {index}.")))?;
+    write_quest_vars(world, player, main, &[write]).map_err(|_| {
+        let args: [(&str, &dyn Display); 2] = [("main", &main), ("index", &index)];
+        ExecError::Custom(said(locale, "admin-quest-no-var", &args))
+    })?;
 
-    Ok(vec![text!(
-        "Set quest var {index:value} of main quest {main:value} to {value:value}.",
-        index,
-        main,
-        value
-    )])
+    let args: [(&str, &dyn Display); 3] = [
+        ("index:value", &index),
+        ("main:value", &main),
+        ("value:value", &value),
+    ];
+
+    Ok(vec![styled(locale, "admin-quest-var-set", &args)])
 }
 
 /// Sets a global var as `SET_QUEST_GLOBAL_VAR` does, so the conds reading it recheck.
@@ -839,6 +924,7 @@ fn set_quest_global_var(
     world: &mut World,
     player: Entity,
     op: &QuestOp,
+    locale: Locale,
 ) -> Result<Vec<Text>, ExecError> {
     let (key, value) = (op.quest_id, op.value);
     if !world
@@ -848,22 +934,19 @@ fn set_quest_global_var(
         .global_vars
         .contains(key)
     {
-        return Err(ExecError::Custom(format!(
-            "No quest global var has the id {key}."
-        )));
+        let unknown = said(locale, "admin-quest-unknown-global", &[("key", &key)]);
+        return Err(ExecError::Custom(unknown));
     }
 
     set_global_var(world, player, key, value);
 
-    Ok(vec![text!(
-        "Set quest global var {key:value} to {value:value}.",
-        key,
-        value
-    )])
+    let args: [(&str, &dyn Display); 2] = [("key:value", &key), ("value:value", &value)];
+
+    Ok(vec![styled(locale, "admin-quest-global-set", &args)])
 }
 
 /// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
-fn heal_team(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> {
+fn heal_team(world: &mut World, player: Entity, locale: Locale) -> Result<Vec<Text>, ExecError> {
     let team = on_field(world, player);
     for &avatar in &team {
         let dead = world
@@ -876,19 +959,19 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<Text>, ExecError> 
         heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
     }
 
-    let healed = i64::try_from(team.len()).unwrap_or(i64::MAX);
+    let healed = locale.format("admin-healed", &[("avatars", team.len().into())]);
 
-    Ok(vec![
-        Text::new()
-            .plain("Healed ")
-            .counted(healed, "avatar", "avatars")
-            .plain("."),
-    ])
+    Ok(vec![Text::from(healed)])
 }
 
 /// Unlocks the category's points in every scene, quest doors aside, and its areas and map areas.
-fn unlock_map(world: &mut World, player: Entity, op: &UnlockMapOp) -> Result<Vec<Text>, ExecError> {
-    let category = map_category(op.category)?;
+fn unlock_map(
+    world: &mut World,
+    player: Entity,
+    op: &UnlockMapOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
+    let category = map_category(op.category, locale)?;
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
     let mut events = Vec::new();
@@ -907,31 +990,23 @@ fn unlock_map(world: &mut World, player: Entity, op: &UnlockMapOp) -> Result<Vec
         0
     };
 
-    let points = i64::try_from(points).unwrap_or(i64::MAX);
-    let areas = i64::try_from(areas).unwrap_or(i64::MAX);
+    let args = [
+        ("points", points.into()),
+        ("areas", areas.into()),
+        ("map-areas", map_areas.into()),
+    ];
 
-    let line = Text::new()
-        .plain("Unlocked ")
-        .counted(points, "point", "points")
-        .plain(", ")
-        .counted(areas, "area", "areas")
-        .plain(" and ")
-        .counted(map_areas.into(), "map area", "map areas")
-        .plain(".");
-
-    Ok(vec![line])
+    Ok(vec![Text::from(locale.format("admin-map-unlocked", &args))])
 }
 
-fn map_category(category: UnlockMapCategory) -> Result<MapCategory, ExecError> {
+fn map_category(category: UnlockMapCategory, locale: Locale) -> Result<MapCategory, ExecError> {
     match category {
         UnlockMapCategory::ALL => Ok(MapCategory::All),
         UnlockMapCategory::WAYPOINTS => Ok(MapCategory::Waypoints),
         UnlockMapCategory::STATUES => Ok(MapCategory::Statues),
         UnlockMapCategory::DOMAINS => Ok(MapCategory::Domains),
         UnlockMapCategory::WORLD => Ok(MapCategory::World),
-        _ => Err(ExecError::Custom(
-            "The map category must be all, waypoints, statues, domains or world.".to_owned(),
-        )),
+        _ => Err(ExecError::Custom(locale.text("admin-map-bad-category"))),
     }
 }
 
@@ -986,6 +1061,7 @@ fn recharge(
     world: &mut World,
     player: Entity,
     op: &GrantProductOp,
+    locale: Locale,
 ) -> Result<Vec<Text>, ExecError> {
     use open_shen_feature_shop::{Product, grant_product};
     use open_shen_transport::admin::ProductKind;
@@ -995,11 +1071,7 @@ fn recharge(
         ProductKind::MCOIN => Product::Mcoin { config_id },
         ProductKind::CARD => Product::Card { config_id },
         ProductKind::BATTLE_PASS => Product::BattlePass,
-        _ => {
-            return Err(ExecError::Custom(
-                "The product kind must be mcoin, card or battle-pass.".to_owned(),
-            ));
-        }
+        _ => return Err(ExecError::Custom(locale.text("admin-product-bad-kind"))),
     };
 
     grant_product(world, player, product).map_err(ExecError::Rejected)?;
@@ -1009,22 +1081,23 @@ fn recharge(
         .map(|uid| uid.0)
         .unwrap_or_default();
     let granted = match product {
-        Product::BattlePass => Text::from("the paid battle pass"),
-        Product::Mcoin { .. } => text!("Genesis Crystal product {config_id:value}", config_id),
-        _ => text!("card product {config_id:value}", config_id),
+        Product::BattlePass => "admin-product-battle-pass",
+        Product::Mcoin { .. } => "admin-product-mcoin",
+        _ => "admin-product-card",
     };
-    let line = Text::from("Granted ")
-        .append(granted)
-        .append(text!(" to player {uid:player}.", uid));
+    let args: [(&str, &dyn Display); 2] = [("product:value", &config_id), ("uid:player", &uid)];
 
-    Ok(vec![line])
+    Ok(vec![styled(locale, granted, &args)])
 }
 
 #[cfg(not(feature = "feature-shop"))]
-fn recharge(_: &mut World, _: Entity, _: &GrantProductOp) -> Result<Vec<Text>, ExecError> {
-    Err(ExecError::Custom(
-        "This game is built without the shop, so it grants no products.".to_owned(),
-    ))
+fn recharge(
+    _: &mut World,
+    _: Entity,
+    _: &GrantProductOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
+    Err(ExecError::Custom(locale.text("admin-product-no-shop")))
 }
 
 /// By canonical name only: on this game the name may be another command's alias.
@@ -1043,17 +1116,6 @@ fn custom(
     let hash = registry.tree_hash(&op.name);
 
     commands::world::run(world, player, tree, hash, op, lang).map_err(ExecError::Custom)
-}
-
-impl From<ExecError> for AdminError {
-    fn from(error: ExecError) -> Self {
-        match error {
-            ExecError::Rejected(retcode) => Self::Rejected(retcode),
-            ExecError::UnknownCommand(_) => Self::UnknownCommand(error.to_string()),
-            ExecError::WrongServer => Self::WrongServer,
-            other => Self::BadArgument(other.to_string()),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1108,6 +1170,8 @@ mod tests {
     use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+    use open_shen_commands::text;
 
     use super::*;
     use crate::commands::CommandRegistry;
@@ -1261,7 +1325,7 @@ mod tests {
         let items = [line(201, 5), line(101_501, 20), line(101_501, 4)];
         let lost = [line(101_501, 12)];
 
-        let lines = plain(gave(&items, &lost, Uid(7)));
+        let lines = plain(gave(&items, &lost, Uid(7), Locale::EnUs));
 
         let expected = [
             "Gave 5 of item 201 to player 7.",
@@ -1279,6 +1343,7 @@ mod tests {
             &[line(202, 1_000), line(101_501, 20)],
             &[line(101_501, 12)],
             Uid(7),
+            Locale::EnUs,
         );
 
         let gave = Text::new()
@@ -1302,7 +1367,7 @@ mod tests {
     }
 
     #[test]
-    fn heal_and_godmode_replies_style_their_values_and_player() {
+    fn heal_replies_count_the_avatars_and_godmode_replies_style_the_player() {
         let (mut world, player) = world();
         let godmode = op(admin_op::Op::Godmode(GodmodeOp {
             on: true,
@@ -1317,10 +1382,7 @@ mod tests {
         );
         let invincible = super::exec(&mut world, player, &godmode, Lang::En);
 
-        assert_eq!(
-            healed.unwrap().lines,
-            [text!("Healed {n:value} avatars.", n = 0)]
-        );
+        assert_eq!(healed.unwrap().lines, [Text::from("Healed 0 avatars.")]);
         assert_eq!(
             invincible.unwrap().lines,
             [text!(
@@ -1363,13 +1425,22 @@ mod tests {
 
         let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
         let cases = [
-            (spawn(SpawnKind::MONSTER, 0, 1), bound("The count", 50)),
+            (
+                spawn(SpawnKind::MONSTER, 0, 1),
+                bound("admin-bound-count", 50),
+            ),
             (
                 spawn(SpawnKind::GADGET, 4_000_000_000, 0),
-                bound("The count", 50),
+                bound("admin-bound-count", 50),
             ),
-            (spawn(SpawnKind::MONSTER, 1, 0), bound("The level", 200)),
-            (spawn(SpawnKind::MONSTER, 1, 201), bound("The level", 200)),
+            (
+                spawn(SpawnKind::MONSTER, 1, 0),
+                bound("admin-bound-level", 200),
+            ),
+            (
+                spawn(SpawnKind::MONSTER, 1, 201),
+                bound("admin-bound-level", 200),
+            ),
             (
                 spawn(SpawnKind::GADGET, 1, 0),
                 ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL),
@@ -2970,9 +3041,13 @@ mod tests {
                 bound,
                 AdminError::BadArgument("PLAYER_LEVEL must be from 1 to 60.".to_owned()),
             ),
+            (
+                ExecError::OutOfBounds { what: "admin-bound-count", min: 1, max: 1_000 },
+                AdminError::BadArgument("The count must be from 1 to 1,000.".to_owned()),
+            ),
         ];
         for (exec, admin) in cases {
-            assert_eq!(AdminError::from(exec), admin);
+            assert_eq!(exec.into_admin(Locale::EnUs), admin);
         }
     }
 
