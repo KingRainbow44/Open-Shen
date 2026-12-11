@@ -21,8 +21,8 @@ pub enum QuestError {
     ParentEnded(MainQuestId),
     #[error("accept conds of {0} do not hold")]
     CondsNotMet(QuestId),
-    #[error("quest {0} failed into a rollback in this drain")]
-    FailedThisDrain(QuestId),
+    #[error("quest {0} rolled back at its start in this drain")]
+    StartRolledBack(QuestId),
     #[error("single-mode quest {0} refused in multiplayer")]
     SingleMode(QuestId),
     #[error("parent {0} is finished and not repeatable")]

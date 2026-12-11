@@ -128,8 +128,10 @@ pub(crate) struct QuestOps {
     draining: Draining,
     /// Each queued shared restart's chain of starts that led to it, oldest restart first.
     restarts: BTreeMap<QuestId, VecDeque<Vec<QuestId>>>,
-    /// Steps a rollback removed failed: their conds can't accept them again this drain.
-    failed_rollbacks: BTreeSet<QuestId>,
+    /// Steps whose start refresh ended them into their own rollback this drain.
+    start_rollbacks: BTreeSet<QuestId>,
+    /// Steps refused for a start rollback, tried again at the next scene entry. Not saved.
+    start_refused: BTreeSet<QuestId>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -206,19 +208,30 @@ pub(crate) fn claim_rollbacks(
     fresh
 }
 
-/// Keeps a step a rollback removed failed from its conds' accepts until the drain ends.
-///
-/// Else a step failing at its start refresh fails, rolls back and is accepted again forever.
-pub(crate) fn hold_failed_rollback(world: &mut World, player: Entity, quest: QuestId) {
+/// Keeps `quest` from its conds' accepts until the drain ends, so its rollback can't loop.
+pub(crate) fn hold_start_rollback(world: &mut World, player: Entity, quest: QuestId) {
     if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
-        ops.failed_rollbacks.insert(quest);
+        ops.start_rollbacks.insert(quest);
     }
 }
 
-pub(crate) fn is_failed_rollback(world: &World, player: Entity, quest: QuestId) -> bool {
+pub(crate) fn is_start_rollback(world: &World, player: Entity, quest: QuestId) -> bool {
     world
         .get::<QuestOps>(player)
-        .is_some_and(|ops| ops.failed_rollbacks.contains(&quest))
+        .is_some_and(|ops| ops.start_rollbacks.contains(&quest))
+}
+
+pub(crate) fn refuse_start_rollback(world: &mut World, player: Entity, quest: QuestId) {
+    if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
+        ops.start_refused.insert(quest);
+    }
+}
+
+pub(crate) fn take_start_refused(world: &mut World, player: Entity) -> BTreeSet<QuestId> {
+    world
+        .get_mut::<QuestOps>(player)
+        .map(|mut ops| std::mem::take(&mut ops.start_refused))
+        .unwrap_or_default()
 }
 
 /// Whether `op` still waits in the queue of the drain now running.
@@ -298,7 +311,7 @@ pub(crate) fn push_with(
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
         queue.restarts.clear();
-        queue.failed_rollbacks.clear();
+        queue.start_rollbacks.clear();
     }
 }
 

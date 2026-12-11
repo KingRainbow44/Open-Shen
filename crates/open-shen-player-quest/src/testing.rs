@@ -196,9 +196,17 @@ pub(crate) const LEAVE_DOOR: QuestId = QuestId(92202);
 /// Fails on leaving `LEAVE_ROOM_SCENE`, rolling back to `LEAVE_DOOR`.
 pub(crate) const LEAVE_ROOM: QuestId = QuestId(92203);
 pub(crate) const LEAVE_SIDE: QuestId = QuestId(92204);
+/// 801103's shape: fails on entering the player's own world, rolling back to `LEAVE_DOOR`.
+pub(crate) const LEAVE_ESCAPE: QuestId = QuestId(92205);
 const LEAVE_MAIN: MainQuestId = MainQuestId(922);
 pub(crate) const LEAVE_ROOM_SCENE: SceneId = SceneId(20180);
 pub(crate) const LEAVE_VAR: u32 = 9008;
+/// 10003's shape: `DEAD_RETURN` finishes in scene 3 and accepts `DEAD_FIGHT`, `DEAD_VAR` 1 it.
+pub(crate) const DEAD_RETURN: QuestId = QuestId(92501);
+/// Fails on a team wipe, rolling back to `DEAD_RETURN`.
+pub(crate) const DEAD_FIGHT: QuestId = QuestId(92502);
+const DEAD_MAIN: MainQuestId = MainQuestId(925);
+pub(crate) const DEAD_VAR: u32 = 9009;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -770,6 +778,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(leave_scene_subs(&state));
+    subs.extend(team_dead_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
@@ -1019,6 +1028,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(LUA_MAIN, PlayMode::All),
         main_row(ROLLBACK_MAIN, PlayMode::All),
         main_row(LEAVE_MAIN, PlayMode::All),
+        main_row(DEAD_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         MainQuestRow {
             kind: MainQuestType::Daily,
@@ -2193,7 +2203,40 @@ fn leave_scene_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Ve
         state(LEAVE_ENTRANCE, QuestState::Finished),
     );
 
-    vec![entrance, door, room, side]
+    let mut escape = sub(
+        LEAVE_ESCAPE,
+        LEAVE_MAIN,
+        5,
+        state(LEAVE_ENTRANCE, QuestState::Finished),
+    );
+    escape.fail_cond = vec![content(QuestContentType::EnterMyWorld, &[3, 0])];
+    escape.fail_exec = room.fail_exec.clone();
+
+    vec![entrance, door, room, side, escape]
+}
+
+fn team_dead_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(DEAD_VAR), 1],
+    )];
+    let mut back = sub(DEAD_RETURN, DEAD_MAIN, 1, var_set);
+    back.is_rewind = true;
+    back.finish_cond = vec![content(QuestContentType::PresentAtSpecificScene, &[3, 0])];
+
+    let mut fight = sub(
+        DEAD_FIGHT,
+        DEAD_MAIN,
+        2,
+        state(DEAD_RETURN, QuestState::Finished),
+    );
+    fight.fail_cond = vec![content(QuestContentType::TeamDead, &[0, 0])];
+    fight.fail_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![DEAD_RETURN.0.to_string().into()],
+    }];
+
+    vec![back, fight]
 }
 
 fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

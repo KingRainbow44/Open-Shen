@@ -276,9 +276,11 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             lifecycle::rearm_scene_ranges(world, player);
             set_unsettled(world, player, None);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
+            lifecycle::retry_start_rollbacks(world, player);
         }
         QuestTrigger::TransferFinished { .. } => {
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
+            lifecycle::retry_start_rollbacks(world, player);
         }
         QuestTrigger::EnterDungeon { dungeon_id } => {
             set_unsettled(world, player, Some(dungeon_id));
