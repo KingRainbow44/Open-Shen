@@ -1,0 +1,132 @@
+### Machine draft. Review it in Crowdin before trusting it.
+### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
+
+## Help
+
+operator-cli-summary = Commandes d'opérateur sur le serveur d'administration d'une région.
+operator-cli-param-endpoint = `https://` utilise TLS ; un simple `http://` n'atteint qu'une adresse de bouclage.
+operator-cli-param-token = Préférez la variable : un argument apparaît dans les listes de processus.
+operator-cli-param-ca = Un certificat PEM à approuver en plus des racines du système, comme le `cert.pem` du serveur.
+operator-cli-param-region = Une autre région que celle du serveur d'administration.
+operator-cli-param-language = La langue de l'aide et des réponses, une balise BCP 47 comme `ja-JP`.
+operator-cli-account-create-summary = Le mot de passe est une ligne lue sur stdin, jamais un argument.
+operator-cli-account-permissions-replace-summary = Chaque compte qui détient exactement FROM reçoit TO.
+operator-cli-account-ban-summary = Permanent sans `--until`.
+operator-cli-account-ban-param-reason = Le client 7.2 n'affiche que ses propres codes, comme `FORBID_CHEATING_PLUGINS`.
+operator-cli-player-tp-param-scene = 0 : la scène actuelle.
+operator-cli-player-quest-param-force = Accepte au-delà du contrôle de démarrage ; refusé pour une fin.
+operator-cli-player-mail-param-item-limit-type = Le type de limite d'objets sous lequel la récupération compte ; 0, aucun, comme les courriers muip officiels.
+operator-cli-player-audit-result-summary = Un verdict de modération sur le pseudo ou la signature définis par le joueur.
+operator-cli-player-rename-audit-result-summary = Un verdict de modération sur le renommage d'objet désigné par `rename_id`, en attente sous `name`.
+operator-cli-player-rename-reset-summary = Efface le nom donné au personnage ; le motif choisit le courrier.
+operator-cli-player-charge-back-summary = `currency` est son ID d'objet ; le solde peut passer sous zéro.
+operator-cli-player-ban-summary = Permanent sans `--until`.
+operator-cli-player-ban-param-reason = Le client 7.2 n'affiche que ses propres codes, comme `FORBID_CHEATING_PLUGINS`.
+operator-cli-player-export-summary = La dernière sauvegarde ; les modifications non sauvegardées d'un joueur en ligne n'y figurent pas.
+operator-cli-player-import-summary = Remplace tout le joueur enregistré ; il doit être hors ligne.
+operator-cli-server-list-param-kind = Un type de serveur comme `game` ; tous les types s'il est omis.
+operator-cli-server-quest-report-summary = Le rapport de quêtes en direct d'un jeu, le plus bas en service sans `--server`.
+operator-cli-server-quest-report-param-main = Une quête principale ; toutes si elle est omise.
+operator-cli-mail-global-send-param-begin = L'heure d'envoi s'il est omis.
+operator-cli-mail-global-send-param-created-before = Les comptes créés à cette date ou après ne reçoivent jamais le courrier ; l'heure d'envoi s'il est omis.
+operator-cli-activity-calendar-disable-banner-summary = Définit une entrée de bannière terminée maintenant ; `remove banner` rétablit la valeur par défaut d'une bannière permanente.
+operator-cli-activity-calendar-enable-banner-summary = Définit une entrée de bannière de maintenant jusqu'à `--end`, le 2031-01-01 UTC s'il est omis.
+operator-cli-activity-calendar-set-activity-param-conditions = `KIND:P,...`, un code `NewActivityCondType` et ses paramètres ; chacune doit être remplie.
+operator-cli-activity-calendar-set-banner-param-payload = Le `BannerOverridesBin` encodé, envoyé tel quel ; sans lui, les listes de la ligne.
+operator-cli-offline-op-dead-list-param-limit = dbgate liste au plus 100 entrées par page.
+operator-cli-offline-op-dead-list-param-after-uid = Le curseur qu'une page complète affiche en dernier.
+operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, comme dans `SceneEntityInfo.entity_id=9`.
+operator-cli-proto-load-summary = `dir` est un chemin sur les hôtes gate.
+operator-cli-audit-list-summary = Les plus récents d'abord.
+operator-cli-audit-list-param-caller = La forme d'audit, comme `token ops` ou `player 100000001`.
+operator-cli-run-summary = Exécute une ligne de commande sur un jeu qui l'a enregistrée.
+operator-cli-shell-summary = Saisit des lignes de commande avec complétion par Tab jusqu'à Ctrl-D ; texte uniquement, les scripts utilisent donc `run`.
+operator-cli-shell-param-uid = Le joueur que visent les lignes, jusqu'à ce que `target` le change.
+
+## Arguments
+
+operator-cli-language-invalid = « { $text } » n'est pas une langue de cette version. Passez une balise BCP 47 comme en-US ou ja-JP.
+operator-cli-item-invalid = « { $text } » n'est pas une pile d'objets. Écrivez-la sous la forme ID:COUNT, comme dans 202:1000.
+operator-cli-time-invalid = « { $text } » n'est pas une heure RFC 3339 ({ $error }). Écrivez-la comme dans 2026-11-20T18:00:00Z.
+operator-cli-condition-invalid = « { $text } » n'est pas une condition. Écrivez-la sous la forme KIND:P,..., comme dans 3:20,1.
+operator-cli-remap-invalid = « { $text } » n'est pas un remappage. Écrivez-le sous la forme <Message>.<field>=<number>, comme dans SceneEntityInfo.entity_id=9.
+operator-cli-endpoint-unparsed = Le point d'accès « { $endpoint } » n'est pas une URL valide ({ $error }).
+operator-cli-endpoint-userinfo = Le point d'accès contient un nom d'utilisateur ou un mot de passe, ce qui masque le véritable hôte. Passez plutôt le jeton avec --token.
+operator-cli-endpoint-clear = Le point d'accès « { $endpoint } » enverrait le jeton en clair. Utilisez https:// pour un hôte distant.
+operator-cli-endpoint-scheme = Le point d'accès « { $endpoint } » ne commence ni par http:// ni par https://. Faites-le commencer par https://.
+
+## Errors
+
+operator-cli-error = Erreur : { $message }
+operator-cli-runtime-failed = Le runtime asynchrone n'a pas démarré : { $error }.
+operator-cli-shell-text-only = Le shell n'affiche que du texte. Utilisez run pour une sortie JSON.
+operator-cli-token-not-ascii = Le jeton doit être en ASCII imprimable. Vérifiez qu'il ne contient pas de caractères parasites.
+operator-cli-endpoint-invalid = Le point d'accès n'est pas une URL valide : { $error }.
+operator-cli-tls-failed = La configuration TLS a échoué : { $error }.
+operator-cli-connect-failed = Connexion à { $endpoint } impossible : { $error }. Vérifiez le point d'accès et que le serveur est en marche.
+operator-cli-password-unread = Impossible de lire le mot de passe sur stdin : { $error }.
+operator-cli-password-missing = L'entrée standard ne contenait aucun mot de passe. Transmettez le mot de passe par un pipe, sur une ligne.
+operator-cli-import-not-export = { $file } n'est pas un export de joueur ({ $error }). Passez un fichier écrit par player export.
+operator-cli-time-before-1970 = L'heure { $time } est antérieure à 1970. Passez une heure plus tardive.
+operator-cli-read-failed = Impossible de lire { $path } : { $error }.
+operator-cli-write-failed = Impossible d'écrire { $path } : { $error }.
+
+## Replies
+
+operator-cli-global-mail-sent = Courrier global { $id } envoyé.
+operator-cli-global-mail-revoked = Le courrier global { $id } n'est plus enregistré.
+operator-cli-calendar-removed = Le calendrier ne contient { $kind ->
+        [banner] aucun calendrier de bannière
+        [battle-pass] aucune saison de passe de combat
+       *[activity] aucun calendrier d'événement
+    } { $id }.
+operator-cli-calendar-set-activity = Calendrier d'événement { $schedule } défini pour l'événement { $activity }, du { $begin } au { $end }.
+operator-cli-calendar-set-banner = Calendrier de bannière { $schedule } défini pour la bannière { $banner }, du { $begin } au { $end }.
+operator-cli-calendar-set-battle-pass = Saison de passe de combat { $season } définie avec le calendrier { $schedule }, du { $begin } au { $end }.
+operator-cli-banner-disabled = Bannière { $banner } désactivée dans le calendrier de bannière { $schedule }.
+operator-cli-banner-enabled = Bannière { $banner } activée dans le calendrier de bannière { $schedule } jusqu'au { $until }.
+operator-cli-dead-op-discarded = Opération morte { $seq } du joueur { $uid } abandonnée.
+operator-cli-maintenance-scheduled = Maintenance planifiée pour la région { $region } du { $begin } au { $end }.
+operator-cli-maintenance-scheduled-own = Maintenance planifiée pour la région du serveur d'administration du { $begin } au { $end }.
+operator-cli-maintenance-cleared = Maintenance de la région { $region } annulée.
+operator-cli-maintenance-cleared-own = Maintenance de la région du serveur d'administration annulée.
+operator-cli-imported = Joueur { $uid } importé avec la version de données { $version }.
+operator-cli-exported = Joueur { $uid } exporté en version de données { $version }, avec { $blocks ->
+        [one] { $blocks } bloc
+       *[other] { $blocks } blocs
+    }, vers { $file }.
+operator-cli-permissions-unchanged = Aucun compte ne détenait cet ensemble de permissions, rien n'a donc changé.
+operator-cli-permissions-replaced = Ensemble de permissions remplacé sur { $accounts ->
+        [one] { $accounts } compte
+       *[other] { $accounts } comptes
+    }.
+operator-cli-account = { $id }  { $username }  [{ $permissions }]  banni jusqu'au { $banned-until }  supprimé le { $deleted-at }
+operator-cli-standing = { $uid }  banni jusqu'au { $banned-until }  supprimé le { $deleted-at }  purgé après le { $purge-after }
+operator-cli-presence = { $uid }  { $state ->
+        [online] en ligne
+        [saving] sauvegarde
+        [offline] hors ligne
+       *[logging-in] connexion
+    }  jeu { $game }  gate { $gate }
+operator-cli-server = { $kind } { $id }  { $state }  charge { $load }/{ $max-load }
+operator-cli-dead-op = { $uid }  { $seq }  type { $kind }  parquée le { $parked-at }  { $reason }
+operator-cli-dead-ops-none = Aucune opération morte ne correspond.
+operator-cli-dead-ops-more = Il peut y avoir d'autres opérations mortes. Pour la page suivante, lancez { $command } avec les mêmes options globales.
+operator-cli-dead-op-queued = L'opération morte { $seq } du joueur { $uid } est déjà en file comme changement { $change }.
+operator-cli-dead-op-requeued = Opération morte { $seq } remise en file comme changement { $change } pour le joueur { $uid }.
+operator-cli-audit-none = Aucune ligne d'audit ne correspond.
+operator-cli-audit-typed = saisi : { $line }
+operator-cli-audit-ran = exécuté : { $line }
+
+## Shell
+
+operator-cli-editor-failed = L'éditeur de ligne n'a pas démarré : { $error }.
+operator-cli-line-unread = Impossible de lire une ligne : { $error }.
+operator-cli-target = Les commandes visent @{ $uid }.
+operator-cli-target-none = Les commandes ne visent aucun joueur retenu. Tapez target <uid> pour en retenir un.
+operator-cli-target-set = Les commandes visent maintenant @{ $uid }.
+operator-cli-target-cleared = Les commandes ne visent plus de joueur retenu.
+operator-cli-target-invalid = Attendu : un UID, @<uid> ou off, reçu : « { $word } ».
+operator-cli-wait-stopped = Attente du serveur interrompue. Il peut encore exécuter la ligne.
+operator-cli-no-commands = Ce jeton ne peut exécuter aucune commande dans cette région.
+operator-cli-aliases = Alias : { $aliases }.
