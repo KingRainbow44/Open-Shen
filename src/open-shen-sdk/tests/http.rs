@@ -42,14 +42,14 @@ fn keys_dir() -> std::path::PathBuf {
 
 /// The fixture password key under the rsa transport. `sdk` lands in `[sdk]`.
 async fn harness(sdk: &str) -> Harness {
-    harness_in(sdk, "", &keys_dir()).await
+    harness_in(sdk, "", "", &keys_dir()).await
 }
 
-/// `rest` lands after `[crypto]`, whose `keys_dir` is `keys`.
-async fn harness_in(sdk: &str, rest: &str, keys: &Path) -> Harness {
+/// `http` lands in `[sdk.http]`, `rest` after `[crypto]`, whose `keys_dir` is `keys`.
+async fn harness_in(sdk: &str, http: &str, rest: &str, keys: &Path) -> Harness {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa\"\n{sdk}\n\
-         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n{http}\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
          [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n{rest}",
         keys.display().to_string()
     );
@@ -660,7 +660,7 @@ async fn server_json_names_the_requested_origin_and_the_dispatch_public_url() {
     };
 
     let public = "[dispatch]\npublic_url = \"https://dispatch.test/\"\n";
-    let body = server_json(harness_in("", public, &committed).await).await;
+    let body = server_json(harness_in("", "", public, &committed).await).await;
     assert_eq!(body["sdkServer"], "http://sdk.test:21000");
     assert_eq!(body["dispatchServer"], "https://dispatch.test");
     assert!(
@@ -672,8 +672,80 @@ async fn server_json_names_the_requested_origin_and_the_dispatch_public_url() {
     let dispatch_key = body["dispatchKey"].as_str().unwrap();
     assert!(dispatch_key.starts_with("-----BEGIN PUBLIC KEY-----"));
 
-    let body = server_json(harness_in("", "", &committed).await).await;
+    let body = server_json(harness_in("", "", "", &committed).await).await;
     assert_eq!(body["dispatchServer"], "http://sdk.test:21000");
+}
+
+fn committed_keys() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/keys")
+}
+
+/// The status, `Cache-Control` and `sdkServer` of `/server.json` with `headers`.
+async fn server_json_with(
+    harness: &Harness,
+    headers: &[(&str, &str)],
+) -> (StatusCode, String, Value) {
+    let mut request = Request::get("/server.json");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = harness
+        .router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let cache = response
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let sdk_server = serde_json::from_slice::<Value>(&body)
+        .map(|body| body["sdkServer"].clone())
+        .unwrap_or(Value::Null);
+
+    (status, cache, sdk_server)
+}
+
+#[tokio::test]
+async fn server_json_names_the_sdk_public_url_over_the_request_and_is_never_cached() {
+    let public = "public_url = \"https://play.example.org/\"";
+    let harness = harness_in(public, "", "", &committed_keys()).await;
+    let answer = server_json_with(&harness, &[("host", "10.0.0.5:8080")]).await;
+    assert_eq!(
+        answer,
+        (
+            StatusCode::OK,
+            "no-store".into(),
+            json!("https://play.example.org")
+        )
+    );
+}
+
+#[tokio::test]
+async fn server_json_takes_the_forwarded_origin_only_from_a_trusted_proxy() {
+    let forwarded = [
+        ("host", "sdk:8080"),
+        ("x-forwarded-proto", "https"),
+        ("x-forwarded-host", "play.example.org"),
+    ];
+    let trusted = "trusted_proxies = [\"127.0.0.1\"]";
+    let harness = harness_in("", trusted, "", &committed_keys()).await;
+    let (_, _, sdk_server) = server_json_with(&harness, &forwarded).await;
+    assert_eq!(sdk_server, json!("https://play.example.org"));
+
+    let harness = harness_in("", "", "", &committed_keys()).await;
+    let (_, _, sdk_server) = server_json_with(&harness, &forwarded).await;
+    assert_eq!(sdk_server, json!("http://sdk:8080"));
+}
+
+#[tokio::test]
+async fn server_json_refuses_a_host_the_patch_could_not_take_as_an_origin() {
+    let harness = harness_in("", "", "", &committed_keys()).await;
+    let (status, _, _) = server_json_with(&harness, &[("host", "a:b:c")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

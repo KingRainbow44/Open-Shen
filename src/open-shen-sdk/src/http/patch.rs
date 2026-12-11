@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{Ipv6Addr, SocketAddr};
 
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -87,7 +87,53 @@ pub fn server_json_body(sdk_server: &str, dispatch_server: &str, keys: &ServerKe
     serde_json::to_string(&body).expect("the server json serialises")
 }
 
-/// `GET /server.json`: this sdk's origin as the request reached it, and `[dispatch] public_url`.
+/// `scheme://host[:port]` with nothing after, as the patch's `parse_origin` takes it.
+///
+/// A trailing `/` is dropped and the scheme lowercased.
+pub fn http_origin(text: &str) -> Option<String> {
+    let (scheme, rest) = text.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    let (host, port) = split_authority(authority)?;
+    let host_ok = match host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+    {
+        Some(v6) => v6.parse::<Ipv6Addr>().is_ok(),
+        None => host.split('.').all(is_label),
+    };
+    let port_ok = port.is_none_or(|port| port.parse::<u16>().is_ok_and(|port| port != 0));
+
+    (matches!(scheme.as_str(), "http" | "https") && host_ok && port_ok)
+        .then(|| format!("{scheme}://{authority}"))
+}
+
+/// `host`, `host:port`, `[v6]` or `[v6]:port`, the brackets kept.
+fn split_authority(authority: &str) -> Option<(&str, Option<&str>)> {
+    if authority.starts_with('[') {
+        let (host, after) = authority.split_at(authority.find(']')? + 1);
+        return match after {
+            "" => Some((host, None)),
+            after => Some((host, Some(after.strip_prefix(':')?))),
+        };
+    }
+
+    Some(match authority.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    })
+}
+
+fn is_label(label: &str) -> bool {
+    !label.is_empty()
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// `GET /server.json`: `[sdk] public_url` else the request's origin, and `[dispatch] public_url`.
 pub(crate) async fn server_json(
     State(state): State<SdkState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -97,14 +143,21 @@ pub(crate) async fn server_json(
         return StatusCode::NOT_FOUND.into_response();
     };
 
-    let sdk_server = announce::base_url(&state.config.http, peer, &headers);
-    let dispatch_server = match &state.config.dispatch_url {
-        Some(url) => url.trim_end_matches('/'),
-        None => &sdk_server,
+    let sdk_server = match &state.config.public_url {
+        Some(url) => url.clone(),
+        None => match http_origin(&announce::base_url(&state.config.http, peer, &headers)) {
+            Some(origin) => origin,
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
     };
+    let dispatch_server = state.config.dispatch_url.as_deref().unwrap_or(&sdk_server);
     let body = server_json_body(&sdk_server, dispatch_server, keys);
+    let headers = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
 
-    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+    (headers, body).into_response()
 }
 
 /// `GET /starlight/patchConfig`.
@@ -227,5 +280,39 @@ MQIDAQAB
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert!(body.get("sdkKey").is_none());
         assert_eq!(body["useSdkRsa"], false);
+    }
+
+    #[test]
+    fn an_http_origin_is_a_scheme_and_an_authority_only() {
+        let origin = |text| http_origin(text);
+        assert_eq!(
+            origin("https://play.example.org/").as_deref(),
+            Some("https://play.example.org")
+        );
+        assert_eq!(
+            origin("HTTP://10.0.0.2:8081").as_deref(),
+            Some("http://10.0.0.2:8081")
+        );
+        assert_eq!(
+            origin("http://[::1]:8080").as_deref(),
+            Some("http://[::1]:8080")
+        );
+        for bad in [
+            "",
+            "play.example.org",
+            "ftp://x.org",
+            "https://",
+            "https://x.org/sdk",
+            "https://x.org/?a=1",
+            "https://x.org#top",
+            "https://user@x.org",
+            "http://a:b:c",
+            "http://x.org:0",
+            "http://x.org:99999",
+            "http://-x.org",
+            "http://[x]:80",
+        ] {
+            assert_eq!(origin(bad), None, "{bad}");
+        }
     }
 }

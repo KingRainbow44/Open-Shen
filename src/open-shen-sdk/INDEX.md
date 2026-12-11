@@ -33,9 +33,10 @@ and the registration page.
   for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`, `pack_path`, `gate_address`),
+  `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
-  `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, and loads the stub overrides and announcement files),
+  `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, both `public_url`s held to bare
+  origins, and loads the stub overrides and announcement files),
   `load_password_key`.
 - `src/http/announce.rs`: `[sdk.announcements]` (`AnnouncementsConfig`, `EntryConfig`, `AnnKind`),
   `Announcements` (`getAnnList` and `getAnnContent` bodies), `board_time`, the
@@ -80,8 +81,9 @@ and the registration page.
   `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
   `rsa_key_xml`, `patch_config_body`; `GET /server.json` for the patch's `--server` (`sdkServer`
-  from the request's origin, `dispatchServer` from `[dispatch] public_url` else the same,
-  `sdkKey`, `dispatchKey`), `ServerKeys`, `server_json_body`.
+  from `[sdk] public_url` else the request's origin, 400 when that is no origin;
+  `dispatchServer` from `[dispatch] public_url` else the same; `sdkKey`, `dispatchKey`; never
+  cached), `ServerKeys`, `server_json_body`, `http_origin`.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` and `Tier_bp_N` in USD cents), `tier_list`
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
