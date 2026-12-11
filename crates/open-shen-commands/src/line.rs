@@ -1,5 +1,6 @@
 //! The line path every frontend shares: words, the command, the parse, the grant check.
 
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionNode;
 
 use crate::error::{ErrorKind, ParseError};
@@ -7,7 +8,7 @@ use crate::parse::{Context, Parsed, command_words, parse_words};
 use crate::player::PlayerSpec;
 use crate::reader::Word;
 use crate::registry::{Builtin, CommandRegistry, Found};
-use crate::text::{Reply, Text};
+use crate::text::Reply;
 use crate::tree::CommandTree;
 
 /// What a line came to; only `Run` reaches a handler.
@@ -36,29 +37,32 @@ pub struct Denied {
     pub command: Box<str>,
     pub node: PermissionNode,
     pub target: Option<PlayerSpec>,
+    /// The caller's, which `reply` is written in.
+    pub locale: Locale,
 }
 
 impl Denied {
     pub fn reply(&self) -> Reply {
-        Reply::error(format!(
-            "You do not have the permission {}, which this command needs.",
-            self.node.as_str()
-        ))
+        denied(&self.node, self.locale)
     }
+}
+
+/// The refusal of a line that needs `node`, which the caller lacks.
+pub fn denied(node: &PermissionNode, locale: Locale) -> Reply {
+    let node = [("node", node.as_str().to_owned().into())];
+
+    Reply::error(locale.format("commands-denied", &node))
 }
 
 impl<H> CommandRegistry<H> {
     pub fn run_line<'r>(&'r self, line: &str, cx: &Context<'_>) -> LineOutcome<'r, H> {
         let words = match command_words(line) {
             Ok(words) => words,
-            Err(error) => return LineOutcome::Invalid(error.reply(line, &[])),
+            Err(error) => return LineOutcome::Invalid(error.reply(line, &[], cx.locale)),
         };
 
         let Some(first) = words.first() else {
-            let hint = Text::new()
-                .plain("Type ")
-                .command("help")
-                .plain(" to list the commands.");
+            let hint = cx.locale.text("commands-type-help");
             return LineOutcome::Reply(Reply::info(hint));
         };
 
@@ -71,7 +75,7 @@ impl<H> CommandRegistry<H> {
             Some(Found::Command(_)) | None => {
                 let kind = self.unknown_command(&first.text, cx.permissions);
                 let error = ParseError { kind, span: first.span.clone(), node: None };
-                LineOutcome::Invalid(error.reply(line, &[]))
+                LineOutcome::Invalid(error.reply(line, &[], cx.locale))
             }
         }
     }
@@ -96,14 +100,14 @@ impl<H> CommandRegistry<H> {
                 let subcommands = args.strs("subcommands").unwrap_or_default();
                 let described =
                     self.describe_in(command, &subcommands, cx.permissions, cx.help, cx.locale);
-                help_outcome(described, words, line)
+                help_outcome(described, words, line, cx.locale)
             }
             Builtin::Help => {
                 let page = args
                     .u32_or("page", 1)
                     .expect("help's page is a whole number");
                 let page = self.page(cx.permissions, cx.help, page, cx.locale);
-                help_outcome(page, words, line)
+                help_outcome(page, words, line, cx.locale)
             }
         }
     }
@@ -114,6 +118,7 @@ fn help_outcome<'r, H>(
     reply: Result<Reply, ErrorKind>,
     words: &[Word],
     line: &str,
+    locale: Locale,
 ) -> LineOutcome<'r, H> {
     match reply {
         Ok(reply) => LineOutcome::Reply(reply),
@@ -121,7 +126,7 @@ fn help_outcome<'r, H>(
             let start = words.get(1).map_or(line.len(), |word| word.span.start);
             let end = words.last().map_or(line.len(), |word| word.span.end);
             let error = ParseError { kind, span: start..end.max(start), node: None };
-            LineOutcome::Invalid(error.reply(line, &[]))
+            LineOutcome::Invalid(error.reply(line, &[], locale))
         }
     }
 }
@@ -139,6 +144,7 @@ impl<H> CommandTree<H> {
                 command: self.name().into(),
                 node: node.clone(),
                 target: parsed.target,
+                locale: cx.locale,
             });
         }
 
@@ -158,7 +164,7 @@ impl<H> CommandTree<H> {
     ) -> LineOutcome<'r, R> {
         let usage = self.usage_for_error(error.node, cx.permissions);
 
-        LineOutcome::Invalid(error.reply(line, &usage))
+        LineOutcome::Invalid(error.reply(line, &usage, cx.locale))
     }
 }
 
@@ -193,13 +199,7 @@ mod tests {
     fn an_empty_line_points_at_help() {
         assert_eq!(run("  "), ["Type help to list the commands."]);
         assert_eq!(run("/"), ["Type help to list the commands."]);
-
-        let (held, registry) = (PermissionSet::all(), testing::registry());
-        let cx = testing::context(&held, TargetSource::None);
-        let LineOutcome::Reply(reply) = registry.run_line("", &cx) else {
-            panic!("an empty line runs nothing");
-        };
-        assert_eq!(reply.lines[0].spans()[1].style, crate::Style::Command);
+        assert_eq!(run(""), ["Type help to list the commands."]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Argument types: what one argument parses, and how it reads back as a canonical word.
 
+use open_shen_i18n::Locale;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ErrorKind, closest};
@@ -7,7 +8,7 @@ use crate::lookup::{Lookup, LookupCx, LookupKey, Resolved};
 use crate::player::is_decimal;
 use crate::position::Position;
 use crate::reader::{Word, quote};
-use crate::text::{counted, thousands};
+use crate::text::thousands;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "id", rename_all = "snake_case")]
@@ -146,29 +147,34 @@ impl ArgType {
     }
 
     /// What completion shows where it has nothing to insert: `<count> (1 to 1,000,000)`.
-    pub fn hint(&self, name: &str) -> String {
+    pub fn hint(&self, name: &str, locale: Locale) -> String {
+        let about = |what: String| format!("<{name}> ({what})");
+        let range = |id: &str, min: i64, max: i64| {
+            let args = [
+                ("min", thousands(min).into()),
+                ("max", thousands(max).into()),
+            ];
+            about(locale.format(id, &args))
+        };
+
         match self {
-            Self::Int { min, max } => {
-                format!("<{name}> ({} to {})", thousands(*min), thousands(*max))
+            Self::Int { min, max } => range("commands-hint-range", *min, *max),
+            Self::Float { .. } => about(locale.text("commands-hint-float")),
+            Self::Duration { min, max } if *max >= OPEN_ENDED => {
+                about(locale.format("commands-hint-duration-open", &[("min", (*min).into())]))
             }
-            Self::Float { .. } => format!("<{name}> (a number)"),
-            Self::Duration { min, max } if *max >= OPEN_ENDED => format!(
-                "<{name}> ({} or more, for example 90 or 2h)",
-                counted(*min, "second", "seconds")
-            ),
-            Self::Duration { min, max } => format!(
-                "<{name}> ({} to {} seconds, for example 90 or 1m30s)",
-                thousands(*min),
-                thousands(*max)
-            ),
+            Self::Duration { min, max } => range("commands-hint-duration", *min, *max),
             Self::Word { hint } if !hint.is_empty() => hint.to_string(),
             Self::Lookup { key: LookupKey::Unknown, .. } => format!("<{name}>"),
-            Self::Lookup { key, .. } => format!("<{name}> ({} name or id)", key.noun()),
-            Self::Player => format!("<{name}> (@s, @a, @w, a uid or a nickname)"),
+            Self::Lookup { key, .. } => about(locale.format(
+                "commands-hint-lookup",
+                &[("noun", key.noun(locale, 1).into())],
+            )),
+            Self::Player => about(locale.text("commands-hint-player")),
             Self::Position => "<player|x y z>".to_owned(),
             Self::Location => "<player|x y z [scene]>".to_owned(),
             Self::Greedy { .. } => format!("<{name}...>"),
-            Self::Repeat { element, .. } => format!("{}...", element.hint(name)),
+            Self::Repeat { element, .. } => format!("{}...", element.hint(name, locale)),
             Self::Word { .. } | Self::Choice { .. } | Self::Unknown => format!("<{name}>"),
         }
     }
@@ -386,7 +392,7 @@ fn resolve(
     let id = match is_decimal(text) {
         true => match text.parse::<u32>() {
             Ok(id) => Some(id),
-            Err(_) => return Err(ErrorKind::BadId { noun: key.noun(), got: text.into() }),
+            Err(_) => return Err(ErrorKind::BadId { key, got: text.into() }),
         },
         false => None,
     };
@@ -398,14 +404,12 @@ fn resolve(
     match (lookup.resolve(key, text, cx), id) {
         (Resolved::One(id), _) => Ok(ArgValue::Id(id)),
         (Resolved::Word(word), _) => Ok(ArgValue::Word(word)),
-        (Resolved::Many(candidates), _) => Err(ErrorKind::Ambiguous {
-            name: text.into(),
-            plural: key.plural(),
-            candidates,
-        }),
-        (Resolved::None { .. }, Some(id)) => Err(ErrorKind::NoSuchId { noun: key.noun(), id }),
+        (Resolved::Many(candidates), _) => {
+            Err(ErrorKind::Ambiguous { name: text.into(), key, candidates })
+        }
+        (Resolved::None { .. }, Some(id)) => Err(ErrorKind::NoSuchId { key, id }),
         (Resolved::None { closest }, None) => Err(ErrorKind::NoSuchName {
-            noun: key.noun(),
+            key,
             name: text.into(),
             closest: closest
                 .iter()
@@ -628,7 +632,7 @@ mod tests {
             parse(&ty, "Whatever"),
             Ok(ArgValue::Word("Whatever".into()))
         );
-        assert_eq!(ty.hint("thing"), "<thing>");
+        assert_eq!(ty.hint("thing", Locale::EnUs), "<thing>");
     }
 
     #[test]
@@ -712,26 +716,32 @@ mod tests {
     #[test]
     fn hints_name_the_shape_completion_cannot_fill() {
         assert_eq!(
-            ArgType::int(1, 1_000_000).hint("count"),
+            ArgType::int(1, 1_000_000).hint("count", Locale::EnUs),
             "<count> (1 to 1,000,000)"
         );
         assert_eq!(
-            ArgType::duration(1, 3_600).hint("seconds"),
+            ArgType::duration(1, 3_600).hint("seconds", Locale::EnUs),
             "<seconds> (1 to 3,600 seconds, for example 90 or 1m30s)"
         );
         assert_eq!(
-            ArgType::duration(1, i64::from(u32::MAX)).hint("seconds"),
+            ArgType::duration(1, i64::from(u32::MAX)).hint("seconds", Locale::EnUs),
             "<seconds> (1 second or more, for example 90 or 2h)"
         );
         assert_eq!(
-            ArgType::duration(0, i64::from(u32::MAX)).hint("seconds"),
+            ArgType::duration(0, i64::from(u32::MAX)).hint("seconds", Locale::EnUs),
             "<seconds> (0 seconds or more, for example 90 or 2h)"
         );
-        assert_eq!(ArgType::word("<H[:M]>").hint("time"), "<H[:M]>");
-        assert_eq!(ArgType::greedy(500).hint("text"), "<text...>");
-        assert_eq!(ArgType::Location.hint("location"), "<player|x y z [scene]>");
         assert_eq!(
-            ArgType::lookup(LookupKey::Activity).hint("activity"),
+            ArgType::word("<H[:M]>").hint("time", Locale::EnUs),
+            "<H[:M]>"
+        );
+        assert_eq!(ArgType::greedy(500).hint("text", Locale::EnUs), "<text...>");
+        assert_eq!(
+            ArgType::Location.hint("location", Locale::EnUs),
+            "<player|x y z [scene]>"
+        );
+        assert_eq!(
+            ArgType::lookup(LookupKey::Activity).hint("activity", Locale::EnUs),
             "<activity> (activity name or id)"
         );
     }

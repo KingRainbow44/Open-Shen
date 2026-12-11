@@ -71,7 +71,7 @@ fn section<T>(tree: &CommandTree<T>) -> String {
     }
 
     if let Some(target) = tree.target().description() {
-        paragraphs.push(target.to_owned());
+        paragraphs.push(Locale::EnUs.text(target));
     }
 
     paragraphs.push(permissions(tree));

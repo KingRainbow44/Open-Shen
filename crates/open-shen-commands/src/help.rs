@@ -68,9 +68,12 @@ impl<H> CommandRegistry<H> {
         locale: Locale,
     ) -> Result<Reply, ErrorKind> {
         let commands = self.list(held, locale).lines;
-        let others = self.other_nodes(held).into_iter().map(permission_line);
+        let others = self
+            .other_nodes(held)
+            .into_iter()
+            .map(|node| permission_line(node, locale));
 
-        paged(commands, others.collect(), layout, page)
+        paged_in(commands, others.collect(), layout, page, locale)
     }
 
     /// `help <command> [subcommand...]`: the paths `held` may run there, and what they need.
@@ -169,42 +172,49 @@ impl<H> CommandTree<H> {
         }
 
         if !self.aliases().is_empty() {
-            reply =
-                reply.line(Text::new().muted(format!("Aliases: {}.", self.aliases().join(", "))));
+            let aliases = [("aliases", self.aliases().join(", ").into())];
+            reply = reply.line(Text::new().muted(locale.format("commands-help-aliases", &aliases)));
         }
 
         if let Some(target) = self.target().description() {
-            reply = reply.line(Text::new().muted(target));
+            reply = reply.line(Text::new().muted(locale.text(target)));
         }
 
         if holds_star(held) {
             for granted in self.nodes_around(node) {
-                reply = reply.line(permission_line(&granted));
+                reply = reply.line(permission_line(&granted, locale));
             }
         }
 
         if paths.len() > max_paths {
             let narrows = !self.literals(node, &allowed).is_empty();
-            reply = reply.line(self.narrow_down(subcommands, max_paths, paths.len(), narrows));
+            let narrow = self.narrow_down(subcommands, max_paths, paths.len(), narrows, locale);
+            reply = reply.line(narrow);
         }
 
         Ok(reply)
     }
 
     /// `Showing 8 of 12 paths. Type help quest <subcommand> to narrow them down.`
-    fn narrow_down(&self, subcommands: &[&str], shown: usize, paths: usize, narrows: bool) -> Text {
-        let showing = format!("Showing {shown} of {paths} paths.");
+    fn narrow_down(
+        &self,
+        subcommands: &[&str],
+        shown: usize,
+        paths: usize,
+        narrows: bool,
+        locale: Locale,
+    ) -> Text {
+        let counts = [("shown", shown.into()), ("paths", paths.into())];
+        let showing = locale.format("commands-help-showing", &counts);
         if !narrows {
             return Text::new().muted(showing);
         }
 
         let typed = std::iter::once(self.name()).chain(subcommands.iter().copied());
+        let help = format!("help {}", typed.collect::<Vec<_>>().join(" "));
+        let narrow = locale.format("commands-help-narrow", &[("help", help.into())]);
 
-        Text::new()
-            .muted(format!("{showing} Type "))
-            .command(format!("help {}", typed.collect::<Vec<_>>().join(" ")))
-            .argument(" <subcommand>")
-            .muted(" to narrow them down.")
+        Text::new().muted(format!("{showing} {narrow}"))
     }
 
     fn heading(&self, locale: Locale) -> Text {
@@ -369,12 +379,23 @@ impl<H> CommandTree<H> {
     }
 }
 
-/// One page of `commands`, then `last`, between a header and a footer.
+/// `paged_in` en-US, for a frontend with no locale of its own yet.
 pub fn paged(
     commands: Vec<Text>,
     last: Vec<Text>,
     layout: HelpLayout,
     page: u32,
+) -> Result<Reply, ErrorKind> {
+    paged_in(commands, last, layout, page, Locale::EnUs)
+}
+
+/// One page of `commands`, then `last`, between a header and a footer.
+pub fn paged_in(
+    commands: Vec<Text>,
+    last: Vec<Text>,
+    layout: HelpLayout,
+    page: u32,
+    locale: Locale,
 ) -> Result<Reply, ErrorKind> {
     let command_count = commands.len();
     let entries: Vec<Text> = commands.into_iter().chain(last).collect();
@@ -395,50 +416,47 @@ pub fn paged(
 
     let skipped = (index - 1) * per_page;
     let heading = match skipped < command_count {
-        true => "Commands",
-        false => "Permissions",
+        true => "commands-help-commands-page",
+        false => "commands-help-permissions-page",
     };
+    let at = [("page", page.into()), ("pages", pages.into())];
 
-    let mut lines = vec![Text::new().heading(format!("{heading} (page {page} of {pages})"))];
+    let mut lines = vec![Text::new().heading(locale.format(heading, &at))];
     lines.extend(entries.into_iter().skip(skipped).take(per_page));
 
     let breaks = match layout {
         HelpLayout::Chat => (1..=lines.len()).collect(),
         HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
     };
-    lines.push(footer(index, pages));
+    lines.push(footer(index, pages, locale));
 
     Ok(Reply { status: Status::Info, lines, breaks })
 }
 
 /// `Type help 3 for the next page, or help <command> for details.`
-fn footer(page: usize, pages: usize) -> Text {
-    let footer = Text::new().muted("Type ");
+fn footer(page: usize, pages: usize, locale: Locale) -> Text {
     let footer = match page < pages {
-        true => footer
-            .command(format!("help {}", page + 1))
-            .muted(" for the next page, or "),
-        false => footer,
+        true => locale.format("commands-help-next-page", &[("next", (page + 1).into())]),
+        false => locale.text("commands-help-details"),
     };
 
-    footer
-        .command("help")
-        .argument(" <command>")
-        .muted(" for details.")
+    Text::new().muted(footer)
 }
 
 fn holds_star(held: &PermissionSet) -> bool {
     held.iter().any(|node| node.as_str() == "*")
 }
 
-fn permission_line(node: &PermissionNode) -> Text {
-    Text::new().muted(format!("Permission: {}", node.as_str()))
+fn permission_line(node: &PermissionNode, locale: Locale) -> Text {
+    let node = [("node", node.as_str().to_owned().into())];
+
+    Text::new().muted(locale.format("commands-help-permission", &node))
 }
 
 impl NamedParam {
     fn help_line(&self, locale: Locale) -> Text {
         let line = Text::new()
-            .muted("Parameter: ")
+            .muted(format!("{} ", locale.text("commands-help-parameter")))
             .argument(format!("{}=<{}>", self.prefix, self.name));
 
         match self.summary.is_empty() {
@@ -449,11 +467,12 @@ impl NamedParam {
 }
 
 impl TargetRule {
+    /// The message id of the line `help` describes the target with.
     pub(crate) fn description(self) -> Option<&'static str> {
         match self {
             Self::None => None,
-            Self::Player => Some("Targets a player, online or offline."),
-            Self::Online => Some("Targets an online player."),
+            Self::Player => Some("commands-help-targets-player"),
+            Self::Online => Some("commands-help-targets-online"),
         }
     }
 }

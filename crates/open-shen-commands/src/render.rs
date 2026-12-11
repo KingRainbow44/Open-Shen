@@ -359,6 +359,8 @@ fn fits(open: &str, line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_i18n::Locale;
+
     use super::*;
     use crate::error::{ErrorKind, ParseError};
     use crate::text;
@@ -386,7 +388,7 @@ mod tests {
             .argument(" <player> <item> [count]")];
 
         assert_eq!(
-            plain(&error.reply("give @s mora ten", &usage)),
+            plain(&error.reply("give @s mora ten", &usage, Locale::EnUs)),
             [
                 "Error: Expected a whole number for count, but got \"ten\".",
                 "give @s mora ten",
@@ -436,7 +438,7 @@ mod tests {
             node: None,
         };
 
-        assert_eq!(plain(&error.reply("heal", &[]))[2], "    ^");
+        assert_eq!(plain(&error.reply("heal", &[], Locale::EnUs))[2], "    ^");
     }
 
     #[test]
@@ -522,7 +524,10 @@ mod tests {
             node: None,
         };
 
-        let lines = ansi(&error.reply("give ten", &[]), ColorDepth::TrueColor);
+        let lines = ansi(
+            &error.reply("give ten", &[], Locale::EnUs),
+            ColorDepth::TrueColor,
+        );
 
         assert_eq!(
             lines,

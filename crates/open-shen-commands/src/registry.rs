@@ -624,7 +624,7 @@ impl<H> CommandTree<H> {
 fn help() -> CommandDef<Builtin> {
     builtin("help")
         .alias("?")
-        .summary("List the commands you may run, or describe one.")
+        .summary("commands-help-summary")
         .runs(Builtin::Help)
         .then(arg("page", ArgType::int(1, MAX_HELP_PAGE)).runs(Builtin::Help))
         .then(
@@ -641,7 +641,7 @@ fn help() -> CommandDef<Builtin> {
 fn target() -> CommandDef<Builtin> {
     builtin("target")
         .alias("t")
-        .summary("Remember a target for the commands that follow, or forget it.")
+        .summary("commands-target-summary")
         .then(player().runs(Builtin::Target))
         .then(literal("off").value().runs(Builtin::Target))
 }

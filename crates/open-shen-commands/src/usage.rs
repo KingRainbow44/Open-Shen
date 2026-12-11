@@ -107,7 +107,8 @@ fn token(kind: &NodeKind, optional: bool) -> String {
         (NodeKind::Argument { name, ty }, false) => match ty {
             ArgType::Repeat { .. } => format!("<{name}>..."),
             ArgType::Greedy { .. } => format!("<{name}...>"),
-            ArgType::Position | ArgType::Location => ty.hint(name),
+            ArgType::Position => "<player|x y z>".to_owned(),
+            ArgType::Location => "<player|x y z [scene]>".to_owned(),
             _ => format!("<{name}>"),
         },
         (NodeKind::Argument { name, ty }, true) => match ty {

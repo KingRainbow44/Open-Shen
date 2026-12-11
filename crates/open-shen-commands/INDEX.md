@@ -18,8 +18,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   every `~` absolute.
 - `src/doc.rs`: `CommandRegistry::reference`, the Markdown command reference page: summary, usage
   lines, named parameters, aliases, target and nodes per command.
-- `src/error.rs`: `ParseError` and `ErrorKind` with their messages, `Failure` for handlers, the
-  did-you-mean over `strsim`.
+- `src/error.rs`: `ParseError` and `ErrorKind` with `message` in a locale (`Display` is en-US),
+  `Failure` for handlers, the did-you-mean over `strsim`.
 - `src/grant.rs`: Permissions a parsed line needs, `.others` and `command.selector.many` after
   target expansion (a position's named player counts for `.others` like a target), `allowed_nodes`
   and `allows_any`.
@@ -31,8 +31,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/line.rs`: `CommandRegistry::run_line`, one typed line to `LineOutcome`: run, reply, set
   target, invalid or denied.
 - `src/lookup.rs`: The `Lookup` trait the game implements, `LookupKey` with its wire names and
-  unknown-key fallback, `Resolved` and `Candidate`, whose `reads_back` says whether its name,
-  quoted into a positional slot, resolves to it alone (completion and GM talk's `unique` both ask
+  unknown-key fallback and `noun`, its `commands-noun-*` message, `Resolved` and `Candidate`,
+  whose `reads_back` says whether its name, quoted into a positional slot, resolves to it alone (completion and GM talk's `unique` both ask
   it; after `key=` no quote may open, which completion alone checks). A build older than a key
   reads it as unknown, so mid-upgrade the narrowed keys (`catchable_monster` and the like)
   complete nothing there.
@@ -72,3 +72,5 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   parse errors.
 - `src/wire.rs`: `FlatTree`, the serde form other servers receive, its stable hash, its rebuild
   and `localized` for a frontend showing its summaries, held to size, depth and every registry check.
+- `tests/messages.rs`: Every `commands-*` id this crate and the dispatcher name is in
+  `locales/en-US/commands.ftl`, every one there is named, and every `LookupKey` has its noun.

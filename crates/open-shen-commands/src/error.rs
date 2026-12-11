@@ -3,10 +3,11 @@
 use std::fmt::{self, Display};
 use std::ops::Range;
 
+use open_shen_i18n::{FluentValue, Locale};
 use open_shen_types::Uid;
 
-use crate::lookup::Candidate;
-use crate::text::{Reply, Text, counted, thousands};
+use crate::lookup::{Candidate, LookupKey};
+use crate::text::{Reply, Text, thousands};
 use crate::tree::NodeId;
 
 /// One chat message; an ambiguity lists only the candidates that fit in it.
@@ -26,10 +27,11 @@ pub struct ParseError {
 
 impl ParseError {
     /// The message, the line with the bad word marked, then `usage`.
-    pub fn reply(&self, line: &str, usage: &[Text]) -> Reply {
-        let mut reply = Reply::error(self.kind.to_string()).line(echo(line, &self.span));
+    pub fn reply(&self, line: &str, usage: &[Text], locale: Locale) -> Reply {
+        let mut reply = Reply::error(self.kind.message(locale)).line(echo(line, &self.span));
         for usage in usage {
-            reply = reply.line(Text::new().plain("Usage: ").append(usage.clone()));
+            let label = format!("{} ", locale.text("commands-usage"));
+            reply = reply.line(Text::new().plain(label).append(usage.clone()));
         }
 
         reply
@@ -59,195 +61,388 @@ pub enum Expectation {
     Parameter,
 }
 
-impl Display for Expectation {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Expectation {
+    fn text(&self, locale: Locale) -> String {
         match self {
-            Self::Literal(name) => f.write_str(name),
-            Self::Argument(name) => write!(f, "<{name}>"),
-            Self::Target => f.write_str("<player>"),
-            Self::Parameter => f.write_str("a named parameter"),
+            Self::Literal(name) => name.to_string(),
+            Self::Argument(name) => format!("<{name}>"),
+            Self::Target => "<player>".to_owned(),
+            Self::Parameter => locale.text("commands-expected-parameter"),
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErrorKind {
-    #[error("The quote that starts here is never closed.")]
     UnclosedQuote,
-    #[error("There is no command called \"{name}\".{}", did_you_mean_or_help(.closest))]
     UnknownCommand {
         name: Box<str>,
         closest: Vec<Box<str>>,
     },
-    #[error("{}{}", expected_message(.expected, .got.as_deref()), did_you_mean(.closest))]
     Expected {
         expected: Vec<Expectation>,
         got: Option<Box<str>>,
         closest: Vec<Box<str>>,
     },
-    #[error(
-        "This command needs a target. Type @s, a uid or a nickname, or remember one with target."
-    )]
     MissingTarget,
-    #[error("Expected a whole number for {name}, but got \"{got}\".")]
-    NotANumber { name: Box<str>, got: Box<str> },
-    #[error("Expected a number for {name}, but got \"{got}\".")]
-    NotAFloat { name: Box<str>, got: Box<str> },
-    #[error(
-        "Expected a duration for {name}, such as {}, but got \"{got}\".",
-        duration_examples(*.min, *.max)
-    )]
+    NotANumber {
+        name: Box<str>,
+        got: Box<str>,
+    },
+    NotAFloat {
+        name: Box<str>,
+        got: Box<str>,
+    },
     NotADuration {
         name: Box<str>,
         got: Box<str>,
         min: i64,
         max: i64,
     },
-    #[error("\"{got}\" is longer than the allowed {} seconds.", thousands(*.max))]
-    DurationTooLong { got: Box<str>, max: i64 },
-    #[error("The {name} must be from {} to {}, but got {}.", thousands(*.min), thousands(*.max), thousands(*.got))]
+    DurationTooLong {
+        got: Box<str>,
+        max: i64,
+    },
     OutOfRange {
         name: Box<str>,
         min: i64,
         max: i64,
         got: i64,
     },
-    #[error("The {name} must be from {min} to {max}, but got {got}.")]
     FloatOutOfRange {
         name: Box<str>,
         min: f32,
         max: f32,
         got: f32,
     },
-    #[error("\"{got}\" is not a valid {name}.{}", did_you_mean(.closest))]
     UnknownChoice {
         name: Box<str>,
         got: Box<str>,
         closest: Vec<Box<str>>,
     },
-    #[error("\"{got}\" is not a valid {noun} id.")]
-    BadId { noun: &'static str, got: Box<str> },
-    #[error("No {noun} has the id {id}.")]
-    NoSuchId { noun: &'static str, id: u32 },
-    #[error("No {noun} is called \"{name}\".{}", did_you_mean(.closest))]
+    BadId {
+        key: LookupKey,
+        got: Box<str>,
+    },
+    NoSuchId {
+        key: LookupKey,
+        id: u32,
+    },
     NoSuchName {
-        noun: &'static str,
+        key: LookupKey,
         name: Box<str>,
         closest: Vec<Box<str>>,
     },
-    #[error("{}", ambiguous(.name, .plural, .candidates))]
     Ambiguous {
         name: Box<str>,
-        plural: &'static str,
+        key: LookupKey,
         candidates: Vec<Candidate>,
     },
-    #[error("\"{got}\" is not a target. Type @s, @a, @w, @<uid>, a uid or a nickname.")]
-    BadSelector { got: Box<str> },
-    #[error("Only a player can target @s. Type a uid or a nickname instead.")]
+    BadSelector {
+        got: Box<str>,
+    },
     SelfNeedsPlayer,
-    #[error("No known player has the uid {uid}. Write @{uid} to target it anyway.")]
-    UnknownUid { uid: Uid },
-    #[error(
-        "\"{word}\" reads both as the target and as <{argument}> for the remembered target. \
-         Write the target as @<uid> or @s."
-    )]
-    AmbiguousTarget { word: Box<str>, argument: Box<str> },
-    #[error(
-        "This server cannot read <{name}>, so it cannot find the target in this line. \
-         Name the target with target, or the request's target, and leave it out of the line."
-    )]
-    TargetPastUnknown { name: Box<str> },
-    #[error(
-        "\"{word}\" comes after <{name}>, which this server cannot read, so it cannot be the \
-         target. Quote it if it is not a player, or leave it out and name the target with \
-         target or the request's target."
-    )]
-    PlayerPastUnknown { word: Box<str>, name: Box<str> },
-    #[error("\"{got}\" is not a valid uid.")]
-    BadUid { got: Box<str> },
-    #[error("No online player is called \"{name}\".")]
-    NoSuchPlayer { name: Box<str> },
-    #[error("\"{name}\" names {} online players: {}. Type the uid instead.", .uids.len(), list(.uids))]
-    AmbiguousPlayer { name: Box<str>, uids: Vec<Uid> },
-    #[error("Expected a coordinate for {axis}, such as 120, ~ or ~-5, but got \"{got}\".")]
-    NotACoordinate { axis: &'static str, got: Box<str> },
-    #[error(
-        "A position is one player or three coordinates, x y z, but got {}.",
-        counted(*.got as i64, "coordinate", "coordinates")
-    )]
-    ShortPosition { got: usize },
-    #[error(
-        "\"{got}\" names more than one player, and a position names one. Type @<uid> or a nickname."
-    )]
-    ManyAsPosition { got: Box<str> },
-    #[error(
-        "A scene may only follow three coordinates, x y z, so \"{got}\" cannot follow a player."
-    )]
-    SceneAfterPlayer { got: Box<str> },
-    #[error("The {name} is {chars} characters long, over the limit of {max}.")]
+    UnknownUid {
+        uid: Uid,
+    },
+    AmbiguousTarget {
+        word: Box<str>,
+        argument: Box<str>,
+    },
+    TargetPastUnknown {
+        name: Box<str>,
+    },
+    PlayerPastUnknown {
+        word: Box<str>,
+        name: Box<str>,
+    },
+    BadUid {
+        got: Box<str>,
+    },
+    NoSuchPlayer {
+        name: Box<str>,
+    },
+    AmbiguousPlayer {
+        name: Box<str>,
+        uids: Vec<Uid>,
+    },
+    NotACoordinate {
+        axis: &'static str,
+        got: Box<str>,
+    },
+    ShortPosition {
+        got: usize,
+    },
+    ManyAsPosition {
+        got: Box<str>,
+    },
+    SceneAfterPlayer {
+        got: Box<str>,
+    },
     TooLong {
         name: Box<str>,
         chars: usize,
         max: usize,
     },
-    #[error("The {name} needs at least {min} values, but got {got}.")]
     TooFew {
         name: Box<str>,
         min: usize,
         got: usize,
     },
-    #[error("The command is incomplete.")]
     Incomplete,
-    #[error("The command ends before \"{got}\".")]
-    Unexpected { got: Box<str> },
-    #[error("There is no parameter called \"{got}\". This command takes {}.", list(.in_scope))]
+    Unexpected {
+        got: Box<str>,
+    },
     UnknownParameter {
         got: Box<str>,
         in_scope: Vec<Box<str>>,
     },
-    #[error("\"{got}\" reads as a named parameter. To use it as <{name}>, quote it.")]
-    ParameterShaped { got: Box<str>, name: Box<str> },
-    #[error("The {name} cannot be read from a single word.")]
-    NotOneWord { name: Box<str> },
-    #[error("The parameter {name} is given twice, as \"{first}\" and \"{second}\".")]
+    ParameterShaped {
+        got: Box<str>,
+        name: Box<str>,
+    },
+    NotOneWord {
+        name: Box<str>,
+    },
     RepeatedParameter {
         name: Box<str>,
         first: Box<str>,
         second: Box<str>,
     },
-    #[error("There is no page {page}. Type help {pages} for the last page.")]
-    NoSuchPage { page: u32, pages: u32 },
+    NoSuchPage {
+        page: u32,
+        pages: u32,
+    },
+}
+
+impl ErrorKind {
+    pub fn message(&self, locale: Locale) -> String {
+        let noun = |key: &LookupKey| FluentValue::from(key.noun(locale, 1));
+
+        match self {
+            Self::UnclosedQuote => locale.text("commands-error-unclosed-quote"),
+            Self::UnknownCommand { name, closest } => {
+                let unknown =
+                    locale.format("commands-error-unknown-command", &[("name", arg(name))]);
+                let hint = match closest.is_empty() {
+                    true => locale.text("commands-type-help"),
+                    false => did_you_mean(closest, locale),
+                };
+                sentences(unknown, hint)
+            }
+            Self::Expected { expected, got, closest } => {
+                let expected: Vec<String> = expected.iter().map(|e| e.text(locale)).collect();
+                let expected = arg(&either(&expected, locale));
+                let message = match got {
+                    Some(got) => locale.format(
+                        "commands-error-expected",
+                        &[("expected", expected), ("got", arg(got))],
+                    ),
+                    None => {
+                        locale.format("commands-error-expected-at-end", &[("expected", expected)])
+                    }
+                };
+                sentences(message, did_you_mean(closest, locale))
+            }
+            Self::MissingTarget => locale.text("commands-error-missing-target"),
+            Self::NotANumber { name, got } => locale.format(
+                "commands-error-not-a-number",
+                &[("name", arg(name)), ("got", arg(got))],
+            ),
+            Self::NotAFloat { name, got } => locale.format(
+                "commands-error-not-a-float",
+                &[("name", arg(name)), ("got", arg(got))],
+            ),
+            Self::NotADuration { name, got, min, max } => locale.format(
+                "commands-error-not-a-duration",
+                &[
+                    ("name", arg(name)),
+                    ("examples", arg(&duration_examples(*min, *max, locale))),
+                    ("got", arg(got)),
+                ],
+            ),
+            Self::DurationTooLong { got, max } => locale.format(
+                "commands-error-duration-too-long",
+                &[("got", arg(got)), ("max", arg(&thousands(*max)))],
+            ),
+            Self::OutOfRange { name, min, max, got } => locale.format(
+                "commands-error-out-of-range",
+                &[
+                    ("name", arg(name)),
+                    ("min", arg(&thousands(*min))),
+                    ("max", arg(&thousands(*max))),
+                    ("got", arg(&thousands(*got))),
+                ],
+            ),
+            Self::FloatOutOfRange { name, min, max, got } => locale.format(
+                "commands-error-out-of-range",
+                &[
+                    ("name", arg(name)),
+                    ("min", arg(&min.to_string())),
+                    ("max", arg(&max.to_string())),
+                    ("got", arg(&got.to_string())),
+                ],
+            ),
+            Self::UnknownChoice { name, got, closest } => {
+                let message = locale.format(
+                    "commands-error-unknown-choice",
+                    &[("got", arg(got)), ("name", arg(name))],
+                );
+                sentences(message, did_you_mean(closest, locale))
+            }
+            Self::BadId { key, got } => locale.format(
+                "commands-error-bad-id",
+                &[("got", arg(got)), ("noun", noun(key))],
+            ),
+            Self::NoSuchId { key, id } => locale.format(
+                "commands-error-no-such-id",
+                &[("noun", noun(key)), ("id", (*id).into())],
+            ),
+            Self::NoSuchName { key, name, closest } => {
+                let message = locale.format(
+                    "commands-error-no-such-name",
+                    &[("noun", noun(key)), ("name", arg(name))],
+                );
+                sentences(message, did_you_mean(closest, locale))
+            }
+            Self::Ambiguous { name, key, candidates } => ambiguous(name, *key, candidates, locale),
+            Self::BadSelector { got } => {
+                locale.format("commands-error-bad-selector", &[("got", arg(got))])
+            }
+            Self::SelfNeedsPlayer => locale.text("commands-error-self-needs-player"),
+            Self::UnknownUid { uid } => locale.format(
+                "commands-error-unknown-uid",
+                &[("uid", arg(&uid.to_string()))],
+            ),
+            Self::AmbiguousTarget { word, argument } => locale.format(
+                "commands-error-ambiguous-target",
+                &[("word", arg(word)), ("argument", arg(argument))],
+            ),
+            Self::TargetPastUnknown { name } => {
+                locale.format("commands-error-target-past-unknown", &[("name", arg(name))])
+            }
+            Self::PlayerPastUnknown { word, name } => locale.format(
+                "commands-error-player-past-unknown",
+                &[("word", arg(word)), ("name", arg(name))],
+            ),
+            Self::BadUid { got } => locale.format("commands-error-bad-uid", &[("got", arg(got))]),
+            Self::NoSuchPlayer { name } => {
+                locale.format("commands-error-no-such-player", &[("name", arg(name))])
+            }
+            Self::AmbiguousPlayer { name, uids } => locale.format(
+                "commands-error-ambiguous-player",
+                &[
+                    ("name", arg(name)),
+                    ("count", uids.len().into()),
+                    ("uids", arg(&list(uids, locale))),
+                ],
+            ),
+            Self::NotACoordinate { axis, got } => locale.format(
+                "commands-error-not-a-coordinate",
+                &[("axis", arg(axis)), ("got", arg(got))],
+            ),
+            Self::ShortPosition { got } => {
+                locale.format("commands-error-short-position", &[("got", (*got).into())])
+            }
+            Self::ManyAsPosition { got } => {
+                locale.format("commands-error-many-as-position", &[("got", arg(got))])
+            }
+            Self::SceneAfterPlayer { got } => {
+                locale.format("commands-error-scene-after-player", &[("got", arg(got))])
+            }
+            Self::TooLong { name, chars, max } => locale.format(
+                "commands-error-too-long",
+                &[
+                    ("name", arg(name)),
+                    ("chars", (*chars).into()),
+                    ("max", (*max).into()),
+                ],
+            ),
+            Self::TooFew { name, min, got } => locale.format(
+                "commands-error-too-few",
+                &[
+                    ("name", arg(name)),
+                    ("min", (*min).into()),
+                    ("got", (*got).into()),
+                ],
+            ),
+            Self::Incomplete => locale.text("commands-error-incomplete"),
+            Self::Unexpected { got } => {
+                locale.format("commands-error-unexpected", &[("got", arg(got))])
+            }
+            Self::UnknownParameter { got, in_scope } => locale.format(
+                "commands-error-unknown-parameter",
+                &[("got", arg(got)), ("params", arg(&list(in_scope, locale)))],
+            ),
+            Self::ParameterShaped { got, name } => locale.format(
+                "commands-error-parameter-shaped",
+                &[("got", arg(got)), ("name", arg(name))],
+            ),
+            Self::NotOneWord { name } => {
+                locale.format("commands-error-not-one-word", &[("name", arg(name))])
+            }
+            Self::RepeatedParameter { name, first, second } => locale.format(
+                "commands-error-repeated-parameter",
+                &[
+                    ("name", arg(name)),
+                    ("first", arg(first)),
+                    ("second", arg(second)),
+                ],
+            ),
+            Self::NoSuchPage { page, pages } => locale.format(
+                "commands-error-no-such-page",
+                &[("page", (*page).into()), ("pages", (*pages).into())],
+            ),
+        }
+    }
+}
+
+impl Display for ErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Locale::EnUs))
+    }
+}
+
+impl std::error::Error for ErrorKind {}
+
+fn arg(value: &str) -> FluentValue<'static> {
+    FluentValue::from(value.to_owned())
 }
 
 /// `a`, `a or b`, `a, b or c`.
-fn either<T: Display>(items: &[T]) -> String {
-    joined(items, "or")
+fn either<T: Display>(items: &[T], locale: Locale) -> String {
+    joined(items, "commands-list-or", locale)
 }
 
-fn list<T: Display>(items: &[T]) -> String {
-    joined(items, "and")
+fn list<T: Display>(items: &[T], locale: Locale) -> String {
+    joined(items, "commands-list-and", locale)
 }
 
-fn joined<T: Display>(items: &[T], last: &str) -> String {
+fn joined<T: Display>(items: &[T], last: &str, locale: Locale) -> String {
     match items {
         [] => String::new(),
         [one] => one.to_string(),
         [rest @ .., tail] => {
             let rest: Vec<String> = rest.iter().map(ToString::to_string).collect();
-            format!("{} {last} {tail}", rest.join(", "))
+            let args = [
+                ("rest", FluentValue::from(rest.join(", "))),
+                ("last", FluentValue::from(tail.to_string())),
+            ];
+            locale.format(last, &args)
         }
     }
 }
 
-fn expected_message(expected: &[Expectation], got: Option<&str>) -> String {
-    match got {
-        Some(got) => format!("Expected {}, but got \"{got}\".", either(expected)),
-        None => format!("Expected {} at the end of the line.", either(expected)),
+/// Two sentences as one message, the second left out when empty.
+fn sentences(first: String, second: String) -> String {
+    match second.is_empty() {
+        true => first,
+        false => format!("{first} {second}"),
     }
 }
 
 /// Our duration forms that fit the slot, or its minimum when none do.
-fn duration_examples(min: i64, max: i64) -> String {
+fn duration_examples(min: i64, max: i64, locale: Locale) -> String {
     let fits: Vec<&str> = [("90", 90), ("1m30s", 90), ("2h", 7_200)]
         .into_iter()
         .filter(|(_, seconds)| (min..=max).contains(seconds))
@@ -256,44 +451,50 @@ fn duration_examples(min: i64, max: i64) -> String {
 
     match fits.is_empty() {
         true => min.to_string(),
-        false => either(&fits),
+        false => either(&fits, locale),
     }
 }
 
-fn did_you_mean(closest: &[Box<str>]) -> String {
+fn did_you_mean(closest: &[Box<str>], locale: Locale) -> String {
     match closest.is_empty() {
         true => String::new(),
-        false => format!(" Did you mean {}?", either(closest)),
-    }
-}
-
-fn did_you_mean_or_help(closest: &[Box<str>]) -> String {
-    match closest.is_empty() {
-        true => " Type help to list the commands.".to_owned(),
-        false => did_you_mean(closest),
+        false => locale.format(
+            "commands-did-you-mean",
+            &[("names", either(closest, locale).into())],
+        ),
     }
 }
 
 /// `"Traveler" names 4 avatars: A (1), B (2), and 2 more. Type the id.`
-fn ambiguous(name: &str, plural: &str, candidates: &[Candidate]) -> String {
-    let head = format!("\"{name}\" names {} {plural}: ", candidates.len());
-    let tail = ". Type the id.";
+fn ambiguous(name: &str, key: LookupKey, candidates: &[Candidate], locale: Locale) -> String {
+    let message = |shown: String| {
+        let args = [
+            ("name", FluentValue::from(name.to_owned())),
+            ("count", candidates.len().into()),
+            ("things", key.noun(locale, candidates.len()).into()),
+            ("candidates", shown.into()),
+        ];
+        locale.format("commands-error-ambiguous", &args)
+    };
     let labels: Vec<String> = candidates.iter().map(Candidate::label).collect();
 
     for shown in (1..=labels.len()).rev() {
-        let more = labels.len() - shown;
-        let more = match more {
-            0 => String::new(),
-            more => format!(", and {more} more"),
+        let listed = labels[..shown].join(", ");
+        let listed = match labels.len() - shown {
+            0 => listed,
+            more => locale.format(
+                "commands-and-more",
+                &[("shown", listed.into()), ("more", more.into())],
+            ),
         };
 
-        let message = format!("{head}{}{more}{tail}", labels[..shown].join(", "));
+        let message = message(listed);
         if message.chars().count() <= MAX_MESSAGE_CHARS || shown == 1 {
             return message;
         }
     }
 
-    format!("{head}none{tail}")
+    message(locale.text("commands-none"))
 }
 
 /// Up to three of `names` closest to `word` by edit distance, in any case.
@@ -457,7 +658,7 @@ mod tests {
         ];
         let kind = ErrorKind::Ambiguous {
             name: "Traveler".into(),
-            plural: "avatars",
+            key: LookupKey::Avatar,
             candidates: few,
         };
 
@@ -472,7 +673,7 @@ mod tests {
             .collect();
         let kind = ErrorKind::Ambiguous {
             name: "mimi".into(),
-            plural: "monsters",
+            key: LookupKey::Monster,
             candidates: many,
         };
         let message = kind.to_string();
@@ -492,7 +693,7 @@ mod tests {
             .command("give")
             .argument(" <player> <item> [count]")];
 
-        let reply = error.reply("give @s mora ten", &usage);
+        let reply = error.reply("give @s mora ten", &usage, Locale::EnUs);
 
         assert_eq!(reply.status, Status::Error);
         assert_eq!(reply.lines[1].spans()[1].style, Style::Error);
@@ -511,7 +712,7 @@ mod tests {
             node: None,
         };
 
-        let reply = error.reply("heal", &[]);
+        let reply = error.reply("heal", &[], Locale::EnUs);
 
         assert_eq!(reply.lines[1], Text::new().muted("heal").error(" "));
     }
