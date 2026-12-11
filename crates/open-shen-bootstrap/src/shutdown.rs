@@ -1,4 +1,5 @@
 use std::io;
+use std::thread;
 
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -52,6 +53,22 @@ impl Drop for ShutdownSignal {
 /// Counts as a shutdown signal, for a console that reads Ctrl-C as a key.
 pub fn request_shutdown() {
     REQUESTED.notify_one();
+}
+
+/// Requests the shutdown once process `pid` exits, as a launcher that can't signal us asks.
+///
+/// Fails at once when the process can't be watched.
+pub fn shutdown_when_exits(pid: u32) -> io::Result<()> {
+    let exited = process_exit(pid)?;
+    thread::Builder::new()
+        .name("watch-pid".into())
+        .spawn(move || {
+            exited();
+            info!("watched process {pid} exited");
+            request_shutdown();
+        })?;
+
+    Ok(())
 }
 
 async fn next_signal(signals: &mut Signals) {
@@ -113,6 +130,52 @@ impl Signals {
     }
 }
 
+/// Blocks until `pid` exits; the open happens before it returns, so a bad pid fails here.
+#[cfg(windows)]
+fn process_exit(pid: u32) -> io::Result<impl FnOnce() + Send> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+    use windows_sys::Win32::System::Threading::{
+        INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
+
+    // SAFETY: plain open by pid; null is checked.
+    let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if process.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+
+    // SAFETY: a process handle just returned to us.
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+
+    Ok(move || {
+        // SAFETY: `process` is live and opened with synchronize access.
+        unsafe { WaitForSingleObject(process.as_raw_handle(), INFINITE) };
+    })
+}
+
+#[cfg(unix)]
+fn process_exit(pid: u32) -> io::Result<impl FnOnce() + Send> {
+    const POLL: std::time::Duration = std::time::Duration::from_millis(500);
+
+    let pid = libc::pid_t::try_from(pid).map_err(io::Error::other)?;
+    // EPERM still means the process is there.
+    let alive = move || {
+        // SAFETY: signal 0 only checks that the process exists.
+        let found = unsafe { libc::kill(pid, 0) } == 0;
+        found || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+    };
+    if !alive() {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+    }
+
+    Ok(move || {
+        while alive() {
+            thread::sleep(POLL);
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -128,5 +191,33 @@ mod tests {
 
         let cancelled = tokio::time::timeout(Duration::from_secs(5), token.cancelled());
         assert!(cancelled.await.is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_watch_returns_once_the_process_exits() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let exited = process_exit(child.id()).unwrap();
+        let (done, waited) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            exited();
+            done.send(()).unwrap();
+        });
+
+        assert!(waited.recv_timeout(Duration::from_millis(300)).is_err());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(waited.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_that_is_gone_cannot_be_watched() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        child.wait().unwrap();
+        assert!(process_exit(child.id()).is_err());
     }
 }

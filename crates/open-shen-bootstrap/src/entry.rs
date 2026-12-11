@@ -11,10 +11,10 @@ use tracing::{Instrument, error, info, info_span, warn};
 
 use crate::{
     CommonConfig, ConfigDoc, ConfigError, ConfigSource, RunMode, ServerArgs, ShutdownSignal,
-    health, init_logging, install_metrics, parse_args,
+    health, init_logging, install_metrics, parse_args, shutdown_when_exits,
 };
 
-const USAGE: &str = "usage: [--config <path>] [--health] [--help] [--version]";
+const USAGE: &str = "usage: [--config <path>] [--watch-pid <pid>] [--health] [--help] [--version]";
 /// Worker threads still busy past this are left to the process exit, a wedged world's among them.
 const RUNTIME_STOP: Duration = Duration::from_secs(5);
 
@@ -133,6 +133,13 @@ where
             return Exit::Failed;
         }
     };
+
+    if let Some(pid) = args.watch_pid
+        && let Err(error) = shutdown_when_exits(pid)
+    {
+        error!("--watch-pid {pid}: {error}");
+        return Exit::Failed;
+    }
 
     let shutdown = signal.token();
     let hub = match serve_own_hub(kind, &common, shutdown.child_token()).await {

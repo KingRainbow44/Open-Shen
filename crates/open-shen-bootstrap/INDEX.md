@@ -10,7 +10,8 @@ generic `main` every server binary calls.
 
 ---
 
-- `src/args.rs`: `parse_args` for `--config <path>`, `--health`, `--help`, `--version`.
+- `src/args.rs`: `parse_args` for `--config <path>`, `--watch-pid <pid>`, `--health`, `--help`,
+  `--version`.
 - `src/config/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`, `set`,
   `remove`), `ConfigSource`, `ConfigError`.
 - `src/config/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
@@ -38,5 +39,7 @@ generic `main` every server binary calls.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
   `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
 - `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C, Ctrl-Break or a closed console
-  on Windows) or a `request_shutdown` call cancels its token, a second one exits with 130.
+  on Windows) or a `request_shutdown` call cancels its token, a second one exits with 130;
+  `shutdown_when_exits`, the `--watch-pid` request once that process exits (a synchronize wait on
+  Windows, a `kill(pid, 0)` poll on Unix).
 - `tests/metrics_disabled.rs`: `install_metrics` with `enabled = false` sets no recorder.
