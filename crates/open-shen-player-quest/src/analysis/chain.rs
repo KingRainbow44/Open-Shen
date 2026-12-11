@@ -13,20 +13,21 @@ use open_shen_resources::{
     QuestExec, QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow,
     TypeName,
 };
-use open_shen_types::{EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
+use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
-use crate::PLUGIN;
 use crate::api::{accept, force_accept, parent_state, state};
 use crate::cond::{self, CondCx};
 use crate::content::reach;
 use crate::exec::ExecParams;
 use crate::gate::Gate;
 use crate::ops::AcceptSource;
+use crate::reads::WorldReads;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::story::coop;
-use crate::talk::on_talk;
+use crate::talk::{TalkBook, on_talk};
 use crate::trigger::{finish_plot, lua_notify};
 use crate::vars::{VarOp, VarWrite, quest_var, write_quest_vars};
+use crate::{PLUGIN, tables};
 
 const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, the real pack tests' clock.
@@ -624,6 +625,13 @@ impl<'a> Walk<'a> {
 
         let parts = check.registry.new_world(&init, &|_| {});
         let (mut world, react) = (parts.world, parts.react);
+        let reads = WorldReads {
+            talk_gadget: loaded_gadget,
+            ..WorldReads::of(&world)
+        };
+
+        world.insert_resource(reads);
+
         let player = check
             .registry
             .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
@@ -1534,6 +1542,18 @@ impl<'a> Walk<'a> {
 
         Stall::Cycle
     }
+}
+
+/// The gadget the talk being played loads on, as the client talks to that one.
+fn loaded_gadget(world: &World, player: Entity, _: EntityId) -> Option<(GroupId, ConfigId)> {
+    let talk = world.get::<TalkBook>(player)?.current?;
+    let data = tables(world);
+    let row = data.quest().talk.talks.get(talk)?;
+    let [config, group, ..] = row.extra_load_mark_id[..] else {
+        return None;
+    };
+
+    Some((GroupId(group), ConfigId(config)))
 }
 
 /// The main's earliest hangout point upstream of `first`'s.
@@ -2505,6 +2525,25 @@ mod tests {
         let report = check(subs, talks).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    /// The talk row's `extraLoadMarkId` names the gadget, config then group.
+    #[test]
+    fn a_gadget_talk_setting_its_gadget_s_state_finishes_its_step() {
+        let set_state = TalkExec {
+            kind: TypeName::Known(TalkExecType::SetGadgetState),
+            params: strings(&["201"]),
+        };
+
+        let mut gadget_talk = talk(TALK, Vec::new(), vec![set_state]);
+        gadget_talk.extra_load_mark_id = vec![1001, GROUP];
+        let mut only = step(FIRST, Vec::new(), vec![talked(TALK)]);
+        only.finish_parent = true;
+
+        let report = check(vec![only], vec![gadget_talk]).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(report.refused_talks, []);
     }
 
     /// A talk on a gadget off any group fails as official, so the player takes the other.
