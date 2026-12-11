@@ -177,6 +177,9 @@ const GAIN_MAIN: MainQuestId = MainQuestId(918);
 /// Accepted while standing in scene 20299, and only the built conds accept it.
 pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
 const PRESENT_MAIN: MainQuestId = MainQuestId(919);
+/// GM-only: finishes on being in scene 20299, as 600244 does on 20276.
+pub(crate) const PRESENT_STEP: QuestId = QuestId(98001);
+const PRESENT_STEP_MAIN: MainQuestId = MainQuestId(980);
 /// Accepted while a group script raises the key `42`.
 pub(crate) const LUA_QUEST: QuestId = QuestId(92001);
 const LUA_MAIN: MainQuestId = MainQuestId(920);
@@ -717,6 +720,17 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(HISTORY_QUEST, HISTORY_MAIN, 1, history));
     let present = vec![cond(QuestCondType::PresentAtSpecificScene, &[20299, 0])];
     subs.push(sub(PRESENT_QUEST, PRESENT_MAIN, 1, present));
+    let mut present_step = sub(
+        PRESENT_STEP,
+        PRESENT_STEP_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    present_step.finish_cond = vec![content(
+        QuestContentType::PresentAtSpecificScene,
+        &[20299, 0],
+    )];
+    subs.push(present_step);
     let lua = vec![cond(QuestCondType::LuaNotify, &[42])];
     subs.push(sub(LUA_QUEST, LUA_MAIN, 1, lua));
     let mut progress = sub(PROGRESS_QUEST, PROGRESS_MAIN, 1, level());
@@ -1015,6 +1029,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ELEMENT_MAIN, PlayMode::All),
         main_row(CAN_CHANGE_MAIN, PlayMode::All),
         main_row(ROOM_MAIN, PlayMode::All),
+        main_row(PRESENT_STEP_MAIN, PlayMode::All),
         main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(ROWLESS_MAIN, PlayMode::All),

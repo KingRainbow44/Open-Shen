@@ -48,6 +48,7 @@ use open_shen_world_play::SealBattleEnded;
 use open_shen_world_scene::enter::{ScenePresence, is_entering, set_return_location};
 use open_shen_world_scene::events::{
     EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
+    TransferFinished,
 };
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::kind::SceneKind;
@@ -70,6 +71,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, resume_at_rewind_move);
 
     r.on_event(entered_scene);
+    r.on_event(transfer_finished);
     r.on_event(left_quest_scene_range);
     r.on_event(gadget_state_changed);
     r.on_event(group_trigger_fired);
@@ -298,6 +300,16 @@ fn entered_scene(world: &mut World, event: &EnteredScene) {
     if let Some(dungeon_id) = cur_dungeon(world, player) {
         trigger(world, player, QuestTrigger::EnterDungeon { dungeon_id });
     }
+}
+
+/// Same-scene entries raise no `EnteredScene`, so this is all the quest hears of one.
+fn transfer_finished(world: &mut World, event: &TransferFinished) {
+    let scene_id = event.scene_id;
+    to_player(
+        world,
+        event.uid,
+        QuestTrigger::TransferFinished { scene_id },
+    );
 }
 
 /// Only an entry of type `ENTER_DUNGEON` into a dungeon scene counts.
