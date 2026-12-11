@@ -1053,6 +1053,16 @@
               }
             }
           },
+          "429": {
+            "description": "`rate_limited`, after too many wrong `current_password` guesses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -1078,6 +1088,7 @@
           "bad_request",
           "invalid_api_key",
           "invalid_session",
+          "rate_limited",
           "wrong_password",
           "invalid_email",
           "email_taken",

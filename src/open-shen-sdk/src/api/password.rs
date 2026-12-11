@@ -1,15 +1,118 @@
 //! Password change, reset tokens and their redeem.
 
-use crate::api::error::ApiError;
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use open_shen_types::UnixMillis;
+use serde::{Deserialize, Serialize};
+use tracing::info;
 
-pub(crate) async fn change() -> ApiError {
-    ApiError::not_implemented()
+use crate::accounts::AccountError;
+use crate::api::FrontendState;
+use crate::api::auth::{ApiKeyCaller, WebSession};
+use crate::api::body::Body;
+use crate::api::error::{ApiError, ErrorCode};
+use crate::api::view::SessionView;
+use crate::http::bounded;
+use crate::http::envelope::Refused;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChangeRequest {
+    current_password: Option<String>,
+    new_password: String,
 }
 
-pub(crate) async fn reset_token() -> ApiError {
-    ApiError::not_implemented()
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ResetTokenRequest {
+    email: String,
 }
 
-pub(crate) async fn reset() -> ApiError {
-    ApiError::not_implemented()
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ResetRequest {
+    token: String,
+    new_password: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SessionOnly {
+    session: SessionView,
+}
+
+#[derive(Serialize)]
+pub(crate) struct OneTimeToken {
+    account_id: u32,
+    email: String,
+    token: String,
+    expires_at_ms: u64,
+}
+
+pub(crate) async fn change(
+    State(state): State<FrontendState>,
+    session: WebSession,
+    Body(request): Body<ChangeRequest>,
+) -> Result<Json<SessionOnly>, ApiError> {
+    let changed = state.accounts.change_password(
+        &session.account,
+        request.current_password.as_deref(),
+        &request.new_password,
+        UnixMillis::now(),
+    );
+    let issued = match bounded(changed).await {
+        Ok(issued) => issued,
+        // Purged since the session was checked.
+        Err(Refused::Account(AccountError::UnknownAccount)) => {
+            return Err(ApiError::new(ErrorCode::InvalidSession));
+        }
+        Err(other) => return Err(other.into()),
+    };
+
+    Ok(Json(SessionOnly { session: (&issued).into() }))
+}
+
+/// Says `account_not_found` outright: only the website's server sees it.
+pub(crate) async fn reset_token(
+    State(state): State<FrontendState>,
+    caller: ApiKeyCaller,
+    Body(request): Body<ResetTokenRequest>,
+) -> Result<(StatusCode, Json<OneTimeToken>), ApiError> {
+    let issued = state
+        .accounts
+        .issue_password_reset(&request.email, UnixMillis::now());
+    let reset = match bounded(issued).await {
+        Ok(reset) => reset,
+        Err(Refused::Account(AccountError::UnknownAccount)) => {
+            return Err(ApiError::new(ErrorCode::AccountNotFound));
+        }
+        Err(other) => return Err(other.into()),
+    };
+
+    info!(
+        "password reset token for account {} by key {}",
+        reset.account, caller.name
+    );
+
+    let token = OneTimeToken {
+        account_id: reset.account.0,
+        email: reset.email.as_str().to_owned(),
+        token: reset.token.secret.expose().to_owned(),
+        expires_at_ms: reset.token.expires_at.0,
+    };
+
+    Ok((StatusCode::CREATED, Json(token)))
+}
+
+pub(crate) async fn reset(
+    State(state): State<FrontendState>,
+    Body(request): Body<ResetRequest>,
+) -> Result<StatusCode, ApiError> {
+    let reset =
+        state
+            .accounts
+            .reset_password(&request.token, &request.new_password, UnixMillis::now());
+    bounded(reset).await?;
+
+    Ok(StatusCode::NO_CONTENT)
 }

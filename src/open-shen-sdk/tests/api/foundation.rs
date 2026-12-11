@@ -61,8 +61,8 @@ async fn an_api_key_route_takes_the_file_key_and_refuses_a_missing_or_wrong_one(
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     error_code(&body, "invalid_api_key");
 
-    let (status, _) = answer(harness.post(route).header(API_KEY_HEADER, FILE_KEY)).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (_, body) = answer(harness.post(route).header(API_KEY_HEADER, FILE_KEY)).await;
+    error_code(&body, "bad_request");
 }
 
 #[tokio::test]
@@ -78,8 +78,8 @@ async fn an_admin_issued_key_works_until_it_is_revoked() {
     assert!(!issued.row.key_hash.contains(key));
 
     let route = "/password-reset/tokens";
-    let (status, _) = answer(harness.post(route).header(API_KEY_HEADER, key)).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (_, body) = answer(harness.post(route).header(API_KEY_HEADER, key)).await;
+    error_code(&body, "bad_request");
 
     assert!(harness.keys.revoke("discord-bot").await.unwrap());
     let (status, body) = answer(harness.post(route).header(API_KEY_HEADER, key)).await;
@@ -157,8 +157,8 @@ async fn a_key_and_session_route_checks_the_key_first() {
         .post(route)
         .header(API_KEY_HEADER, FILE_KEY)
         .bearer_auth(&session);
-    let (status, _) = answer(both).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (_, body) = answer(both).await;
+    error_code(&body, "no_email");
 }
 
 #[tokio::test]
