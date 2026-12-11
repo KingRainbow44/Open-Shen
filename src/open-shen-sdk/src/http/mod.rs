@@ -54,6 +54,8 @@ pub struct SdkState {
     pub geoip: Arc<GeoIp>,
     /// The `/starlight/patchConfig` body. `None` without a loadable server key.
     pub patch_config: Option<Arc<str>>,
+    /// What `/server.json` carries besides the URLs. `None` without a loadable server key.
+    pub server_keys: Option<Arc<patch::ServerKeys>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -78,15 +80,16 @@ impl SdkState {
         let static_dir = config.static_dir.as_deref();
         let stubs = StubSet::load(static_dir, config.registration, price_tiers)?;
         let announcements = Announcements::load(&config.announcements, static_dir)?;
-        let patch_config = match RsaKeys::load(&config.keys_dir) {
+        let (patch_config, server_keys) = match RsaKeys::load(&config.keys_dir) {
             Ok(keys) => {
-                let password = password.map(PasswordKey::public);
-                let body = patch::patch_config_body(&keys.server_public(), password.as_ref());
-                Some(Arc::from(body))
+                let (server, password) = (keys.server_public(), password.map(PasswordKey::public));
+                let body = patch::patch_config_body(&server, password.as_ref());
+                let server_keys = patch::ServerKeys::new(&server, password.as_ref());
+                (Some(Arc::from(body)), Some(Arc::new(server_keys)))
             }
             Err(error) => {
-                warn!("/starlight/patchConfig answers 404, no server key: {error}");
-                None
+                warn!("/starlight/patchConfig and /server.json answer 404, no server key: {error}");
+                (None, None)
             }
         };
 
@@ -99,6 +102,7 @@ impl SdkState {
             announcements: Arc::new(announcements),
             geoip: Arc::new(geoip),
             patch_config,
+            server_keys,
         })
     }
 
@@ -144,6 +148,7 @@ pub fn router(state: SdkState) -> Router {
         .route("/device-fp/api/getFp", post(device::get_fp))
         .route("/_ts", get(device::server_time))
         .route("/starlight/patchConfig", get(patch::patch_config))
+        .route("/server.json", get(patch::server_json))
         .route(announce::PAGE_PATH, get(announce::page))
         .route("/announcement/assets/{*path}", get(announce::asset))
         .route("/admin/mi18n/{*path}", get(mi18n))

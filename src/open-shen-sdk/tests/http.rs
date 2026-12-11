@@ -42,11 +42,16 @@ fn keys_dir() -> std::path::PathBuf {
 
 /// The fixture password key under the rsa transport. `sdk` lands in `[sdk]`.
 async fn harness(sdk: &str) -> Harness {
+    harness_in(sdk, "", &keys_dir()).await
+}
+
+/// `rest` lands after `[crypto]`, whose `keys_dir` is `keys`.
+async fn harness_in(sdk: &str, rest: &str, keys: &Path) -> Harness {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa\"\n{sdk}\n\
          [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
-         [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n",
-        keys_dir().display().to_string()
+         [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n{rest}",
+        keys.display().to_string()
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
 
@@ -635,6 +640,40 @@ async fn the_patch_config_route_answers_404_without_a_server_key() {
     let harness = harness("").await;
     let (status, _) = harness.get("/starlight/patchConfig").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_server_json_route_answers_404_without_a_server_key() {
+    let harness = harness("").await;
+    let (status, _) = harness.get("/server.json").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn server_json_names_the_requested_origin_and_the_dispatch_public_url() {
+    let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/keys");
+    let server_json = async |harness: Harness| {
+        let request = Request::get("/server.json").header(header::HOST, "sdk.test:21000");
+        let (status, body) = harness.send(request.body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+
+    let public = "[dispatch]\npublic_url = \"https://dispatch.test/\"\n";
+    let body = server_json(harness_in("", public, &committed).await).await;
+    assert_eq!(body["sdkServer"], "http://sdk.test:21000");
+    assert_eq!(body["dispatchServer"], "https://dispatch.test");
+    assert!(
+        body["sdkKey"]
+            .as_str()
+            .unwrap()
+            .starts_with("<RSAKeyValue>")
+    );
+    let dispatch_key = body["dispatchKey"].as_str().unwrap();
+    assert!(dispatch_key.starts_with("-----BEGIN PUBLIC KEY-----"));
+
+    let body = server_json(harness_in("", "", &committed).await).await;
+    assert_eq!(body["dispatchServer"], "http://sdk.test:21000");
 }
 
 #[tokio::test]

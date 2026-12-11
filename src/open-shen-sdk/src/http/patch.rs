@@ -1,5 +1,7 @@
-use axum::extract::State;
-use axum::http::{StatusCode, header};
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -8,7 +10,7 @@ use rsa::pkcs8::{EncodePublicKey, LineEnding};
 use rsa::traits::PublicKeyParts;
 use serde::Serialize;
 
-use crate::http::SdkState;
+use crate::http::{SdkState, announce};
 
 /// The field names the patched client reads from `/starlight/patchConfig`.
 #[derive(Serialize)]
@@ -18,6 +20,23 @@ struct PatchConfig {
     sdk_key: Option<String>,
     check_sign_key: String,
     use_sdk_rsa: bool,
+}
+
+/// The `/server.json` fields a client launched with `--server` reads.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerJson<'a> {
+    sdk_server: &'a str,
+    dispatch_server: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sdk_key: Option<&'a str>,
+    dispatch_key: &'a str,
+}
+
+/// The keys `/server.json` carries, encoded once at startup.
+pub struct ServerKeys {
+    dispatch_key: String,
+    sdk_key: Option<String>,
 }
 
 /// `<RSAKeyValue><Exponent>..</Exponent><Modulus>..</Modulus></RSAKeyValue>`, as the client embeds.
@@ -44,6 +63,48 @@ pub fn patch_config_body(server: &PublicKey, password: Option<&PublicKey>) -> St
     };
 
     serde_json::to_string(&config).expect("the patch config serialises")
+}
+
+impl ServerKeys {
+    /// `password` is `None` under `rsa_or_plain` without a key, and the client keeps its own.
+    pub fn new(server: &PublicKey, password: Option<&PublicKey>) -> Self {
+        let dispatch_key = server
+            .to_public_key_pem(LineEnding::LF)
+            .expect("an RSA public key always encodes as SPKI");
+
+        Self { dispatch_key, sdk_key: password.map(rsa_key_xml) }
+    }
+}
+
+pub fn server_json_body(sdk_server: &str, dispatch_server: &str, keys: &ServerKeys) -> String {
+    let body = ServerJson {
+        sdk_server,
+        dispatch_server,
+        sdk_key: keys.sdk_key.as_deref(),
+        dispatch_key: &keys.dispatch_key,
+    };
+
+    serde_json::to_string(&body).expect("the server json serialises")
+}
+
+/// `GET /server.json`: this sdk's origin as the request reached it, and `[dispatch] public_url`.
+pub(crate) async fn server_json(
+    State(state): State<SdkState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(keys) = &state.server_keys else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+
+    let sdk_server = announce::base_url(&state.config.http, peer, &headers);
+    let dispatch_server = match &state.config.dispatch_url {
+        Some(url) => url.trim_end_matches('/'),
+        None => &sdk_server,
+    };
+    let body = server_json_body(&sdk_server, dispatch_server, keys);
+
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
 /// `GET /starlight/patchConfig`.
@@ -133,6 +194,31 @@ MQIDAQAB
         let body = patch_config_body(&server_key(), None);
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(body["checkSignKey"], SERVER_PEM);
+    }
+
+    #[test]
+    fn server_json_carries_both_urls_and_both_keys() {
+        let keys = ServerKeys::new(&server_key(), Some(&password_key()));
+        let body = server_json_body("http://sdk.test:21000", "https://dispatch.test", &keys);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "sdkServer": "http://sdk.test:21000",
+                "dispatchServer": "https://dispatch.test",
+                "sdkKey": PASSWORD_XML,
+                "dispatchKey": SERVER_PEM,
+            })
+        );
+    }
+
+    #[test]
+    fn server_json_omits_the_sdk_key_when_no_password_key_is_loaded() {
+        let keys = ServerKeys::new(&server_key(), None);
+        let body = server_json_body("http://a", "http://a", &keys);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(body.get("sdkKey").is_none());
+        assert_eq!(body["dispatchKey"], SERVER_PEM);
     }
 
     #[test]

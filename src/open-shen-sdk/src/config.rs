@@ -78,6 +78,15 @@ pub struct SdkConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// `[dispatch] public_url`, set by `load_config`, for `/server.json`.
+    #[serde(skip)]
+    pub dispatch_url: Option<String>,
+}
+
+/// The one `[dispatch]` key the sdk reads; the rest is dispatch's to check.
+#[derive(Default, Deserialize)]
+struct DispatchUrl {
+    public_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -128,13 +137,15 @@ impl SdkConfig {
     }
 }
 
-/// Reads `[sdk]`, `[crypto]` and `[broker]`.
+/// Reads `[sdk]`, `[crypto]`, `[broker]` and `[dispatch] public_url`.
 ///
 /// The password key is loaded so a bad one fails here.
 pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     let mut config: SdkConfig = doc.section("sdk")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
+    let dispatch: DispatchUrl = doc.section_or_default("dispatch")?;
+    config.dispatch_url = dispatch.public_url;
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {

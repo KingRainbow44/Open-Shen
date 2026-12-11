@@ -34,8 +34,8 @@ and the registration page.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`),
-  `load_config` and its checks (it also takes `[crypto] keys_dir` and
-  `[broker] heartbeat_interval_ms`, and loads the stub overrides and announcement files),
+  `load_config` and its checks (it also takes `[crypto] keys_dir`,
+  `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, and loads the stub overrides and announcement files),
   `load_password_key`.
 - `src/http/announce.rs`: `[sdk.announcements]` (`AnnouncementsConfig`, `EntryConfig`, `AnnKind`),
   `Announcements` (`getAnnList` and `getAnnContent` bodies), `board_time`, the
@@ -79,7 +79,9 @@ and the registration page.
   other than the free pay page, and for unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
   `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
-  `rsa_key_xml`, `patch_config_body`.
+  `rsa_key_xml`, `patch_config_body`; `GET /server.json` for the patch's `--server` (`sdkServer`
+  from the request's origin, `dispatchServer` from `[dispatch] public_url` else the same,
+  `sdkKey`, `dispatchKey`), `ServerKeys`, `server_json_body`.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` and `Tier_bp_N` in USD cents), `tier_list`
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
@@ -118,7 +120,7 @@ and the registration page.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
-  stubs, body limit, patch config, board and its page, the free top-up pay chain.
+  stubs, body limit, patch config, `/server.json`, board and its page, the free top-up pay chain.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping
