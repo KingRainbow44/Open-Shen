@@ -125,26 +125,40 @@ Windows:
 2. Mismatch: message box and exit. An ELF outside Wine: message box and exit.
 3. Start it from the same path while the handle is held. The image open asks for execute and
    read access with read and delete sharing: execute counts as read for sharing, our handle holds
-   read only, so it succeeds. The server never runs elevated (human, 2026-12-11): the exe, its
-   folder and `UserDir` are user-writable (a swap before the hash, a DLL beside the exe, hostile
-   files in `UserDir`), so an elevated server is an escalation path whatever the hash says. The
-   hash stays as an integrity check. `launch(game_elevated, shell_token)` decides:
+   read only, so it succeeds. The server never runs elevated when a lower level exists (human,
+   2026-12-11): the exe, its folder and `UserDir` are user-writable (a swap before the hash, a DLL
+   beside the exe, hostile files in `UserDir`), so an elevated server is an escalation path
+   whatever the hash says. The hash stays as an integrity check. With UAC off the server starts
+   anyway (human, 2026-12-11): every process of that user already runs elevated, so there is no
+   lower privilege level to protect. The game's `Elevation` comes from `TokenElevation`, then
+   `TokenElevationType`: elevated with `TokenElevationTypeDefault` (no split token) is `UacOff`
+   (the built-in Administrator lands here too, for the same reason); any other elevated type is
+   `Elevated`, so an unexpected value never yields an elevated server. `launch(game, shell_token)`
+   decides:
 
-   | Game elevated | Unelevated shell token | Launch |
+   | Game | Unelevated shell token | Launch |
    |---|---|---|
-   | no | any | `Plain`: `CreateProcessW` with the game's own token |
-   | yes | yes | `ShellToken`: `CreateProcessWithTokenW` with the shell's token |
-   | yes | no | `Refuse`: message box and exit, never an elevated server |
+   | `Unelevated` | any | `Plain`: `CreateProcessW` with the game's own token |
+   | `UacOff` | not asked | `Plain`: `CreateProcessW` with the game's own, elevated token |
+   | `Elevated` | yes | `ShellToken`: `CreateProcessWithTokenW` with the shell's token |
+   | `Elevated` | no | `Refuse`: message box and exit, never an elevated server |
+
+   `UacOff` uses the game's token, not the shell's: with no split token nothing of that user runs
+   lower, so the seclogon detour gains nothing, and the server still starts when no shell window
+   exists. `UserDir` is then touched as the game, unimpersonated, which is safe for the same
+   reason. Refusing stays for `Elevated` without an unelevated shell token (no shell window, the
+   shell unreadable, or an elevated shell started with UAC on): a lower level exists there and we
+   cannot reach it.
 
    The shell's token: `GetShellWindow` -> `GetWindowThreadProcessId` -> `OpenProcess` ->
    `OpenProcessToken` -> `DuplicateTokenEx` (primary), refused when `TokenElevation` says the
-   shell itself is elevated (UAC off). An unelevated game never tries it:
-   `CreateProcessWithTokenW` needs `SeImpersonatePrivilege`, which only the elevated token holds,
-   and its own token is already the user's. The token is taken before any file is touched, so a
-   refused launch writes nothing.
+   shell itself is elevated. Only an `Elevated` game tries it: `CreateProcessWithTokenW` needs
+   `SeImpersonatePrivilege`, which only the elevated token holds, and an unelevated game's token
+   is already the user's. The token is taken before any file is touched, so a refused launch
+   writes nothing.
 4. `UserDir` is user-writable, so a junction or object-manager link there could turn an elevated
-   create into an arbitrary one. Every `UserDir` operation (the `server` folder, the config read
-   and write, the log create) runs while impersonating the shell token
+   create into an arbitrary one. With the shell's token, every `UserDir` operation (the `server`
+   folder, the config read and write, the log create) runs while impersonating it
    (`ImpersonateLoggedOnUser`, `RevertToSelf` on drop), and the log handle the server gets was
    opened with the user's access only. The spawn itself runs unimpersonated:
    `CreateProcessWithTokenW` needs the game's `SeImpersonatePrivilege`.
@@ -205,7 +219,6 @@ Known and left as they are (human to decide):
 
 - Offline trusts whatever answers on the local port once ours is up, as the regular edition
   trusts `localhost`.
-- With UAC off the shell runs elevated, so there is no unelevated token and offline refuses.
 
 `--server` wins over the offline server: with it given, nothing is started.
 
