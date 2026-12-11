@@ -1,0 +1,33 @@
+/// Routes on sdk under `/plugins/<id>/`.
+interface http {
+    use types.{host-error};
+
+    record http-request {
+        /// For `respond` after a `pending` answer.
+        id: u64,
+        method: string,
+        /// Below `/plugins/<id>`.
+        path: string,
+        query: string,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+        address: string,
+    }
+
+    record http-response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    variant http-reply {
+        response(http-response),
+        /// The answer follows through `respond`.
+        pending,
+    }
+
+    /// Only from the service instance's `init`.
+    route: func(prefix: string) -> result<_, host-error>;
+
+    respond: func(request-id: u64, response: http-response) -> result<_, host-error>;
+}

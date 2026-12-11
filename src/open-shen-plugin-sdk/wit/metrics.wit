@@ -1,0 +1,8 @@
+/// Series named `open_shen_plugin_<id>_<name>` on the server's `/metrics`, at most 32 per plugin.
+interface metrics {
+    counter-add: func(name: string, value: u64);
+
+    gauge-set: func(name: string, value: f64);
+
+    histogram-record: func(name: string, value: f64);
+}

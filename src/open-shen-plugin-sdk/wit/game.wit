@@ -1,0 +1,193 @@
+/// Reads of the calling world and the admin operations a plugin may run on players.
+interface game {
+    use types.{host-error, item-count, vec3};
+    use events.{entity-kind, quest-state};
+
+    record player-info {
+        uid: u32,
+        nickname: string,
+        level: u32,
+        world-level: u32,
+        scene-id: u32,
+        pos: vec3,
+        /// The avatar on the field.
+        avatar-guid: u64,
+    }
+
+    record entity-info {
+        entity-id: u32,
+        kind: entity-kind,
+        type-id: u32,
+        scene-id: u32,
+        pos: vec3,
+        group-id: u32,
+        config-id: u32,
+        /// The player it belongs to, for avatars and owned gadgets.
+        owner: option<u32>,
+    }
+
+    variant teleport-dest {
+        position(vec3),
+        /// The scene's born point.
+        born,
+    }
+
+    record teleport-op {
+        /// 0 for the player's current scene.
+        scene-id: u32,
+        dest: teleport-dest,
+    }
+
+    enum spawn-kind {
+        monster,
+        gadget,
+    }
+
+    record spawn-op {
+        kind: spawn-kind,
+        id: u32,
+        count: u32,
+        level: u32,
+        /// Monsters only.
+        affixes: list<u32>,
+        /// Metres along the avatar's facing; 0 at its feet.
+        ahead-m: u32,
+    }
+
+    record set-prop-op {
+        prop: string,
+        value: s64,
+    }
+
+    enum quest-action {
+        accept,
+        finish,
+        clear,
+        finish-parent,
+        fail,
+        rollback,
+        var,
+        global,
+        state,
+        content,
+    }
+
+    enum quest-step-state {
+        unstarted,
+        running,
+        finished,
+        failed,
+    }
+
+    enum quest-content-list {
+        finish,
+        fail,
+    }
+
+    record quest-op {
+        action: quest-action,
+        /// A quest, main quest or global var id, by action.
+        quest-id: u32,
+        /// Accept past the startability gate.
+        force: bool,
+        /// Var and content only.
+        index: u32,
+        /// Var, global and content progress.
+        value: s32,
+        state: option<quest-step-state>,
+        content-list: option<quest-content-list>,
+    }
+
+    record announce-op {
+        text: string,
+        seconds: u32,
+    }
+
+    record send-mail-op {
+        title: string,
+        content: string,
+        sender: string,
+        items: list<item-count>,
+        /// 0 for multi's default.
+        expire-days: u32,
+        /// 0 for none.
+        item-limit-type: u32,
+    }
+
+    enum product-kind {
+        mcoin,
+        card,
+        /// `config-id` is ignored.
+        battle-pass,
+    }
+
+    record grant-product-op {
+        kind: product-kind,
+        config-id: u32,
+    }
+
+    enum unlock-map-category {
+        all,
+        waypoints,
+        statues,
+        domains,
+        %world,
+    }
+
+    /// The player operations of the admin catalogue; each kind is its own `game.write.<op>`.
+    variant admin-op {
+        grant-items(list<item-count>),
+        teleport(teleport-op),
+        teleport-to-player(u32),
+        spawn(spawn-op),
+        set-prop(set-prop-op),
+        quest(quest-op),
+        heal,
+        kick,
+        announce(announce-op),
+        send-mail(send-mail-op),
+        grant-product(grant-product-op),
+        unlock-map(unlock-map-category),
+        godmode(bool),
+    }
+
+    variant op-outcome {
+        /// Ran in the calling world; the op's output lines.
+        done(list<string>),
+        /// Routed to the player's game; the lines arrive through `on-reply`.
+        pending(u64),
+    }
+
+    record op-rejection {
+        retcode: s32,
+        message: string,
+    }
+
+    variant op-error {
+        /// The capability node the op needed.
+        denied(string),
+        player-offline,
+        not-found,
+        bad-argument(string),
+        rejected(op-rejection),
+        unavailable(string),
+        timeout,
+    }
+
+    player: func(uid: u32) -> result<option<player-info>, host-error>;
+
+    players-in-world: func() -> result<list<u32>, host-error>;
+
+    entity: func(entity-id: u32) -> result<option<entity-info>, host-error>;
+
+    entities-near: func(scene-id: u32, pos: vec3, radius: f32) -> result<list<entity-info>, host-error>;
+
+    count-item: func(uid: u32, item: u32) -> result<u32, host-error>;
+
+    quest-state-of: func(uid: u32, quest-id: u32) -> result<option<quest-state>, host-error>;
+
+    /// Synchronous for a player in the calling world; elsewhere it needs `admin.op`.
+    run-op: func(uid: u32, op: admin-op) -> result<op-outcome, op-error>;
+
+    send-system-message: func(uid: u32, text: string) -> result<_, host-error>;
+}

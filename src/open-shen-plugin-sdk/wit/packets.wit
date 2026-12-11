@@ -1,0 +1,38 @@
+/// Base-schema protobuf bytes keyed by the stable message kind, never a client version's wire.
+interface packets {
+    use types.{host-error};
+
+    enum direction {
+        to-server,
+        to-client,
+    }
+
+    variant packet-target {
+        player(u32),
+        /// One outbound entry sent to several players.
+        players(list<u32>),
+        /// A gate session before login, which has no uid yet.
+        session(u64),
+    }
+
+    variant packet-action {
+        pass,
+        drop,
+        /// Removes these receivers from an outbound entry and keeps it for the rest.
+        exclude(list<u32>),
+        /// Must decode as the same base message; applies to every receiver of the entry.
+        replace(list<u8>),
+    }
+
+    /// Only from the service instance's `init`; `name` is the snake-case base message name.
+    subscribe: func(name: string, direction: direction) -> result<_, host-error>;
+
+    kind-of: func(name: string) -> option<u16>;
+
+    name-of: func(kind: u16) -> option<string>;
+
+    send-to-client: func(target: packet-target, kind: u16, body: list<u8>) -> result<_, host-error>;
+
+    /// Goes through dispatch and the other plugins' hooks as if the client sent it.
+    inject-from-client: func(target: packet-target, kind: u16, body: list<u8>) -> result<_, host-error>;
+}

@@ -1,0 +1,97 @@
+interface types {
+    enum service-kind {
+        sdk,
+        dispatch,
+        gate,
+        node,
+        game,
+        dbgate,
+        multi,
+        admin,
+    }
+
+    variant instance-kind {
+        service,
+        /// The world task's id.
+        %world(u64),
+        /// The tokio worker thread's index.
+        thread(u32),
+        /// The gate worker's index.
+        worker(u32),
+    }
+
+    record mount {
+        /// Where the guest sees the directory, e.g. `/data`.
+        path: string,
+        writable: bool,
+    }
+
+    /// What the operator opened for this plugin; a plugin can never ask for these.
+    record sandbox-grants {
+        filesystem: list<mount>,
+        /// `host:port` entries, or `*` for any address.
+        network: list<string>,
+        env: list<string>,
+    }
+
+    record context {
+        plugin: string,
+        plugin-version: string,
+        api: string,
+        service: service-kind,
+        server-id: u32,
+        /// None on sdk and dispatch, which serve every region.
+        region: option<string>,
+        incarnation: u64,
+        instance: instance-kind,
+        /// The calling world, in world and thread instances.
+        %world: option<u64>,
+        sandbox: sandbox-grants,
+    }
+
+    record server-ref {
+        kind: service-kind,
+        server-id: u32,
+    }
+
+    record peer {
+        server-id: u32,
+        incarnation: u64,
+    }
+
+    record vec3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    }
+
+    record item-count {
+        item: u32,
+        count: u32,
+    }
+
+    enum command-status {
+        success,
+        info,
+        warning,
+        error,
+    }
+
+    variant host-error {
+        /// The capability node the call needed.
+        denied(string),
+        invalid-argument(string),
+        /// The limit that was hit, e.g. `timers`.
+        limit-reached(string),
+        not-found,
+        /// The target plugin is not loaded where the message went.
+        not-loaded,
+        timeout,
+        /// A world-only call from a service instance, or the reverse.
+        wrong-instance,
+        /// The other side answered with an error: a plugin's `on-request` or a Lua error.
+        failed(string),
+        /// The service behind the call is down; the text names it.
+        unavailable(string),
+    }
+}

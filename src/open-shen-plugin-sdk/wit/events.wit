@@ -1,0 +1,560 @@
+/// Observe events and the checks asked before an action.
+///
+/// Ids are the server's version-neutral ones: uids, entity ids, avatar guids, scene, group,
+/// config, item and quest ids. Client enums (enter types, action reasons, elements) stay `u32`.
+interface events {
+    use types.{command-status, item-count, server-ref, vec3};
+
+    enum mode {
+        /// On the world task during settle, with the world readable and writable.
+        sync,
+        /// Copied to the service instance; the world moves on.
+        deferred,
+    }
+
+    enum event-kind {
+        player-logged-in,
+        player-first-login,
+        player-leaving,
+        player-joined-world,
+        player-left-world,
+        player-level-up,
+        player-prop-changed,
+        player-open-state-changed,
+        player-profile-changed,
+        player-saved,
+        scene-entered,
+        scene-left,
+        scene-enter-done,
+        scene-transfer-finished,
+        entity-spawned,
+        entity-despawned,
+        entity-died,
+        monster-died,
+        gadget-died,
+        avatar-died,
+        entity-damaged,
+        avatar-hp-changed,
+        gadget-state-changed,
+        group-trigger-fired,
+        quest-state-changed,
+        quest-parent-state-changed,
+        item-obtained,
+        item-lost,
+        item-used,
+        avatar-obtained,
+        avatar-level-up,
+        avatar-current-changed,
+        team-changed,
+        dungeon-started,
+        dungeon-left,
+        dungeon-settled,
+        gacha-pulled,
+        mail-claimed,
+        chat-sent,
+        command-executed,
+        world-started,
+        world-stopped,
+        server-stopping,
+        session-opened,
+        session-version-detected,
+        session-logged-in,
+        session-closed,
+        account-registered,
+        node-server-changed,
+        node-player-online,
+        node-player-offline,
+        social-friend-requested,
+        match-matched,
+    }
+
+    variant event {
+        player-logged-in(player-login),
+        player-first-login(player-ref),
+        player-leaving(player-ref),
+        player-joined-world(world-membership),
+        player-left-world(world-membership),
+        player-level-up(level-change),
+        player-prop-changed(prop-change),
+        player-open-state-changed(open-state-change),
+        player-profile-changed(profile-change),
+        player-saved(player-ref),
+        scene-entered(scene-entry),
+        scene-left(scene-ref),
+        scene-enter-done(scene-ref),
+        scene-transfer-finished(transfer),
+        entity-spawned(entity-batch),
+        entity-despawned(entity-batch),
+        entity-died(entity-death),
+        monster-died(monster-death),
+        gadget-died(gadget-death),
+        avatar-died(avatar-death),
+        entity-damaged(damage),
+        avatar-hp-changed(avatar-hp),
+        gadget-state-changed(gadget-state-change),
+        group-trigger-fired(trigger-fired),
+        quest-state-changed(quest-change),
+        quest-parent-state-changed(parent-quest-change),
+        item-obtained(items-change),
+        item-lost(items-change),
+        item-used(item-use),
+        avatar-obtained(avatar-gain),
+        avatar-level-up(avatar-level-change),
+        avatar-current-changed(avatar-switch),
+        team-changed(player-ref),
+        dungeon-started(dungeon-start),
+        dungeon-left(dungeon-leave),
+        dungeon-settled(dungeon-settle),
+        gacha-pulled(gacha-result),
+        mail-claimed(mail-claim),
+        chat-sent(chat-line),
+        command-executed(command-result),
+        world-started(world-lifecycle),
+        world-stopped(world-lifecycle),
+        server-stopping,
+        session-opened(session-open),
+        session-version-detected(session-version),
+        session-logged-in(session-login),
+        session-closed(session-close),
+        account-registered(account),
+        node-server-changed(server-change),
+        node-player-online(player-presence),
+        node-player-offline(player-ref),
+        social-friend-requested(friend-request),
+        match-matched(match-result),
+    }
+
+    enum check-kind {
+        scene-enter,
+        gacha-pull,
+        chat-send,
+        command-run,
+        session-token,
+        account-login,
+        account-register,
+        region-list,
+        region-current,
+        mail-send,
+    }
+
+    variant check {
+        scene-enter(scene-enter-request),
+        gacha-pull(gacha-request),
+        /// Answers `replace(text)` to rewrite the line.
+        chat-send(chat-line),
+        command-run(command-attempt),
+        session-token(session-token),
+        account-login(account),
+        account-register(registration),
+        /// Answers `replace(regions)` to change the list.
+        region-list(region-list-request),
+        /// Answers `replace(gate)` to send the client elsewhere.
+        region-current(region-current-request),
+        mail-send(mail-send),
+    }
+
+    variant verdict {
+        allow,
+        /// The reason is logged and, where the client shows one, shown.
+        deny(string),
+        replace(replacement),
+    }
+
+    variant replacement {
+        text(string),
+        regions(list<region-entry>),
+        gate(gate-address),
+    }
+
+    record player-ref {
+        uid: u32,
+    }
+
+    record player-login {
+        uid: u32,
+        /// 0 before the first login.
+        last-ms: u64,
+        now-ms: u64,
+    }
+
+    record world-membership {
+        host: u32,
+        uid: u32,
+    }
+
+    record level-change {
+        uid: u32,
+        old: u32,
+        new: u32,
+    }
+
+    record prop-change {
+        uid: u32,
+        prop: u32,
+        old: s64,
+        new: s64,
+    }
+
+    record open-state-change {
+        uid: u32,
+        id: u32,
+        value: u32,
+    }
+
+    enum profile-field {
+        nickname,
+        signature,
+        head-image,
+        name-card,
+        birthday,
+    }
+
+    record profile-change {
+        uid: u32,
+        field: profile-field,
+    }
+
+    record scene-entry {
+        uid: u32,
+        scene-id: u32,
+        owner-uid: u32,
+        enter-type: u32,
+    }
+
+    record scene-ref {
+        uid: u32,
+        scene-id: u32,
+    }
+
+    record transfer {
+        uid: u32,
+        scene-id: u32,
+        reason: u32,
+    }
+
+    record scene-enter-request {
+        uid: u32,
+        from-scene: u32,
+        to-scene: u32,
+        pos: vec3,
+        reason: u32,
+    }
+
+    enum entity-kind {
+        avatar,
+        monster,
+        gadget,
+        npc,
+        other,
+    }
+
+    record entity-ref {
+        entity-id: u32,
+        kind: entity-kind,
+        /// The avatar, monster or gadget id; 0 for the rest.
+        type-id: u32,
+        group-id: u32,
+        config-id: u32,
+    }
+
+    record entity-batch {
+        scene-id: u32,
+        entities: list<entity-ref>,
+    }
+
+    record entity-death {
+        entity-id: u32,
+        scene-id: u32,
+        /// The player the killer belongs to, through gadget owners.
+        killer: option<u32>,
+        killer-entity: option<u32>,
+    }
+
+    record monster-death {
+        entity-id: u32,
+        monster-id: u32,
+        group-id: u32,
+        config-id: u32,
+        scene-id: u32,
+        pos: vec3,
+        killer: option<u32>,
+        /// The engaged players, else the killer, else the world owner.
+        owners: list<u32>,
+    }
+
+    record gadget-death {
+        entity-id: u32,
+        gadget-id: u32,
+        group-id: u32,
+        config-id: u32,
+        scene-id: u32,
+        pos: vec3,
+        killer: option<u32>,
+    }
+
+    record avatar-death {
+        uid: u32,
+        avatar-guid: u64,
+        scene-id: u32,
+        killer-entity: option<u32>,
+        team-wiped: bool,
+    }
+
+    record damage {
+        target: u32,
+        attacker: option<u32>,
+        attacker-uid: option<u32>,
+        amount: f32,
+        element: u32,
+        critical: bool,
+    }
+
+    record avatar-hp {
+        uid: u32,
+        avatar-guid: u64,
+        cur-hp: f32,
+        max-hp: f32,
+    }
+
+    record gadget-state-change {
+        entity-id: u32,
+        gadget-id: u32,
+        group-id: u32,
+        config-id: u32,
+        old: u32,
+        new: u32,
+    }
+
+    record trigger-fired {
+        owner: u32,
+        uid: option<u32>,
+        scene-id: u32,
+        group-id: u32,
+        trigger-config-id: u32,
+        trigger-name: string,
+    }
+
+    enum quest-state {
+        unstarted,
+        unfinished,
+        finished,
+        failed,
+    }
+
+    record quest-change {
+        uid: u32,
+        quest-id: u32,
+        state: quest-state,
+    }
+
+    enum parent-quest-state {
+        running,
+        finished,
+        failed,
+        canceled,
+    }
+
+    record parent-quest-change {
+        uid: u32,
+        main-id: u32,
+        state: parent-quest-state,
+    }
+
+    record items-change {
+        uid: u32,
+        items: list<item-count>,
+        reason: u32,
+    }
+
+    record item-use {
+        uid: u32,
+        item: u32,
+        count: u32,
+    }
+
+    record avatar-gain {
+        uid: u32,
+        guid: u64,
+        avatar-id: u32,
+        reason: u32,
+    }
+
+    record avatar-level-change {
+        uid: u32,
+        guid: u64,
+        old: u32,
+        new: u32,
+    }
+
+    record avatar-switch {
+        uid: u32,
+        old: u64,
+        new: u64,
+    }
+
+    record dungeon-start {
+        dungeon-id: u32,
+        players: list<u32>,
+    }
+
+    record dungeon-leave {
+        uid: u32,
+        dungeon-id: u32,
+        reason: u32,
+    }
+
+    record dungeon-settle {
+        dungeon-id: u32,
+        success: bool,
+        players: list<u32>,
+    }
+
+    record gacha-request {
+        uid: u32,
+        schedule-id: u32,
+        gacha-type: u32,
+        times: u32,
+    }
+
+    record gacha-result {
+        uid: u32,
+        schedule-id: u32,
+        gacha-type: u32,
+        items: list<item-count>,
+        four-star-pity: u32,
+        five-star-pity: u32,
+    }
+
+    record mail-claim {
+        uid: u32,
+        mail-ids: list<u32>,
+        items: list<item-count>,
+    }
+
+    variant chat-channel {
+        private(u32),
+        /// The co-op world's chat.
+        %world,
+    }
+
+    record chat-line {
+        uid: u32,
+        channel: chat-channel,
+        text: string,
+    }
+
+    record command-attempt {
+        /// None for the console and the admin service.
+        caller: option<u32>,
+        target: option<u32>,
+        line: string,
+    }
+
+    record command-result {
+        caller: option<u32>,
+        target: option<u32>,
+        line: string,
+        status: command-status,
+    }
+
+    record world-lifecycle {
+        %world: u64,
+        owner: u32,
+    }
+
+    record session-open {
+        session: u64,
+        address: string,
+    }
+
+    record session-version {
+        session: u64,
+        version: string,
+    }
+
+    /// Asked after sdk verified the token, which a plugin never sees.
+    record session-token {
+        session: u64,
+        uid: u32,
+        account-id: string,
+        address: string,
+    }
+
+    record session-login {
+        session: u64,
+        uid: u32,
+    }
+
+    record session-close {
+        session: u64,
+        uid: option<u32>,
+    }
+
+    /// Never the password or a token.
+    record account {
+        account-id: string,
+        name: string,
+        address: string,
+    }
+
+    record registration {
+        name: string,
+        address: string,
+    }
+
+    record region-entry {
+        name: string,
+        title: string,
+        dispatch-url: string,
+    }
+
+    record region-list-request {
+        address: string,
+        version: string,
+        regions: list<region-entry>,
+    }
+
+    record gate-address {
+        host: string,
+        port: u16,
+    }
+
+    record region-current-request {
+        region: string,
+        address: string,
+        version: string,
+        gate: gate-address,
+    }
+
+    enum server-state {
+        up,
+        down,
+    }
+
+    record server-change {
+        server: server-ref,
+        state: server-state,
+    }
+
+    record player-presence {
+        uid: u32,
+        game-id: u32,
+    }
+
+    record mail-send {
+        sender: string,
+        receivers: list<u32>,
+        title: string,
+        items: list<item-count>,
+    }
+
+    record friend-request {
+        requester: u32,
+        target: u32,
+    }
+
+    record match-result {
+        match-id: u32,
+        players: list<u32>,
+    }
+}

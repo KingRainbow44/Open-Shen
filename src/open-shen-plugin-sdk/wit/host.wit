@@ -1,0 +1,53 @@
+/// Identity, subscriptions, logging, clock, randomness and timers.
+interface host {
+    use types.{context as plugin-context, host-error, peer, service-kind};
+    use events.{check-kind, event-kind, mode};
+
+    enum log-level {
+        trace,
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    enum timer-repeat {
+        once,
+        /// Fires every `delay-ms` until cancelled.
+        every,
+    }
+
+    variant local-target {
+        /// This plugin's service instance in the same process.
+        service,
+        /// This plugin's instance for that world in the same process.
+        %world(u64),
+    }
+
+    context: func() -> plugin-context;
+
+    /// The region's servers of a kind, from node's server list.
+    peers: func(kind: service-kind) -> list<peer>;
+
+    /// Only from the service instance's `init`; holds for every instance in the process.
+    subscribe: func(kind: event-kind, mode: mode) -> result<_, host-error>;
+
+    /// Only from the service instance's `init`.
+    subscribe-check: func(kind: check-kind) -> result<_, host-error>;
+
+    log: func(level: log-level, message: string);
+
+    /// The world's clock in a world or thread instance, else the process clock.
+    now-ms: func() -> u64;
+
+    /// A per-instance stream seeded by the host, never the world's own.
+    random-u64: func() -> u64;
+
+    /// Fires `on-timer(id, tag)` on the calling instance.
+    set-timer: func(delay-ms: u64, repeat: timer-repeat, tag: u64) -> result<u64, host-error>;
+
+    cancel-timer: func(id: u64);
+
+    /// Arrives through `on-message` with no broker hop.
+    post-local: func(to: local-target, channel: string, payload: list<u8>) -> result<_, host-error>;
+}
