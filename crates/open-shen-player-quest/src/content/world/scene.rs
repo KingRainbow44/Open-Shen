@@ -40,7 +40,7 @@ pub(in crate::content) fn leave_scene_now(cx: &ContentCx, content: &QuestContent
     (*content.params.first()? != i64::from(scene_id.0)).then_some(1)
 }
 
-/// Recovered from `LEAVE_SCENE`: set on entering `params[0]`, or being there at the refresh.
+/// Recovered from `LEAVE_SCENE`: set on entry, a finished transfer or presence in `params[0]`.
 pub(in crate::content) fn present_at_specific_scene(
     _: &ContentCx,
     content: &QuestContent,
