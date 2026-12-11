@@ -164,7 +164,7 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
         return Err(Retcode::QUEST_FOCUS_OPENSTATE_OFF);
     }
 
-    if focus && book.focus.is_some_and(|held| held != main) {
+    if book.focus.is_some_and(|held| held != main) {
         return Err(Retcode::QUEST_IN_FOCUS_MODE);
     }
 
@@ -431,6 +431,18 @@ mod tests {
         harness.world.get_mut::<QuestBook>(player).unwrap().focus = Some(MainQuestId(902));
 
         assert_eq!(launch(&mut harness, true), Retcode::QUEST_IN_FOCUS_MODE);
+    }
+
+    #[test]
+    fn a_launch_of_another_main_is_refused_while_one_is_focused() {
+        let mut harness = focused_harness();
+        open(&mut harness, PLAIN_LAUNCH_OPEN_STATE);
+
+        assert_eq!(
+            launch_of(&mut harness, REWIND, false),
+            Retcode::QUEST_IN_FOCUS_MODE
+        );
+        assert!(harness.book().quest(REWIND).is_none());
     }
 
     #[test]
