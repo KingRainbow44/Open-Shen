@@ -9854,6 +9854,8 @@ Crates: player-quest (`content/mod.rs`, `content/`, `trigger.rs`), game (seam `q
     - waiting: server data (079 "Quest accept data")
   - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the player is still in scene 20299; it finishes at once, without leaving and entering again.
     - waiting: server data (079 "Quest accept data")
+  - unit-tested: player-quest `present_at_specific_scene_sets_when_a_transfer_finishes_in_its_scene`, `a_finished_transfer_accepts_quests_waiting_on_being_there`
+  - [ ] **In-game:** `quest accept @<uid> 600244 force` (`PRESENT_AT_SPECIFIC_SCENE` 20276) in the same breath as a same-scene teleport inside scene 20276, so the step starts while the teleport is unanswered; once the teleport completes the step finishes.
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`
   - [x] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
