@@ -389,10 +389,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-58** Main 8011 accepted outside scene 20180 locks up the session: 801101's
   `LEAVE_SCENE` 20180 fail cond is set by the accept refresh, its `ROLLBACK_QUEST` re-accepts it,
   and fail and rollback repeat until the quest ops guard drops them and the gate closes the
-  session; it repeats at the next login. Many post-3.4 mains pair `LEAVE_SCENE` with
-  `ROLLBACK_QUEST` (8010, 8012, 5028, 6015, 6019, 7026, ...). Tests: QST-87.
-  - 12-11: fix on `fix/player-quest-leave-scene-loop`, untested in-game: a step a rollback
-    removed failed is not accepted again by its conds in the same drain.
+  session; it repeats at the next login. Only 8010, 8011, 8012 (801205 to 801210) and 7026's
+  702616 loop this way; 5028, 6015, 6019, 6028, 7028, 7005, 8009, 8016 and 8017 pair the two too
+  but never could, as their accept cond is the rollback target finishing. 4006814 and 7310205 to
+  7310211 have the finish-exec form (finished at start, then rolled back). Tests: QST-87.
+  - 12-11: fixed, untested in-game: a step whose start refresh ends it into its own rollback is
+    not accepted again by its conds in that drain, and is tried again at the next scene entry.
 - [ ] **C-59** Main 77115 stops at 7711505: no group Lua in the pack sends its "Q7711505" Lua
   notify (079 "Server group, block and scene Lua"). Tests: QST-94.
 

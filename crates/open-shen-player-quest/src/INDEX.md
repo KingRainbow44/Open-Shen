@@ -119,7 +119,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
   a quest state, parent state or quest var event tries only the steps `content_kinds` can move,
   as official `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at
-  login) and `reach` (one content set to its count, the chain check's assumed event).
+  login), `start_progress` (the counters a start refresh would give, unwritten) and `reach` (one
+  content set to its count, the chain check's assumed event).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
@@ -369,7 +370,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
   to its last live rewind step, accepts entrances and children whose conds hold, and
-  `start_all` (official `tryStartAllQuest`, at login and on every level-up).
+  `start_all` (official `tryStartAllQuest`, at login and on every level-up), and
+  `retry_start_rollbacks` (a step refused for its start rollback accepted again once its start
+  would hold).
 - `lifecycle/reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
@@ -401,10 +404,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
   once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
   `claim_rollbacks` (a start skips the sharers in its own restart chain), `is_queued`,
-  `is_accept_queued`, `is_remove_queued`, `hold_failed_rollback` and `is_failed_rollback` (a step
-  a rollback removed failed stays out of its conds' accepts for the rest of the drain), the official `QuestOperator` queue and guard, with
-  official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
-  warning once a drain passes 10,000.
+  `is_accept_queued`, `is_remove_queued`, `hold_start_rollback` and `is_start_rollback` (a step
+  its start refresh ended into its own rollback stays out of its conds' accepts for the rest of
+  the drain), `refuse_start_rollback` and `take_start_refused` (the refused ones, unsaved, for
+  the next scene entry), the official `QuestOperator` queue and guard, with official's 1,000,000
+  op drain cap (cleared and logged past it, where official asserts) and a warning once a drain
+  passes 10,000.
 - `pages/abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a
   level with a level row to state 3, assumed), `on_set_limit_region`
   (`QuestAbyssWarSetLimitRegionReq`, a region a level row names to state 3, assumed; 0 does
@@ -536,7 +541,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger` (a dungeon
   settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or
   another scene clears it; any scene entry registers the scene and room ranges again and re-checks
-  `PRESENT_AT_SPECIFIC_SCENE` accepts, as does a finished transfer; a region enter only
+  `PRESENT_AT_SPECIFIC_SCENE` accepts and the start rollback refusals, as does a finished
+  transfer; a region enter only
   `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level re-checks
   `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
   `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an
