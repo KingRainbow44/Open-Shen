@@ -32,7 +32,8 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
   `MongoBlobTooLarge` with `mongodb`, `BackendDisabled` with any backend.
 - `lib.rs`: Re-exports only.
 - `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `OfflineOpRequestId`,
-  `MultiBlobKey` and `MultiBlobRecord`, `TokenKind`, `SaveOutcome`, `BAN_PERMANENT`.
+  `MultiBlobKey` and `MultiBlobRecord`, `TokenKind`, `ApiKeyRow`, `IdentityRow`, `SaveOutcome`,
+  `BAN_PERMANENT`.
 - `store.rs`: `Store` enum dispatching to a backend, `db_operation_seconds`, `db_errors_total` and
   `db_saves_total` metrics, save outcome logging, and the limits, integer conversions and
   per-account command grant rewrite every backend shares.

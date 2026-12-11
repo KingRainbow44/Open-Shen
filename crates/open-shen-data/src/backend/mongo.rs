@@ -19,11 +19,11 @@ use crate::store::{
     warn_raced_grants,
 };
 use crate::{
-    AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
-    DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
-    MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
-    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind,
-    TokenRow, UidRow,
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
+    DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
+    HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob,
+    SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 const DUPLICATE_KEY: i32 = 11000;
@@ -32,7 +32,7 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 13;
+const SCHEMA_VERSION: i64 = 14;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
@@ -45,8 +45,10 @@ const LEASE_RENEWAL: Duration = Duration::from_secs(15);
 const LEASE_POLL: Duration = Duration::from_secs(1);
 
 const ACCOUNT: &str = "account";
+const ACCOUNT_IDENTITY: &str = "account_identity";
 const ACCOUNT_TOKEN: &str = "account_token";
 const ADMIN_AUDIT: &str = "admin_audit";
+const API_KEY: &str = "api_key";
 const BLOCK: &str = "block";
 const COUNTER: &str = "counter";
 const GACHA_RECORD: &str = "gacha_record";
@@ -302,6 +304,7 @@ impl MongoStore {
             updated_at: now,
             password_changed_at: UnixMillis(0),
             country: String::new(),
+            email_verified_at: None,
         };
 
         let mut account = account_fields(&row);
@@ -311,6 +314,7 @@ impl MongoStore {
         account.insert("ban_reason", Bson::Null);
         account.insert("deleted_at", Bson::Null);
         account.insert("purge_after", Bson::Null);
+        account.insert("email_verified_at", Bson::Null);
 
         match self.table(ACCOUNT).insert_one(account).await {
             Ok(_) => Ok(row),
@@ -489,6 +493,9 @@ impl MongoStore {
             self.table(ACCOUNT_TOKEN)
                 .delete_many(doc! { "account_id": id })
                 .await?;
+            self.table(ACCOUNT_IDENTITY)
+                .delete_many(doc! { "account_id": id })
+                .await?;
             purged.push(AccountId(read_u32(ACCOUNT, id, "_id", id)?));
         }
 
@@ -518,6 +525,7 @@ impl MongoStore {
             "kind": i64::from(row.kind as u8),
             "created_at": stored_millis(row.created_at),
             "expires_at": stored_millis(row.expires_at),
+            "detail": row.detail.as_deref(),
         };
         self.table(ACCOUNT_TOKEN).insert_one(token).await?;
 
@@ -526,20 +534,174 @@ impl MongoStore {
 
     pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError> {
         let filter = doc! { "_id": key, "kind": i64::from(kind as u8) };
-        let Some(found) = self.table(ACCOUNT_TOKEN).find_one(filter).await? else {
-            return Ok(None);
+        let found = self.table(ACCOUNT_TOKEN).find_one(filter).await?;
+        found
+            .as_ref()
+            .map(|found| token_row(found, key))
+            .transpose()
+    }
+
+    pub async fn take_token(
+        &self,
+        kind: TokenKind,
+        key: &str,
+    ) -> Result<Option<TokenRow>, DataError> {
+        let filter = doc! { "_id": key, "kind": i64::from(kind as u8) };
+        let found = self
+            .table(ACCOUNT_TOKEN)
+            .find_one_and_delete(filter)
+            .await?;
+        found
+            .as_ref()
+            .map(|found| token_row(found, key))
+            .transpose()
+    }
+
+    pub async fn set_account_password(
+        &self,
+        account: AccountId,
+        password_hash: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let set = doc! {
+            "password_hash": password_hash,
+            "password_changed_at": stored_millis(now),
         };
+        let updated = self
+            .table(ACCOUNT)
+            .update_one(doc! { "_id": i64::from(account.0) }, stamped(set, now))
+            .await?;
 
-        let fields = Fields::new(&found, ACCOUNT_TOKEN, key);
-        let kind = fields.int("kind")?;
+        Ok(updated.matched_count > 0)
+    }
 
-        Ok(Some(TokenRow {
-            token_key: fields.text("_id")?,
-            account_id: AccountId(fields.u32("account_id")?),
-            kind: token_kind(kind).ok_or_else(|| fields.corrupt("kind", kind))?,
-            created_at: fields.millis("created_at")?,
-            expires_at: fields.millis("expires_at")?,
-        }))
+    /// `names` is rebuilt from the username read first, guarded so a racing rename retries.
+    pub async fn set_account_email(
+        &self,
+        account: AccountId,
+        email: Option<&str>,
+        verified_at: Option<UnixMillis>,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let email = email.map(str::to_lowercase);
+        for _ in 0..INSERT_ATTEMPTS {
+            let Some(row) = self.account_by_id(account).await? else {
+                return Ok(false);
+            };
+
+            let mut names = vec![row.username.clone()];
+            if let Some(email) = email.as_ref().filter(|email| **email != row.username) {
+                names.push(email.clone());
+            }
+
+            let filter = doc! { "_id": i64::from(account.0), "username": row.username.as_str() };
+            let set = doc! {
+                "email": email.as_deref(),
+                "email_verified_at": verified_at.map(stored_millis),
+                "names": names,
+            };
+            match self
+                .table(ACCOUNT)
+                .update_one(filter, stamped(set, now))
+                .await
+            {
+                Ok(updated) if updated.matched_count > 0 => return Ok(true),
+                Ok(_) => {}
+                Err(error) if is_duplicate(&error) => {
+                    return Err(DataError::EmailTaken(email.unwrap_or_default()));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+
+        Ok(false)
+    }
+
+    pub async fn insert_api_key(&self, row: &ApiKeyRow) -> Result<(), DataError> {
+        let key = doc! {
+            "_id": row.name.as_str(),
+            "key_hash": row.key_hash.as_str(),
+            "created_at": stored_millis(row.created_at),
+            "created_by": row.created_by.as_str(),
+        };
+        match self.table(API_KEY).insert_one(key).await {
+            Ok(_) => Ok(()),
+            Err(error) if is_duplicate(&error) => Err(DataError::ApiKeyTaken(row.name.clone())),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn api_key_by_hash(&self, key_hash: &str) -> Result<Option<ApiKeyRow>, DataError> {
+        let found = self
+            .table(API_KEY)
+            .find_one(doc! { "key_hash": key_hash })
+            .await?;
+        found.as_ref().map(api_key_row).transpose()
+    }
+
+    pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyRow>, DataError> {
+        let cursor = self
+            .table(API_KEY)
+            .find(doc! {})
+            .sort(doc! { "_id": 1 })
+            .await?;
+        collect(cursor).await?.iter().map(api_key_row).collect()
+    }
+
+    pub async fn delete_api_key(&self, name: &str) -> Result<bool, DataError> {
+        let deleted = self.table(API_KEY).delete_one(doc! { "_id": name }).await?;
+        Ok(deleted.deleted_count > 0)
+    }
+
+    pub async fn link_identity(&self, row: &IdentityRow) -> Result<(), DataError> {
+        let identity = doc! {
+            "provider": row.provider.as_str(),
+            "subject": row.subject.as_str(),
+            "account_id": i64::from(row.account_id.0),
+            "created_at": stored_millis(row.created_at),
+        };
+        match self.table(ACCOUNT_IDENTITY).insert_one(identity).await {
+            Ok(_) => Ok(()),
+            Err(error) if is_duplicate(&error) => Err(DataError::IdentityTaken {
+                provider: row.provider.clone(),
+                subject: row.subject.clone(),
+            }),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn identity(
+        &self,
+        provider: &str,
+        subject: &str,
+    ) -> Result<Option<IdentityRow>, DataError> {
+        let filter = doc! { "provider": provider, "subject": subject };
+        let found = self.table(ACCOUNT_IDENTITY).find_one(filter).await?;
+        found.as_ref().map(identity_row).transpose()
+    }
+
+    pub async fn identities(&self, account: AccountId) -> Result<Vec<IdentityRow>, DataError> {
+        let cursor = self
+            .table(ACCOUNT_IDENTITY)
+            .find(doc! { "account_id": i64::from(account.0) })
+            .sort(doc! { "created_at": 1, "provider": 1, "subject": 1 })
+            .await?;
+        collect(cursor).await?.iter().map(identity_row).collect()
+    }
+
+    pub async fn unlink_identity(
+        &self,
+        account: AccountId,
+        provider: &str,
+        subject: &str,
+    ) -> Result<bool, DataError> {
+        let filter = doc! {
+            "account_id": i64::from(account.0),
+            "provider": provider,
+            "subject": subject,
+        };
+        let deleted = self.table(ACCOUNT_IDENTITY).delete_one(filter).await?;
+        Ok(deleted.deleted_count > 0)
     }
 
     pub async fn delete_tokens(
@@ -1839,7 +2001,7 @@ impl<'d> Fields<'d> {
     }
 }
 
-fn indexes() -> [(&'static str, IndexModel); 15] {
+fn indexes() -> [(&'static str, IndexModel); 18] {
     let request = IndexOptions::builder()
         .unique(true)
         .partial_filter_expression(doc! { "request_id": { "$exists": true } })
@@ -1854,10 +2016,16 @@ fn indexes() -> [(&'static str, IndexModel); 15] {
         (ACCOUNT, index(doc! { "username": 1 }, false)),
         (ACCOUNT, index(doc! { "email": 1 }, false)),
         (
+            ACCOUNT_IDENTITY,
+            index(doc! { "provider": 1, "subject": 1 }, true),
+        ),
+        (ACCOUNT_IDENTITY, index(doc! { "account_id": 1 }, false)),
+        (
             ACCOUNT_TOKEN,
             index(doc! { "account_id": 1, "kind": 1 }, false),
         ),
         (ADMIN_AUDIT, index(doc! { "at": 1 }, false)),
+        (API_KEY, index(doc! { "key_hash": 1 }, true)),
         (PLAYER_UID, index(doc! { "account_id": 1 }, true)),
         (PLAYER, index(doc! { "nickname": 1 }, false)),
         (BLOCK, index(doc! { "uid": 1, "block_id": 1 }, true)),
@@ -2010,6 +2178,46 @@ fn account_row(found: &Document) -> Result<AccountRow, DataError> {
         updated_at: fields.millis("updated_at")?,
         password_changed_at: fields.millis("password_changed_at")?,
         country: fields.text("country")?,
+        email_verified_at: fields.opt_millis("email_verified_at")?,
+    })
+}
+
+fn token_row(found: &Document, key: &str) -> Result<TokenRow, DataError> {
+    let fields = Fields::new(found, ACCOUNT_TOKEN, key);
+    let kind = fields.int("kind")?;
+
+    Ok(TokenRow {
+        token_key: fields.text("_id")?,
+        account_id: AccountId(fields.u32("account_id")?),
+        kind: token_kind(kind).ok_or_else(|| fields.corrupt("kind", kind))?,
+        created_at: fields.millis("created_at")?,
+        expires_at: fields.millis("expires_at")?,
+        detail: fields.opt_text("detail")?,
+    })
+}
+
+fn api_key_row(found: &Document) -> Result<ApiKeyRow, DataError> {
+    let name = Fields::new(found, API_KEY, "?").text("_id")?;
+    let fields = Fields::new(found, API_KEY, &name);
+
+    Ok(ApiKeyRow {
+        key_hash: fields.text("key_hash")?,
+        created_at: fields.millis("created_at")?,
+        created_by: fields.text("created_by")?,
+        name,
+    })
+}
+
+fn identity_row(found: &Document) -> Result<IdentityRow, DataError> {
+    let unnamed = Fields::new(found, ACCOUNT_IDENTITY, "?");
+    let (provider, subject) = (unnamed.text("provider")?, unnamed.text("subject")?);
+    let fields = Fields::new(found, ACCOUNT_IDENTITY, format!("{provider}/{subject}"));
+
+    Ok(IdentityRow {
+        account_id: AccountId(fields.u32("account_id")?),
+        created_at: fields.millis("created_at")?,
+        provider,
+        subject,
     })
 }
 
