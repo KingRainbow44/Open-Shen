@@ -247,6 +247,8 @@ mod tests {
 
     use super::*;
     use crate::ops::QuestOp;
+    use crate::persist::{from_bin, to_bin};
+    use crate::state::QuestState;
     use crate::testing::{
         FOCUS_OPEN_STATE, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST,
         QUICK_LAUNCH_OPEN_STATE, REWIND, TestHandlers, UID, of,
@@ -469,5 +471,20 @@ mod tests {
         notify_all(&mut harness.world, harness.player);
 
         assert_eq!(focus_notifies(&mut harness), vec![(true, vec![MAIN.0])]);
+    }
+
+    #[test]
+    fn a_relog_keeps_a_launched_step_whose_accept_conds_do_not_hold() {
+        let mut harness = focused_harness();
+        harness.handlers(TestHandlers::Refuse);
+        let saved = to_bin(harness.book());
+        let book = from_bin(saved, harness.data().quest()).unwrap();
+        harness.world.entity_mut(harness.player).insert(book);
+
+        harness.login();
+
+        let state = harness.book().quest(QUEST).map(|quest| quest.state);
+        assert_eq!(state, Some(QuestState::Unfinished));
+        assert_eq!(harness.book().focus, Some(MAIN));
     }
 }

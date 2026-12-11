@@ -783,6 +783,18 @@ fn rollback_parent(
     }
 
     coop::on_rollback(world, player, main, to);
+    // Quick launch skips this step's accept conds, so we skip them on its rollback too.
+    let launched = tables(world)
+        .quest()
+        .quick_launches
+        .get(to)
+        .is_some_and(|row| row.skips_accept_conds);
+    let source = if launched {
+        AcceptSource::Gm
+    } else {
+        AcceptSource::Exec
+    };
+
     // Always remove and re-accept, even a target with no begin exec.
     let again = [
         QuestOp::Remove {
@@ -792,7 +804,7 @@ fn rollback_parent(
         },
         QuestOp::Accept {
             quest: to,
-            source: AcceptSource::Exec,
+            source,
             gate: Gate::Honour,
         },
     ];
