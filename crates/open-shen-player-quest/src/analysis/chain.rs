@@ -606,7 +606,7 @@ enum Accepts {
 
 /// Whether a pass fires an event that would fail its step rather than finish it.
 ///
-/// A player meets the step's other objectives first, so those fire only once nothing else moves.
+/// `Wait` holds it until nothing else moves, as a player meets the step's other objectives first.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Failing {
     Wait,
@@ -866,7 +866,7 @@ impl<'a> Walk<'a> {
             return false;
         }
 
-        // Official hears every send, so each content needing a plot or key gets it raised.
+        // Assumes the client or group sends it again for this step.
         match content.kind.known() {
             Some(QuestContentType::CompleteTalk) => self.hear(step, first_talk(&content.params)),
             Some(QuestContentType::CompleteAnyTalk) => {
