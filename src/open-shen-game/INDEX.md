@@ -95,7 +95,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
-  console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
+  console line as the player, or a JSON `hello` (with each command's tree, summaries in the
+  player's client language), `run` (with styled
   lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
   once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
   one remembered target per uid until logout, and a `target` line without console is refused.

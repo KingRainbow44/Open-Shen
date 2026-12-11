@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
 use open_shen_commands::{Lookup, Origin, Reply};
+use open_shen_i18n::Locale;
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::Uid;
@@ -69,6 +70,10 @@ impl Hooks for GameHooks {
 
     fn remote(&self, tree_hash: Option<u64>) -> Handler {
         Handler::Remote(tree_hash)
+    }
+
+    fn locale(&self, language: Option<&str>) -> Locale {
+        Locale::from(self.lang_of(language))
     }
 
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {

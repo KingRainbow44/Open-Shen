@@ -13,6 +13,7 @@ use open_shen_commands::{
 use open_shen_ecs::prelude::{
     Entity, GameData, Outbox, PlayerIndex, SignalQueue, WallClock, World, WorldExec, spawn_player,
 };
+use open_shen_i18n::Locale;
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::item::BagLimits;
 use open_shen_proto::game::ActionReasonType;
@@ -98,6 +99,7 @@ fn context(held: &PermissionSet, target: TargetSource) -> Context<'_> {
         lookup: &Ids,
         players: &Two,
         help: HelpLayout::Unpaged,
+        locale: Locale::EnUs,
     }
 }
 

@@ -405,6 +405,7 @@ mod tests {
             lookup: &Ids,
             players: &Nobody,
             help: HelpLayout::Unpaged,
+            locale: Default::default(),
         };
 
         let reply = match trees.run_line(line, &cx) {

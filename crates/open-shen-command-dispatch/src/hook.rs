@@ -4,6 +4,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use open_shen_commands::{Args, Lookup, Origin, Reply};
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::{AdminError, AdminOp, ProtoOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
@@ -37,6 +38,9 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Resolves names in `language`, a client language code such as `EN`.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_>;
+
+    /// The locale a line in `language` is answered in, the process's own for `None`.
+    fn locale(&self, language: Option<&str>) -> Locale;
 
     /// Where the player `uid` stands, for `~`; `None` when they stand in no scene here.
     fn origin(&self, uid: Uid) -> BoxFuture<Option<Origin>>;

@@ -1,5 +1,6 @@
 //! Fixtures the module tests share: a stub pack, online players and a small registry.
 
+use open_shen_i18n::Locale;
 use open_shen_types::{PermissionSet, Uid};
 
 use crate::arg::ArgType;
@@ -116,6 +117,7 @@ pub(crate) fn context(permissions: &PermissionSet, target: TargetSource) -> Cont
         lookup: &Pack,
         players: &Online,
         help: HelpLayout::Unpaged,
+        locale: Locale::EnUs,
     }
 }
 

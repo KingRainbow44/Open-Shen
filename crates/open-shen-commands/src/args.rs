@@ -1,5 +1,6 @@
 //! `Args`: a parsed line's values by argument name, read with `?` and never a panic.
 
+use open_shen_i18n::Locale;
 use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
@@ -14,9 +15,20 @@ use crate::position::{Origin, Position, Unresolved};
 pub struct Args {
     values: Vec<(Box<str>, ArgValue)>,
     literals: Vec<Box<str>>,
+    /// The caller's locale, which every handler kind writes its reply in.
+    #[serde(skip)]
+    locale: Locale,
 }
 
 impl Args {
+    pub fn locale(&self) -> Locale {
+        self.locale
+    }
+
+    pub fn with_locale(self, locale: Locale) -> Self {
+        Self { locale, ..self }
+    }
+
     pub(crate) fn insert(&mut self, name: &str, value: ArgValue) {
         self.values.push((name.into(), value));
     }

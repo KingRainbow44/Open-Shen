@@ -13,8 +13,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   location, greedy, repeat, and the unknown-type fallback), `ArgValue`, single-word parsing and
   canonical forms;
   `duration_seconds` reads `90` or descending `d`, `h`, `m`, `s` groups (`1h30m`) as seconds.
-- `src/args.rs`: `Args`, the parsed values by name, with getters that return `Failure` instead of
-  panicking; `destinations`, the players its positions name, and `resolve_positions`, which makes
+- `src/args.rs`: `Args`, the parsed values by name and the caller's `Locale`, with getters that
+  return `Failure` instead of panicking; `destinations`, the players its positions name, and `resolve_positions`, which makes
   every `~` absolute.
 - `src/doc.rs`: `CommandRegistry::reference`, the Markdown command reference page: summary, usage
   lines, named parameters, aliases, target and nodes per command.
@@ -25,7 +25,8 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
   and `allows_any`.
 - `src/help.rs`: `HelpLayout` and `list`, `page`, `describe` and `unknown_command` on the
   registry: what a caller may run, paged for the terminal or chat (`paged`, also for a list
-  built elsewhere), one command's paths, parameters, aliases, target and nodes.
+  built elsewhere), one command's paths, parameters, aliases, target and nodes, summaries read in
+  the caller's locale.
 - `src/lib.rs`: Module list and the crate's re-exports.
 - `src/line.rs`: `CommandRegistry::run_line`, one typed line to `LineOutcome`: run, reply, set
   target, invalid or denied.
@@ -39,7 +40,7 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/parse.rs`: `CommandTree::parse`, the walk: literals first, backtracking, furthest error,
   the omitted target slot, named parameters, an unknown type passing the rest of the line as
   typed (a target slot past it filled only by a left-out target, a typed `@` word refused),
-  `Parsed` with its canonical line and its words as typed (quotes kept) without the target;
+  `Context` with the caller's locale, `Parsed` with its canonical line and its words as typed (quotes kept) without the target;
   `command_name`.
 - `src/player.rs`: `PlayerSpec` selectors and nicknames, the `Players` trait, `Caller` and
   `OnlinePlayer::reads_back`, `Candidate::reads_back` for a nickname in a player slot.
@@ -64,9 +65,10 @@ and chat commands, with no game types; the game supplies handlers, lookups and p
 - `src/testing.rs`: Test-only fixtures: a stub pack, online players and sample commands.
 - `src/text.rs`: `Style`, `Span`, `Text`, `Reply` with its chat `breaks`, and the `text!` macro.
 - `src/tree.rs`: `CommandTree`, its nodes and the builder: `command`, `literal`, `arg`, `param`,
-  `player`, `CommandDef::map_runs`; `legacy` and `RAW_WORDS`, a raw-word tree for a tree-less
+  `player`, `CommandDef::map_runs`; `localized`, a summary that is a message id read in a locale
+  (English text, not yet moved, kept as is); `legacy` and `RAW_WORDS`, a raw-word tree for a tree-less
   peer's command, kept for one release.
 - `src/usage.rs`: Usage lines generated from a tree, cut to the caller's grants, for help and
   parse errors.
-- `src/wire.rs`: `FlatTree`, the serde form other servers receive, its stable hash and its
-  rebuild, held to size, depth and every registry check.
+- `src/wire.rs`: `FlatTree`, the serde form other servers receive, its stable hash, its rebuild
+  and `localized` for a frontend showing its summaries, held to size, depth and every registry check.

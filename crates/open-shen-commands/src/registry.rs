@@ -698,6 +698,7 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_i18n::Locale;
     use open_shen_types::PermissionSet;
 
     use super::*;
@@ -1246,7 +1247,7 @@ mod tests {
             LineOutcome::Run(dispatch) if *dispatch.handler == "routed"
         ));
         assert_eq!(registry.suggest("sa", 2, &cx).items[0].insert, "say");
-        assert!(registry.describe("say", &[], &held).is_ok());
+        assert!(registry.describe("say", &[], &held, Locale::EnUs).is_ok());
     }
 
     #[test]

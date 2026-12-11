@@ -8,6 +8,7 @@ use open_shen_commands::{
     Lookup, LookupCx, LookupKey, OnlinePlayer, PlayerSpec, Players, Reply, Resolved, TargetSource,
     Text,
 };
+use open_shen_i18n::Locale;
 use open_shen_transport::proto::{CommandInfo, RegisteredCommand};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::debug;
@@ -120,6 +121,7 @@ pub(super) fn check_line(
             lookup: &AnyName,
             players,
             help: HelpLayout::Terminal,
+            locale: Locale::default(),
         };
         match registry.run_line(line, &cx) {
             LineOutcome::Invalid(reply) => {
@@ -173,7 +175,7 @@ fn entry(tree: &CommandTree<()>, held: &PermissionSet) -> v1::CommandEntry {
     v1::CommandEntry {
         name: tree.name().to_owned(),
         aliases: tree.aliases().iter().map(ToString::to_string).collect(),
-        summary: tree.summary().to_owned(),
+        summary: tree.summary_in(Locale::default()).into_owned(),
         usage: usage.iter().map(Text::to_plain).collect(),
     }
 }

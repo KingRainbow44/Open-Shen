@@ -69,7 +69,7 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
-  the line's language with the pack's `GroupIndex`, local runs off the async threads, the audit tracker with the reply
+  the line's language with the pack's `GroupIndex`, `locale` from the line's language through `Lang`, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own, `origin` read from the player's world, `same_world`
   through the login locator.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `EventType`,

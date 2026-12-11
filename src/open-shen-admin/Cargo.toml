@@ -10,6 +10,7 @@ open-shen-admin-api = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-commands = { workspace = true }
 open-shen-common = { workspace = true }
+open-shen-i18n = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true, features = ["serde"] }
 rcgen = { workspace = true, features = ["pem"] }

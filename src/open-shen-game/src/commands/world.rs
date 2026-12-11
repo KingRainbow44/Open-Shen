@@ -6,6 +6,7 @@ use open_shen_commands::{
     TargetSource,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
+use open_shen_i18n::Locale;
 use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::CustomOp;
 use open_shen_types::{PermissionSet, Uid};
@@ -92,6 +93,7 @@ pub(crate) fn parse(
         lookup: &lookup,
         players: &NoPlayers,
         help: HelpLayout::Unpaged,
+        locale: Locale::from(lang),
     };
 
     let line = std::iter::once(tree.name().to_owned())

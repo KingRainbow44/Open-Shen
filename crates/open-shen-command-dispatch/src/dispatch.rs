@@ -12,6 +12,7 @@ use open_shen_commands::{
     OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
     Text, Unresolved, text,
 };
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
 };
@@ -462,6 +463,7 @@ impl<K: Hooks> Dispatcher<K> {
         let held = self.held(line.permissions);
         let cx = Context {
             permissions: &held,
+            locale: self.hooks.locale(line.language),
             ..context(line, lookup.as_ref(), players)
         };
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
@@ -480,6 +482,7 @@ impl<K: Hooks> Dispatcher<K> {
         let held = self.held(line.permissions);
         let cx = Context {
             permissions: &held,
+            locale: self.hooks.locale(line.language),
             ..context(line, lookup.as_ref(), players)
         };
 
@@ -833,6 +836,7 @@ fn refusal<H, L>(
         lookup: cx.lookup,
         players: cx.players,
         help: cx.help,
+        locale: cx.locale,
     };
     let parsed = tree.parse(line.text, &full).ok();
     let aimed = parsed.and_then(|parsed| aimed(tree, &parsed, line, cx.caller).ok());
@@ -976,6 +980,8 @@ fn context<'a>(
         lookup,
         players,
         help: line.help,
+        // Only the hooks know the process's own, so `plan` and `suggest_with` set it.
+        locale: Locale::default(),
     }
 }
 

@@ -2928,6 +2928,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-commands",
  "open-shen-common",
+ "open-shen-i18n",
  "open-shen-transport",
  "open-shen-types",
  "rcgen",
@@ -3016,6 +3017,7 @@ name = "open-shen-command-dispatch"
 version = "0.1.0"
 dependencies = [
  "open-shen-commands",
+ "open-shen-i18n",
  "open-shen-transport",
  "open-shen-types",
  "tokio",
@@ -3026,6 +3028,7 @@ dependencies = [
 name = "open-shen-commands"
 version = "0.1.0"
 dependencies = [
+ "open-shen-i18n",
  "open-shen-types",
  "serde",
  "serde_json",
@@ -3419,6 +3422,7 @@ dependencies = [
  "open-shen-feature-tower",
  "open-shen-feature-ugc",
  "open-shen-feature-widget",
+ "open-shen-i18n",
  "open-shen-lua",
  "open-shen-player-core",
  "open-shen-player-quest",

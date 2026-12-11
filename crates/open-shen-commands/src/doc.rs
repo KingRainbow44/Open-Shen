@@ -1,9 +1,10 @@
 //! The Markdown command reference, `docs/wiki/COMMANDS.md`, generated from a registry.
 
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionSet;
 
 use crate::registry::CommandRegistry;
-use crate::tree::{CommandTree, NamedParam};
+use crate::tree::{CommandTree, NamedParam, localized};
 
 const NOTATION: &str = "\
 Each usage line is one form of the command:
@@ -83,7 +84,7 @@ fn typed_paragraphs<T>(tree: &CommandTree<T>) -> Vec<String> {
     let held = PermissionSet::all();
     let mut paragraphs = Vec::new();
     if !tree.summary().is_empty() {
-        paragraphs.push(prose(tree.summary()));
+        paragraphs.push(prose(&tree.summary_in(Locale::EnUs)));
     }
 
     let usage: Vec<String> = tree
@@ -92,7 +93,7 @@ fn typed_paragraphs<T>(tree: &CommandTree<T>) -> Vec<String> {
         .map(|path| {
             let line = format!("- {}", code(&tree.usage_line(path, &held).to_plain()));
             match tree.path_summary(path) {
-                Some(summary) => format!("{line}: {}", prose(summary)),
+                Some(summary) => format!("{line}: {}", prose(&localized(summary, Locale::EnUs))),
                 None => line,
             }
         })
@@ -118,7 +119,7 @@ fn param_line(param: &NamedParam) -> String {
 
     let mut notes: Vec<String> = Vec::new();
     if !param.summary.is_empty() {
-        notes.push(prose(&param.summary));
+        notes.push(prose(&param.summary_in(Locale::EnUs)));
     }
     if let Some(node) = &param.requires {
         notes.push(format!("Requires {}.", code(node.as_str())));

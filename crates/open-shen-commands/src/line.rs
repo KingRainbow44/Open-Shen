@@ -94,14 +94,16 @@ impl<H> CommandRegistry<H> {
             Builtin::Help if args.has("command") => {
                 let command = args.str("command").unwrap_or_default();
                 let subcommands = args.strs("subcommands").unwrap_or_default();
-                let described = self.describe_in(command, &subcommands, cx.permissions, cx.help);
+                let described =
+                    self.describe_in(command, &subcommands, cx.permissions, cx.help, cx.locale);
                 help_outcome(described, words, line)
             }
             Builtin::Help => {
                 let page = args
                     .u32_or("page", 1)
                     .expect("help's page is a whole number");
-                help_outcome(self.page(cx.permissions, cx.help, page), words, line)
+                let page = self.page(cx.permissions, cx.help, page, cx.locale);
+                help_outcome(page, words, line)
             }
         }
     }
