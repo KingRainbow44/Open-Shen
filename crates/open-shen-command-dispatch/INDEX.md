@@ -22,7 +22,8 @@ runs them on this process, and writes the audit rows the router never sees.
   caller may not run, `~` positions made absolute against the caller's `origin` once the grants
   pass and before any op is built (read only for a player's line with a `~` word; refused for a
   moved player outside the caller's world).
-- `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w` (a legacy line's `@<uid>`,
+- `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w`, its refusal a message id
+  (a legacy line's `@<uid>`,
   `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and kept for one release, the
   remembered target, the caller), `anchor`, the player whose world `@w` means, and `refused`, the
   `.others` and `command.selector.many` grants that adds (`.others` for a position's player too).

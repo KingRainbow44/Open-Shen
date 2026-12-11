@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use open_shen_commands::render::message;
 use open_shen_commands::text::thousands;
-use open_shen_commands::{Reply, Status, Style, Text, text};
+use open_shen_commands::{Reply, Status, Style, Text};
+use open_shen_i18n::{FluentValue, Locale};
 use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
 use open_shen_types::Uid;
 use tokio::task::JoinSet;
@@ -83,7 +84,7 @@ fn timed_out() -> Ran {
 /// A count line, then the replies: once when all alike, else a line per player, failures first.
 ///
 /// An error reply is a failure and a warning gets its own line; with no failure the worst shows.
-pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
+pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>, locale: Locale) -> Executed {
     let total = ran.len();
     let mut replies = Vec::new();
     let mut warned = Vec::new();
@@ -104,45 +105,36 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
             }
             Some(Err(AdminError::Timeout(what))) if what == LATE_CALL => {
                 out_of_time += 1;
-                failed.push((uid, late(uid)));
+                failed.push((uid, late(uid, locale)));
             }
             Some(Err(error)) => failed.push((uid, Text::from(error.to_string()))),
             None => {
                 out_of_time += 1;
-                failed.push((uid, unsent(uid)));
+                failed.push((uid, unsent(uid, locale)));
             }
         }
     }
 
     let answered = replies.len() + warned.len();
+    let total_of = [("total", count(total))];
     let mut reply = match (failed.len(), answered) {
-        (0, _) => Reply::new(
-            worst,
-            text!(
-                "The command ran for {total:value} players.",
-                total = count(total)
-            ),
-        ),
-        (_, 0) if out_of_time == total => Reply::error("No player confirmed the command in time."),
-        (_, 0) => Reply::error(text!(
-            "The command failed for all {total:value} players.",
-            total = count(total)
-        )),
-        (_, ran) => Reply::warning(text!(
-            "The command ran for {ran:value} of {total:value} players.",
-            ran = count(ran),
-            total = count(total)
-        )),
+        (0, _) => Reply::new(worst, locale.format("commands-fan-ran-all", &total_of)),
+        (_, 0) if out_of_time == total => Reply::error(locale.text("commands-fan-none-in-time")),
+        (_, 0) => Reply::error(locale.format("commands-fan-failed-all", &total_of)),
+        (_, ran) => {
+            let ran_of = [("ran", count(ran)), ("total", count(total))];
+            Reply::warning(locale.format("commands-fan-ran-some", &ran_of))
+        }
     };
 
     let mut details: Vec<Text> = failed
         .into_iter()
-        .map(|(uid, error)| about(uid, error))
+        .map(|(uid, error)| about(uid, error, locale))
         .collect();
     details.extend(
         warned
             .into_iter()
-            .map(|(uid, warning)| warning_tinted(&about(uid, warning))),
+            .map(|(uid, warning)| warning_tinted(&about(uid, warning, locale))),
     );
     match replies.split_first() {
         Some(((_, first), rest))
@@ -156,7 +148,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
             replies
                 .iter()
                 .filter(|(_, lines)| !lines.is_empty())
-                .map(|(uid, lines)| about(*uid, joined(lines))),
+                .map(|(uid, lines)| about(*uid, joined(lines), locale)),
         ),
     }
 
@@ -164,7 +156,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
         reply = reply.line(detail.clone());
     }
     if let Some(more) = details.len().checked_sub(SHOWN).filter(|more| *more > 0) {
-        reply = reply.line(text!("...and {more:value} more.", more = count(more)));
+        reply = reply.line(locale.format("commands-fan-more", &[("more", count(more))]));
     }
 
     // A call that ran is an answer: `admin.run` reports an error only when none did.
@@ -179,27 +171,26 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>) -> Executed {
 }
 
 /// The call kept running where it was sent, so trying again could run it twice.
-fn late(uid: Uid) -> Text {
-    text!(
-        "Player {uid:player} did not answer in time. The command may still finish there; check \
-         before running it again.",
-        uid
-    )
+fn late(uid: Uid, locale: Locale) -> Text {
+    locale
+        .format("commands-fan-late", &[("uid", uid.to_string().into())])
+        .into()
 }
 
-fn unsent(uid: Uid) -> Text {
-    text!(
-        "The command ran out of time before it reached player {uid:player}. Run it again for \
-         that player.",
-        uid
-    )
+fn unsent(uid: Uid, locale: Locale) -> Text {
+    locale
+        .format("commands-fan-unsent", &[("uid", uid.to_string().into())])
+        .into()
 }
 
 /// `text` alone when it already names the player, else after the player's uid.
-fn about(uid: Uid, text: Text) -> Text {
+fn about(uid: Uid, text: Text, locale: Locale) -> Text {
     match text.to_plain().contains(&uid.to_string()) {
         true => text,
-        false => text!("Player {uid:player}: ", uid).append(text),
+        false => {
+            let player = locale.format("commands-fan-player", &[("uid", uid.to_string().into())]);
+            Text::from(format!("{player} ")).append(text)
+        }
     }
 }
 
@@ -239,8 +230,9 @@ fn joined(lines: &[Text]) -> Text {
     joined
 }
 
-fn count(players: usize) -> String {
-    thousands(i64::try_from(players).unwrap_or(i64::MAX))
+/// Grouped as English groups it, so the count reads `1,200` and selects no plural.
+fn count(players: usize) -> FluentValue<'static> {
+    thousands(i64::try_from(players).unwrap_or(i64::MAX)).into()
 }
 
 #[cfg(test)]
@@ -250,6 +242,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use open_shen_commands::render::plain;
+    use open_shen_commands::text;
 
     use super::*;
 
@@ -448,7 +441,7 @@ mod tests {
         .await;
 
         assert_eq!(
-            plain(&fold(ran).reply),
+            plain(&fold(ran, Locale::EnUs).reply),
             [
                 "The command ran for 1 of 2 players.",
                 "Player 1 did not answer in time. The command may still finish there; check \
@@ -459,7 +452,10 @@ mod tests {
 
     #[test]
     fn when_no_call_answered_in_time_the_count_line_says_so() {
-        let folded = fold(vec![(Uid(1), Some(timed_out())), (Uid(2), None)]);
+        let folded = fold(
+            vec![(Uid(1), Some(timed_out())), (Uid(2), None)],
+            Locale::EnUs,
+        );
 
         let lines = plain(&folded.reply);
         assert_eq!(lines[0], "Error: No player confirmed the command in time.");
@@ -470,7 +466,7 @@ mod tests {
     fn a_remote_timeout_keeps_its_own_line() {
         let node = (Uid(2), Some(Err(AdminError::Timeout("node".to_owned()))));
 
-        let folded = fold(vec![(Uid(1), Some(timed_out())), node]);
+        let folded = fold(vec![(Uid(1), Some(timed_out())), node], Locale::EnUs);
 
         assert_eq!(
             plain(&folded.reply),
@@ -485,7 +481,7 @@ mod tests {
 
     #[test]
     fn an_unsent_call_gets_a_line_naming_its_player() {
-        let folded = fold(vec![healed(1), (Uid(2), None)]);
+        let folded = fold(vec![healed(1), (Uid(2), None)], Locale::EnUs);
 
         assert_eq!(
             plain(&folded.reply),
@@ -501,7 +497,7 @@ mod tests {
 
     #[test]
     fn replies_that_are_all_alike_show_once_under_the_count() {
-        let folded = fold((1..=4).map(healed).collect());
+        let folded = fold((1..=4).map(healed).collect(), Locale::EnUs);
 
         assert_eq!(
             plain(&folded.reply),
@@ -515,7 +511,7 @@ mod tests {
     fn a_plain_reply_and_its_styled_twin_show_once_with_the_first_ones_styles() {
         let plain_heal = (Uid(2), Some(Ok(Reply::success("Healed 4 avatars."))));
 
-        let folded = fold(vec![healed(1), plain_heal]);
+        let folded = fold(vec![healed(1), plain_heal], Locale::EnUs);
 
         assert_eq!(
             folded.reply.lines[1..],
@@ -525,11 +521,14 @@ mod tests {
 
     #[test]
     fn replies_that_differ_show_one_line_per_player_after_the_failures() {
-        let folded = fold(vec![
-            gave(1),
-            offline(2),
-            (Uid(3), Some(Ok(Reply::success("a").line("b")))),
-        ]);
+        let folded = fold(
+            vec![
+                gave(1),
+                offline(2),
+                (Uid(3), Some(Ok(Reply::success("a").line("b")))),
+            ],
+            Locale::EnUs,
+        );
 
         assert_eq!(
             plain(&folded.reply),
@@ -552,7 +551,7 @@ mod tests {
         );
         let warned = (Uid(3), Some(Ok(Reply::warning("It is already raining."))));
 
-        let folded = fold(vec![healed(1), refused, warned]);
+        let folded = fold(vec![healed(1), refused, warned], Locale::EnUs);
 
         assert_eq!(
             plain(&folded.reply),
@@ -578,8 +577,8 @@ mod tests {
             )
         };
 
-        let some_warned = fold(vec![healed(1), warned]);
-        let all_refused = fold(vec![refused(1), refused(2)]);
+        let some_warned = fold(vec![healed(1), warned], Locale::EnUs);
+        let all_refused = fold(vec![refused(1), refused(2)], Locale::EnUs);
 
         assert_eq!(some_warned.reply.status, Status::Warning);
         assert_eq!(
@@ -592,7 +591,7 @@ mod tests {
 
     #[test]
     fn details_past_five_fold_into_and_n_more_and_carry_the_error() {
-        let folded = fold((1..=8).map(offline).collect());
+        let folded = fold((1..=8).map(offline).collect(), Locale::EnUs);
 
         let lines = plain(&folded.reply);
         assert_eq!(lines[0], "Error: The command failed for all 8 players.");
@@ -610,39 +609,27 @@ mod tests {
     }
 
     #[test]
-    fn folded_lines_style_their_counts_and_players_and_keep_each_replys_styles() {
-        let folded = fold(vec![healed(1), (Uid(2), None)]);
+    fn folded_lines_keep_each_replys_styles_after_a_plain_count_and_player() {
+        let folded = fold(vec![healed(1), (Uid(2), None)], Locale::EnUs);
 
         let lines = &folded.reply.lines;
-        assert_eq!(
-            lines[0],
-            text!(
-                "The command ran for {ran:value} of {total:value} players.",
-                ran = 1,
-                total = 2
-            )
-        );
+        assert_eq!(lines[0], Text::from("The command ran for 1 of 2 players."));
         assert_eq!(
             lines[1],
-            text!(
-                "The command ran out of time before it reached player {uid:player}. Run it again \
-                 for that player.",
-                uid = 2
+            Text::from(
+                "The command ran out of time before it reached player 2. Run it again for that \
+                 player."
             )
         );
         assert_eq!(
             lines[2],
-            text!(
-                "Player {uid:player}: Healed {n:value} avatars.",
-                uid = 1,
-                n = 4
-            )
+            Text::from("Player 1: ").append(text!("Healed {n:value} avatars.", n = 4))
         );
     }
 
     #[test]
     fn counts_get_thousands_separators() {
-        let folded = fold((1..=1_200).map(healed).collect());
+        let folded = fold((1..=1_200).map(healed).collect(), Locale::EnUs);
 
         assert_eq!(
             plain(&folded.reply)[0],

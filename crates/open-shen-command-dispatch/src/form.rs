@@ -87,7 +87,8 @@ pub(crate) fn aimed<H>(
         line.remembered,
         line.remembers,
         caller,
-    )?;
+    )
+    .map_err(|refused| Reply::error(parsed.args.locale().text(refused)))?;
     let own = typed.is_some() || words.len() < before;
     let remembered = line.remembered.is_some() && aim != Aim::Nobody && !own;
 

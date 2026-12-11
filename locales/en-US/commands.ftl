@@ -113,6 +113,38 @@ commands-help-targets-online = Targets an online player.
 ## Running a line
 
 commands-denied = You do not have the permission { $node }, which this command needs.
+commands-no-command = No command is called { $name }.
+commands-target-set = Commands now aim at { $player }.
+commands-target-cleared = Commands no longer aim at a remembered player.
+commands-no-memory = Nothing here remembers a target. Add @<uid> to each line instead.
+commands-no-world = An operator has no world for @w. Remember a player with target, then @w means theirs.
+commands-no-world-typed = An operator has no world for @w. Add @<uid> to the line instead.
+commands-self-needs-player = Only a player can target @s. Add @<uid> to the line instead.
+commands-needs-target = This command needs a target. Add @<uid> to the line.
+commands-needs-target-remember = This command needs a target. Add @<uid> to the line, or remember one with target.
+commands-nobody-online = No player is online.
+commands-ran = The command ran.
+commands-failed = The command failed.
+
+## A line run for several players
+
+commands-fan-ran-all = The command ran for { $total } players.
+commands-fan-ran-some = The command ran for { $ran } of { $total } players.
+commands-fan-failed-all = The command failed for all { $total } players.
+commands-fan-none-in-time = No player confirmed the command in time.
+commands-fan-late = Player { $uid } did not answer in time. The command may still finish there; check before running it again.
+commands-fan-unsent = The command ran out of time before it reached player { $uid }. Run it again for that player.
+commands-fan-player = Player { $uid }:
+commands-fan-more = ...and { $more } more.
+
+## Permission changes
+
+commands-account-set = Account { $id } now holds { $set }.
+commands-account-gap = The node { $node } grants none of its subcommands. Add { $grant } to grant them and nothing more.
+commands-account-replaced = Replaced the permission set on { $count ->
+        [one] { $count } account
+       *[other] { $count } accounts
+    }.
 
 ## The thing one row of a table is, as messages name it: "No item is called ..."
 

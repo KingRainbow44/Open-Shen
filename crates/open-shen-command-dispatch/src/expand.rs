@@ -1,6 +1,6 @@
 //! A line's target down to the players it means, and the grants aiming there adds.
 
-use open_shen_commands::{Caller, CommandTree, PlayerSpec, Reply, TargetRule};
+use open_shen_commands::{Caller, CommandTree, PlayerSpec, TargetRule};
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
 use crate::dispatch::Remembers;
@@ -44,6 +44,8 @@ impl Many {
 }
 
 /// The target a line aims at; a legacy line's first `@<uid>`, `@s`, `@a` or `@w` leaves `words`.
+///
+/// A refusal is the id of the message that explains it.
 pub(crate) fn aim<W: AsRef<str>>(
     rule: TargetRule,
     typed: Option<PlayerSpec>,
@@ -51,7 +53,7 @@ pub(crate) fn aim<W: AsRef<str>>(
     remembered: Option<PlayerSpec>,
     remembers: Remembers,
     caller: Caller,
-) -> Result<Aim, Reply> {
+) -> Result<Aim, &'static str> {
     if rule == TargetRule::None {
         return Ok(Aim::Nobody);
     }
@@ -61,16 +63,13 @@ pub(crate) fn aim<W: AsRef<str>>(
         Some(PlayerSpec::Uid(uid)) => Ok(Aim::One(uid)),
         Some(PlayerSpec::All) => Ok(Aim::Many(Many::All)),
         Some(PlayerSpec::World) => Ok(Aim::Many(Many::World)),
-        Some(PlayerSpec::Caller) => caller.uid().map(Aim::One).ok_or_else(|| {
-            Reply::error("Only a player can target @s. Add @<uid> to the line instead.")
-        }),
-        None => caller.uid().map(Aim::One).ok_or_else(|| {
-            Reply::error(match remembers {
-                Remembers::Target => {
-                    "This command needs a target. Add @<uid> to the line, or remember one with target."
-                }
-                Remembers::Nothing => "This command needs a target. Add @<uid> to the line.",
-            })
+        Some(PlayerSpec::Caller) => caller
+            .uid()
+            .map(Aim::One)
+            .ok_or("commands-self-needs-player"),
+        None => caller.uid().map(Aim::One).ok_or(match remembers {
+            Remembers::Target => "commands-needs-target-remember",
+            Remembers::Nothing => "commands-needs-target",
         }),
     }
 }
@@ -138,6 +137,7 @@ fn selector(word: &str) -> Option<PlayerSpec> {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{CommandRegistry, legacy};
+    use open_shen_i18n::Locale;
 
     use super::*;
 
@@ -152,7 +152,7 @@ mod tests {
         line: &str,
         remembered: Option<PlayerSpec>,
         caller: Caller,
-    ) -> (Result<Aim, Reply>, Vec<String>) {
+    ) -> (Result<Aim, &'static str>, Vec<String>) {
         let mut words = words(line);
         let aimed = aim(
             TargetRule::Player,
@@ -225,10 +225,9 @@ mod tests {
     fn an_at_s_from_the_console_is_refused() {
         let (aimed, words) = legacy_aim("@s 202", None, Caller::Operator);
 
-        let refused = aimed.unwrap_err();
         assert_eq!(
-            open_shen_commands::render::plain(&refused),
-            ["Error: Only a player can target @s. Add @<uid> to the line instead."]
+            Locale::EnUs.text(aimed.unwrap_err()),
+            "Only a player can target @s. Add @<uid> to the line instead."
         );
         assert_eq!(words, ["202"]);
     }
@@ -283,10 +282,8 @@ mod tests {
         let (aimed, _) = legacy_aim("202", None, Caller::Operator);
 
         assert_eq!(
-            open_shen_commands::render::plain(&aimed.unwrap_err()),
-            [
-                "Error: This command needs a target. Add @<uid> to the line, or remember one with target."
-            ]
+            Locale::EnUs.text(aimed.unwrap_err()),
+            "This command needs a target. Add @<uid> to the line, or remember one with target."
         );
     }
 
@@ -304,8 +301,8 @@ mod tests {
         );
 
         assert_eq!(
-            open_shen_commands::render::plain(&aimed.unwrap_err()),
-            ["Error: This command needs a target. Add @<uid> to the line."]
+            Locale::EnUs.text(aimed.unwrap_err()),
+            "This command needs a target. Add @<uid> to the line."
         );
     }
 
