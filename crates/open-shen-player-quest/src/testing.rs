@@ -27,11 +27,11 @@ use open_shen_resources::{
     OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestResCollectionRow, QuestTables, RandomElemRow, RandomEntranceRow,
-    RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow,
-    ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
-    WorldAreaRow, WorldAreaType,
+    QuestGlobalVarRow, QuestResCollectionRow, QuestTables, QuickLaunchRow, RandomElemRow,
+    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
+    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
+    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -47,6 +47,7 @@ use crate::{
         PersonalLineUnlocked, QuestStateChanged,
     },
     exec::{ExecCx, ExecError, ExecHandler},
+    focus::OPEN_STATE_QUEST_FOCUS,
     gate::Gate,
     gate::handler::ACTIVITY,
     gate::handler::EXPLORATION,
@@ -81,6 +82,10 @@ pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// Made up, as is every quest id below: two steps, a chapter from the first to the last.
 pub(crate) const MAIN: MainQuestId = MainQuestId(901);
+/// `OPEN_STATE_QUEST_QUICKLAUNCH_NK`, which gates the launch row of `QUEST`.
+pub(crate) const QUICK_LAUNCH_OPEN_STATE: u32 = 5811;
+/// `OPEN_STATE_QUEST_QUICKLAUNCH_DURIN`, for `REWIND` and `HIGH_QUEST`: rows that keep conds.
+pub(crate) const PLAIN_LAUNCH_OPEN_STATE: u32 = 6205;
 pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished, and finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
@@ -1126,6 +1131,25 @@ pub(crate) fn test_tables() -> QuestTables {
     let area = AnecdoteAreaRow { area_id: ANECDOTE_AREA };
     tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
     tables.anecdote_guide = Some(ANECDOTE_GUIDE);
+    let launch = QuickLaunchRow {
+        quest_id: QUEST,
+        main_quest_id: MAIN,
+        open_state: "OPEN_STATE_QUEST_QUICKLAUNCH_NK".to_owned(),
+        trans_point: "3,1340".to_owned(),
+        skips_accept_conds: true,
+    };
+    let plain_launch = |quest_id, main_quest_id| QuickLaunchRow {
+        quest_id,
+        main_quest_id,
+        open_state: "OPEN_STATE_QUEST_QUICKLAUNCH_DURIN".to_owned(),
+        ..QuickLaunchRow::default()
+    };
+    let launches = vec![
+        launch,
+        plain_launch(REWIND, REWIND_MAIN),
+        plain_launch(HIGH_QUEST, HIGH_MAIN),
+    ];
+    tables.quick_launches = Table::from_rows("quick launches", launches).unwrap();
     add_random(&mut tables);
 
     tables
@@ -1787,7 +1811,14 @@ pub(crate) const UNMET_NPC: NpcId = NpcId(502);
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let open_state = |id| OpenStateRow { id, ..OpenStateRow::default() };
-    let open_states = vec![open_state(57), open_state(4104), open_state(4105)];
+    let open_states = vec![
+        open_state(57),
+        open_state(4104),
+        open_state(4105),
+        open_state(QUICK_LAUNCH_OPEN_STATE),
+        open_state(OPEN_STATE_QUEST_FOCUS.0),
+        open_state(PLAIN_LAUNCH_OPEN_STATE),
+    ];
     let level_lock = LevelLockRow {
         world_level: 0,
         player_level_upper_limit: 60,

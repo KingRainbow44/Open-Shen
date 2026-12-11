@@ -297,6 +297,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   no param for any vehicle), `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget) and
   `CLEAR_FEATURE_TAG_VEHICLE` (a feature tag, then scene: one `ClearVehicle` per vehicle gadget
   whose tag group holds it), all refused outside the own world too.
+- `focus.rs`: The quest menu's quick launch and focus mode: `QuestQuickLaunchUpdateNotify` (rows
+  whose named open state is open and whose main never finished, in the login burst and again when
+  an open state or a parent changes it), `QuestQuickLaunchReq` (refusals, the row's step accepted
+  through `force_accept` when the row skips accept conds and `accept` otherwise, a move to its
+  point, focus entered when asked), `QuestFocusQuitReq`, and `drop_dangling`, which ends a focus
+  whose main is no longer live after each outermost op drain.
 - `gate/handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER`
   (the plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet,
   which keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads,
@@ -327,8 +333,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's
   `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens;
-  `AddQuestContentProgressBatchReq`, up to 32 plot entries; focus quit, quick launch and
-  external unlock, refused.
+  `AddQuestContentProgressBatchReq`, up to 32 plot entries; external unlock, refused.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `RefreshGroupMonster`, `CreatePatternGroup`, `RemovePatternGroup`,
   `RegisterDynamicGroup` with `InitSuite`,
@@ -363,7 +368,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
 - `notify.rs`: `quest_proto` (`quest_wire` adds a random step's row id and an unstarted step's
-  lacking lists), `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
+  lacking lists), `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text; `parent_wire` adds the focus flag), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list, the Abyss
@@ -422,7 +427,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   assumed 7.2 misc rename on the same rules: `QuestRenameMiscReq` (9338, the name kept in
   `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
 - `persist/mod.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
-  chapters accepted into while pre-open and the last dungeon settles (a
+  chapters accepted into while pre-open, the focused main and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
 - `persist/tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
@@ -453,7 +458,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `scripts/rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
   `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
   `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
-- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`of_main`, `global_vars`; `with_parents`
+- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`of_main`, `global_vars`, the focused main; `with_parents`
   and `with_live`, hidden test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
   the unlocked deduction words and conclusions, the quest check records), `CheckRecord`, `WordState`, `Done`, `Chapter`, `Notified`,
   `DungeonSettle`.

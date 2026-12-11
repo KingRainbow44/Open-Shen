@@ -511,7 +511,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (14 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297, QST-5
-- [ ] **QST 9.2** The quest log, variables and quest notifies (7 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
+- [ ] **QST 9.2** The quest log, variables and quest notifies (12 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (12 tests): QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
@@ -587,7 +587,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36, PRO-37
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (6 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324, PRO-331
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (7 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324, PRO-330, PRO-331
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
@@ -685,7 +685,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] prerequisite (the 7.2 client has no stop reminder notify: no 7.2 handler stops a reminder, 009 11-29 and 12-04): PRO-45
 - [ ] prerequisite (no 7.2 code waits on `GCGPVEStartGameRsp`: its sender expects no reply and every retcode-only candidate only toasts, so the client cannot tell its command id, 009 12-04): GCG-103 (test)
 - [ ] prerequisite (no 7.2 code reads `GetPlayerTokenRsp`'s unnamed bools 646, 11, 1352, 74 and 1: both reply handlers hand the reply to virtualized code, so the white list flag names stay guesses, 009 12-04): PLT-92, PRO-13
-- [ ] prerequisite (focus mode is entered only through quick launch, refused by PRO-331): PRO-330 (test)
 - [ ] prerequisite (no tower defense level opens: PRO-335 refuses the entry): PRO-336 (test)
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)

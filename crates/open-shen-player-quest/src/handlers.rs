@@ -120,33 +120,6 @@ pub(crate) fn on_get_game_time_locked_quest_list(
     wire::GetGameTimeLockedQuestListRsp { retcode: Retcode::SUCC.0, ..Default::default() }
 }
 
-/// Refuses the quit: the server never puts a player in focus mode.
-pub(crate) fn on_focus_quit(
-    _: &mut World,
-    _: &HandlerCtx,
-    req: wire::QuestFocusQuitReq,
-) -> wire::QuestFocusQuitRsp {
-    wire::QuestFocusQuitRsp {
-        retcode: Retcode::QUEST_NOT_IN_FOCUS_MODE.0,
-        reason: req.reason,
-        ..Default::default()
-    }
-}
-
-/// Refuses every launch, as quick launch isn't built.
-pub(crate) fn on_quick_launch(
-    _: &mut World,
-    _: &HandlerCtx,
-    req: wire::QuestQuickLaunchReq,
-) -> wire::QuestQuickLaunchRsp {
-    wire::QuestQuickLaunchRsp {
-        retcode: Retcode::QUEST_QUICK_LAUNCH_OPENSTATE_OFF.0,
-        quest_id: req.quest_id,
-        is_enter_focus_mode: req.is_enter_focus_mode,
-        ..Default::default()
-    }
-}
-
 /// Refuses every unlock: no external system unlocks quests.
 pub(crate) fn on_unlock_external_system(
     _: &mut World,

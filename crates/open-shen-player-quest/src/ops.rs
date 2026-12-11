@@ -141,13 +141,14 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
 
-    // Ended trials clear once the outermost drain has ended.
+    // Ended trials and a dangling focus clear once the outermost drain has ended.
     let idle = world
         .get::<QuestOps>(player)
         .is_some_and(|ops| ops.draining == Draining::Idle);
 
     if idle {
         crate::exec::clear_ended_trials(world, player, DelNotify::Send);
+        crate::focus::drop_dangling(world, player);
     }
 }
 
