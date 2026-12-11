@@ -1239,6 +1239,16 @@
               }
             }
           },
+          "409": {
+            "description": "`identity_taken`, when the sign-in that linked the pair first unlinked it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -1265,6 +1275,7 @@
           "invalid_api_key",
           "invalid_identity",
           "account_deleted",
+          "identity_taken",
           "internal",
           "unavailable"
         ]
