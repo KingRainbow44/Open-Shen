@@ -9847,14 +9847,13 @@ Crates: player-quest (`content/mod.rs`, `content/`, `trigger.rs`), game (seam `q
 - [x] **QST-213** The realm objective `ENTER_MY_HOME_WORLD`: any listed home scene, in the player's own home.
   - unit-tested: player-quest `enter_my_home_world_takes_any_listed_scene_of_the_owners_home`; game `only_the_owners_own_home_world_scene_is_their_home`
   - [x] **In-game:** type `quest accept @<uid> 7165401 force`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
-- [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, or standing in it at the refresh; leaving never resets it.
-  - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`
-  - [x] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
+- [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, a transfer finishing in it, or standing in it at the refresh; leaving never resets it.
+  - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`, `present_at_specific_scene_sets_when_a_transfer_finishes_in_its_scene`, `a_finished_transfer_accepts_quests_waiting_on_being_there`, `a_present_step_started_before_the_location_exists_finishes_on_the_transfer`
+  - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
     - partial: every step of main 6037 has accept data, step 603701 (`Inferred`) accepted once 303616 finishes / the other 34 steps hold only the seed's
     - waiting: server data (079 "Quest accept data")
   - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the player is still in scene 20299; it finishes at once, without leaving and entering again.
     - waiting: server data (079 "Quest accept data")
-  - unit-tested: player-quest `present_at_specific_scene_sets_when_a_transfer_finishes_in_its_scene`, `a_finished_transfer_accepts_quests_waiting_on_being_there`
   - [ ] **In-game:** `quest accept @<uid> 600244 force` (`PRESENT_AT_SPECIFIC_SCENE` 20276) in the same breath as a same-scene teleport inside scene 20276, so the step starts while the teleport is unanswered; once the teleport completes the step finishes.
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`

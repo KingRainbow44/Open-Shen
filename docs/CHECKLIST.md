@@ -381,8 +381,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `AddQuestProgress`, so none of its six Lua notify keys there has a sender (079 "Server group,
   block and scene Lua"). Bug beside it: a `PRESENT_AT_SPECIFIC_SCENE` step (600244) started while
   a same-scene teleport is still unanswered never finishes, as the start check reads no location
-  then and a same-scene entry raises no scene entered event (fix on branch
-  `fix/player-quest-same-scene-present`, untested in-game). Tests: QST-91, QST-214.
+  then and a same-scene entry raises no scene entered event (the player-quest side is fixed,
+  untested in-game). Tests: QST-91, QST-214.
 - [ ] **C-57** Main 75197's 7519703 giving NPC 21814 sits in dynamic group 133008043, which no
   step registers (079 "Quest accept data"); with `dynamicgroup reg` the main completes. Tests:
   QST-94.
