@@ -16,6 +16,8 @@ base64 = "0.23"
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 bytes = "1.12.1"
 clap = { version = "4.6.7", features = ["derive", "env"] }
+fluent-syntax = "0.12.0"
+fluent-templates = { version = "0.15.1", default-features = false, features = ["macros", "walkdir"] }
 futures-util = "0.3.34"
 heck = "0.5.0"
 hmac = "0.13.0"
@@ -61,6 +63,7 @@ open-shen-feature-widget = { path = "crates/open-shen-feature-widget" }
 open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }
 open-shen-gcg-engine = { path = "crates/open-shen-gcg-engine" }
+open-shen-i18n = { path = "crates/open-shen-i18n" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
 open-shen-multi = { path = "src/open-shen-multi" }
