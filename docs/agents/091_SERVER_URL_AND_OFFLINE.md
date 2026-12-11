@@ -128,34 +128,39 @@ Windows:
    read only, so it succeeds. The server never runs elevated when a lower level exists (human,
    2026-12-11): the exe, its folder and `UserDir` are user-writable (a swap before the hash, a DLL
    beside the exe, hostile files in `UserDir`), so an elevated server is an escalation path
-   whatever the hash says. The hash stays as an integrity check. With UAC off the server starts
-   anyway (human, 2026-12-11): every process of that user already runs elevated, so there is no
-   lower privilege level to protect. The game's `Elevation` comes from `TokenElevation`, then
-   `TokenElevationType`: elevated with `TokenElevationTypeDefault` (no split token) is `UacOff`
-   (the built-in Administrator lands here too, for the same reason); any other elevated type is
-   `Elevated`, so an unexpected value never yields an elevated server. `launch(game, shell_token)`
-   decides:
+   whatever the hash says. The hash stays as an integrity check. With UAC really off the server
+   starts anyway (human, 2026-12-11): every process of that user already runs elevated, so there
+   is no lower privilege level to protect. `elevation(elevated, kind, enable_lua,
+   same_user_as_shell)` decides from the game's `TokenElevation` and `TokenElevationType`,
+   `EnableLUA` (REG_DWORD under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`)
+   and whether the game's `TokenUser` SID equals the desktop shell's. `UacOff` needs all three:
+   `EnableLUA` is 0 (missing or unreadable counts as UAC on), the game's token is elevated with
+   `TokenElevationTypeDefault`, and its user is the shell's. Anything else elevated is
+   `Elevated`, among it the built-in Administrator with UAC on (also `Default`, unsplit), a game
+   run as SYSTEM or as another admin through runas or a credential prompt, a full-token network
+   logon, any other elevation type, and a shell that can't be read. The UAC slider at "Never notify" leaves
+   `EnableLUA` at 1, so it is not UAC off. `launch(game, unelevated_shell_token)` then decides:
 
    | Game | Unelevated shell token | Launch |
    |---|---|---|
-   | `Unelevated` | any | `Plain`: `CreateProcessW` with the game's own token |
-   | `UacOff` | not asked | `Plain`: `CreateProcessW` with the game's own, elevated token |
+   | `Unelevated` | not asked | `Plain`: `CreateProcessW` with the game's own token |
+   | `UacOff` | ignored (the shell is elevated too) | `Plain`: `CreateProcessW` with the game's own, elevated token |
    | `Elevated` | yes | `ShellToken`: `CreateProcessWithTokenW` with the shell's token |
    | `Elevated` | no | `Refuse`: message box and exit, never an elevated server |
 
-   `UacOff` uses the game's token, not the shell's: with no split token nothing of that user runs
-   lower, so the seclogon detour gains nothing, and the server still starts when no shell window
-   exists. `UserDir` is then touched as the game, unimpersonated, which is safe for the same
-   reason. Refusing stays for `Elevated` without an unelevated shell token (no shell window, the
-   shell unreadable, or an elevated shell started with UAC on): a lower level exists there and we
-   cannot reach it.
+   `UacOff` uses the game's token, not the shell's: nothing of that user runs lower, so the
+   seclogon detour gains nothing. `UserDir` is then touched as the game, unimpersonated, which is
+   safe for the same reason. `Elevated` with another user than the shell's runs the server as
+   the desktop user when the shell is unelevated. Refusing stays for `Elevated` without an
+   unelevated shell token (no shell window, the shell unreadable, or an elevated shell): the box
+   says to start the game without "Run as administrator", or to make sure Explorer is running.
 
    The shell's token: `GetShellWindow` -> `GetWindowThreadProcessId` -> `OpenProcess` ->
-   `OpenProcessToken` -> `DuplicateTokenEx` (primary), refused when `TokenElevation` says the
-   shell itself is elevated. Only an `Elevated` game tries it: `CreateProcessWithTokenW` needs
-   `SeImpersonatePrivilege`, which only the elevated token holds, and an unelevated game's token
-   is already the user's. The token is taken before any file is touched, so a refused launch
-   writes nothing.
+   `OpenProcessToken` -> `DuplicateTokenEx` (primary). It serves the SID check whatever its
+   elevation, and is used to start the server only when `TokenElevation` says it is unelevated.
+   Only an elevated game looks it up: `CreateProcessWithTokenW` needs `SeImpersonatePrivilege`,
+   which only the elevated token holds, and an unelevated game's token is already the user's.
+   The token is taken before any file is touched, so a refused launch writes nothing.
 4. `UserDir` is user-writable, so a junction or object-manager link there could turn an elevated
    create into an arbitrary one. With the shell's token, every `UserDir` operation (the `server`
    folder, the config read and write, the log create) runs while impersonating it
@@ -172,7 +177,8 @@ Windows:
    across the `CreateProcess*` call. On the plain path that log is the only inherited handle
    (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`); the secondary logon service takes no attribute list and
    passes the std handles alone. Arguments: `--config <path> --watch-pid <game pid>`.
-7. Resume it, close the file handle.
+7. Resume it, close the file handle. A failed `ResumeThread` terminates the suspended server and
+   is a start failure, so the instance mutex isn't held by a child that never runs.
 8. Stop: the server watches the game itself. `--watch-pid` (bootstrap, both the all-in-one and
    the lone servers) opens the pid with `SYNCHRONIZE` on Windows, polls `kill(pid, 0)` every
    500 ms on Unix, and requests the normal graceful shutdown once it exits, however it exits:
@@ -219,6 +225,9 @@ Known and left as they are (human to decide):
 
 - Offline trusts whatever answers on the local port once ours is up, as the regular edition
   trusts `localhost`.
+- With UAC really off the server runs elevated. Another standard account on the PC that can
+  write the server's folder or `UserDir` (a custom folder on a non-system drive, say) could plant
+  files the elevated server loads. No owner or ACL check is done on either.
 
 `--server` wins over the offline server: with it given, nothing is started.
 
