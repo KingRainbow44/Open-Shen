@@ -28,6 +28,12 @@ pub enum QuestTrigger {
     },
     /// A successful `SceneTransToPointReq`.
     ManualTransport,
+    /// A transfer completed in `scene_id`, a same-scene one included.
+    ///
+    /// Only the `PRESENT_AT_SPECIFIC_SCENE` accepts and contents hear it.
+    TransferFinished {
+        scene_id: SceneId,
+    },
     LeaveQuestSceneRange {
         quest: QuestId,
     },
@@ -271,6 +277,9 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         QuestTrigger::EnterScene { .. } => {
             lifecycle::rearm_scene_ranges(world, player);
             set_unsettled(world, player, None);
+            accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
+        }
+        QuestTrigger::TransferFinished { .. } => {
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
         }
         QuestTrigger::EnterDungeon { dungeon_id } => {
@@ -844,6 +853,29 @@ mod tests {
         });
 
         trigger(&mut harness.world, harness.player, entered);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_finished_transfer_accepts_quests_waiting_on_being_there() {
+        let mut harness = with_built_conds();
+        let finished = QuestTrigger::TransferFinished { scene_id: SceneId(20299) };
+
+        trigger(&mut harness.world, harness.player, finished);
+        harness.settle();
+        assert!(harness.book().quest(PRESENT_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+
+        trigger(&mut harness.world, harness.player, finished);
         harness.settle();
 
         assert_eq!(

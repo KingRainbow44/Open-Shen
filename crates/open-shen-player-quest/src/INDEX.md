@@ -163,8 +163,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   count as leaving),
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
-  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
-  never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
+  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, a transfer finishing in it, or standing in it at
+  the refresh; leaving never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
   entered in the player's own home), `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
   any when 0, or riding it at the refresh; getting off never resets it), and the recovered
   `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh) and
@@ -535,7 +535,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger` (a dungeon
   settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or
   another scene clears it; any scene entry registers the scene and room ranges again and re-checks
-  `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a
+  `PRESENT_AT_SPECIFIC_SCENE` accepts, as does a finished transfer; a region enter only `PLAYER_ENTER_REGION` accepts, for a
   region an accept cond names; a city level re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its
   content update, an Aranara state only `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change
   only `CUR_CLIMATE` accepts, an activity open only `PERSONAL_LINE_UNLOCK` accepts (official
