@@ -146,7 +146,8 @@ pub(crate) fn check_accept(
         return Err(QuestError::CondsNotMet(quest));
     }
 
-    if source == AcceptSource::Cond && is_start_rollback(world, player, quest) {
+    let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
+    if blockable && is_start_rollback(world, player, quest) {
         return Err(QuestError::StartRolledBack(quest));
     }
 
@@ -1184,16 +1185,17 @@ mod tests {
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
-            AFTER_FAIL, BLOCKED_QUEST, CHAPTER, COMMISSION_END, COMMISSION_MAIN,
-            COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENTRANCE,
-            FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST,
-            HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR,
-            LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR,
-            MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
-            REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE,
-            ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN,
-            SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP, TestHandlers, UID, WATCH_REWIND,
-            WATCH_SINGLE, commission_step, kinds, of, test_tables,
+            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER,
+            COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT,
+            DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
+            FREE_REFRESH_QUEST, GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
+            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
+            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
+            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN,
+            REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR,
+            ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN,
+            STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
+            test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -2248,6 +2250,53 @@ mod tests {
         assert_eq!(fails_of(&harness, DEAD_FIGHT), 1);
         assert_eq!(live(&harness, DEAD_RETURN), Some(QuestState::Finished));
         assert_eq!(live(&harness, DEAD_FIGHT), Some(QuestState::Unfinished));
+    }
+
+    /// A rollback target finishing at its start accepts the step back as a post quest.
+    #[test]
+    fn a_step_its_start_rolls_back_is_not_accepted_again_as_a_post_quest_in_the_same_drain() {
+        let mut harness = Harness::new();
+        real_handlers_in_scene(&mut harness, SceneId(3));
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(BOUNCE_VAR, 1);
+
+        harness.push(accept_op(BOUNCE_BACK, AcceptSource::Cond));
+
+        assert_eq!(live(&harness, BOUNCE_BACK), Some(QuestState::Finished));
+        assert_eq!(live(&harness, BOUNCE_STEP), None);
+        assert_eq!(fails_of(&harness, BOUNCE_STEP), 1);
+    }
+
+    /// 8011: the retry fires on a finished transfer as well as on a scene entry.
+    #[test]
+    fn a_finished_transfer_accepts_a_step_refused_for_its_start_rollback_once_its_start_holds() {
+        let mut harness = leave_scene_harness(SceneId(3));
+        harness.push(QuestOp::Finish { quest: LEAVE_ENTRANCE });
+        assert_eq!(live(&harness, LEAVE_ROOM), None);
+        stand_in(&mut harness, LEAVE_ROOM_SCENE);
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::TransferFinished { scene_id: LEAVE_ROOM_SCENE },
+        );
+        harness.settle();
+
+        assert_eq!(live(&harness, LEAVE_ROOM), Some(QuestState::Unfinished));
+        assert_eq!(fails_of(&harness, LEAVE_ROOM), 1);
+    }
+
+    #[test]
+    fn a_scene_entry_leaves_a_refused_step_of_a_finished_main_alone() {
+        let mut harness = leave_scene_harness(SceneId(3));
+        harness.push(QuestOp::Finish { quest: LEAVE_ENTRANCE });
+        harness.push(QuestOp::FinishParent { main: LEAVE_MAIN });
+        assert!(harness.book().parent(LEAVE_MAIN).is_some());
+
+        enter(&mut harness, LEAVE_ROOM_SCENE, Entered::Other);
+
+        assert_eq!(live(&harness, LEAVE_ROOM), None);
     }
 
     #[test]

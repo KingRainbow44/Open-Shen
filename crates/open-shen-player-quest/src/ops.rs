@@ -208,7 +208,7 @@ pub(crate) fn claim_rollbacks(
     fresh
 }
 
-/// Keeps `quest` from its conds' accepts until the drain ends, so its rollback can't loop.
+/// Keeps `quest` from cond and post quest accepts until the drain ends, so a rollback can't loop.
 pub(crate) fn hold_start_rollback(world: &mut World, player: Entity, quest: QuestId) {
     if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
         ops.start_rollbacks.insert(quest);
