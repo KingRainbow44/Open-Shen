@@ -72,7 +72,7 @@ and the registration page.
   at `PAGE_PATH`, `/hk4e/announcement/index.html`).
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
-  `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
+  `PassportRetcode` with the `AccountError` mapping, the ban, throttle and unverified email texts.
 - `src/http/gacha/details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
   up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
   items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the

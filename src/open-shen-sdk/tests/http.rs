@@ -551,6 +551,42 @@ async fn a_throttled_login_answers_with_the_retry_message() {
     assert_eq!(retcode(&answer), -1);
 }
 
+const VERIFYING: &str = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                         require_email_verification = true";
+const VERIFY_TEXT: &str = "Verify your email address before you log in.";
+
+#[tokio::test]
+async fn logins_of_an_unverified_email_answer_the_verify_text() {
+    let harness = harness(VERIFYING).await;
+    let id = harness.create("traveler").await;
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -111, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -1, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+
+    let email = Some("traveler@example.com");
+    let now = UnixMillis::now();
+    harness
+        .store
+        .set_account_email(id, email, Some(now), now)
+        .await
+        .unwrap();
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&login), 0, "{login}");
+    let token = login["data"]["account"]["token"].as_str().unwrap();
+
+    harness
+        .store
+        .set_account_email(id, email, None, now)
+        .await
+        .unwrap();
+    let answer = harness.granter_login(&id.0.to_string(), token).await;
+    assert_eq!(retcode(&answer), -111, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+}
+
 #[tokio::test]
 async fn password_logins_for_a_banned_account_succeed() {
     let harness = harness("").await;

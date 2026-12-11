@@ -93,7 +93,9 @@ impl ApiRetcode {
             AccountError::Password(PasswordError::Length(_)) | AccountError::Name(_) => {
                 Self::ParameterError
             }
-            AccountError::Password(_) | AccountError::Throttled { .. } => Self::LoginFailed,
+            AccountError::Password(_)
+            | AccountError::Throttled { .. }
+            | AccountError::EmailUnverified => Self::LoginFailed,
             AccountError::UnknownAccount | AccountError::WrongPassword | AccountError::Deleted => {
                 Self::AccountNotFound
             }
@@ -207,6 +209,9 @@ fn refusal_text(error: &AccountError) -> Option<String> {
                 "Too many failed logins. Try again in {minutes} minutes."
             ))
         }
+        AccountError::EmailUnverified => {
+            Some("Verify your email address before you log in.".to_owned())
+        }
         _ => None,
     }
 }
@@ -244,6 +249,7 @@ mod tests {
             (AccountError::TokenRejected, -3201, -101),
             (AccountError::Deleted, -216, -3203),
             (AccountError::Throttled { retry_after_secs: 1 }, -111, -1),
+            (AccountError::EmailUnverified, -111, -1),
             (
                 AccountError::Password(PasswordError::PlainRefused),
                 -111,

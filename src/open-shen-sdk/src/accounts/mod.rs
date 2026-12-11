@@ -290,6 +290,7 @@ impl Accounts {
                 .await?;
         }
         check_not_deleted(&account)?;
+        self.check_email_verified(&account)?;
         let session = self
             .issue(account.id, TokenKind::Session, self.ttl.session, now)
             .await?;
@@ -333,7 +334,10 @@ impl Accounts {
         session: &str,
         now: UnixMillis,
     ) -> Result<IssuedToken, AccountError> {
-        self.login_session(account, session, now).await?;
+        let row = self.login_session(account, session, now).await?;
+        // A session from before the switch, or before an email change, must not reach the gate.
+        self.check_email_verified(&row)?;
+
         self.issue(account, TokenKind::Combo, self.ttl.combo, now)
             .await
     }
@@ -668,6 +672,16 @@ impl Accounts {
         }
 
         self.limiter.clear(key);
+
+        Ok(())
+    }
+
+    /// An account without an email has nothing to verify, so it always passes.
+    fn check_email_verified(&self, row: &AccountRow) -> Result<(), AccountError> {
+        if self.require_email_verification && row.email.is_some() && row.email_verified_at.is_none()
+        {
+            return Err(AccountError::EmailUnverified);
+        }
 
         Ok(())
     }
