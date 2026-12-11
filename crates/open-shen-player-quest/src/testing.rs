@@ -186,6 +186,16 @@ pub(crate) const ROLLBACK_ENTRANCE: QuestId = QuestId(92101);
 pub(crate) const ROLLBACK_FIGHT: QuestId = QuestId(92102);
 pub(crate) const ROLLBACK_MAIN: MainQuestId = MainQuestId(921);
 pub(crate) const ROLLBACK_VAR: u32 = 9003;
+/// 8011's shape: `LEAVE_ENTRANCE` finished accepts the other three, `LEAVE_VAR` 1 accepts it.
+pub(crate) const LEAVE_ENTRANCE: QuestId = QuestId(92201);
+/// The rewind step `LEAVE_ROOM` rolls back to.
+pub(crate) const LEAVE_DOOR: QuestId = QuestId(92202);
+/// Fails on leaving `LEAVE_ROOM_SCENE`, rolling back to `LEAVE_DOOR`.
+pub(crate) const LEAVE_ROOM: QuestId = QuestId(92203);
+pub(crate) const LEAVE_SIDE: QuestId = QuestId(92204);
+const LEAVE_MAIN: MainQuestId = MainQuestId(922);
+pub(crate) const LEAVE_ROOM_SCENE: SceneId = SceneId(20180);
+pub(crate) const LEAVE_VAR: u32 = 9008;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -745,6 +755,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(mirror_sub(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
+    subs.extend(leave_scene_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
@@ -993,6 +1004,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
         main_row(ROLLBACK_MAIN, PlayMode::All),
+        main_row(LEAVE_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         MainQuestRow {
             kind: MainQuestType::Daily,
@@ -2129,6 +2141,44 @@ fn rollback_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<S
     }];
 
     vec![entrance, fight]
+}
+
+fn leave_scene_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(LEAVE_VAR), 1],
+    )];
+    let entrance = sub(LEAVE_ENTRANCE, LEAVE_MAIN, 1, var_set);
+
+    let mut door = sub(
+        LEAVE_DOOR,
+        LEAVE_MAIN,
+        2,
+        state(LEAVE_ENTRANCE, QuestState::Finished),
+    );
+    door.is_rewind = true;
+
+    let scene = i64::from(LEAVE_ROOM_SCENE.0);
+    let mut room = sub(
+        LEAVE_ROOM,
+        LEAVE_MAIN,
+        3,
+        state(LEAVE_ENTRANCE, QuestState::Finished),
+    );
+    room.fail_cond = vec![content(QuestContentType::LeaveScene, &[scene, 0])];
+    room.fail_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![LEAVE_DOOR.0.to_string().into()],
+    }];
+
+    let side = sub(
+        LEAVE_SIDE,
+        LEAVE_MAIN,
+        4,
+        state(LEAVE_ENTRANCE, QuestState::Finished),
+    );
+
+    vec![entrance, door, room, side]
 }
 
 fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

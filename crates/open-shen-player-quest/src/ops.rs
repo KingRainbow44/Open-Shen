@@ -128,6 +128,8 @@ pub(crate) struct QuestOps {
     draining: Draining,
     /// Each queued shared restart's chain of starts that led to it, oldest restart first.
     restarts: BTreeMap<QuestId, VecDeque<Vec<QuestId>>>,
+    /// Steps a rollback removed failed: their conds can't accept them again this drain.
+    failed_rollbacks: BTreeSet<QuestId>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -202,6 +204,21 @@ pub(crate) fn claim_rollbacks(
     }
 
     fresh
+}
+
+/// Keeps a step a rollback removed failed from its conds' accepts until the drain ends.
+///
+/// Else a step failing at its start refresh fails, rolls back and is accepted again forever.
+pub(crate) fn hold_failed_rollback(world: &mut World, player: Entity, quest: QuestId) {
+    if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
+        ops.failed_rollbacks.insert(quest);
+    }
+}
+
+pub(crate) fn is_failed_rollback(world: &World, player: Entity, quest: QuestId) -> bool {
+    world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.failed_rollbacks.contains(&quest))
 }
 
 /// Whether `op` still waits in the queue of the drain now running.
@@ -281,6 +298,7 @@ pub(crate) fn push_with(
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
         queue.restarts.clear();
+        queue.failed_rollbacks.clear();
     }
 }
 

@@ -29,7 +29,10 @@ use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::occupancy;
-use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
+use crate::ops::{
+    AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, hold_failed_rollback, is_failed_rollback,
+    push, push_all,
+};
 use crate::reads::WorldReads;
 use crate::scripts::QuestScripts;
 use crate::scripts::rewind;
@@ -102,6 +105,11 @@ pub(crate) fn check_accept(
         .ok_or(QuestError::NotLive(quest))?;
     if book.quest(quest).is_some() {
         return Err(QuestError::Exists(quest));
+    }
+
+    let by_conds = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
+    if by_conds && is_failed_rollback(world, player, quest) {
+        return Err(QuestError::FailedThisDrain(quest));
     }
 
     let data = tables(world);
@@ -570,7 +578,8 @@ fn remove(
     let mut book = world
         .get_mut::<QuestBook>(player)
         .ok_or(QuestError::NotLive(quest))?;
-    book.quests
+    let removed = book
+        .quests
         .remove(&quest)
         .ok_or(QuestError::NotLive(quest))?;
     if let Some(uid) = notify::uid(world, player) {
@@ -578,6 +587,10 @@ fn remove(
     }
 
     if kind == RemoveKind::Rollback {
+        if removed.state == QuestState::Failed {
+            hold_failed_rollback(world, player, quest);
+        }
+
         drop_held(world, player, quest);
         occupancy::release_on_rollback(world, player, quest);
     } else {
@@ -1128,11 +1141,13 @@ mod tests {
             AFTER_FAIL, BLOCKED_QUEST, CHAPTER, COMMISSION_END, COMMISSION_MAIN,
             COMMISSION_SIBLING, COMMISSION_TASK, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT,
             FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER,
-            HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL,
-            PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
-            ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
-            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP,
-            TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
+            HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ROOM,
+            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
+            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN,
+            REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR,
+            ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN,
+            STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
+            test_tables,
         },
         vars::quest_global_var,
     };
@@ -2055,6 +2070,64 @@ mod tests {
         assert!(book.parent(ROLLBACK_MAIN).is_some());
         let sent = harness.sent();
         assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+    }
+
+    /// `LEAVE_ENTRANCE` running with real handlers, the player standing in scene 3.
+    fn leave_scene_harness() -> Harness {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .insert_resource(Handlers { conds: CONDS, contents: CONTENTS, execs: EXECS });
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::ZERO)),
+            ..WorldReads::default()
+        });
+
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(LEAVE_VAR, 1);
+
+        harness.push(accept_op(LEAVE_ENTRANCE, AcceptSource::Cond));
+        harness.sent();
+        harness.clear_events();
+
+        harness
+    }
+
+    /// 8011 outside 20180: 801101 failed into its rollback once, 801112 accepted again.
+    #[test]
+    fn a_step_failed_into_a_rollback_is_not_accepted_again_in_the_same_drain() {
+        let mut harness = leave_scene_harness();
+
+        harness.push(QuestOp::Finish { quest: LEAVE_ENTRANCE });
+
+        let book = harness.book();
+        assert!(book.quest(LEAVE_ROOM).is_none());
+        let live = |quest| book.quest(quest).map(|live| live.state);
+        assert_eq!(live(LEAVE_DOOR), Some(QuestState::Unfinished));
+        assert_eq!(live(LEAVE_SIDE), Some(QuestState::Unfinished));
+        let fails = harness
+            .quest_states()
+            .into_iter()
+            .filter(|&changed| changed == (LEAVE_ROOM, QuestState::Failed))
+            .count();
+        assert_eq!(fails, 1);
+    }
+
+    #[test]
+    fn the_next_drain_accepts_a_step_a_rollback_removed_failed() {
+        let mut harness = leave_scene_harness();
+        harness.push(QuestOp::Finish { quest: LEAVE_ENTRANCE });
+        assert!(harness.book().quest(LEAVE_ROOM).is_none());
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((LEAVE_ROOM_SCENE, Vec3::ZERO)),
+            ..WorldReads::default()
+        });
+
+        harness.push(accept_op(LEAVE_ROOM, AcceptSource::Cond));
+
+        let room = harness.book().quest(LEAVE_ROOM).map(|live| live.state);
+        assert_eq!(room, Some(QuestState::Unfinished));
     }
 
     #[test]
