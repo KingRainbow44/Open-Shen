@@ -47,6 +47,7 @@ use crate::{
         PersonalLineUnlocked, QuestStateChanged,
     },
     exec::{ExecCx, ExecError, ExecHandler},
+    focus::OPEN_STATE_QUEST_FOCUS,
     gate::Gate,
     gate::handler::ACTIVITY,
     gate::handler::EXPLORATION,
@@ -83,8 +84,6 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const MAIN: MainQuestId = MainQuestId(901);
 /// `OPEN_STATE_QUEST_QUICKLAUNCH_NK`, which gates the launch row of `QUEST`.
 pub(crate) const QUICK_LAUNCH_OPEN_STATE: u32 = 5811;
-/// `OPEN_STATE_QUEST_FOCUS`.
-pub(crate) const FOCUS_OPEN_STATE: u32 = 4601;
 /// `OPEN_STATE_QUEST_QUICKLAUNCH_DURIN`, for `REWIND` and `HIGH_QUEST`: rows that keep conds.
 pub(crate) const PLAIN_LAUNCH_OPEN_STATE: u32 = 6205;
 pub(crate) const QUEST: QuestId = QuestId(90101);
@@ -1817,7 +1816,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         open_state(4104),
         open_state(4105),
         open_state(QUICK_LAUNCH_OPEN_STATE),
-        open_state(FOCUS_OPEN_STATE),
+        open_state(OPEN_STATE_QUEST_FOCUS.0),
         open_state(PLAIN_LAUNCH_OPEN_STATE),
     ];
     let level_lock = LevelLockRow {

@@ -18,7 +18,7 @@ use crate::ops::AcceptSource;
 use crate::state::{QuestBook, QuestState};
 use crate::{api, tables};
 
-const OPEN_STATE_QUEST_FOCUS: OpenStateId = OpenStateId(4601);
+pub(crate) const OPEN_STATE_QUEST_FOCUS: OpenStateId = OpenStateId(4601);
 
 /// The rows name their open state; the excel holding the ids is keyed by number only.
 const LAUNCH_OPEN_STATES: [(&str, u32); 12] = [
@@ -267,8 +267,8 @@ mod tests {
     use crate::ops::QuestOp;
     use crate::persist::{from_bin, to_bin};
     use crate::testing::{
-        FOCUS_OPEN_STATE, HIGH_QUEST, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST,
-        QUICK_LAUNCH_OPEN_STATE, REWIND, TestHandlers, UID, of,
+        HIGH_QUEST, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST, QUICK_LAUNCH_OPEN_STATE,
+        REWIND, TestHandlers, UID, of,
     };
 
     fn open(harness: &mut Harness, id: u32) {
@@ -305,7 +305,7 @@ mod tests {
     fn focused_harness() -> Harness {
         let mut harness = Harness::new();
         open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
-        open(&mut harness, FOCUS_OPEN_STATE);
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
         assert_eq!(launch(&mut harness, true), Retcode::SUCC);
         harness.sent();
 
@@ -396,7 +396,7 @@ mod tests {
     fn a_focus_launch_enters_focus_and_marks_the_parent() {
         let mut harness = Harness::new();
         open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
-        open(&mut harness, FOCUS_OPEN_STATE);
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
         harness.sent();
 
         assert_eq!(launch(&mut harness, true), Retcode::SUCC);
@@ -429,7 +429,7 @@ mod tests {
     fn a_focus_launch_of_a_row_without_the_skip_flag_is_refused() {
         let mut harness = Harness::new();
         open(&mut harness, PLAIN_LAUNCH_OPEN_STATE);
-        open(&mut harness, FOCUS_OPEN_STATE);
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
 
         assert_eq!(
             launch_of(&mut harness, REWIND, true),
@@ -443,7 +443,7 @@ mod tests {
     fn a_second_main_cannot_take_the_focus() {
         let mut harness = Harness::new();
         open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
-        open(&mut harness, FOCUS_OPEN_STATE);
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
         let player = harness.player;
         harness.world.get_mut::<QuestBook>(player).unwrap().focus = Some(MainQuestId(902));
 
@@ -466,7 +466,7 @@ mod tests {
     fn a_launch_is_refused_while_another_player_is_in_the_world() {
         let mut harness = Harness::new();
         open(&mut harness, QUICK_LAUNCH_OPEN_STATE);
-        open(&mut harness, FOCUS_OPEN_STATE);
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
         harness.set_players(2);
 
         assert_eq!(launch(&mut harness, true), Retcode::BAN_OPEARATE_FOCUS);
