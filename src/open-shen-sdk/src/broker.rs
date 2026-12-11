@@ -28,6 +28,7 @@ use tracing::{Instrument, debug, error, warn};
 use crate::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, CreateAccount, NewAccountSource,
 };
+use crate::api::auth::ApiKeys;
 use crate::audit::Audit;
 use crate::settings::{SettingError, SettingKey, Settings};
 
@@ -56,6 +57,8 @@ pub struct Sdk {
     pub accounts: Accounts,
     pub settings: Settings,
     pub audit: Audit,
+    /// The `/api/v1` keys the admin API manages; kept even without `[sdk.frontend]`.
+    pub keys: ApiKeys,
 }
 
 struct Shared {
@@ -852,6 +855,7 @@ mod tests {
             updated_at: UnixMillis(6),
             password_changed_at: UnixMillis(0),
             country: String::new(),
+            email_verified_at: None,
         }
     }
 

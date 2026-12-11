@@ -192,3 +192,36 @@ async fn a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdo
     let asked = timeout(WAIT, gate.request(&route, &verify, &Context::default())).await;
     assert!(asked.unwrap().is_err(), "a listener still answered");
 }
+
+#[tokio::test]
+async fn run_serves_the_account_api_only_with_a_frontend_section() {
+    let bus = InProcessBus::new();
+    let shutdown = CancellationToken::new();
+    let without = free_address().await;
+    let sdk = broker(&bus, Scope::Global, ServiceKind::Sdk);
+    let plain = tokio::spawn(run(config("", without), sdk, shutdown.clone()));
+
+    let with = free_address().await;
+    let sdk = broker(&bus, Scope::Global, ServiceKind::Sdk);
+    let frontend = config("[sdk.frontend]\ncors_origins = []", with);
+    let api = tokio::spawn(run(frontend, sdk, shutdown.clone()));
+
+    let spec = |address: SocketAddr| async move {
+        let url = format!("http://{address}/api/v1/openapi.json");
+        loop {
+            match reqwest::get(&url).await {
+                Ok(response) => break response.status().as_u16(),
+                Err(_) => tokio::task::yield_now().await,
+            }
+        }
+    };
+    assert_eq!(timeout(WAIT, spec(with)).await.unwrap(), 200);
+    assert_eq!(timeout(WAIT, spec(without)).await.unwrap(), 404);
+
+    let wrong_method = reqwest::Client::new().get(format!("http://{with}/api/v1/login"));
+    let wrong_method = wrong_method.send().await.unwrap().status().as_u16();
+    assert_eq!(wrong_method, 405);
+    shutdown.cancel();
+    plain.await.unwrap().unwrap();
+    api.await.unwrap().unwrap();
+}

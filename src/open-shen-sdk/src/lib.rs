@@ -1,6 +1,7 @@
 //! The sdk server: accounts, tokens and the client-facing HTTP endpoints.
 
 pub mod accounts;
+pub mod api;
 pub mod audit;
 pub mod broker;
 pub mod config;
@@ -11,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
 use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::{DataError, Store};
@@ -23,6 +25,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::accounts::{Accounts, run_sweep};
+use crate::api::FrontendState;
+use crate::api::auth::ApiKeys;
 use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
@@ -48,6 +52,8 @@ pub enum SdkError {
     PasswordKey(String),
     #[error("turnstile: {0}")]
     Turnstile(String),
+    #[error("sdk.frontend.key_file: {0}")]
+    ApiKeys(String),
     #[error("{0}")]
     State(#[from] StateError),
     #[error("sdk.pack_path: {0}")]
@@ -72,12 +78,18 @@ pub async fn start(
     let turnstile = turnstile(&config, client.clone())?;
 
     let store = Arc::new(Store::connect(&config.database).await?);
+    let key_file = config
+        .frontend
+        .as_ref()
+        .and_then(|frontend| frontend.key_file.as_deref());
     let services = Sdk {
         accounts: Accounts::new(store.clone(), &config, key.clone()),
         settings: Settings::new(store.clone()),
-        audit: Audit::new(store, config.audit_keep_days),
+        audit: Audit::new(store.clone(), config.audit_keep_days),
+        keys: ApiKeys::load(store, key_file).map_err(SdkError::ApiKeys)?,
     };
     let accounts = services.accounts.clone();
+    let api = frontend_api(&config, &services, turnstile.clone());
 
     let pack = load_pack(config.pack_path.clone()).await?;
     let (history, details) = gacha_pages(&config, &accounts, &broker, pack.clone())?;
@@ -91,15 +103,30 @@ pub async fn start(
     let background = spawn_background(&config, &broker, &services, stopping).await?;
 
     let register = Register::new(services.accounts, turnstile, config.http.clone());
-    Ok(HttpService {
-        listen: config.http.listen,
-        router: register
-            .router()
-            .merge(http::router(state))
-            .merge(history.router())
-            .merge(details.router()),
-        background,
-    })
+    let mut router = register
+        .router()
+        .merge(http::router(state))
+        .merge(history.router())
+        .merge(details.router());
+    if let Some(api) = api {
+        router = router.merge(api);
+    }
+
+    Ok(HttpService { listen: config.http.listen, router, background })
+}
+
+/// `/api/v1`, or `None` without `[sdk.frontend]`.
+fn frontend_api(
+    config: &SdkConfig,
+    services: &Sdk,
+    turnstile: Option<Turnstile>,
+) -> Option<Router> {
+    let frontend = config.frontend.clone()?;
+    let accounts = services.accounts.clone();
+    let keys = services.keys.clone();
+    let state = FrontendState::new(accounts, keys, frontend, config.http.clone(), turnstile);
+
+    Some(api::router(state))
 }
 
 /// The wish history and details pages, each with a `static_dir` override if one exists.

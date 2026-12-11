@@ -9,20 +9,48 @@ and the registration page.
 
 ---
 
+- `openapi.json`: The OpenAPI 3.1 description of `/api/v1`: every operation with its caller as
+  `security`, every error code in `x-error-codes`; `api::tests` keep it in sync with the routes.
 - `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
+- `src/accounts/email.rs`: Email verification and change on `Accounts`.
 - `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
   per account and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
+- `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
+  earlier token of its kind) and `redeem_one_time` (spent even when expired).
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
+- `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
+- `src/accounts/self_service.rs`: Account status, delete and reactivate from the website.
+- `src/accounts/social.rs`: Sign-in identities from outside providers on `Accounts`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
   `still_shows`, whether a row still carries a queued change.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
   `run_sweep` task (accounts and the audit retention, at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
+- `src/accounts/web_login.rs`: Website password sign-in and registration on `Accounts`.
+- `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
+  end all.
+- `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.
+- `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
+  constant time; create, list, revoke), `read_key_file`, `ApiKeyCaller`, `WebSession`, the
+  per-route `authenticate` layer.
+- `src/api/body.rs`: `Body<T>`, the JSON body extractor answering `bad_request`.
+- `src/api/config.rs`: `[sdk.frontend]` (`FrontendConfig`: `frontend_url`, `cors_origins`,
+  `key_file`, `require_email_verification`, token TTLs) and its checks.
+- `src/api/email.rs`: The email verification and change token and redeem routes.
+- `src/api/error.rs`: `ErrorCode` (code, status, game retcode, message), `ApiError` and its
+  JSON body, the `AccountError` mapping.
+- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer.
+- `src/api/mod.rs`: `FrontendState`, `Caller`, the route table and `router` (`/api/v1`, CORS,
+  JSON 404 and 405), the spec sync tests.
+- `src/api/password.rs`: Password change, reset token and reset routes.
+- `src/api/session.rs`: `POST /register`, `/login` and `/logout`.
+- `src/api/social.rs`: Social sign-in and link, the identity list and unlink.
+- `src/api/view.rs`: `AccountView`, `SessionView`, `SignedIn`, the bodies the routes share.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
@@ -31,7 +59,7 @@ and the registration page.
   but its own region's
   `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
   for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
-- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
+- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
@@ -97,7 +125,7 @@ and the registration page.
   `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
   for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
-  registration router, `http::router` and the wish history and details pages; a failing task
+  registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task
   stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
@@ -117,8 +145,11 @@ and the registration page.
   script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
+- `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation
+  checks, one module per endpoint group.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.
 - `tests/broker.rs`: Every `G.sdk.*` rpc and both change topics on the in-process broker.
+- `tests/fixtures/frontend.keys`: Test-only `[sdk.frontend] key_file` with the `website` key.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,

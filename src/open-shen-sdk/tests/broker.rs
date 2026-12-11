@@ -6,6 +6,7 @@ use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{NewAccount, SettingRow, Store};
 use open_shen_protobuf::Message;
 use open_shen_sdk::accounts::{Accounts, ClientPassword, CreateAccount, NewAccountSource};
+use open_shen_sdk::api::auth::ApiKeys;
 use open_shen_sdk::audit::Audit;
 use open_shen_sdk::broker::{ListenerEnded, Sdk, serve};
 use open_shen_sdk::load_config;
@@ -59,6 +60,7 @@ async fn harness() -> Harness {
         accounts: accounts.clone(),
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), 0),
+        keys: ApiKeys::load(store.clone(), None).unwrap(),
     };
     let bus = InProcessBus::new();
     let server = broker(&bus, Scope::Global, ServiceKind::Sdk);

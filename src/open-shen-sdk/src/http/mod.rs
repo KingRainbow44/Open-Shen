@@ -264,7 +264,7 @@ pub(crate) async fn bounded<T>(
 }
 
 /// Query strings are never logged: they carry tokens.
-async fn log_request(request: Request, next: Next) -> Response {
+pub(crate) async fn log_request(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let started = Instant::now();

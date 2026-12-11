@@ -1,10 +1,17 @@
 mod authkey;
+mod email;
 mod limiter;
 mod name;
+mod one_time;
 mod password;
+mod recovery;
+mod self_service;
+mod social;
 mod standing;
 mod sweep;
 mod token;
+mod web_login;
+mod web_session;
 
 use std::fmt::Display;
 use std::net::IpAddr;
@@ -25,14 +32,27 @@ use zeroize::Zeroizing;
 pub use authkey::{Authkey, AuthkeyOwner};
 pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
+pub use one_time::OneTimeKind;
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
+pub(crate) use standing::standing;
 pub use standing::{BanUntil, Standing};
 pub use sweep::{SWEEP_EVERY, run_sweep};
+pub(crate) use token::sha256_hex;
 pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
+
+const REVOKED_ON_DELETE: [TokenKind; 7] = [
+    TokenKind::Session,
+    TokenKind::Combo,
+    TokenKind::Authkey,
+    TokenKind::WebSession,
+    TokenKind::PasswordReset,
+    TokenKind::EmailVerify,
+    TokenKind::EmailChange,
+];
 
 /// Read once the write lock is held, so stamps follow commit order.
 ///
@@ -54,6 +74,7 @@ pub struct Accounts {
     auto_create: bool,
     defaults: PermissionSet,
     ttl: TokenTtl,
+    require_email_verification: bool,
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
     changed: Arc<Mutex<Option<ChangeSender>>>,
@@ -127,6 +148,24 @@ pub enum AccountError {
     UsernameTaken,
     #[error("email is taken")]
     EmailTaken,
+    #[error("the email address is not verified")]
+    EmailUnverified,
+    #[error("an email address is required")]
+    EmailRequired,
+    #[error("the account has no email address")]
+    NoEmail,
+    #[error("the email address is already verified")]
+    EmailAlreadyVerified,
+    #[error("the current password is wrong")]
+    CurrentPasswordWrong,
+    #[error("identity: {0}")]
+    InvalidIdentity(String),
+    #[error("the identity is linked to another account")]
+    IdentityTaken,
+    #[error("no such identity on this account")]
+    UnknownIdentity,
+    #[error("the account's last way to sign in")]
+    LastSignInMethod,
     #[error("hash: {0}")]
     Hash(#[from] CryptoError),
     #[error("storage: {0}")]
@@ -138,6 +177,7 @@ impl From<DataError> for AccountError {
         match error {
             DataError::UsernameTaken(_) => Self::UsernameTaken,
             DataError::EmailTaken(_) => Self::EmailTaken,
+            DataError::IdentityTaken { .. } => Self::IdentityTaken,
             other => Self::Store(other),
         }
     }
@@ -151,6 +191,7 @@ impl Accounts {
         let defaults = config
             .default_permission_set()
             .expect("sdk.default_permissions checked by load_config");
+        let frontend = config.frontend.clone().unwrap_or_default();
         Self {
             store,
             key,
@@ -163,7 +204,12 @@ impl Accounts {
                 session: Duration::from_secs(config.session_token_ttl_secs),
                 combo: Duration::from_secs(config.combo_token_ttl_secs),
                 authkey: Duration::from_secs(config.authkey_ttl_secs),
+                web_session: Duration::from_secs(frontend.web_session_ttl_secs),
+                password_reset: Duration::from_secs(frontend.password_reset_ttl_secs),
+                email_verify: Duration::from_secs(frontend.email_verification_ttl_secs),
+                email_change: Duration::from_secs(frontend.email_change_ttl_secs),
             },
+            require_email_verification: frontend.require_email_verification,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             limiter: Arc::new(LoginLimiter::new(
                 NonZeroU32::new(config.login_failures_per_account)
@@ -178,6 +224,11 @@ impl Accounts {
 
     pub(crate) fn registration_open(&self) -> bool {
         self.registration_open
+    }
+
+    /// `[sdk.frontend] require_email_verification`.
+    pub fn requires_email_verification(&self) -> bool {
+        self.require_email_verification
     }
 
     /// Whether the patched client encrypts ma-passport fields, which carry no `is_crypto` flag.
@@ -526,6 +577,7 @@ impl Accounts {
             kind: TokenKind::Authkey,
             created_at: now,
             expires_at,
+            detail: None,
         };
 
         self.insert_token(&token, now).await?;
@@ -606,7 +658,9 @@ impl Accounts {
             throttled(format_args!("to account {}", account.id), retry_after_secs)
         })?;
 
-        if !verify(password, account.password_hash.clone()).await? {
+        // An empty hash is a passwordless account, which no password opens.
+        let hash = account.password_hash.clone();
+        if hash.is_empty() || !verify(password, hash).await? {
             reserved.keep();
             address.keep();
             debug!("wrong password for account {}", account.id);
@@ -647,6 +701,7 @@ impl Accounts {
             kind,
             created_at: now,
             expires_at,
+            detail: None,
         };
 
         self.insert_token(&token, now).await?;
@@ -660,7 +715,12 @@ impl Accounts {
         let row = self.get(AccountKey::Id(token.account_id)).await?;
         let admitted = match token.kind {
             TokenKind::Authkey => check_active(&row, now),
-            TokenKind::Session | TokenKind::Combo => check_not_deleted(&row),
+            TokenKind::Session
+            | TokenKind::Combo
+            | TokenKind::WebSession
+            | TokenKind::PasswordReset
+            | TokenKind::EmailVerify
+            | TokenKind::EmailChange => check_not_deleted(&row),
         };
 
         if let Err(refused) = admitted {
@@ -672,13 +732,9 @@ impl Accounts {
     }
 
     async fn revoke_tokens(&self, account: AccountId) -> Result<(), AccountError> {
-        self.store
-            .delete_tokens(account, TokenKind::Session)
-            .await?;
-        self.store.delete_tokens(account, TokenKind::Combo).await?;
-        self.store
-            .delete_tokens(account, TokenKind::Authkey)
-            .await?;
+        for kind in REVOKED_ON_DELETE {
+            self.store.delete_tokens(account, kind).await?;
+        }
 
         Ok(())
     }

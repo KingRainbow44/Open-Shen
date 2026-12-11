@@ -462,6 +462,7 @@ async fn verify_stoken_with_an_expired_token_answers_relogin_required() {
         kind: TokenKind::Session,
         created_at: UnixMillis(past.0 - 1000),
         expires_at: past,
+        detail: None,
     };
     harness.store.insert_token(&token).await.unwrap();
     let body = json!({ "mid": id.0.to_string(), "stoken": secret.expose() });
