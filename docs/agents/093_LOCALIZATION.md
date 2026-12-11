@@ -159,3 +159,7 @@ For the agents moving strings into `.ftl` files after this.
 # Progress
 
 - [12-11-2026] (17:55:00) Design written.
+- [12-11-2026] (18:30:00) Framework built: the i18n crate, `Lang` mapping, `Context` and `Args`
+  locale, summaries resolved in help, GM talk and the admin list, the console setting, Crowdin
+  config, `gacha reload` moved (ACC-390, its check waiting on a ja-JP translation). The admin
+  server and the CLI still answer in en-US; their `language` settings come with their strings.
