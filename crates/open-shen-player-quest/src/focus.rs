@@ -15,7 +15,7 @@ use crate::gate::Gate;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{self, audience};
 use crate::ops::AcceptSource;
-use crate::state::QuestBook;
+use crate::state::{QuestBook, QuestState};
 use crate::{api, tables};
 
 const OPEN_STATE_QUEST_FOCUS: OpenStateId = OpenStateId(4601);
@@ -187,6 +187,11 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
             debug!("quick launch of {quest} refused: {error:?}");
             Retcode::FAIL
         })?;
+
+        if !started(world, player, quest) {
+            debug!("quick launch of {quest} left it unstarted");
+            return Err(Retcode::FAIL);
+        }
     }
 
     if let (Some((scene_id, point_id)), Some(uid)) = (row.trans_point(), notify::uid(world, player))
@@ -203,6 +208,14 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
     }
 
     Ok(())
+}
+
+/// False for a step its accept refused at the drain or its chapter keeps waiting.
+fn started(world: &World, player: Entity, quest: QuestId) -> bool {
+    world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .is_some_and(|live| live.state != QuestState::Unstarted)
 }
 
 pub(crate) fn on_quick_launch(
@@ -253,9 +266,8 @@ mod tests {
     use super::*;
     use crate::ops::QuestOp;
     use crate::persist::{from_bin, to_bin};
-    use crate::state::QuestState;
     use crate::testing::{
-        FOCUS_OPEN_STATE, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST,
+        FOCUS_OPEN_STATE, HIGH_QUEST, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST,
         QUICK_LAUNCH_OPEN_STATE, REWIND, TestHandlers, UID, of,
     };
 
@@ -459,6 +471,16 @@ mod tests {
 
         assert_eq!(launch(&mut harness, true), Retcode::BAN_OPEARATE_FOCUS);
         assert!(harness.book().quest(QUEST).is_none());
+    }
+
+    #[test]
+    fn a_launch_whose_step_cannot_start_answers_fail() {
+        let mut harness = Harness::new();
+        open(&mut harness, PLAIN_LAUNCH_OPEN_STATE);
+
+        assert_eq!(launch_of(&mut harness, HIGH_QUEST, false), Retcode::FAIL);
+        let state = harness.book().quest(HIGH_QUEST).map(|quest| quest.state);
+        assert_eq!(state, Some(QuestState::Unstarted));
     }
 
     #[test]
