@@ -373,7 +373,25 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   data"), and the pack's groups newer than official 4.0 data carry members only, no triggers (079
   "Server group, block and scene Lua"). Workaround: `dynamicgroup reg`, then `quest finish` for a
   step a group would finish. The pack now carries 600404's register of 133507034 and the group's
-  monster death trigger (in-game check not yet run); 600406 and 600407 still lack theirs.
+  monster death trigger (QST-71, run 2026-12-11); 600406 and 600407 still lack theirs.
+- [ ] **C-55** Main 5000 stops at 500013: no group Lua in the pack sends its "500013" Lua notify
+  (079 "Server group, block and scene Lua"). Past it, by console, the main completes. Tests:
+  QST-91.
+- [ ] **C-56** Main 6002 stops at 600230 and 600207: no scene 20276 group calls
+  `AddQuestProgress`, so none of its six Lua notify keys there has a sender (079 "Server group,
+  block and scene Lua"). Bug beside it: a `PRESENT_AT_SPECIFIC_SCENE` step (600244) started while
+  a same-scene teleport is still unanswered never finishes, as the start check reads no location
+  then and a same-scene entry raises no scene entered event. Tests: QST-91.
+- [ ] **C-57** Main 75197's 7519703 giving NPC 21814 sits in dynamic group 133008043, which no
+  step registers (079 "Quest accept data"); with `dynamicgroup reg` the main completes. Tests:
+  QST-94.
+- [ ] **C-58** Main 8011 accepted outside scene 20180 locks up the session: 801101's
+  `LEAVE_SCENE` 20180 fail cond is set by the accept refresh, its `ROLLBACK_QUEST` re-accepts it,
+  and fail and rollback repeat until the quest ops guard drops them and the gate closes the
+  session; it repeats at the next login. Many post-3.4 mains pair `LEAVE_SCENE` with
+  `ROLLBACK_QUEST` (8010, 8012, 5028, 6015, 6019, 7026, ...). Tests: QST-87.
+- [ ] **C-59** Main 77115 stops at 7711505: no group Lua in the pack sends its "Q7711505" Lua
+  notify (079 "Server group, block and scene Lua"). Tests: QST-94.
 
 ## 2. Unbuilt work
 
