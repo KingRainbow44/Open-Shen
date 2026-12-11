@@ -2243,8 +2243,9 @@ its permission node).
   its start) and 8011's 801103 (fails on entering the own world, an event, and is re-accepted
   by 801114's start). Now `run_start` asks `rolls_back_at_start` before the start refresh: when
   the refresh would settle the step and the settling exec list holds a `ROLLBACK_QUEST`, the
-  step goes into `QuestOps.start_rollbacks` for the drain, and only a `Cond` accept of it whose
-  conds hold is refused (`QuestError::StartRolledBack`). Each refusal also lands in
+  step goes into `QuestOps.start_rollbacks` for the drain, and a `Cond` or `PostQuest` accept of
+  it whose conds hold is refused (`QuestError::StartRolledBack`; the post form closes the loop
+  where the rollback target finishes at its own start and accepts the step as its post quest). Each refusal also lands in
   `QuestOps.start_refused`, which outlives the drain (not saved: a login rederives it); every
   `EnterScene` and `TransferFinished` trigger takes the set and accepts each step of a live
   parent whose start would no longer roll back, keeping the rest. The finish form is covered
@@ -2254,4 +2255,6 @@ its permission node).
   the rollback (7107806's target resets the time var it reads). Tests, `lifecycle`: the 8011
   loop drain (one fail), the next drain in 20180, a scene entry outside 20180 then in it (the
   retry), 801103's event fail and 10003's post quest retry; the last three were seen failing
-  on the blanket hold. Not unit tested: the client's view (QST-87, 8010 to 8012 checks).
+  on the blanket hold. Later: the post quest loop test (seen failing on the `Cond`-only refusal),
+  the retry on `TransferFinished` and an entry whose main finished. Not unit tested: the
+  client's view (QST-87, 8010 to 8012 checks).
