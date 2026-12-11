@@ -1138,11 +1138,17 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 - [ ] 001's crate table gains `open-shen-plugin-host`, by the human or on their word (mechanism 9
   and the global-services exception are already in).
-- [ ] Add `wasmtime`, `wasmtime-wasi` and `wasmtime-wasi-http` to `[workspace.dependencies]`,
+- [x] Add `wasmtime`, `wasmtime-wasi` and `wasmtime-wasi-http` to `[workspace.dependencies]`,
   `wasm32-wasip2` to `rust-toolchain.toml`. Measure the clean build time and binary size increase
   and record them in this plan, with the state of wasmtime's native component async.
-- [ ] `src/open-shen-plugin-sdk`: the WIT package (phase 1 subset), the Rust guest crate,
-  `export_plugin!`, AGPL licence files, `CHANGELOG.md`.
+  - wasmtime 51.0.1 with the three crates linked (sync WASI 0.2 and HTTP): clean release build
+    1m33s, clean debug build 1m03s on the development machine; a release binary grows by
+    29.8 MB, 20.8 MB stripped.
+  - Native component async: `component-model-async` is a default wasmtime feature in 51, but
+    `wasmtime-wasi`'s WASI 0.3 module calls itself experimental and not ready for production.
+    Tickets stay.
+- [x] `src/open-shen-plugin-sdk`: the WIT package (the whole v0.1 surface), the Rust guest crate,
+  `export_plugin!`, `CHANGELOG.md`; examples and committed fixtures (`tools/plugin-fixtures.sh`).
 
 ### Phase 1: game events, commands and logging (v0 minimal, 8 to 10 days)
 
@@ -1254,3 +1260,8 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   in the guest SDKs over tickets; world and thread instance modes so JavaScript, Python and C# get
   world access; operator-only filesystem, network and environment flags. The eight gaps found in
   review are fixed in 3.3 to 3.10. 001 gained mechanism 9 and the global-services exception.
+- [12-11-2026] (18:58:00) Phase 0 built on `feat/plugin-host`, except 001's crate table (the
+  human's). The WIT is the whole v0.1 surface. Calls the plan left open: `lua-value` tables index
+  a side list, since WIT types cannot nest themselves; `on-reply` takes a typed `reply` variant;
+  `game` reads are `count-item` and `quest-state-of`, as WIT refuses a function named like a type;
+  packet injection takes a `packet-target`. Fixtures are in `src/open-shen-plugin-sdk/fixtures/`.
