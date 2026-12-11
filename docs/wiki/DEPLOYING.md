@@ -330,6 +330,12 @@ layout, it is at `https://<PUBLIC_DOMAIN>/account/register` with a domain, or
 
 To close the page again, take the override out of `COMPOSE_FILE` and run `up -d`.
 
+To send players to your own account website instead, put
+`OPEN_SHEN__SDK__FRONTEND__FRONTEND_URL: <address>` in the override's `environment:` block in place
+of the three variables above, and drop the secret. The page and the client's "Register now" button
+then redirect to `<address>/register`.
+[CONFIGURATION.md](CONFIGURATION.md#the-account-website-sdkfrontend) describes the section.
+
 ## HTTPS with a domain
 
 Without a domain, the split layout's Caddy serves plain HTTP on port 80. To serve HTTPS:
