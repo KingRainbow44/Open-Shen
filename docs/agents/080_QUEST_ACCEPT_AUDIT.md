@@ -2054,7 +2054,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     play a talk once.
   - The walk's `WorldReads::talk_gadget` answers the gadget the talk row's `extraLoadMarkId`
     names, as the client talks to that gadget, so `SET_GADGET_STATE` no longer refuses every
-    gadget talk in the sceneless walk.
+    gadget talk in the sceneless walk (narrowed to scripted gadgets on 12-11, below).
   - Tests, unit, in `chain.rs`: a talk two steps finish on is played again once its begin conds
     hold for the later step; one whose begin conds name only the earlier step stalls `Spent`; a
     Lua key and a plot two steps finish on are raised again; a gadget talk setting its gadget's
@@ -2077,7 +2077,38 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     never runs; the server takes both in play.
   - Data gap: 25033. 2503302's finish exec unregisters group 133504103, whose key 1335041031
     2503303 finishes on, so 2503303 must be live with 2503302 (its seeded row waits on 2503302's
-    finish). The walk now raises the key again and lets it past.
+    finish). The walk raised the key again here and let it past; it stalls there again since the
+    fix below.
   - No server gap: `NpcTalkReq` checks no begin conds (QST-97), each plot and key send moves every
     live step (QST-42, QST-210), and none of `COMPLETE_TALK`, `FINISH_PLOT` or `LUA_NOTIFY` is
     re-read at accept, as official 3.4. No in-game check: the walk is a static tool.
+- [12-11-2026] (04:58:53) Same branch, fixes after two reviews found the walk let mains end that a
+  player stalls on. Design, tests first (each seen failing before its fix, but for the two table
+  and function-return scan tests, added with the scan fix):
+  - `analysis/group_scripts.rs`: `GroupScripts::scan` reads every `Scene/<N>/scene<N>_group<id>.lua`
+    with the `Common` scripts it requires: the configs under `gadgets`, and each
+    `AddQuestProgress` (and `TLA_add_quest_progress`) site's key, resolved through the script's
+    literal fields, locals and `..` chains, with its trigger's `trigger_count` (0, or a function
+    no trigger names: no limit; the field left out: once, as the Lua loader reads it). A key
+    built where the scan can't follow is matched by the literal text around it. The example
+    passes it to the walk with `ChainCheck::with_scripts`; without it a gadget talk is refused
+    and keys stay unchecked, as on `main`.
+  - A gadget talk's `SET_GADGET_STATE` holds only on a config its group's script lists under
+    `gadgets`, as the server's `talk_gadget` needs a `Gadget` entity.
+  - A Lua key is not raised once ended steps unregistered every group that sends it, a key no
+    script names belonging to its `<group><n>` group. A main that ends having raised a key more
+    often than its sites send it, or a key with no site at all, stalls `Spent` at the first step
+    that did. A talk beginning on `QUEST_COND_GADGET_TALK_STATE_EQUAL` is not played again, and
+    `FINISH_PLOT` on plot 0 never holds.
+  - Chain check, end / stall: before the branch 3.4 1,867 / 129, later 2,136 / 375; branch head
+    before these fixes 1,882 / 114 and 2,177 / 334; now 1,830 / 166 and 1,544 / 967. 685 mains
+    that ended at branch head stall now, 52 3.4 and 633 later; none ends that stalled. 13024,
+    74217 and 75121 stall on a talk gadget no group script lists; 25033 stalls at 2503303 on key
+    1335041031; 73298 at 7329802; 383, 388, 421, 994, 996, 1024, 70064 and 74104 on plot 0. Of
+    the 674 key stalls, 669 (44 3.4, 625 later) name a key no group or `Common` script of the
+    pack quotes, checked by a text search of the scripts. The other five have a site and were
+    not traced against official: 40011 and 40012 need a key of group 144002901 after 4001105 and
+    4001207 unregistered it; 70141, 71821 and 11200 raise a key of a once-only trigger more
+    often than it fires. 3020, 11019, 19043, 23019, 70003, 71006 and 79029 still end (pack test
+    `with_its_group_scripts_the_chain_check_stalls_on_their_gaps_only`). No in-game check: the
+    walk is a static tool.
