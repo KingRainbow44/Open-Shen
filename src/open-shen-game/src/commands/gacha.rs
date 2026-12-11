@@ -1,6 +1,7 @@
 //! `gacha reload`: the pack's gacha tables read again into every world on this game.
 
-use open_shen_commands::{Args, CommandDef, Failure, Reply, Text, command, literal};
+use open_shen_commands::{Args, CommandDef, Failure, Reply, command, literal};
+use open_shen_i18n::Locale;
 use tracing::warn;
 
 use super::handler::Handler;
@@ -8,32 +9,30 @@ use crate::runtime::RuntimeEnv;
 
 pub(crate) fn gacha() -> CommandDef<Handler> {
     command("gacha", "command.gacha")
-        .summary("Read the pack's gacha tables again and swap them into every world on this game.")
+        .summary("command-gacha-summary")
         .then(literal("reload").runs(Handler::Local(reload)))
 }
 
-fn reload(env: &RuntimeEnv, _: Args) -> Result<Reply, Failure> {
+fn reload(env: &RuntimeEnv, args: Args) -> Result<Reply, Failure> {
+    let locale = args.locale();
     let (rows, worlds) = crate::seam::gacha::reload(env).map_err(|error| {
         warn!("gacha reload kept the old tables: {error}");
-        Failure::refused(
-            "The gacha tables stay as they were, since the pack's gacha tables did not load. The \
-             server log has the details.",
-        )
+        Failure::refused(locale.text("command-gacha-reload-failed"))
     })?;
 
-    let reloaded = Text::new()
-        .plain("Reloaded ")
-        .counted(rows as i64, "gacha banner row", "gacha banner rows")
-        .plain(" into ")
-        .counted(worlds as i64, "world", "worlds")
-        .plain(".");
+    Ok(Reply::success(reloaded(locale, rows, worlds)))
+}
 
-    Ok(Reply::success(reloaded))
+fn reloaded(locale: Locale, rows: usize, worlds: usize) -> String {
+    let args = [("rows", rows.into()), ("worlds", worlds.into())];
+
+    locale.format("command-gacha-reloaded", &args)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::registry::CommandRegistry;
     use crate::commands::testing::{Ran, refused, run};
 
     #[test]
@@ -41,5 +40,24 @@ mod tests {
         assert!(matches!(run(gacha(), "gacha RELOAD"), Ran::Local(_)));
         assert!(refused(gacha(), "gacha").starts_with("Error: "));
         assert!(refused(gacha(), "gacha reload now").starts_with("Error: "));
+    }
+
+    #[test]
+    fn the_reload_reply_and_summary_come_from_the_locale_files() {
+        let registry = CommandRegistry::new(vec![gacha()]).unwrap();
+        let tree = &registry.trees().commands()[0];
+
+        assert_eq!(
+            reloaded(Locale::JaJp, 1, 2),
+            "Reloaded 1 gacha banner row into 2 worlds."
+        );
+        assert_eq!(
+            tree.summary_in(Locale::JaJp),
+            "Read the pack's gacha tables again and swap them into every world on this game."
+        );
+        assert_ne!(
+            Locale::EnUs.text("command-gacha-reload-failed"),
+            "command-gacha-reload-failed"
+        );
     }
 }

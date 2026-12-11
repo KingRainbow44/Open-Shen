@@ -43,7 +43,8 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait; the seam
   registers it with feature-exploration's and world-gadget's plugins.
 - `gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's gacha `reload`
-  on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered.
+  on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered. Its
+  summary and replies are Fluent messages in `command-gacha.ftl`, in the caller's locale.
 - `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
   `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
   `start_by_console`, and `hp <player> char <id> <hp> [opponent]|card <guid> <hp>` (the
