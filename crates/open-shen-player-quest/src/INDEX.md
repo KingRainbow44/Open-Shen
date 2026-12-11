@@ -10,10 +10,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 - `analysis/chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world
   through the real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
-  `External`, `Client`, `Group` for a global var only group Lua writes), every client event fired
-  once (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its `Outcome`, `Stall` and
-  server-data touchpoints, `era` (`Official` rows or not), `broken_execs` (`ExecFinding`, `Missing`)
-  and `render_json`.
+  `External`, `Client`, `Group` for a global var only group Lua writes), a client event fired
+  once per content that needs it (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its
+  `Outcome`, `Stall` and server-data touchpoints, `era` (`Official` rows or not), `broken_execs`
+  (`ExecFinding`, `Missing`) and `render_json`.
 - `analysis/mod.rs`: Static check module list: the chain check and the accept shape check.
 - `analysis/shape/accept_text.rs`: Accept rows for steps with no accept row from text facts (the
   client's successor links, the wiki's requirement): a main's first step waits on each named main's

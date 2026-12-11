@@ -2042,3 +2042,42 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [12-05-2026] (07:07:18) The live pack carries accept rows for 7066604, 7066704, 7066801 and
   7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), the four steps the 11-26 lines
   above left with none (079 "Quest accept data").
+- [12-11-2026] (03:58:21) On `fix/player-quest-chain-spent`, Design step 4 ("fires at most once in
+  a walk") reworked for the later-era `Spent` stalls. Design, written before the tests:
+  - A live step's `FINISH_PLOT` or `LUA_NOTIFY` content raises its plot or key once per content
+    (the guard is `Spent::Content(step, index)`, no longer the plot or key), so a later step
+    finishing on the same plot or key gets it raised again: official raises one each time the
+    client or group sends it. An accept cond on a Lua key still takes it once.
+  - A live step's `COMPLETE_TALK` or `COMPLETE_ANY_TALK` content plays a talk already played
+    again, once per step, only while its begin conds hold now (the 7.2 client offers a talk
+    whenever they hold, and `NpcTalkReq` checks none, QST-97). Side talks and accept conds still
+    play a talk once.
+  - The walk's `WorldReads::talk_gadget` answers the gadget the talk row's `extraLoadMarkId`
+    names, as the client talks to that gadget, so `SET_GADGET_STATE` no longer refuses every
+    gadget talk in the sceneless walk.
+  - Tests, unit, in `chain.rs`: a talk two steps finish on is played again once its begin conds
+    hold for the later step; one whose begin conds name only the earlier step stalls `Spent`; a
+    Lua key and a plot two steps finish on are raised again; a gadget talk setting its gadget's
+    state finishes its step. No in-game check: the walk is a static tool.
+- [12-11-2026] (04:13:13) Same branch, built and measured on 7.2.0-gacha-next. One rule added
+  while tracing 14044: a live step's talk, plot or Lua key that would fail the step rather than
+  finish it (its fail comb holds with the event counted, its finish comb does not) fires only once
+  nothing else moves, as a player meets 1404417 before the talk that would fail 1404410 (test
+  `a_talk_a_step_also_fails_on_waits_for_the_step_s_other_objectives`). A talk is heard once per
+  step rather than once per content, so a `COMPLETE_ANY_TALK` whose first talk is refused still
+  plays the next (test `an_any_talk_content_plays_its_next_talk_once_the_first_is_refused`). Chain check before and
+  after: 3.4 1,867 / 129 to 1,882 / 114 end / stall, later 2,136 / 375 to 2,177 / 334; no main
+  that reached its end stalls now. Later `Spent` stalls 51 to 9.
+  - The 35 later `Spent` mains traced one by one: 34 are walk artefacts, 1 a data gap. 29 now
+    reach their end. 73238, 15033 and 74124 get past the event and stall later: 7323835 and
+    7323836 each finish on the other's finish under AND (`Cycle`); 1503308 waits on an AND of
+    three global vars; 7412403's `ROLLBACK_QUEST` to 7412402 drops 7412404 each time (`Cycle`).
+    75129 and 75208 keep `Spent`: talk 7512944's `NOTIFY_GROUP_LUA` exec needs a group scene the
+    sceneless walk lacks, and talk 7515011 writes a var of main 75150, which a one-main walk
+    never runs; the server takes both in play.
+  - Data gap: 25033. 2503302's finish exec unregisters group 133504103, whose key 1335041031
+    2503303 finishes on, so 2503303 must be live with 2503302 (its seeded row waits on 2503302's
+    finish). The walk now raises the key again and lets it past.
+  - No server gap: `NpcTalkReq` checks no begin conds (QST-97), each plot and key send moves every
+    live step (QST-42, QST-210), and none of `COMPLETE_TALK`, `FINISH_PLOT` or `LUA_NOTIFY` is
+    re-read at accept, as official 3.4. No in-game check: the walk is a static tool.
