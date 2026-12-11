@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -9,6 +10,7 @@ use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::analysis::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
+use open_shen_player_quest::analysis::group_scripts::GroupScripts;
 use open_shen_player_quest::analysis::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::daily::{ChestTier, chest_tier, set_by_gm};
@@ -172,6 +174,47 @@ fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var()
         "{:?}",
         report.outcome
     );
+}
+
+/// Each walks past a talk gadget, plot or Lua key the pack's scripts provide.
+const ENDS_ON_SCRIPTS: [u32; 7] = [3020, 11019, 19043, 23019, 70003, 71006, 79029];
+
+/// A talk on a gadget no group script lists, a key nothing sends, and plot 0.
+fn script_gaps() -> [(u32, u32, Stall); 7] {
+    let talk = |talk| Stall::Spent(Touch::Talk(TalkId(talk)));
+    let key = |key: &str| Stall::Spent(Touch::LuaNotify(key.into()));
+    let plot_0 = || Stall::ContentNeverHolds("QUEST_CONTENT_FINISH_PLOT".into());
+
+    [
+        (996, 99601, plot_0()),
+        (13024, 1302407, talk(1302407)),
+        (25033, 2503303, key("1335041031")),
+        (70064, 7006405, plot_0()),
+        (73298, 7329802, key("7329802")),
+        (74217, 7421703, talk(7421703)),
+        (75121, 7512102, talk(7512102)),
+    ]
+}
+
+#[test]
+fn with_its_group_scripts_the_chain_check_stalls_on_their_gaps_only() {
+    let (Some(data), Some(pack)) = (real_pack(), std::env::var_os("OPEN_SHEN_TEST_PACK")) else {
+        return;
+    };
+
+    let scripts = GroupScripts::scan(&Path::new(&pack).join("Scripts")).unwrap();
+    let check = ChainCheck::new(data).with_scripts(scripts);
+
+    for main in ENDS_ON_SCRIPTS {
+        let report = check.walk(MainQuestId(main));
+        assert_eq!(report.outcome, Outcome::ReachesEnd, "main {main}");
+    }
+
+    for (main, step, stall) in script_gaps() {
+        let report = check.walk(MainQuestId(main));
+        let stalled = Outcome::Stalls { step: QuestId(step), stall };
+        assert_eq!(report.outcome, stalled, "main {main}");
+    }
 }
 
 /// 3.4 steps whose `Official` accept cond leaves a param blank, which reads as 0.

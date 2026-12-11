@@ -1,6 +1,6 @@
 //! Writes `docs/data/quest-chain-check.md` and the per-step JSON of every main.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
@@ -10,6 +10,7 @@ use std::sync::Arc;
 use open_shen_player_quest::analysis::chain::{
     ChainCheck, ChainReport, Era, ExecFinding, Missing, Outcome, broken_execs, render_json,
 };
+use open_shen_player_quest::analysis::group_scripts::GroupScripts;
 use open_shen_resources::{Area, Lang, NameKind, PackDir, ResourcePack, ResourcesConfig};
 
 const USAGE: &str =
@@ -40,9 +41,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() })?;
     let data = Arc::new(ResourcePack::load_from(&pack, &AREAS)?);
-    let groups = scene_groups(&pack.root().join("Scripts/Scene"))?;
+    let scripts = GroupScripts::scan(&pack.root().join("Scripts"))?;
+    let groups = scripts.groups().clone();
 
-    let check = ChainCheck::new(data.clone());
+    let check = ChainCheck::new(data.clone()).with_scripts(scripts);
     let quests = data.quest();
     let mut reports = Vec::new();
     let mut execs = Vec::new();
@@ -65,29 +67,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(json, render_json(&reports, &execs))?;
 
     Ok(())
-}
-
-/// Group ids from the script names: `Scripts/Scene/3/scene3_group133001.lua`.
-fn scene_groups(scenes: &Path) -> Result<BTreeSet<u32>, Box<dyn Error>> {
-    let mut groups = BTreeSet::new();
-    for scene in fs::read_dir(scenes)? {
-        let scene = scene?.path();
-        if !scene.is_dir() {
-            continue;
-        }
-
-        for script in fs::read_dir(scene)? {
-            let name = script?.file_name();
-            let group: Option<u32> = name
-                .to_str()
-                .and_then(|name| name.strip_suffix(".lua"))
-                .and_then(|stem| stem.split_once("_group"))
-                .and_then(|(_, id)| id.parse().ok());
-            groups.extend(group);
-        }
-    }
-
-    Ok(groups)
 }
 
 fn render(data: &ResourcePack, reports: &[ChainReport], execs: &[ExecFinding]) -> String {

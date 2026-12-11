@@ -10,11 +10,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 - `analysis/chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world
   through the real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
-  `External`, `Client`, `Group` for a global var only group Lua writes), a client event fired
-  once per content that needs it (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its
+  `External`, `Client`, `Group` for a global var only group Lua writes), a plot or Lua key raised
+  once per content that needs it and a talk once per step (`Touch`, `Touchpoint`), time var
+  waits; `with_scripts` adds `GroupScripts`, so a gadget talk needs a scripted gadget and a Lua
+  key a send site, none sent after its group is unregistered; `ChainReport` with its
   `Outcome`, `Stall` and server-data touchpoints, `era` (`Official` rows or not), `broken_execs`
   (`ExecFinding`, `Missing`) and `render_json`.
-- `analysis/mod.rs`: Static check module list: the chain check and the accept shape check.
+- `analysis/group_scripts.rs`: `GroupScripts` from the pack's group scripts and the `Common` they
+  require: each group's gadget configs and each `AddQuestProgress` key's send sites and groups
+  (`Sends`, by trigger count; keys built at runtime matched by their literal text).
+- `analysis/mod.rs`: Static check module list: the chain check, its group script scan and the
+  accept shape check.
 - `analysis/shape/accept_text.rs`: Accept rows for steps with no accept row from text facts (the
   client's successor links, the wiki's requirement): a main's first step waits on each named main's
   single `finishParent` step and the named adventure rank, a shown step right after a shown step on

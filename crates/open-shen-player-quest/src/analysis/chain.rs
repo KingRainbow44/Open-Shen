@@ -15,6 +15,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
+use super::group_scripts::GroupScripts;
 use crate::api::{accept, force_accept, parent_state, state};
 use crate::cond::{self, CondCx};
 use crate::content::reach;
@@ -121,7 +122,7 @@ pub enum Stall {
     TalkNeverBegins(TalkId),
     /// The talk an AND still needs, its begin conds clashing with a talk already played.
     ExclusiveTalks(TalkId),
-    /// Used before the step that needs it was live.
+    /// Used up before the step that needs it was live, or no script sends it often enough.
     Spent(Touch),
     ContentNeverHolds(Box<str>),
     Failed,
@@ -210,6 +211,8 @@ pub struct ChainCheck {
     /// The 7.2 client's groups per global var, for the vars no exec writes.
     var_groups: BTreeMap<u32, Box<[u32]>>,
     in_cycle: BTreeSet<QuestId>,
+    /// `None` leaves every Lua key sendable and refuses every gadget talk.
+    scripts: Option<Arc<GroupScripts>>,
 }
 
 impl ChainCheck {
@@ -240,7 +243,12 @@ impl ChainCheck {
             writers,
             var_groups,
             in_cycle,
+            scripts: None,
         }
+    }
+
+    pub fn with_scripts(self, scripts: GroupScripts) -> Self {
+        Self { scripts: Some(Arc::new(scripts)), ..self }
     }
 
     pub fn walk(&self, main: MainQuestId) -> ChainReport {
@@ -561,7 +569,17 @@ struct Walk<'a> {
     held_conds: BTreeSet<CondKey>,
     /// Quest var indexes a played talk's begin conds read, which the client may no longer pick.
     vars_read: BTreeSet<u32>,
+    /// Times each Lua key was raised.
+    raised: BTreeMap<Box<str>, u32>,
+    /// The first step raising a key more often than the scripts send it.
+    overdrawn: Option<(QuestId, Box<str>)>,
+    /// Groups an ended step's exec unregistered last.
+    unregistered: BTreeSet<u32>,
 }
+
+/// The pack's group scripts, for `loaded_gadget`.
+#[derive(Resource)]
+struct LoadedScripts(Arc<GroupScripts>);
 
 /// A cond by kind and params, as `held_conds` remembers it.
 type CondKey = (Box<str>, Vec<i64>);
@@ -631,6 +649,9 @@ impl<'a> Walk<'a> {
         };
 
         world.insert_resource(reads);
+        if let Some(scripts) = &check.scripts {
+            world.insert_resource(LoadedScripts(scripts.clone()));
+        }
 
         let player = check
             .registry
@@ -664,6 +685,9 @@ impl<'a> Walk<'a> {
             declines,
             held_conds: BTreeSet::new(),
             vars_read: BTreeSet::new(),
+            raised: BTreeMap::new(),
+            overdrawn: None,
+            unregistered: BTreeSet::new(),
         }
     }
 
@@ -775,7 +799,50 @@ impl<'a> Walk<'a> {
             .copied()
             .filter(|&step| matches!(self.state(step), QuestState::Finished | QuestState::Failed))
             .collect();
+        for &step in &ended {
+            if !self.ended_once.contains(&step) {
+                self.note_group_execs(step);
+            }
+        }
+
         self.ended_once.extend(ended);
+    }
+
+    /// Tracks the dynamic groups the step's finish or fail exec registers and unregisters.
+    fn note_group_execs(&mut self, step: QuestId) {
+        let data = self.data.clone();
+        let Some(row) = data.quest().subs.get(step) else {
+            return;
+        };
+
+        let execs = match self.state(step) {
+            QuestState::Failed => &row.fail_exec,
+            _ => &row.finish_exec,
+        };
+
+        for exec in execs {
+            let params = ExecParams::of(exec);
+            let (groups, unregisters) = match exec.kind.known() {
+                Some(QuestExecType::UnregisterDynamicGroup) => {
+                    (params.trimmed_list(0, &[',']), true)
+                }
+                Some(QuestExecType::RegisterDynamicGroupOnly) => {
+                    (params.trimmed_list(0, &[',']), false)
+                }
+                Some(QuestExecType::RegisterDynamicGroup) => {
+                    (params.trimmed_list(1, &[',']), false)
+                }
+                _ => continue,
+            };
+
+            for group in groups.unwrap_or_default() {
+                if unregisters {
+                    self.unregistered.insert(group);
+                } else {
+                    self.unregistered.remove(&group);
+                }
+            }
+        }
     }
 
     fn progress(&self, quest: QuestId) -> Vec<u32> {
@@ -874,12 +941,12 @@ impl<'a> Walk<'a> {
                 listed.into_iter().any(|talk| self.hear(step, talk))
             }
             Some(QuestContentType::FinishPlot) => {
-                if !self.spent.insert(Spent::Content(step, index)) {
+                let plot = content.params.first().copied().unwrap_or(0);
+                let plot = u32::try_from(plot).unwrap_or(0);
+                if plot == 0 || !self.spent.insert(Spent::Content(step, index)) {
                     return false;
                 }
 
-                let plot = content.params.first().copied().unwrap_or(0);
-                let plot = u32::try_from(plot).unwrap_or(0);
                 for _ in 0..times {
                     finish_plot(&mut self.world, self.player, plot);
                 }
@@ -889,7 +956,9 @@ impl<'a> Walk<'a> {
                 true
             }
             Some(QuestContentType::LuaNotify) => {
-                if !self.spent.insert(Spent::Content(step, index)) {
+                if !self.can_raise(&content.param_str)
+                    || !self.spent.insert(Spent::Content(step, index))
+                {
                     return false;
                 }
 
@@ -956,7 +1025,7 @@ impl<'a> Walk<'a> {
         }
 
         if self.spent.contains(&Spent::Talk(talk)) {
-            if !self.can_begin(talk) {
+            if !self.can_begin(talk) || self.reads_gadget_talk_state(talk) {
                 return false;
             }
             self.talk_to(step, talk);
@@ -977,13 +1046,55 @@ impl<'a> Walk<'a> {
         self.touch(step, Touch::Talk(talk));
     }
 
-    /// Raises a Lua key, which no accept cond takes again.
+    /// A replay can't tell whether the first play's `SET_GADGET_STATE` still lets it begin.
+    fn reads_gadget_talk_state(&self, talk: TalkId) -> bool {
+        let row = self.data.quest().talk.talks.get(talk);
+        let conds = row.map_or(&[][..], |row| &row.begin_cond[..]);
+
+        conds
+            .iter()
+            .any(|cond| cond.kind.known() == Some(QuestCondType::GadgetTalkStateEqual))
+    }
+
+    /// Raises a Lua key, noting a raise past what the scripts send.
     fn raise(&mut self, step: QuestId, key: &str, times: u32) {
         self.spent.insert(Spent::Lua(key.into()));
         for _ in 0..times {
             lua_notify(&mut self.world, self.player, key);
         }
+
         self.touch(step, Touch::LuaNotify(key.into()));
+
+        let raised = self.raised.entry(key.into()).or_default();
+        *raised += times;
+        let sends = self
+            .check
+            .scripts
+            .as_ref()
+            .map(|scripts| scripts.sends(key));
+        if self.overdrawn.is_none() && sends.is_some_and(|sends| !sends.covers(*raised)) {
+            self.overdrawn = Some((step, key.into()));
+        }
+    }
+
+    /// Whether a sender survives the ended steps' unregisters; unnamed keys go by `<group><n>`.
+    fn can_raise(&self, key: &str) -> bool {
+        let named = self
+            .check
+            .scripts
+            .as_ref()
+            .map(|scripts| scripts.senders(key));
+        if let Some(senders) = named.filter(|senders| !senders.is_empty()) {
+            return !senders.is_subset(&self.unregistered);
+        }
+
+        let digits = key.bytes().all(|byte| byte.is_ascii_digit());
+        let of_group = |group: &u32| {
+            let rest = key.strip_prefix(&*group.to_string());
+            rest.is_some_and(|rest| !rest.is_empty())
+        };
+
+        !(digits && self.unregistered.iter().any(of_group))
     }
 
     /// Sets the client-only vars a talk lacks, as the client's `QuestUpdateQuestVarReq` would.
@@ -1118,7 +1229,10 @@ impl<'a> Walk<'a> {
                 let talk = first_talk(&cond.params);
                 !self.spent.contains(&Spent::Talk(talk)) && self.can_begin(talk)
             }
-            Some(QuestCondType::LuaNotify) => !self.spent.contains(&Spent::Lua(lua_key(cond))),
+            Some(QuestCondType::LuaNotify) => {
+                let key = lua_key(cond);
+                !self.spent.contains(&Spent::Lua(key.clone())) && self.can_raise(&key)
+            }
             _ => true,
         }
     }
@@ -1338,7 +1452,13 @@ impl<'a> Walk<'a> {
     fn outcome(&self) -> Outcome {
         let parent = parent_state(&self.world, self.player, self.main);
         if parent == Some(ParentQuestState::Finished) {
-            return Outcome::ReachesEnd;
+            return match &self.overdrawn {
+                Some((step, key)) => {
+                    let stall = Stall::Spent(Touch::LuaNotify(key.clone()));
+                    Outcome::Stalls { step: *step, stall }
+                }
+                None => Outcome::ReachesEnd,
+            };
         }
 
         let failed = self.first_in(QuestState::Failed);
@@ -1468,6 +1588,7 @@ impl<'a> Walk<'a> {
 
                     self.why_talk(talk, after_a_talk)
                 }
+                Some(QuestContentType::FinishPlot) if first == 0 => Stall::ContentNeverHolds(name),
                 Some(QuestContentType::FinishPlot) => {
                     Stall::Spent(Touch::Plot(u32::try_from(first).unwrap_or(0)))
                 }
@@ -1544,7 +1665,7 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// The gadget the talk being played loads on, as the client talks to that one.
+/// The gadget the talk being played loads on, if its group's script lists it under `gadgets`.
 fn loaded_gadget(world: &World, player: Entity, _: EntityId) -> Option<(GroupId, ConfigId)> {
     let talk = world.get::<TalkBook>(player)?.current?;
     let data = tables(world);
@@ -1553,7 +1674,12 @@ fn loaded_gadget(world: &World, player: Entity, _: EntityId) -> Option<(GroupId,
         return None;
     };
 
-    Some((GroupId(group), ConfigId(config)))
+    let scripts = world.get_resource::<LoadedScripts>()?;
+
+    scripts
+        .0
+        .has_gadget(group, config)
+        .then_some((GroupId(group), ConfigId(config)))
 }
 
 /// The main's earliest hangout point upstream of `first`'s.
@@ -2467,22 +2593,124 @@ mod tests {
         assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
     }
 
+    /// Group `GROUP`'s key, as its scripts name it.
+    const KEY: &str = "1330011";
+
+    /// Sends `KEY` from a trigger with the given `trigger_count`, the field left out for `None`.
+    fn sending(count: Option<u32>) -> String {
+        let count = count.map_or_else(String::new, |count| format!(", trigger_count = {count}"));
+        format!(
+            "triggers = {{\n\t{{ config_id = 1, name = \"SENDS\", event = 0, source = \"\", \
+             condition = \"\", action = \"action_SENDS\"{count} }}\n}}\n\n\
+             function action_SENDS(context, evt)\n\
+             \tScriptLib.AddQuestProgress(context, \"{KEY}\")\n\
+             \treturn 0\nend\n"
+        )
+    }
+
+    fn scripted(check: ChainCheck, groups: &[(u32, &str)]) -> ChainCheck {
+        let mut scripts = GroupScripts::default();
+        for &(group, script) in groups {
+            scripts.add_group(group, script, &BTreeMap::new());
+        }
+
+        check.with_scripts(scripts)
+    }
+
+    fn notified() -> QuestContent {
+        QuestContent {
+            param_str: KEY.into(),
+            ..content(QuestContentType::LuaNotify, &[0, 0])
+        }
+    }
+
+    fn unregisters(group: u32) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(QuestExecType::UnregisterDynamicGroup),
+            params: strings(&[&group.to_string()]),
+        }
+    }
+
+    fn key_stall(step: QuestId) -> Outcome {
+        let stall = Stall::Spent(Touch::LuaNotify(KEY.into()));
+        Outcome::Stalls { step, stall }
+    }
+
     #[test]
     fn a_lua_key_two_steps_finish_on_is_raised_again_for_the_later_one() {
-        let notified = QuestContent {
-            param_str: "Q90101".into(),
-            ..content(QuestContentType::LuaNotify, &[0, 0])
-        };
         let subs = vec![
-            step(FIRST, Vec::new(), vec![notified.clone()]),
-            last(vec![notified]),
+            step(FIRST, Vec::new(), vec![notified()]),
+            last(vec![notified()]),
+        ];
+        let repeating = sending(Some(0));
+
+        let report = scripted(check(subs, Vec::new()), &[(GROUP, &repeating)]).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let raised = Touch::LuaNotify(KEY.into());
+        assert_eq!(report.touchpoints, touched([FIRST, LAST], raised));
+    }
+
+    #[test]
+    fn a_lua_key_needed_more_often_than_its_sites_send_it_is_no_clean_end() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![notified()]),
+            last(vec![notified()]),
+        ];
+        let once = sending(None);
+
+        let report = scripted(check(subs, Vec::new()), &[(GROUP, &once)]).walk(MAIN);
+
+        assert_eq!(report.outcome, key_stall(LAST));
+    }
+
+    #[test]
+    fn a_main_ending_on_a_lua_key_no_script_sends_is_no_clean_end() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![notified()]),
+        ];
+
+        let report = scripted(check(subs, Vec::new()), &[]).walk(MAIN);
+
+        assert_eq!(report.outcome, key_stall(LAST));
+    }
+
+    #[test]
+    fn a_lua_key_whose_group_an_ended_step_unregistered_is_not_raised_again() {
+        let mut first = step(FIRST, Vec::new(), vec![notified()]);
+        first.finish_exec = vec![unregisters(GROUP)];
+        let subs = vec![first, last(vec![notified()])];
+        let repeating = sending(Some(0));
+
+        let report = scripted(check(subs, Vec::new()), &[(GROUP, &repeating)]).walk(MAIN);
+
+        assert_eq!(report.outcome, key_stall(LAST));
+    }
+
+    /// `1330011` is group 133001's key though no script of it is in the pack.
+    #[test]
+    fn a_lua_key_named_after_an_unregistered_group_is_not_raised_again() {
+        let mut first = step(FIRST, Vec::new(), vec![notified()]);
+        first.finish_exec = vec![unregisters(GROUP)];
+        let subs = vec![first, last(vec![notified()])];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, key_stall(LAST));
+    }
+
+    #[test]
+    fn a_step_finishing_on_plot_0_stalls_on_the_content() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![plot(QuestId(0))]),
         ];
 
         let report = check(subs, Vec::new()).walk(MAIN);
 
-        assert_eq!(report.outcome, Outcome::ReachesEnd);
-        let raised = Touch::LuaNotify("Q90101".into());
-        assert_eq!(report.touchpoints, touched([FIRST, LAST], raised));
+        let stall = Stall::ContentNeverHolds("QUEST_CONTENT_FINISH_PLOT".into());
+        assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
     }
 
     #[test]
@@ -2527,23 +2755,69 @@ mod tests {
         assert_eq!(report.outcome, Outcome::ReachesEnd);
     }
 
-    /// The talk row's `extraLoadMarkId` names the gadget, config then group.
-    #[test]
-    fn a_gadget_talk_setting_its_gadget_s_state_finishes_its_step() {
+    /// Config 1001 is a gadget, 1004 an NPC.
+    const GADGET_GROUP: &str = "npcs = {\n\t{ config_id = 1004, npc_id = 12948 }\n}\n\n\
+                                gadgets = {\n\t{ config_id = 1001, gadget_id = 70360001 }\n}\n";
+
+    /// A one-step main finishing on a talk that sets the state of the gadget `marks` names.
+    fn walk_gadget_talk(marks: [u32; 2], groups: &[(u32, &str)]) -> ChainReport {
         let set_state = TalkExec {
             kind: TypeName::Known(TalkExecType::SetGadgetState),
             params: strings(&["201"]),
         };
 
         let mut gadget_talk = talk(TALK, Vec::new(), vec![set_state]);
-        gadget_talk.extra_load_mark_id = vec![1001, GROUP];
+        gadget_talk.extra_load_mark_id = marks.into();
         let mut only = step(FIRST, Vec::new(), vec![talked(TALK)]);
         only.finish_parent = true;
 
-        let report = check(vec![only], vec![gadget_talk]).walk(MAIN);
+        scripted(check(vec![only], vec![gadget_talk]), groups).walk(MAIN)
+    }
+
+    /// The talk row's `extraLoadMarkId` names the gadget, config then group.
+    #[test]
+    fn a_gadget_talk_on_a_gadget_its_group_lists_finishes_its_step() {
+        let report = walk_gadget_talk([1001, GROUP], &[(GROUP, GADGET_GROUP)]);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         assert_eq!(report.refused_talks, []);
+    }
+
+    #[test]
+    fn a_gadget_talk_on_a_group_with_no_script_is_refused() {
+        let report = walk_gadget_talk([1001, GROUP], &[]);
+
+        let stall = Stall::Spent(Touch::Talk(TALK));
+        assert_eq!(report.outcome, Outcome::Stalls { step: FIRST, stall });
+        assert_eq!(report.refused_talks, [TALK]);
+    }
+
+    #[test]
+    fn a_gadget_talk_on_a_config_its_group_lists_as_an_npc_is_refused() {
+        let report = walk_gadget_talk([1004, GROUP], &[(GROUP, GADGET_GROUP)]);
+
+        let stall = Stall::Spent(Touch::Talk(TALK));
+        assert_eq!(report.outcome, Outcome::Stalls { step: FIRST, stall });
+        assert_eq!(report.refused_talks, [TALK]);
+    }
+
+    /// The first play set the gadget's talk state, which the walk can't read back.
+    #[test]
+    fn a_talk_beginning_on_its_gadget_s_talk_state_is_not_played_again() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![talked(TALK)]),
+            last(vec![talked(TALK)]),
+        ];
+        let talk_state = TalkCond {
+            kind: TypeName::Known(QuestCondType::GadgetTalkStateEqual),
+            params: strings(&["1001", &GROUP.to_string(), "0"]),
+        };
+        let talks = vec![talk(TALK, vec![talk_state], Vec::new())];
+
+        let report = check(subs, talks).walk(MAIN);
+
+        let stall = Stall::Spent(Touch::Talk(TALK));
+        assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
     }
 
     /// A talk on a gadget off any group fails as official, so the player takes the other.
