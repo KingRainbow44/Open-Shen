@@ -5,8 +5,8 @@ sandbox. A plugin listens to game events, reads and changes the world it is call
 per player, and registers its own GM commands. This page covers installing and configuring plugins as an operator.
 
 > [!NOTE]
-> In this version only the game and gate servers load plugins. The `[plugins]` section is read by
-> every server, but the other servers ignore it.
+> The game, gate, sdk, dispatch, node and multi servers load plugins. dbgate and admin read the
+> `[plugins]` section but ignore it.
 
 ## Requirements
 
@@ -160,6 +160,35 @@ the plugin's `workers` sets how many there are.
 
 Packet work belongs in the game unless it has to happen before login or concerns something the
 game never sees, since each hooked client message at the gate costs an extra encoding.
+
+## The other servers
+
+A plugin whose `services` lists `sdk`, `dispatch`, `node` or `multi` runs there in one instance per
+server. Checks are asked in priority order, as in the game, and a plugin that fails or does not
+answer within one second counts as allowing.
+
+| Server | Checks | Events |
+|---|---|---|
+| sdk | `account.login`, `account.register` | `account.registered` |
+| dispatch | `region.list`, `region.current` | |
+| node | | `node.player_online`, `node.player_offline`, `node.server_changed` |
+| multi | `mail.send` | `social.friend_requested`, `match.matched` |
+
+- **`account.login`** is asked once a login succeeds, before the client is answered, with the
+  account id, the name and the client's IP; the password and the tokens are never shown. A
+  refusal fails the login, and the client shows "A server plugin refused this" with the reason, in
+  the client's language.
+- **`account.register`** is asked on the register page once the passwords match. A refusal shows
+  the same line in the browser's language, and no account is made.
+- **`region.list`** is asked with the regions offered to the client's version. A plugin may remove,
+  add or rename regions; a refusal or an empty list fails the server list.
+- **`region.current`** is asked once a gate is chosen for the client. A plugin may send the client
+  to another gate address; a refusal answers as if no gate were running, and the reason is written
+  to dispatch's log only.
+- **`mail.send`** is asked before a mail, or a mail to every player, is stored. A refusal fails the
+  send, and the reason is written to multi's log.
+- **`node.player_online`** comes when a player logs in or moves to another game server, and
+  **`node.player_offline`** when the player leaves the region.
 
 ## Sandbox
 
@@ -322,6 +351,32 @@ config = "203.0.113.7"
 
 Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
 `services = ["gate"]` and the capability in `requires`.
+
+## Example: the service rules
+
+The service rules plugin answers the checks of sdk, dispatch and multi from rules in its
+configuration, one per line, and records the events of those servers and node. Its source is
+`src/open-shen-plugin-sdk/examples/service_rules/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/service_rules.wasm`.
+
+| Rule | Effect |
+|---|---|
+| `deny login <name or IP>` | Refuses `account.login` for that account name or client IP. |
+| `deny register <name or IP>` | Refuses `account.register` for that name or client IP. |
+| `hide region <name>` | Removes the region from `region.list`. |
+| `deny region <name>` | Refuses `region.current` for the region. |
+| `gate <host> <port>` | Sends every client to that gate address in `region.current`. |
+| `deny mail <word>` | Refuses `mail.send` for a title containing the word, or a sender of that name. |
+
+```toml
+[plugins.service_rules]
+grants = "check.dispatch.region.list,command.register"
+config = "hide region eu"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "service_rules"`, the servers it runs
+on in `services` and the capabilities in `requires`. Its `heard` command lists the events it has
+recorded.
 
 ## Example: the pinger and the ponger
 

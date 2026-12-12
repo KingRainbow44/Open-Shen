@@ -1199,7 +1199,7 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 5: the other services and operations (8 to 10 days)
 
-- [ ] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
+- [x] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
 - [ ] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
   service instance at once and each world instance at its world's next wake; `on-unload` best
   effort on the old ones; commands re-registered and the tree hash bumped).
@@ -1499,3 +1499,31 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   second in process (256 in flight), one at a time a median of 16.9 us and p99 65.2 us, inside
   the 100 us budget; over the socket hub 105,685 a second with 29 of 20,000 failed, one at a
   time a median of 52.2 us and p99 426.2 us. Only SQLite ran the store tests here.
+- [12-12-2026] (03:20:34) Phase 5 task 1 built on `feat/plugin-host`: sdk, dispatch, node and
+  multi each build a `PluginHost` from `[plugins]` through `PluginHost::start` (feature
+  `plugins`, on with the facade's), service instances only, and link it like the game; the
+  `service_rules` example answers their checks and records their events (PLT-342 to PLT-345).
+  Calls the plan left open: a role asks each answering plugin in priority order by posting the
+  check to its service thread and waiting up to 1 s on a channel, from `spawn_blocking` in async
+  handlers, so a late verdict, a full queue or a trap allows; a replacement that does not fit the
+  check is ignored, as in the game. `account.login` is asked after every login that succeeds
+  (passport, third party, token verify, shield login and verify, granter), so a client login is
+  asked again for its combo token, and a session already issued is left to expire; a deny answers
+  `-111` (shield, granter) or `-1` (passport) with the existing `plugin-refused` line in the
+  `x-rpc-language` language, the register page 403 in the `Accept-Language` one, and no new
+  strings were needed. `api/session.rs` registration and the web login are not hooked. A plugin's
+  region list keeps a listed region's type and gives an added one `DEV_PUBLIC`; an empty list or a
+  deny answers `FAIL`. A `region.current` deny answers as if no gate were up (`RET_FAIL`), the
+  reason in the log only, since the client shows nothing of it; it is asked in the sealing
+  thread, so the answer is sealed as before. node diffs its online players (a pending relogin
+  counted as the entry it replaces) against those last raised after every message while a plugin
+  listens, O(players) each time; a player moving games is raised online again. `node.server_changed`
+  reaches node's own plugins through the subscription `connect` takes. multi asks `mail.send` before
+  a mail is stored, with the text mail's sender and title (empty for a template) and
+  no receiver for a global mail, a deny answering `FAIL` (which parks an offline op), and uses
+  the wall clock, not the admin clock offset, for plugins. `match.matched` is raised for a formed
+  team (the pool's target id) and a host taking a guest; matching now starts beside the other
+  services, so `start_players_actors` takes its sink. A role with no plugin of its own logs at info,
+  since one process may run several roles. `PluginsConfig` and `PluginConfig` derive `PartialEq`
+  for node's config. The WIT is unchanged. PLT-343's and PLT-344's in-game checks are recorded,
+  not run; the reload check of phase 5 belongs to its reload task.
