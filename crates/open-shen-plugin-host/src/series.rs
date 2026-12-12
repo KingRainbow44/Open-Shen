@@ -60,6 +60,12 @@ impl PluginSeries {
             .increment(1);
     }
 
+    /// A message, request or key-value call the host queued for the broker.
+    pub(crate) fn message_sent(&self) {
+        let plugin = self.id.clone();
+        counter!("open_shen_plugin_messages_sent_total", "plugin" => plugin).increment(1);
+    }
+
     /// A message the plugin sent past its rate or the host's queue.
     pub(crate) fn message_dropped(&self) {
         let plugin = self.id.clone();

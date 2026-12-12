@@ -278,7 +278,12 @@ impl LoadedPlugin {
             return Err(HostError::LimitReached("messages per second".into()));
         }
 
-        link.outbox.try_send(outgoing).map_err(|error| {
+        let sent = link.outbox.try_send(outgoing);
+        if sent.is_ok() {
+            self.series.message_sent();
+        }
+
+        sent.map_err(|error| {
             self.series.message_dropped();
             match error {
                 mpsc::error::TrySendError::Full(_) => {
