@@ -33,12 +33,13 @@ detection, the per-version decode and encode, limits and the operator protocol c
   the token check, else on their first call), with a session pinned to `session % workers`, the session
   events queued for the service instances, the `session.token` check and the packet hook chain
   (`Kept`), each rebuilt as `Routing` after a reload, and `connect`, its broker link for plugin
-  messages; a test-only `Fixtures` writing
+  messages; `console_line`, a stdin `plugin` line run on this process's plugins in en-US; a
+  test-only `Fixtures` writing
   `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
-  stdin `proto remap|clear|load` lines.
+  stdin `proto remap|clear|load` lines, and with `plugins` the `plugin` lines.
 - `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` and the
   KCP rtt (`Raw`
   invoke entries counted per argument), game frames and fan-out bodies back to the client in its

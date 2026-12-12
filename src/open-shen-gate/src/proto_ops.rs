@@ -298,6 +298,14 @@ pub(crate) fn read_commands(input: impl BufRead) {
             continue;
         }
 
+        #[cfg(feature = "plugins")]
+        if let Some(replies) = crate::plugin::console_line(&line) {
+            for reply in replies {
+                println!("{reply}");
+            }
+            continue;
+        }
+
         let outcome = parse_line(&line).and_then(|command| {
             let warnings = run_proto_command(&command)?;
             Ok((command, warnings))

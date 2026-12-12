@@ -3779,6 +3779,7 @@ dependencies = [
  "metrics",
  "open-shen-bootstrap",
  "open-shen-crypto",
+ "open-shen-i18n",
  "open-shen-kcp",
  "open-shen-plugin-host",
  "open-shen-proto",
