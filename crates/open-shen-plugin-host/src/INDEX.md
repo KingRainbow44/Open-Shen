@@ -36,8 +36,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log.
-- `series.rs`: `PluginSeries`: `open_shen_plugin_<id>_<name>` series capped at 32, and the host's
-  per-plugin calls, faults and memory series.
+- `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
+  host's per-plugin calls, faults and memory series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
 - `state.rs`: `InstanceState`, the store data, and the `host`, `metrics`, `storage` and
   `commands` imports.

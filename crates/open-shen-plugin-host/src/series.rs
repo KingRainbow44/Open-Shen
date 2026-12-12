@@ -8,10 +8,12 @@ use crate::instance::FaultKind;
 use crate::manifest::PluginId;
 
 const MAX_SERIES: usize = 32;
+/// Names never hold it, so no plugin series reads as another plugin's or as the host's.
+const SEPARATOR: &str = "__";
 /// In bytes, the plugin's part of the name only.
 const MAX_NAME: usize = 64;
 
-/// A plugin's own series, `open_shen_plugin_<id>_<name>`, and the host's series about it.
+/// A plugin's own series, `open_shen_plugin_<id>__<name>`, and the host's series about it.
 #[derive(Debug)]
 pub(crate) struct PluginSeries {
     id: String,
@@ -81,7 +83,7 @@ impl PluginSeries {
             names.insert(name.to_owned());
         }
 
-        Some(format!("open_shen_plugin_{}_{name}", self.id))
+        Some(format!("open_shen_plugin_{}{SEPARATOR}{name}", self.id))
     }
 }
 
@@ -96,6 +98,7 @@ fn is_series_name(name: &str) -> bool {
     name.len() <= MAX_NAME
         && chars.next().is_some_and(|first| first.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && !name.contains(SEPARATOR)
 }
 
 #[cfg(test)]
@@ -108,7 +111,7 @@ mod tests {
         for index in 0..MAX_SERIES {
             assert_eq!(
                 series.admit(&format!("s{index}")),
-                Some(format!("open_shen_plugin_counter_s{index}"))
+                Some(format!("open_shen_plugin_counter__s{index}"))
             );
         }
         assert_eq!(series.admit("one_more"), None);
@@ -116,9 +119,25 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_series_never_takes_a_host_name() {
+        let series = PluginSeries::new(&PluginId::parse("calls").unwrap());
+        assert_eq!(
+            series.admit("total").as_deref(),
+            Some("open_shen_plugin_calls__total")
+        );
+    }
+
+    #[test]
     fn a_malformed_series_name_is_ignored() {
         let series = PluginSeries::new(&PluginId::parse("counter").unwrap());
-        for bad in ["", "Kills", "kills-total", "9", &"k".repeat(MAX_NAME + 1)] {
+        for bad in [
+            "",
+            "Kills",
+            "kills-total",
+            "9",
+            "a__b",
+            &"k".repeat(MAX_NAME + 1),
+        ] {
             assert_eq!(series.admit(bad), None, "{bad}");
         }
     }
