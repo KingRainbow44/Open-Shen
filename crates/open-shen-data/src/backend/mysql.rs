@@ -6,15 +6,15 @@ use std::num::NonZeroU64;
 use futures_util::TryStreamExt;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::Migrator;
-use sqlx::mysql::{MySqlArguments, MySqlPoolOptions};
+use sqlx::mysql::{MySqlArguments, MySqlPoolOptions, MySqlRow};
 use sqlx::query::Query;
 use sqlx::{AssertSqlSafe, MySql, Pool, Row, Transaction};
 use tracing::warn;
 
 use crate::backend::sql::{
     Columns, account_row, api_key_row, block_record, block_version, identity_row,
-    is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row,
-    plugin_kv_row, token_row, uid_row,
+    is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row, token_row,
+    uid_row,
 };
 use crate::store::{
     COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants,
@@ -130,7 +130,7 @@ const SETTING_STAMP: &str = "SELECT updated_at FROM setting WHERE `key` = ?";
 const PLUGIN_KV_GET: &str =
     "SELECT `key`, value, version FROM plugin_kv WHERE plugin = ? AND `key` = ?";
 const PLUGIN_KV_LIST: &str = "SELECT `key`, value, version FROM plugin_kv \
-    WHERE plugin = ? AND LEFT(`key`, CHAR_LENGTH(?)) = ? ORDER BY `key`";
+    WHERE plugin = ? AND LEFT(`key`, LENGTH(?)) = ? ORDER BY `key`";
 const PLUGIN_KV_ROWS: &str = "SELECT COUNT(*) AS held FROM plugin_kv WHERE plugin = ?";
 const PLUGIN_KV_INSERT: &str =
     "INSERT INTO plugin_kv (plugin, `key`, value, version) VALUES (?, ?, ?, ?)";
@@ -1979,6 +1979,20 @@ fn gacha_records_query(types: usize) -> String {
          WHERE uid = ? AND gacha_type IN ({slots}) AND at >= ? ORDER BY at DESC, seq DESC \
          LIMIT ? OFFSET ?"
     )
+}
+
+/// The key is `VARBINARY`, so it decodes as bytes.
+fn plugin_kv_row(row: &MySqlRow, plugin: &str) -> Result<PluginKvRow, DataError> {
+    let columns = Columns::new(row, "plugin_kv", plugin);
+    let key =
+        String::from_utf8(columns.bytes("key")?).map_err(|error| columns.corrupt("key", error))?;
+    let columns = Columns::new(row, "plugin_kv", format!("{plugin}/{key}"));
+
+    Ok(PluginKvRow {
+        value: columns.bytes("value")?,
+        version: columns.u64("version")?,
+        key,
+    })
 }
 
 /// Locks the row and reads its version, `None` when it is absent or not at `expected`.

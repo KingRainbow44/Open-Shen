@@ -577,6 +577,7 @@ suite!(
         a_plugin_at_its_row_quota_may_update_but_not_add_rows,
         a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas,
         a_plugin_kv_list_past_its_byte_budget_answers_none,
+        plugin_kv_keys_apart_only_by_trailing_spaces_are_two_rows,
     ],
     file: [
         a_second_connect_keeps_the_stored_rows,
@@ -4068,6 +4069,25 @@ async fn a_plugin_kv_list_past_its_byte_budget_answers_none(db: &TestDb) {
 
     assert_eq!(fits.map(|rows| rows.len()), Some(2));
     assert_eq!(over, None);
+}
+
+async fn plugin_kv_keys_apart_only_by_trailing_spaces_are_two_rows(db: &TestDb) {
+    let store = db.store().await;
+    store.plugin_kv_write(&kv_put("k", b"bare")).await.unwrap();
+    let padded = store
+        .plugin_kv_write(&kv_put("k ", b"padded"))
+        .await
+        .unwrap();
+
+    let bare = store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap();
+    let listed = store
+        .plugin_kv_list(KV_PLUGIN, "k ", KV_BUDGET)
+        .await
+        .unwrap();
+
+    assert_eq!(padded, PluginKvWritten::Stored(1));
+    assert_eq!(bare.map(|row| row.value), Some(b"bare".to_vec()));
+    assert_eq!(listed, Some(vec![kv_row("k ", b"padded", 1)]));
 }
 
 async fn a_plugin_at_its_row_quota_may_update_but_not_add_rows(db: &TestDb) {
