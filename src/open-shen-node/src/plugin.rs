@@ -32,7 +32,7 @@ impl Presence {
             return;
         }
 
-        // O(players) per message, paid only while a plugin listens.
+        // O(players) per message that may move one, paid only while a plugin listens.
         let online: HashMap<Uid, ServerId> = online.collect();
         for (uid, game) in &online {
             if self.raised.get(uid) == Some(game) {
