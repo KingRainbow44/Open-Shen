@@ -32,7 +32,11 @@ impl WorldTask {
 
         #[cfg(feature = "plugins")]
         let replaced = match self.hook_inbound(&input) {
-            Kept::Dropped => return,
+            Kept::Dropped => {
+                // The hooks that dropped it may have raised events.
+                self.settle();
+                return;
+            }
             Kept::Passed => None,
             Kept::Replaced(packet) => Some(packet),
         };
