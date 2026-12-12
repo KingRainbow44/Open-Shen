@@ -171,7 +171,9 @@ fn csharp_events() -> String {
 mod tests {
     use super::*;
 
-    const FILES: [(&str, fn() -> String); 4] = [
+    type Render = fn() -> String;
+
+    const FILES: [(&str, Render); 4] = [
         ("javascript/src/packets.ts", typescript),
         ("python/open_shen_plugin/packets.py", python),
         ("dotnet/src/Packets.cs", csharp),
