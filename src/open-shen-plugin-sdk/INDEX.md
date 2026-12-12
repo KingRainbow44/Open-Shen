@@ -23,8 +23,9 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   config names, `ponger` by default, on any game for a pong, on `ping` or a posted message),
   `ponger` (answers requests with `pong` and their payload, keeps who sent the last message),
   `printer` (stdout, stderr and a
-  chat line on login), `session_log` (logs the gate's session events, lists them with
-  `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker`, `sleeper`.
+  chat line on login), `service_rules` (answers the sdk, dispatch and multi checks by its config's
+  rules, records their events and node's, lists them with `heard`), `session_log` (logs the gate's
+  session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker`, `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
