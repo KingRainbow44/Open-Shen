@@ -16,7 +16,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   login, `hello-world`, an hourly mail to the world armed once per world), `do_not_disturb`
   (excludes its config's uids from `private_chat_notify`), `greeter` (welcome line, `motd`),
   `greeter_c`, `greeter_cs`, `greeter_py` and `greeter_ts` (C, C#, Python and TypeScript: welcome
-  line, a `gift` command that awaits a routed grant), `group_vars` (the `groupvar` command
+  line, a `gift` command that awaits a routed grant; TypeScript also counts kills per world),
+  `group_vars` (the `groupvar` command
   over `script.call`), `http_routes` (sdk routes under `hooks`: `now` answers at once, `later` through
   `http.respond` from a timer, `never` not at all), `item_gift` (Mora on login through `run-op`, the async `gift` command),
   `kill_counter` (monster kills, `kills`, snapshot), `kv_counter` (counts each player's logins

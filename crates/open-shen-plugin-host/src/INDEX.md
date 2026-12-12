@@ -60,7 +60,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`; key-value
   calls share the outbox and the bucket.
 - `overlay.rs`: `overlays`, the `overlay/` folders (`OVERLAY_DIR`) of the enabled plugins granted
-  `data.overlay`, highest priority first, for the resource pack.
+  `data.overlay` whose `api` and `sha256` pin pass, highest priority first, for the resource pack.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
@@ -100,7 +100,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `testing.rs`: Test helpers: fixture components, a temp plugins dir, loaded plugins, a game
   broker on the in-process bus, `eventually` and a `WorldPost` that collects deliveries.
 - `thread.rs`: `ThreadInstance`, a plugin's instance on this worker thread, made on the thread's
-  first call, lent to one world's call at a time and parked again on drop (`discard` drops it).
+  first call, lent to one world's call at a time and parked again on drop (`discard` drops it);
+  `asking_instance` lends one to an answer for the ticket it took, from any thread.
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.
 - `wasi_io.rs`: The `wasi:io` poll and streams that replace wasmtime's blocking ones: a world
   call never waits, a service call waits until its deadline (`Wait`, `WaitedTooLong`).
