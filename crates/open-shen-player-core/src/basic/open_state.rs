@@ -80,6 +80,8 @@ pub fn set_many(
 }
 
 /// GM `OPENSTATE reset`: a fresh login's states; client-opened ones stay, the client won't reopen them.
+///
+/// What it closes is stored at 0, so a login repair of unset states leaves it closed.
 pub fn reset(world: &mut World, player: Entity) -> usize {
     let Some(mut states) = world.get_mut::<OpenStates>(player) else {
         return 0;
@@ -117,7 +119,11 @@ pub fn reset(world: &mut World, player: Entity) -> usize {
 
     let open = after.len();
     if let Some(mut states) = world.get_mut::<OpenStates>(player) {
-        states.0 = after;
+        let closed = changed.iter().filter(|&(_, value)| *value == 0);
+        states.0 = after
+            .into_iter()
+            .chain(closed.map(|(id, _)| (*id, 0)))
+            .collect();
     }
 
     emit_changed(world, player, changed);
@@ -503,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn reset_reopens_what_a_fresh_login_opens_keeps_client_opened_ones_and_names_each_closed_one() {
+    fn reset_reopens_a_fresh_login_s_states_keeps_client_opened_ones_and_stores_closes_at_0() {
         let mut harness = Harness::spawned();
         harness.login();
         let player = harness.player;
@@ -520,10 +526,15 @@ mod tests {
         harness.settle();
 
         let mut expected = fresh.0.clone();
-        let client_opened = rows.filter(|row| row.allow_client_open);
+        let client_opened = rows.clone().filter(|row| row.allow_client_open);
         expected.extend(client_opened.map(|row| (OpenStateId(row.id), 1)));
+        let open_count = expected.len();
+        for row in rows {
+            expected.entry(OpenStateId(row.id)).or_insert(0);
+        }
+
         assert_eq!(harness.world.get::<OpenStates>(player).unwrap().0, expected);
-        assert_eq!(open, expected.len());
+        assert_eq!(open, open_count);
         assert!(is_open(&harness, 1));
         assert!(!is_open(&harness, 31));
         let sent = harness.sent();
