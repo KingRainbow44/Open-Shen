@@ -270,7 +270,8 @@ async fn a_reset_token_for_a_deleted_account_is_refused() {
 
     let (status, body) = reset_token(&harness, "wrio@fontaine.com").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    error_code(&body, "account_deleted");
+    let details = error_code(&body, "account_deleted");
+    assert!(details["purge_after_ms"].as_u64().unwrap() > UnixMillis::now().0);
 }
 
 #[tokio::test]

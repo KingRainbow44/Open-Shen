@@ -96,8 +96,7 @@ pub(crate) async fn login(
     let (account, session) = bounded(login).await?;
 
     let Some(session) = session else {
-        let purge_after = account.purge_after.unwrap_or_default();
-        return Err(ApiError::new(ErrorCode::AccountDeleted).with("purge_after_ms", purge_after.0));
+        return Err(ApiError::deleted(&account));
     };
 
     Ok(Json(SignedIn::new(&account, &session, now)))

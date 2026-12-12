@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use open_shen_data::AccountRow;
 use open_shen_types::Retcode;
 use serde_json::{Map, Value};
 use tracing::error;
@@ -227,6 +228,12 @@ impl ApiError {
 
     pub fn rate_limited(retry_after_secs: u64) -> Self {
         Self::new(ErrorCode::RateLimited).with("retry_after_secs", retry_after_secs)
+    }
+
+    /// `purge_after_ms` is when reactivation stops working.
+    pub fn deleted(account: &AccountRow) -> Self {
+        let purge_after = account.purge_after.unwrap_or_default();
+        Self::new(ErrorCode::AccountDeleted).with("purge_after_ms", purge_after.0)
     }
 
     /// `until_ms` is `null` for a permanent ban.

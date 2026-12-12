@@ -5,8 +5,8 @@ use zeroize::Zeroizing;
 
 use super::email::token_owner;
 use super::{
-    AccountError, Accounts, Email, IssuedToken, LimitKey, OneTimeKind, check_not_deleted, hash,
-    stamp, throttled, verify,
+    AccountError, Accounts, Email, IssuedToken, LimitKey, OneTimeKind, hash, stamp, throttled,
+    verify,
 };
 
 /// A new password signs out whoever held one of these and cancels what they queued.
@@ -18,13 +18,6 @@ const ENDED_BY_A_NEW_PASSWORD: [TokenKind; 6] = [
     TokenKind::PasswordReset,
     TokenKind::EmailChange,
 ];
-
-/// A reset token for the website to mail to `email`.
-pub struct PasswordReset {
-    pub account: AccountId,
-    pub email: Email,
-    pub token: IssuedToken,
-}
 
 impl Accounts {
     /// Asks a password account for its current password, through the account's login limit.
@@ -77,25 +70,29 @@ impl Accounts {
     }
 
     /// Looks the account up by its email column only.
+    ///
+    /// The token is `None` for a deleted account, like `login_web`.
     pub async fn issue_password_reset(
         &self,
         email: &str,
         now: UnixMillis,
-    ) -> Result<PasswordReset, AccountError> {
+    ) -> Result<(AccountRow, Option<IssuedToken>), AccountError> {
         let email = Email::parse(email)?;
         let account = self
             .store
             .account_by_email(email.as_str())
             .await?
             .ok_or(AccountError::UnknownAccount)?;
-        check_not_deleted(&account)?;
+        if account.deleted_at.is_some() {
+            return Ok((account, None));
+        }
 
         let kind = OneTimeKind::PasswordReset;
         let token = self
             .issue_one_time(account.id, kind, email.as_str(), now)
             .await?;
 
-        Ok(PasswordReset { account: account.id, email, token })
+        Ok((account, Some(token)))
     }
 
     /// Checks the policy and hashes first, so a refused password or a timeout leaves the token.
@@ -220,15 +217,23 @@ mod tests {
         let (accounts, id) = accounts().await;
         let now = UnixMillis(1_000_000);
 
-        let live = accounts.issue_password_reset(EMAIL, now).await.unwrap();
-        let last_moment = UnixMillis(live.token.expires_at.0 - 1);
-        let reset =
-            accounts.reset_password(live.token.secret.expose(), "battery staple", last_moment);
+        let live = accounts
+            .issue_password_reset(EMAIL, now)
+            .await
+            .unwrap()
+            .1
+            .unwrap();
+        let last_moment = UnixMillis(live.expires_at.0 - 1);
+        let reset = accounts.reset_password(live.secret.expose(), "battery staple", last_moment);
         assert_eq!(reset.await.unwrap(), id);
 
-        let late = accounts.issue_password_reset(EMAIL, now).await.unwrap();
-        let expires_at = late.token.expires_at;
-        let reset = accounts.reset_password(late.token.secret.expose(), "another one", expires_at);
+        let late = accounts
+            .issue_password_reset(EMAIL, now)
+            .await
+            .unwrap()
+            .1
+            .unwrap();
+        let reset = accounts.reset_password(late.secret.expose(), "another one", late.expires_at);
         assert!(matches!(reset.await, Err(AccountError::TokenRejected)));
     }
 }

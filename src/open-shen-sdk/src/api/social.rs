@@ -137,19 +137,14 @@ async fn reactivate(
     now: UnixMillis,
 ) -> Result<AccountRow, ApiError> {
     if !requested {
-        return Err(deleted(account));
+        return Err(ApiError::deleted(account));
     }
 
     match bounded(state.accounts.reactivate(account.id, now)).await {
         Ok(row) => Ok(row),
-        Err(Refused::Account(AccountError::UnknownAccount)) => Err(deleted(account)),
+        Err(Refused::Account(AccountError::UnknownAccount)) => Err(ApiError::deleted(account)),
         Err(refused) => Err(refused.into()),
     }
-}
-
-fn deleted(account: &AccountRow) -> ApiError {
-    let purge_after = account.purge_after.unwrap_or_default();
-    ApiError::new(ErrorCode::AccountDeleted).with("purge_after_ms", purge_after.0)
 }
 
 impl From<IdentityRow> for IdentityView {

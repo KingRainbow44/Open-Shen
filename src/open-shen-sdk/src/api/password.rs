@@ -81,24 +81,27 @@ pub(crate) async fn reset_token(
     let issued = state
         .accounts
         .issue_password_reset(&request.email, UnixMillis::now());
-    let reset = match bounded(issued).await {
-        Ok(reset) => reset,
+    let (account, issued) = match bounded(issued).await {
+        Ok(found) => found,
         Err(Refused::Account(AccountError::UnknownAccount)) => {
             return Err(ApiError::new(ErrorCode::AccountNotFound));
         }
         Err(other) => return Err(other.into()),
     };
+    let Some(issued) = issued else {
+        return Err(ApiError::deleted(&account));
+    };
 
     info!(
         "password reset token for account {} by key {}",
-        reset.account, caller.name
+        account.id, caller.name
     );
 
     let token = OneTimeToken {
-        account_id: reset.account.0,
-        email: reset.email.as_str().to_owned(),
-        token: reset.token.secret.expose().to_owned(),
-        expires_at_ms: reset.token.expires_at.0,
+        account_id: account.id.0,
+        email: account.email.unwrap_or_default(),
+        token: issued.secret.expose().to_owned(),
+        expires_at_ms: issued.expires_at.0,
     };
 
     Ok((StatusCode::CREATED, Json(token)))
