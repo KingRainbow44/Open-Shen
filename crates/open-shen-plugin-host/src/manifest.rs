@@ -10,6 +10,8 @@ pub const COMPONENT_FILE: &str = "plugin.wasm";
 
 /// Keys only the operator's `[plugins.<id>.sandbox]` may set.
 const SANDBOX_KEYS: [&str; 4] = ["sandbox", "filesystem", "network", "env"];
+/// `[plugins]`'s own keys, which a `[plugins.<id>]` table can't share.
+const RESERVED_IDS: [&str; 3] = ["dir", "enabled", "cache_dir"];
 
 /// A permission word, so it slots into nodes like `message.send.<id>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -24,6 +26,9 @@ impl PluginId {
             && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         if !is_word || text.len() > Self::MAX_LEN {
             return Err(ManifestError::BadId(text.to_owned()));
+        }
+        if RESERVED_IDS.contains(&text) {
+            return Err(ManifestError::ReservedId(text.to_owned()));
         }
 
         Ok(Self(text.into()))
@@ -230,6 +235,8 @@ pub enum ManifestError {
     SandboxRequested(String),
     #[error("plugin id {0:?} is not a lowercase word of at most 32 bytes")]
     BadId(String),
+    #[error("plugin id {0:?} is a key of `[plugins]` itself")]
+    ReservedId(String),
     #[error("version {0:?} is not semver")]
     BadVersion(String),
     #[error("api {0:?} is not `major.minor`")]
@@ -290,6 +297,16 @@ mod tests {
             assert!(
                 matches!(PluginId::parse(bad), Err(ManifestError::BadId(_))),
                 "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_keys_of_plugins_are_no_plugin_ids() {
+        for reserved in RESERVED_IDS {
+            assert!(
+                matches!(PluginId::parse(reserved), Err(ManifestError::ReservedId(_))),
+                "{reserved}"
             );
         }
     }
