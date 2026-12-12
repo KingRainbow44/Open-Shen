@@ -1408,3 +1408,23 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   announcer encodes with it; `plugin_instances` covers the three Rust plugins only, the
   JavaScript, Python and C# thread plugins waiting for phase 6. Not yet: a fixture listening to
   the gate's session events (PLT-336's second in-game check needs one written).
+- [12-12-2026] (00:41:40) Phase 3 review fixes on `feat/plugin-host`; this replaces three calls
+  of the entries above. An injected packet runs every to-server hook but its injector's own, in
+  the game and at the gate, so a plugin injecting what it hooks can't loop; at the gate, what
+  those nested hooks send goes out unhooked. Gate workers are started at load, not on first
+  call, each still behind one blocking `Mutex`, since passing on a busy worker would let a packet
+  past a drop rule. `session.logged_in` is raised once the game answers a fresh login with a
+  `PlayerLoginRsp` of `SUCC`, not when the gate forwards it. Other calls: the hook chain, the
+  refused-answer log and the dropped-events series live once in the host (`PacketHooks::run`,
+  `Kept`, `DEFERRED_DROPPED`); `deadline_ms = 0` is refused at load; the load log warns when a
+  plugin holds `packet.write` grants; what to-client hooks send joins the same flush, up to
+  `HOOK_SEND_ROUNDS` (4) rounds deep, and the events of hooks that drop a client packet settle
+  at once; the gate clones its plugins only for a hooked kind, the game once per flush as
+  before; the `session_log` example covers PLT-336's second in-game check, and `packet_rules`
+  gains a body match and `send`/`inject` verbs. The co-op `input_cost` mix with a plugin
+  stays out: it needs the real pack and the co-op harness, so the narrower per-hook
+  `plugin_cost` modes stand in for it. Release numbers on the development machine, all inside
+  3.13's budgets: `plugin_call` 273 ns per `on-event`; `plugin_instances` 152 us and 101 KiB
+  resident per world (1,000 worlds, 3 Rust plugins); `plugin_cost` per login 5.9 us with no
+  plugins, 5.7 us unlistened, 7.1 us with the greeter listening, and per packet (to server, to
+  client) 2 ns and 13 ns unhooked, 797 ns and 853 ns hooked both ways.
