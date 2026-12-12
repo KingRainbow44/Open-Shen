@@ -2155,6 +2155,10 @@ pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,
 ) -> Result<usize, DataError> {
+    if is_current(migrator, connection).await {
+        return Ok(0);
+    }
+
     // Lock before reading the ledger; Postgres advisory locks nest, so `run_direct` relocks.
     connection.lock().await?;
     connection
@@ -2175,4 +2179,29 @@ pub(crate) async fn migrate(
     connection.unlock().await?;
 
     Ok(pending)
+}
+
+/// Does the ledger hold exactly the embedded migrations, clean and unchanged?
+///
+/// Read without the lock, so an error (a missing ledger) answers no.
+pub(crate) async fn is_current(migrator: &Migrator, connection: &mut impl Migrate) -> bool {
+    let Ok(None) = connection.dirty_version(&migrator.table_name).await else {
+        return false;
+    };
+    let Ok(applied) = connection
+        .list_applied_migrations(&migrator.table_name)
+        .await
+    else {
+        return false;
+    };
+
+    let mut embedded = migrator
+        .iter()
+        .filter(|migration| migration.migration_type.is_up_migration());
+    applied.len() == embedded.clone().count()
+        && embedded.all(|migration| {
+            applied.iter().any(|done| {
+                done.version == migration.version && done.checksum == migration.checksum
+            })
+        })
 }

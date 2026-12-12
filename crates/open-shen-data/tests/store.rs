@@ -397,6 +397,37 @@ impl TestDb {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A connection holding the lock `connect` migrates under, released on drop.
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    async fn hold_migration_lock(&self) -> Box<dyn std::any::Any> {
+        use sqlx::Connection;
+
+        match self.backend {
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                use sqlx::migrate::Migrate;
+
+                let mut connection = sqlx::PgConnection::connect(&self.url).await.unwrap();
+                connection.lock().await.unwrap();
+                Box::new(connection)
+            }
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let sql = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())), 600)";
+                let mut connection = sqlx::MySqlConnection::connect(&self.url).await.unwrap();
+                let locked: Option<i64> = sqlx::query_scalar(sql)
+                    .fetch_one(&mut connection)
+                    .await
+                    .unwrap();
+                assert_eq!(locked, Some(1));
+                Box::new(connection)
+            }
+            // A backend this build leaves out.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} has no migration lock", self.backend),
+        }
+    }
+
     fn migration_dir(&self) -> PathBuf {
         let name = match self.backend {
             Backend::Sqlite => "sqlite",
@@ -606,7 +637,9 @@ suite!(
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
     ],
     server_sql: [
+        a_connect_with_nothing_pending_takes_no_migration_lock,
         concurrent_connects_to_a_fresh_database_all_migrate_it,
+        two_connects_racing_for_one_pending_migration_apply_it_once,
         an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
     ],
     mongodb_only: [
@@ -803,6 +836,33 @@ async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
 
     let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
     assert_eq!(db.scalar(sql).await, files);
+}
+
+/// Behind pgbouncer a session lock can leak onto a pooled connection and hang later starts.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn a_connect_with_nothing_pending_takes_no_migration_lock(db: &TestDb) {
+    db.store().await.close().await;
+
+    let holder = db.hold_migration_lock().await;
+    let connect = tokio::time::timeout(Duration::from_secs(15), db.store()).await;
+    drop(holder);
+
+    let store = connect.expect("connect waited on the migration lock");
+    store.close().await;
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn two_connects_racing_for_one_pending_migration_apply_it_once(db: &TestDb) {
+    let files = migration_files(&db.migration_dir());
+    let before_last = files.iter().nth_back(1).unwrap();
+    db.migrate_up_to(before_last, "SELECT 1").await;
+
+    let (first, second) = tokio::join!(db.store(), db.store());
+    first.close().await;
+    second.close().await;
+
+    let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
+    assert_eq!(db.scalar(sql).await, files.len() as i64);
 }
 
 async fn creating_an_account_with_a_taken_username_returns_username_taken(db: &TestDb) {
