@@ -1,18 +1,28 @@
 //! Typed lines and icons on the world chat channel.
 
 use open_shen_common::ChatPace;
+use open_shen_ecs::checks::{self, ChatChannel, ChatLine, Check, Verdict};
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Recipient, Registrar, WallClockRewound, World, WorldKind,
-    WorldOwner, send,
+    Component, Entity, Event, HandlerCtx, Recipient, Registrar, WallClockRewound, World, WorldKind,
+    WorldOwner, emit, listened, send,
 };
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::chat_info::Content;
 use open_shen_proto::game::{ChatInfo, PlayerChatCDNotify, PlayerChatReq, PlayerChatRsp};
-use open_shen_types::Retcode;
+use open_shen_types::{Retcode, Uid};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::WORLD_CHANNEL;
+
+/// A text line sent on the world channel, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldChatSent {
+    pub uid: Uid,
+    pub text: String,
+}
+
+impl Event for WorldChatSent {}
 
 /// Per-player flood check, runtime only, never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,7 +73,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     pace.admits(now)?;
 
     let content = match content {
-        Content::Text(text) => Content::Text(checked_text(&text)?.to_owned()),
+        Content::Text(text) => Content::Text(filtered_text(world, ctx, &text)?),
         icon => icon,
     };
 
@@ -76,11 +86,20 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
 
     // Another channel reaches only its members, and no extra channel is built.
     if req.channel_id == WORLD_CHANNEL {
+        let sent = match &line.content {
+            Some(Content::Text(text)) if listened::<WorldChatSent>(world) => {
+                Some(WorldChatSent { uid: ctx.uid, text: text.clone() })
+            }
+            _ => None,
+        };
         send(
             world,
             Recipient::World { except: None },
             super::world_line(line),
         );
+        if let Some(sent) = sent {
+            emit(world, sent);
+        }
     }
 
     let cooldown_end = pace.record(now);
@@ -121,6 +140,22 @@ fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
+/// The checked line as the checks leave it, a rewritten one checked again.
+fn filtered_text(world: &mut World, ctx: &HandlerCtx, text: &str) -> Result<String, Retcode> {
+    let text = checked_text(text)?;
+    let line = ChatLine {
+        uid: ctx.uid,
+        channel: ChatChannel::World,
+        text: text.to_owned(),
+    };
+
+    match checks::ask(world, &Check::ChatSend(line)) {
+        Verdict::Allow => Ok(text.to_owned()),
+        Verdict::Replace(rewritten) => Ok(checked_text(&rewritten)?.to_owned()),
+        Verdict::Deny(_) => Err(Retcode::FAIL),
+    }
+}
+
 /// Trimmed, then length-checked, and private chat's too-long code maps to the nickname ones.
 fn checked_text(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
@@ -137,6 +172,7 @@ fn checked_text(text: &str) -> Result<&str, Retcode> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::checks::Checks;
     use open_shen_ecs::prelude::{PlayerIndex, WallClock, rewind_wall_clock};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{PlayerChatNotify, chat_info};
@@ -348,6 +384,32 @@ mod tests {
 
         let (retcode, _) = chat_as(&mut world, GUEST, text("hi"));
         assert_eq!(retcode, Retcode::SUCC);
+    }
+
+    fn filter_spoilers(_: &mut World, check: &Check) -> Verdict {
+        match check {
+            Check::ChatSend(line) if line.text == "rude" => Verdict::Deny("rude".to_owned()),
+            Check::ChatSend(line) if line.text == "spoiler" => Verdict::Replace(" *** ".into()),
+            _ => Verdict::Allow,
+        }
+    }
+
+    #[test]
+    fn a_denied_chat_send_check_refuses_the_line_and_a_replace_rewrites_it() {
+        let mut world = host_and_guest(WorldMode::Multi);
+        world.insert_resource(Checks { ask: filter_spoilers });
+
+        let (retcode, sent) = chat_as(&mut world, GUEST, text(" rude "));
+        assert_eq!(retcode, Retcode::FAIL);
+        assert!(sent.is_empty());
+
+        let (retcode, sent) = chat_as(&mut world, GUEST, text("spoiler"));
+        assert_eq!(retcode, Retcode::SUCC);
+        let now = u32::try_from(NOW.as_secs()).unwrap();
+        assert_eq!(
+            sent,
+            [world_line(GUEST, now, Content::Text("***".to_owned()))]
+        );
     }
 
     #[test]

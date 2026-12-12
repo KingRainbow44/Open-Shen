@@ -1,6 +1,6 @@
 //! The world chat channel's notify, and its enter and leave lines.
 
-pub(super) mod world;
+pub(crate) mod world;
 
 use open_shen_ecs::prelude::{WallClock, World};
 use open_shen_proto::game::{ChatInfo, PlayerChatNotify, chat_info};

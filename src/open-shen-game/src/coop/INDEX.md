@@ -58,7 +58,9 @@ and the world chat channel.
 - `chat/world.rs`: `PlayerChatReq` handler (official `onPlayerChatReq`): typed lines and icons to
   every world player on channel 0, its retcodes (798 with the end under player-core's
   `ChatBlock`), and `WorldChatPace`, common's `ChatPace` flood check per player with
-  `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits test.
+  `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits test; a text line passes the
+  `chat.send` check after its own (denied `FAIL`, a rewrite checked again) and raises
+  `WorldChatSent` once sent, while a plugin listens.
 - `home/apply.rs`: With world-home and feature-home: official `NEED_CONFIRM` with the owner
   online. `ask_owner` (the home's game asks the owner's game over `mp.apply`, kind home, with
   the visitor's `PlayerApplyEnterHomeNotify`), `serve` and `owner_judges` on the owner's game
