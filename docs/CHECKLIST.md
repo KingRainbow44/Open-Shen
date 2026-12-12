@@ -592,7 +592,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.7** Region services in multi (6 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
 - [ ] **PLT 14.1** The client patch (36 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-7, PLT-8, PLT-9, PLT-10, PLT-11, PLT-320, PLT-322
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
-- [ ] **PLT 14.3** Accounts and the account login (8 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38, PLT-323, PLT-324, PLT-327
+- [ ] **PLT 14.3** Accounts and the account login (8 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38, PLT-323, PLT-324, PLT-331
 - [ ] **PLT 14.4** SDK web endpoints (6 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
 - [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (3 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
@@ -610,7 +610,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
-- [ ] **PLT 14.23** Server plugins (3 tests): PLT-323, PLT-324
+- [ ] **PLT 14.23** Server plugins (3 tests): PLT-332, PLT-333
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
