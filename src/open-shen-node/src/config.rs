@@ -83,6 +83,17 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
         return Err(invalid("probe_attempts", "must be at least 1".into()));
     }
 
+    let probing = config
+        .probe_timeout_ms
+        .saturating_mul(u64::from(config.probe_attempts));
+    if probing >= config.server_ttl_ms {
+        let detail = format!(
+            "multiplied by probe_timeout_ms must stay under the {} ms server_ttl_ms",
+            config.server_ttl_ms
+        );
+        return Err(invalid("probe_attempts", detail));
+    }
+
     Ok(config)
 }
 
@@ -148,6 +159,18 @@ mod tests {
             Err(ConfigError::Invalid { key: "probe_attempts", .. })
         ));
         assert_eq!(one.unwrap().probe_attempts, 1);
+    }
+
+    #[test]
+    fn probes_that_can_outlast_the_server_ttl_are_a_config_error() {
+        let over = load("[node]\nprobe_attempts = 5\nprobe_timeout_ms = 3000\n");
+        let under = load("[node]\nprobe_attempts = 5\nprobe_timeout_ms = 2999\n");
+
+        assert!(matches!(
+            over,
+            Err(ConfigError::Invalid { key: "probe_attempts", .. })
+        ));
+        assert_eq!(under.unwrap().probe_attempts, 5);
     }
 
     #[test]
