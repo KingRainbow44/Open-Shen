@@ -1472,3 +1472,30 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   transport. Release numbers on the development machine: `plugin_messages` 171,307 requests a
   second between two hosts on the in-process bus and 128,225 over the socket hub in one process
   (256 in flight, the rate bucket bypassed). PLT-341's in-game check is recorded, not run.
+- [12-12-2026] (02:40:35) Phase 4 review fixes on `feat/plugin-host`; this replaces some calls of
+  the two entries above. A `plugin_kv` row's first version is seeded from dbgate's clock (unix
+  milliseconds shifted 16 bits up, at least 1) and each write adds one, so a key deleted and
+  written again never repeats a version a stale cas or change holds; a removal answers and fans
+  out one past the removed version, 0 when there was no row. The ceiling: dbgate clocks more
+  apart than a delete and rewrite, or 65,536 writes to one row per elapsed millisecond. A list
+  reads its rows under the 4 MiB budget and stops past it (MongoDB reads from the prefix
+  onward), and runs on the plugin lanes. dbgate serves plugin key-value calls on lanes of their
+  own, as many as the player lanes, so no plugin holds up a save. MySQL stores the key as
+  `VARBINARY(128)`, since `utf8mb4_bin` pads. The field checks live in
+  `open_shen_data::check_plugin_kv`, shared by dbgate, sdk and the host. `kv-watch` keeps each
+  key's newest version, deleted keys included and unbounded, and applies a copy or change only
+  when newer; a failed first copy warns and copies again when the watch is called again.
+  `post-local` counts toward the call's 64 mutations, and plugin runs take at most half of a
+  world's inbox, since a full one kicks players. A reply its instance cannot take is counted
+  (`open_shen_plugin_replies_dropped_total`) and warned on the first and each power of two, not
+  for a world that stopped; its future still never resolves. `open_shen_plugin_messages_sent_total`
+  counts every send, request and key-value call queued. An `on-request` error is cut to 1,000
+  characters. The host asks node for the server list from 1 s, doubling to 30 s, until it
+  answers. `later::kv_put` fails when racing writers keep winning. `login_relay` greets in each
+  world the player owns. The WIT is unchanged; which instances may call and the request timeout
+  are in the SDK's `later` docs and the wiki. The `plugin_messages` bench now runs each case on
+  fresh brokers and adds one-at-a-time round trips; its hub case runs in one process, not across
+  processes as 3.13 asks. Release numbers on the loaded development machine: 106,789 requests a
+  second in process (256 in flight), one at a time a median of 16.9 us and p99 65.2 us, inside
+  the 100 us budget; over the socket hub 105,685 a second with 29 of 20,000 failed, one at a
+  time a median of 52.2 us and p99 426.2 us. Only SQLite ran the store tests here.

@@ -206,14 +206,19 @@ priority, is left out and an error naming it is logged. The server starts withou
 
 A plugin with `message.send.<plugin>` sends that plugin a message on one server, on any one
 server of a kind, or on every server of a kind. A request goes to one server or to any one, and
-its answer, or the reason there is none, arrives later. A request waits 5 seconds unless the
-plugin asks for another time, and never more than 30 seconds. A request to a plugin that is not
+its answer, or the reason there is none, arrives later. Only service and world instances send
+requests. A request waits 5 seconds unless the plugin asks for another time, and never more than
+30 seconds; a wait of 0 asks for the 5 seconds. A request to a plugin that is not
 loaded on the target server, or that lacks `message.receive`, is answered "not loaded"; a message
 to it is dropped. The receiver learns the sending plugin and its server from the server, never
 from the sender.
 
-Each plugin sends at most 200 messages a second on each server, in bursts of up to 400. A message
-past that rate is refused and counted in `open_shen_plugin_messages_dropped_total`.
+Each plugin sends at most 200 messages a second on each server, in bursts of up to 400. Sent
+messages are counted in `open_shen_plugin_messages_sent_total`; a message past that rate is
+refused and counted in `open_shen_plugin_messages_dropped_total`. A plugin's messages and answers
+to a world use at most half of the world's queue, so they never crowd out its players' packets.
+An answer that finds the queue full is dropped and counted in
+`open_shen_plugin_replies_dropped_total`, and the plugin waits for it in vain.
 
 ## Player data
 
@@ -226,16 +231,19 @@ plugin that is not loaded is kept as it is, so removing a plugin from `enabled` 
 A plugin with `storage.kv` keeps rows in a key-value table: the region's table in dbgate's
 database on the gate, game, node and multi, and a global table in sdk's database on sdk and
 dispatch. Each row has a key of up to 128 bytes, a value of up to 64 KiB, and a version that
-starts at 1 and grows with every write. A plugin reads, writes, deletes and lists its rows by key
-prefix, and may write a row only while it is at a given version, so two servers counting at once
-never lose a count. Each answer arrives later, like a request's. The server names the plugin on
+grows with every write and is never used again, even by a row deleted and written anew. A plugin
+reads, writes, deletes and lists its rows by key prefix, and may write a row only while it is at
+a given version, so two servers counting at once never lose a count. Each answer arrives later,
+like a request's, and only service and world instances use the table. A list answers at most
+4 MiB of keys and values. The server names the plugin on
 every row, so a plugin never sees another plugin's rows. A plugin keeps at most 10,000 rows in
 each table.
 
 Checks must answer at once, so they cannot wait for the table. A plugin that also holds
 `storage.local` watches a key prefix from its service instance; the server copies the plugin's
 rows under that prefix into its in-memory rows, keeps them current as any server writes them, and
-the checks read them there. A plugin watches at most 16 prefixes.
+the checks read them there. A plugin watches at most 16 prefixes. When the first copy fails, the
+server logs a warning, and watching the prefix again copies it again.
 
 ## Example: the greeter
 
