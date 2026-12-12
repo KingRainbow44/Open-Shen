@@ -349,13 +349,16 @@ pub async fn start_presence(
         unreachable!("the game is a regional server");
     };
 
-    // Step 1: Subscribe to the kick, offline op and account feeds.
+    // Step 1: Subscribe to the kick, offline op, account and recheck feeds.
     let kicks = broker.topic_to(&game::PLAYER_KICK, broker.identity().id);
     let mut kicks = broker.subscribe(&kicks, Delivery::Fanout).await?;
     let pushes = broker.topic_to(&game::PUSH_OFFLINE_OP, broker.identity().id);
     let mut pushes = broker.subscribe(&pushes, Delivery::Fanout).await?;
     let account_changes = broker.topic(&sdk::ACCOUNT_CHANGED);
     let mut account_changes = broker.subscribe(&account_changes, Delivery::Fanout).await?;
+    let sdk_back = broker.topic(&node::SDK_BACK);
+    let mut sdk_back = broker.subscribe(&sdk_back, Delivery::Fanout).await?;
+    let mut reconnects = broker.reconnects();
 
     // Step 2: Register with node.
     let endpoints = vec![Endpoint {
@@ -378,6 +381,8 @@ pub async fn start_presence(
         let mut report = tokio::time::interval(heartbeat);
         report.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut account_feed = true;
+        let mut reconnect_feed = true;
+        let mut rechecking = None;
         loop {
             tokio::select! {
                 biased;
@@ -406,6 +411,11 @@ pub async fn start_presence(
                         account_feed = false;
                     }
                 },
+                Some(_) = sdk_back.next() => restart_recheck(&env, &mut rechecking),
+                changed = reconnects.changed(), if reconnect_feed => match changed {
+                    Ok(()) => restart_recheck(&env, &mut rechecking),
+                    Err(_) => reconnect_feed = false,
+                },
                 _ = report.tick() => {
                     let current = env.login.load();
                     load_tx.send_modify(|report| report.load = Load { current, max: 0 });
@@ -413,9 +423,23 @@ pub async fn start_presence(
                 }
             }
         }
+
+        if let Some(running) = rechecking {
+            running.abort();
+        }
     });
 
     Ok(PresenceTask { presence, load, task, stop })
+}
+
+/// Drops a recheck still running for a fresh one, so the newest trigger reads rows after it.
+fn restart_recheck(env: &RuntimeEnv, rechecking: &mut Option<JoinHandle<()>>) {
+    if let Some(running) = rechecking.take() {
+        running.abort();
+    }
+
+    let recheck = super::account::recheck_after_jitter(env.clone());
+    *rechecking = Some(tokio::spawn(recheck.in_current_span()));
 }
 
 fn on_kick(env: &RuntimeEnv, notify: KickPlayerNotify) {

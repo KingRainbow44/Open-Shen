@@ -460,6 +460,25 @@ impl LoginService {
         uids
     }
 
+    /// Each account logging in or present here, with the oldest `updated_at_ms` its uids hold.
+    pub(crate) fn accounts(&self) -> Vec<(AccountId, u64)> {
+        let mut oldest: HashMap<AccountId, u64> = HashMap::new();
+        let mut hold = |account: AccountId, held: &AtomicU64| {
+            let held = held.load(Ordering::Relaxed);
+            let stamp = oldest.entry(account).or_insert(held);
+            *stamp = (*stamp).min(held);
+        };
+
+        for attempt in lock(&self.attempts).iter() {
+            hold(attempt.account, &attempt.account_updated_at);
+        }
+        for (_, entry) in self.locator.entries() {
+            hold(entry.account, &entry.account_updated_at);
+        }
+
+        oldest.into_iter().collect()
+    }
+
     /// Logins still entering keep it for their attach; returns the present players that took it.
     pub(crate) fn set_permissions(
         &self,

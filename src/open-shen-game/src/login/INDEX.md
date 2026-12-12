@@ -13,7 +13,9 @@ node bookkeeping, kicks, ping and the client language.
   delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked) that also reads the
   account's permission set; `kick_account`, the `AccountChangedNotify` ban and delete kicks and
   the permissions refresh (copied into each player's world `Grants` too), each dropped for a
-  login or player that already read a newer `updated_at_ms`.
+  login or player that already read a newer `updated_at_ms`; `recheck`, the online accounts read
+  back through `account.get_many` in batches after a cut link, each newer row applied as its
+  notify, an account sdk left out kicked.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
   response, then the offline ops the born screen held; `AutoBorn` (`[game.debug] auto_born`) and
@@ -41,8 +43,8 @@ node bookkeeping, kicks, ping and the client language.
   only when it holds just the unacknowledged ones, the player from dbgate when it holds none),
   else dbgate's `player.load` and every block page, opened with `open_player` and `open_block`; a
   new player keeps only the versions of rows left without a player row, marked dirty to overwrite.
-- `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries and `set_permissions`, which
-  also reaches logins still entering), `LoginEpoch`,
+- `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries, `set_permissions`, which
+  also reaches logins still entering, and `accounts`, each one's oldest stamp held), `LoginEpoch`,
   `PlayerLocator` (`set_permissions`), `OnlineEntry` (with the account's permissions),
   `on_session_open` (picks the session's hotfix entry by the
   ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
@@ -52,7 +54,8 @@ node bookkeeping, kicks, ping and the client language.
 - `nickname.rs`: Each player's nickname to node's `player.nickname` at login and on every rename
   (registered by the seam), and `nicknames`, a world's players for a re-announce.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
-  subscriptions, player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
+  subscriptions, an account recheck on `node.sdk.back` or a broker reconnect (a newer trigger
+  restarts it), player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
   player is offline), re-announce on a node restart (every home claim held here as an
   `AnnouncedHomeBody`, `conflicting_homes` handed to co-op, then each world's nicknames in its
   own `NicknameChangedNotify`), the save event consumer (a `Written` ack carrying `TrimOfflineOps`
