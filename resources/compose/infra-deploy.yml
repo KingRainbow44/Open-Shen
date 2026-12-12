@@ -49,7 +49,6 @@ configs:
             }
 
 x-server: &server
-    image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
     restart: unless-stopped
     stop_grace_period: 100s
     networks: [open-shen]
@@ -95,7 +94,7 @@ services:
 
     sdk:
         <<: *server
-        command: ["open-shen-sdk"]
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/sdk:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
@@ -115,7 +114,7 @@ services:
 
     dispatch:
         <<: *server
-        command: ["open-shen-dispatch"]
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/dispatch:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__DISPATCH__REGIONS: ${DISPATCH_REGIONS:?set DISPATCH_REGIONS to a TOML table of regions}

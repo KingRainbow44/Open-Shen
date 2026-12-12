@@ -18,6 +18,7 @@ const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.
 const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
 const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerignore");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
+const BAKE_FILE: &str = include_str!("../../../resources/docker-bake.hcl");
 const RELEASE_WORKFLOW: &str = include_str!("../../../.github/workflows/release.yml");
 const QUICK_START: &str = include_str!("../../../docs/wiki/QUICK_START.md");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
@@ -37,7 +38,6 @@ const RELEASE_ARCHIVES: [&str; 3] = [
     "open-shen-windows-x86_64.zip",
     "openshen-windows-x86_64.zip",
 ];
-const CLI_ENTRYPOINT: &str = "entrypoint: [\"open-shen-cli\"]";
 const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-node",
     "open-shen-dbgate",
@@ -114,16 +114,27 @@ fn listen_port(config: &str, section: &[&str]) -> u16 {
     listen.parse::<SocketAddr>().unwrap().port()
 }
 
-/// The lines under the service whose `command` runs `binary`.
+/// The lines under the service that runs `binary`, by command, entrypoint or its own image.
 fn service_running(compose: &str, binary: &str) -> String {
-    service_with(compose, &format!("command: [\"{binary}\"]"))
-}
+    let lines = [
+        format!("command: [\"{binary}\"]"),
+        format!("entrypoint: [\"{binary}\"]"),
+    ];
+    let image = binary
+        .strip_prefix("open-shen-")
+        .map(|server| format!("/{server}:${{OPEN_SHEN_TAG:?"));
+    let runs = |line: &str| {
+        let line = line.trim();
+        lines.iter().any(|own| line == own)
+            || image
+                .as_ref()
+                .is_some_and(|image| line.starts_with("image: ") && line.contains(image.as_str()))
+    };
 
-fn service_with(compose: &str, line: &str) -> String {
     services(compose)
         .into_iter()
-        .find(|block| block.lines().any(|own| own.trim() == line))
-        .unwrap_or_else(|| panic!("no service has {line}"))
+        .find(|block| block.lines().any(runs))
+        .unwrap_or_else(|| panic!("no service runs {binary}"))
 }
 
 /// `KEY: value` in a service block, quotes dropped.
@@ -317,7 +328,7 @@ fn compose_files_publish_the_default_admin_port() {
         let listens = setting(&admin, "OPEN_SHEN__ADMIN__LISTEN");
         assert_eq!(listens, Some(listen.as_str()), "{name}");
 
-        let cli = service_with(compose, CLI_ENTRYPOINT);
+        let cli = service_running(compose, "open-shen-cli");
         let dials = setting(&cli, "OPEN_SHEN_ADMIN_ENDPOINT");
         assert_eq!(dials, Some(endpoint.as_str()), "{name}");
     }
@@ -348,7 +359,7 @@ fn admin_and_cli_share_the_admin_tls_volume() {
     for (name, compose) in REGION_FILES {
         let admin = service_running(compose, "open-shen-admin");
         let dir = admin_tls_dir(name, &admin);
-        let cli = service_with(compose, CLI_ENTRYPOINT);
+        let cli = service_running(compose, "open-shen-cli");
         let mount = format!("volumes: [\"admin-tls:{dir}:ro\"]");
         let mounted = cli.lines().any(|line| line.trim() == mount);
         assert!(mounted, "{name}: cli does not mount admin-tls at {dir}");
@@ -511,7 +522,7 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
     let lines: Vec<&str> = IMAGE_WORKFLOW.lines().map(str::trim).collect();
     for expected in [
         "tags: [\"v*.*.*\"]",
-        "file: resources/Dockerfile",
+        "resources/docker-bake.hcl",
         "push: true",
         "submodule update --init --recursive",
     ] {
@@ -520,6 +531,25 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
 
     assert!(!IMAGE_WORKFLOW.contains("pull_request") && !IMAGE_WORKFLOW.contains("branches"));
     assert_actions_pinned(&lines);
+}
+
+#[test]
+fn the_bake_file_builds_every_dockerfile_target() {
+    let stages: Vec<&str> = DOCKERFILE
+        .lines()
+        .filter_map(|line| line.strip_prefix("FROM runtime AS "))
+        .collect();
+    let matrix = BAKE_FILE
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("server = "))
+        .expect("the bake file has no server matrix");
+    let built: Vec<&str> = matrix
+        .trim_matches(['[', ']'])
+        .split(", ")
+        .map(|server| server.trim_matches('"'))
+        .collect();
+    assert_eq!(built, stages);
+    assert!(BAKE_FILE.contains("dockerfile = \"resources/Dockerfile\""));
 }
 
 #[test]

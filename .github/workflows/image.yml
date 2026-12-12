@@ -44,18 +44,21 @@ jobs:
               # v6.2.0
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
               with:
-                  images: ghcr.io/${{ github.repository_owner }}/open-shen
+                  # No base name: the bake file puts each server's own in front.
+                  images: ""
+                  sep-tags: ","
                   tags: |
                       type=semver,pattern={{version}}
                       type=semver,pattern={{major}}.{{minor}}
-            # v7.4.0
-            - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+            # v7.5.0
+            - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e
+              env:
+                  OWNER: ${{ github.repository_owner }}
+                  TAGS: ${{ steps.meta.outputs.tags }}
               with:
-                  context: .
-                  file: resources/Dockerfile
-                  platforms: linux/amd64
+                  # The checkout, since the git context would skip the protocol submodule.
+                  source: .
+                  files: |
+                      resources/docker-bake.hcl
+                      cwd://${{ steps.meta.outputs.bake-file-labels }}
                   push: true
-                  tags: ${{ steps.meta.outputs.tags }}
-                  labels: ${{ steps.meta.outputs.labels }}
-                  cache-from: type=gha
-                  cache-to: type=gha,mode=max

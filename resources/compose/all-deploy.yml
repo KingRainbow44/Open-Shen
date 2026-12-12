@@ -2,7 +2,7 @@ name: open-shen-solo
 
 services:
     open-shen:
-        image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/bin:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         command: ["open-shen"]
         restart: unless-stopped
         stop_grace_period: 100s
