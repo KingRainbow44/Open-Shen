@@ -13,7 +13,7 @@ use open_shen_transport::{
 use open_shen_types::{PermissionNode, Retcode};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::host::PluginHost;
 use crate::instance::CallError;
@@ -93,9 +93,10 @@ impl PluginHost {
         }
 
         for plugin in plugins.iter() {
-            for prefix in plugin.watched() {
+            for prefix in plugin.unloaded_watches() {
                 if let Err(error) = plugin.load_watch(prefix) {
-                    debug!("a kv-watch of plugin {} not copied: {error:?}", plugin.id());
+                    let _entered = plugin.log.span().enter();
+                    warn!("kv-watch not copied until it is called again: {error:?}");
                 }
             }
         }

@@ -1,8 +1,8 @@
 //! The `storage.kv-*` imports: the key-value rows over the broker, and `kv-watch` copies.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::fmt::Display;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_data::check_plugin_kv;
 use open_shen_transport::catalogue::{dbgate, sdk};
@@ -27,59 +27,75 @@ const MAX_WATCHES: usize = 16;
 /// Takes a key-value call's answer, or why there is none.
 pub(crate) type KvAnswer = Box<dyn FnOnce(Result<PluginKvRsp, HostError>) + Send>;
 
-/// A plugin's watched prefixes.
+/// A plugin's watched prefixes, and the version each watched key was last copied at.
 #[derive(Debug, Default)]
-pub(crate) struct Watches(Vec<Watch>);
+pub(crate) struct Watches {
+    watches: Vec<Watch>,
+    /// Kept past a delete, so a write that lost the race on another dbgate can't bring it back.
+    versions: HashMap<String, u64>,
+    /// Rows not copied, which throttle the warning.
+    failures: u32,
+}
 
 #[derive(Debug)]
 struct Watch {
     prefix: String,
-    /// Keys changed while the first copy loads, which it must not overwrite; `None` once loaded.
-    touched: Option<HashSet<String>>,
+    /// The first copy landed; until then a repeated `kv-watch` copies again.
+    loaded: bool,
 }
 
 impl Watches {
-    /// False when `prefix` was already watched.
+    /// True when `prefix` still waits for its first copy.
     fn add(&mut self, prefix: &str) -> Result<bool, HostError> {
-        if self.0.iter().any(|watch| watch.prefix == prefix) {
-            return Ok(false);
+        if let Some(watch) = self.watches.iter().find(|watch| watch.prefix == prefix) {
+            return Ok(!watch.loaded);
         }
-        if self.0.len() >= MAX_WATCHES {
+        if self.watches.len() >= MAX_WATCHES {
             return Err(HostError::LimitReached("watched prefixes".into()));
         }
 
-        let touched = Some(HashSet::new());
-        self.0.push(Watch { prefix: prefix.to_owned(), touched });
+        let prefix = prefix.to_owned();
+        self.watches.push(Watch { prefix, loaded: false });
 
         Ok(true)
     }
 
-    fn prefixes(&self) -> Vec<String> {
-        self.0.iter().map(|watch| watch.prefix.clone()).collect()
+    fn unloaded(&self) -> Vec<String> {
+        let unloaded = self.watches.iter().filter(|watch| !watch.loaded);
+
+        unloaded.map(|watch| watch.prefix.clone()).collect()
     }
 
-    /// Marks `key` for the copies still loading; false when no watch covers it.
-    fn touch(&mut self, key: &str) -> bool {
-        let mut covered = false;
-        for watch in self
-            .0
-            .iter_mut()
-            .filter(|watch| key.starts_with(&watch.prefix))
+    fn loaded(&mut self, prefix: &str) {
+        if let Some(watch) = self.watches.iter_mut().find(|watch| watch.prefix == prefix) {
+            watch.loaded = true;
+        }
+    }
+
+    /// True when a watch covers `key` and `version` is past the last one copied for it.
+    fn newer(&mut self, key: &str, version: u64) -> bool {
+        if !self
+            .watches
+            .iter()
+            .any(|watch| key.starts_with(&watch.prefix))
         {
-            if let Some(touched) = &mut watch.touched {
-                touched.insert(key.to_owned());
-            }
-            covered = true;
+            return false;
         }
 
-        covered
+        let copied = self.versions.entry(key.to_owned()).or_default();
+        if version <= *copied {
+            return false;
+        }
+        *copied = version;
+
+        true
     }
 
-    /// The keys the copy must skip, or `None` when the prefix's copy already loaded.
-    fn finish(&mut self, prefix: &str) -> Option<HashSet<String>> {
-        let watch = self.0.iter_mut().find(|watch| watch.prefix == prefix)?;
+    /// The count so far, on the first failure and each power of two after it.
+    fn failed(&mut self) -> Option<u32> {
+        self.failures += 1;
 
-        watch.touched.take()
+        (self.failures == 1 || self.failures.is_power_of_two()).then_some(self.failures)
     }
 }
 
@@ -239,8 +255,8 @@ pub(crate) fn watch(state: &mut InstanceState, prefix: String) -> Result<(), Hos
     state.mutate()?;
 
     let plugin = state.plugin();
-    let added = plugin.watches().add(&prefix)?;
-    if added && plugin.messaging.link().is_some() {
+    let unloaded = plugin.watches().add(&prefix)?;
+    if unloaded && plugin.messaging.link().is_some() {
         plugin.load_watch(prefix)?;
     }
 
@@ -248,8 +264,9 @@ pub(crate) fn watch(state: &mut InstanceState, prefix: String) -> Result<(), Hos
 }
 
 impl LoadedPlugin {
-    pub(crate) fn watched(&self) -> Vec<String> {
-        self.watches().prefixes()
+    /// The watched prefixes whose first copy has not landed.
+    pub(crate) fn unloaded_watches(&self) -> Vec<String> {
+        self.watches().unloaded()
     }
 
     /// Copies the rows under `prefix` into the local store, skipping keys a change already set.
@@ -276,47 +293,46 @@ impl LoadedPlugin {
             .map_err(|_| HostError::LimitReached("message queue".into()))
     }
 
-    /// Holds the watches while it copies, so a change that lands meanwhile waits and wins.
+    /// Holds the watches while it copies, so a change that lands meanwhile waits for it.
     fn copy_watched(&self, prefix: &str, answered: Result<PluginKvRsp, HostError>) {
         let mut watches = self.watches();
-        let Some(touched) = watches.finish(prefix) else {
-            return;
-        };
         let rows = match answered {
             Ok(reply) => reply.entries,
             Err(error) => {
                 let _entered = self.log.span().enter();
-                warn!("kv-watch of {prefix:?} not copied: {error:?}");
+                warn!("kv-watch of {prefix:?} not copied until it is called again: {error:?}");
                 return;
             }
         };
 
+        watches.loaded(prefix);
         let cap = self.store_cap();
         let mut local = self.local();
-        for row in rows.into_iter().filter(|row| !touched.contains(&row.key)) {
+        for row in rows {
+            if !watches.newer(&row.key, row.version) {
+                continue;
+            }
             if let Err(error) = local.set(row.key, Some(row.value), cap) {
-                self.watch_failed(&error);
+                self.watch_failed(&mut watches, &error);
             }
         }
     }
 
-    /// Applies a fan-out change to the local store when a watch covers its key.
+    /// Applies a fan-out change when a watch covers its key and no newer one was copied.
     pub(crate) fn follow_change(&self, change: PluginKvChanged) {
         let mut watches = self.watches();
-        if !watches.touch(&change.key) {
+        if !watches.newer(&change.key, change.version) {
             return;
         }
 
         let cap = self.store_cap();
         if let Err(error) = self.local().set(change.key, change.value, cap) {
-            self.watch_failed(&error);
+            self.watch_failed(&mut watches, &error);
         }
     }
 
-    fn watch_failed(&self, error: &impl std::fmt::Display) {
-        static FAILURES: AtomicU32 = AtomicU32::new(0);
-        let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
-        if count == 1 || count.is_power_of_two() {
+    fn watch_failed(&self, watches: &mut Watches, error: &impl Display) {
+        if let Some(count) = watches.failed() {
             let _entered = self.log.span().enter();
             warn!("a watched row was not copied ({count} so far): {error}");
         }
@@ -435,16 +451,10 @@ mod tests {
             return (reply(PluginKvResult::LOST), None);
         }
         let value = call.value.filter(|_| call.op != PluginKvOp::DELETE);
-        let version = match &value {
-            Some(value) => {
-                let version = current.unwrap_or_default() + 1;
-                rows.insert(id, (value.clone(), version));
-                version
-            }
-            None => {
-                rows.remove(&id);
-                0
-            }
+        let version = current.unwrap_or_default() + 1;
+        match &value {
+            Some(value) => rows.insert(id, (value.clone(), version)),
+            None => rows.remove(&id),
         };
         let changed = PluginKvChanged {
             plugin: call.plugin,
@@ -572,6 +582,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_kv_watch_whose_copy_failed_copies_when_called_again() {
+        let bus = InProcessBus::new();
+        let host = one_plugin("kv-watch-again", "guard").host();
+        let (post, _delivered) = worlds();
+        host.connect(&broker(&bus, 1), Some(post)).await.unwrap();
+        let mut service = state(&host, "guard", InstanceKind::Service);
+        let guard = plugin(&host, "guard");
+
+        service.kv_watch("ip/".into()).unwrap();
+        // No dbgate answers yet, so the first copy fails at once.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        serve_rows(&bus, &[("guard", "ip/1", b"a")]).await;
+        service.kv_watch("ip/".into()).unwrap();
+        let copied = eventually(|| local(&host, "guard", "ip/1")).await;
+
+        assert_eq!(copied, "a");
+        assert!(guard.unloaded_watches().is_empty());
+    }
+
+    #[test]
+    fn a_watched_key_keeps_its_newest_version_whatever_order_the_changes_arrive_in() {
+        let host = one_plugin("kv-watch-order", "guard").host();
+        let guard = plugin(&host, "guard");
+        guard.watches().add("ip/").unwrap();
+        let change = |version, value: Option<&[u8]>| PluginKvChanged {
+            plugin: "guard".into(),
+            key: "ip/1".into(),
+            value: value.map(<[u8]>::to_vec),
+            version,
+            ..PluginKvChanged::default()
+        };
+
+        guard.follow_change(change(5, Some(b"new")));
+        guard.follow_change(change(3, Some(b"old")));
+        let kept = local(&host, "guard", "ip/1");
+        guard.follow_change(change(6, None));
+        guard.follow_change(change(5, Some(b"new")));
+
+        assert_eq!(kept.as_deref(), Some("new"));
+        assert_eq!(local(&host, "guard", "ip/1"), None);
+    }
+
+    #[tokio::test]
     async fn kv_counter_watches_from_init_and_counts_through_the_sdk_futures() {
         let bus = InProcessBus::new();
         let four = 4_u64.to_le_bytes();
@@ -643,7 +696,7 @@ mod tests {
         assert!(matches!(from_thread, Err(HostError::WrongInstance)));
         assert!(matches!(watched_by_world, Err(HostError::WrongInstance)));
         assert!(matches!(unlinked, Err(HostError::Unavailable(_))));
-        assert!(plugin(&host, "guard").watched().is_empty());
+        assert!(plugin(&host, "guard").unloaded_watches().is_empty());
     }
 
     #[test]

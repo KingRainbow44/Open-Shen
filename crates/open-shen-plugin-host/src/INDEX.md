@@ -29,7 +29,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value bounds,
   the stamped plugin id, calls to dbgate (sdk on the global roles) answered through `on-reply`;
   `kv-watch` (service instance, 16 prefixes) copying its rows into the local store and following
-  the `plugin.kv` fan-out (`Watches`, `follow`).
+  the `plugin.kv` fan-out, keeping each key's newest version (`Watches`, `follow`).
 - `lib.rs`: Module list and re-exports.
 - `link.rs`: `PluginHost::connect`: the broker link's tasks, the publisher, the three
   `plugin.msg`/`plugin.cast` receive loops (a request answered by the service instance's
