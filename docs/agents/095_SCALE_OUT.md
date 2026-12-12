@@ -565,18 +565,23 @@ In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch n
 ### 3.7 dispatch gate choice
 
 **Limit.** Each dispatch counts its own pending picks on top of node's list
-(`src/open-shen-dispatch/src/gates/mod.rs:25,90,98`). N dispatches between two list refreshes
+(`src/open-shen-dispatch/src/gates/mod.rs:25,84`). N dispatches between two list refreshes
 each think the same gate is least loaded, so a login burst piles onto one gate.
 
 **Options.**
 
-1. **Power of two choices (chosen).** Pick two open gates at random and take the less
-   loaded. Herding stops whatever the instance count. S.
-2. Gates report their own pending handshakes in their heartbeat. Needs a field and a faster
+1. **Draw by free slots (chosen).** Draw one open gate with odds by its free slots,
+   `max - online - pending` and at least 1 (`gates/mod.rs:69,100`). A stale list sends each gate
+   its share of the free slots and no more, at any gate count, while an emptier gate still takes
+   proportionally more. Free slots also weigh gates with different caps fairly. S.
+2. Power of two choices: take the less loaded of two random open gates. With two gates both are
+   always drawn, so it is plain least loaded and still herds.
+3. Gates report their own pending handshakes in their heartbeat. Needs a field and a faster
    heartbeat for little gain.
 
-**Pick:** option 1. Unit test: 4 dispatch instances, 1000 picks over 4 equal gates, max spread
-under 15 %. No in-game check. **S.**
+**Pick:** option 1. Unit tests: 16 dispatches sharing a stale list (gate 1 empty, the rest half
+full of 100) put gate 1's share of the free slots within 5 % of 800 picks, with 2 and with 4
+gates. No in-game check. **S.**
 
 ### 3.8 admin
 
@@ -733,7 +738,7 @@ Needs a change (covered above):
 | address limiter per process | `bootstrap/src/http/limiter.rs:12` | 3.3 |
 | uid allocation `MAX + 1` | `data/src/backend/sql.rs:213` | 3.5 |
 | gate one driver and one router | `gate/src/udp.rs:70`, `routing/router.rs:49` | 3.6 |
-| dispatch pending picks per instance | `dispatch/src/gates/mod.rs:90` | 3.7 |
+| dispatch pending picks per instance | `dispatch/src/gates/mod.rs:84` | 3.7 |
 | admin certificate per instance | `admin/src/tls.rs` | 3.8 |
 | single NATS server | `resources/compose/infra-deploy.yml:71` | 3.11 |
 
@@ -804,12 +809,12 @@ Order and parallelism:
 - In-game: none (a fresh account still logs in; covered by every login check).
 - All-in-one: SQLite `AUTOINCREMENT`.
 
-### Phase 2: two random choices in dispatch (`feat/dispatch-two-choices`, S)
+### Phase 2: free-slot gate draw in dispatch (`feat/dispatch-two-choices`, S)
 
-- `Gates::choose` takes two open gates at random and returns the less loaded
-  (`dispatch/src/gates/mod.rs:72`).
-- Tests: unit, 4 dispatch instances, 1000 picks over 4 equal gates, max spread under 15 %; one
-  gate open still returns it.
+- `GateTable::choose` draws one open gate with odds by its free slots
+  (`dispatch/src/gates/mod.rs:69`).
+- Tests: unit, 16 dispatches sharing a stale list split their picks by free slots within 5 %,
+  with 2 and with 4 gates; pending picks shrink a gate's odds but never shut it out.
 - In-game: none.
 - All-in-one: one gate, so the same answer.
 
@@ -995,3 +1000,8 @@ follow these answers.
   drawing. Unit tests: 4 seeded dispatches spread 1000 picks over 4 equal gates within 15 %, and 4
   dispatches sharing a stale list (one gate at 0, three at 50) no longer send all 200 picks to the
   empty one. No in-game check; the all-in-one has one gate.
+- [12-12-2026] (21:32:00) Phase 2 reworked on `feat/dispatch-two-choices` after review. Two choices
+  degrade to least loaded with two gates, so `GateTable::choose` now draws one open gate with odds
+  by its free slots (at least 1), which also weighs different caps fairly. `pick` takes a `u64`.
+  The spread test is gone; the herd tests (2 and 4 gates, seeded `Pcg64Mcg`) failed on two
+  choices with 800 of 800 and 397 of 800 picks on the empty gate.
