@@ -39,7 +39,9 @@ type Client = AdminServiceClient<InterceptedService<Channel, Bearer>>;
 
 static LOCALE: OnceLock<Locale> = OnceLock::new();
 
-/// Fetches the operator's `--language`; tests never set it, so they read en-US.
+/// Fetches the operator's `--language`.
+///
+/// Tests never set it, so they read en-US.
 fn locale() -> Locale {
     LOCALE.get().copied().unwrap_or_default()
 }

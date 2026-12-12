@@ -565,8 +565,9 @@ fn localized(
     })
 }
 
-/// Reads `--language` ahead of clap; the variable, then en-US, when the words have none.
+/// Reads `--language` ahead of clap.
 ///
+/// The variable, then en-US, when the words have none.
 /// Words after `--` belong to `run`'s line.
 pub fn language(words: &[OsString], variable: Option<String>) -> Locale {
     let mut words = words

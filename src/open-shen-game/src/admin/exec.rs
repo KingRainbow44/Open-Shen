@@ -67,7 +67,9 @@ const MAP_EVENT_PERIOD: Duration = Duration::from_millis(250);
 #[derive(Component, Debug, Default)]
 pub(crate) struct PendingMapEvents(VecDeque<PlayerEventKind>);
 
-/// `into_admin` writes its text in the caller's locale; `Display` writes en-US.
+/// `into_admin` writes its text in the caller's locale.
+///
+/// `Display` writes en-US.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecError {
     Rejected(Retcode),

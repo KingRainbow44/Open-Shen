@@ -92,7 +92,9 @@ pub struct NamedParam {
     pub summary: Box<str>,
 }
 
-/// A summary that is a message id read in `locale`; English text, not yet moved, stays as is.
+/// A summary that is a message id, read in `locale`.
+///
+/// English text not yet moved to a `.ftl` file stays as is.
 pub fn localized(summary: &str, locale: Locale) -> Cow<'_, str> {
     let id = !summary.is_empty() && !summary.contains(' ');
     match id.then(|| locale.lookup(summary, &[])).flatten() {
