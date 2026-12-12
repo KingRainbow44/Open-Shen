@@ -1250,6 +1250,16 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
   text, and `admit` over a temp config file (yes loads, no terminal logs and loads nothing). The
   prompt in a real terminal is a manual check.
 
+### Phase 8, part B: the console command and the READMEs (human, 2026-12-12)
+
+- [x] A `plugin list | enable <id> | disable <id> | reload <id>` console command acting on the
+  plugins of this process, every role an all-in-one runs, through each host's admin operations;
+  the admin CLI's `plugins` commands keep acting on the region **(human)**.
+- [x] On the game console as a stock command, node `command.plugin`; on the gate's stdin lines.
+- [x] The replies and summaries in `operator.ftl`, 15 locales.
+- [x] `README.md` for the SDK (a quick start) and for `examples/` (a table of every example).
+- [x] Unit tests: the parse, each subcommand over a fixture host, the gate's line handling.
+
 ## 11. Open questions
 
 None open. The human answered every question of the first two drafts on 2026-12-11; their answers
@@ -1844,3 +1854,23 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
     then refuses both as before. A missing plugins dir is silent; the no-terminal line is at
     info.
   The WIT is unchanged. PLT-359's terminal check is recorded, not run.
+- [12-12-2026] (15:40:00) Phase 8 part B on `feat/plugin-host`: the `plugin` console command, the
+  SDK's quick start and the examples table (PLT-360). Calls the plan left open:
+  - `plugin enable <id>` for a plugin this process did not load neither asks nor loads it, with
+    or without a terminal; it answers that the plugin needs `[plugins] enabled` with its grants
+    and a restart. Each role fixes its plugin set at start (the game's instance modes, deferred
+    queues and `ScriptLib` names by plugin index, the gate's worker pools), and a role with no
+    enabled plugin runs without a host at all, so a runtime load would rework every role. The
+    start-up question of part A covers a plugin dropped in.
+  - "This process" is a process-wide list of hosts in the plugin host crate, each added by
+    `connect` beside its admin service and removed when the host drops; a host never connected
+    is not listed. `list` orders the servers by role and each server's plugins by priority.
+  - On the game, `plugin` is a stock command behind the `plugins` feature, listed in
+    `SPLIT_COMMANDS` as server-wide with its four subcommands. An account granted the node runs
+    it from chat too, on the game it plays on. The replies follow the line's language.
+  - The gate's stdin takes the same lines in en-US, as the gate has no console language; a
+    malformed `plugin` line prints the usage. sdk, dispatch, multi and node read no stdin.
+  - The summaries sit in `operator.ftl` with the replies, since the gate shares them.
+  - A reload waits admin's 10 s, the console's default reply timeout, so a slow service instance
+    may answer with the console's own timeout first.
+  The WIT is unchanged. PLT-360's terminal check is recorded, not run.
