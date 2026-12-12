@@ -1,4 +1,6 @@
 //! The game server: world tasks, session routing, offline operations.
+// Plugin instances hold their plugin, so `Send` checks on server futures pass 128 deep.
+#![recursion_limit = "256"]
 
 pub mod admin;
 pub mod builder;
