@@ -676,9 +676,10 @@ impl Accounts {
         Ok(())
     }
 
-    /// An account without an email has nothing to verify, so it always passes.
+    /// An account without an email has no verified one either, so it is refused too.
     fn check_email_verified(&self, row: &AccountRow) -> Result<(), AccountError> {
-        if self.require_email_verification && row.email.is_some() && row.email_verified_at.is_none()
+        if self.require_email_verification
+            && (row.email.is_none() || row.email_verified_at.is_none())
         {
             return Err(AccountError::EmailUnverified);
         }

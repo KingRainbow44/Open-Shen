@@ -516,11 +516,10 @@ Rules for every package:
   `static/pages/login_platform.html`, `tests/http.rs`, `tests/register.rs`, `tests/accounts.rs`,
   the PLT entries in `docs/CATALOGUE.md` and `docs/CHECKLIST.md`, `docs/wiki/DEPLOYING.md` (the
   registration snippet), `docs/wiki/CONFIGURATION.md` (a `[sdk.frontend]` section).
-- **Game refusal:** with `require_email_verification` on, an account with an email and no
-  `email_verified_at` is refused with `AccountError::EmailUnverified` in `login_password` (after
-  the password and delete checks, so a wrong guess learns nothing) and in `issue_combo` (so a
-  session token from before the switch can't reach the gate). Accounts without an email
-  (auto-create, admin, social) are never refused. `envelope.rs`: shield and granter answer
+- **Game refusal:** with `require_email_verification` on, an account without a verified email
+  (no email, or no `email_verified_at`) is refused with `AccountError::EmailUnverified` in
+  `login_password` (after the password and delete checks, so a wrong guess learns nothing) and
+  in `issue_combo` (so a session token from before the switch can't reach the gate). `load_config` refuses `auto_create` with the switch on. `envelope.rs`: shield and granter answer
   `ApiRetcode::LoginFailed` (-111), ma-passport `PassportRetcode::InvalidRequest` (-1), both with
   the text "Verify your email address before you log in." through `refusal_text`, the path the
   throttle message already takes in the client.
@@ -530,7 +529,7 @@ Rules for every package:
   Turnstile is set; the client's register button is shown (`disable_regist` off in the stub)
   whenever `frontend_url` is set. Without it nothing changes.
 - **Tests:** `tests/accounts.rs`: refusal on password login and combo issue with the switch on,
-  none with it off, none for an account without an email, none after verification;
+  none with it off, refusal for an account without an email, none after verification;
   `tests/http.rs`: the passport and shield answers carry the code and text; `tests/register.rs`:
   the three redirects and their `Location`; the stub flag.
 - **In-game checks:** the two in "Tests and in-game checks", as new PLT features (next free

@@ -968,11 +968,13 @@ async fn an_unverified_email_logs_in_while_verification_is_off() {
 }
 
 #[tokio::test]
-async fn an_account_without_an_email_logs_in_while_verification_is_on() {
+async fn an_account_without_an_email_is_refused_while_verification_is_on() {
     let (accounts, _) = setup(VERIFYING).await;
-    let id = create(&accounts, "lumine").await;
-    let session = session(&accounts, "lumine").await;
-    assert!(accounts.issue_combo(id, &session, NOW).await.is_ok());
+    create(&accounts, "lumine").await;
+    let login = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(login, Err(AccountError::EmailUnverified)));
 }
 
 #[tokio::test]

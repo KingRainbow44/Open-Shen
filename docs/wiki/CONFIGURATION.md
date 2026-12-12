@@ -325,14 +325,17 @@ email_change_ttl_secs = 3600                     # the default: 1 hour
   privileged endpoints. Keys are 32 to 256 bytes without spaces. Keys can also be created and
   revoked through the admin API and CLI without a restart.
 - **`require_email_verification`.** When true, a game login by password is refused with "Verify
-  your email address before you log in." for an account whose email address is not verified.
-  Accounts without an email address are never refused. It requires `frontend_url`, because only
-  the website sends the verification emails.
+  your email address before you log in." for an account without a verified email address,
+  including an account with no email address at all. Such a player signs in on the website and
+  verifies or adds an address there. It requires `frontend_url`, because only the website sends
+  the verification emails, and it cannot be combined with `sdk.auto_create`, whose accounts have
+  no email address.
 - A TTL of 0 is refused at startup.
 
 > [!WARNING]
-> Turning `require_email_verification` on locks out every existing player whose account has an
-> unverified email address until that player verifies it through the website.
+> Turning `require_email_verification` on locks out every existing player whose account has no
+> email address or an unverified one, until that player verifies an address through the website.
+> Accounts an administrator creates start unverified as well.
 
 ## Metrics (`[metrics]`)
 

@@ -169,6 +169,15 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
             key,
             detail,
         })?;
+        if config.auto_create && frontend.require_email_verification {
+            return Err(ConfigError::Invalid {
+                path: "sdk".into(),
+                key: "auto_create",
+                detail: "an auto-created account has no email, so it could never log in while \
+                         [sdk.frontend] require_email_verification is on"
+                    .into(),
+            });
+        }
     }
 
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
@@ -400,6 +409,17 @@ kind = "in_process"
         assert_eq!(config.http.trusted_proxy_count.get(), 1);
         assert!(!config.http.trust_cf_connecting_ip);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn auto_create_is_refused_while_email_verification_is_required() {
+        let frontend = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                        require_email_verification = true";
+        assert!(load("", frontend).is_ok());
+        assert_eq!(
+            rejected_key(load("auto_create = true", frontend)),
+            "auto_create"
+        );
     }
 
     #[test]
