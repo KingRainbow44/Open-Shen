@@ -34,6 +34,8 @@ impl Accounts {
         email: &str,
         now: UnixMillis,
     ) -> Result<IssuedToken, AccountError> {
+        // Held so two issues racing can't both delete before either inserts.
+        let _writing = self.writes.lock().await;
         self.store.delete_tokens(account, kind.token_kind()).await?;
 
         let secret = TokenSecret::generate();

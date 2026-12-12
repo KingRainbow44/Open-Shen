@@ -1,5 +1,5 @@
 use axum::Router;
-use open_shen_data::NewAccount;
+use open_shen_data::{NewAccount, TokenKind};
 use open_shen_sdk::accounts::{AccountError, ClientPassword, OneTimeKind};
 use open_shen_sdk::api::auth::API_KEY_HEADER;
 use open_shen_sdk::http::unknown;
@@ -316,6 +316,25 @@ async fn a_new_one_time_token_replaces_the_earlier_one_of_its_kind_only() {
     verify.await.unwrap();
     let change = accounts.redeem_one_time(OneTimeKind::EmailChange, change.secret.expose(), now);
     change.await.unwrap();
+}
+
+#[tokio::test]
+async fn concurrent_one_time_tokens_of_a_kind_leave_only_the_last_live() {
+    let harness = harness().await;
+    let id = harness.account("tighnari", Some("tighnari@sumeru.com")).await.id;
+    let now = UnixMillis::now();
+    let issue = || {
+        harness
+            .accounts
+            .issue_one_time(id, OneTimeKind::PasswordReset, "tighnari@sumeru.com", now)
+    };
+
+    let (first, second) = tokio::join!(issue(), issue());
+    first.unwrap();
+    second.unwrap();
+
+    let live = harness.store.delete_tokens(id, TokenKind::PasswordReset);
+    assert_eq!(live.await.unwrap(), 1);
 }
 
 #[tokio::test]
