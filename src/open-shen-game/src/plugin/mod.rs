@@ -26,7 +26,7 @@ pub(crate) use world::PluginWorld;
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.
 const DEFERRED_CAP: usize = 1024;
 /// One bit per kind in `PluginListeners`.
-const KINDS: usize = 128;
+const KIND_BITS: usize = 128;
 
 /// The plugins this game process loaded, shared by every world.
 pub struct GamePlugins {
@@ -81,7 +81,7 @@ impl GamePlugins {
             .map(|plugin| plugin.registrations())
             .collect();
 
-        let mut subscribers = vec![Vec::new(); KINDS];
+        let mut subscribers = vec![Vec::new(); KIND_BITS];
         for &kind in bridge::KINDS {
             for (index, registration) in registrations.iter().enumerate() {
                 let Some(mode) = registration.event_mode(kind) else {
@@ -135,18 +135,10 @@ impl GamePlugins {
     /// Queues `event` for the plugin's service instance and posts one drain if none runs.
     fn defer(&self, plugin: usize, event: Event) {
         let deferred = &self.deferred[plugin];
-        {
-            let mut queue = deferred
-                .queue
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if queue.len() == DEFERRED_CAP {
-                queue.pop_front();
-                let id = self.host.plugins()[plugin].id().to_string();
-                metrics::counter!("open_shen_plugin_deferred_dropped_total", "plugin" => id)
-                    .increment(1);
-            }
-            queue.push_back(event);
+        if deferred.push(event) == Pushed::DroppedOldest {
+            let id = self.host.plugins()[plugin].id().to_string();
+            metrics::counter!("open_shen_plugin_deferred_dropped_total", "plugin" => id)
+                .increment(1);
         }
 
         if deferred.draining.swap(true, Ordering::AcqRel) {
@@ -155,10 +147,14 @@ impl GamePlugins {
 
         let queue = Arc::clone(deferred);
         let id = self.host.plugins()[plugin].id();
-        let posted = self
-            .host
-            .service(id)
-            .map(|service| service.run(move |instance| queue.drain(instance)));
+        let posted = self.host.service(id).map(|service| {
+            service.run(move |instance| {
+                // A fault is logged and counted by the instance.
+                queue.drain(|event| {
+                    let _ = instance.on_event(event);
+                });
+            })
+        });
         if !matches!(posted, Some(Ok(()))) {
             deferred.draining.store(false, Ordering::Release);
             warn!(plugin = %id, "the service instance took no deferred events");
@@ -166,8 +162,28 @@ impl GamePlugins {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pushed {
+    Queued,
+    DroppedOldest,
+}
+
 impl Deferred {
-    fn drain(&self, instance: &mut PluginInstance) {
+    fn push(&self, event: Event) -> Pushed {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let pushed = if queue.len() == DEFERRED_CAP {
+            queue.pop_front();
+            Pushed::DroppedOldest
+        } else {
+            Pushed::Queued
+        };
+        queue.push_back(event);
+
+        pushed
+    }
+
+    /// Hands every queued event to `deliver` once, oldest first, then clears `draining`.
+    fn drain(&self, mut deliver: impl FnMut(&Event)) {
         loop {
             let next = self
                 .queue
@@ -175,8 +191,7 @@ impl Deferred {
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop_front();
             if let Some(event) = next {
-                // A fault is logged and counted by the instance.
-                let _ = instance.on_event(&event);
+                deliver(&event);
                 continue;
             }
 
@@ -203,4 +218,50 @@ fn delivery(host: &PluginHost, plugin: usize, kind: EventKind, mode: Mode) -> Mo
     }
 
     mode
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_plugin_host::wit::events::PlayerLogin;
+
+    use super::*;
+
+    fn login(uid: u32) -> Event {
+        Event::PlayerLoggedIn(PlayerLogin { uid, last_ms: 0, now_ms: 0 })
+    }
+
+    fn drained(deferred: &Deferred) -> Vec<u32> {
+        let mut uids = Vec::new();
+        deferred.drain(|event| {
+            if let Event::PlayerLoggedIn(login) = event {
+                uids.push(login.uid);
+            }
+        });
+
+        uids
+    }
+
+    #[test]
+    fn a_full_deferred_queue_drops_its_oldest_event() {
+        let deferred = Deferred::default();
+        let cap = u32::try_from(DEFERRED_CAP).unwrap();
+        for uid in 0..cap {
+            assert_eq!(deferred.push(login(uid)), Pushed::Queued);
+        }
+
+        assert_eq!(deferred.push(login(cap)), Pushed::DroppedOldest);
+        assert_eq!(drained(&deferred), (1..=cap).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_drain_delivers_each_event_once_then_stops_draining() {
+        let deferred = Deferred::default();
+        deferred.draining.store(true, Ordering::Release);
+        deferred.push(login(1));
+        deferred.push(login(2));
+
+        assert_eq!(drained(&deferred), [1, 2]);
+        assert!(drained(&deferred).is_empty());
+        assert!(!deferred.draining.load(Ordering::Acquire));
+    }
 }
