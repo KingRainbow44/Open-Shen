@@ -35,6 +35,14 @@ message GetAccountRsp {
   AccountInfo account = 2;
 }
 
+message GetAccountsReq {
+  repeated uint32 account_ids = 1; // at most 100
+}
+message GetAccountsRsp {
+  int32 retcode = 1;          // SUCC
+  repeated AccountInfo accounts = 2; // an id left out has no account
+}
+
 enum AccountChange {
   ACCOUNT_CHANGE_NONE = 0;
   ACCOUNT_CHANGE_PERMISSIONS = 1;

@@ -22,6 +22,7 @@ use crate::router::client::RawMessage;
 pub(crate) struct NatsBackend {
     client: Client,
     closed: watch::Receiver<bool>,
+    reconnects: watch::Receiver<u64>,
     close_limit: Duration,
 }
 
@@ -29,6 +30,7 @@ pub(crate) struct NatsBackend {
 struct EventLog {
     connected: watch::Sender<bool>,
     closed: watch::Sender<bool>,
+    reconnects: watch::Sender<u64>,
     slow_consumers: AtomicU32,
 }
 
@@ -41,9 +43,11 @@ impl NatsBackend {
     ) -> Result<Self, BrokerError> {
         let (connected, mut connected_rx) = watch::channel(false);
         let (closed, closed_rx) = watch::channel(false);
+        let (reconnects, reconnects_rx) = watch::channel(0);
         let log = Arc::new(EventLog {
             connected,
             closed,
+            reconnects,
             slow_consumers: AtomicU32::new(0),
         });
 
@@ -90,6 +94,7 @@ impl NatsBackend {
         Ok(Self {
             client,
             closed: closed_rx,
+            reconnects: reconnects_rx,
             close_limit: Duration::from_millis(common.request_timeout_ms),
         })
     }
@@ -147,6 +152,10 @@ impl NatsBackend {
         self.client.max_payload()
     }
 
+    pub(crate) fn reconnects(&self) -> watch::Receiver<u64> {
+        self.reconnects.clone()
+    }
+
     /// Flushes, then waits for `Closed`.
     ///
     /// Bounded, since the library can drop that event.
@@ -173,6 +182,7 @@ impl EventLog {
                 info!("connected to nats");
                 if self.connected.send_replace(true) {
                     metrics::reconnected(BackendKind::Nats);
+                    self.reconnects.send_modify(|count| *count += 1);
                 }
             }
             Event::SlowConsumer(sid) => {
