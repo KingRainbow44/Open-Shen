@@ -421,6 +421,8 @@ lease_ttl_ms = 6000        # the default
     set `hub`.
 - The key is optional at load. A server that opens a bucket without it stops with
   `broker.nats.jetstream_domain is not set`. A server that does not use the store starts without it.
+  Node is the exception: without the key it keeps its state in memory and cannot have a standby
+  ([DEPLOYING.md](DEPLOYING.md#a-standby-node)).
 - The NATS server must run JetStream under the same domain, for example
   `jetstream { domain: hub, store_dir: /data }`. A server whose domain no JetStream serves stops
   with `no JetStream answers in domain "<domain>"`.

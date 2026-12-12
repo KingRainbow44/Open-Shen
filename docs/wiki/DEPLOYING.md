@@ -640,6 +640,36 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
   start.
 - A load balancer in front of the two ports is optional. Put its hostname in `names` as well.
 
+## A standby node
+
+A region runs one node, and logins, transfers and co-op stop while it is down. A second node
+waits as a standby: node keeps its state in JetStream, in the bucket `<region>_node`, and a lease
+decides which copy serves. When the serving copy dies, the standby reads the state from the bucket
+and serves within about 15 seconds. Servers keep their sessions, and nobody logs in again. Save
+this as `resources/compose/node-scale.local.yml`:
+
+```yaml
+services:
+    node-2:
+        extends: { file: region-deploy.yml, service: node }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+```
+
+Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+
+- The copy needs its own `OPEN_SHEN__SERVER__ID`, so each copy answers its own health check.
+- `region-deploy.yml` points node at infra's JetStream domain `hub`. A region on its own leaf
+  ([Regional NATS (leaf nodes)](#regional-nats-leaf-nodes)) points it at its own domain: repeat
+  the leaf's `node` environment under `node-2`, which sets `OPEN_SHEN__BROKER__NATS__URLS` to the
+  leaf and `OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN` to the region.
+- The takeover time follows `[broker.nats] lease_ttl_ms`
+  ([CONFIGURATION.md](CONFIGURATION.md#the-shared-key-value-store-brokernats)). A node that is
+  stopped cleanly hands over sooner, since it releases its lease.
+- Without `jetstream_domain`, and on the hub broker, node keeps its state in memory. A second node
+  then refuses to start, and a restarted node waits out its recovery window while the servers
+  report their players again. The same happens once when the bucket is lost.
+
 ## A region on another host
 
 A region can run on a different host from infra. Its servers still need infra's NATS, and the
@@ -894,9 +924,10 @@ Keep every host's clock synchronized with NTP or chrony.
 > Open Shen orders events by wall clock, and a clock that runs behind causes failures that appear
 > unrelated:
 >
-> - Node orders logins and server restarts by the wall clock. A node restarted on a clock more
->   than about 71 minutes behind the one it replaces refuses every login epoch its game servers
->   re-announce, so they kick everyone.
+> - Node orders logins from the wall clock when it starts without its stored state: on the hub
+>   broker, without `jetstream_domain`, or after its bucket is lost. A node started that way on a
+>   clock more than about 71 minutes behind the one it replaces refuses every login epoch its game
+>   servers re-announce, so they kick everyone.
 > - A server restarted within node's 15 second server TTL is told it has been superseded and
 >   shuts down if its clock is behind its dead process's clock.
 > - sdk hosts count too. With more than one sdk instance, gates and game servers order account

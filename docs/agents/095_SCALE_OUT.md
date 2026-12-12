@@ -1132,3 +1132,20 @@ follow these answers.
   partition whose tenure is from an older incarnation or whose fence revision isn't ours.
   Opening a partition state bucket on a NATS server older than 2.12 fails with
   `KvConfigError::ServerTooOld`, read from the server's version on connect.
+- [12-12-2026] (23:10:00) Phase 11 built on `feat/node-kv-store` (PLT-364, 028 "State in the
+  region's bucket"). With `jetstream_domain` set, node keeps its state in `<region>_node` and runs
+  `Leases::shared` over one partition in `<region>_node_leases`; a second node stands by instead
+  of being refused. Without it (hub broker, NATS without the key) node keeps a bucket of its own
+  process and the one-node check; the all-in-one keeps its bucket on the in-process bus. Measured
+  on nats:2.15 with the 6 s lease ttl: takeover 12.7 to 13.0 s after the active node is killed.
+  Where it differs from 3.1:
+  - no ttl on `server.*`: liveness is not stored, every server read back counts as just heard;
+    heartbeats write only a status change, and `commands.*` stays inside `server.*`;
+  - `epoch_base` is one field of a `meta` key, with the node incarnation and an `epoch_floor`. The
+    incarnation is kept while the bucket lives, so a takeover publishes `node.started` under it
+    and nothing re-announces; an empty or lost bucket gets a new one and the recovery window;
+  - every load rewrites `meta` first, and the clock starts at `epoch_base` plus that revision; a
+    re-announced epoch past the revisions stores an `epoch_floor` 2^20 above it;
+  - each message is written through before it is answered, the changed keys 32 at a time, so the
+    node still decides one message at a time; a failed write answers `Unavailable` and reads the
+    store back. In-game checks not run.

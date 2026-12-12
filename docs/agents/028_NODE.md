@@ -18,7 +18,8 @@
 
 Builds `src/open-shen-node` (library plus thin `main.rs`), one per region, and the `presence`
 client helper in `crates/open-shen-transport` that every regional server runs against it, and
-that sdk and dispatch run once per region they serve. Node holds, in memory only:
+that sdk and dispatch run once per region they serve. Node holds (in memory until 095 phase 11,
+now in the region's JetStream bucket; see "State in the region's bucket"):
 
 - the server registry: every regional server instance, its endpoints, load and liveness, plus
   listing-only entries for the global servers (sdk, dispatch) that register with every region's
@@ -110,6 +111,10 @@ pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken
 ```
 
 `run`:
+
+Since 095 phase 11 the steps below run once per lease term (see "State in the region's
+bucket"); step 1 runs only when node keeps its state in its own process, and step 2 reads the
+store back from the bucket when it holds one.
 
 1. Refuse to start if another node already serves this region (one node per region; agent,
    accepted): request `R.node.server.list` with
@@ -494,7 +499,56 @@ and drops it with the record when the game goes down.
 before this claim can't match it. Entry elsewhere: `HostedElsewhere`. `home_release` removes
 the entry when game and epoch match.
 
+### State in the region's bucket (095 phase 11)
+
+Human, 2026-12-12: all node state moves into JetStream KV, reopening 001's "no Redis" decision
+(095 section 11). Phase 11 keeps one partition (the whole region) with a standby; phase 12 splits
+it by uid.
+
+- **Placement.** The in-process broker keeps the bucket on its bus, with the local lease: the
+  all-in-one behaves as before. The hub broker, or NATS without `jetstream_domain`, keeps a bucket
+  of its own process (`StateKv::in_memory`), with the local lease and the one-node check. NATS with
+  `jetstream_domain` opens the state bucket `<region>_node` and the lease bucket
+  `<region>_node_leases` (`[broker.nats] lease_ttl_ms`), and every node runs `Leases::shared` for
+  service `node` over one partition; no second node is refused.
+- **Terms.** A node stands by until it wins the lease. It then reads the store back, subscribes
+  every subject and publishes `node.started`; on `Lost` it drops its subscriptions and stands by.
+  A failed write ends the term too: `Fenced` stands by, anything else reads the store back first.
+- **Keys** (values in transport's `kv.proto`):
+
+  | Key | Value | Notes |
+  |---|---|---|
+  | `meta` | `NodeMetaBin`: `epoch_base`, node incarnation, `epoch_floor` | rewritten at every load |
+  | `server.<kind>.<id>` | `NodeServerBin`: incarnation, endpoints, commands, status, load | no ttl |
+  | `online.<uid>` | `NodePlayerBin`, a pending login's previous entry as `NodePreviousBin` | |
+  | `home.<uid>` | `NodeHomeBin`: game, epoch | |
+  | `hold.<uid>` | `NodeHoldBin`: what was left of the hold | |
+
+- **Write-through.** The store stays the synchronous `NodeStore`. Its player, home and hold maps
+  are `Tracked`, and the registry records which servers changed, so after each message (and each
+  tick) `NodeKv::flush` writes the changed keys, up to 32 at once, under the term's `Tenure`,
+  before the message is answered. A write that fails answers `Unavailable`. Heartbeats write only
+  a status change; load and liveness stay in memory.
+- **No wall clock in the bucket.** Pending deadlines and holds store what was left; a new owner
+  restarts them from its own clock. Server liveness is not stored: every server read back counts
+  as just heard, so one that died with the old owner expires one `server_ttl` later.
+- **Epochs.** `epoch_base` is the wall clock in microseconds once, when the bucket is created, so
+  new epochs stay above the wall-clock ones games hold. Each load first rewrites `meta`, whose
+  revision tops every earlier write, and starts the clock at `epoch_base + revision + 1`, the
+  stored `epoch_floor` and every stored epoch plus one. After each flush the clock is raised to
+  `epoch_base + newest revision + 1`; a handler issues at most one epoch before a flush writes at
+  least one key, so every epoch handed out lies under the next owner's start. A re-announced
+  epoch can run the clock past that, so the flush then stores `epoch_floor` 2^20 above it.
+- **Node incarnation.** Stored in `meta` and kept while the bucket lives, so a takeover publishes
+  `node.started` under the same incarnation and no server re-registers or re-announces. An empty
+  or lost bucket gets a new incarnation and `Mode::Recovering`, and the re-announce of the next
+  section repairs it. Messages sent while no node serves are lost; a pending login they leave
+  behind expires.
+
 ### Recovery after node restarts
+
+This section now covers a node that starts without stored state (the all-in-one, the hub broker,
+NATS without `jetstream_domain`, or a lost bucket).
 
 1. The new node starts in `Recovering` for `recovery_window` (10 s, twice the heartbeat interval;
    agent, accepted) and refuses logins with `Recovering`; the gate shows the client a retry. Every
@@ -1160,3 +1214,9 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
     with no responder takes the game down no sooner than two windows; a node answering
     `server.list` after 2 s still refuses startup; the config defaults and `probe_attempts = 0`.
     No in-game check: the client sees none of this.
+- [12-12-2026] (23:10:00) 095 phase 11 built on `feat/node-kv-store`: node's store in the
+  region's JetStream bucket with a standby node ("State in the region's bucket"). Measured on
+  nats:2.15 with the default 6 s lease ttl: a standby takes over 12.7 to 13.0 s after the active
+  node is killed. Transport gains `Broker::is_in_process`, `StateKv::in_memory` and the node
+  values in `kv.proto`. The compose files point node at JetStream domain `hub` (`REGION` on a
+  leaf). In-game checks under PLT-364 not run.
