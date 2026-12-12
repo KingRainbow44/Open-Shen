@@ -172,6 +172,8 @@ pub enum AccountError {
     UnknownIdentity,
     #[error("the account's last way to sign in")]
     LastSignInMethod,
+    #[error("a server plugin refused: {0}")]
+    PluginRefused(String),
     #[error("hash: {0}")]
     Hash(#[from] CryptoError),
     #[error("storage: {0}")]

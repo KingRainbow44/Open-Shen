@@ -14,7 +14,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::{DataError, Store};
@@ -92,7 +91,7 @@ pub async fn start(
         store,
     };
     let accounts = services.accounts.clone();
-    let api = frontend_api(&config, &services, turnstile.clone());
+    let api = frontend_state(&config, &services, turnstile.clone());
 
     #[cfg(feature = "plugins")]
     open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(&config.plugins));
@@ -109,6 +108,8 @@ pub async fn start(
         open_shen_plugin_host::PluginHost::start(&config.plugins, &broker, plugin::RAISED).await?;
     #[cfg(feature = "plugins")]
     let state = state.with_plugins(plugins.clone());
+    #[cfg(feature = "plugins")]
+    let api = api.map(|api| api.with_plugins(plugins.clone()));
     #[cfg(not(feature = "plugins"))]
     if !config.plugins.enabled.is_empty() {
         warn!("[plugins] enabled lists plugins, but this build has no plugin support");
@@ -138,7 +139,7 @@ pub async fn start(
         .merge(history.router())
         .merge(details.router());
     if let Some(api) = api {
-        router = router.merge(api);
+        router = router.merge(api::router(api));
     }
     #[cfg(feature = "plugins")]
     if let Some(routes) = plugin_routes {
@@ -148,18 +149,23 @@ pub async fn start(
     Ok(HttpService { listen: config.http.listen, router, background })
 }
 
-/// `/api/v1`, or `None` without `[sdk.frontend]`.
-fn frontend_api(
+/// What `/api/v1` serves from, or `None` without `[sdk.frontend]`.
+fn frontend_state(
     config: &SdkConfig,
     services: &Sdk,
     turnstile: Option<Turnstile>,
-) -> Option<Router> {
+) -> Option<FrontendState> {
     let frontend = config.frontend.clone()?;
     let accounts = services.accounts.clone();
     let keys = services.keys.clone();
-    let state = FrontendState::new(accounts, keys, frontend, config.http.clone(), turnstile);
 
-    Some(api::router(state))
+    Some(FrontendState::new(
+        accounts,
+        keys,
+        frontend,
+        config.http.clone(),
+        turnstile,
+    ))
 }
 
 /// The wish history and details pages, each with a `static_dir` override if one exists.

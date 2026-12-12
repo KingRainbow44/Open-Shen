@@ -34,7 +34,7 @@ pub(crate) struct LoginRequest {
     password: String,
 }
 
-/// Cheapest check first: registration open, then the captcha, then `register_web`.
+/// Cheapest check first: registration open, the captcha, server plugins, then `register_web`.
 pub(crate) async fn register(
     State(state): State<FrontendState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -43,6 +43,13 @@ pub(crate) async fn register(
 ) -> Result<(StatusCode, Json<SignedIn>), ApiError> {
     let client = state.client_ip(peer, &headers);
     check_captcha(&state, request.captcha.as_deref(), client).await?;
+
+    #[cfg(feature = "plugins")]
+    if let Some(reason) =
+        crate::plugin::register_denied(&state.plugins, &request.username, client).await
+    {
+        return Err(ApiError::plugin_refused(&reason));
+    }
 
     let new = CreateAccount {
         username: &request.username,
@@ -53,6 +60,8 @@ pub(crate) async fn register(
     };
     let now = UnixMillis::now();
     let (account, session) = bounded(state.accounts.register_web(new, now)).await?;
+    #[cfg(feature = "plugins")]
+    crate::plugin::registered(&state.plugins, &account, client);
 
     Ok((
         StatusCode::CREATED,
@@ -98,6 +107,12 @@ pub(crate) async fn login(
     let Some(session) = session else {
         return Err(ApiError::deleted(&account));
     };
+
+    #[cfg(feature = "plugins")]
+    if let Some(reason) = crate::plugin::login_denied(&state.plugins, &account, client).await {
+        bounded(state.accounts.end_web_session(&session.secret)).await?;
+        return Err(ApiError::plugin_refused(&reason));
+    }
 
     Ok(Json(SignedIn::new(&account, &session, now)))
 }

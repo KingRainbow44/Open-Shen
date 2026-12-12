@@ -17,12 +17,15 @@ const USERNAME_SUFFIX_LEN: usize = 10;
 const USERNAME_ATTEMPTS: usize = 3;
 
 impl Accounts {
-    /// The pair's linked account, deleted or not, or a new passwordless one.
-    pub async fn social_account(
+    /// The pair's linked account, deleted or not, or a new passwordless one `admit` lets in.
+    ///
+    /// `admit` is asked with the new account's name before it is created.
+    pub async fn social_account<Admitted: Future<Output = Result<(), AccountError>>>(
         &self,
         provider: &str,
         subject: &str,
         now: UnixMillis,
+        admit: impl Fn(String) -> Admitted,
     ) -> Result<(AccountRow, Created), AccountError> {
         check_identity(provider, subject)?;
         if let Some(linked) = self.store.identity(provider, subject).await? {
@@ -38,7 +41,7 @@ impl Accounts {
             }
         }
 
-        let account = self.create_passwordless(provider, now).await?;
+        let account = self.create_passwordless(provider, now, admit).await?;
         let link = IdentityRow {
             provider: provider.to_owned(),
             subject: subject.to_owned(),
@@ -121,15 +124,18 @@ impl Accounts {
         Ok(())
     }
 
-    async fn create_passwordless(
+    async fn create_passwordless<Admitted: Future<Output = Result<(), AccountError>>>(
         &self,
         provider: &str,
         now: UnixMillis,
+        admit: impl Fn(String) -> Admitted,
     ) -> Result<AccountRow, AccountError> {
         let mut attempt = 1;
         loop {
+            let username = social_username(provider);
+            admit(username.clone()).await?;
             let new = NewAccount {
-                username: social_username(provider),
+                username,
                 email: None,
                 password_hash: String::new(),
                 permissions: self.defaults.clone(),

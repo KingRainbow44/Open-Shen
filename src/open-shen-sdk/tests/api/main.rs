@@ -6,5 +6,7 @@ mod foundation;
 mod game_login;
 mod harness;
 mod password;
+#[cfg(feature = "plugins")]
+mod plugins;
 mod session;
 mod social;

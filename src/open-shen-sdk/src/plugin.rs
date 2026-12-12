@@ -46,6 +46,17 @@ pub(crate) async fn login_refused(
     client: IpAddr,
     headers: &HeaderMap,
 ) -> Option<String> {
+    let reason = login_denied(plugins, account, client).await?;
+
+    Some(refused(locale(headers, CLIENT_LANGUAGE), &reason))
+}
+
+/// The plugin's reason, cut, when a plugin denies the login.
+pub(crate) async fn login_denied(
+    plugins: &Plugins,
+    account: &AccountRow,
+    client: IpAddr,
+) -> Option<String> {
     let check = Check::AccountLogin(account_of(account, client));
     let reason = plugins.as_ref()?.ask(check).await.err()?;
     info!(
@@ -53,7 +64,7 @@ pub(crate) async fn login_refused(
         "a plugin refused the login: {reason}"
     );
 
-    Some(refused(locale(headers, CLIENT_LANGUAGE), &reason))
+    Some(cut(&reason))
 }
 
 /// The refusal to show on the register page when a plugin denies the name.
@@ -63,12 +74,23 @@ pub(crate) async fn register_refused(
     client: IpAddr,
     headers: &HeaderMap,
 ) -> Option<String> {
+    let reason = register_denied(plugins, name, client).await?;
+
+    Some(refused(locale(headers, PAGE_LANGUAGE), &reason))
+}
+
+/// The plugin's reason, cut, when a plugin denies registering `name`.
+pub(crate) async fn register_denied(
+    plugins: &Plugins,
+    name: &str,
+    client: IpAddr,
+) -> Option<String> {
     let registration = Registration { name: name.to_owned(), address: client.to_string() };
     let check = Check::AccountRegister(registration);
     let reason = plugins.as_ref()?.ask(check).await.err()?;
     info!("a plugin refused registering {name}: {reason}");
 
-    Some(refused(locale(headers, PAGE_LANGUAGE), &reason))
+    Some(cut(&reason))
 }
 
 pub(crate) fn registered(plugins: &Plugins, account: &AccountRow, client: IpAddr) {
@@ -206,10 +228,12 @@ fn account_of(account: &AccountRow, client: IpAddr) -> Account {
     }
 }
 
-fn refused(locale: Locale, reason: &str) -> String {
-    let reason: String = reason.chars().take(REASON_CHARS).collect();
+fn cut(reason: &str) -> String {
+    reason.chars().take(REASON_CHARS).collect()
+}
 
-    locale.format("plugin-refused", &[("reason", reason.into())])
+fn refused(locale: Locale, reason: &str) -> String {
+    locale.format("plugin-refused", &[("reason", reason.to_owned().into())])
 }
 
 /// `ja-JP`, `ja_jp` or a bare `ja`, the first of a list; en-US for anything else.

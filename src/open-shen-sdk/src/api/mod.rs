@@ -51,6 +51,8 @@ pub struct FrontendState {
     /// `Some` whenever registration is open: `load_config` requires it then.
     pub turnstile: Option<Turnstile>,
     limits: Arc<Limits>,
+    #[cfg(feature = "plugins")]
+    pub(crate) plugins: crate::plugin::Plugins,
 }
 
 /// Who may call a route; its auth layer checks this before the handler runs.
@@ -100,7 +102,15 @@ impl FrontendState {
             http: Arc::new(http),
             turnstile,
             limits: Arc::new(Limits::new()),
+            #[cfg(feature = "plugins")]
+            plugins: None,
         }
+    }
+
+    /// The plugins asked about registrations and logins.
+    #[cfg(feature = "plugins")]
+    pub fn with_plugins(self, plugins: Option<Arc<open_shen_plugin_host::PluginHost>>) -> Self {
+        Self { plugins, ..self }
     }
 
     pub fn client_ip(&self, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {

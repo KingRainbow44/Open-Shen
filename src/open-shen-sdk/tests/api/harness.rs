@@ -48,7 +48,19 @@ pub async fn harness() -> Harness {
 
 /// `sdk` lines go under `[sdk]`, `frontend` lines under `[sdk.frontend]`.
 pub async fn harness_with(sdk: &str, frontend: &str) -> Harness {
-    let config = config(sdk, frontend);
+    harness_on(config(sdk, frontend), |state| state).await
+}
+
+/// As `harness`, asking `plugins` about registrations and logins.
+#[cfg(feature = "plugins")]
+pub async fn harness_with_plugins(plugins: Arc<open_shen_plugin_host::PluginHost>) -> Harness {
+    harness_on(config("", ""), |state| state.with_plugins(Some(plugins))).await
+}
+
+async fn harness_on(
+    config: SdkConfig,
+    finish: impl FnOnce(FrontendState) -> FrontendState,
+) -> Harness {
     let store = Arc::new(Store::connect(&config.database).await.unwrap());
     let accounts = Accounts::new(store.clone(), &config, None);
     let frontend = config.frontend.clone().unwrap();
@@ -72,7 +84,7 @@ pub async fn harness_with(sdk: &str, frontend: &str) -> Harness {
         config.http.clone(),
         turnstile,
     );
-    let address = serve(api::router(state)).await;
+    let address = serve(api::router(finish(state))).await;
 
     Harness {
         base: format!("http://{address}"),
