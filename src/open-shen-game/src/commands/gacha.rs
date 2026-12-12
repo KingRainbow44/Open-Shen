@@ -48,13 +48,23 @@ mod tests {
         let tree = &registry.trees().commands()[0];
 
         assert_eq!(
-            reloaded(Locale::JaJp, 1, 2),
+            reloaded(Locale::EnUs, 1, 2),
             "Reloaded 1 gacha banner row into 2 worlds."
         );
         assert_eq!(
-            tree.summary_in(Locale::JaJp),
+            tree.summary_in(Locale::EnUs),
             "Read the pack's gacha tables again and swap them into every world on this game."
         );
+        for locale in Locale::ALL {
+            assert!(
+                !reloaded(locale, 1, 2).starts_with("command-gacha"),
+                "{locale:?}"
+            );
+            assert_eq!(
+                tree.summary_in(locale),
+                locale.text("command-gacha-summary")
+            );
+        }
         assert_ne!(
             Locale::EnUs.text("command-gacha-reload-failed"),
             "command-gacha-reload-failed"

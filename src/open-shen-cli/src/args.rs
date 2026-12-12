@@ -735,7 +735,12 @@ mod tests {
         };
 
         assert_eq!(about(Locale::EnUs), "Permanent without `--until`.");
-        assert_eq!(about(Locale::JaJp), about(Locale::EnUs));
+        for locale in Locale::ALL {
+            assert_eq!(
+                about(locale),
+                locale.text("operator-cli-account-ban-summary")
+            );
+        }
     }
 
     #[test]
