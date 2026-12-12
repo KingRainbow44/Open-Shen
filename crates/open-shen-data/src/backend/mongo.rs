@@ -362,6 +362,15 @@ impl MongoStore {
         found.as_ref().map(account_row).transpose()
     }
 
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        let ids: Vec<i64> = ids.iter().map(|id| i64::from(id.0)).collect();
+        let cursor = self
+            .table(ACCOUNT)
+            .find(doc! { "_id": { "$in": ids } })
+            .await?;
+        collect(cursor).await?.iter().map(account_row).collect()
+    }
+
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
         let found = self
             .table(ACCOUNT)

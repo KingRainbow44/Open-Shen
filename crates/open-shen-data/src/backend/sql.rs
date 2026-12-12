@@ -462,6 +462,22 @@ where
         row.as_ref().map(account_row).transpose()
     }
 
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        let slots: Vec<String> = (1..=ids.len()).map(|slot| format!("${slot}")).collect();
+        let query = format!(
+            "SELECT {} FROM account WHERE id IN ({})",
+            account_columns!(),
+            slots.join(", ")
+        );
+        let mut select = sqlx::query(AssertSqlSafe(query));
+        for id in ids {
+            select = select.bind(i64::from(id.0));
+        }
+
+        let rows = select.fetch_all(&self.pool).await?;
+        rows.iter().map(account_row).collect()
+    }
+
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
         let row = sqlx::query(ACCOUNT_BY_USERNAME)
             .bind(name.to_lowercase())
