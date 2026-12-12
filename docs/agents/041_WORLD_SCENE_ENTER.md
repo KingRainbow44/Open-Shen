@@ -1609,3 +1609,27 @@ feature each proves:
   replace an unfinished entry by default and only an unanswered one under `[game.dungeon]
   refuse_unfinished_entry`. Tests `a_teleport_replaces_a_ready_entry_as_official` (seen failing
   first) and `the_strict_switch_refuses_a_teleport_over_a_ready_entry`.
+- [12-12-2026] (01:09:03) On `fix/world-scene-no-teleport-mid-entry`, design: a `QuestTransmitReq`
+  over an entry the client has done (`EnterSceneDoneReq`) but not posted is held, not replacing
+  it. Seen in-game 12-12: two rewind transmits 30 ms apart in a login burst, the first replacing
+  the login entry at `Done` ("replaces an unfinished entry at Done"), left the client on the
+  loading screen. Per source:
+  - quest transmit (`QuestTransmitReq`, rewinds included, client-sent): held at `Done`; a later
+    one replaces the held one, so the last destination wins. Other states keep `replace_rule`
+    (q188): `Notified` is still replaced, so the 12-07 "client never answered" checks hold.
+  - quest exec and server rewind moves (`TalkExec`, the `TransferPlayer` intent): already
+    `begin_transfer`, refused with `IN_TRANSFER` mid-entry; unchanged.
+  - console `tp` and dungeon entry: unchanged, official replace (q188), tests
+    `a_teleport_replaces_a_ready_entry_as_official`,
+    `a_second_teleport_replaces_an_entry_the_client_never_answered`.
+
+  Types: `QueuedTransfer { dest, reason }` (runtime component on the player);
+  `begin_transfer_or_queue(world, player, dest, reason, replace) -> Result<(), Retcode>` holds the
+  move when `Entering.state == Done`, else `begin_transfer_replacing`. `on_post_enter_scene`
+  schedules a zero-delay one-shot timer when one is held, so its `PlayerEnterSceneNotify` follows
+  the `PostEnterSceneRsp`; the timer takes the held move and calls `begin_transfer`. `start`
+  drops a held move, so any newer entry (a console `tp` over the done entry, a relogin) wins.
+  Unit tests (world-scene): two transmits in one login burst run one entry at a time and the
+  later wins; a transmit over a done in-world entry waits; a newer entry drops the held move.
+  In-game (QST-82, unticked): a login whose quests rewind-transmit twice leaves no stuck loading
+  screen and one `PlayerEnterSceneNotify` at a time.
