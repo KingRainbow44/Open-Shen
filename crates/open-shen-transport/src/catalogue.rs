@@ -383,11 +383,12 @@ pub mod sdk {
     use crate::address::typed::{Rpc, Topic};
     use crate::proto::{
         AccountChangedNotify, AccountIdReq, AccountRsp, AppendAuditReq, AppendAuditRsp,
-        BanAccountReq, CreateAccountReq, CreateAccountRsp, GetAccountReq, GetAccountRsp,
-        IssueAuthkeyReq, IssueAuthkeyRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
-        ListSettingsRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq,
-        ReplacePermissionsRsp, SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify,
-        VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+        BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq, CreateApiKeyRsp,
+        GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp, ListApiKeysReq,
+        ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
+        PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
+        RevokeApiKeyReq, RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp,
+        SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
     };
 
     const SDK: ServiceKind = ServiceKind::Sdk;
@@ -416,6 +417,11 @@ pub mod sdk {
     pub const SETTING_CHANGED: Topic<SettingChangedNotify> = Topic::new(SDK, "setting.changed");
     pub const AUDIT_APPEND: Rpc<AppendAuditReq, AppendAuditRsp> = Rpc::new(SDK, "audit.append");
     pub const AUDIT_LIST: Rpc<ListAuditReq, ListAuditRsp> = Rpc::new(SDK, "audit.list");
+    pub const API_KEY_CREATE: Rpc<CreateApiKeyReq, CreateApiKeyRsp> =
+        Rpc::new(SDK, "api_key.create");
+    pub const API_KEY_LIST: Rpc<ListApiKeysReq, ListApiKeysRsp> = Rpc::new(SDK, "api_key.list");
+    pub const API_KEY_REVOKE: Rpc<RevokeApiKeyReq, RevokeApiKeyRsp> =
+        Rpc::new(SDK, "api_key.revoke");
 }
 
 pub mod server {
@@ -618,6 +624,9 @@ mod tests {
             SETTING_CHANGED.to(&dev).unwrap().subject,
             AUDIT_APPEND.to(&dev).unwrap().subject,
             AUDIT_LIST.to(&dev).unwrap().subject,
+            API_KEY_CREATE.to(&dev).unwrap().subject,
+            API_KEY_LIST.to(&dev).unwrap().subject,
+            API_KEY_REVOKE.to(&dev).unwrap().subject,
         ]
     }
 
@@ -761,6 +770,9 @@ mod tests {
             "global.sdk.setting.changed",
             "global.sdk.audit.append",
             "global.sdk.audit.list",
+            "global.sdk.api_key.create",
+            "global.sdk.api_key.list",
+            "global.sdk.api_key.revoke",
         ];
         assert_eq!(subjects, table);
     }

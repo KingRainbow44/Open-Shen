@@ -55,14 +55,26 @@ impl Admin {
             return Ok(Call { token, caller });
         };
 
-        let refused = AdminError::PermissionDenied(missing.as_str().to_owned());
-        self.audit_refusal(&caller, op, region, target, &refused, None)
+        Err(self
+            .refuse_permission(&caller, op, region, target, missing.as_str())
+            .await)
+    }
+
+    async fn refuse_permission(
+        &self,
+        caller: &Caller,
+        op: &str,
+        region: Option<&Region>,
+        target: Option<Uid>,
+        missing: &str,
+    ) -> Status {
+        let refused = AdminError::PermissionDenied(missing.to_owned());
+        self.audit_refusal(caller, op, region, target, &refused, None)
             .await;
 
-        let args = [("node", missing.as_str().into())];
-        let denied = self.locale.format("admin-server-permission-denied", &args);
+        let args = [("node", missing.into())];
 
-        Err(Status::permission_denied(denied))
+        Status::permission_denied(self.locale.format("admin-server-permission-denied", &args))
     }
 
     /// The row of a call refused before the router ran, which would have written it.
@@ -959,5 +971,64 @@ impl AdminService for Admin {
             .map(convert::audit_row);
 
         Ok(Response::new(v1::ListAuditReply { rows: rows.collect() }))
+    }
+
+    async fn create_api_key(
+        &self,
+        request: Request<v1::CreateApiKeyRequest>,
+    ) -> Result<Response<v1::CreateApiKeyReply>, Status> {
+        let name = &request.get_ref().name;
+        let op = format!("create_api_key {name}");
+        let node = AdminNode::ApiKeyCreate.node();
+        let call = self.check(&request, &op, None, None, &[node]).await?;
+        // A key can reset any account's password, admins' included, so it takes every permission.
+        if !call.token.permissions.covers(&PermissionSet::all()) {
+            return Err(self
+                .refuse_permission(&call.caller, &op, None, None, "*")
+                .await);
+        }
+
+        let created = self.router.create_api_key(&call.caller, name).await;
+
+        let created = created.map_err(|error| bad(error, self.locale))?;
+        let reply = v1::CreateApiKeyReply {
+            api_key: created.info.map(convert::api_key),
+            key: created.key,
+        };
+
+        Ok(Response::new(reply))
+    }
+
+    async fn list_api_keys(
+        &self,
+        request: Request<v1::ListApiKeysRequest>,
+    ) -> Result<Response<v1::ListApiKeysReply>, Status> {
+        let node = AdminNode::ApiKeyRead.node();
+        let call = self
+            .check(&request, "list_api_keys", None, None, &[node])
+            .await?;
+        let listed = self.router.list_api_keys(&call.caller).await;
+
+        let keys = listed
+            .map_err(|error| bad(error, self.locale))?
+            .into_iter()
+            .map(convert::api_key);
+
+        Ok(Response::new(v1::ListApiKeysReply {
+            api_keys: keys.collect(),
+        }))
+    }
+
+    async fn revoke_api_key(
+        &self,
+        request: Request<v1::RevokeApiKeyRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let name = &request.get_ref().name;
+        let op = format!("revoke_api_key {name}");
+        let node = AdminNode::ApiKeyRevoke.node();
+        let call = self.check(&request, &op, None, None, &[node]).await?;
+        let revoked = self.router.revoke_api_key(&call.caller, name).await;
+
+        empty(revoked, self.locale)
     }
 }

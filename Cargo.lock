@@ -4042,6 +4042,7 @@ dependencies = [
  "tokio-util",
  "toml",
  "tower",
+ "tower-http",
  "tracing",
  "zeroize",
 ]

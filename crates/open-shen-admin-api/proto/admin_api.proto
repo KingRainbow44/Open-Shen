@@ -39,6 +39,9 @@ service AdminService {
   rpc ListAudit(ListAuditRequest) returns (ListAuditReply);
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsReply);
   rpc SuggestCommand(SuggestCommandRequest) returns (SuggestCommandReply);
+  rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyReply);
+  rpc ListApiKeys(ListApiKeysRequest) returns (ListApiKeysReply);
+  rpc RevokeApiKey(RevokeApiKeyRequest) returns (Empty);
 }
 
 message Empty {}
@@ -609,4 +612,30 @@ message AuditRow {
 
 message ListAuditReply {
   repeated AuditRow rows = 1;
+}
+
+// A key for the sdk's /api/v1 routes; the key itself is never listed
+message ApiKey {
+  string name = 1;
+  uint64 created_at_ms = 2;
+  string created_by = 3;     // the admin token's name
+}
+
+message CreateApiKeyRequest {
+  string name = 1;           // 1 to 64 characters of a-z, 0-9, _ and -
+}
+
+message CreateApiKeyReply {
+  ApiKey api_key = 1;
+  string key = 2;            // shown this once only
+}
+
+message ListApiKeysRequest {}
+
+message ListApiKeysReply {
+  repeated ApiKey api_keys = 1;
+}
+
+message RevokeApiKeyRequest {
+  string name = 1;
 }

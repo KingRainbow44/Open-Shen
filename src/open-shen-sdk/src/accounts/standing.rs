@@ -77,6 +77,7 @@ mod tests {
             updated_at: UnixMillis(0),
             password_changed_at: UnixMillis(0),
             country: String::new(),
+            email_verified_at: None,
         }
     }
 

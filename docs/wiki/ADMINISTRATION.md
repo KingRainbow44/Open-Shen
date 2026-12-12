@@ -478,6 +478,27 @@ Filter the list with:
 A row written for a command line ends with the line as it was typed (`typed:`) and the line as
 the game ran it, with ids for names and the target filled in (`ran:`).
 
+## API keys
+
+The server of an account website calls the sdk's `/api/v1` routes with an API key in the
+`X-Api-Key` header. Keys come from two places: the `[sdk.frontend] key_file`, and keys issued
+through the admin API. Issued keys need no restart, and a revoked key is refused on its next call.
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli api-key create website
+docker compose --env-file resources/compose/eu.env run --rm cli api-key list
+docker compose --env-file resources/compose/eu.env run --rm cli api-key revoke website
+```
+
+`create` prints the key once. The server stores only its hash, so a lost key is revoked and
+replaced. A name is 1 to 64 characters of `a-z`, `0-9`, `_` and `-`, and cannot repeat a name in
+the key file. `list` shows the issued keys with their creation time and the admin token that
+created them, never the keys themselves.
+
+The calls need `admin.api_key.create`, `admin.api_key.read` and `admin.api_key.revoke`. An API key
+can issue password reset tokens and sign in social identities for any account, so creating one
+also requires a token that holds every permission (`*`).
+
 ## Announcements and stub overrides
 
 sdk serves files from the folder named by `[sdk] static_dir`:

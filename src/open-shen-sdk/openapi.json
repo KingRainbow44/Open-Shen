@@ -1,0 +1,2251 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Open Shen account API",
+    "version": "1.0.0",
+    "description": "The sdk's account API for a custom website. Public operations are called by the player's browser (CORS from `[sdk.frontend] cors_origins`, limited per address); api-key operations by the website's own server. Every error answers the `Error` body with the status of its code; `x-error-codes` lists them all."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This document",
+        "description": "The OpenAPI description of `/api/v1`.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "This document."
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "rate_limited"
+        ]
+      }
+    },
+    "/register": {
+      "post": {
+        "operationId": "register",
+        "summary": "Register an account",
+        "description": "Creates a password account and signs it in. `captcha` is the Turnstile response token, required while the sdk has Turnstile configured. `email` is required when `require_email_verification` is on. Limited to 5 calls per address per hour.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created and signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `captcha_failed`, `invalid_username`, `invalid_email`, `invalid_password`, `email_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`registration_closed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`username_taken`, `email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "captcha_failed",
+          "registration_closed",
+          "invalid_username",
+          "invalid_email",
+          "invalid_password",
+          "email_required",
+          "username_taken",
+          "email_taken",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Sign in with a password",
+        "description": "`identifier` is a username or an email address. A banned account signs in (its status shows the ban); a deleted one answers `account_deleted` once the password is right. Failed logins are throttled per account and per address, like the game login.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_deleted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_credentials",
+          "account_deleted",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "Sign out",
+        "description": "Ends the presented web session only.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "rate_limited",
+          "invalid_session",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account": {
+      "get": {
+        "operationId": "getAccount",
+        "summary": "Account status",
+        "description": "The signed-in account, its ban and its email state.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "rate_limited",
+          "invalid_session",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account/delete": {
+      "post": {
+        "operationId": "deleteAccount",
+        "summary": "Request deletion",
+        "description": "Soft-deletes the account: every session and token ends, and the account is purged after the operator's grace period unless reactivated. `current_password` is required when the account has a password.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Deleted; `deletion` holds the purge time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`wrong_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_session",
+          "wrong_password",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account/reactivate": {
+      "post": {
+        "operationId": "reactivateAccount",
+        "summary": "Reactivate a deleted account",
+        "description": "Cancels a pending deletion with the account's password and signs it in. An account that is not deleted just signs in. Past the grace period the account is gone and answers `invalid_credentials`.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reactivated and signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_deleted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_credentials",
+          "account_deleted",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account/password": {
+      "post": {
+        "operationId": "changePassword",
+        "summary": "Change or set the password",
+        "description": "`current_password` is required when the account has one; a passwordless (social) account sets its first password without it. Every other web session and every game session and combo token ends; the answer carries a fresh web session.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed; use the new session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOnly"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`wrong_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_session",
+          "wrong_password",
+          "invalid_password",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/password-reset/tokens": {
+      "post": {
+        "operationId": "issuePasswordResetToken",
+        "summary": "Issue a password reset token",
+        "description": "For the frontend's server: a single-use token for the account with this email, which the frontend mails. A new token replaces the account's earlier one. The frontend must answer its user the same whether or not the account exists.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneTimeToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_email`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_deleted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`account_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "invalid_api_key",
+          "invalid_email",
+          "account_not_found",
+          "account_deleted",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/password-reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "summary": "Reset the password with a token",
+        "description": "Spends the token, sets the password, marks the email it was sent to as verified and ends every web and game session.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Reset."
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_token`, `invalid_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_token",
+          "invalid_password",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/email/verification-tokens": {
+      "post": {
+        "operationId": "issueEmailVerificationToken",
+        "summary": "Issue an email verification token",
+        "description": "For the frontend's server, forwarding the player's web session: a single-use token for the account's current email, which the frontend mails.",
+        "security": [
+          {
+            "apiKey": [],
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneTimeToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`, `invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`no_email`, `email_already_verified`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "invalid_api_key",
+          "invalid_session",
+          "no_email",
+          "email_already_verified",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/email/verify": {
+      "post": {
+        "operationId": "verifyEmail",
+        "summary": "Verify the email with a token",
+        "description": "Spends the token. A token issued for an address the account no longer has is `invalid_token`.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Verified."
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_token`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_token",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/email/change-tokens": {
+      "post": {
+        "operationId": "issueEmailChangeToken",
+        "summary": "Issue an email change token",
+        "description": "For the frontend's server, forwarding the player's web session: a single-use token bound to `new_email`, which the frontend mails to that address. `current_password` is required when the account has a password.",
+        "security": [
+          {
+            "apiKey": [],
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneTimeToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_email`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`, `invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`wrong_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`, after too many wrong `current_password` guesses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "invalid_api_key",
+          "invalid_session",
+          "rate_limited",
+          "wrong_password",
+          "invalid_email",
+          "email_taken",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/email/change": {
+      "post": {
+        "operationId": "changeEmail",
+        "summary": "Change the email with a token",
+        "description": "Spends the token and sets the address it was issued for, verified.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed."
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_token`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_token",
+          "email_taken",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/social/sign-in": {
+      "post": {
+        "operationId": "socialSignIn",
+        "summary": "Sign in with an outside provider",
+        "description": "For the frontend's server, after it ran OAuth with the provider. A known `(provider, subject)` signs its account in; an unknown one always creates a new passwordless account. A deleted account answers `account_deleted` unless `reactivate` is true.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialSignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; `created` says whether the account is new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSignedIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_identity`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`account_deleted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`identity_taken`, when the sign-in that linked the pair first unlinked it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "invalid_api_key",
+          "invalid_identity",
+          "account_deleted",
+          "identity_taken",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/social/link": {
+      "post": {
+        "operationId": "linkIdentity",
+        "summary": "Link an outside provider",
+        "description": "For the frontend's server, forwarding the player's web session: links `(provider, subject)` to the signed-in account.",
+        "security": [
+          {
+            "apiKey": [],
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Linked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_identity`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`, `invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`identity_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "invalid_api_key",
+          "invalid_session",
+          "invalid_identity",
+          "identity_taken",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account/identities": {
+      "get": {
+        "operationId": "listIdentities",
+        "summary": "List linked providers",
+        "description": "Oldest link first.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The linked identities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "rate_limited",
+          "invalid_session",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
+    "/account/identities/{provider}/{subject}": {
+      "delete": {
+        "operationId": "unlinkIdentity",
+        "summary": "Unlink a provider",
+        "description": "Refused with `last_sign_in_method` when it is the account's only identity and the account has no password.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "description": "Percent-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`identity_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_sign_in_method`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "rate_limited",
+          "invalid_session",
+          "identity_not_found",
+          "last_sign_in_method",
+          "internal",
+          "unavailable"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "bad_request",
+              "not_found",
+              "method_not_allowed",
+              "internal",
+              "unavailable",
+              "invalid_api_key",
+              "invalid_session",
+              "invalid_token",
+              "rate_limited",
+              "captcha_failed",
+              "registration_closed",
+              "invalid_username",
+              "invalid_email",
+              "invalid_password",
+              "email_required",
+              "username_taken",
+              "email_taken",
+              "invalid_credentials",
+              "wrong_password",
+              "account_not_found",
+              "account_banned",
+              "account_deleted",
+              "email_unverified",
+              "no_email",
+              "email_already_verified",
+              "invalid_identity",
+              "identity_taken",
+              "identity_not_found",
+              "last_sign_in_method"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "English, fixed per code."
+          },
+          "retcode": {
+            "type": "integer",
+            "description": "The game's retcode for the same refusal, where one exists."
+          },
+          "details": {
+            "type": "object",
+            "description": "Per code; see `x-error-codes`."
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_verified": {
+            "type": "boolean"
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "False for a social account that never set one."
+          },
+          "created_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ban": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ban"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deletion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Deletion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "username",
+          "email",
+          "email_verified",
+          "has_password",
+          "created_at_ms",
+          "ban",
+          "deletion"
+        ]
+      },
+      "Ban": {
+        "type": "object",
+        "properties": {
+          "permanent": {
+            "type": "boolean"
+          },
+          "until_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "permanent",
+          "until_ms",
+          "reason"
+        ],
+        "description": "A ban shows in the game when the account connects; sign-ins still work."
+      },
+      "Deletion": {
+        "type": "object",
+        "properties": {
+          "deleted_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "purge_after_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deleted_at_ms",
+          "purge_after_ms"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Send as `Authorization: Bearer <token>`."
+          },
+          "expires_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "expires_at_ms"
+        ]
+      },
+      "SignedIn": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "session": {
+            "$ref": "#/components/schemas/Session"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "account",
+          "session"
+        ]
+      },
+      "SessionOnly": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/Session"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "session"
+        ]
+      },
+      "SocialSignedIn": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "session": {
+            "$ref": "#/components/schemas/Session"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "created",
+          "account",
+          "session"
+        ]
+      },
+      "OneTimeToken": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string",
+            "description": "Where the frontend mails the token."
+          },
+          "token": {
+            "type": "string",
+            "description": "Single use; the player redeems it on a public endpoint."
+          },
+          "expires_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "account_id",
+          "email",
+          "token",
+          "expires_at_ms"
+        ]
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "linked_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "subject",
+          "linked_at_ms"
+        ]
+      },
+      "IdentityList": {
+        "type": "object",
+        "properties": {
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identity"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "identities"
+        ]
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "captcha": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "identifier",
+          "password"
+        ]
+      },
+      "DeleteRequest": {
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": []
+      },
+      "PasswordChangeRequest": {
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "new_password"
+        ]
+      },
+      "EmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ]
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "new_password"
+        ]
+      },
+      "TokenRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "token"
+        ]
+      },
+      "EmailChangeTokenRequest": {
+        "type": "object",
+        "properties": {
+          "new_email": {
+            "type": "string"
+          },
+          "current_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "new_email"
+        ]
+      },
+      "SocialSignInRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "`[a-z0-9_-]`, 1 to 64 characters, such as `discord`."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The provider's stable user id, 1 to 255 bytes."
+          },
+          "reactivate": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "subject"
+        ]
+      },
+      "IdentityRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "subject"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "A key from `[sdk.frontend] key_file` or one issued through the admin API. Never send it from a browser."
+      },
+      "webSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A web session token from a sign-in. Separate from the game's session and combo tokens."
+      }
+    }
+  },
+  "x-error-codes": [
+    {
+      "code": "bad_request",
+      "status": 400,
+      "retcode": null,
+      "message": "The request is not valid.",
+      "details": "`reason`: what is wrong with the body."
+    },
+    {
+      "code": "not_found",
+      "status": 404,
+      "retcode": null,
+      "message": "There is no such endpoint."
+    },
+    {
+      "code": "method_not_allowed",
+      "status": 405,
+      "retcode": null,
+      "message": "The endpoint does not take this method."
+    },
+    {
+      "code": "internal",
+      "status": 500,
+      "retcode": 1,
+      "message": "Something went wrong. Please try again later."
+    },
+    {
+      "code": "unavailable",
+      "status": 503,
+      "retcode": 6,
+      "message": "The account service did not answer in time."
+    },
+    {
+      "code": "invalid_api_key",
+      "status": 401,
+      "retcode": null,
+      "message": "The API key is missing or not valid."
+    },
+    {
+      "code": "invalid_session",
+      "status": 401,
+      "retcode": 16,
+      "message": "The session is missing, expired or signed out."
+    },
+    {
+      "code": "invalid_token",
+      "status": 400,
+      "retcode": 16,
+      "message": "The token is unknown, expired or already used."
+    },
+    {
+      "code": "rate_limited",
+      "status": 429,
+      "retcode": 3,
+      "message": "Too many requests. Please try again later.",
+      "details": "`retry_after_secs`; the `Retry-After` header carries the same."
+    },
+    {
+      "code": "captcha_failed",
+      "status": 400,
+      "retcode": null,
+      "message": "The captcha check failed."
+    },
+    {
+      "code": "registration_closed",
+      "status": 403,
+      "retcode": 10,
+      "message": "Registration is closed."
+    },
+    {
+      "code": "invalid_username",
+      "status": 400,
+      "retcode": null,
+      "message": "Usernames are 3 to 64 letters, digits or _.@+- characters.",
+      "details": "`reason`: the rule the name broke."
+    },
+    {
+      "code": "invalid_email",
+      "status": 400,
+      "retcode": null,
+      "message": "That email address is not valid."
+    },
+    {
+      "code": "invalid_password",
+      "status": 400,
+      "retcode": null,
+      "message": "Passwords are 8 to 128 characters long.",
+      "details": "`min_chars`, `max_chars`."
+    },
+    {
+      "code": "email_required",
+      "status": 400,
+      "retcode": null,
+      "message": "An email address is required."
+    },
+    {
+      "code": "username_taken",
+      "status": 409,
+      "retcode": null,
+      "message": "That username is taken."
+    },
+    {
+      "code": "email_taken",
+      "status": 409,
+      "retcode": null,
+      "message": "That email address is already registered."
+    },
+    {
+      "code": "invalid_credentials",
+      "status": 401,
+      "retcode": 12,
+      "message": "Wrong account or password."
+    },
+    {
+      "code": "wrong_password",
+      "status": 403,
+      "retcode": 12,
+      "message": "The current password is wrong."
+    },
+    {
+      "code": "account_not_found",
+      "status": 404,
+      "retcode": 17,
+      "message": "There is no such account."
+    },
+    {
+      "code": "account_banned",
+      "status": 403,
+      "retcode": 13,
+      "message": "This account is banned.",
+      "details": "`permanent`, `until_ms` (null when permanent), `reason`."
+    },
+    {
+      "code": "account_deleted",
+      "status": 403,
+      "retcode": 17,
+      "message": "This account is deleted.",
+      "details": "`purge_after_ms` when known: reactivation works until then."
+    },
+    {
+      "code": "email_unverified",
+      "status": 403,
+      "retcode": null,
+      "message": "The email address is not verified."
+    },
+    {
+      "code": "no_email",
+      "status": 409,
+      "retcode": null,
+      "message": "The account has no email address."
+    },
+    {
+      "code": "email_already_verified",
+      "status": 409,
+      "retcode": null,
+      "message": "The email address is already verified."
+    },
+    {
+      "code": "invalid_identity",
+      "status": 400,
+      "retcode": null,
+      "message": "The provider or subject is not valid.",
+      "details": "`reason`: the rule the provider or subject broke."
+    },
+    {
+      "code": "identity_taken",
+      "status": 409,
+      "retcode": null,
+      "message": "That sign-in is linked to another account."
+    },
+    {
+      "code": "identity_not_found",
+      "status": 404,
+      "retcode": null,
+      "message": "That sign-in is not linked to this account."
+    },
+    {
+      "code": "last_sign_in_method",
+      "status": 409,
+      "retcode": null,
+      "message": "The account's last way to sign in cannot be removed."
+    }
+  ]
+}

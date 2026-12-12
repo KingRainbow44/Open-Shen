@@ -25,6 +25,10 @@ pub struct TokenTtl {
     pub session: Duration,
     pub combo: Duration,
     pub authkey: Duration,
+    pub web_session: Duration,
+    pub password_reset: Duration,
+    pub email_verify: Duration,
+    pub email_change: Duration,
 }
 
 #[derive(Clone)]

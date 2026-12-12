@@ -902,3 +902,100 @@ async fn the_sweep_prunes_the_login_limiter() {
         .await;
     assert!(matches!(after, Err(AccountError::UnknownAccount)));
 }
+
+const VERIFYING: &str = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                         require_email_verification = true";
+
+/// `lumine`, with an email whose verification is `verified_at`.
+async fn create_with_email(
+    accounts: &Accounts,
+    store: &Store,
+    verified_at: Option<UnixMillis>,
+) -> AccountId {
+    let new = CreateAccount {
+        username: "lumine",
+        email: Some("lumine@example.com"),
+        password: PASSWORD,
+        permissions: None,
+    };
+    let id = accounts
+        .create(new, NewAccountSource::Admin, NOW)
+        .await
+        .unwrap()
+        .id;
+    store
+        .set_account_email(id, Some("lumine@example.com"), verified_at, NOW)
+        .await
+        .unwrap();
+
+    id
+}
+
+#[tokio::test]
+async fn an_unverified_email_refuses_the_password_login_once_the_password_is_right() {
+    let (accounts, store) = setup(VERIFYING).await;
+    create_with_email(&accounts, &store, None).await;
+    let wrong = accounts
+        .login_password("lumine", plain("wrong password"), client(), NOW)
+        .await;
+    assert!(matches!(wrong, Err(AccountError::WrongPassword)));
+    let login = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(login, Err(AccountError::EmailUnverified)));
+    assert_eq!(token_count(&store).await, 0);
+}
+
+#[tokio::test]
+async fn an_unverified_email_refuses_the_combo_of_an_earlier_session() {
+    let (accounts, store) = setup(VERIFYING).await;
+    let id = create_with_email(&accounts, &store, Some(NOW)).await;
+    let session = session(&accounts, "lumine").await;
+    store
+        .set_account_email(id, Some("lumine@example.com"), None, NOW)
+        .await
+        .unwrap();
+    let combo = accounts.issue_combo(id, &session, NOW).await;
+    assert!(matches!(combo, Err(AccountError::EmailUnverified)));
+}
+
+#[tokio::test]
+async fn an_unverified_email_logs_in_while_verification_is_off() {
+    let (accounts, store) = setup("").await;
+    let id = create_with_email(&accounts, &store, None).await;
+    let session = session(&accounts, "lumine").await;
+    assert!(accounts.issue_combo(id, &session, NOW).await.is_ok());
+}
+
+#[tokio::test]
+async fn an_account_without_an_email_is_refused_while_verification_is_on() {
+    let (accounts, _) = setup(VERIFYING).await;
+    create(&accounts, "lumine").await;
+    let login = accounts
+        .login_password("lumine", plain(PASSWORD), client(), NOW)
+        .await;
+    assert!(matches!(login, Err(AccountError::EmailUnverified)));
+}
+
+#[tokio::test]
+async fn a_combo_issued_before_the_email_lost_its_verification_is_refused_at_verify_token() {
+    let (accounts, store) = setup(VERIFYING).await;
+    let id = create_with_email(&accounts, &store, Some(NOW)).await;
+    let session = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &session, NOW).await.unwrap();
+    store
+        .set_account_email(id, Some("lumine@example.com"), None, NOW)
+        .await
+        .unwrap();
+
+    let verified = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
+    assert!(matches!(verified, Err(AccountError::EmailUnverified)));
+}
+
+#[tokio::test]
+async fn a_verified_email_logs_in_while_verification_is_on() {
+    let (accounts, store) = setup(VERIFYING).await;
+    let id = create_with_email(&accounts, &store, Some(NOW)).await;
+    let session = session(&accounts, "lumine").await;
+    assert!(accounts.issue_combo(id, &session, NOW).await.is_ok());
+}

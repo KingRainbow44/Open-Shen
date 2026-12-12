@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{ConnectInfo, Form, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Html;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, Redirect};
 use axum::routing::get;
 use open_shen_bootstrap::{AddressLimiter, HttpConfig};
 use open_shen_types::UnixMillis;
@@ -36,7 +36,8 @@ pub struct RegisterForm {
 
 /// `GET` and `POST /account/register` and the client's register link.
 ///
-/// All 404 while registration is closed or has no Turnstile.
+/// All redirect to `<frontend_url>/register` when it is set.
+/// Otherwise all 404 while registration is closed or has no Turnstile.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
@@ -44,21 +45,32 @@ pub struct Register {
     limiter: Arc<AddressLimiter>,
     http: Arc<HttpConfig>,
     page: Arc<str>,
+    frontend_url: Option<String>,
 }
 
 impl Register {
-    pub fn new(accounts: Accounts, turnstile: Option<Turnstile>, http: HttpConfig) -> Self {
+    pub fn new(
+        accounts: Accounts,
+        turnstile: Option<Turnstile>,
+        http: HttpConfig,
+        frontend_url: Option<String>,
+    ) -> Self {
         Self {
             accounts,
             turnstile,
             limiter: Arc::new(AddressLimiter::new(ATTEMPTS_PER_WINDOW, REGISTER_WINDOW)),
             http: Arc::new(http),
             page: PAGE.into(),
+            frontend_url,
         }
     }
 
     /// Needs `into_make_service_with_connect_info::<SocketAddr>` for the peer address.
     pub fn router(self) -> Router {
+        if let Some(frontend_url) = &self.frontend_url {
+            return redirects(format!("{frontend_url}/register"));
+        }
+
         if !self.accounts.registration_open() || self.turnstile.is_none() {
             return Router::new();
         }
@@ -74,6 +86,24 @@ impl Register {
         let site_key = self.turnstile.as_ref().map_or("", Turnstile::site_key);
         (status, Html(render(&self.page, message, site_key)))
     }
+}
+
+/// The browser keeps the client's `#/email-register` fragment across the redirect.
+fn redirects(target: String) -> Router {
+    let target: Arc<str> = target.into();
+
+    Router::new()
+        .route("/account/register", get(found).post(see_other))
+        .route("/login-platform/index.html", get(found))
+        .with_state(target)
+}
+
+async fn found(State(target): State<Arc<str>>) -> (StatusCode, [(header::HeaderName, String); 1]) {
+    (StatusCode::FOUND, [(header::LOCATION, target.to_string())])
+}
+
+async fn see_other(State(target): State<Arc<str>>) -> Redirect {
+    Redirect::to(&target)
 }
 
 async fn login_platform() -> Html<&'static str> {

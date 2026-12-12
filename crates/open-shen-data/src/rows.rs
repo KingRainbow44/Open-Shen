@@ -17,6 +17,10 @@ pub enum TokenKind {
     Combo = 2,
     /// 3 was registration, dropped. Never reuse it.
     Authkey = 4,
+    WebSession = 5,
+    PasswordReset = 6,
+    EmailVerify = 7,
+    EmailChange = 8,
 }
 
 /// Stored as `i64::MAX` in `banned_until`.
@@ -46,6 +50,7 @@ pub struct AccountRow {
     pub password_changed_at: UnixMillis,
     /// ISO 3166 alpha-2, `""` when unknown.
     pub country: String,
+    pub email_verified_at: Option<UnixMillis>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +60,27 @@ pub struct TokenRow {
     pub kind: TokenKind,
     pub created_at: UnixMillis,
     pub expires_at: UnixMillis,
+    /// The email address an email token is bound to.
+    pub detail: Option<String>,
+}
+
+/// Only the key's hash is stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApiKeyRow {
+    pub name: String,
+    /// Lowercase hex SHA-256 of the key.
+    pub key_hash: String,
+    pub created_at: UnixMillis,
+    pub created_by: String,
+}
+
+/// A sign-in identity from an outside provider, unique per `(provider, subject)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdentityRow {
+    pub provider: String,
+    pub subject: String,
+    pub account_id: AccountId,
+    pub created_at: UnixMillis,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -11,13 +11,13 @@ use open_shen_transport::admin::{
     SuggestCommandRsp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op, text_mail,
 };
 use open_shen_transport::proto::{
-    AccountInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult, BanAccountReq,
-    BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp, FieldRemapEntry,
-    FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq, PlayerLocation,
-    PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
-    RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename, ResetAvatarRenameReason,
-    SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidStandingRsp,
-    find_player_req, get_account_req,
+    AccountInfo, ApiKeyInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult,
+    BanAccountReq, BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp,
+    FieldRemapEntry, FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq,
+    PlayerLocation, PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq,
+    ProtoRemapReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename,
+    ResetAvatarRenameReason, SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq,
+    SetPermissionsReq, UidStandingRsp, find_player_req, get_account_req,
 };
 use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
 
@@ -251,6 +251,14 @@ pub fn account(info: AccountInfo) -> v1::Account {
         banned_until_ms: info.banned_until_ms,
         ban_reason: info.ban_reason,
         deleted_at_ms: info.deleted_at_ms,
+    }
+}
+
+pub fn api_key(info: ApiKeyInfo) -> v1::ApiKey {
+    v1::ApiKey {
+        name: info.name,
+        created_at_ms: info.created_at_ms,
+        created_by: info.created_by,
     }
 }
 

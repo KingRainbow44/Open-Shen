@@ -1,12 +1,20 @@
 mod authkey;
+mod email;
 mod limiter;
 mod name;
+mod one_time;
 mod password;
+mod recovery;
+mod self_service;
+mod social;
 mod standing;
 mod sweep;
 mod token;
+mod web_login;
+mod web_session;
 
 use std::fmt::Display;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -17,7 +25,7 @@ use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password}
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, mpsc};
 use tokio::task;
 use tracing::{debug, info};
 use zeroize::Zeroizing;
@@ -25,14 +33,29 @@ use zeroize::Zeroizing;
 pub use authkey::{Authkey, AuthkeyOwner};
 pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
+pub use one_time::OneTimeKind;
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
+pub(crate) use standing::standing;
 pub use standing::{BanUntil, Standing};
 pub use sweep::{SWEEP_EVERY, run_sweep};
+pub(crate) use token::sha256_hex;
 pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
+/// What an unknown account's password is checked against, so it takes as long as a known one.
+static DECOY_HASH: OnceCell<String> = OnceCell::const_new();
+
+const REVOKED_ON_DELETE: [TokenKind; 7] = [
+    TokenKind::Session,
+    TokenKind::Combo,
+    TokenKind::Authkey,
+    TokenKind::WebSession,
+    TokenKind::PasswordReset,
+    TokenKind::EmailVerify,
+    TokenKind::EmailChange,
+];
 
 /// Read once the write lock is held, so stamps follow commit order.
 ///
@@ -54,6 +77,7 @@ pub struct Accounts {
     auto_create: bool,
     defaults: PermissionSet,
     ttl: TokenTtl,
+    require_email_verification: bool,
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
     changed: Arc<Mutex<Option<ChangeSender>>>,
@@ -127,6 +151,24 @@ pub enum AccountError {
     UsernameTaken,
     #[error("email is taken")]
     EmailTaken,
+    #[error("the email address is not verified")]
+    EmailUnverified,
+    #[error("an email address is required")]
+    EmailRequired,
+    #[error("the account has no email address")]
+    NoEmail,
+    #[error("the email address is already verified")]
+    EmailAlreadyVerified,
+    #[error("the current password is wrong")]
+    CurrentPasswordWrong,
+    #[error("identity: {0}")]
+    InvalidIdentity(String),
+    #[error("the identity is linked to another account")]
+    IdentityTaken,
+    #[error("no such identity on this account")]
+    UnknownIdentity,
+    #[error("the account's last way to sign in")]
+    LastSignInMethod,
     #[error("hash: {0}")]
     Hash(#[from] CryptoError),
     #[error("storage: {0}")]
@@ -138,6 +180,7 @@ impl From<DataError> for AccountError {
         match error {
             DataError::UsernameTaken(_) => Self::UsernameTaken,
             DataError::EmailTaken(_) => Self::EmailTaken,
+            DataError::IdentityTaken { .. } => Self::IdentityTaken,
             other => Self::Store(other),
         }
     }
@@ -151,6 +194,7 @@ impl Accounts {
         let defaults = config
             .default_permission_set()
             .expect("sdk.default_permissions checked by load_config");
+        let frontend = config.frontend.clone().unwrap_or_default();
         Self {
             store,
             key,
@@ -163,7 +207,12 @@ impl Accounts {
                 session: Duration::from_secs(config.session_token_ttl_secs),
                 combo: Duration::from_secs(config.combo_token_ttl_secs),
                 authkey: Duration::from_secs(config.authkey_ttl_secs),
+                web_session: Duration::from_secs(frontend.web_session_ttl_secs),
+                password_reset: Duration::from_secs(frontend.password_reset_ttl_secs),
+                email_verify: Duration::from_secs(frontend.email_verification_ttl_secs),
+                email_change: Duration::from_secs(frontend.email_change_ttl_secs),
             },
+            require_email_verification: frontend.require_email_verification,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             limiter: Arc::new(LoginLimiter::new(
                 NonZeroU32::new(config.login_failures_per_account)
@@ -178,6 +227,11 @@ impl Accounts {
 
     pub(crate) fn registration_open(&self) -> bool {
         self.registration_open
+    }
+
+    /// `[sdk.frontend] require_email_verification`.
+    pub fn requires_email_verification(&self) -> bool {
+        self.require_email_verification
     }
 
     /// Whether the patched client encrypts ma-passport fields, which carry no `is_crypto` flag.
@@ -217,19 +271,15 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
-        let address = self
-            .limiter
-            .reserve(LimitKey::Address(client), now)
-            .map_err(|retry_after_secs| {
-                throttled(format_args!("from {client}"), retry_after_secs)
-            })?;
+        let address = self.reserve_address(client, now)?;
 
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
             Some(account) => (account, Created::Existing),
             None if !self.auto_create => {
-                address.keep();
-                return Err(AccountError::UnknownAccount);
+                return Err(self
+                    .refuse_unknown(identifier, password, address, now)
+                    .await);
             }
             None => self.auto_create(identifier, &password, now).await?,
         };
@@ -239,8 +289,9 @@ impl Accounts {
                 .await?;
         }
         check_not_deleted(&account)?;
+        self.check_email_verified(&account)?;
         let session = self
-            .issue(account.id, TokenKind::Session, self.ttl.session, now)
+            .issue_for_password(&account, TokenKind::Session, self.ttl.session, now)
             .await?;
 
         debug!("account {} logged in with a password", account.id);
@@ -282,7 +333,10 @@ impl Accounts {
         session: &str,
         now: UnixMillis,
     ) -> Result<IssuedToken, AccountError> {
-        self.login_session(account, session, now).await?;
+        let row = self.login_session(account, session, now).await?;
+        // A session from before the switch, or before an email change, must not reach the gate.
+        self.check_email_verified(&row)?;
+
         self.issue(account, TokenKind::Combo, self.ttl.combo, now)
             .await
     }
@@ -301,6 +355,7 @@ impl Accounts {
 
         let row = self.get(AccountKey::Id(account)).await?;
         check_active(&row, now)?;
+        self.check_email_verified(&row)?;
 
         Ok(row)
     }
@@ -526,6 +581,7 @@ impl Accounts {
             kind: TokenKind::Authkey,
             created_at: now,
             expires_at,
+            detail: None,
         };
 
         self.insert_token(&token, now).await?;
@@ -606,7 +662,9 @@ impl Accounts {
             throttled(format_args!("to account {}", account.id), retry_after_secs)
         })?;
 
-        if !verify(password, account.password_hash.clone()).await? {
+        // An empty hash is a passwordless account, which no password opens.
+        let hash = account.password_hash.clone();
+        if hash.is_empty() || !verify(password, hash).await? {
             reserved.keep();
             address.keep();
             debug!("wrong password for account {}", account.id);
@@ -614,6 +672,62 @@ impl Accounts {
         }
 
         self.limiter.clear(key);
+
+        Ok(())
+    }
+
+    /// A failure counted against the address up front; `keep` it when the attempt fails.
+    pub(crate) fn reserve_address(
+        &self,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Reserved<'_>, AccountError> {
+        self.limiter
+            .reserve(LimitKey::Address(client), now)
+            .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
+    }
+
+    /// Costs what a wrong password for a real account costs: a limit of its own and an argon2 run.
+    async fn refuse_unknown(
+        &self,
+        identifier: &str,
+        password: Zeroizing<String>,
+        address: Reserved<'_>,
+        now: UnixMillis,
+    ) -> AccountError {
+        let mut hasher = DefaultHasher::new();
+        identifier.hash(&mut hasher);
+        let key = LimitKey::Unknown(hasher.finish());
+        let reserved = match self.limiter.reserve(key, now) {
+            Ok(reserved) => reserved,
+            Err(retry_after_secs) => return throttled("to an unknown account", retry_after_secs),
+        };
+
+        let decoy = DECOY_HASH
+            .get_or_try_init(|| hash(Zeroizing::new("decoy".to_owned())))
+            .await;
+        let checked = match decoy {
+            Ok(decoy) => verify(password, decoy.clone()).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = checked {
+            return error.into();
+        }
+
+        reserved.keep();
+        address.keep();
+        debug!("login to an unknown account");
+
+        AccountError::UnknownAccount
+    }
+
+    /// An account without an email has no verified one either, so it is refused too.
+    fn check_email_verified(&self, row: &AccountRow) -> Result<(), AccountError> {
+        if self.require_email_verification
+            && (row.email.is_none() || row.email_verified_at.is_none())
+        {
+            return Err(AccountError::EmailUnverified);
+        }
 
         Ok(())
     }
@@ -632,6 +746,32 @@ impl Accounts {
             .ok_or(AccountError::TokenRejected)
     }
 
+    /// Issues a sign-in for a password checked against `account`.
+    ///
+    /// A password change that slipped in after the check already ran its revoke, so this one goes.
+    async fn issue_for_password(
+        &self,
+        account: &AccountRow,
+        kind: TokenKind,
+        ttl: Duration,
+        now: UnixMillis,
+    ) -> Result<IssuedToken, AccountError> {
+        let issued = self.issue(account.id, kind, ttl, now).await?;
+        let row = self.get(AccountKey::Id(account.id)).await?;
+        if row.password_hash != account.password_hash {
+            self.store
+                .take_token(kind, issued.secret.hash().as_str())
+                .await?;
+            debug!(
+                "account {} changed its password during a sign-in",
+                account.id
+            );
+            return Err(AccountError::WrongPassword);
+        }
+
+        Ok(issued)
+    }
+
     async fn issue(
         &self,
         account: AccountId,
@@ -647,6 +787,7 @@ impl Accounts {
             kind,
             created_at: now,
             expires_at,
+            detail: None,
         };
 
         self.insert_token(&token, now).await?;
@@ -660,7 +801,12 @@ impl Accounts {
         let row = self.get(AccountKey::Id(token.account_id)).await?;
         let admitted = match token.kind {
             TokenKind::Authkey => check_active(&row, now),
-            TokenKind::Session | TokenKind::Combo => check_not_deleted(&row),
+            TokenKind::Session
+            | TokenKind::Combo
+            | TokenKind::WebSession
+            | TokenKind::PasswordReset
+            | TokenKind::EmailVerify
+            | TokenKind::EmailChange => check_not_deleted(&row),
         };
 
         if let Err(refused) = admitted {
@@ -672,13 +818,9 @@ impl Accounts {
     }
 
     async fn revoke_tokens(&self, account: AccountId) -> Result<(), AccountError> {
-        self.store
-            .delete_tokens(account, TokenKind::Session)
-            .await?;
-        self.store.delete_tokens(account, TokenKind::Combo).await?;
-        self.store
-            .delete_tokens(account, TokenKind::Authkey)
-            .await?;
+        for kind in REVOKED_ON_DELETE {
+            self.store.delete_tokens(account, kind).await?;
+        }
 
         Ok(())
     }

@@ -18,16 +18,17 @@ use crate::store::{
     stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
 use crate::{
-    AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
-    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, MultiBlobKey,
-    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord,
-    PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
+    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, IdentityRow,
+    MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
+    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind,
+    TokenRow, UidRow,
 };
 
 macro_rules! account_columns {
     () => {
         "id, username, email, password_hash, permissions, banned_until, ban_reason, deleted_at, \
-         purge_after, created_at, updated_at, password_changed_at, country"
+         purge_after, created_at, updated_at, password_changed_at, country, email_verified_at"
     };
 }
 
@@ -102,6 +103,17 @@ const REACTIVATE_ACCOUNT: &str = concat!(
 const ACCOUNTS_DUE: &str =
     "SELECT id FROM account WHERE purge_after <= $1 ORDER BY purge_after, id";
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = $1";
+const DELETE_ACCOUNT_IDENTITIES: &str = "DELETE FROM account_identity WHERE account_id = $1";
+const SET_ACCOUNT_PASSWORD: &str = concat!(
+    "UPDATE account SET password_hash = $2, password_changed_at = $3, ",
+    stamp!("$3"),
+    " WHERE id = $1 RETURNING id"
+);
+const SET_ACCOUNT_EMAIL: &str = concat!(
+    "UPDATE account SET email = $2, email_verified_at = $3, ",
+    stamp!("$4"),
+    " WHERE id = $1 RETURNING id"
+);
 const DELETE_DUE_ACCOUNT: &str =
     "DELETE FROM account WHERE id = $1 AND purge_after <= $2 RETURNING id";
 const REPLACE_PERMISSIONS: &str = concat!(
@@ -120,9 +132,28 @@ const MIGRATE_PERMISSIONS: &str = concat!(
 );
 
 const INSERT_TOKEN: &str = "INSERT INTO account_token \
-    (token_key, account_id, kind, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)";
-const TOKEN: &str = "SELECT token_key, account_id, kind, created_at, expires_at \
+    (token_key, account_id, kind, created_at, expires_at, detail) VALUES ($1, $2, $3, $4, $5, $6)";
+const TOKEN: &str = "SELECT token_key, account_id, kind, created_at, expires_at, detail \
     FROM account_token WHERE token_key = $1 AND kind = $2";
+const TAKE_TOKEN: &str = "DELETE FROM account_token WHERE token_key = $1 AND kind = $2 \
+    RETURNING token_key, account_id, kind, created_at, expires_at, detail";
+
+const INSERT_API_KEY: &str =
+    "INSERT INTO api_key (name, key_hash, created_at, created_by) VALUES ($1, $2, $3, $4)";
+const API_KEY_BY_HASH: &str =
+    "SELECT name, key_hash, created_at, created_by FROM api_key WHERE key_hash = $1";
+const LIST_API_KEYS: &str =
+    "SELECT name, key_hash, created_at, created_by FROM api_key ORDER BY name";
+const DELETE_API_KEY: &str = "DELETE FROM api_key WHERE name = $1 RETURNING name";
+
+const LINK_IDENTITY: &str = "INSERT INTO account_identity \
+    (provider, subject, account_id, created_at) VALUES ($1, $2, $3, $4)";
+const IDENTITY: &str = "SELECT provider, subject, account_id, created_at FROM account_identity \
+    WHERE provider = $1 AND subject = $2";
+const IDENTITIES: &str = "SELECT provider, subject, account_id, created_at FROM account_identity \
+    WHERE account_id = $1 ORDER BY created_at, provider, subject";
+const UNLINK_IDENTITY: &str = "DELETE FROM account_identity \
+    WHERE account_id = $1 AND provider = $2 AND subject = $3 RETURNING provider";
 const DELETE_TOKENS: &str =
     "DELETE FROM account_token WHERE account_id = $1 AND kind = $2 RETURNING token_key";
 const DELETE_EXPIRED_TOKENS: &str =
@@ -554,20 +585,23 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let id: i64 = row.try_get(0)?;
-            // Account first, so a reactivation since the select keeps its tokens; strays expire.
+            // One transaction, so a failed delete leaves no identity pointing at a gone account.
+            let mut purge = self.pool.begin().await?;
+            // Account first, so a reactivation since the select keeps its tokens.
             let deleted = sqlx::query(DELETE_DUE_ACCOUNT)
                 .bind(id)
                 .bind(stored_millis(now))
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *purge)
                 .await?;
             if deleted.is_none() {
                 continue;
             }
 
-            sqlx::query(DELETE_ACCOUNT_TOKENS)
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+            for statement in [DELETE_ACCOUNT_TOKENS, DELETE_ACCOUNT_IDENTITIES] {
+                sqlx::query(statement).bind(id).execute(&mut *purge).await?;
+            }
+
+            purge.commit().await?;
             purged.push(AccountId(read_u32("account", id, "id", id)?));
         }
 
@@ -581,6 +615,7 @@ where
             .bind(i64::from(row.kind as u8))
             .bind(stored_millis(row.created_at))
             .bind(stored_millis(row.expires_at))
+            .bind(row.detail.as_deref())
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -592,20 +627,154 @@ where
             .bind(i64::from(kind as u8))
             .fetch_optional(&self.pool)
             .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
+        row.as_ref().map(|row| token_row(row, key)).transpose()
+    }
 
-        let columns = Columns::new(&row, "account_token", key);
-        let kind = columns.int("kind")?;
+    pub async fn take_token(
+        &self,
+        kind: TokenKind,
+        key: &str,
+    ) -> Result<Option<TokenRow>, DataError> {
+        let row = sqlx::query(TAKE_TOKEN)
+            .bind(key)
+            .bind(i64::from(kind as u8))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(|row| token_row(row, key)).transpose()
+    }
 
-        Ok(Some(TokenRow {
-            token_key: columns.text("token_key")?,
-            account_id: AccountId(columns.u32("account_id")?),
-            kind: token_kind(kind).ok_or_else(|| columns.corrupt("kind", kind))?,
-            created_at: columns.millis("created_at")?,
-            expires_at: columns.millis("expires_at")?,
-        }))
+    pub async fn set_account_password(
+        &self,
+        account: AccountId,
+        password_hash: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let row = sqlx::query(SET_ACCOUNT_PASSWORD)
+            .bind(i64::from(account.0))
+            .bind(password_hash)
+            .bind(stored_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn set_account_email(
+        &self,
+        account: AccountId,
+        email: Option<&str>,
+        verified_at: Option<UnixMillis>,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let email = email.map(str::to_lowercase);
+        let updated = sqlx::query(SET_ACCOUNT_EMAIL)
+            .bind(i64::from(account.0))
+            .bind(email.as_deref())
+            .bind(verified_at.map(stored_millis))
+            .bind(stored_millis(now))
+            .fetch_optional(&self.pool)
+            .await;
+
+        match updated {
+            Ok(row) => Ok(row.is_some()),
+            Err(error) if is_unique_violation(&error) => {
+                Err(DataError::EmailTaken(email.unwrap_or_default()))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn insert_api_key(&self, row: &ApiKeyRow) -> Result<(), DataError> {
+        let inserted = sqlx::query(INSERT_API_KEY)
+            .bind(row.name.as_str())
+            .bind(row.key_hash.as_str())
+            .bind(stored_millis(row.created_at))
+            .bind(row.created_by.as_str())
+            .execute(&self.pool)
+            .await;
+
+        match inserted {
+            Ok(_) => Ok(()),
+            Err(error) if is_unique_violation(&error) => {
+                Err(DataError::ApiKeyTaken(row.name.clone()))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn api_key_by_hash(&self, key_hash: &str) -> Result<Option<ApiKeyRow>, DataError> {
+        let row = sqlx::query(API_KEY_BY_HASH)
+            .bind(key_hash)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(api_key_row).transpose()
+    }
+
+    pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyRow>, DataError> {
+        let rows = sqlx::query(LIST_API_KEYS).fetch_all(&self.pool).await?;
+        rows.iter().map(api_key_row).collect()
+    }
+
+    pub async fn delete_api_key(&self, name: &str) -> Result<bool, DataError> {
+        let row = sqlx::query(DELETE_API_KEY)
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    pub async fn link_identity(&self, row: &IdentityRow) -> Result<(), DataError> {
+        let inserted = sqlx::query(LINK_IDENTITY)
+            .bind(row.provider.as_str())
+            .bind(row.subject.as_str())
+            .bind(i64::from(row.account_id.0))
+            .bind(stored_millis(row.created_at))
+            .execute(&self.pool)
+            .await;
+
+        match inserted {
+            Ok(_) => Ok(()),
+            Err(error) if is_unique_violation(&error) => Err(DataError::IdentityTaken {
+                provider: row.provider.clone(),
+                subject: row.subject.clone(),
+            }),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn identity(
+        &self,
+        provider: &str,
+        subject: &str,
+    ) -> Result<Option<IdentityRow>, DataError> {
+        let row = sqlx::query(IDENTITY)
+            .bind(provider)
+            .bind(subject)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(identity_row).transpose()
+    }
+
+    pub async fn identities(&self, account: AccountId) -> Result<Vec<IdentityRow>, DataError> {
+        let rows = sqlx::query(IDENTITIES)
+            .bind(i64::from(account.0))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(identity_row).collect()
+    }
+
+    pub async fn unlink_identity(
+        &self,
+        account: AccountId,
+        provider: &str,
+        subject: &str,
+    ) -> Result<bool, DataError> {
+        let row = sqlx::query(UNLINK_IDENTITY)
+            .bind(i64::from(account.0))
+            .bind(provider)
+            .bind(subject)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
     }
 
     pub async fn delete_tokens(
@@ -1645,6 +1814,67 @@ where
         updated_at: columns.millis("updated_at")?,
         password_changed_at: columns.millis("password_changed_at")?,
         country: columns.text("country")?,
+        email_verified_at: columns.opt_millis("email_verified_at")?,
+    })
+}
+
+pub(crate) fn token_row<R>(row: &R, key: &str) -> Result<TokenRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let columns = Columns::new(row, "account_token", key);
+    let kind = columns.int("kind")?;
+
+    Ok(TokenRow {
+        token_key: columns.text("token_key")?,
+        account_id: AccountId(columns.u32("account_id")?),
+        kind: token_kind(kind).ok_or_else(|| columns.corrupt("kind", kind))?,
+        created_at: columns.millis("created_at")?,
+        expires_at: columns.millis("expires_at")?,
+        detail: columns.opt_text("detail")?,
+    })
+}
+
+pub(crate) fn api_key_row<R>(row: &R) -> Result<ApiKeyRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let name: String = row.try_get("name")?;
+    let columns = Columns::new(row, "api_key", &name);
+
+    Ok(ApiKeyRow {
+        key_hash: columns.text("key_hash")?,
+        created_at: columns.millis("created_at")?,
+        created_by: columns.text("created_by")?,
+        name,
+    })
+}
+
+pub(crate) fn identity_row<R>(row: &R) -> Result<IdentityRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let provider: String = row.try_get("provider")?;
+    let subject: String = row.try_get("subject")?;
+    let columns = Columns::new(row, "account_identity", format!("{provider}/{subject}"));
+
+    Ok(IdentityRow {
+        account_id: AccountId(columns.u32("account_id")?),
+        created_at: columns.millis("created_at")?,
+        provider,
+        subject,
     })
 }
 

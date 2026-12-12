@@ -9,29 +9,62 @@ and the registration page.
 
 ---
 
+- `openapi.json`: The OpenAPI 3.1 description of `/api/v1`: every operation with its caller as
+  `security`, every error code in `x-error-codes`; `api::tests` keep it in sync with the routes.
 - `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
+- `src/accounts/email.rs`: Email verification and change on `Accounts`.
 - `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
-  per account and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`; `per_host`.
+  per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
+  `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
+- `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
+  earlier token of its kind) and `redeem_one_time` (spent even when expired).
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
+- `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
+- `src/accounts/self_service.rs`: `delete_web` (the current password unless passwordless) and
+  `reactivate_web` (a pending delete cancelled on the right password) on `Accounts`.
+- `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
+  named `<provider>-<10 of [a-z0-9]>`), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
   `still_shows`, whether a row still carries a queued change.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
   `run_sweep` task (accounts and the audit retention, at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
+- `src/accounts/web_login.rs`: `register_web` and `login_web` on `Accounts`: plain password, never
+  auto-creates, a deleted account gets no session.
+- `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
+  end all.
+- `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.
+- `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
+  constant time; create, list, revoke), `read_key_file`, `ApiKeyCaller`, `WebSession`, the
+  per-route `authenticate` layer (a wrong key counts as a failed login from the address).
+- `src/api/body.rs`: `Body<T>`, the JSON body extractor answering `bad_request`.
+- `src/api/config.rs`: `[sdk.frontend]` (`FrontendConfig`: `frontend_url`, `cors_origins`,
+  `key_file`, `require_email_verification`, token TTLs) and its checks.
+- `src/api/email.rs`: The email verification and change token and redeem routes.
+- `src/api/error.rs`: `ErrorCode` (code, status, game retcode, message), `ApiError` and its
+  JSON body, the `AccountError` mapping.
+- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer.
+- `src/api/mod.rs`: `FrontendState`, `Caller`, the route table and `router` (`/api/v1`, CORS,
+  JSON 404 and 405), the spec sync tests.
+- `src/api/password.rs`: Password change, reset token and reset routes.
+- `src/api/session.rs`: `POST /register`, `/login` and `/logout`.
+- `src/api/social.rs`: Social sign-in and link, the identity list and unlink.
+- `src/api/view.rs`: `AccountView`, `SessionView`, `SignedIn`, the bodies the routes share.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
-- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
+- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, the
+  admin-issued `/api/v1` keys through `ApiKeys`; token
   verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
   outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
   but its own region's
   `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
   for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
-- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
+- `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
@@ -44,7 +77,7 @@ and the registration page.
   at `PAGE_PATH`, `/hk4e/announcement/index.html`).
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
-  `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
+  `PassportRetcode` with the `AccountError` mapping, the ban, throttle and unverified email texts.
 - `src/http/gacha/details.rs`: `DetailsPage` and its `GET /gacha/details` router (`banner` read
   up to its first non-digit, the pack's banner, prob rule and pool rows: base rates, promotional
   items and share, then the pool by rarity; `up5` and `up4`, read by `item_ids`, replace the
@@ -89,15 +122,16 @@ and the registration page.
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
 - `src/http/register/mod.rs`: `GET` and `POST /account/register` (`Register`) and the client's
   register link `/login-platform/index.html`, 5 attempts per address (IPv6 per /64) per hour through
-  bootstrap's `AddressLimiter`.
+  bootstrap's `AddressLimiter`; with `frontend_url` all three redirect to `<frontend_url>/register`.
 - `src/http/register/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`,
   `read_siteverify`.
 - `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths; `getAlertAnn` also under
   `/common/hk4eugc_global/`), `StubSet` with the
-  `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`.
+  `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`;
+  `client_registration` (open whenever `frontend_url` is set, for `disable_regist`).
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
   for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
-  registration router, `http::router` and the wish history and details pages; a failing task
+  registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task
   stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
@@ -117,8 +151,11 @@ and the registration page.
   script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
+- `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation
+  checks, one module per endpoint group.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.
 - `tests/broker.rs`: Every `G.sdk.*` rpc and both change topics on the in-process broker.
+- `tests/fixtures/frontend.keys`: Test-only `[sdk.frontend] key_file` with the `website` key.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,

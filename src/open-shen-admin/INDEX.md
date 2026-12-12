@@ -19,7 +19,7 @@ sets, each call checked and handed to `AdminRouter`.
   server on a bound listener) and `AdminServerError`.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/service/convert.rs`: `v1` requests to the transport admin messages and the replies back: ops,
-  accounts, player rows, presence, servers, region names, server kind labels, the export file,
+  accounts, API keys, player rows, presence, servers, region names, server kind labels, the export file,
   bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows,
   audit rows with their command lines, styled lines, command statuses and suggestions.
 - `src/service/mod.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
@@ -34,4 +34,4 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/tls.rs`: The loopback-only plaintext rule, loading or generating `cert.pem` and `key.pem`
   (ECDSA P-256, key mode 0600).
 - `tests/service.rs`: Client to fake game round trips, plaintext and over TLS with the generated
-  certificate, the token refusals and the audit rows of refused calls.
+  certificate, the token refusals and the audit rows of refused calls, API keys against a fake sdk.
