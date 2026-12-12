@@ -8,10 +8,10 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
 
 ---
 
-- `examples/`: Standalone `wasm32-wasip2` guest crates, each its own workspace: `greeter`
-  (welcome line, `motd`), `kill_counter` (monster kills, `kills`, snapshot), `noop`, `printer`
-  (stdout, stderr and a chat line on login), and the fault fixtures `spin`, `memory_hog`,
-  `panicker`, `sleeper`.
+- `examples/`: Standalone `wasm32-wasip2` guest crates, each its own workspace: `chat_filter`
+  (answers the game checks by config rules), `greeter` (welcome line, `motd`), `kill_counter`
+  (monster kills, `kills`, snapshot), `noop`, `printer` (stdout, stderr and a chat line on
+  login), and the fault fixtures `spin`, `memory_hog`, `panicker`, `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
