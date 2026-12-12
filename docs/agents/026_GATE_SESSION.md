@@ -819,6 +819,7 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 | `open_shen_gate_raw_invoke_dropped_total` | counter | version, argument | `Raw` invoke entries left out for a receiver on another version; `argument` is the enum name, `unknown` for a value the base enum lacks |
 | `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 11 `Rejection` kinds (`check_code` and `push_too_long` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
 | `open_shen_gate_session_closes_total` | counter | reason | every `KcpEvent::Closed`: a local close by its `CloseReason` in snake case (`server_kick`), the client's own as `peer`, and `idle`, `dead_link`, `wait_snd_max`, `evicted` for 005's other causes |
+| `open_shen_gate_foreign_datagrams_dropped_total` | counter | reason | a datagram one udp shard could not hand to another: `unknown_conv` (no shard holds its conv), `behind` (the shard's channel is full), `stopped` |
 | `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one judged window, for tuning the rate limit |
 | `open_shen_gate_largest_body_bytes` | gauge | none | largest encoded outbound body |
 
