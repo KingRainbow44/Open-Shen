@@ -549,6 +549,48 @@ Rules for every package:
 - **In-game checks:** the two in "Tests and in-game checks", as new PLT features (next free
   numbers) under 14.3 Accounts and the account login, plus a line in `docs/CHECKLIST.md`.
 
+## Game login through the website
+
+The login panel's Google, X and Facebook buttons open the player's own browser on
+`<web_host>/single-page/third-party-oauth.html?route=..&client_id=..&scope=..&callback=http://127.0.0.1:<port>/callback/&callback_method=fetch&lang=..`
+(the client patch moves that URL onto the sdk origin), then wait for
+`GET <callback>?token=<value>` on the loopback port and post the value to
+`{P}/account/ma-passport/api/appLoginByThirdParty`. The value is a game login ticket the website
+fetches for its signed-in player.
+
+- **`GET {P}/single-page/third-party-oauth.html`** (`http/third_party.rs`): with `frontend_url`,
+  302 to `<frontend_url>/game-login?<the same query>`; a `callback` that is not
+  `http://127.0.0.1:<1-65535>/callback/` answers 400 first. Without `frontend_url`, 200 with a
+  page saying the server offers no such sign-in (`static/pages/third_party_oauth.html`).
+- **Token kind `GameLogin` = 9**: 32 alphanumerics, stored hashed like the rest, bound to the
+  account, single use (`take_token`), `GAME_LOGIN_TTL` 120 s (a constant, not a config key).
+  Ended by a delete and a new password; several may be live at once.
+- **`POST /api/v1/game-login/tickets`**, `ApiKeyAndSession`, no body: the website can only mint
+  a ticket for a player signed in on it. 201 `GameLoginTicket {ticket, expires_at_ms}`. Codes:
+  `invalid_api_key`, `invalid_session`, `email_unverified` (only with
+  `require_email_verification`, so the website can say so before the game does), `rate_limited`,
+  `internal`, `unavailable`. Logged as `game login ticket for account <id> by key <name>`.
+- **`POST {P}/account/ma-passport/api/appLoginByThirdParty`** (`http/login/passport.rs`): body
+  `{thirdparty_type, token, login_only}`, every field defaulted; `thirdparty_type` and
+  `login_only` are ignored. No device header or an empty token: -3001. Then
+  `Accounts::login_ticket(ticket, client, now)` (`accounts/game_login.rs`): the address
+  reservation as in `login_password` (kept on a refused ticket, so guessing throttles), take the
+  ticket, `check_not_deleted`, `check_email_verified`, issue a `Session` token. A ban still logs
+  in, as with a password. The answer is `appLoginByPassword`'s `login_data`.
+- **Refused ticket** (unknown, expired, used): `PassportRetcode::InvalidRequest` (-1) with
+  "This sign-in has expired or was already used. Please try again.". -1 is the code whose message
+  the 7.2 client already shows verbatim on this host (throttle, unverified email); -101, which
+  `TokenRejected` maps to elsewhere, is the stale-`stoken` answer that drops a cached login.
+- **Tests:** data: a `GameLogin` row round-trips through `take_token`. `tests/accounts.rs`: a
+  ticket logs in once, an expired one is refused, a refused ticket counts against the address,
+  deleted and unverified accounts are refused. `tests/api/game_login.rs`: key and session both
+  required, the documented 201 body, `email_unverified`. `tests/http.rs`: the redirect keeps the
+  query under both prefixes, a bad callback is 400, no `frontend_url` shows the page, a ticket
+  answers the password login's `data` keys, a reused ticket answers -1 with the text, a missing
+  token or device header -3001.
+- **In-game** (PLT, unticked until run): press Google in the client, sign in with Discord on the
+  website, the client reaches the door logged in; a reused ticket is refused with the text.
+
 ## Progress
 
 - [12-11-2026] (18:45:00) Foundation committed on `feat/sdk-frontend-api`: data layer, config,
