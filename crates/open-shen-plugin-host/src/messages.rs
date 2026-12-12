@@ -306,9 +306,18 @@ impl LoadedPlugin {
             Asker::World(world) => self.post_to_world(world, ToWorld::Reply(ticket, reply)),
         };
 
-        if let Err(error) = delivered {
+        let error = match delivered {
+            // A world that stopped took the ticket's future with it.
+            Ok(()) | Err(HostError::NotFound) => return,
+            Err(error) => error,
+        };
+
+        let dropped = self.series.reply_dropped();
+        if dropped == 1 || dropped.is_power_of_two() {
             let _entered = self.log.span().enter();
-            tracing::debug!("reply to ticket {ticket} dropped: {error:?}");
+            tracing::warn!(
+                "reply to ticket {ticket} dropped, never to resolve ({dropped} so far): {error:?}"
+            );
         }
     }
 

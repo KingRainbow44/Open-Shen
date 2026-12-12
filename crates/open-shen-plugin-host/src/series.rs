@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ const MAX_NAME_BYTES: usize = 64;
 pub(crate) struct PluginSeries {
     id: String,
     names: Mutex<HashSet<String>>,
+    replies_dropped: AtomicU64,
 }
 
 impl PluginSeries {
@@ -27,6 +29,7 @@ impl PluginSeries {
         Self {
             id: id.to_string(),
             names: Mutex::new(HashSet::new()),
+            replies_dropped: AtomicU64::new(0),
         }
     }
 
@@ -70,6 +73,14 @@ impl PluginSeries {
     pub(crate) fn message_dropped(&self) {
         let plugin = self.id.clone();
         counter!("open_shen_plugin_messages_dropped_total", "plugin" => plugin).increment(1);
+    }
+
+    /// A ticket's reply its instance could not take; returns how many so far.
+    pub(crate) fn reply_dropped(&self) -> u64 {
+        let plugin = self.id.clone();
+        counter!("open_shen_plugin_replies_dropped_total", "plugin" => plugin).increment(1);
+
+        self.replies_dropped.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Linear memory granted to the plugin's live instances, summed.
