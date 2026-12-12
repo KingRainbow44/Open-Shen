@@ -55,8 +55,12 @@ pub enum KvConfigError {
     HubBackend,
     #[error("leases need a bucket with a ttl")]
     NoTtl,
-    #[error("lease fences need a state bucket without a ttl")]
-    StateTtl,
+    #[error("bucket {bucket} is {found}, not {wanted}")]
+    KindMismatch {
+        bucket: String,
+        wanted: &'static str,
+        found: &'static str,
+    },
     #[error("bucket {bucket} already exists with ttl {found:?}, not {wanted:?}")]
     TtlMismatch {
         bucket: String,
@@ -83,6 +87,10 @@ pub enum KvError {
     Conflict,
     #[error("the lease this write is fenced on moved to a newer owner")]
     Fenced,
+    #[error("the all-in-one's local tenure only writes to the in-process store")]
+    LocalTenure,
+    #[error("key {0:?} is a lease fence, which only a takeover writes")]
+    Reserved(String),
     #[error("key {0:?} is not dot-separated letters, digits, `-`, `_`, `/` and `=`")]
     InvalidKey(String),
     #[error("jetstream did not answer within {0:?}")]
@@ -91,9 +99,15 @@ pub enum KvError {
     Nats(#[source] BoxError),
 }
 
-/// One bucket on the broker's backend.
+/// A plain bucket: leases, members, anything not owned by a partition.
 #[derive(Clone)]
 pub struct Kv {
+    backend: KvBackend,
+}
+
+/// A partition state bucket: every write carries the owner's `Tenure` and fails once it moved.
+#[derive(Clone)]
+pub struct StateKv {
     backend: KvBackend,
 }
 
@@ -104,25 +118,159 @@ enum KvBackend {
     Memory(MemoryKv),
 }
 
+/// What a bucket was made for, fixed at creation; reopening it as the other kind is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BucketKind {
+    Plain(Option<Duration>),
+    State,
+}
+
+/// What a fenced write expects of the key's last write, a delete marker included.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Expect {
+    Any,
+    Revision(Revision),
+}
+
+/// Keys only `StateKv::take_over` writes.
+const FENCE_PREFIX: &str = "fence.";
+
+impl BucketKind {
+    pub(crate) fn ttl(self) -> Option<Duration> {
+        match self {
+            Self::Plain(ttl) => ttl,
+            Self::State => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Plain(_) => "a plain bucket",
+            Self::State => "a partition state bucket",
+        }
+    }
+
+    /// Refuses a bucket that already exists as another kind or with another ttl.
+    pub(crate) fn check(self, found: Self, bucket: &str) -> Result<(), KvConfigError> {
+        match (found, self) {
+            (found, wanted) if found == wanted => Ok(()),
+            (Self::Plain(found), Self::Plain(wanted)) => {
+                Err(KvConfigError::TtlMismatch { bucket: bucket.to_owned(), wanted, found })
+            }
+            (found, wanted) => Err(KvConfigError::KindMismatch {
+                bucket: bucket.to_owned(),
+                wanted: wanted.label(),
+                found: found.label(),
+            }),
+        }
+    }
+}
+
+impl KvBackend {
+    async fn open(broker: &Broker, bucket: &str, kind: BucketKind) -> Result<Self, KvConfigError> {
+        if !is_bucket_name(bucket) {
+            return Err(KvConfigError::InvalidBucket(bucket.to_owned()));
+        }
+
+        match broker.backend() {
+            #[cfg(feature = "nats")]
+            Backend::Nats(nats) => Ok(Self::Nats(NatsKv::open(nats, bucket, kind).await?)),
+            Backend::Hub(_) => Err(KvConfigError::HubBackend),
+            Backend::InProcess(client) => Ok(Self::Memory(client.bus().bucket(bucket, kind)?)),
+        }
+    }
+
+    async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
+        check_key(key)?;
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => kv.get(key).await,
+            Self::Memory(kv) => kv.get(key).await,
+        }
+    }
+
+    async fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError> {
+        check_key(key)?;
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => kv.create(key, value).await,
+            Self::Memory(kv) => kv.create(key, value).await,
+        }
+    }
+
+    async fn update(
+        &self,
+        key: &str,
+        value: Bytes,
+        expected: Revision,
+    ) -> Result<Revision, KvError> {
+        check_key(key)?;
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => kv.update(key, value, expected).await,
+            Self::Memory(kv) => kv.update(key, value, expected).await,
+        }
+    }
+
+    async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
+        let Some(parent) = prefix.strip_suffix('.') else {
+            return Err(KvError::InvalidKey(prefix.to_owned()));
+        };
+        check_key(parent)?;
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => kv.scan(prefix).await,
+            Self::Memory(kv) => kv.scan(prefix).await,
+        }
+    }
+
+    /// `value` `None` writes a delete marker.
+    async fn write_fenced(
+        &self,
+        key: &str,
+        value: Option<Bytes>,
+        expect: Expect,
+        tenure: &Tenure,
+    ) -> Result<Revision, KvError> {
+        check_key(key)?;
+        if key.starts_with(FENCE_PREFIX) {
+            return Err(KvError::Reserved(key.to_owned()));
+        }
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => {
+                let fence = tenure.fence().ok_or(KvError::LocalTenure)?;
+                kv.write_fenced(key, value, expect, fence).await
+            }
+            Self::Memory(kv) => kv.write_fenced(key, value, expect, tenure.fence()).await,
+        }
+    }
+
+    /// Changes every time the bucket is recreated.
+    async fn incarnation(&self) -> Result<u64, KvError> {
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => kv.incarnation().await,
+            Self::Memory(_) => Ok(0),
+        }
+    }
+}
+
 impl Kv {
-    /// Opens `bucket`, creating it with `ttl` on first use and refusing one made with another.
+    /// Opens `bucket`, creating it with `ttl` on first use and refusing one made otherwise.
     pub async fn open(
         broker: &Broker,
         bucket: &str,
         ttl: Option<Duration>,
     ) -> Result<Self, KvConfigError> {
-        if !is_bucket_name(bucket) {
-            return Err(KvConfigError::InvalidBucket(bucket.to_owned()));
-        }
-
-        let backend = match broker.backend() {
-            #[cfg(feature = "nats")]
-            Backend::Nats(nats) => KvBackend::Nats(NatsKv::open(nats, bucket, ttl).await?),
-            Backend::Hub(_) => return Err(KvConfigError::HubBackend),
-            Backend::InProcess(client) => KvBackend::Memory(client.bus().bucket(bucket, ttl)?),
-        };
+        let backend = KvBackend::open(broker, bucket, BucketKind::Plain(ttl)).await?;
 
         Ok(Self { backend })
+    }
+
+    /// Opens a lease bucket with `[broker] lease_ttl_ms`.
+    pub async fn open_leases(broker: &Broker, bucket: &str) -> Result<Self, KvConfigError> {
+        Self::open(broker, bucket, Some(broker.lease_ttl())).await
     }
 
     #[cfg(test)]
@@ -139,22 +287,12 @@ impl Kv {
     }
 
     pub async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
-        check_key(key)?;
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.get(key).await,
-            KvBackend::Memory(kv) => kv.get(key).await,
-        }
+        self.backend.get(key).await
     }
 
     /// Fails with `Exists` while the key is live.
     pub async fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError> {
-        check_key(key)?;
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.create(key, value).await,
-            KvBackend::Memory(kv) => kv.create(key, value).await,
-        }
+        self.backend.create(key, value).await
     }
 
     /// Fails with `Conflict` once `expected` is no longer the key's revision, a delete's included.
@@ -164,12 +302,7 @@ impl Kv {
         value: Bytes,
         expected: Revision,
     ) -> Result<Revision, KvError> {
-        check_key(key)?;
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.update(key, value, expected).await,
-            KvBackend::Memory(kv) => kv.update(key, value, expected).await,
-        }
+        self.backend.update(key, value, expected).await
     }
 
     /// Writes a delete marker, at the returned revision.
@@ -182,42 +315,65 @@ impl Kv {
         }
     }
 
-    /// Fails with `Fenced` once another owner took over the lease behind `tenure`.
-    pub async fn put_fenced(
-        &self,
-        key: &str,
-        value: Bytes,
-        tenure: &Tenure,
-    ) -> Result<Revision, KvError> {
-        check_key(key)?;
-        let fence = tenure.fence();
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.put(key, value, fence).await,
-            KvBackend::Memory(kv) => kv.put(key, value, fence).await,
-        }
+    /// Every live key under `prefix`, which ends in `.`, in key order.
+    pub async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
+        self.backend.scan(prefix).await
+    }
+}
+
+impl StateKv {
+    /// Opens `bucket`, creating it on first use; it never expires keys.
+    pub async fn open(broker: &Broker, bucket: &str) -> Result<Self, KvConfigError> {
+        let backend = KvBackend::open(broker, bucket, BucketKind::State).await?;
+
+        Ok(Self { backend })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn memory(kv: MemoryKv) -> Self {
+        Self { backend: KvBackend::Memory(kv) }
+    }
+
+    pub async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
+        self.backend.get(key).await
     }
 
     /// Every live key under `prefix`, which ends in `.`, in key order.
     pub async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
-        let Some(parent) = prefix.strip_suffix('.') else {
-            return Err(KvError::InvalidKey(prefix.to_owned()));
-        };
-        check_key(parent)?;
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.scan(prefix).await,
-            KvBackend::Memory(kv) => kv.scan(prefix).await,
-        }
+        self.backend.scan(prefix).await
     }
 
-    /// Changes every time the bucket is recreated, and only ever grows.
-    async fn incarnation(&self) -> Result<u64, KvError> {
-        match &self.backend {
-            #[cfg(feature = "nats")]
-            KvBackend::Nats(kv) => kv.incarnation().await,
-            KvBackend::Memory(_) => Ok(0),
-        }
+    /// Fails with `Fenced` once another owner took over the lease behind `tenure`.
+    pub async fn put(&self, key: &str, value: Bytes, tenure: &Tenure) -> Result<Revision, KvError> {
+        let value = Some(value);
+        self.backend
+            .write_fenced(key, value, Expect::Any, tenure)
+            .await
+    }
+
+    /// Fails with `Fenced` as `put` does, and with `Conflict` once `expected` is stale.
+    pub async fn update(
+        &self,
+        key: &str,
+        value: Bytes,
+        expected: Revision,
+        tenure: &Tenure,
+    ) -> Result<Revision, KvError> {
+        let expect = Expect::Revision(expected);
+        self.backend
+            .write_fenced(key, Some(value), expect, tenure)
+            .await
+    }
+
+    /// Writes a delete marker; fails with `Fenced` as `put` does, `Conflict` as `update` does.
+    pub async fn delete(
+        &self,
+        key: &str,
+        expected: Option<Revision>,
+        tenure: &Tenure,
+    ) -> Result<Revision, KvError> {
+        let expect = expected.map_or(Expect::Any, Expect::Revision);
+        self.backend.write_fenced(key, None, expect, tenure).await
     }
 }
 

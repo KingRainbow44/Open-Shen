@@ -5,19 +5,38 @@ use async_nats::header::{self, HeaderMap, HeaderValue};
 use async_nats::jetstream::consumer::push::OrderedConfig;
 use async_nats::jetstream::consumer::{DeliverPolicy, ReplayPolicy};
 use async_nats::jetstream::context::{AccountErrorKind, PublishErrorKind};
-use async_nats::jetstream::kv::{Config, CreateErrorKind, Operation, Store, UpdateErrorKind};
+use async_nats::jetstream::kv::{CreateErrorKind, Operation, Store, UpdateErrorKind};
+use async_nats::jetstream::stream::{self, DiscardPolicy, StorageType};
 use async_nats::jetstream::{self, Context};
 use bytes::Bytes;
 use futures_util::StreamExt;
+use serde::Deserialize;
 use tracing::warn;
 
 use crate::broker::nats::NatsBackend;
-use crate::kv::{BoxError, KvConfigError, KvEntry, KvError, Revision};
+use crate::kv::{BoxError, BucketKind, Expect, KvConfigError, KvEntry, KvError, Revision};
 
 const KV_OPERATION: &str = "KV-Operation";
 const KV_DELETE: &str = "DEL";
 /// Checks another subject's last sequence in place of the one published to; NATS 2.11 and newer.
 const EXPECTED_LAST_SEQUENCE_SUBJECT: &str = "Nats-Expected-Last-Subject-Sequence-Subject";
+/// JetStream's code for a failed expected-sequence header.
+const WRONG_LAST_SEQUENCE: u64 = 10071;
+/// Where a fenced write's check lands; an atomic batch only checks headers on stored messages.
+const FENCE_CHECK_SUFFIX: &str = ".check";
+
+/// A batch commit's reply: the last stored sequence, or why nothing was stored.
+#[derive(Deserialize)]
+struct BatchAck {
+    seq: Option<u64>,
+    error: Option<BatchError>,
+}
+
+#[derive(Deserialize)]
+struct BatchError {
+    err_code: u64,
+    description: String,
+}
 
 /// A JetStream bucket in the broker's `jetstream_domain`.
 #[derive(Clone)]
@@ -35,8 +54,9 @@ impl NatsKv {
     pub(crate) async fn open(
         nats: &NatsBackend,
         bucket: &str,
-        ttl: Option<Duration>,
+        kind: BucketKind,
     ) -> Result<Self, KvConfigError> {
+        let ttl = kind.ttl();
         let domain = nats.jetstream_domain().ok_or(KvConfigError::NoDomain)?;
         let request_timeout = nats.request_timeout();
         let mut context = jetstream::with_domain(nats.client().clone(), domain);
@@ -46,7 +66,7 @@ impl NatsKv {
             || KvConfigError::Unreachable { domain: domain.to_owned(), after: request_timeout };
         let opened = tokio::time::timeout(request_timeout, async {
             check_domain(&context, domain, bucket, unreachable).await?;
-            open_store(&context, bucket, ttl, nats.kv_replicas()).await
+            open_store(&context, bucket, kind, nats.kv_replicas()).await
         });
         let store = opened.await.map_err(|_| unreachable())??;
 
@@ -126,46 +146,87 @@ impl NatsKv {
             );
         }
 
-        self.publish(key, headers, Bytes::new(), KvError::Conflict)
-            .await
-    }
-
-    pub(crate) async fn put(
-        &self,
-        key: &str,
-        value: Bytes,
-        fence: Option<(&str, Revision)>,
-    ) -> Result<Revision, KvError> {
-        let mut headers = HeaderMap::new();
-        if let Some((fence_key, held)) = fence {
-            headers.insert(
-                header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE,
-                HeaderValue::from(held.get()),
-            );
-            let subject = format!("{}{fence_key}", self.store.prefix);
-            headers.insert(EXPECTED_LAST_SEQUENCE_SUBJECT, subject);
-        }
-
-        self.publish(key, headers, value, KvError::Fenced).await
-    }
-
-    /// `refused` is what a failed expected-sequence header means for this write.
-    async fn publish(
-        &self,
-        key: &str,
-        headers: HeaderMap,
-        value: Bytes,
-        refused: KvError,
-    ) -> Result<Revision, KvError> {
         let subject = format!("{}{key}", self.put_prefix);
         let acked = self.within(async {
-            let ack = self.context.publish_with_headers(subject, headers, value);
+            let ack = self
+                .context
+                .publish_with_headers(subject, headers, Bytes::new());
             ack.await?.await
         });
         match acked.await? {
             Ok(ack) => Ok(Revision::from_sequence(ack.sequence)),
-            Err(error) if error.kind() == PublishErrorKind::WrongLastSequence => Err(refused),
+            Err(error) if error.kind() == PublishErrorKind::WrongLastSequence => {
+                Err(KvError::Conflict)
+            }
             Err(error) => Err(nats_error(error)),
+        }
+    }
+
+    /// Commits the fence check and the write as one atomic batch, so neither lands alone.
+    pub(crate) async fn write_fenced(
+        &self,
+        key: &str,
+        value: Option<Bytes>,
+        expect: Expect,
+        (fence_key, held): (&str, Revision),
+    ) -> Result<Revision, KvError> {
+        let client = self.context.client();
+        let batch = client.new_inbox();
+
+        let mut check = HeaderMap::new();
+        check.insert(header::NATS_BATCH_ID, batch.as_str());
+        check.insert(header::NATS_BATCH_SEQUENCE, "1");
+        let held_sequence = HeaderValue::from(held.get());
+        check.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, held_sequence);
+        check.insert(
+            EXPECTED_LAST_SEQUENCE_SUBJECT,
+            format!("{}{fence_key}", self.store.prefix),
+        );
+
+        let mut write = HeaderMap::new();
+        write.insert(header::NATS_BATCH_ID, batch.as_str());
+        write.insert(header::NATS_BATCH_SEQUENCE, "2");
+        write.insert(header::NATS_BATCH_COMMIT, header::NATS_BATCH_COMMIT_FINAL);
+        if let Expect::Revision(expected) = expect {
+            let expected = HeaderValue::from(expected.get());
+            write.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, expected);
+        }
+        if value.is_none() {
+            write.insert(KV_OPERATION, KV_DELETE);
+        }
+
+        let check_subject = format!("{}{fence_key}{FENCE_CHECK_SUFFIX}", self.put_prefix);
+        let subject = format!("{}{key}", self.put_prefix);
+        let reply = self.within(async {
+            client
+                .publish_with_headers(check_subject, check, Bytes::new())
+                .await
+                .map_err(nats_error)?;
+            let payload = value.unwrap_or_default();
+            let reply = client.request_with_headers(subject, write, payload).await;
+            reply.map_err(nats_error)
+        });
+        let reply = reply.await??;
+
+        let ack: BatchAck = serde_json::from_slice(&reply.payload).map_err(nats_error)?;
+        match (ack.seq, ack.error) {
+            (_, Some(error)) if error.err_code == WRONG_LAST_SEQUENCE => {
+                Err(self.refused_by(fence_key, held).await)
+            }
+            (_, Some(error)) => Err(nats_error(error.description)),
+            (Some(sequence), None) if sequence > 0 => Ok(Revision::from_sequence(sequence)),
+            (_, None) => Err(nats_error("the batch commit acked no sequence")),
+        }
+    }
+
+    /// Either header may have failed; the fence having moved means `Fenced`, else `Conflict`.
+    async fn refused_by(&self, fence_key: &str, held: Revision) -> KvError {
+        let entry = self.within(self.store.entry(fence_key)).await;
+        match entry {
+            Ok(Ok(Some(entry))) if entry.revision == held.get() => KvError::Conflict,
+            Ok(Ok(_)) => KvError::Fenced,
+            Ok(Err(error)) => nats_error(error),
+            Err(timed_out) => timed_out,
         }
     }
 
@@ -244,42 +305,46 @@ async fn check_domain(
     })
 }
 
-/// Creates the bucket, or takes the existing one only when its ttl matches; never updates it.
+/// Creates the bucket, or takes the existing one only when it is of `kind`; never updates it.
 async fn open_store(
     context: &Context,
     bucket: &str,
-    ttl: Option<Duration>,
+    kind: BucketKind,
     replicas: usize,
 ) -> Result<Store, KvConfigError> {
-    let config = Config {
-        bucket: bucket.to_owned(),
-        history: 1,
-        max_age: ttl.unwrap_or_default(),
+    // A KV bucket's stream, plus atomic batches on state buckets for fenced writes.
+    let config = stream::Config {
+        name: format!("KV_{bucket}"),
+        subjects: vec![format!("$KV.{bucket}.>")],
+        max_messages_per_subject: 1,
+        max_age: kind.ttl().unwrap_or_default(),
+        storage: StorageType::File,
+        discard: DiscardPolicy::New,
+        allow_rollup: true,
+        deny_delete: true,
+        allow_direct: true,
         num_replicas: replicas,
-        ..Config::default()
+        allow_atomic_publish: kind == BucketKind::State,
+        ..stream::Config::default()
     };
 
     // Creating over a bucket with any other config fails, so we read the real one back.
-    let store = match context.create_key_value(config).await {
-        Ok(store) => store,
-        Err(created) => context
-            .get_key_value(bucket)
-            .await
-            .map_err(|_| KvConfigError::Open {
-                bucket: bucket.to_owned(),
-                source: created.into(),
-            })?,
-    };
+    let created = context.create_stream(config).await.err();
+    let store = context
+        .get_key_value(bucket)
+        .await
+        .map_err(|opened| KvConfigError::Open {
+            bucket: bucket.to_owned(),
+            source: created.map_or_else(|| opened.into(), Into::into),
+        })?;
 
     let found = &store.stream.cached_info().config;
-    let found_ttl = Some(found.max_age).filter(|max_age| !max_age.is_zero());
-    if found_ttl != ttl {
-        return Err(KvConfigError::TtlMismatch {
-            bucket: bucket.to_owned(),
-            wanted: ttl,
-            found: found_ttl,
-        });
-    }
+    let found_kind = if found.allow_atomic_publish {
+        BucketKind::State
+    } else {
+        BucketKind::Plain(Some(found.max_age).filter(|max_age| !max_age.is_zero()))
+    };
+    kind.check(found_kind, bucket)?;
     if found.num_replicas != replicas {
         warn!(
             "bucket {bucket} keeps {} replicas, not the {replicas} configured",

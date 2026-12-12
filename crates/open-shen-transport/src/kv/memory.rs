@@ -5,13 +5,13 @@ use std::time::Duration;
 use bytes::Bytes;
 use tokio::time::Instant;
 
-use crate::kv::{KvEntry, KvError, Revision};
+use crate::kv::{BucketKind, Expect, KvEntry, KvError, Revision};
 
 /// The all-in-one's bucket, held by its `InProcessBus`.
 #[derive(Clone)]
 pub struct MemoryKv {
     bucket: Arc<Mutex<Bucket>>,
-    ttl: Option<Duration>,
+    kind: BucketKind,
 }
 
 #[derive(Default)]
@@ -30,8 +30,12 @@ struct Stored {
 }
 
 impl MemoryKv {
-    pub(crate) fn new(ttl: Option<Duration>) -> Self {
-        Self { bucket: Arc::default(), ttl }
+    pub(crate) fn new(kind: BucketKind) -> Self {
+        Self { bucket: Arc::default(), kind }
+    }
+
+    pub(crate) fn kind(&self) -> BucketKind {
+        self.kind
     }
 
     fn bucket(&self) -> MutexGuard<'_, Bucket> {
@@ -39,7 +43,7 @@ impl MemoryKv {
     }
 
     pub(crate) fn ttl(&self) -> Option<Duration> {
-        self.ttl
+        self.kind.ttl()
     }
 
     /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
@@ -75,7 +79,7 @@ impl MemoryKv {
             return Err(KvError::Exists);
         }
 
-        Ok(bucket.write(key, Some(value), self.ttl))
+        Ok(bucket.write(key, Some(value), self.ttl()))
     }
 
     pub(crate) async fn update(
@@ -90,7 +94,7 @@ impl MemoryKv {
             return Err(KvError::Conflict);
         }
 
-        Ok(bucket.write(key, Some(value), self.ttl))
+        Ok(bucket.write(key, Some(value), self.ttl()))
     }
 
     pub(crate) async fn delete(
@@ -104,13 +108,15 @@ impl MemoryKv {
             return Err(KvError::Conflict);
         }
 
-        Ok(bucket.write(key, None, self.ttl))
+        Ok(bucket.write(key, None, self.ttl()))
     }
 
-    pub(crate) async fn put(
+    /// An unfenced write only comes from the all-in-one's local tenure.
+    pub(crate) async fn write_fenced(
         &self,
         key: &str,
-        value: Bytes,
+        value: Option<Bytes>,
+        expect: Expect,
         fence: Option<(&str, Revision)>,
     ) -> Result<Revision, KvError> {
         self.settle().await;
@@ -120,8 +126,13 @@ impl MemoryKv {
         {
             return Err(KvError::Fenced);
         }
+        if let Expect::Revision(expected) = expect
+            && bucket.revision(key) != Some(expected)
+        {
+            return Err(KvError::Conflict);
+        }
 
-        Ok(bucket.write(key, Some(value), self.ttl))
+        Ok(bucket.write(key, value, self.ttl()))
     }
 
     pub(crate) async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {

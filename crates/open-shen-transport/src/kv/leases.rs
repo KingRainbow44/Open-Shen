@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use futures_util::future::join_all;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, MissedTickBehavior};
@@ -9,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use crate::kv::lease::{Lease, Tenure};
-use crate::kv::{Kv, KvConfigError, KvError, check_key};
+use crate::kv::{Kv, KvConfigError, KvError, StateKv, check_key};
 use crate::multi::{Partition, PartitionMap};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +36,7 @@ enum Kind {
 
 struct Shared {
     leases: Kv,
-    state: Kv,
+    state: StateKv,
     ttl: Duration,
     owner: String,
     lease_prefix: String,
@@ -47,12 +48,14 @@ struct State {
     held: BTreeMap<Partition, Held>,
     member: Option<Lease>,
     members: Members,
+    tick: u64,
 }
 
 struct Held {
     lease: Lease,
     tenure: Tenure,
-    acquired: Instant,
+    /// Counted in ticks, so a slow round trip can't push the grace one tick later.
+    acquired: u64,
     renewed: Instant,
     serving: bool,
 }
@@ -60,7 +63,7 @@ struct Held {
 /// The live member count, acted on only once it has held still for one ttl.
 struct Members {
     live: usize,
-    since: Instant,
+    since: u64,
 }
 
 enum Renewed {
@@ -69,6 +72,12 @@ enum Renewed {
     /// Renewed, but the deadline already passed and the partition was given up.
     Late,
 }
+
+/// Renewals per ttl; the grace and the member count's settling both last this many ticks.
+const TICKS_PER_TTL: u32 = 3;
+
+/// Claims in flight at once, so 64 partitions don't queue behind each other.
+const CLAIM_FAN_OUT: usize = 16;
 
 /// The receiver hung up, so nobody acts on what we win or lose.
 struct Closed;
@@ -89,15 +98,12 @@ impl Leases {
     /// Contends for `map`'s partitions with every other `owner` of `service` on `leases`.
     pub fn shared(
         leases: Kv,
-        state: Kv,
+        state: StateKv,
         service: &str,
         owner: &str,
         map: PartitionMap,
     ) -> Result<Self, KvConfigError> {
         let ttl = leases.ttl().ok_or(KvConfigError::NoTtl)?;
-        if state.ttl().is_some() {
-            return Err(KvConfigError::StateTtl);
-        }
         for segment in [service, owner] {
             if segment.contains('.') || check_key(segment).is_err() {
                 return Err(KvConfigError::InvalidName(segment.to_owned()));
@@ -138,15 +144,15 @@ impl Leases {
 impl Shared {
     async fn run(self, events: mpsc::UnboundedSender<LeaseEvent>, stop: CancellationToken) {
         let serving = Serving::new(events);
-        let now = Instant::now();
         let mut state = State {
             held: BTreeMap::new(),
             member: None,
-            members: Members { live: 0, since: now },
+            members: Members { live: 0, since: 0 },
+            tick: 0,
         };
 
         let work = async {
-            let mut ticks = tokio::time::interval(self.ttl / 3);
+            let mut ticks = tokio::time::interval(self.ttl / TICKS_PER_TTL);
             ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 ticks.tick().await;
@@ -167,11 +173,14 @@ impl Shared {
     }
 
     async fn tick(&self, state: &mut State, serving: &Serving) -> Result<(), Closed> {
+        state.tick += 1;
         self.renew_held(&mut state.held, serving).await?;
-        self.serve_after_grace(&mut state.held, serving)?;
+        self.serve_after_grace(&mut state.held, state.tick, serving)?;
 
         let budget = self.ttl / 6;
         let rest = async {
+            self.drop_on_recreated_state(&mut state.held, serving)
+                .await?;
             self.keep_member(&mut state.member).await;
             self.balance(state, serving).await
         };
@@ -259,14 +268,52 @@ impl Shared {
     fn serve_after_grace(
         &self,
         held: &mut BTreeMap<Partition, Held>,
+        tick: u64,
         serving: &Serving,
     ) -> Result<(), Closed> {
         let now = Instant::now();
         for (&partition, entry) in held {
             let deadline = entry.renewed + self.ttl / 2;
-            if !entry.serving && now - entry.acquired >= self.ttl && deadline > now {
+            let waited = tick - entry.acquired >= u64::from(TICKS_PER_TTL);
+            if !entry.serving && waited && deadline > now {
                 entry.serving = true;
                 serving.win(partition, entry.tenure.clone(), deadline)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// A recreated state bucket fences every tenure we hold, so we drop them all and claim again.
+    async fn drop_on_recreated_state(
+        &self,
+        held: &mut BTreeMap<Partition, Held>,
+        serving: &Serving,
+    ) -> Result<(), Closed> {
+        let Some(entry) = held.values().next() else {
+            return Ok(());
+        };
+        let held_incarnation = entry.tenure.incarnation();
+        let incarnation = match self.state.incarnation().await {
+            Ok(incarnation) => incarnation,
+            Err(error) => {
+                debug!("state bucket not checked for recreation: {error}");
+                return Ok(());
+            }
+        };
+        if incarnation == held_incarnation {
+            return Ok(());
+        }
+
+        warn!(
+            "state bucket recreated under {} held leases, claiming them again",
+            held.len()
+        );
+        let dropped = std::mem::take(held);
+        for (partition, entry) in dropped {
+            serving.lose(partition)?;
+            if let Err(error) = self.leases.release(entry.lease).await {
+                debug!("lease on {partition:?} not released, it expires instead: {error}");
             }
         }
 
@@ -300,14 +347,14 @@ impl Shared {
                 return Ok(());
             }
         };
-        let Some(live) = state.members.settled(live, self.ttl) else {
+        let Some(live) = state.members.settled(live, state.tick) else {
             return Ok(());
         };
         let share = usize::from(self.map.count()).div_ceil(live);
 
         let held = &mut state.held;
         if held.len() < share {
-            self.claim(held, share).await;
+            self.claim(held, share, state.tick).await;
         }
         while held.len() > share {
             let newest = held.iter().max_by_key(|(_, entry)| entry.acquired);
@@ -322,7 +369,8 @@ impl Shared {
         Ok(())
     }
 
-    async fn claim(&self, held: &mut BTreeMap<Partition, Held>, share: usize) {
+    /// Claims a few at a time; one the budget cuts short leaves its lease to expire.
+    async fn claim(&self, held: &mut BTreeMap<Partition, Held>, share: usize, tick: u64) {
         let taken: BTreeSet<String> = match self.leases.scan(&self.lease_prefix).await {
             Ok(leases) => leases.into_iter().map(|entry| entry.key).collect(),
             Err(error) => {
@@ -331,44 +379,54 @@ impl Shared {
             }
         };
 
-        for partition in self.map.all() {
-            if held.len() >= share {
-                return;
-            }
-            let key = format!("{}{}", self.lease_prefix, partition.0);
-            if held.contains_key(&partition) || taken.contains(&key) {
-                continue;
-            }
+        let free = self.map.all().filter(|partition| {
+            !held.contains_key(partition) && !taken.contains(&self.lease_key(*partition))
+        });
+        let wanted: Vec<Partition> = free.take(share.saturating_sub(held.len())).collect();
+        let claims = futures_util::stream::iter(wanted)
+            .map(|partition| self.claim_one(partition, tick))
+            .buffer_unordered(CLAIM_FAN_OUT);
+        let claimed: Vec<_> = claims.collect().await;
 
-            let sent = Instant::now();
-            let lease = match self.leases.acquire(&key, &self.owner).await {
-                Ok(Some(lease)) => lease,
-                Ok(None) => continue,
-                Err(error) => {
-                    debug!("lease {key} not acquired: {error}");
-                    return;
-                }
-            };
-            let tenure = match self.state.take_over(&lease).await {
-                Ok(tenure) => tenure,
-                Err(error) => {
-                    debug!("fence of {key} not taken over: {error}");
-                    if let Err(error) = self.leases.release(lease).await {
-                        debug!("lease {key} not released, it expires instead: {error}");
-                    }
-                    return;
-                }
-            };
-
-            let entry = Held {
-                lease,
-                tenure,
-                acquired: sent,
-                renewed: sent,
-                serving: false,
-            };
+        for (partition, entry) in claimed.into_iter().flatten() {
             held.insert(partition, entry);
         }
+    }
+
+    async fn claim_one(&self, partition: Partition, tick: u64) -> Option<(Partition, Held)> {
+        let key = self.lease_key(partition);
+        let sent = Instant::now();
+        let lease = match self.leases.acquire(&key, &self.owner).await {
+            Ok(lease) => lease?,
+            Err(error) => {
+                debug!("lease {key} not acquired: {error}");
+                return None;
+            }
+        };
+        let tenure = match self.state.take_over(&lease).await {
+            Ok(tenure) => tenure,
+            Err(error) => {
+                debug!("fence of {key} not taken over: {error}");
+                if let Err(error) = self.leases.release(lease).await {
+                    debug!("lease {key} not released, it expires instead: {error}");
+                }
+                return None;
+            }
+        };
+
+        let entry = Held {
+            lease,
+            tenure,
+            acquired: tick,
+            renewed: sent,
+            serving: false,
+        };
+
+        Some((partition, entry))
+    }
+
+    fn lease_key(&self, partition: Partition) -> String {
+        format!("{}{}", self.lease_prefix, partition.0)
     }
 
     async fn release_all(&self, state: State) {
@@ -385,15 +443,14 @@ impl Shared {
 }
 
 impl Members {
-    /// `None` until `live` has held for one ttl, so a cold start or a blip claims nothing.
-    fn settled(&mut self, live: usize, ttl: Duration) -> Option<usize> {
-        let now = Instant::now();
-        if live != self.live {
-            self.live = live;
-            self.since = now;
+    /// `None` for one ttl after the count grows; a drop acts at once, the leaver expires anyway.
+    fn settled(&mut self, live: usize, tick: u64) -> Option<usize> {
+        if live > self.live {
+            self.since = tick;
         }
+        self.live = live;
 
-        (now - self.since >= ttl).then_some(live)
+        (tick - self.since >= u64::from(TICKS_PER_TTL)).then_some(live)
     }
 }
 
@@ -489,6 +546,7 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
+    use crate::kv::BucketKind;
     use crate::kv::memory::MemoryKv;
     use crate::proto::LeaseBin;
 
@@ -502,8 +560,8 @@ mod tests {
     impl Buckets {
         fn new() -> Self {
             Self {
-                leases: MemoryKv::new(Some(TTL)),
-                state: MemoryKv::new(None),
+                leases: MemoryKv::new(BucketKind::Plain(Some(TTL))),
+                state: MemoryKv::new(BucketKind::State),
             }
         }
 
@@ -511,8 +569,8 @@ mod tests {
             Kv::memory(self.leases.clone())
         }
 
-        fn state(&self) -> Kv {
-            Kv::memory(self.state.clone())
+        fn state(&self) -> StateKv {
+            StateKv::memory(self.state.clone())
         }
     }
 
@@ -645,6 +703,24 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_dead_instance_partitions_are_served_again_within_two_and_a_half_ttls() {
+        let buckets = Buckets::new();
+        let mut survivor = Instance::shared(&buckets, "multi-1", 4);
+        let dead = Instance::shared(&buckets, "multi-2", 4);
+        tokio::time::sleep(TTL * 4).await;
+        assert_eq!(survivor.serving().len(), 2);
+
+        dead.task.abort();
+        let died = Instant::now();
+        while survivor.serving().len() < 4 {
+            tokio::time::sleep(TTL / 30).await;
+        }
+
+        let failover = died.elapsed();
+        assert!(failover <= TTL * 5 / 2, "{failover:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_lease_taken_from_under_its_owner_is_lost() {
         let buckets = Buckets::new();
         let kv = buckets.leases();
@@ -685,6 +761,18 @@ mod tests {
         tokio::time::sleep(TTL * 3).await;
 
         assert_eq!(owner.serving().len(), 64);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lone_instance_claims_many_partitions_despite_slow_round_trips() {
+        let buckets = Buckets::new();
+        buckets.leases.set_delay(TTL / 100);
+        buckets.state.set_delay(TTL / 100);
+        let mut lone = Instance::shared(&buckets, "multi-1", 64);
+
+        tokio::time::sleep(TTL * 5 / 2).await;
+
+        assert_eq!(lone.serving().len(), 64);
     }
 
     #[tokio::test(start_paused = true)]

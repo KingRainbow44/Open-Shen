@@ -144,21 +144,24 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and
   `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
-- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`, `take_over` (bumps the
-  lease's fence key in the state bucket); `Tenure`, what `Kv::put_fenced` checks; `LeaseTerm`
-  (the state bucket's incarnation and the fence revision, `LOCAL` for the all-in-one) and `Fence`,
-  which drops an answer from an older term.
+- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`; `StateKv::take_over`, which
+  bumps the lease's fence key (named after the bucket's incarnation); `Tenure`, what every
+  `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
+  and `Fence`, which drops an answer from an older term.
 - `src/kv/leases.rs`: `Leases` (`local`, `shared`, `run`) and `LeaseEvent`: claims its share of a
-  `PartitionMap` once the live member count held for one ttl, renews all leases at once every
-  ttl / 3, gives each up on its own timer at ttl / 2 after its last renew, serves one ttl after
-  winning, releases on stop.
+  `PartitionMap` (after a grown member count held for one ttl, at once after a drop, 16 claims
+  at a time), renews all leases at once every ttl / 3, gives each up on its own timer at ttl / 2
+  after its last renew, serves three ticks after winning, drops and reclaims everything when the
+  state bucket is recreated, releases on stop.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
   expiry.
-- `src/kv/mod.rs`: `Kv` (`open` on the broker's backend, `get`, `create`, `update`, `delete`,
-  `put_fenced`, `scan`), `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the key rule both
-  backends share.
+- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
+  `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and `delete`
+  take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
+  the key rule both backends share.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
-  call bounded by a timeout under the bucket's ttl.
+  call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
+  batch, the fence check then the write.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `all`, `REGION`,

@@ -3,7 +3,7 @@ use std::num::NonZeroU64;
 use bytes::Bytes;
 use open_shen_protobuf::Message;
 
-use crate::kv::{Kv, KvError, Revision};
+use crate::kv::{Kv, KvError, Revision, StateKv};
 use crate::proto::LeaseBin;
 
 /// The state bucket's incarnation, then the fence key's revision: a later takeover ranks higher.
@@ -32,7 +32,7 @@ impl Lease {
     }
 }
 
-/// A partition owner's right to write its state, refused by `Kv::put_fenced` after a takeover.
+/// A partition owner's right to write its state, refused by `StateKv` after a takeover.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tenure {
     fence_key: Option<String>,
@@ -45,6 +45,10 @@ impl Tenure {
 
     pub fn term(&self) -> LeaseTerm {
         self.term
+    }
+
+    pub(crate) fn incarnation(&self) -> u64 {
+        self.term.incarnation
     }
 
     pub(crate) fn fence(&self) -> Option<(&str, Revision)> {
@@ -103,21 +107,35 @@ impl Kv {
             Err(error) => Err(error),
         }
     }
+}
 
-    /// Bumps `lease`'s fence key in this state bucket, fencing off every earlier owner's writes.
+impl StateKv {
+    /// Bumps `lease`'s fence key, fencing off every earlier owner's writes.
     pub async fn take_over(&self, lease: &Lease) -> Result<Tenure, KvError> {
-        let fence_key = format!("fence.{}", lease.key);
+        // The key names the bucket's incarnation, so a tenure never outlives a recreated bucket.
+        let incarnation = self.backend.incarnation().await?;
+        let fence_key = format!("fence.{incarnation}.{}", lease.key);
         let value = lease_value(&lease.owner);
-        let revision = match self.get(&fence_key).await? {
-            Some(entry) => self.update(&fence_key, value, entry.revision).await?,
-            None => self.create(&fence_key, value).await?,
+        let revision = match self.backend.get(&fence_key).await? {
+            Some(entry) => {
+                self.backend
+                    .update(&fence_key, value, entry.revision)
+                    .await?
+            }
+            None => self.backend.create(&fence_key, value).await?,
         };
-        // Read after the write: a bucket recreated in between already dropped our fence key.
-        let incarnation = self.incarnation().await?;
+        if self.backend.incarnation().await? != incarnation {
+            return Err(KvError::Fenced);
+        }
 
         let term = LeaseTerm { incarnation, revision: revision.0 };
 
         Ok(Tenure { fence_key: Some(fence_key), term })
+    }
+
+    /// Changes every time the bucket is recreated.
+    pub(crate) async fn incarnation(&self) -> Result<u64, KvError> {
+        self.backend.incarnation().await
     }
 }
 

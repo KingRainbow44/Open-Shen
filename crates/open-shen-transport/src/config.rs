@@ -5,6 +5,9 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer};
 
+/// Failover takes about 2.4 lease ttls plus JetStream's expiry lag, so 6 s stays under 15 s.
+pub(crate) const DEFAULT_LEASE_TTL_MS: u64 = 6000;
+
 /// Same on every backend, so a save that fits one fits all.
 pub(crate) const DEFAULT_MAX_PAYLOAD: usize = 10 * 1024 * 1024;
 
@@ -53,6 +56,8 @@ pub struct NatsConfig {
     /// Unset until a server opens a KV bucket, which then refuses to start.
     pub jetstream_domain: Option<String>,
     pub kv_replicas: usize,
+    /// How long a lease outlives its owner; failover takes about 2.4 times this.
+    pub lease_ttl_ms: u64,
 }
 
 #[cfg(feature = "nats")]
@@ -65,6 +70,8 @@ struct NatsToml {
     jetstream_domain: Option<String>,
     #[serde(default = "defaults::kv_replicas")]
     kv_replicas: usize,
+    #[serde(default = "defaults::lease_ttl_ms")]
+    lease_ttl_ms: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -148,6 +155,9 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.token.is_some() && toml.credentials_file.is_some() {
             return Err("broker.nats takes `token` or `credentials_file`, not both");
         }
+        if toml.lease_ttl_ms < MIN_LEASE_TTL_MS {
+            return Err("broker.nats.lease_ttl_ms takes 1000 or more");
+        }
         if !(1..=MAX_KV_REPLICAS).contains(&toml.kv_replicas) {
             return Err("broker.nats.kv_replicas takes 1 to 5, the most JetStream keeps");
         }
@@ -163,6 +173,7 @@ impl TryFrom<NatsToml> for NatsConfig {
             token: toml.token,
             jetstream_domain: toml.jetstream_domain,
             kv_replicas: toml.kv_replicas,
+            lease_ttl_ms: toml.lease_ttl_ms,
         })
     }
 }
@@ -177,6 +188,9 @@ impl NatsConfig {
 
 #[cfg(feature = "nats")]
 const MAX_KV_REPLICAS: usize = 5;
+/// Below this, a renew's timeout (ttl / 8) falls under a normal JetStream round trip.
+#[cfg(feature = "nats")]
+const MIN_LEASE_TTL_MS: u64 = 1000;
 
 /// The domain lands in `$JS.<domain>.API`, so a `.` or wildcard would change the subject.
 #[cfg(feature = "nats")]
@@ -204,6 +218,7 @@ impl fmt::Debug for NatsConfig {
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
             .field("jetstream_domain", &self.jetstream_domain)
             .field("kv_replicas", &self.kv_replicas)
+            .field("lease_ttl_ms", &self.lease_ttl_ms)
             .finish()
     }
 }
@@ -242,6 +257,11 @@ mod defaults {
     #[cfg(feature = "nats")]
     pub(super) fn kv_replicas() -> usize {
         1
+    }
+
+    #[cfg(feature = "nats")]
+    pub(super) fn lease_ttl_ms() -> u64 {
+        super::DEFAULT_LEASE_TTL_MS
     }
 }
 
@@ -314,6 +334,7 @@ mod tests {
             assert_eq!(nats.credentials_file, None);
             assert_eq!(nats.jetstream_domain, None);
             assert_eq!(nats.kv_replicas, 1);
+            assert_eq!(nats.lease_ttl_ms, 6000);
         }
     }
 
@@ -352,6 +373,17 @@ mod tests {
 
             assert!(refused.is_err(), "{domain:?}");
         }
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn a_lease_ttl_under_a_second_is_refused_at_load() {
+        let text = "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
+                    lease_ttl_ms = 999\n";
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
     }
 
     #[cfg(feature = "nats")]

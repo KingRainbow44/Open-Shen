@@ -1,14 +1,18 @@
 //! Key-value and lease rules, run against the in-process and JetStream backends.
 
+use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use open_shen_transport::kv::{Kv, KvConfigError, KvError};
+use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure};
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::{
     Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
 };
-use tokio::sync::Barrier;
+use tokio::sync::{Barrier, mpsc};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 /// A NATS server with JetStream in domain `hub`; the JetStream tests fail without it.
 const JETSTREAM_URL: &str = "OPEN_SHEN_TEST_JETSTREAM_URL";
@@ -20,7 +24,7 @@ const MARGIN: Duration = Duration::from_secs(1);
 struct Buckets {
     kv: Kv,
     rival: Kv,
-    state: Kv,
+    state: StateKv,
 }
 
 fn identity() -> Identity {
@@ -42,7 +46,7 @@ async fn memory(rule: &str) -> Buckets {
     Buckets {
         kv: Kv::open(&mine, rule, Some(TTL)).await.unwrap(),
         rival: Kv::open(&theirs, rule, Some(TTL)).await.unwrap(),
-        state: Kv::open(&mine, &format!("{rule}_state"), None)
+        state: StateKv::open(&mine, &format!("{rule}_state"))
             .await
             .unwrap(),
     }
@@ -75,7 +79,7 @@ async fn jetstream(rule: &str) -> Buckets {
     Buckets {
         kv: Kv::open(&mine, &bucket, Some(TTL)).await.unwrap(),
         rival: Kv::open(&theirs, &bucket, Some(TTL)).await.unwrap(),
-        state: Kv::open(&mine, &format!("{bucket}_state"), None)
+        state: StateKv::open(&mine, &format!("{bucket}_state"))
             .await
             .unwrap(),
     }
@@ -120,7 +124,9 @@ suite!(
     renewing_keeps_a_lease_past_its_ttl,
     an_expired_lease_is_taken_over_with_a_higher_term,
     a_stale_owner_cannot_renew_after_a_takeover,
-    a_stale_owners_fenced_write_fails_after_a_takeover,
+    a_stale_owners_fenced_writes_fail_after_a_takeover,
+    a_fenced_update_or_delete_with_a_stale_revision_conflicts,
+    a_fence_key_is_never_written_through_the_state_bucket,
     a_released_lease_is_acquired_again_at_once,
 );
 
@@ -302,7 +308,7 @@ async fn a_stale_owner_cannot_renew_after_a_takeover(Buckets { kv, rival, .. }: 
     assert!(taken.is_none());
 }
 
-async fn a_stale_owners_fenced_write_fails_after_a_takeover(buckets: Buckets) {
+async fn a_stale_owners_fenced_writes_fail_after_a_takeover(buckets: Buckets) {
     let Buckets { kv, rival, state } = buckets;
     let old = kv
         .acquire("lease.mail.0", "multi-1")
@@ -310,8 +316,7 @@ async fn a_stale_owners_fenced_write_fails_after_a_takeover(buckets: Buckets) {
         .unwrap()
         .unwrap();
     let old = state.take_over(&old).await.unwrap();
-    let written = state.put_fenced("online.0.1", value("old"), &old).await;
-    written.unwrap();
+    let first = state.put("online.0.1", value("old"), &old).await.unwrap();
 
     tokio::time::sleep(TTL + MARGIN).await;
     let new = rival
@@ -320,15 +325,73 @@ async fn a_stale_owners_fenced_write_fails_after_a_takeover(buckets: Buckets) {
         .unwrap()
         .unwrap();
     let new = state.take_over(&new).await.unwrap();
-    let stale = state.put_fenced("online.0.1", value("stale"), &old).await;
-    let fresh = state.put_fenced("online.0.1", value("new"), &new).await;
+    let put = state.put("online.0.1", value("stale"), &old).await;
+    let updated = state
+        .update("online.0.1", value("stale"), first, &old)
+        .await;
+    let deleted = state.delete("online.0.1", None, &old).await;
 
-    assert!(matches!(stale, Err(KvError::Fenced)), "{stale:?}");
-    fresh.unwrap();
-    assert_eq!(
-        state.get("online.0.1").await.unwrap().unwrap().value,
-        value("new")
-    );
+    for refused in [put, updated, deleted] {
+        assert!(matches!(refused, Err(KvError::Fenced)), "{refused:?}");
+    }
+    let entry = state.get("online.0.1").await.unwrap().unwrap();
+    assert_eq!((entry.value, entry.revision), (value("old"), first));
+    state
+        .update("online.0.1", value("new"), first, &new)
+        .await
+        .unwrap();
+}
+
+async fn a_fenced_update_or_delete_with_a_stale_revision_conflicts(buckets: Buckets) {
+    let Buckets { kv, state, .. } = buckets;
+    let lease = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&lease).await.unwrap();
+    let first = state
+        .put("online.0.1", value("one"), &tenure)
+        .await
+        .unwrap();
+    let second = state
+        .update("online.0.1", value("two"), first, &tenure)
+        .await
+        .unwrap();
+
+    let updated = state
+        .update("online.0.1", value("three"), first, &tenure)
+        .await;
+    let deleted = state.delete("online.0.1", Some(first), &tenure).await;
+
+    for refused in [updated, deleted] {
+        assert!(matches!(refused, Err(KvError::Conflict)), "{refused:?}");
+    }
+    state
+        .delete("online.0.1", Some(second), &tenure)
+        .await
+        .unwrap();
+    assert_eq!(state.get("online.0.1").await.unwrap(), None);
+}
+
+async fn a_fence_key_is_never_written_through_the_state_bucket(buckets: Buckets) {
+    let Buckets { kv, state, .. } = buckets;
+    let lease = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&lease).await.unwrap();
+    let fences = state.scan("fence.").await.unwrap();
+    let fence = fences[0].key.clone();
+
+    let put = state.put(&fence, value("x"), &tenure).await;
+    let deleted = state.delete(&fence, None, &tenure).await;
+
+    for refused in [put, deleted] {
+        assert!(matches!(refused, Err(KvError::Reserved(_))), "{refused:?}");
+    }
+    state.put("online.0.1", value("x"), &tenure).await.unwrap();
 }
 
 async fn a_released_lease_is_acquired_again_at_once(Buckets { kv, rival, .. }: Buckets) {
@@ -356,6 +419,27 @@ async fn the_all_in_one_servers_share_one_bucket_per_name() {
 
     assert_eq!(theirs.get("a").await.unwrap().unwrap().value, value("one"));
     assert_eq!(other.get("a").await.unwrap(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_in_process_plain_bucket_and_state_bucket_refuse_each_other() {
+    let broker = in_process_broker(&InProcessBus::new());
+    Kv::open(&broker, "plain", None).await.unwrap();
+    StateKv::open(&broker, "state").await.unwrap();
+
+    let as_state = StateKv::open(&broker, "plain").await;
+    let as_plain = Kv::open(&broker, "state", None).await;
+
+    assert!(
+        matches!(as_state, Err(KvConfigError::KindMismatch { .. })),
+        "{:?}",
+        as_state.err()
+    );
+    assert!(
+        matches!(as_plain, Err(KvConfigError::KindMismatch { .. })),
+        "{:?}",
+        as_plain.err()
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -425,20 +509,15 @@ async fn a_jetstream_domain_nobody_serves_is_named_in_the_error() {
     assert_eq!(domain, "nowhere");
 }
 
+/// The old and the new fence land on the same revision, so only the incarnation tells them apart.
 #[tokio::test]
 #[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
-async fn a_recreated_state_bucket_fences_old_tenures_and_ranks_new_terms_higher() {
+async fn a_recreated_state_bucket_fences_old_tenures_at_the_same_revision() {
     let broker = nats_broker(Some("hub")).await;
     let bucket = bucket_name("recreated");
     let leases = Kv::open(&broker, &bucket, Some(TTL)).await.unwrap();
     let state_bucket = format!("{bucket}_state");
-    let state = Kv::open(&broker, &state_bucket, None).await.unwrap();
-    for padding in 0..5 {
-        state
-            .create(&format!("pad.{padding}"), value("x"))
-            .await
-            .unwrap();
-    }
+    let state = StateKv::open(&broker, &state_bucket).await.unwrap();
     let lease = leases
         .acquire("lease.mail.0", "multi-1")
         .await
@@ -447,12 +526,140 @@ async fn a_recreated_state_bucket_fences_old_tenures_and_ranks_new_terms_higher(
     let old = state.take_over(&lease).await.unwrap();
 
     delete_bucket(&state_bucket).await;
-    let state = Kv::open(&broker, &state_bucket, None).await.unwrap();
-    let stale = state.put_fenced("online.0.1", value("stale"), &old).await;
+    let state = StateKv::open(&broker, &state_bucket).await.unwrap();
     let new = state.take_over(&lease).await.unwrap();
+    let stale = state.put("online.0.1", value("stale"), &old).await;
 
     assert!(matches!(stale, Err(KvError::Fenced)), "{stale:?}");
     assert!(new.term() > old.term());
+    state.put("online.0.1", value("new"), &new).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_local_tenure_is_refused_by_a_jetstream_state_bucket() {
+    let broker = nats_broker(Some("hub")).await;
+    let state = StateKv::open(&broker, &bucket_name("local")).await.unwrap();
+
+    let refused = state.put("online.0.1", value("x"), &Tenure::LOCAL).await;
+
+    assert!(matches!(refused, Err(KvError::LocalTenure)), "{refused:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_jetstream_plain_bucket_and_state_bucket_refuse_each_other() {
+    let broker = nats_broker(Some("hub")).await;
+    let (plain, state) = (bucket_name("plain"), bucket_name("state"));
+    Kv::open(&broker, &plain, None).await.unwrap();
+    StateKv::open(&broker, &state).await.unwrap();
+
+    let as_state = StateKv::open(&broker, &plain).await;
+    let as_plain = Kv::open(&broker, &state, None).await;
+
+    assert!(
+        matches!(as_state, Err(KvConfigError::KindMismatch { .. })),
+        "{:?}",
+        as_state.err()
+    );
+    assert!(
+        matches!(as_plain, Err(KvConfigError::KindMismatch { .. })),
+        "{:?}",
+        as_plain.err()
+    );
+}
+
+/// One runner, so it holds every partition: a recreated state bucket has to bring them all back.
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_runner_claims_again_after_its_state_bucket_is_recreated() {
+    let broker = nats_broker(Some("hub")).await;
+    let bucket = bucket_name("runner");
+    let state_bucket = format!("{bucket}_state");
+    let leases = Kv::open(&broker, &bucket, Some(TTL)).await.unwrap();
+    let state = StateKv::open(&broker, &state_bucket).await.unwrap();
+    let map = PartitionMap::new(NonZeroU16::new(2).unwrap());
+    let runner = Leases::shared(leases, state, "mail", "multi-1", map).unwrap();
+    let (sender, mut events) = mpsc::unbounded_channel();
+    let stop = CancellationToken::new();
+    let task = tokio::spawn(runner.run(sender, stop.clone()));
+    let next = async |events: &mut mpsc::UnboundedReceiver<LeaseEvent>| {
+        tokio::time::timeout(TTL * 6, events.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    for _ in 0..2 {
+        assert!(matches!(next(&mut events).await, LeaseEvent::Won { .. }));
+    }
+
+    delete_bucket(&state_bucket).await;
+    let state = StateKv::open(&broker, &state_bucket).await.unwrap();
+    let mut tenures = Vec::new();
+    while tenures.len() < 2 {
+        if let LeaseEvent::Won { tenure, .. } = next(&mut events).await {
+            tenures.push(tenure);
+        }
+    }
+
+    for tenure in &tenures {
+        state.put("online.0.1", value("x"), tenure).await.unwrap();
+    }
+    stop.cancel();
+    task.await.unwrap();
+}
+
+/// Prints both times for the plan; asserts the bounds the lease ttl was picked for.
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_cold_start_serves_within_two_and_a_half_ttls_and_failover_within_three() {
+    let bucket = bucket_name("failover");
+    let map = PartitionMap::new(NonZeroU16::new(4).unwrap());
+    let start = async |owner: &'static str| {
+        let broker = nats_broker(Some("hub")).await;
+        let leases = Kv::open(&broker, &bucket, Some(TTL)).await.unwrap();
+        let state = StateKv::open(&broker, &format!("{bucket}_state"))
+            .await
+            .unwrap();
+        let runner = Leases::shared(leases, state, "mail", owner, map).unwrap();
+        let (sender, events) = mpsc::unbounded_channel();
+
+        (
+            tokio::spawn(runner.run(sender, CancellationToken::new())),
+            events,
+        )
+    };
+    let serving_after = async |events: &mut mpsc::UnboundedReceiver<LeaseEvent>, count: usize| {
+        let mut serving = 0;
+        while serving < count {
+            match tokio::time::timeout(TTL * 6, events.recv())
+                .await
+                .unwrap()
+                .unwrap()
+            {
+                LeaseEvent::Won { .. } => serving += 1,
+                LeaseEvent::Lost { .. } => serving -= 1,
+            }
+        }
+    };
+
+    let started = Instant::now();
+    let (_survivor, mut survivor_events) = start("multi-1").await;
+    serving_after(&mut survivor_events, 4).await;
+    let cold_start = started.elapsed();
+    let (dying, mut dying_events) = start("multi-2").await;
+    serving_after(&mut dying_events, 2).await;
+    tokio::time::sleep(TTL).await;
+    while survivor_events.try_recv().is_ok() {}
+
+    dying.abort();
+    let died = Instant::now();
+    serving_after(&mut survivor_events, 2).await;
+    let failover = died.elapsed();
+
+    eprintln!("ttl {TTL:?}: cold start {cold_start:?}, failover {failover:?}");
+    assert!(cold_start <= TTL * 5 / 2, "{cold_start:?}");
+    assert!(failover <= TTL * 3, "{failover:?}");
 }
 
 async fn delete_bucket(bucket: &str) {

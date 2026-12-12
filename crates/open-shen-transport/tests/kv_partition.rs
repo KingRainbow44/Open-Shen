@@ -4,7 +4,7 @@ use std::num::NonZeroU16;
 use std::process::Command;
 use std::time::Duration;
 
-use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases};
+use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv};
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::{Broker, BrokerConfig, Identity, Region, Scope, ServerId, ServiceKind};
 use tokio::sync::{Mutex, mpsc};
@@ -72,7 +72,7 @@ async fn an_owner_cut_off_from_jetstream_loses_every_partition_by_half_the_ttl()
     let leases = Kv::open(&broker, &bucket("owner"), Some(TTL))
         .await
         .unwrap();
-    let state = Kv::open(&broker, &bucket("owner_state"), None)
+    let state = StateKv::open(&broker, &bucket("owner_state"))
         .await
         .unwrap();
     let map = PartitionMap::new(NonZeroU16::new(4).unwrap());

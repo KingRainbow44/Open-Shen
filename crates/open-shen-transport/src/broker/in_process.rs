@@ -11,8 +11,8 @@ use crate::address::identity::{Region, ServerId};
 use crate::address::subject::{self, ReplyTo, Subject};
 use crate::config::DEFAULT_MAX_PAYLOAD;
 use crate::error::BackendError;
-use crate::kv::KvConfigError;
 use crate::kv::memory::MemoryKv;
+use crate::kv::{BucketKind, KvConfigError};
 use crate::metrics::{self, BackendKind};
 use crate::router::client::{ClientCore, RawMessage};
 use crate::router::{ConnId, Router, RouterError, Sid};
@@ -80,22 +80,12 @@ impl InProcessBus {
     }
 
     /// Every server of the process opening `name` shares one bucket, as on NATS.
-    pub(crate) fn bucket(
-        &self,
-        name: &str,
-        ttl: Option<Duration>,
-    ) -> Result<MemoryKv, KvConfigError> {
+    pub(crate) fn bucket(&self, name: &str, kind: BucketKind) -> Result<MemoryKv, KvConfigError> {
         let mut buckets = self.buckets.lock().unwrap_or_else(PoisonError::into_inner);
         let bucket = buckets
             .entry(name.to_owned())
-            .or_insert_with(|| MemoryKv::new(ttl));
-        if bucket.ttl() != ttl {
-            return Err(KvConfigError::TtlMismatch {
-                bucket: name.to_owned(),
-                wanted: ttl,
-                found: bucket.ttl(),
-            });
-        }
+            .or_insert_with(|| MemoryKv::new(kind));
+        kind.check(bucket.kind(), name)?;
 
         Ok(bucket.clone())
     }
