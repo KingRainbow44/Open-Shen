@@ -367,6 +367,7 @@ fn wit_message(message: PluginMessage, sender: &Sender) -> Message {
 mod tests {
     use std::time::Instant;
 
+    use open_shen_i18n::Locale;
     use open_shen_transport::hub::serve_hub;
     use open_shen_transport::proto::{ServerChange, ServerInfo};
     use open_shen_transport::{
@@ -449,6 +450,25 @@ mod tests {
 
         let last = eventually(|| local(&two, "ponger", "last")).await;
         assert_eq!(last, "pinger ServiceKind::Game 1 hello");
+    }
+
+    #[tokio::test]
+    async fn a_connected_host_is_on_the_console_until_it_drops() {
+        let bus = InProcessBus::new();
+        let mut plugins = TestPlugins::new("link-console");
+        plugins.add("console_listed", "noop", "", "");
+        let host = plugins.host_on(3);
+        host.connect(&broker(&bus, 3), None).await.unwrap();
+        let listed = || {
+            let (Ok(lines) | Err(lines)) =
+                console::run_console(&console::ConsoleCommand::List, Locale::EnUs);
+            lines.iter().any(|line| line.contains(" console_listed "))
+        };
+        assert!(listed());
+
+        drop(host);
+
+        assert!(!listed());
     }
 
     #[tokio::test]
