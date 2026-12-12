@@ -48,6 +48,7 @@ pub async fn kv_get(key: &str) -> Result<Option<KvEntry>, HostError> {
     }
 }
 
+/// Fails when racing writers kept beating the put to the row.
 pub async fn kv_put(key: &str, value: &[u8]) -> Result<(), HostError> {
     written("kv-put", storage::kv_put(key, value)?)
         .await
