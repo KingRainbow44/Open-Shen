@@ -12,7 +12,7 @@ use sqlx::{AssertSqlSafe, MySql, Pool, Row, Transaction};
 use tracing::warn;
 
 use crate::backend::sql::{
-    Columns, account_row, api_key_row, block_record, block_version, identity_row,
+    Columns, account_row, api_key_row, block_record, block_version, identity_row, is_current,
     is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row, token_row,
     uid_row,
 };
@@ -318,7 +318,7 @@ pub struct MySqlStore {
 }
 
 impl MySqlStore {
-    /// Migrates under a named lock, so dbgates starting together migrate once.
+    /// Migrates under a named lock, taken only when a migration is pending.
     pub(crate) async fn connect(config: &DatabaseConfig) -> Result<(Self, usize), DataError> {
         let pool = MySqlPoolOptions::new()
             .max_connections(config.pool_size(Backend::MySql))
@@ -327,19 +327,23 @@ impl MySqlStore {
             .await?;
 
         let mut connection = pool.acquire().await?;
-        let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
-            .fetch_one(&mut *connection)
-            .await?;
-        // 0 after the 600 s wait, NULL on an error: migrating anyway races another dbgate.
-        if locked != Some(1) {
-            return Err(DataError::MySqlMigrationLock(locked));
+        let mut applied = 0;
+        // `migrate` reads the ledger again under the lock, so a racing dbgate's work isn't redone.
+        if !is_current(&MIGRATOR, &mut *connection).await {
+            let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
+                .fetch_one(&mut *connection)
+                .await?;
+            // 0 after the 600 s wait, NULL on an error: migrating anyway races another dbgate.
+            if locked != Some(1) {
+                return Err(DataError::MySqlMigrationLock(locked));
+            }
+
+            applied = migrate(&MIGRATOR, &mut *connection).await?;
+
+            sqlx::query(MIGRATION_UNLOCK)
+                .execute(&mut *connection)
+                .await?;
         }
-
-        let applied = migrate(&MIGRATOR, &mut *connection).await?;
-
-        sqlx::query(MIGRATION_UNLOCK)
-            .execute(&mut *connection)
-            .await?;
         drop(connection);
 
         let store = Self { pool };

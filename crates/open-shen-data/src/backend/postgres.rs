@@ -11,7 +11,7 @@ pub type PgStore = SqlStore<Postgres>;
 static MIGRATOR: Migrator = sqlx::migrate!("migrations/postgres");
 
 impl PgStore {
-    /// `migrate` holds sqlx's advisory lock, so dbgates starting together migrate once.
+    /// `migrate` takes sqlx's advisory lock only when a migration is pending.
     pub(crate) async fn connect(config: &DatabaseConfig) -> Result<(Self, usize), DataError> {
         let pool = PgPoolOptions::new()
             .max_connections(config.pool_size(Backend::Postgres))

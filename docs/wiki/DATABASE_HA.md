@@ -110,12 +110,13 @@ Three points about the servers matter in transaction mode:
   pgbouncer 1.21 and newer can carry those in transaction mode when `max_prepared_statements` is
   above 0. On an older pgbouncer, add `?statement-cache-capacity=0` to the URL, which makes sqlx
   stop caching them.
-- **Every start takes a session lock.** sdk and dbgate take a Postgres advisory lock at each
-  start, even with no migration pending, and release it afterwards (`migrate` in `sql.rs`). In
+- **A start that applies a migration takes a session lock.** sdk and dbgate read the migration
+  ledger at each start, and take a Postgres advisory lock only when a migration is pending
+  (`migrate` in `sql.rs`). A normal restart therefore works through a pgbouncer in transaction
+  mode. A start that applies a migration needs a connection that keeps its session: in
   transaction mode the lock can end on a pooled connection that is never released, and a later
-  start then waits on it. Keep the startup connection off transaction pooling: give the servers a
-  URL that goes to the primary directly, or to a pgbouncer listener in session mode. A change to
-  take the lock only when migrations are pending is planned.
+  start then waits on it. For that start, give the servers a URL that goes to the primary
+  directly, or to a pgbouncer listener in session mode.
 - **A pooler is a single point of failure too.** Run one pgbouncer per host that runs sdk or
   dbgate, or two behind an address that fails over.
 

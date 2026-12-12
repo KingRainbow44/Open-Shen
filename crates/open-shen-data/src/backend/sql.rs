@@ -7,11 +7,11 @@ use std::num::NonZeroU64;
 
 use futures_util::TryStreamExt;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
-use sqlx::migrate::{Migrate, Migrator};
+use sqlx::migrate::{Migrate, MigrateError, Migrator};
 use sqlx::{
     AssertSqlSafe, ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type,
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::store::{
     COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants,
@@ -2155,6 +2155,10 @@ pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,
 ) -> Result<usize, DataError> {
+    if is_current(migrator, connection).await {
+        return Ok(0);
+    }
+
     // Lock before reading the ledger; Postgres advisory locks nest, so `run_direct` relocks.
     connection.lock().await?;
     connection
@@ -2175,4 +2179,31 @@ pub(crate) async fn migrate(
     connection.unlock().await?;
 
     Ok(pending)
+}
+
+/// Does the ledger hold exactly the embedded migrations, clean? An error answers no.
+pub(crate) async fn is_current(migrator: &Migrator, connection: &mut impl Migrate) -> bool {
+    let table = &migrator.table_name;
+    let ledger = async {
+        let dirty = connection.dirty_version(table).await?;
+        Ok::<_, MigrateError>((dirty, connection.list_applied_migrations(table).await?))
+    };
+    let applied = match ledger.await {
+        Ok((None, applied)) => applied,
+        Ok((Some(_), _)) => return false,
+        Err(error) => {
+            debug!("ledger read failed, taking the locked path: {error}");
+            return false;
+        }
+    };
+
+    let mut embedded = migrator
+        .iter()
+        .filter(|migration| migration.migration_type.is_up_migration());
+    applied.len() == embedded.clone().count()
+        && embedded.all(|migration| {
+            applied.iter().any(|done| {
+                done.version == migration.version && done.checksum == migration.checksum
+            })
+        })
 }
