@@ -538,12 +538,12 @@ duplicates and no `UidAllocationFailed`. No in-game check.
 1. **Shard the driver with `SO_REUSEPORT` (chosen).** K sockets on one
    port, one driver per socket, `K = cores` by default. The kernel hashes the 4-tuple, so one
    client stays on one socket.
-   - The conv id carries the shard number in its top bits. A datagram whose conv belongs to
-     another shard (NAT rebinding moved the client's port) is forwarded to that shard's driver
-     over a channel.
+   - A conv belongs to shard `conv % K`. A datagram whose conv belongs to another shard (NAT
+     rebinding moved the client's port) is forwarded to that shard's driver over a channel.
    - The router shards by session id the same way: the tunnel reader picks
      `router[session % K]`.
-   - Trade-offs: M. Linux and BSD only, so Windows keeps K = 1.
+   - Trade-offs: M. Linux only (the BSDs give all unicast to one socket of the group), so
+     every other system keeps K = 1.
 2. **One driver, KCP work in session tasks.** The driver only does `recv_from` and `send_to`.
    - Trade-offs: the KCP state machine then needs a lock or a channel hop per datagram, which is
      where today's cost is.
@@ -557,7 +557,8 @@ duplicates and no `UidAllocationFailed`. No in-game check.
 
 **Size M.**
 
-**Tests.** Unit: conv shard bits round trip; a foreign-shard datagram reaches its owner.
+**Tests.** Unit: a placed conv belongs to its shard alone; a foreign-shard datagram reaches its
+owner.
 In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch networks
 (Wi-Fi to wired) mid-session; the session survives.
 
@@ -842,13 +843,13 @@ Order and parallelism:
 
 ### Phase 6: gate UDP shards (`feat/gate-udp-shards`, M)
 
-- `[gate] udp_shards` (default: available cores on Linux and BSD, 1 elsewhere): one
-  `SO_REUSEPORT` socket and one driver per shard.
-- The conv id carries the shard number in its top bits. A datagram reaching the wrong shard
-  (NAT rebinding) is forwarded to the owning driver over a channel.
+- `[gate] udp_shards` (default: the cores up to 8 on Linux, 1 elsewhere): one `SO_REUSEPORT`
+  socket and one driver per shard, Linux only past 1.
+- A conv belongs to shard `conv % shards`. A datagram reaching the wrong shard (NAT rebinding)
+  is forwarded to the owning driver over a channel.
 - The router splits by session: the tunnel reader hands frames to `router[session % shards]`,
   and fan-outs are split per router.
-- Tests: unit, conv shard bits round trip; a foreign-shard datagram reaches its owner; fan-out
+- Tests: unit, a placed conv belongs to its shard alone; a foreign-shard datagram reaches its owner; fan-out
   over sessions on several routers delivers each once.
 - In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch networks
   (Wi-Fi to wired) mid-session; the session survives. Co-op with two players on different
@@ -982,3 +983,10 @@ follow these answers.
 - [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
   JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
   account changes of a cut link get 3.12 and phase 16.
+- [12-12-2026] (15:54:00) Phase 6 built on `feat/gate-udp-shards` (PLT-363). The shard is
+  `conv % shards`, not the top bits, so any count up to 64 works; the server picks the conv in the
+  establish and the 7.2 client takes any nonzero one. A datagram reaching another shard's socket
+  is handed to the owner over a channel; a reuseport eBPF steering program was not needed, since
+  the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
+  the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
+  one socket of a reuseport group. In-game checks not run.

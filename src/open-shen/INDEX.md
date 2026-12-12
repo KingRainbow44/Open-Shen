@@ -18,7 +18,7 @@ the all-in-one `open-shen` binary.
   `sqlite://data/region-<name>.db`, start order gated on each server's `server.ping` (60 s for the
   game's stage, 5 s for the rest), the game from `GameBuilder::stock` with its `[plugins]` and
   stdin console (the
-  gate reads stdin only when that console is off), a `shutdown_timeout_ms` within the game's save
+  gate reads stdin only when that console is off, and runs one udp shard unless set), a `shutdown_timeout_ms` within the game's save
   drain refused, the game's `quest-report` and `watcher-report` subcommands, `--watch-pid`, and
   `[sdk] pack_path` defaulted from `[resources] path`.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner`, `ShutdownBudget` and `RunOutcome`: stages

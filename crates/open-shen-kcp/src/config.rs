@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use crate::server::ConvShard;
+
 /// Defaults follow the client's own values where it has them.
 #[derive(Clone, Debug)]
 pub struct KcpConfig {
@@ -24,6 +26,8 @@ pub struct KcpConfig {
     pub evict_oldest_pending: bool,
     /// Skips and counts a push over the client's mss (`mtu` less its header).
     pub cap_push_length: bool,
+    /// Every conv this server hands out is one `conv_shard` owns.
+    pub conv_shard: ConvShard,
 }
 
 impl Default for KcpConfig {
@@ -41,6 +45,7 @@ impl Default for KcpConfig {
             max_pending_sessions: None,
             evict_oldest_pending: false,
             cap_push_length: false,
+            conv_shard: ConvShard::SOLE,
         }
     }
 }
