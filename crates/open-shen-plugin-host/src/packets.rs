@@ -40,6 +40,8 @@ const NEVER_HOOKED: &[MessageKind] = &[
     MessageKind::UnionCmdNotify,
     MessageKind::WindSeedClientNotify,
 ];
+/// feature-social's `SERVER_CONTACT_UID`, which the game pins in a test.
+const SERVER_CONTACT: u32 = 99;
 const MAX_KIND: u16 = max_kind(MessageKind::ALL);
 const KIND_WORDS: usize = MAX_KIND as usize / u64::BITS as usize + 1;
 
@@ -95,6 +97,8 @@ pub enum Refused {
         name: &'static str,
         error: DecodeError,
     },
+    #[error("the replacement would run a server command as the player")]
+    RunsCommands,
 }
 
 impl Default for KindSet {
@@ -242,6 +246,15 @@ pub fn name_of(kind: MessageKind) -> &'static str {
         .expect("every kind is named at start")
 }
 
+/// Does `packet` run server commands as its player: a line to the server contact, or GM talk?
+pub fn runs_commands(packet: &Packet) -> bool {
+    match packet {
+        Packet::GmTalkReq(_) => true,
+        Packet::PrivateChatReq(line) => line.target_uid == SERVER_CONTACT,
+        _ => false,
+    }
+}
+
 /// Never hooked, sent or injected, whatever the grants.
 pub fn is_denied(kind: MessageKind) -> bool {
     DENIED.contains(kind)
@@ -338,6 +351,7 @@ impl LoadedPlugin {
             PacketAction::Drop => Ok(Hooked::Drop),
             PacketAction::Exclude(uids) => Ok(Hooked::Exclude(uids)),
             PacketAction::Replace(body) => match Packet::decode_base(kind, &body) {
+                Ok(packet) if runs_commands(&packet) => Err(Refused::RunsCommands),
                 Ok(packet) => Ok(Hooked::Replace { packet, body: body.into() }),
                 Err(error) => Err(Refused::Undecodable { name: name_of(kind), error }),
             },
@@ -428,6 +442,10 @@ impl packets::Host for InstanceState {
         body: Vec<u8>,
     ) -> Result<(), HostError> {
         let (kind, packet) = self.writable(kind, &body)?;
+        if runs_commands(&packet) {
+            let why = "an injected packet never runs the server's commands";
+            return Err(HostError::InvalidArgument(why.into()));
+        }
         if matches!(self.kind(), InstanceKind::Worker(_)) {
             return self.send_in_session(&target, Sent::ToServer(packet));
         }
@@ -440,7 +458,9 @@ impl packets::Host for InstanceState {
 mod tests {
     use std::borrow::Cow;
 
-    use open_shen_proto::game::ServerAnnounceNotify;
+    use open_shen_proto::game::{
+        GmTalkReq, PrivateChatReq, ServerAnnounceNotify, private_chat_req,
+    };
     use open_shen_protobuf::reflect::{FieldRule, MessageDescriptor};
 
     use super::*;
@@ -449,6 +469,8 @@ mod tests {
 
     const READ_CHAT: &str = "packet.read.private_chat_notify";
     const WRITE_CHAT: &str = "packet.write.private_chat_notify";
+    const WRITE_CHAT_REQ: &str = "packet.write.private_chat_req";
+    const WRITE_GM: &str = "packet.write.gm_talk_req";
     const WRITE_ANNOUNCE: &str = "packet.write.server_announce_notify";
     /// A varint whose continuation bit runs off the end.
     const UNDECODABLE: &[u8] = &[0x08, 0xff];
@@ -657,6 +679,77 @@ mod tests {
         for kind in shell {
             assert!(is_denied(kind), "{}", kind.name());
         }
+    }
+
+    fn contact_line(text: &str) -> PrivateChatReq {
+        PrivateChatReq {
+            target_uid: SERVER_CONTACT,
+            content: Some(private_chat_req::Content::Text(text.into())),
+            ..PrivateChatReq::default()
+        }
+    }
+
+    fn body_of(packet: impl Into<Packet>) -> Vec<u8> {
+        let mut body = Vec::new();
+        packet.into().encode_base(&mut body);
+        body
+    }
+
+    #[test]
+    fn an_injection_never_reaches_the_server_contact_or_gm_talk() {
+        let loaded = Loaded::new(
+            "packet-inject-commands",
+            "noop",
+            &[WRITE_CHAT_REQ, WRITE_GM],
+        );
+        let chat = MessageKind::PrivateChatReq.to_u16();
+        let gm = MessageKind::GmTalkReq.to_u16();
+        let friend = PrivateChatReq { target_uid: 10_002, ..contact_line("hi") };
+        let player = || PacketTarget::Player(10_001);
+
+        let injected = loaded.world(1).call(|_, store| {
+            let state = store.data_mut();
+            let give = body_of(contact_line("give 201 x999999"));
+            let talk = body_of(GmTalkReq {
+                msg: "give 201 x999999".into(),
+                ..Default::default()
+            });
+            Ok([
+                packets::Host::inject_from_client(state, player(), chat, give),
+                packets::Host::inject_from_client(state, player(), gm, talk),
+                packets::Host::inject_from_client(state, player(), chat, body_of(friend)),
+            ])
+        });
+
+        let [contact, talk, friend] = injected.unwrap();
+        assert!(
+            matches!(contact, Err(HostError::InvalidArgument(_))),
+            "{contact:?}"
+        );
+        assert!(
+            matches!(talk, Err(HostError::InvalidArgument(_))),
+            "{talk:?}"
+        );
+        assert!(
+            matches!(friend, Err(HostError::Unavailable(_))),
+            "{friend:?}"
+        );
+    }
+
+    #[test]
+    fn a_rewrite_into_a_command_line_is_refused() {
+        let loaded = Loaded::new("packet-rewrite-commands", "noop", &[WRITE_CHAT_REQ]);
+        let kind = MessageKind::PrivateChatReq;
+        let friend = PrivateChatReq { target_uid: 10_002, ..contact_line("hi") };
+
+        let command = PacketAction::Replace(body_of(contact_line("give 201 x999999")));
+        let refused = loaded.plugin().accept(kind, command);
+        let chat = loaded
+            .plugin()
+            .accept(kind, PacketAction::Replace(body_of(friend)));
+
+        assert!(matches!(refused, Err(Refused::RunsCommands)), "{refused:?}");
+        assert!(matches!(chat, Ok(Hooked::Replace { .. })));
     }
 
     #[test]

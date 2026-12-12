@@ -245,6 +245,20 @@ mod tests {
         assert!(matches!(passed, Kept::Passed));
     }
 
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_host_knows_the_server_contact_by_its_uid() {
+        use open_shen_feature_social::chat::contact::SERVER_CONTACT_UID;
+        use open_shen_proto::game::PrivateChatReq;
+
+        let line = PrivateChatReq {
+            target_uid: SERVER_CONTACT_UID.0,
+            ..PrivateChatReq::default()
+        };
+
+        assert!(open_shen_plugin_host::runs_commands(&line.into()));
+    }
+
     #[test]
     fn send_to_client_queues_behind_what_the_world_already_sent() {
         let fixtures = Fixtures::new("packet-send").add("noop", "noop", &[], 0);

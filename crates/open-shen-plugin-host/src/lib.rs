@@ -55,7 +55,9 @@ pub use manifest::{
 };
 pub use messages::{ToWorld, WorldPost};
 pub use overlay::{OVERLAY_DIR, overlays};
-pub use packets::{Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
+pub use packets::{
+    Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of, runs_commands,
+};
 pub use plugin::{Code, LoadedPlugin, PluginState};
 pub use registrations::{PacketHook, Registrations};
 pub use routes::{HTTP_TIMEOUT, HttpError, MAX_REQUEST_BODY, MAX_RESPONSE_BODY};
