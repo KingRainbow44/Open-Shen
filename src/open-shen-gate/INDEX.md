@@ -28,9 +28,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
 - `src/plugin.rs`: `GatePlugins` behind the `plugins` feature: the gate's `PluginHost`, `workers`
-  instances per plugin with a session pinned to `session % workers`, the session events queued
-  for the service instances, the `session.token` check and the packet hook chain (`Kept`); a
-  test-only `Fixtures` writing `services = ["gate"]` manifests.
+  instances per plugin, started at load, with a session pinned to `session % workers`, the session
+  events queued for the service instances, the `session.token` check and the packet hook chain
+  (`Kept`); a test-only `Fixtures` writing `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
@@ -41,7 +41,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   own version.
 - `src/routing/hooks.rs`: Where a session meets `GatePlugins`: its events, the token check, the
   to-server hook before routing and the to-client hook before the version encode, then what the
-  plugins sent (`Sent`, injections skipping the gate's hooks).
+  plugins sent (`Sent`, an injection through the other plugins' to-server hooks), and
+  `session.logged_in` once the game accepts the login.
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
   flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices,
   `watch_account_changes` and `Routing::on_account_kick` for sdk's `BANNED` and `DELETED`

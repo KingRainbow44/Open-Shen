@@ -33,7 +33,7 @@ imports, world timers, plugin GM commands and packet hooks.
   replacement is what the next plugin sees and the handler gets), `outbound` at flush (drop,
   exclude and replace on one encoded entry for all its receivers), a refused answer passing the
   packet; `packets.send-to-client` onto the `Outbox` and `packets.inject-from-client` as a
-  `WorldInput::Packet` on the world's own handle.
+  `WorldInput::Packet` on the world's own handle, tagged so its injector's hooks skip it.
 - `reads.rs`: The `game` imports through a scoped world pointer set for exactly one world call:
   player, players in the world, entity, entities near, item count, quest state, system message
   from the server contact (feature `feature-social`), world timers.

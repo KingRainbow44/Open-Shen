@@ -142,7 +142,7 @@ per gate, and its packet hooks and token check run on the gate worker that serve
 the plugin's `workers` sets how many there are.
 
 - **Events.** `session.opened` (the client's IP), `session.version_detected`,
-  `session.logged_in` (the uid) and `session.closed` (the uid once known) reach the plugin after
+  `session.logged_in` (the uid, once the game accepts the login) and `session.closed` (the uid once known) reach the plugin after
   the fact.
 - **The token check.** Once the account service has verified a client's token and the uid is
   found, `session.token` is asked with the session, the uid, the account id and the client's IP.
@@ -152,7 +152,7 @@ the plugin's `workers` sets how many there are.
   client's message before the gate routes it, and the server's message before it is encoded for
   the client's version. Before the token check finds the uid, a hook names the session instead of
   a player. A hook may send a message to its own session's client, or inject one as if that
-  client sent it.
+  client sent it; the other plugins' hooks see an injected message, the injector's own never do.
 
 Packet work belongs in the game unless it has to happen before login or concerns something the
 game never sees, since each hooked client message at the gate costs an extra encoding.

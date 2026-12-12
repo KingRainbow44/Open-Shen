@@ -24,7 +24,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
   (one `GateBatch` per tunnel, entries in outbox order, one encode per entry then the plugins'
-  to-client hooks (feature `plugins`), frames past the tunnel cap dropped and their receivers
+  to-client hooks (feature `plugins`) and what they send, frames past the tunnel cap dropped and their receivers
   returned for a kick), `send` (frame or fan-out per entry).
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
