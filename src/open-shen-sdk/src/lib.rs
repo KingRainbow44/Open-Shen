@@ -94,6 +94,8 @@ pub async fn start(
     let accounts = services.accounts.clone();
     let api = frontend_api(&config, &services, turnstile.clone());
 
+    #[cfg(feature = "plugins")]
+    open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(&config.plugins));
     let pack = load_pack(config.pack_path.clone()).await?;
     let (history, details) = gacha_pages(&config, &accounts, &broker, pack.clone())?;
     let tiers = pack
