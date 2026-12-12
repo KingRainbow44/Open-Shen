@@ -10,4 +10,7 @@ pub use error::{KcpError, Rejection};
 pub use frame::handshake::{CONNECT_DATA, HANDSHAKE_LEN, Handshake};
 pub use frame::segment::{Command, HeaderForm};
 pub use server::control::Control;
-pub use server::{Accepting, CloseCause, Conv, KcpEvent, KcpServer, SessionStats, Token, Transmit};
+pub use server::{
+    Accepting, CloseCause, Conv, ConvShard, KcpEvent, KcpServer, SessionStats, Token, Transmit,
+    datagram_conv,
+};
