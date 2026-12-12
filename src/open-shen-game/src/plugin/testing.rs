@@ -106,6 +106,18 @@ impl Fixtures {
         self
     }
 
+    /// Runs plugin `id` at the default limits, without the test deadline.
+    pub(super) fn at_default_limits(mut self, id: &str) -> Self {
+        let plugin = self
+            .config
+            .plugins
+            .get_mut(id)
+            .expect("added before its limits change");
+        plugin.deadline_ms = None;
+
+        self
+    }
+
     /// Gives plugin `id` one instance per thread rather than per world.
     pub(super) fn threaded(self, id: &str) -> Self {
         let manifest = self.config.dir.join(id).join("plugin.toml");
@@ -144,6 +156,13 @@ pub(super) fn demo(test: &str) -> Fixtures {
     Fixtures::new(test)
         .add("demo", "csharp_demo", DEMO, 0)
         .threaded("demo")
+}
+
+/// `fixture` as a plugin of the same id on thread instances, granted the greeter's nodes.
+pub(super) fn threaded_greeter(test: &str, fixture: &str) -> Fixtures {
+    Fixtures::new(&format!("{test}-{fixture}"))
+        .add(fixture, fixture, GREETER, 0)
+        .threaded(fixture)
 }
 
 pub(super) fn identity() -> Identity {

@@ -603,6 +603,18 @@ mod tests {
     }
 
     #[test]
+    fn the_csharp_demo_starts_and_grants_within_the_default_limits() {
+        let fixtures = demo("demo-default-limits").at_default_limits("demo");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        world.insert_resource(BagLimits::default());
+        let player = spawn_player(&mut world, FIRST).unwrap();
+
+        demo_login(&mut world, FIRST);
+
+        assert_eq!(item::count(&world, player, PRIMOGEM), 160);
+    }
+
+    #[test]
     fn a_fired_one_shot_timer_is_forgotten_and_a_repeating_one_kept() {
         let fixtures = greeter("timer-fire");
         let (mut world, _) = world(&fixtures.load(), NOTHING);

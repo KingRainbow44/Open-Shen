@@ -726,7 +726,7 @@ mod tests {
     use super::*;
     use crate::plugin::testing::{Fixtures, GREETER, NOTHING, identity, init, world};
     #[cfg(feature = "feature-social")]
-    use crate::plugin::testing::{LOGIN, SYSTEM_MESSAGE};
+    use crate::plugin::testing::{LOGIN, SYSTEM_MESSAGE, threaded_greeter};
     use crate::plugin::{GamePlugins, packet};
 
     const UID: Uid = Uid(10_001);
@@ -978,9 +978,12 @@ mod tests {
     /// The chat lines `fixture` sends a login from its thread instance.
     #[cfg(feature = "feature-social")]
     fn thread_greeting(fixture: &str) -> Vec<String> {
-        let fixtures = Fixtures::new(&format!("thread-greeting-{fixture}"))
-            .add(fixture, fixture, GREETER, 0)
-            .threaded(fixture);
+        greeting(&threaded_greeter("thread-greeting", fixture))
+    }
+
+    /// The chat lines the one plugin of `fixtures` sends a login.
+    #[cfg(feature = "feature-social")]
+    fn greeting(fixtures: &Fixtures) -> Vec<String> {
         let (mut world, registry) = world(&fixtures.load(), NOTHING);
         let player = spawn_player(&mut world, UID).unwrap();
 
@@ -1012,6 +1015,30 @@ mod tests {
     #[test]
     fn the_c_greeter_welcomes_a_login_from_its_thread_instance() {
         assert_eq!(thread_greeting("greeter_c"), ["Welcome back."]);
+    }
+
+    /// The chat lines `fixture` sends a login at the limits an operator gets by default.
+    #[cfg(feature = "feature-social")]
+    fn greeting_at_default_limits(fixture: &str) -> Vec<String> {
+        greeting(&threaded_greeter("default-limits", fixture).at_default_limits(fixture))
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_typescript_greeter_starts_and_welcomes_within_the_default_limits() {
+        assert_eq!(greeting_at_default_limits("greeter_ts"), ["Welcome back."]);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_python_greeter_starts_and_welcomes_within_the_default_limits() {
+        assert_eq!(greeting_at_default_limits("greeter_py"), ["Welcome back."]);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_csharp_greeter_starts_and_welcomes_within_the_default_limits() {
+        assert_eq!(greeting_at_default_limits("greeter_cs"), ["Welcome back."]);
     }
 
     #[test]
