@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::Form;
@@ -7,7 +7,9 @@ use axum::routing::post;
 use axum::{Json, Router};
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{AccountRow, Store};
-use open_shen_sdk::accounts::{Accounts, CreateAccount, NewAccountSource};
+use open_shen_sdk::accounts::{
+    AccountError, Accounts, ClientPassword, CreateAccount, Login, NewAccountSource,
+};
 use open_shen_sdk::api::auth::ApiKeys;
 use open_shen_sdk::api::{self, FrontendState};
 use open_shen_sdk::http::register::turnstile::Turnstile;
@@ -23,6 +25,31 @@ pub const ORIGIN: &str = "https://account.example.com";
 /// The siteverify stand-in fails this captcha and passes any other.
 pub const BAD_CAPTCHA: &str = "bad-captcha";
 pub const PASSWORD: &str = "correct horse";
+
+/// Auto-create asks the plugin check through `admit`; these tests have none.
+pub trait LoginPassword {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError>;
+}
+
+impl LoginPassword for Accounts {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError> {
+        let admit_all = |_: String| std::future::ready(Ok(()));
+        self.login_password_admitted(identifier, password, client, now, admit_all)
+            .await
+    }
+}
 
 pub struct Harness {
     pub base: String,

@@ -6,7 +6,9 @@ use std::time::Duration;
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{NewAccount, SettingRow, Store};
 use open_shen_protobuf::Message;
-use open_shen_sdk::accounts::{Accounts, ClientPassword, CreateAccount, NewAccountSource};
+use open_shen_sdk::accounts::{
+    AccountError, Accounts, ClientPassword, CreateAccount, Login, NewAccountSource,
+};
 use open_shen_sdk::api::auth::ApiKeys;
 use open_shen_sdk::audit::Audit;
 use open_shen_sdk::broker::{ListenerEnded, Sdk, serve};
@@ -28,6 +30,31 @@ use open_shen_types::{AccountId, PermissionSet, Retcode, UnixMillis};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+
+/// Auto-create asks the plugin check through `admit`; these tests have none.
+trait LoginPassword {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError>;
+}
+
+impl LoginPassword for Accounts {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError> {
+        let admit_all = |_: String| std::future::ready(Ok(()));
+        self.login_password_admitted(identifier, password, client, now, admit_all)
+            .await
+    }
+}
 
 const PASSWORD: &str = "correct horse";
 const WAIT: Duration = Duration::from_secs(5);

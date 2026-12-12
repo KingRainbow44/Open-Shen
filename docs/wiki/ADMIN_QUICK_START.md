@@ -19,11 +19,14 @@ players. For individual users, see [Quick Start](QUICK_START.md) instead.
 - **The resource pack.** Download the 7.2.0 pack from the `Open-Shen-Resources` releases and unzip
   it. The compose files mount it as a folder, so use the unpacked folder that holds `pack.toml`,
   not the `.zip`.
-- **The image name.** Each release publishes `ghcr.io/<owner>/open-shen:<version>`. Replace
-  `<owner>` with the GitHub account or organisation that publishes the release, in lower case. The
-  release page names the image.
+- **The image tag.** Each release publishes one image per server,
+  `$OPEN_SHEN_REGISTRY/open-shen/<server>:<version>`, and the all-in-one as
+  `$OPEN_SHEN_REGISTRY/open-shen/bin:<version>`. The compose files pick the right image for each
+  service, so you only set the tag. `OPEN_SHEN_REGISTRY` holds the registry and owner and
+  defaults to `ghcr.io/kingrainbow44`. To pull from a fork, set it to `ghcr.io/<owner>`, with
+  `<owner>` in lower case.
 
-The image has three kinds of tag:
+Every image has three kinds of tag:
 
 | Tag | Points at |
 |---|---|
@@ -130,8 +133,8 @@ The compose files publish none of the "no" ports, so there is nothing to close.
    # The stack this file drives, relative to the folder you run docker compose from.
    COMPOSE_FILE=resources/compose/all-deploy.yml
 
-   # The published image. Pin an exact version.
-   OPEN_SHEN_IMAGE=ghcr.io/<owner>/open-shen:0.1.0
+   # The published image tag. Pin an exact version.
+   OPEN_SHEN_TAG=0.1.0
 
    # Absolute path to the unpacked pack, the folder holding pack.toml.
    OPEN_SHEN_PACK=/srv/open-shen/pack/7.2
@@ -231,8 +234,8 @@ region (`region-deploy.yml`). This walkthrough sets up one region named `eu` on 
    # The stack this file drives, relative to the folder you run docker compose from.
    COMPOSE_FILE=resources/compose/infra-deploy.yml
 
-   # The published image. Every region uses the same one.
-   OPEN_SHEN_IMAGE=ghcr.io/<owner>/open-shen:0.1.0
+   # The published image tag. Every region uses the same one.
+   OPEN_SHEN_TAG=0.1.0
 
    # Hex from step 3. Every region's env file repeats NATS_TOKEN.
    NATS_TOKEN=
@@ -261,8 +264,8 @@ region (`region-deploy.yml`). This walkthrough sets up one region named `eu` on 
    # The stack this file drives, relative to the folder you run docker compose from.
    COMPOSE_FILE=resources/compose/region-deploy.yml
 
-   # The same image as infra.env.
-   OPEN_SHEN_IMAGE=ghcr.io/<owner>/open-shen:0.1.0
+   # The same image tag as infra.env.
+   OPEN_SHEN_TAG=0.1.0
 
    # Lowercase letters and digits, starting with a letter, listed in infra.env's REGIONS and
    # DISPATCH_REGIONS.

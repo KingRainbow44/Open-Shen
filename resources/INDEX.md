@@ -9,12 +9,12 @@ compose files.
 
 ---
 
-- `Dockerfile`: One image with every `open-shen*` binary, the committed keys as its default
-  `keys_dir`, `OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml`, no entrypoint; `/data`,
-  `/run/open-shen` and `/admin-tls` belong to its uid 10001 user.
+- `Dockerfile`: One build stage, a `runtime` base (committed keys as its default `keys_dir`,
+  `OPEN_SHEN_CONFIG`, `curl`, `/data`, `/run/open-shen` and `/admin-tls` owned by uid 10001), one
+  target per server with its binary as entrypoint, and the default `bin` with every binary.
 - `Dockerfile.dockerignore`: Keeps `target/`, `.git`, `docs/`, `pack/`, `data/`, SQLite files and
   a top-level `/keys` out of the build context; `resources/keys/` stays in.
-- `compose/`: The production composes on the published image `OPEN_SHEN_IMAGE`, configs inlined
+- `compose/`: The production composes on the per-server images at `OPEN_SHEN_TAG`, configs inlined
   under `configs:` except the all-in-one's mounted example config; git ignores `*.env` and
   `*.local.yml` placed here.
 - `compose/all-deploy.yml`: The all-in-one in one container, project `open-shen-solo`: example
@@ -33,6 +33,8 @@ compose files.
   `NATS_URL=nats://leaf:4222`, `node` waits for it.
 - `compose/website-deploy.yml`: Infra override for an account website: registration open,
   Turnstile, `[sdk.frontend]` with `FRONTEND_URL` and the `FRONTEND_KEY_FILE` key file.
+- `docker-bake.hcl`: Builds every `Dockerfile` target in one bake as
+  `ghcr.io/<OWNER>/open-shen/<target>` under each of `TAGS`; the image workflow pushes it.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with

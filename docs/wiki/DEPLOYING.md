@@ -22,13 +22,15 @@ Infra also creates the `open-shen` network every region joins. A region runs its
 > `src/docker-compose.yml` is a different file: the development stack, for contributors
 > ([DEV_SETUP.md](DEV_SETUP.md)). Do not run it for players.
 
-All three production files pull the same image, `OPEN_SHEN_IMAGE`. That image:
+Each server runs from its own image, `<OPEN_SHEN_REGISTRY>/open-shen/<server>:<OPEN_SHEN_TAG>`,
+which starts that server's binary: `sdk`, `dispatch`, `node`, `dbgate`, `game`, `gate`, `multi`,
+`admin` and `cli`. The all-in-one runs from `bin`, which holds every binary and has no default
+command. Every image:
 
-- holds every server binary, the all-in-one `open-shen` and `open-shen-cli` included;
 - runs as uid 10001 and works in `/data`;
 - reads its config from `/etc/open-shen/open-shen.toml` (the `OPEN_SHEN_CONFIG` variable);
-- has no default command, so each service names the binary it runs;
-- carries the community key set and points `OPEN_SHEN__CRYPTO__KEYS_DIR` at it.
+- carries the community key set and points `OPEN_SHEN__CRYPTO__KEYS_DIR` at it;
+- includes `curl` and `ca-certificates`.
 
 The split stacks keep their server config, NATS config and Caddyfile inline, as Compose
 `configs:` with `content:`. This requires Docker Compose 2.23.1 or newer. The all-in-one mounts
@@ -89,7 +91,8 @@ this issue.
 | Variable | Default | What it does |
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/all-deploy.yml`, plus your overrides |
-| `OPEN_SHEN_IMAGE` | required | The image, such as `ghcr.io/<owner>/open-shen:0.1.0` |
+| `OPEN_SHEN_TAG` | required | The image tag, such as `0.1.0` |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
 | `PUBLIC_IP` | required | The IP players reach the host on, also sdk's `PUBLIC_IP:22102` |
 | `ADMIN_TOKEN` | required | The admin token `ops`, holding every permission: 32 bytes or more |
@@ -109,7 +112,8 @@ The file fixes the rest:
 | Variable | Default | What it does |
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/infra-deploy.yml`, plus your overrides |
-| `OPEN_SHEN_IMAGE` | required | The image; use the same one as the regions |
+| `OPEN_SHEN_TAG` | required | The image tag; use the same one as the regions |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `NATS_TOKEN` | required | The NATS password, repeated in every region. Hex only |
 | `ACCOUNTS_DB_PASSWORD` | required | The accounts Postgres password. Hex only |
 | `REGIONS` | required | Every region, as a TOML list: `'["eu", "na"]'` |
@@ -141,7 +145,8 @@ never shows up in the client's region list.
 | Variable | Default | What it does |
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/region-deploy.yml`, plus your overrides |
-| `OPEN_SHEN_IMAGE` | required | The image; the same one as infra |
+| `OPEN_SHEN_TAG` | required | The image tag; the same one as infra |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
 | `NATS_TOKEN` | required | Infra's `NATS_TOKEN` |
 | `NATS_URL` | `nats://nats:4222` | Infra's NATS; leave it on the same host |
@@ -477,7 +482,7 @@ beside `eu` on the same host.
    ADMIN_PORT=22401
    ```
 
-   Keep `OPEN_SHEN_IMAGE`, `NATS_TOKEN`, `NATS_URL`, `PUBLIC_IP` and `OPEN_SHEN_PACK` as they are.
+   Keep `OPEN_SHEN_TAG`, `NATS_TOKEN`, `NATS_URL`, `PUBLIC_IP` and `OPEN_SHEN_PACK` as they are.
 
 4. Open 22103/udp to players.
 
@@ -679,7 +684,7 @@ Servers of different builds work together, so you can update one region at a tim
 1. Read the new release's notes. If its compose files changed, unpack its source archive and copy
    your `resources/compose/*.env` and `*.local.yml` files into the new `resources/compose/`. Run
    the rest from the new folder. The project names do not change, so the volumes carry over.
-2. In every env file, change `OPEN_SHEN_IMAGE` to the new tag.
+2. In every env file, change `OPEN_SHEN_TAG` to the new tag.
 3. Update each region, then infra. Infra keeps running while the regions update:
 
    ```sh
@@ -691,6 +696,28 @@ Servers of different builds work together, so you can update one region at a tim
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
+
+### Moving from the single image
+
+Releases before the per-server images ran every service from one image named by
+`OPEN_SHEN_IMAGE`. The compose files no longer read that variable. In every env file:
+
+1. Delete the `OPEN_SHEN_IMAGE` line.
+2. Set `OPEN_SHEN_TAG` to the release version, such as `0.1.0`.
+3. If you run a fork, set `OPEN_SHEN_REGISTRY` to `ghcr.io/<owner>`, with `<owner>` in lower case.
+   Without it, the compose files pull the upstream images, not your own.
+
+Only releases published with per-server images work with the new compose files. A tag from before
+that change has no `open-shen/<server>` images, so `docker compose pull` fails on it.
+
+### Publishing the images
+
+Maintainers and forks: pushing a `v*.*.*` tag runs `image.yml`, which pushes the ten packages
+(`sdk`, `dispatch`, `node`, `dbgate`, `game`, `gate`, `multi`, `admin`, `cli` and `bin`) to
+`ghcr.io/<owner>/open-shen/<server>`. GitHub creates each new package as private. Until its
+visibility is set to Public, anonymous pulls, including from the default registry, are refused.
+After the first publish, open each package's settings under the owner's Packages page and change
+its visibility to Public. Later tags keep that setting.
 
 ## Stopping and start order
 

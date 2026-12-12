@@ -269,12 +269,14 @@ impl Accounts {
         Some(receiver)
     }
 
-    pub async fn login_password(
+    /// `admit` gets the raw identifier, as the register page's check does; a refusal is a failure.
+    pub async fn login_password_admitted<Admitted: Future<Output = Result<(), AccountError>>>(
         &self,
         identifier: &str,
         password: ClientPassword<'_>,
         client: IpAddr,
         now: UnixMillis,
+        admit: impl FnOnce(String) -> Admitted,
     ) -> Result<Login, AccountError> {
         let address = self.reserve_address(client, now)?;
 
@@ -286,7 +288,15 @@ impl Accounts {
                     .refuse_unknown(identifier, password, address, now)
                     .await);
             }
-            None => self.auto_create(identifier, &password, now).await?,
+            None => {
+                Username::parse(identifier)?;
+                self.policy.check(&password)?;
+                if let Err(refused) = admit(identifier.to_owned()).await {
+                    address.keep();
+                    return Err(refused);
+                }
+                self.auto_create(identifier, &password, now).await?
+            }
         };
 
         if created == Created::Existing {
