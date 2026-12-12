@@ -49,7 +49,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
   `CommandArgType`, `CommandDurationArg`, `CommandPositionArg` and `CommandLocationArg` among its
   kinds), summary and tree hash;
-  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp` and `SdkBackNotify`.
+  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp`, `SdkBackNotify` and
+  `NodeResyncNotify`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,

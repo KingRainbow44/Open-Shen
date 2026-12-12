@@ -951,6 +951,8 @@ message NodePreviousBin
   field 4 gate uint32 implicit
   field 5 session uint32 implicit
   field 6 nickname string implicit
+message NodeResyncNotify
+  field 1 node_incarnation fixed64 implicit
 message NodeServerBin
   field 1 incarnation fixed64 implicit
   field 2 endpoints Endpoint repeated
