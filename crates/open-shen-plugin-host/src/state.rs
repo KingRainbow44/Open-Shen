@@ -446,6 +446,14 @@ pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
 #[cfg(test)]
 mod tests {
     use open_shen_bootstrap::{MountConfig, PluginConfig};
+    use wasmtime::component::Resource;
+    use wasmtime_wasi::p2::bindings::sockets::instance_network::Host as _;
+    use wasmtime_wasi::p2::bindings::sockets::network::{
+        IpAddressFamily, IpSocketAddress, Ipv4SocketAddress,
+    };
+    use wasmtime_wasi::p2::bindings::sockets::tcp_create_socket::Host as _;
+    use wasmtime_wasi::p2::bindings::sync::sockets::tcp::HostTcpSocket as _;
+    use wasmtime_wasi::sockets::WasiSocketsView as _;
 
     use super::*;
     use crate::service::REPEAT_FLOOR;
@@ -499,6 +507,36 @@ mod tests {
             handed.cast_const(),
             &raw const service.outgoing
         ));
+    }
+
+    /// Whether a `*` service instance binds `port` and listens on it, 0 being any free port.
+    fn listens(port: u16) -> bool {
+        let loaded = Loaded::with("state-network-listen", "noop", &[], open_network);
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+        let mut sockets = service.sockets();
+        let network = sockets.instance_network().unwrap();
+        let socket = sockets.create_tcp_socket(IpAddressFamily::Ipv4).unwrap();
+        let wildcard = Ipv4SocketAddress { port, address: (0, 0, 0, 0) };
+        let local = IpSocketAddress::Ipv4(wildcard);
+
+        let held = Resource::new_borrow(socket.rep());
+        if sockets.start_bind(socket, network, local).is_err() {
+            return false;
+        }
+
+        sockets
+            .finish_bind(Resource::new_borrow(held.rep()))
+            .unwrap();
+
+        sockets.start_listen(held).is_ok()
+    }
+
+    #[test]
+    fn a_star_network_never_binds_a_port_or_listens() {
+        const FIXED_PORT: u16 = 8080;
+
+        assert!(!listens(FIXED_PORT));
+        assert!(!listens(0));
     }
 
     #[test]
