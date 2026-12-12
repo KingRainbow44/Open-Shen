@@ -2,3 +2,23 @@
 
 # $reason is the plugin's own text, in whatever language the plugin wrote it.
 plugin-refused = Un plugin del servidor lo ha rechazado: { $reason }
+
+plugin-command-not-a-player = El objetivo no es un jugador.
+
+plugin-command-no-world-plugins = Este mundo no ejecuta plugins.
+
+plugin-command-busy = El plugin está ocupado con otra llamada.
+
+plugin-command-no-plugins = Este juego no ejecuta plugins.
+
+plugin-command-service-gone = La instancia de servicio del plugin ya no existe.
+
+plugin-command-stopped = El plugin se detuvo antes de responder.
+
+plugin-command-gone = El plugin ya no tiene este comando.
+
+# $seconds is how long we waited for the plugin.
+plugin-command-no-answer = El plugin no respondió en { $seconds } segundos.
+
+# $error is the server's own account of the fault, in English.
+plugin-command-failed = El plugin falló: { $error }
