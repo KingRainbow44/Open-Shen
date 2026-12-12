@@ -86,9 +86,9 @@ impl PluginHost {
         let (outbox, outgoing) = mpsc::channel(OUTBOX);
         self.messaging.set_link(Link { outbox, worlds });
 
-        let plugins: Plugins = self.plugins.clone().into();
-        let reloader = Arc::clone(&self.reloader);
-        console::link(Linked { plugins: Arc::clone(&plugins), reloader });
+        let linked = Linked::of(self);
+        let plugins: Plugins = Arc::clone(&linked.plugins);
+        console::link(linked);
         let mut tasks = self.tasks();
         tasks.spawn(publish(broker.clone(), outgoing));
         tasks.spawn(serve(Arc::clone(&plugins), instance));
