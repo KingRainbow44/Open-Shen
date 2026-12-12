@@ -37,7 +37,7 @@ pub(crate) struct Sandbox {
     http_hosts: Arc<HashSet<String>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Network {
     Closed,
     Any,
@@ -164,26 +164,19 @@ impl Sandbox {
 
     /// Name lookups stay off for a list: wasmtime has no per-name hook, so the host resolves them.
     fn open_network(&self, builder: &mut WasiCtxBuilder) {
-        match &self.network {
-            Network::Closed => {}
-            Network::Any => {
-                builder
-                    .inherit_network()
-                    .allow_tcp(true)
-                    .allow_udp(true)
-                    .allow_ip_name_lookup(true);
-            }
-            Network::Listed(allowed) => {
-                let allowed = allowed.clone();
-                builder
-                    .allow_tcp(true)
-                    .allow_udp(true)
-                    .socket_addr_check(move |addr, use_| {
-                        let permitted = permits(&allowed, addr, use_);
-                        Box::pin(async move { permitted })
-                    });
-            }
+        if matches!(self.network, Network::Closed) {
+            return;
         }
+
+        let network = self.network.clone();
+        builder
+            .allow_tcp(true)
+            .allow_udp(true)
+            .allow_ip_name_lookup(matches!(self.network, Network::Any))
+            .socket_addr_check(move |addr, use_| {
+                let permitted = network.permits(addr, use_);
+                Box::pin(async move { permitted })
+            });
     }
 }
 
@@ -199,18 +192,22 @@ fn resolve_all(entries: &[String]) -> Result<HashSet<SocketAddr>, SandboxError> 
     Ok(allowed)
 }
 
-/// Implicit binds use the wildcard address on an ephemeral port.
-///
-/// Anything else needs the list.
-fn permits(allowed: &HashSet<SocketAddr>, addr: SocketAddr, use_: SocketAddrUse) -> bool {
-    match use_ {
-        SocketAddrUse::TcpBind | SocketAddrUse::UdpBind => {
-            addr.ip().is_unspecified() && addr.port() == 0
+impl Network {
+    /// Implicit binds use the wildcard address on an ephemeral port; nothing listens.
+    fn permits(&self, addr: SocketAddr, use_: SocketAddrUse) -> bool {
+        match use_ {
+            SocketAddrUse::TcpBind | SocketAddrUse::UdpBind => {
+                addr.ip().is_unspecified() && addr.port() == 0
+            }
+            SocketAddrUse::TcpConnect | SocketAddrUse::UdpSend | SocketAddrUse::UdpReceive => {
+                match self {
+                    Self::Closed => false,
+                    Self::Any => true,
+                    Self::Listed(allowed) => allowed.contains(&addr),
+                }
+            }
+            SocketAddrUse::TcpListen | SocketAddrUse::TcpAccept => false,
         }
-        SocketAddrUse::TcpConnect | SocketAddrUse::UdpSend | SocketAddrUse::UdpReceive => {
-            allowed.contains(&addr)
-        }
-        SocketAddrUse::TcpListen | SocketAddrUse::TcpAccept => false,
     }
 }
 
@@ -364,24 +361,16 @@ mod tests {
         text.parse().unwrap()
     }
 
+    fn listed(entry: &str) -> Network {
+        Network::Listed(Arc::new(HashSet::from([addr(entry)])))
+    }
+
     #[test]
     fn a_listed_address_may_be_reached_and_nothing_else() {
-        let allowed = HashSet::from([addr("10.0.0.5:443")]);
-        assert!(permits(
-            &allowed,
-            addr("10.0.0.5:443"),
-            SocketAddrUse::TcpConnect
-        ));
-        assert!(!permits(
-            &allowed,
-            addr("10.0.0.5:80"),
-            SocketAddrUse::TcpConnect
-        ));
-        assert!(!permits(
-            &allowed,
-            addr("10.0.0.6:443"),
-            SocketAddrUse::UdpSend
-        ));
+        let allowed = listed("10.0.0.5:443");
+        assert!(allowed.permits(addr("10.0.0.5:443"), SocketAddrUse::TcpConnect));
+        assert!(!allowed.permits(addr("10.0.0.5:80"), SocketAddrUse::TcpConnect));
+        assert!(!allowed.permits(addr("10.0.0.6:443"), SocketAddrUse::UdpSend));
     }
 
     fn reaches(outgoing: &OutgoingHttp, uri: &str) -> bool {
@@ -432,18 +421,23 @@ mod tests {
 
     #[test]
     fn only_an_ephemeral_wildcard_bind_passes_and_listening_never_does() {
-        let allowed = HashSet::from([addr("10.0.0.5:443")]);
-        assert!(permits(&allowed, addr("0.0.0.0:0"), SocketAddrUse::TcpBind));
-        assert!(!permits(
-            &allowed,
-            addr("0.0.0.0:8080"),
-            SocketAddrUse::UdpBind
-        ));
-        assert!(!permits(
-            &allowed,
-            addr("10.0.0.5:443"),
-            SocketAddrUse::TcpListen
-        ));
+        let allowed = listed("10.0.0.5:443");
+        assert!(allowed.permits(addr("0.0.0.0:0"), SocketAddrUse::TcpBind));
+        assert!(!allowed.permits(addr("0.0.0.0:8080"), SocketAddrUse::UdpBind));
+        assert!(!allowed.permits(addr("10.0.0.5:443"), SocketAddrUse::TcpListen));
+    }
+
+    #[test]
+    fn a_star_connects_anywhere_but_never_listens() {
+        let any = Network::Any;
+
+        assert!(any.permits(addr("203.0.113.9:443"), SocketAddrUse::TcpConnect));
+        assert!(any.permits(addr("203.0.113.9:53"), SocketAddrUse::UdpSend));
+        assert!(any.permits(addr("0.0.0.0:0"), SocketAddrUse::TcpBind));
+        assert!(!any.permits(addr("0.0.0.0:8080"), SocketAddrUse::TcpBind));
+        assert!(!any.permits(addr("0.0.0.0:8080"), SocketAddrUse::UdpBind));
+        assert!(!any.permits(addr("0.0.0.0:0"), SocketAddrUse::TcpListen));
+        assert!(!any.permits(addr("203.0.113.9:443"), SocketAddrUse::TcpAccept));
     }
 
     #[test]
