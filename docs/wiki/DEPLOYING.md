@@ -131,8 +131,10 @@ and `FRONTEND_URL` and `FRONTEND_KEY_FILE`
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
 `'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
 7.2 client is told about before it logs in. `GATE_ADDRESSES` gives a region its own gate for that
-request, keyed by the `region` value the client sends with it: `'{ na = "203.0.113.7:22103" }'`.
-A region missing from it gets `GATE_ADDRESS`, and sdk logs the value it did not find at `debug`.
+request, keyed by the `region` query of the request, matched without case or surrounding spaces:
+`'{ na = "203.0.113.7:22103" }'`. What the 7.2 client sends as `region` is unverified until its
+in-game check runs, so confirm the key against the sdk `debug` log. A region missing from the
+table gets `GATE_ADDRESS`, and sdk logs the value it did not find at `debug`.
 sdk and dispatch trust proxy headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included.
 Change the subnet only if it clashes with a network already on the host.
 

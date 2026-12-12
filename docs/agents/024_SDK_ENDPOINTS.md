@@ -1236,7 +1236,8 @@ proves:
   `[sdk] gate_addresses`, a table of region to `GateEndpoint` (`{ na = "203.0.113.7:22103" }`),
   read at load like `gate_address`. The handler reads the optional `region` query: a listed
   region gets its own gate, anything else (unlisted, absent, unreadable query) gets
-  `gate_address`, and 404 when that is unset too. Keys are free strings, since the value the 7.2
-  client sends has not been seen. Tests in `tests/http.rs`: a listed region, an unlisted one with
-  and without the fallback. Infra's sdk takes `GATE_ADDRESSES` (default `{}`). No new in-game
-  check: PLT-49 already covers the answer reaching a client.
+  `gate_address`, and 404 when that is unset too. Keys are free strings matched trimmed and
+  without case, since the value the 7.2 client sends has not been seen. Tests in `tests/http.rs`:
+  a listed region (also in other case, padded), an unlisted one with and without the fallback.
+  Infra's sdk takes `GATE_ADDRESSES` (default `{}`). New in-game check PLT-361: a client logging
+  in against a `gate_addresses` entry, which also settles the `region` value.

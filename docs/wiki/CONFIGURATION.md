@@ -399,6 +399,25 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## The gate the client is told about (`[sdk] gate_address`)
+
+Before its login, the 7.2 client asks sdk which gate to dial. sdk answers with one address.
+
+```toml
+[sdk]
+gate_address = "203.0.113.7:22102"                      # the answer for any region
+gate_addresses = { na = "203.0.113.8:22103" }           # a gate per region, as "host:port"
+```
+
+- `gate_addresses` is a table of region name to `"host:port"`. The host is an IP, a bracketed IPv6
+  address or a host name.
+- The request's `region` query picks the entry. The name is matched without case and without
+  surrounding spaces.
+- A region the table does not list, or a request without one, gets `gate_address`. sdk logs the
+  unmatched value at `debug`.
+- With neither a matching entry nor `gate_address`, sdk answers 404 and the client tries the
+  official addresses.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

@@ -28,6 +28,8 @@ regions = ["dev"]
 auto_create = true
 # The 7.2 client's getGateAddress answer; keep it on [gate]'s advertised address and port.
 gate_address = "127.0.0.1:22102"
+# Region name to "host:port", answered for that region; others get gate_address.
+# gate_addresses = { na = "203.0.113.7:22103" }
 
 [sdk.http]
 listen = "0.0.0.0:8080"
