@@ -595,6 +595,30 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
   for more than one sdk.
 
+## A second admin server
+
+A region runs one admin server. A copy needs its own `OPEN_SHEN__SERVER__ID`, because node
+refuses a second admin with the same id, and its own port on the host. Save this as
+`resources/compose/admin-scale.local.yml`:
+
+```yaml
+services:
+    admin-2:
+        extends: { file: region-deploy.yml, service: admin }
+        ports: !override ["127.0.0.1:22401:22400"]
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+```
+
+Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+
+- `extends` keeps the `admin-tls` volume, so both copies serve the same certificate and a CLI
+  that trusts one trusts the other. Do not give the copy its own volume.
+- When both copies start on an empty volume, the first to finish writing generates the pair and
+  the other loads it. Neither replaces a pair that already exists.
+- A load balancer in front of the two ports is optional. The CLI reaches either one with the same
+  `--ca` file.
+
 ## A region on another host
 
 This setup is advanced, and the shipped files do not cover it. A region can run on a different

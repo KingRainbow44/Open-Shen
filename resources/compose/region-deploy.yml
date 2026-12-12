@@ -129,6 +129,7 @@ services:
         image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/admin:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         ports: ["127.0.0.1:${ADMIN_PORT:-22400}:22400"]
         volumes:
+            # Every admin copy mounts this, so they all serve the one certificate.
             - admin-tls:/admin-tls
         environment:
             <<: *env

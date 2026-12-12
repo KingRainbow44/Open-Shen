@@ -990,3 +990,9 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:27:00) Phase 3 built on `fix/admin-shared-certificate`. Generation was already
+  create-only (hard links, the loser loads the winner's pair); the racing test now proves eight
+  admins on one empty dir all load one matching pair. One window was left: a loader finishing the
+  half-placed pair failed when the writer placed the key first, and now accepts it. DEPLOYING
+  gains "A second admin server" (`admin-2` on the same `admin-tls` volume). The CLI check under
+  PLT-200 is not run.
