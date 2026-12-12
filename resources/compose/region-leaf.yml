@@ -68,8 +68,10 @@ services:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
 
     node:
-        <<: *leaf-broker
         depends_on: { leaf: { condition: service_healthy } }
+        environment:
+            OPEN_SHEN__BROKER__NATS__URLS: '["nats://leaf:4222"]'
+            OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN: ${REGION:?set REGION}
     dbgate: *leaf-broker
     game-1: *leaf-broker
     gate-1: *leaf-broker

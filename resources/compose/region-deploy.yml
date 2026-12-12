@@ -61,6 +61,10 @@ services:
     node:
         <<: *server
         image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/node:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        environment:
+            <<: *env
+            # Infra's JetStream holds node's state, so a second node can stand by.
+            OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN: hub
         healthcheck:
             <<: *health
             test: ["CMD", "open-shen-node", "--health"]
