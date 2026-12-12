@@ -19,7 +19,10 @@ static PLUGIN_OVERLAYS: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
 /// The `overlay/` folders every pack opened from now on reads, highest priority first.
 pub fn install_plugin_overlays(dirs: Vec<PathBuf>) {
-    if PLUGIN_OVERLAYS.set(dirs).is_err() {
+    // The all-in-one binary's roles each install the same set.
+    if let Err(dirs) = PLUGIN_OVERLAYS.set(dirs)
+        && PLUGIN_OVERLAYS.get() != Some(&dirs)
+    {
         warn!("plugin overlays were already installed; keeping the first set");
     }
 }
