@@ -10,9 +10,10 @@ use crate::error::ErrorKind;
 use crate::reader::Word;
 
 /// Who sent the line: a player in chat or GM talk, or an operator at the console or with a token.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Caller {
     Player(Uid),
+    #[default]
     Operator,
 }
 

@@ -115,7 +115,9 @@ fn tree(
         .map(|(_, spec)| spec.summary.as_str())
         .find(|summary| !summary.is_empty())
         .unwrap_or_default();
-    let def = command(root, &format!("plugin.{id}.{root}")).summary(summary);
+    // Permission words take no `-`, so `hello-world` needs `plugin.<id>.hello_world`.
+    let node = format!("plugin.{id}.{}", root.replace('-', "_"));
+    let def = command(root, &node).summary(summary);
     let handlers = specs.iter().map(|&(spec, command)| {
         let plugin = PluginCommand { plugin: plugin as u16, spec: spec as u16, targeted };
         (Handler::Plugin(plugin), command)
@@ -328,6 +330,7 @@ impl GamePlugins {
         let specs = self.registrations[usize::from(command.plugin)].commands();
         let spec = specs.get(usize::from(command.spec));
         let spec = spec.ok_or_else(|| args.locale().text("plugin-command-gone"))?;
+        let caller = args.caller().uid().map(|uid| uid.0);
         let args = spec.args.iter().filter_map(|arg| {
             let value = wit_value(arg.kind, args.get(&arg.name)?)?;
             Some(CommandArg { name: arg.name.clone(), value })
@@ -337,7 +340,7 @@ impl GamePlugins {
             id: 0,
             path: spec.path.clone(),
             args: args.collect(),
-            caller: None,
+            caller,
             target,
         })
     }
@@ -434,7 +437,7 @@ fn style(style: TextStyle) -> Style {
 #[cfg(test)]
 mod tests {
     use open_shen_command_dispatch::{Call, Hooks, Prepared};
-    use open_shen_commands::render;
+    use open_shen_commands::{Caller, render};
     use open_shen_ecs::prelude::{
         PLUGIN_API, Plugin, Registrar, SettleLimits, emit, settle, spawn_player,
     };
@@ -454,8 +457,11 @@ mod tests {
     use super::*;
     use crate::commands::handler::prepare;
     use crate::commands::hooks::GameHooks;
+    use crate::commands::testing::{ME, parsed_with_handler};
     use crate::config::ConsoleConfig;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world};
+    use crate::plugin::testing::{
+        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world,
+    };
 
     const UID: Uid = Uid(10_001);
     const NOTHING: Plugin = Plugin {
@@ -609,6 +615,74 @@ mod tests {
             prepare(&call("kills", &kills), 0),
             Ok(Prepared::Route(_))
         ));
+    }
+
+    /// Greeter alone, with `motd` as its one command tree.
+    fn greeter(test: &str) -> (Fixtures, Arc<GamePlugins>, CommandDef<Handler>) {
+        let fixtures = Fixtures::new(test).add("greeter", "greeter", GREETER, 0);
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let motd = command_defs(&plugins, &stock).pop().unwrap();
+
+        (fixtures, plugins, motd)
+    }
+
+    #[test]
+    fn a_players_line_hands_the_plugin_their_uid_as_the_caller() {
+        let (_fixtures, plugins, motd) = greeter("command-player-caller");
+        let (handler, args) = parsed_with_handler(motd, "motd").unwrap();
+        let Handler::Plugin(motd) = handler else {
+            panic!("motd is not a plugin command");
+        };
+
+        let call = plugins.call_of(motd, &args, None).unwrap();
+
+        assert_eq!(call.caller, Some(ME.0));
+    }
+
+    #[test]
+    fn a_console_line_hands_the_plugin_no_caller() {
+        let (_fixtures, plugins, motd) = greeter("command-console-caller");
+        let registry = CommandRegistry::new(vec![motd]).unwrap();
+        let motd = plugin_command(&registry, "motd");
+        let console = Args::default().with_caller(Caller::Operator);
+
+        let call = plugins.call_of(motd, &console, None).unwrap();
+
+        assert_eq!(call.caller, None);
+    }
+
+    #[test]
+    fn a_hyphenated_root_keeps_its_word_and_underscores_its_permission_node() {
+        let (_fixtures, plugins, _) = greeter("command-hyphen");
+        let spec = CommandSpec {
+            path: vec!["hello-world".to_owned()],
+            summary: String::new(),
+            args: Vec::new(),
+            targets_player: false,
+        };
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+
+        let def = tree("greeter", 0, "hello-world", &[(0, &spec)]).unwrap();
+        let def = admit(def, &stock, &mut HashSet::new()).unwrap();
+        let registry = CommandRegistry::new(vec![def.clone()]).unwrap();
+        let (handler, args) = parsed_with_handler(def, "hello-world").unwrap();
+        let Handler::Plugin(hello) = handler else {
+            panic!("hello-world is not a plugin command");
+        };
+
+        let reply = plugins.on_service(hello, &args).unwrap();
+
+        let tree = &registry.trees().commands()[0];
+        assert_eq!(tree.name(), "hello-world");
+        assert_eq!(
+            tree.permission().unwrap().as_str(),
+            "plugin.greeter.hello_world"
+        );
+        assert_eq!(
+            render::plain(&reply),
+            ["Today: double drops in every domain."]
+        );
     }
 
     #[test]

@@ -182,8 +182,10 @@ env = ["LOGIN_GUARD_API_KEY"]
 ## Commands
 
 A plugin's command is checked against the permission node `plugin.<id>.<command>`, for example
-`plugin.greeter.motd`. Grant the node to an account as for any stock command; see
-[ADMINISTRATION.md](ADMINISTRATION.md). Plugin commands are audited like the stock ones.
+`plugin.greeter.motd`. A hyphen in the command becomes an underscore in the node: players type
+`hello-world`, and the node is `plugin.<id>.hello_world`. Grant the node to an account as for any
+stock command; see [ADMINISTRATION.md](ADMINISTRATION.md). Plugin commands are audited like the
+stock ones.
 
 A command that takes a player target runs in the world of that player. A command without a target
 runs on the plugin's own service thread.
