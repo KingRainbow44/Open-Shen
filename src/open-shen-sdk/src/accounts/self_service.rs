@@ -1,15 +1,34 @@
-//! Account delete and reactivate from the website.
+//! Account rename, delete and reactivate from the website.
 
 use std::net::IpAddr;
 
 use open_shen_data::{AccountRow, TokenKind};
-use open_shen_types::UnixMillis;
+use open_shen_types::{AccountId, UnixMillis};
 use tracing::info;
 use zeroize::Zeroizing;
 
-use super::{AccountError, Accounts, IssuedToken};
+use super::{AccountError, Accounts, IssuedToken, Username};
 
 impl Accounts {
+    /// Gives the account a new name and marks it chosen.
+    ///
+    /// Sessions stay signed in: they name the account by id.
+    pub async fn rename(
+        &self,
+        account: AccountId,
+        username: &Username,
+        now: UnixMillis,
+    ) -> Result<AccountRow, AccountError> {
+        let row = self
+            .store
+            .set_account_username(account, username.as_str(), now)
+            .await?
+            .ok_or(AccountError::UnknownAccount)?;
+        info!("account {} changed its username", row.id);
+
+        Ok(row)
+    }
+
     /// A password account must confirm with `current_password`; a passwordless one needn't.
     pub async fn delete_web(
         &self,

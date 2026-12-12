@@ -9,6 +9,8 @@ use crate::accounts::{BanUntil, IssuedToken, Standing, standing};
 pub struct AccountView {
     pub id: u32,
     pub username: String,
+    /// False for a social sign-in's generated name until the player renames it.
+    pub username_chosen: bool,
     pub email: Option<String>,
     pub email_verified: bool,
     /// False for an account made by a social sign-in that never set one.
@@ -63,6 +65,7 @@ impl AccountView {
         Self {
             id: row.id.0,
             username: row.username.clone(),
+            username_chosen: row.username_chosen,
             email: row.email.clone(),
             email_verified: row.email.is_some() && row.email_verified_at.is_some(),
             has_password: !row.password_hash.is_empty(),

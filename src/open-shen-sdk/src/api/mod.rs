@@ -113,7 +113,7 @@ impl FrontendState {
 /// `openapi.json` lists the same set; a test compares them.
 fn routes() -> Vec<Route> {
     use Caller::{ApiKey, ApiKeyAndSession, Public, Session};
-    use Limit::{General, Redeem, Register, SignIn};
+    use Limit::{General, Redeem, Register, Rename, SignIn};
 
     vec![
         route(Method::GET, "/openapi.json", Public, Some(General), spec),
@@ -138,6 +138,13 @@ fn routes() -> Vec<Route> {
             Session,
             Some(General),
             account::status,
+        ),
+        route(
+            Method::PATCH,
+            "/account/username",
+            Session,
+            Some(Rename),
+            account::rename,
         ),
         route(
             Method::POST,
@@ -297,7 +304,7 @@ fn cors(origins: &[String]) -> CorsLayer {
 
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
         .expose_headers([header::RETRY_AFTER])
         .max_age(CORS_MAX_AGE)

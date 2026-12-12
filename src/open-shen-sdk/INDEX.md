@@ -27,8 +27,9 @@ and the registration page.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
-- `src/accounts/self_service.rs`: `delete_web` (the current password unless passwordless) and
-  `reactivate_web` (a pending delete cancelled on the right password) on `Accounts`.
+- `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
+  (the current password unless passwordless) and `reactivate_web` (a pending delete cancelled on
+  the right password) on `Accounts`.
 - `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
   named `<provider>-<10 of [a-z0-9]>`), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
@@ -41,7 +42,8 @@ and the registration page.
   auto-creates, a deleted account gets no session.
 - `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
   end all.
-- `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.
+- `src/api/account.rs`: `GET /account`, `PATCH /account/username`, `POST /account/delete` and
+  `/account/reactivate`.
 - `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
   constant time; create, list, revoke), `read_key_file`, `ApiKeyCaller`, `WebSession`, the
   per-route `authenticate` layer (a wrong key counts as a failed login from the address).
@@ -53,7 +55,8 @@ and the registration page.
   JSON body, the `AccountError` mapping.
 - `src/api/game_login.rs`: `POST /game-login/tickets`, a game login ticket for the forwarded
   web session's account.
-- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer.
+- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer;
+  `Limits::admit_rename`, the per-account rename budget.
 - `src/api/mod.rs`: `FrontendState`, `Caller`, the route table and `router` (`/api/v1`, CORS,
   JSON 404 and 405), the spec sync tests.
 - `src/api/password.rs`: Password change, reset token and reset routes.
