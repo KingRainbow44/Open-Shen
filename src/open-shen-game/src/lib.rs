@@ -10,6 +10,7 @@ pub mod commands;
 pub mod config;
 pub mod console;
 pub mod coop;
+mod echo;
 pub(crate) mod gm_talk;
 pub mod login;
 pub(crate) mod multi;
@@ -136,12 +137,18 @@ impl GameServer {
     }
 
     /// Serves until `shutdown`, then stops every world and waits for each to finish.
+    ///
+    /// With `[game] echo` it serves the echo stub instead, without the pack or any world.
     pub async fn run(
         self,
         config: GameConfig,
         broker: Broker,
         shutdown: CancellationToken,
     ) -> Result<(), GameError> {
+        if config.game.echo {
+            return echo::serve(config, broker, shutdown).await;
+        }
+
         runtime::describe_metrics();
         login::describe_metrics();
         seam::audit::describe_metrics();
