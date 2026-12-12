@@ -28,6 +28,8 @@ const MAX_CHANNEL_BYTES: usize = 64;
 const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Host calls with side effects one call into a plugin may make.
 const MAX_MUTATIONS: u32 = 64;
+/// Commands one plugin may register.
+const MAX_COMMANDS: usize = 64;
 const STORAGE_LOCAL: &str = "storage.local";
 const COMMAND_REGISTER: &str = "command.register";
 
@@ -345,7 +347,11 @@ impl commands::Host for InstanceState {
     fn register(&mut self, spec: CommandSpec) -> Result<(), HostError> {
         self.registering()?;
         self.require(COMMAND_REGISTER)?;
-        self.plugin.registrations_mut().register_command(spec);
+        let mut registrations = self.plugin.registrations_mut();
+        if registrations.commands().len() >= MAX_COMMANDS {
+            return Err(HostError::LimitReached("commands".into()));
+        }
+        registrations.register_command(spec);
 
         Ok(())
     }

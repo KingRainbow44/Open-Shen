@@ -318,7 +318,9 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::testing::{LOGIN, Loaded, TestPlugins, clock, identity, manifest_text};
+    use crate::wit::commands::{CommandSpec, Host as _};
     use crate::wit::events::{EventKind, Mode};
+    use crate::wit::types::{HostError, InstanceKind};
 
     const COMMAND_REGISTER: &str = "command.register";
 
@@ -331,6 +333,30 @@ mod tests {
             Some(Mode::Sync)
         ));
         assert_eq!(registrations.commands()[0].path, ["motd"]);
+    }
+
+    #[test]
+    fn a_plugin_registers_at_most_64_commands() {
+        let loaded = Loaded::new("command-cap", "noop", &[COMMAND_REGISTER]);
+        let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
+        let spec = |index: usize| CommandSpec {
+            path: vec![format!("c{index}")],
+            summary: String::new(),
+            args: Vec::new(),
+            targets_player: false,
+        };
+
+        let registered = service.call(|_, store| {
+            let state = store.data_mut();
+            state.in_init = true;
+            Ok((0..=64)
+                .map(|index| state.register(spec(index)))
+                .collect::<Vec<_>>())
+        });
+
+        let registered = registered.unwrap();
+        assert!(registered[63].is_ok());
+        assert!(matches!(registered[64], Err(HostError::LimitReached(_))));
     }
 
     #[test]
