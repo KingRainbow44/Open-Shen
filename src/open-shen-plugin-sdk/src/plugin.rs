@@ -6,7 +6,7 @@ use crate::http::{HttpReply, HttpRequest, HttpResponse};
 use crate::messages::Message;
 use crate::packets::{self, Direction, PacketAction, PacketTarget};
 use crate::replies::Reply;
-use crate::script::{LuaValues, ScriptContext};
+use crate::script::{self, LuaValues, ScriptContext};
 use crate::types::{Context, HostError, InstanceKind};
 
 const HTTP_NOT_FOUND: u16 = 404;
@@ -116,6 +116,14 @@ impl Init {
             return Ok(());
         }
         packets::subscribe(name, direction)
+    }
+
+    /// Adds `ScriptLib.<name>` for scene Lua, answered by `Plugin::on_script_call`.
+    pub fn define(&self, name: &str) -> Result<(), HostError> {
+        if !self.registers() {
+            return Ok(());
+        }
+        script::define(name)
     }
 
     fn registers(&self) -> bool {

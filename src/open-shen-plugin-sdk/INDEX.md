@@ -25,7 +25,9 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   `ponger` (answers requests with `pong` and their payload, keeps who sent the last message),
   `printer` (stdout, stderr and a
   chat line on login), `service_rules` (answers the sdk, dispatch and multi checks by its config's
-  rules, records their events and node's, lists them with `heard`), `session_log` (logs the gate's
+  rules, records their events and node's, lists them with `heard`), `script_define` (defines the
+  `ScriptLib` names its config lists, answering the integers' sum and the calling group),
+  `session_log` (logs the gate's
   session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker` (also in `on-restore`), `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
@@ -36,7 +38,7 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   `kv_put`, `kv_delete`, `kv_list`, `kv_cas`.
 - `src/lib.rs`: The `wit_bindgen::generate!` bindings, interface re-exports, `export_plugin!`.
 - `src/plugin.rs`: The `Plugin` trait with default answers, `Init` (`listen`, `check`,
-  `command`, `packet`), the blanket `Guest` impl.
+  `command`, `packet`, `define`), the blanket `Guest` impl.
 - `src/prelude.rs`: What a plugin glob-imports.
 - `src/task.rs`: The single-threaded executor: `spawn`, the `Ticket` future, and `resolve`, which
   `on-reply` calls before `Plugin::on_reply`.
