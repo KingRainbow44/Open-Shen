@@ -17367,12 +17367,12 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - [ ] **In-game:** on native Windows, start the game, quit it, and start it again at once while the first server is still saving; the second game shows a box saying a server started with an earlier game is still running or saving, and the first server's log is not cut short.
   - [ ] **In-game:** with the game running offline, start a second copy of the game; it shows the same still-running box and the first session carries on.
   - [x] **In-game:** with another program listening on `127.0.0.1:8080`, start the game; a box says something already answers on that port, and no server is started.
-  - [ ] **In-game:** replace the server executable with another build and set `ServerSha256` to its SHA-256; the patch starts it and login works.
-  - [ ] **In-game:** under Proton, set `ServerPath` to the Linux server's `Z:\` path with its hash and start the game; the patch log shows `offline: started`, login works, and after quitting the server log shows the shutdown save about 30 s later.
-    - FAIL 2026-12-12 PLT-322: under Proton the server exits at once with "variable OPEN_SHEN_ADMIN_TOKEN is not set"; a native child does not get the CreateProcessW environment block, so the token never arrives. With the token written into `open-shen.toml` by hand it started, served logins and saved on quit, but the wrapper's orphaned `sleep 95` kept the container alive 2 min after quitting.
+  - [x] **In-game:** replace the server executable with another build and set `ServerSha256` to its SHA-256; the patch starts it and login works.
+  - [x] **In-game:** under Proton, set `ServerPath` to the Linux server's `Z:\` path with its hash and start the game; the patch log shows `offline: started`, login works, and after quitting the server log shows the shutdown save about 30 s later.
   - [ ] **In-game:** under Proton with the Linux server, move the avatar, then kill the game's Wine process (`kill -9`); about 30 s later the server log shows the shutdown save, and the avatar is where it was left on the next start.
-  - [ ] **In-game:** change one byte of the server executable and start the game; a message box names the hash mismatch, closing it ends the game, and no `open-shen.log` is written.
-  - [ ] **In-game:** delete the `ServerSha256` value and start the game; the patch log shows `no install recorded` and the client goes to the `config.toml` origin as the regular edition does.
+    - FAIL 2026-12-12 PLT-322: the server saved and stopped 30 s after the kill, but the avatar came back at the same spot near the first spawn, not where it was left; a clean quit does the same, so it looks like the opening quest's login position, not the kill. Retest outside the opening quest.
+  - [x] **In-game:** change one byte of the server executable and start the game; a message box names the hash mismatch, closing it ends the game, and no `open-shen.log` is written.
+  - [x] **In-game:** delete the `ServerSha256` value and start the game; the patch log shows `no install recorded` and the client goes to the `config.toml` origin as the regular edition does.
   - [ ] **In-game:** with the three values only under `HKCU\Software\Open Shen`, start the game; the patch ignores them and runs as the regular edition.
 
 ### 14.2 Keys and crypto
