@@ -23,7 +23,7 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
-    Sender, Service, ServiceKind, TopicRoute, clock_key,
+    Sender, Service, ServiceKind, TopicRoute, clock_key, maintenance_key,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex, Semaphore, mpsc};
@@ -59,6 +59,8 @@ const DISPATCH_GAME_MULTI_OR_ADMIN: &[ServiceKind] = &[
 ];
 /// The global roles that load server plugins.
 const PLUGIN_HOSTS: &[ServiceKind] = &[ServiceKind::Sdk, ServiceKind::Dispatch];
+/// Keep in sync with the account names in `infra-leaf.yml`.
+const REGION_ACCOUNT_PREFIX: &str = "region_";
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -89,10 +91,11 @@ enum Failure {
 
 type Reply<R> = Result<R, Failure>;
 
-type Subject = (&'static str, &'static [ServiceKind]);
+/// The operation, its callers and whether a region's own NATS account may call it.
+type Subject = (&'static str, &'static [ServiceKind], bool);
 
-/// A per-request check on top of the caller column, refused the same way.
-type Allowed<Q> = fn(&Sender, &Q) -> bool;
+/// A per-request check on top of the caller column; the flag marks a region's own NATS account.
+type Allowed<Q> = fn(&Sender, bool, &Q) -> bool;
 
 #[derive(Debug, thiserror::Error)]
 #[error("an sdk broker listener stopped before shutdown")]
@@ -287,7 +290,11 @@ impl Listeners {
 
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
-        let subject = (operation, callers);
+        let subject = (
+            operation,
+            callers,
+            sdk::REGION_RPCS.contains(&rpc.operation()),
+        );
         let listened = listen(service, shared, permits, shutdown, subject, allowed, handle);
         self.tasks.spawn(listened);
 
@@ -295,17 +302,41 @@ impl Listeners {
     }
 }
 
-fn any_request<Q>(_: &Sender, _: &Q) -> bool {
+fn any_request<Q>(_: &Sender, _: bool, _: &Q) -> bool {
     true
 }
 
-/// A game writes only its own region's clock (the console's `time`), admin writes any key.
-fn may_put(sender: &Sender, request: &PutSettingReq) -> bool {
+/// A game writes only its region's clock; a region's own account also its maintenance.
+fn may_put(sender: &Sender, from_region: bool, request: &PutSettingReq) -> bool {
     match (sender.kind, &sender.scope) {
         (ServiceKind::Game, Scope::Region(region)) => request.key == clock_key(region),
         (ServiceKind::Game, _) => false,
-        _ => true,
+        (_, Scope::Region(region)) if from_region => {
+            request.key == clock_key(region) || request.key == maintenance_key(region)
+        }
+        _ => !from_region,
     }
+}
+
+/// Only a region's own account (`region_<name>`) gets in, for its own region and `REGION_RPCS`.
+fn account_refusal(
+    account: &str,
+    sender: &Sender,
+    (operation, _, region_rpc): Subject,
+) -> Option<String> {
+    let pinned = account.strip_prefix(REGION_ACCOUNT_PREFIX);
+    let own_region = match (&sender.scope, pinned) {
+        (Scope::Region(region), Some(name)) => region.as_str() == name,
+        _ => false,
+    };
+    if own_region && region_rpc {
+        return None;
+    }
+
+    let kind = sender.kind.label();
+    Some(format!(
+        "{kind} on NATS account '{account}' may not call {operation}"
+    ))
 }
 
 /// One task per request, since a create hashes with Argon2 for tens of milliseconds.
@@ -361,8 +392,8 @@ fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
 
 async fn answer<Q, R, F, Fut>(
     shared: Arc<Shared>,
-    (operation, callers): Subject,
-    request: Request<Q, R>,
+    subject: Subject,
+    mut request: Request<Q, R>,
     allowed: Allowed<Q>,
     handle: F,
 ) where
@@ -370,9 +401,17 @@ async fn answer<Q, R, F, Fut>(
     F: Fn(Arc<Shared>, Q) -> Fut,
     Fut: Future<Output = Reply<R>>,
 {
+    let (operation, callers, _) = subject;
+    let account = request.nats_account.take();
     let (message, sender, _, responder) = request.into_parts();
-    if !callers.contains(&sender.kind) || !allowed(&sender, &message) {
-        let refusal = format!("{} may not call {operation}", sender.kind.label());
+    let from_region = account.is_some();
+    let refused = account.and_then(|account| account_refusal(&account, &sender, subject));
+    let refused = refused.or_else(|| {
+        let permitted = callers.contains(&sender.kind) && allowed(&sender, from_region, &message);
+        (!permitted).then(|| format!("{} may not call {operation}", sender.kind.label()))
+    });
+
+    if let Some(refusal) = refused {
         warn!("{operation} refused: {refusal}");
         if let Err(error) = responder.fail(FailStatus::BadRequest, &refusal).await {
             debug!("sdk reply failed: {error}");
@@ -1009,7 +1048,7 @@ mod tests {
     use open_shen_data::{AccountRow, NewAccount, Store};
     use open_shen_transport::hub::serve_hub;
     use open_shen_transport::{
-        BackendConfig, BrokerConfig, Identity, InProcessBus, Scope, ServerId,
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Incarnation, Scope, ServerId,
     };
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 
@@ -1064,6 +1103,88 @@ mod tests {
             (expired.banned_until_ms, expired.ban_reason.as_str()),
             (0, "")
         );
+    }
+
+    fn sender(kind: ServiceKind, region: &str) -> Sender {
+        Sender {
+            scope: Scope::Region(Region::new(region).unwrap()),
+            kind,
+            id: ServerId::new(1).unwrap(),
+            incarnation: Incarnation::random(),
+        }
+    }
+
+    fn subject(operation: &'static str) -> Subject {
+        (operation, ADMIN, sdk::REGION_RPCS.contains(&operation))
+    }
+
+    #[test]
+    fn a_region_account_may_make_the_region_rpcs_for_its_own_region() {
+        let admin = sender(ServiceKind::Admin, "eu");
+        for operation in sdk::REGION_RPCS {
+            assert_eq!(
+                account_refusal("region_eu", &admin, subject(operation)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn a_region_account_is_refused_the_admin_grade_rpcs() {
+        let admin = sender(ServiceKind::Admin, "eu");
+        for operation in [
+            "account.create",
+            "account.set_permissions",
+            "account.replace_permissions",
+            "account.ban",
+            "account.unban",
+            "account.delete",
+            "account.reactivate",
+            "authkey.verify",
+            "api_key.create",
+            "api_key.list",
+            "api_key.revoke",
+            "plugin.kv",
+        ] {
+            assert_eq!(
+                account_refusal("region_eu", &admin, subject(operation)).unwrap(),
+                format!("admin on NATS account 'region_eu' may not call {operation}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_region_account_is_refused_when_its_sender_names_another_region() {
+        let game = sender(ServiceKind::Game, "na");
+        let refused = account_refusal("region_eu", &game, subject("account.get"));
+        assert_eq!(
+            refused.unwrap(),
+            "game on NATS account 'region_eu' may not call account.get"
+        );
+    }
+
+    #[test]
+    fn an_account_not_named_for_a_region_is_refused_everything() {
+        let gate = sender(ServiceKind::Gate, "eu");
+        for account in ["", "eu", "infra", "region_"] {
+            let refused = account_refusal(account, &gate, subject("token.verify"));
+            assert!(refused.is_some(), "{account}");
+        }
+    }
+
+    #[test]
+    fn a_region_account_puts_only_its_own_clock_and_maintenance() {
+        let put = |key: &str| PutSettingReq { key: key.to_owned(), ..PutSettingReq::default() };
+        let admin = sender(ServiceKind::Admin, "eu");
+        assert!(may_put(&admin, true, &put("clock/eu")));
+        assert!(may_put(&admin, true, &put("maintenance/eu")));
+        assert!(!may_put(&admin, true, &put("clock/na")));
+        assert!(!may_put(&admin, true, &put("gacha/banner")));
+        assert!(may_put(&admin, false, &put("gacha/banner")));
+
+        let game = sender(ServiceKind::Game, "eu");
+        assert!(may_put(&game, true, &put("clock/eu")));
+        assert!(!may_put(&game, true, &put("maintenance/eu")));
     }
 
     #[test]
