@@ -5,10 +5,14 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+plugins = ["dep:open-shen-plugin-host"]
+
 [dependencies]
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-common = { workspace = true }
+open-shen-plugin-host = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 serde = { workspace = true }
@@ -18,6 +22,7 @@ tokio-util = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+open-shen-plugin-host = { workspace = true, features = ["fixtures"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }
 

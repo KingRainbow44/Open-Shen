@@ -92,12 +92,22 @@ async fn serve_node(
     );
 
     let mut subjects = Subjects::serve(&broker).await?;
+    #[cfg(feature = "plugins")]
+    let plugins =
+        open_shen_plugin_host::PluginHost::start(&config.plugins, &broker, crate::plugin::RAISED)
+            .await?;
+    #[cfg(not(feature = "plugins"))]
+    if !config.plugins.enabled.is_empty() {
+        warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+    }
     let mut node = Node {
         broker,
         store,
         probe_timeout: config.probe_timeout(),
         probes: JoinSet::new(),
         probing: HashSet::new(),
+        #[cfg(feature = "plugins")]
+        presence: crate::plugin::Presence::new(plugins),
     };
 
     node.announce_start().await?;
@@ -142,6 +152,8 @@ struct Node {
     probe_timeout: Duration,
     probes: JoinSet<Probed>,
     probing: HashSet<ProbeKey>,
+    #[cfg(feature = "plugins")]
+    presence: crate::plugin::Presence,
 }
 
 struct Subjects {
@@ -339,6 +351,8 @@ impl Node {
                     traced(request, |r| self.on_command_servers(r)).await?;
                 }
             }
+            #[cfg(feature = "plugins")]
+            self.presence.sync(self.store.online_games());
         }
     }
 

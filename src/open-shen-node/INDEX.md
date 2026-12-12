@@ -15,6 +15,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/main.rs`: `open_shen_bootstrap::main(ServiceKind::Node, load_config, run)`; the bootstrap
   hosts the hub here when `broker.hub.serve` is set.
 - `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
+- `src/plugin.rs`: Feature `plugins`: `Presence`, the players last raised online, diffed after each
+  message into `node.player_online` and `node.player_offline`.
 - `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the select
   loop over every `node.*` subject (`player.nickname` and `player.online` too), liveness probes,
   kick and `DropHomeNotify` publishing and the replies.

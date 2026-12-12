@@ -252,6 +252,15 @@ impl NodeStore {
         online
     }
 
+    /// Each online player and its game; a pending relogin counts as the entry it replaces.
+    pub fn online_games(&self) -> impl Iterator<Item = (Uid, ServerId)> + '_ {
+        self.players
+            .iter()
+            .map(|(uid, entry)| (*uid, shown(entry)))
+            .filter(|(_, entry)| entry.state == PlayerState::Online)
+            .map(|(uid, entry)| (uid, entry.game))
+    }
+
     pub fn hold(&mut self, uid: Uid, hold: Duration, now: Instant) -> Result<(), HoldRefusal> {
         if self.players.contains_key(&uid) {
             return Err(HoldRefusal::Online);

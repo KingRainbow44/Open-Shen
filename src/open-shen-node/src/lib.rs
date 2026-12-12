@@ -2,6 +2,8 @@
 
 mod config;
 mod metrics;
+#[cfg(feature = "plugins")]
+mod plugin;
 mod service;
 mod store;
 
