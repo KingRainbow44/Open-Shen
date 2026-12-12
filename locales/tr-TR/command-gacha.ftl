@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 command-gacha-summary = Paketteki dilek tablolarını yeniden okur ve bu oyun sunucusundaki her dünyaya yerleştirir.
 command-gacha-reloaded = { $rows } dilek afişi satırı { $worlds } dünyaya yeniden yüklendi.

@@ -1,11 +1,11 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 command-gacha-summary = Заново прочитать таблицы молитв из пакета и подставить их во все миры этого игрового сервера.
-command-gacha-reloaded = Перезагружено { $rows ->
-        [one] { $rows } строка баннеров молитв
-        [few] { $rows } строки баннеров молитв
-        [many] { $rows } строк баннеров молитв
-       *[other] { $rows } строки баннеров молитв
+command-gacha-reloaded = { $rows ->
+        [one] Перезагружена { $rows } строка баннеров молитв
+        [few] Перезагружены { $rows } строки баннеров молитв
+        [many] Перезагружено { $rows } строк баннеров молитв
+       *[other] Перезагружено { $rows } строки баннеров молитв
     } в { $worlds ->
         [one] { $worlds } мир
         [few] { $worlds } мира

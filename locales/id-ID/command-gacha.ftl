@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 command-gacha-summary = Membaca ulang tabel Harapan dari paket dan memasangnya ke setiap dunia di server game ini.
 command-gacha-reloaded = Memuat ulang { $rows } baris banner Harapan ke { $worlds } dunia.

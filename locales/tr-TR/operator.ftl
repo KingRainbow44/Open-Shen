@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 ### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
 
@@ -41,7 +41,7 @@ operator-cli-proto-load-summary = `dir`, ağ geçidi sunucularındaki bir yoldur
 operator-cli-audit-list-summary = En yeniler önce.
 operator-cli-audit-list-param-caller = Denetimdeki biçim, örneğin `token ops` veya `player 100000001`.
 operator-cli-run-summary = Bir komut satırını onu kaydetmiş bir oyun sunucusunda çalıştırır.
-operator-cli-shell-summary = Ctrl-D'ye kadar Tab tamamlamalı komut satırları yazdırır; yalnızca metin, bu yüzden betikler `run` kullanır.
+operator-cli-shell-summary = Ctrl-D'ye kadar Tab tamamlamalı komut satırları yazmanızı sağlar; yalnızca metin, bu yüzden betikler `run` kullanır.
 operator-cli-shell-param-uid = `target` değiştirene kadar satırların hedeflediği oyuncu.
 
 ## Arguments
@@ -102,7 +102,7 @@ operator-cli-presence = { $uid }  { $state ->
         [saving] kaydediliyor
         [offline] çevrim dışı
        *[logging-in] giriş yapıyor
-    }  oyun { $game }  ağ geçidi { $gate }
+    }  game { $game }  gate { $gate }
 operator-cli-server = { $kind } { $id }  { $state }  yük { $load }/{ $max-load }
 operator-cli-dead-op = { $uid }  { $seq }  tür { $kind }  bekletilme { $parked-at }  { $reason }
 operator-cli-dead-ops-none = Eşleşen ölü işlem yok.

@@ -175,8 +175,8 @@ commands-noun-chess-map = { $count ->
    *[other] mappe degli scacchi
 }
 commands-noun-daily-task = { $count ->
-    [one] commissione giornaliera
-   *[other] commissioni giornaliere
+    [one] incarico giornaliero
+   *[other] incarichi giornalieri
 }
 commands-noun-drop-tag = { $count ->
     [one] etichetta di bottino

@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 ### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
 

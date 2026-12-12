@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 ## Built-in commands
 

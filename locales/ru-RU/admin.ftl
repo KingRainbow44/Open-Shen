@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 ## Admin op replies and refusals, as a game answers them.
 
@@ -14,7 +14,7 @@ admin-spawn-unknown-kind = неизвестный тип создания { $kin
 
 admin-gave = Игроку { $uid } выдан предмет { $item } × { $count }.
 admin-gave-capped = Игроку { $uid } выдан предмет { $item } × { $count }. Ещё { $cut } не выдано из-за лимита.
-admin-teleport-unreachable-home = Сцена { $scene } находится в доме игрока { $owner }, туда нельзя телепортироваться.
+admin-teleport-unreachable-home = Сцена { $scene } находится в обители игрока { $owner }, туда нельзя телепортироваться.
 admin-teleport-unreachable-world = Сцена { $scene } находится в мире игрока { $owner }, туда нельзя телепортироваться.
 admin-teleported-born = Игрок { $uid } телепортирован в точку появления сцены { $scene }.
 admin-teleported = Игрок { $uid } телепортирован в ({ $x }, { $y }, { $z }) в сцене { $scene }.
@@ -26,11 +26,11 @@ admin-spawned-gadget = Создан гаджет { $id } × { $count }.
 admin-prop-set = Свойство { $prop } игрока { $uid } установлено в { $value }.
 admin-godmode-on = Персонажи игрока { $uid } теперь не получают урона.
 admin-godmode-off = Персонажи игрока { $uid } снова получают урон.
-admin-healed = Вылечено { $avatars ->
-        [one] { $avatars } персонаж
-        [few] { $avatars } персонажа
-        [many] { $avatars } персонажей
-       *[other] { $avatars } персонажа
+admin-healed = { $avatars ->
+        [one] Вылечен { $avatars } персонаж
+        [few] Вылечено { $avatars } персонажа
+        [many] Вылечено { $avatars } персонажей
+       *[other] Вылечено { $avatars } персонажа
     }.
 admin-map-unlocked = Открыто: { $points ->
         [one] { $points } точка

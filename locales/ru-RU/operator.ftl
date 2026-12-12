@@ -1,4 +1,4 @@
-### Machine draft translated from en-US; review it in Crowdin.
+### Machine draft. Review it in Crowdin before trusting it.
 
 ### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
 
@@ -112,7 +112,7 @@ operator-cli-presence = { $uid }  { $state ->
         [saving] сохранение
         [offline] не в сети
        *[logging-in] входит в игру
-    }  игровой сервер { $game }  шлюз { $gate }
+    }  game { $game }  gate { $gate }
 operator-cli-server = { $kind } { $id }  { $state }  нагрузка { $load }/{ $max-load }
 operator-cli-dead-op = { $uid }  { $seq }  тип { $kind }  отложена { $parked-at }  { $reason }
 operator-cli-dead-ops-none = Подходящих мёртвых операций нет.
