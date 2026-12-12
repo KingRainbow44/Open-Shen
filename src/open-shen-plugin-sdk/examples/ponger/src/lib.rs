@@ -5,10 +5,30 @@ use open_shen_plugin_sdk::prelude::*;
 const PONG: &[u8] = b"pong";
 /// `<plugin> <service> <server id> <channel>`, kept in the local store.
 const LAST_KEY: &str = "last";
+/// `<service> <server id> <state>` of the last server change, when the grant allows it.
+const CHANGED_KEY: &str = "changed";
 
 struct Ponger;
 
 impl Plugin for Ponger {
+    fn init(cx: &Init) -> Result<(), String> {
+        // Only granted in the test that asks for it.
+        let _ = cx.listen(EventKind::NodeServerChanged, Mode::Deferred);
+        Ok(())
+    }
+
+    fn on_event(event: Event) {
+        let Event::NodeServerChanged(change) = event else {
+            return;
+        };
+
+        let changed = format!(
+            "{:?} {} {:?}",
+            change.server.kind, change.server.server_id, change.state
+        );
+        let _ = storage::local_set(CHANGED_KEY, Some(changed.as_bytes()));
+    }
+
     fn on_message(message: Message) {
         let sender = &message.sender;
         let last = format!(

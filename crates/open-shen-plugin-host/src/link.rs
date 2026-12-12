@@ -337,7 +337,10 @@ mod tests {
     use std::time::Instant;
 
     use open_shen_transport::hub::serve_hub;
-    use open_shen_transport::{BackendConfig, BrokerConfig, InProcessBus, ServerId, ServiceKind};
+    use open_shen_transport::proto::{ServerChange, ServerInfo};
+    use open_shen_transport::{
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Region, ServerId, ServiceKind,
+    };
     use tokio::sync::Semaphore;
     use tokio_util::sync::CancellationToken;
 
@@ -355,6 +358,7 @@ mod tests {
     const PINGER_GRANTS: &str = "message.send.ponger,command.register,storage.local";
     const PONGER: &str = "requires = [\"message.receive\", \"storage.local\"]";
     const PONGER_GRANTS: &str = "message.receive,storage.local";
+    const CHANGED: &str = "event.node.node.server_changed";
     const WORLD: u64 = 7;
 
     fn ping(channel: &str, payload: &[u8]) -> Message {
@@ -458,6 +462,103 @@ mod tests {
             delivery,
             ToWorld::Reply(_, Reply::Message(Err(HostError::NotLoaded)))
         ));
+    }
+
+    #[tokio::test]
+    async fn a_request_nobody_answers_times_out_after_the_wait_it_asked_for() {
+        let bus = InProcessBus::new();
+        let mut plugins = TestPlugins::new("link-timeout");
+        plugins.add("pinger", "pinger", PINGER, PINGER_GRANTS);
+        let host = plugins.host();
+        let (post, delivered) = worlds();
+        host.connect(&broker(&bus, 1), Some(post)).await.unwrap();
+        let silent = broker(&bus, 2);
+        let target = PluginTarget::Instance(ServiceKind::Game, ServerId::new(2).unwrap());
+        let route = target.request_route(silent.scope()).unwrap();
+        let mut held = silent.serve(&route, target.delivery()).await.unwrap();
+        tokio::spawn(async move {
+            let mut unanswered = Vec::new();
+            while let Some(request) = held.next().await {
+                unanswered.push(request);
+            }
+        });
+
+        let mut pinger = state(&host, "pinger", InstanceKind::World(WORLD));
+        let asked = Instant::now();
+        pinger
+            .request("ponger".into(), game(2), "ping".into(), Vec::new(), 50)
+            .unwrap();
+        let (_, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
+
+        assert!(matches!(
+            delivery,
+            ToWorld::Reply(_, Reply::Message(Err(HostError::Timeout)))
+        ));
+        assert!(asked.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn a_message_to_every_game_reaches_the_plugin_on_each() {
+        let bus = InProcessBus::new();
+        let mut sending = TestPlugins::new("link-every-1");
+        sending.add("pinger", "pinger", PINGER, PINGER_GRANTS);
+        let mut second = TestPlugins::new("link-every-2");
+        second.add("ponger", "ponger", PONGER, PONGER_GRANTS);
+        let mut third = TestPlugins::new("link-every-3");
+        third.add("ponger", "ponger", PONGER, PONGER_GRANTS);
+        let hosts = [sending.host_on(1), second.host_on(2), third.host_on(3)];
+        for (server, host) in (1..).zip(&hosts) {
+            host.connect(&broker(&bus, server), None).await.unwrap();
+        }
+
+        let mut pinger = state(&hosts[0], "pinger", InstanceKind::Service);
+        let every = Target::Every(WitKind::Game);
+        pinger
+            .send("ponger".into(), every, "hello".into(), Vec::new())
+            .unwrap();
+
+        for host in &hosts[1..] {
+            let last = eventually(|| local(host, "ponger", "last")).await;
+            assert_eq!(last, "pinger ServiceKind::Game 1 hello");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_node_reports_reaches_a_plugin_listening_for_it() {
+        let bus = InProcessBus::new();
+        let mut plugins = TestPlugins::new("link-server-changed");
+        let requires =
+            format!("requires = [\"message.receive\", \"storage.local\", \"{CHANGED}\"]");
+        plugins.add(
+            "ponger",
+            "ponger",
+            &requires,
+            &format!("{PONGER_GRANTS},{CHANGED}"),
+        );
+        let host = plugins.host();
+        host.connect(&broker(&bus, 1), None).await.unwrap();
+
+        let scope = Scope::Region(Region::new("dev").unwrap());
+        let identity = Identity::new(scope, ServiceKind::Node, ServerId::new(1).unwrap());
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let node = Broker::in_process(&bus, identity.unwrap(), &config);
+        let server = ServerInfo {
+            kind: ServiceKind::Gate as u32,
+            server_id: 4,
+            ..ServerInfo::default()
+        };
+        let notify = ServerChangedNotify {
+            server: Some(server),
+            change: ServerChange::UP,
+            ..ServerChangedNotify::default()
+        };
+        let topic = node.topic(&node::SERVER_CHANGED);
+        node.publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        let changed = eventually(|| local(&host, "ponger", "changed")).await;
+
+        assert_eq!(changed, "ServiceKind::Gate 4 ServerState::Up");
     }
 
     #[tokio::test]

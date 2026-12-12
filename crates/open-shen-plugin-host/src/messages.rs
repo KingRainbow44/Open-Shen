@@ -409,6 +409,35 @@ mod tests {
         assert!(matches!(slow, Err(HostError::Timeout)));
     }
 
+    #[tokio::test]
+    async fn sends_past_the_burst_are_refused_until_the_bucket_refills() {
+        let bus = open_shen_transport::InProcessBus::new();
+        let mut plugins = TestPlugins::new("messages-bucket");
+        let requires = "requires = [\"message.send.ponger\", \"command.register\"]";
+        plugins.add(
+            "pinger",
+            "pinger",
+            requires,
+            "message.send.ponger,command.register",
+        );
+        let host = plugins.host();
+        host.connect(&crate::testing::broker(&bus, 1), None)
+            .await
+            .unwrap();
+        let pinger = crate::testing::plugin(&host, "pinger");
+        let scope = &pinger.identity().scope;
+        let send = || {
+            let route = PluginTarget::Any(ServiceKind::Game).message_route(scope);
+            let message = PluginMessage::default();
+            pinger.send(Outgoing::Send { route: route.unwrap(), message })
+        };
+
+        let sent = (0..1_000).take_while(|_| send().is_ok()).count();
+
+        assert!((400..410).contains(&sent), "{sent} sent");
+        assert!(matches!(send(), Err(HostError::LimitReached(_))));
+    }
+
     #[test]
     fn a_message_out_of_bounds_or_grant_is_refused_before_it_is_sent() {
         let mut plugins = TestPlugins::new("messages-refused");
