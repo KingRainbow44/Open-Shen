@@ -10,7 +10,7 @@ use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
     OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
-    Unresolved, denied,
+    Text, Unresolved, denied,
 };
 use open_shen_i18n::Locale;
 use open_shen_transport::admin::{
@@ -177,10 +177,18 @@ impl Executed {
     }
 
     fn target(target: Option<PlayerSpec>, locale: Locale) -> Self {
+        const PLAYER_MARK: char = '\u{e000}';
+
         let (reply, target) = match target {
             Some(spec) => {
-                let player = [("player", spec.to_string().into())];
-                let set = locale.format("commands-target-set", &player);
+                // A private-use mark stands in for the player, so it keeps its color.
+                let player = [("player", PLAYER_MARK.to_string().into())];
+                let template = locale
+                    .format("commands-target-set", &player)
+                    .replace('{', "{{")
+                    .replace('}', "}}")
+                    .replace(PLAYER_MARK, "{player:player}");
+                let set = Text::template(&template, &[("player", &spec)]);
                 (Reply::success(set), TargetChange::Set(spec))
             }
             None => (
