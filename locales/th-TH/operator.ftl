@@ -146,3 +146,14 @@ operator-cli-target-invalid = ต้องการ uid, @<uid> หรือ off
 operator-cli-wait-stopped = หยุดรอเซิร์ฟเวอร์แล้ว เซิร์ฟเวอร์อาจยังเรียกใช้บรรทัดนั้นอยู่
 operator-cli-no-commands = โทเคนนี้เรียกใช้คำสั่งใดในภูมิภาคนี้ไม่ได้
 operator-cli-aliases = ชื่อแทน: { $aliases }
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = เปิดใช้ปลั๊กอิน '{ $id }' ({ $name } { $version }) หรือไม่? [y/N]
+operator-plugin-requires = ปลั๊กอิน '{ $id }' ต้องใช้สิทธิ์เหล่านี้จึงจะทำงานได้:
+operator-plugin-grant-required = ให้สิทธิ์ทั้งหมดหรือไม่? [y/N]
+operator-plugin-grant-optional = ให้สิทธิ์เสริม { $node } ด้วยหรือไม่? [y/N]
+operator-plugin-sandbox = การเข้าถึงระบบไฟล์ เครือข่าย และสภาพแวดล้อม (filesystem, network, env) ไม่มีให้เลือกที่นี่ แก้ไข [plugins.{ $id }.sandbox] ใน { $path } เพื่อให้สิทธิ์
+operator-plugin-declined = ปลั๊กอิน '{ $id }' ยังคงปิดอยู่ จะถามอีกครั้งเมื่อเริ่มครั้งถัดไป
+operator-plugin-enabled = เปิดใช้ปลั๊กอิน '{ $id }' ใน { $path } แล้ว
+operator-plugin-write-failed = เขียน { $path } ไม่ได้: { $error } ปลั๊กอิน '{ $id }' ทำงานจนกว่าเซิร์ฟเวอร์จะหยุด และจะถามอีกครั้งเมื่อเริ่มครั้งถัดไป

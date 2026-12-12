@@ -146,3 +146,14 @@ operator-cli-target-invalid = 應為 uid、@<uid> 或 off，但得到「{ $word 
 operator-cli-wait-stopped = 已停止等待伺服器。它可能仍會執行這一行。
 operator-cli-no-commands = 此權杖在此區域中不能執行任何指令。
 operator-cli-aliases = 別名：{ $aliases }。
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = 啟用外掛 '{ $id }'（{ $name } { $version }）？[y/N]
+operator-plugin-requires = 外掛 '{ $id }' 需要以下權限才能執行：
+operator-plugin-grant-required = 全部授予？[y/N]
+operator-plugin-grant-optional = 也授予選用權限 { $node }？[y/N]
+operator-plugin-sandbox = 這裡不提供檔案系統、網路和環境變數（filesystem、network、env）存取；如需授予，請編輯 { $path } 中的 [plugins.{ $id }.sandbox]。
+operator-plugin-declined = 外掛 '{ $id }' 維持關閉。下次啟動時會再次詢問。
+operator-plugin-enabled = 已在 { $path } 中啟用外掛 '{ $id }'。
+operator-plugin-write-failed = 無法寫入 { $path }：{ $error }。外掛 '{ $id }' 會執行到伺服器停止，下次啟動時會再次詢問。

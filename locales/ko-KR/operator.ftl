@@ -146,3 +146,14 @@ operator-cli-target-invalid = uid, @<uid> 또는 off가 필요하지만 "{ $word
 operator-cli-wait-stopped = 서버 대기를 멈췄습니다. 그 줄은 아직 실행될 수 있습니다.
 operator-cli-no-commands = 이 토큰은 이 리전에서 어떤 명령어도 실행할 수 없습니다.
 operator-cli-aliases = 별칭: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = 플러그인 '{ $id }'({ $name } { $version })을(를) 활성화할까요? [y/N]
+operator-plugin-requires = 플러그인 '{ $id }'을(를) 실행하려면 다음 권한이 필요합니다:
+operator-plugin-grant-required = 모두 부여할까요? [y/N]
+operator-plugin-grant-optional = 선택 권한 { $node }도 부여할까요? [y/N]
+operator-plugin-sandbox = 파일 시스템, 네트워크, 환경 변수(filesystem, network, env) 접근은 여기서 제공하지 않습니다. 부여하려면 { $path }의 [plugins.{ $id }.sandbox]를 편집하세요.
+operator-plugin-declined = 플러그인 '{ $id }'은(는) 꺼진 상태로 남습니다. 다음 시작 때 다시 묻습니다.
+operator-plugin-enabled = { $path }에서 플러그인 '{ $id }'을(를) 활성화했습니다.
+operator-plugin-write-failed = { $path }에 쓸 수 없습니다: { $error }. 플러그인 '{ $id }'은(는) 서버가 멈출 때까지 실행되며, 다음 시작 때 다시 묻습니다.

@@ -153,3 +153,14 @@ operator-cli-target-invalid = Attendu : un UID, @<uid> ou off, reçu : « { $
 operator-cli-wait-stopped = Attente du serveur interrompue. Il peut encore exécuter la ligne.
 operator-cli-no-commands = Ce jeton ne peut exécuter aucune commande dans cette région.
 operator-cli-aliases = Alias : { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Activer le plugin '{ $id }' ({ $name } { $version }) ? [y/N]
+operator-plugin-requires = Le plugin '{ $id }' a besoin de ces autorisations pour fonctionner :
+operator-plugin-grant-required = Les accorder toutes ? [y/N]
+operator-plugin-grant-optional = Accorder aussi l'autorisation facultative { $node } ? [y/N]
+operator-plugin-sandbox = L'accès au système de fichiers, au réseau et à l'environnement (filesystem, network, env) n'est pas proposé ici ; modifiez [plugins.{ $id }.sandbox] dans { $path } pour l'accorder.
+operator-plugin-declined = Le plugin '{ $id }' reste désactivé. La question sera reposée au prochain démarrage.
+operator-plugin-enabled = Plugin '{ $id }' activé dans { $path }.
+operator-plugin-write-failed = Impossible d'écrire { $path } : { $error }. Le plugin '{ $id }' tourne jusqu'à l'arrêt du serveur, et la question sera reposée au prochain démarrage.

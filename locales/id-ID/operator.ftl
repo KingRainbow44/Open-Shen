@@ -147,3 +147,14 @@ operator-cli-target-invalid = Diharapkan uid, @<uid>, atau off, tetapi mendapat 
 operator-cli-wait-stopped = Berhenti menunggu server. Server mungkin masih menjalankan baris itu.
 operator-cli-no-commands = Token ini tidak boleh menjalankan perintah apa pun di region ini.
 operator-cli-aliases = Alias: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Aktifkan plugin '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Plugin '{ $id }' membutuhkan izin berikut untuk berjalan:
+operator-plugin-grant-required = Berikan semuanya? [y/N]
+operator-plugin-grant-optional = Berikan juga izin opsional { $node }? [y/N]
+operator-plugin-sandbox = Akses sistem berkas, jaringan, dan lingkungan (filesystem, network, env) tidak ditawarkan di sini; sunting [plugins.{ $id }.sandbox] di { $path } untuk memberikannya.
+operator-plugin-declined = Plugin '{ $id }' tetap nonaktif. Anda akan ditanya lagi pada start berikutnya.
+operator-plugin-enabled = Plugin '{ $id }' diaktifkan di { $path }.
+operator-plugin-write-failed = Tidak dapat menulis { $path }: { $error }. Plugin '{ $id }' berjalan sampai server berhenti, dan Anda akan ditanya lagi pada start berikutnya.

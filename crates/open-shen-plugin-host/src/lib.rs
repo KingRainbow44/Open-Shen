@@ -1,6 +1,7 @@
 //! Runs Open Shen server plugins: WebAssembly components of the `open-shen:plugin` world.
 
 mod admin;
+mod admit;
 mod bindings;
 mod breaker;
 mod cache;
@@ -46,6 +47,7 @@ pub mod wit {
 }
 
 pub use admin::ReloadError;
+pub use admit::admit;
 pub use capability::{Capabilities, CapabilityError};
 pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};

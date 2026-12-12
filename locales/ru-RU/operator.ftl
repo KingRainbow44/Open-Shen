@@ -159,3 +159,14 @@ operator-cli-target-invalid = Ожидался uid, @<uid> или off, но по
 operator-cli-wait-stopped = Ожидание сервера прекращено. Сервер всё ещё может выполнить строку.
 operator-cli-no-commands = Этот токен не может выполнять команды в этом регионе.
 operator-cli-aliases = Псевдонимы: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Включить плагин '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Плагину '{ $id }' для работы нужны эти разрешения:
+operator-plugin-grant-required = Выдать их все? [y/N]
+operator-plugin-grant-optional = Выдать также необязательное разрешение { $node }? [y/N]
+operator-plugin-sandbox = Доступ к файловой системе, сети и окружению (filesystem, network, env) здесь не предлагается; чтобы выдать его, отредактируйте [plugins.{ $id }.sandbox] в { $path }.
+operator-plugin-declined = Плагин '{ $id }' остаётся выключенным. Вопрос повторится при следующем запуске.
+operator-plugin-enabled = Плагин '{ $id }' включён в { $path }.
+operator-plugin-write-failed = Не удалось записать { $path }: { $error }. Плагин '{ $id }' работает до остановки сервера, а вопрос повторится при следующем запуске.

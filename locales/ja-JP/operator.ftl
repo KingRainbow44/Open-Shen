@@ -146,3 +146,14 @@ operator-cli-target-invalid = uid、@<uid>、off のいずれかが必要です�
 operator-cli-wait-stopped = サーバーの待機をやめました。その行はまだ実行される可能性があります。
 operator-cli-no-commands = このトークンはこのリージョンでコマンドを実行できません。
 operator-cli-aliases = エイリアス：{ $aliases }。
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = プラグイン '{ $id }'（{ $name } { $version }）を有効にしますか? [y/N]
+operator-plugin-requires = プラグイン '{ $id }' の実行には次の権限が必要です:
+operator-plugin-grant-required = すべて付与しますか? [y/N]
+operator-plugin-grant-optional = 任意の権限 { $node } も付与しますか? [y/N]
+operator-plugin-sandbox = ファイルシステム、ネットワーク、環境変数（filesystem、network、env）へのアクセスはここでは提示しません。付与するには { $path } の [plugins.{ $id }.sandbox] を編集してください。
+operator-plugin-declined = プラグイン '{ $id }' は無効のままです。次回の起動時にもう一度確認します。
+operator-plugin-enabled = { $path } でプラグイン '{ $id }' を有効にしました。
+operator-plugin-write-failed = { $path } に書き込めませんでした: { $error }。プラグイン '{ $id }' はサーバーが停止するまで動作し、次回の起動時にもう一度確認します。

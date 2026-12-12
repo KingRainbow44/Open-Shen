@@ -146,3 +146,14 @@ operator-cli-target-invalid = 应为 uid、@<uid> 或 off，但得到“{ $word 
 operator-cli-wait-stopped = 已停止等待服务器。它可能仍会运行这一行。
 operator-cli-no-commands = 此令牌在此区域中不能运行任何命令。
 operator-cli-aliases = 别名：{ $aliases }。
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = 启用插件 '{ $id }'（{ $name } { $version }）？[y/N]
+operator-plugin-requires = 插件 '{ $id }' 需要以下权限才能运行：
+operator-plugin-grant-required = 全部授予？[y/N]
+operator-plugin-grant-optional = 也授予可选权限 { $node }？[y/N]
+operator-plugin-sandbox = 这里不提供文件系统、网络和环境变量（filesystem、network、env）访问；如需授予，请编辑 { $path } 中的 [plugins.{ $id }.sandbox]。
+operator-plugin-declined = 插件 '{ $id }' 保持关闭。下次启动时会再次询问。
+operator-plugin-enabled = 已在 { $path } 中启用插件 '{ $id }'。
+operator-plugin-write-failed = 无法写入 { $path }：{ $error }。插件 '{ $id }' 会运行到服务器停止，下次启动时会再次询问。

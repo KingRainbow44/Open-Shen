@@ -3188,6 +3188,7 @@ dependencies = [
  "open-shen-multi",
  "open-shen-node",
  "open-shen-player-core",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-resources",
@@ -3948,6 +3949,7 @@ dependencies = [
  "metrics",
  "open-shen-bootstrap",
  "open-shen-data",
+ "open-shen-i18n",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-transport",
@@ -3961,7 +3963,9 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
+ "toml_edit",
  "tracing",
+ "tracing-subscriber",
  "wasmtime",
  "wasmtime-wasi",
  "wasmtime-wasi-http",
@@ -6514,6 +6518,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

@@ -153,3 +153,14 @@ operator-cli-target-invalid = Se esperaba un UID, @<uid> u off, se recibió: «{
 operator-cli-wait-stopped = Se dejó de esperar al servidor. Puede que aún ejecute la línea.
 operator-cli-no-commands = Este token no puede ejecutar ningún comando en esta región.
 operator-cli-aliases = Alias: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = ¿Activar el plugin '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = El plugin '{ $id }' necesita estos permisos para funcionar:
+operator-plugin-grant-required = ¿Concederlos todos? [y/N]
+operator-plugin-grant-optional = ¿Conceder también el permiso opcional { $node }? [y/N]
+operator-plugin-sandbox = El acceso al sistema de archivos, la red y el entorno (filesystem, network, env) no se ofrece aquí; edita [plugins.{ $id }.sandbox] en { $path } para concederlo.
+operator-plugin-declined = El plugin '{ $id }' sigue desactivado. Se te volverá a preguntar en el próximo arranque.
+operator-plugin-enabled = Plugin '{ $id }' activado en { $path }.
+operator-plugin-write-failed = No se pudo escribir { $path }: { $error }. El plugin '{ $id }' funciona hasta que el servidor se detenga, y se te volverá a preguntar en el próximo arranque.

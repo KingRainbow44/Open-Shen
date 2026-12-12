@@ -154,3 +154,17 @@ operator-cli-target-invalid = Expected a uid, @<uid> or off, but got "{ $word }"
 operator-cli-wait-stopped = Stopped waiting for the server. It may still run the line.
 operator-cli-no-commands = This token may run no commands in this region.
 operator-cli-aliases = Aliases: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+# $name and $version are the plugin's own, from its manifest.
+operator-plugin-enable = Enable plugin '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Plugin '{ $id }' needs these capabilities to run:
+operator-plugin-grant-required = Grant all of them? [y/N]
+# $node is a capability, such as `storage.kv`, typed as is.
+operator-plugin-grant-optional = Also grant the optional capability { $node }? [y/N]
+operator-plugin-sandbox = Filesystem, network and env access are not offered here; edit [plugins.{ $id }.sandbox] in { $path } to grant them.
+operator-plugin-declined = Plugin '{ $id }' stays off. You are asked again at the next start.
+operator-plugin-enabled = Enabled plugin '{ $id }' in { $path }.
+# $error is the server's own account of the failure, in English.
+operator-plugin-write-failed = Could not write { $path }: { $error }. Plugin '{ $id }' runs until the server stops, and you are asked again at the next start.

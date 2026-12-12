@@ -148,3 +148,14 @@ operator-cli-target-invalid = Bir uid, @<uid> veya off bekleniyordu, ama "{ $wor
 operator-cli-wait-stopped = Sunucu artık beklenmiyor. Sunucu satırı yine de çalıştırabilir.
 operator-cli-no-commands = Bu belirteç bu bölgede hiçbir komut çalıştıramaz.
 operator-cli-aliases = Takma adlar: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = '{ $id }' eklentisi ({ $name } { $version }) etkinleştirilsin mi? [y/N]
+operator-plugin-requires = '{ $id }' eklentisinin çalışması için şu izinler gerekiyor:
+operator-plugin-grant-required = Hepsi verilsin mi? [y/N]
+operator-plugin-grant-optional = İsteğe bağlı { $node } izni de verilsin mi? [y/N]
+operator-plugin-sandbox = Dosya sistemi, ağ ve ortam (filesystem, network, env) erişimi burada sunulmaz; vermek için { $path } içindeki [plugins.{ $id }.sandbox] bölümünü düzenleyin.
+operator-plugin-declined = '{ $id }' eklentisi kapalı kalıyor. Bir sonraki başlatmada yeniden sorulacak.
+operator-plugin-enabled = '{ $id }' eklentisi { $path } içinde etkinleştirildi.
+operator-plugin-write-failed = { $path } yazılamadı: { $error }. '{ $id }' eklentisi sunucu durana kadar çalışır ve bir sonraki başlatmada yeniden sorulur.

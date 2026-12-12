@@ -128,6 +128,7 @@ tokio = "1.54.1"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 tokio-util = "0.7.20"
 toml = "1.2.1"
+toml_edit = "0.25.19"
 tonic = { version = "0.14.9", default-features = false }
 tonic-prost = "0.14.9"
 tonic-prost-build = "0.14.9"

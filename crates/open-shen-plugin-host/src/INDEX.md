@@ -13,6 +13,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   compiled again, the service instance moved to the new build on its thread with its snapshot,
   the old build kept when that fails; `ReloadError`), `set_enabled`, `statuses` and the
   `plugin.admin` answer (`PluginStatus` with the sandbox flags, state and fault count).
+- `admit.rs`: `admit`, the start-up pass over plugins in `[plugins] dir` that a process's roles
+  would run but `enabled` lacks: with a terminal, the enable and grant questions and the
+  `toml_edit` write-back of `enabled` and `grants`; without, one log line each.
 - `bindings.rs`: `bindgen!` over the SDK's `wit/` folder, re-exported as `wit`.
 - `breaker.rs`: `FaultWindow`: more than 5 faults inside 60 s trips the breaker.
 - `cache.rs`: `CompileCache` under `[plugins] cache_dir`, keyed by module hash and engine config;

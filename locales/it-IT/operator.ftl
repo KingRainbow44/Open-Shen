@@ -153,3 +153,14 @@ operator-cli-target-invalid = Atteso: un UID, @<uid> o off, ricevuto: «{ $word 
 operator-cli-wait-stopped = Attesa del server interrotta. Potrebbe comunque eseguire la riga.
 operator-cli-no-commands = Questo token non può eseguire alcun comando in questa regione.
 operator-cli-aliases = Alias: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Attivare il plugin '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Il plugin '{ $id }' ha bisogno di questi permessi per funzionare:
+operator-plugin-grant-required = Concederli tutti? [y/N]
+operator-plugin-grant-optional = Concedere anche il permesso facoltativo { $node }? [y/N]
+operator-plugin-sandbox = L'accesso a file system, rete e ambiente (filesystem, network, env) non viene offerto qui; modifica [plugins.{ $id }.sandbox] in { $path } per concederlo.
+operator-plugin-declined = Il plugin '{ $id }' resta disattivato. Ti verrà chiesto di nuovo al prossimo avvio.
+operator-plugin-enabled = Plugin '{ $id }' attivato in { $path }.
+operator-plugin-write-failed = Impossibile scrivere { $path }: { $error }. Il plugin '{ $id }' funziona finché il server non si ferma, e ti verrà chiesto di nuovo al prossimo avvio.

@@ -147,3 +147,14 @@ operator-cli-target-invalid = Cần một uid, @<uid> hoặc off, nhưng nhận 
 operator-cli-wait-stopped = Đã ngừng chờ máy chủ. Máy chủ có thể vẫn chạy dòng lệnh đó.
 operator-cli-no-commands = Token này không được chạy lệnh nào ở khu vực này.
 operator-cli-aliases = Bí danh: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Bật plugin '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Plugin '{ $id }' cần các quyền này để chạy:
+operator-plugin-grant-required = Cấp tất cả? [y/N]
+operator-plugin-grant-optional = Cấp cả quyền tùy chọn { $node }? [y/N]
+operator-plugin-sandbox = Quyền truy cập hệ thống tệp, mạng và môi trường (filesystem, network, env) không được đưa ra ở đây; hãy sửa [plugins.{ $id }.sandbox] trong { $path } để cấp.
+operator-plugin-declined = Plugin '{ $id }' vẫn tắt. Bạn sẽ được hỏi lại ở lần khởi động tiếp theo.
+operator-plugin-enabled = Đã bật plugin '{ $id }' trong { $path }.
+operator-plugin-write-failed = Không thể ghi { $path }: { $error }. Plugin '{ $id }' chạy đến khi máy chủ dừng, và bạn sẽ được hỏi lại ở lần khởi động tiếp theo.
