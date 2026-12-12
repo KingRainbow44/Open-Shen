@@ -31,7 +31,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `HomeOwnerFactsReq/Rsp`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
-- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner).
+- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); `LoginFailuresBin`, an sdk
+  login limit key's failure times.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
@@ -161,7 +162,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
   `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and `delete`
   take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
-  the key rule both backends share.
+  the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
   batch, the fence check then the write.

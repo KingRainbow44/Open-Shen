@@ -18,7 +18,7 @@ pub struct MemoryKv {
 struct Bucket {
     entries: BTreeMap<String, Stored>,
     last: u64,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fixtures"))]
     delay: Duration,
 }
 
@@ -47,13 +47,13 @@ impl MemoryKv {
     }
 
     /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fixtures"))]
     pub(crate) fn set_delay(&self, delay: Duration) {
         self.bucket().delay = delay;
     }
 
     async fn settle(&self) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "fixtures"))]
         {
             let delay = self.bucket().delay;
             if !delay.is_zero() {

@@ -290,6 +290,16 @@ impl Kv {
         }
     }
 
+    /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
+    #[cfg(feature = "fixtures")]
+    pub fn set_delay(&self, delay: Duration) {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            KvBackend::Nats(_) => panic!("only the in-process store can be slowed"),
+            KvBackend::Memory(kv) => kv.set_delay(delay),
+        }
+    }
+
     pub async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
         self.backend.get(key).await
     }
