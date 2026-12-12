@@ -547,9 +547,10 @@ An edit to `region-deploy.yml` must be carried across by hand on every update.
 ## A second sdk or dispatch
 
 Infra runs one sdk and one dispatch. Both register with every region's node under their server
-id, and `infra-deploy.yml` gives both the id `"1"`. A second copy with the same id is told that
-it has been superseded, and it shuts down. Each copy therefore needs its own
-`OPEN_SHEN__SERVER__ID`. Save this as `resources/compose/infra-scale.local.yml`:
+id, and `infra-deploy.yml` gives both the id `"1"`. The node keeps the newer start of an id, so a
+copy started with the same id replaces the original: the original is told that it has been
+superseded, and it shuts down. Each copy therefore needs its own `OPEN_SHEN__SERVER__ID`. Save
+this as `resources/compose/infra-scale.local.yml`:
 
 ```yaml
 services:
@@ -580,6 +581,9 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
   (`login_failures_per_account` and `login_failures_per_address`) allow twice the attempts across
   two copies, and the same holds for dispatch's `cur_region_limit_per_minute` and
   `cur_region_max_in_flight`. Lower them if the total matters.
+- Each sdk copy orders its own account and setting changes before it announces them, and does not
+  order them against the other copy's. Two copies changing the same account or setting at once
+  can reach the servers in either order.
 - Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
   for more than one sdk.
 
