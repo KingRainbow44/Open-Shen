@@ -688,7 +688,11 @@ mod tests {
     use open_shen_player_core::basic::open_state::OpenStateId;
     use open_shen_player_quest::state::QuestState;
     use open_shen_proto::Packet;
-    use open_shen_proto::game::ActionReasonType;
+    use open_shen_proto::game::{
+        AbilityInvocationsNotify, AbilityInvokeEntry, ActionReasonType, CombatInvocationsNotify,
+        CombatInvokeEntry,
+    };
+    use open_shen_transport::tunnel::{ClientSeq, OutFrame};
     use open_shen_types::{
         ConfigId, DungeonId, EntityCategory, EntityId, GroupId, Guid, ItemId, ItemLimitType,
         MonsterId, QuestId, SceneId, Uid, UnixMillis,
@@ -707,6 +711,7 @@ mod tests {
     use open_shen_ecs::prelude::Registrar;
 
     use super::*;
+    use crate::plugin::{GamePlugins, packet};
     use crate::plugin::testing::{Fixtures, GREETER, NOTHING, identity, init, world};
     #[cfg(feature = "feature-social")]
     use crate::plugin::testing::{LOGIN, SYSTEM_MESSAGE};
@@ -770,6 +775,74 @@ mod tests {
 
         println!("plugin_cost per login: no plugins {none:?}, unlistened {unlistened:?}");
         println!("plugin_cost per login: greeter listening {listened:?}");
+
+        let plugins = Fixtures::new("cost-unhooked")
+            .add("noop", "noop", &[], 0)
+            .load();
+        let (mut world_unhooked, _) = world(&plugins, NOTHING);
+        let unhooked = packet_cost(&mut world_unhooked, &plugins);
+
+        let rules = "pass combat_invocations_notify\npass ability_invocations_notify";
+        let fixtures = Fixtures::new("cost-hooked")
+            .add("packet_rules", "packet_rules", INVOCATION_READS, 0)
+            .configured("packet_rules", rules);
+        let plugins = fixtures.load();
+        let (mut world_hooked, _) = world(&plugins, NOTHING);
+        let hooked = packet_cost(&mut world_hooked, &plugins);
+
+        println!("plugin_cost per packet (to server, to client): unhooked {unhooked:?}");
+        println!("plugin_cost per packet (to server, to client): hooked both ways {hooked:?}");
+    }
+
+    const INVOCATION_READS: &[&str] = &[
+        "packet.read.combat_invocations_notify",
+        "packet.read.ability_invocations_notify",
+    ];
+
+    /// The invocation notifies through each direction's hooks, averaged over many.
+    fn packet_cost(world: &mut World, plugins: &GamePlugins) -> (Duration, Duration) {
+        const ROUNDS: u32 = 10_000;
+        const ENTRIES: usize = 48;
+        let ability = AbilityInvokeEntry {
+            entity_id: 16_777_217,
+            event_id: 3,
+            total_tick_time: 1.5,
+            ..AbilityInvokeEntry::default()
+        };
+        let notifies = [
+            Packet::from(CombatInvocationsNotify {
+                invoke_list: vec![CombatInvokeEntry::default(); ENTRIES],
+                ..CombatInvocationsNotify::default()
+            }),
+            Packet::from(AbilityInvocationsNotify {
+                invokes: vec![ability; ENTRIES],
+                ..AbilityInvocationsNotify::default()
+            }),
+        ];
+        let frames: Vec<OutFrame> = notifies
+            .iter()
+            .map(|notify| OutFrame::encode(notify, ClientSeq::NONE))
+            .collect();
+        let sent = ROUNDS * frames.len() as u32;
+
+        let started = Instant::now();
+        for _ in 0..ROUNDS {
+            for frame in &frames {
+                packet::inbound(world, plugins, UID, frame.kind, &frame.body);
+            }
+        }
+        let to_server = started.elapsed() / sent;
+
+        let started = Instant::now();
+        for _ in 0..ROUNDS {
+            for frame in &frames {
+                let (mut frame, mut receivers) = (frame.clone(), vec![UID]);
+                packet::outbound(world, plugins, &mut frame, &mut receivers);
+            }
+        }
+        let to_client = started.elapsed() / sent;
+
+        (to_server, to_client)
     }
 
     fn settled(world: &mut World, registry: &Registry) {
