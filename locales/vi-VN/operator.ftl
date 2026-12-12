@@ -40,6 +40,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, ví dụ `Scene
 operator-cli-proto-load-summary = `dir` là đường dẫn trên các máy gate.
 operator-cli-audit-list-summary = Mới nhất trước.
 operator-cli-audit-list-param-caller = Dạng ghi trong kiểm tra, ví dụ `token ops` hoặc `player 100000001`.
+operator-cli-plugins-summary = Plugin máy chủ, hỏi từng máy chủ trong khu vực.
+operator-cli-plugins-disable-summary = Cho đến khi được bật lại hoặc máy chủ của nó khởi động lại.
+operator-cli-plugins-reload-summary = Đọc lại thư mục của plugin; máy chủ nào có bản dựng mới bị lỗi sẽ giữ bản cũ.
+operator-cli-plugins-send-summary = Được gửi tới plugin dưới dạng tin nhắn từ `admin`.
+operator-cli-plugins-send-param-kind = Một loại máy chủ như `game`; bỏ trống là mọi loại có chạy plugin.
 operator-cli-run-summary = Chạy một dòng lệnh trên máy chủ game đã đăng ký nó.
 operator-cli-shell-summary = Gõ các dòng lệnh với tự hoàn thành bằng Tab cho đến Ctrl-D; chỉ văn bản, nên script dùng `run`.
 operator-cli-shell-param-uid = Người chơi mà các dòng lệnh nhắm đến cho đến khi `target` thay đổi.
@@ -112,6 +117,23 @@ operator-cli-dead-op-requeued = Đã đưa lại thao tác chết { $seq } vào 
 operator-cli-audit-none = Không có dòng kiểm tra nào khớp.
 operator-cli-audit-typed = đã gõ: { $line }
 operator-cli-audit-ran = đã chạy: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  không có plugin
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] đã tắt
+        [faulted] bị lỗi
+       *[running] đang chạy
+    }  lỗi { $faults }  sha256 { $sha256 }  quyền [{ $grants }]
+operator-cli-plugin-sandbox = hệ thống tệp [{ $filesystem }]  mạng [{ $network }]  biến môi trường [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: đã bật { $plugin }.
+operator-cli-plugin-disabled = { $kind } { $id }: đã tắt { $plugin }.
+operator-cli-plugin-reloaded = { $kind } { $id }: đã tải lại { $plugin }.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } thất bại: { $error }
+operator-cli-plugin-nowhere = Không máy chủ nào trong khu vực chạy plugin { $plugin }.
+operator-cli-plugin-sent = Đã gửi tin nhắn tới { $servers ->
+       *[other] { $servers } máy chủ
+    }.
 
 ## Shell
 

@@ -40,6 +40,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, örneğin `Scen
 operator-cli-proto-load-summary = `dir`, ağ geçidi sunucularındaki bir yoldur.
 operator-cli-audit-list-summary = En yeniler önce.
 operator-cli-audit-list-param-caller = Denetimdeki biçim, örneğin `token ops` veya `player 100000001`.
+operator-cli-plugins-summary = Sunucu eklentileri; bölgedeki her sunucuya sorulur.
+operator-cli-plugins-disable-summary = Yeniden etkinleştirilene ya da sunucusu yeniden başlayana kadar.
+operator-cli-plugins-reload-summary = Eklentinin klasörünü yeniden okur; yeni derlemesi başarısız olan sunucu eskisini korur.
+operator-cli-plugins-send-summary = Eklentiye `admin` kaynaklı bir mesaj olarak iletilir.
+operator-cli-plugins-send-param-kind = `game` gibi bir sunucu türü; boş bırakılırsa eklenti çalıştıran her tür.
 operator-cli-run-summary = Bir komut satırını onu kaydetmiş bir oyun sunucusunda çalıştırır.
 operator-cli-shell-summary = Ctrl-D'ye kadar Tab tamamlamalı komut satırları yazmanızı sağlar; yalnızca metin, bu yüzden betikler `run` kullanır.
 operator-cli-shell-param-uid = `target` değiştirene kadar satırların hedeflediği oyuncu.
@@ -112,6 +117,24 @@ operator-cli-dead-op-requeued = Oyuncu { $uid } için ölü işlem { $seq }, de�
 operator-cli-audit-none = Eşleşen denetim satırı yok.
 operator-cli-audit-typed = yazılan: { $line }
 operator-cli-audit-ran = çalıştırılan: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  eklenti yok
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] devre dışı
+        [faulted] arızalı
+       *[running] çalışıyor
+    }  hata { $faults }  sha256 { $sha256 }  izinler [{ $grants }]
+operator-cli-plugin-sandbox = dosya sistemi [{ $filesystem }]  ağ [{ $network }]  ortam [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } etkinleştirildi.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } devre dışı bırakıldı.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } yeniden yüklendi.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } başarısız: { $error }
+operator-cli-plugin-nowhere = Bölgedeki hiçbir sunucu { $plugin } eklentisini çalıştırmıyor.
+operator-cli-plugin-sent = Mesaj { $servers ->
+        [one] { $servers } sunucuya
+       *[other] { $servers } sunucuya
+    } gönderildi.
 
 ## Shell
 

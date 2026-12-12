@@ -40,6 +40,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, наприме�
 operator-cli-proto-load-summary = `dir` — путь на хостах шлюза.
 operator-cli-audit-list-summary = Сначала новые.
 operator-cli-audit-list-param-caller = Форма из журнала аудита, например `token ops` или `player 100000001`.
+operator-cli-plugins-summary = Серверные плагины, запрашиваемые у каждого сервера региона.
+operator-cli-plugins-disable-summary = До повторного включения или перезапуска его сервера.
+operator-cli-plugins-reload-summary = Заново читает папку плагина; сервер, на котором новая сборка не запустилась, сохраняет старую.
+operator-cli-plugins-send-summary = Доставляется плагину как сообщение от `admin`.
+operator-cli-plugins-send-param-kind = Тип сервера, например `game`; если не указан, все типы, запускающие плагины.
 operator-cli-run-summary = Выполняет командную строку на игровом сервере, который её зарегистрировал.
 operator-cli-shell-summary = Ввод командных строк с дополнением по Tab до Ctrl-D; только текст, поэтому в скриптах используйте `run`.
 operator-cli-shell-param-uid = Игрок, на которого направлены строки, пока `target` его не сменит.
@@ -122,6 +127,25 @@ operator-cli-dead-op-requeued = Мёртвая операция { $seq } сно�
 operator-cli-audit-none = Подходящих записей аудита нет.
 operator-cli-audit-typed = введено: { $line }
 operator-cli-audit-ran = выполнено: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  нет плагинов
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] отключён
+        [faulted] сбой
+       *[running] работает
+    }  сбоев { $faults }  sha256 { $sha256 }  права [{ $grants }]
+operator-cli-plugin-sandbox = файловая система [{ $filesystem }]  сеть [{ $network }]  окружение [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } включён.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } отключён.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } перезагружен.
+operator-cli-plugin-failed = { $kind } { $id }: ошибка { $plugin }: { $error }
+operator-cli-plugin-nowhere = Ни один сервер региона не запускает плагин { $plugin }.
+operator-cli-plugin-sent = Сообщение отправлено на { $servers ->
+        [one] { $servers } сервер
+        [few] { $servers } сервера
+       *[other] { $servers } серверов
+    }.
 
 ## Shell
 

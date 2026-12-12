@@ -63,6 +63,8 @@ pub enum Command {
     Audit(AuditCommand),
     #[command(subcommand)]
     ApiKey(ApiKeyCommand),
+    #[command(subcommand)]
+    Plugins(PluginsCommand),
     Run {
         #[arg(long)]
         uid: Option<u32>,
@@ -467,6 +469,29 @@ pub enum ApiKeyCommand {
     List,
     Revoke {
         name: String,
+    },
+}
+
+/// Server plugins, asked of every server of the region.
+#[derive(Debug, Subcommand)]
+pub enum PluginsCommand {
+    List,
+    Enable {
+        plugin: String,
+    },
+    Disable {
+        plugin: String,
+    },
+    Reload {
+        plugin: String,
+    },
+    Send {
+        plugin: String,
+        channel: String,
+        #[arg(default_value = "")]
+        payload: String,
+        #[arg(long, default_value = "")]
+        kind: String,
     },
 }
 

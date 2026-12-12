@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, como en `SceneE
 operator-cli-proto-load-summary = `dir` es una ruta en los hosts gate.
 operator-cli-audit-list-summary = Los más recientes primero.
 operator-cli-audit-list-param-caller = La forma de auditoría, como `token ops` o `player 100000001`.
+operator-cli-plugins-summary = Plugins de servidor, consultados en cada servidor de la región.
+operator-cli-plugins-disable-summary = Hasta que se vuelva a activar o se reinicie su servidor.
+operator-cli-plugins-reload-summary = Vuelve a leer la carpeta del plugin; un servidor cuya nueva compilación falla conserva la anterior.
+operator-cli-plugins-send-summary = Se entrega al plugin como mensaje de `admin`.
+operator-cli-plugins-send-param-kind = Un tipo de servidor como `game`; si se omite, todos los tipos que ejecutan plugins.
 operator-cli-run-summary = Ejecuta una línea de comando en un juego que la registró.
 operator-cli-shell-summary = Escribe líneas de comando con autocompletado con Tab hasta Ctrl-D; solo texto, así que los scripts usan `run`.
 operator-cli-shell-param-uid = El jugador al que apuntan las líneas hasta que `target` lo cambie.
@@ -117,6 +122,24 @@ operator-cli-dead-op-requeued = Operación muerta { $seq } puesta otra vez en co
 operator-cli-audit-none = Ninguna fila de auditoría coincide.
 operator-cli-audit-typed = escrito: { $line }
 operator-cli-audit-ran = ejecutado: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  sin plugins
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] desactivado
+        [faulted] averiado
+       *[running] en marcha
+    }  fallos { $faults }  sha256 { $sha256 }  permisos [{ $grants }]
+operator-cli-plugin-sandbox = sistema de archivos [{ $filesystem }]  red [{ $network }]  entorno [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } activado.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } desactivado.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } recargado.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } falló: { $error }
+operator-cli-plugin-nowhere = Ningún servidor de la región ejecuta el plugin { $plugin }.
+operator-cli-plugin-sent = Mensaje enviado a { $servers ->
+        [one] { $servers } servidor
+       *[other] { $servers } servidores
+    }.
 
 ## Shell
 
