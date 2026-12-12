@@ -150,8 +150,7 @@ Paths are under `/api/v1`. "Package" is the builder that owns the handler.
 
 Request and response bodies are in `src/open-shen-sdk/openapi.json`; `src/api/view.rs` holds
 `AccountView` (`Account`), `SessionView` (`Session`) and `SignedIn`. Each operation's
-`x-error-codes` lists the codes it may answer, besides `not_found`, `method_not_allowed` and
-`not_implemented`.
+`x-error-codes` lists the codes it may answer, besides `not_found` and `method_not_allowed`.
 
 ## Tokens
 
@@ -221,7 +220,6 @@ the game's `Retcode` where one fits, `details` an object. `rate_limited` also se
 | `bad_request` | 400 | | The request is not valid. | `reason` |
 | `not_found` | 404 | | There is no such endpoint. | |
 | `method_not_allowed` | 405 | | The endpoint does not take this method. | (`Allow` header) |
-| `not_implemented` | 501 | | This endpoint is not implemented yet. | |
 | `internal` | 500 | 1 `SVR_ERROR` | Something went wrong. Please try again later. | |
 | `unavailable` | 503 | 6 `SYSTEM_BUSY` | The account service did not answer in time. | |
 | `invalid_api_key` | 401 | | The API key is missing or not valid. | |

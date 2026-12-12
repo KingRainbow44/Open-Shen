@@ -3,7 +3,7 @@
   "info": {
     "title": "Open Shen account API",
     "version": "1.0.0",
-    "description": "The sdk's account API for a custom website. Public operations are called by the player's browser (CORS from `[sdk.frontend] cors_origins`, limited per address); api-key operations by the website's own server. Every error answers the `Error` body with the status of its code; `x-error-codes` lists them all. Until its package lands, an operation answers `not_implemented`."
+    "description": "The sdk's account API for a custom website. Public operations are called by the player's browser (CORS from `[sdk.frontend] cors_origins`, limited per address); api-key operations by the website's own server. Every error answers the `Error` body with the status of its code; `x-error-codes` lists them all."
   },
   "servers": [
     {
@@ -1609,7 +1609,6 @@
               "bad_request",
               "not_found",
               "method_not_allowed",
-              "not_implemented",
               "internal",
               "unavailable",
               "invalid_api_key",
@@ -2074,12 +2073,6 @@
       "status": 405,
       "retcode": null,
       "message": "The endpoint does not take this method."
-    },
-    {
-      "code": "not_implemented",
-      "status": 501,
-      "retcode": null,
-      "message": "This endpoint is not implemented yet."
     },
     {
       "code": "internal",

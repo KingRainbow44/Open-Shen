@@ -17,7 +17,6 @@ pub enum ErrorCode {
     BadRequest,
     NotFound,
     MethodNotAllowed,
-    NotImplemented,
     Internal,
     Unavailable,
     InvalidApiKey,
@@ -47,11 +46,10 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 29] = [
         Self::BadRequest,
         Self::NotFound,
         Self::MethodNotAllowed,
-        Self::NotImplemented,
         Self::Internal,
         Self::Unavailable,
         Self::InvalidApiKey,
@@ -85,7 +83,6 @@ impl ErrorCode {
             Self::BadRequest => "bad_request",
             Self::NotFound => "not_found",
             Self::MethodNotAllowed => "method_not_allowed",
-            Self::NotImplemented => "not_implemented",
             Self::Internal => "internal",
             Self::Unavailable => "unavailable",
             Self::InvalidApiKey => "invalid_api_key",
@@ -145,7 +142,6 @@ impl ErrorCode {
             | Self::LastSignInMethod => StatusCode::CONFLICT,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::NotImplemented => StatusCode::NOT_IMPLEMENTED,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -170,7 +166,6 @@ impl ErrorCode {
             Self::BadRequest => "The request is not valid.",
             Self::NotFound => "There is no such endpoint.",
             Self::MethodNotAllowed => "The endpoint does not take this method.",
-            Self::NotImplemented => "This endpoint is not implemented yet.",
             Self::Internal => "Something went wrong. Please try again later.",
             Self::Unavailable => "The account service did not answer in time.",
             Self::InvalidApiKey => "The API key is missing or not valid.",
@@ -216,10 +211,6 @@ impl ApiError {
     pub fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.details.insert(key.to_owned(), value.into());
         self
-    }
-
-    pub fn not_implemented() -> Self {
-        Self::new(ErrorCode::NotImplemented)
     }
 
     pub fn bad_request(reason: impl Into<String>) -> Self {
