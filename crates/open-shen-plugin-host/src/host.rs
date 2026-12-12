@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use open_shen_bootstrap::{PluginConfig, PluginsConfig};
@@ -49,7 +50,9 @@ pub(crate) struct Reloader {
     pub(crate) clock: Clock,
     pub(crate) raised: &'static [EventKind],
     pub(crate) messaging: Arc<Messaging>,
-    pub(crate) reloads: watch::Sender<u64>,
+    reloads: watch::Sender<u64>,
+    /// The same count, read on every packet without the watch's lock.
+    reloaded: AtomicU64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -114,6 +117,7 @@ impl PluginHost {
             raised,
             messaging: Arc::clone(&messaging),
             reloads: watch::Sender::new(0),
+            reloaded: AtomicU64::new(0),
         };
         let mut host = Self {
             plugins: Vec::new(),
@@ -178,7 +182,15 @@ impl PluginHost {
 
     /// How many reloads have succeeded so far.
     pub fn reloaded(&self) -> u64 {
-        *self.reloader.reloads.borrow()
+        self.reloader.reloaded.load(Ordering::Acquire)
+    }
+}
+
+impl Reloader {
+    /// Counts a reload that worked and wakes whoever follows them.
+    pub(crate) fn record(&self) {
+        let reloaded = self.reloaded.fetch_add(1, Ordering::AcqRel) + 1;
+        self.reloads.send_replace(reloaded);
     }
 }
 

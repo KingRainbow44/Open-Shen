@@ -26,14 +26,17 @@ pub enum ReloadError {
     Load(#[from] LoadError),
     #[error("the new build's service instance: {0}")]
     Start(String),
+    #[error("the service instance gave no answer in {0:?}, it moves over once it does")]
+    Pending(Duration),
 }
 
 impl PluginHost {
     /// Reads the plugin's folder again and swaps its service instance to the new build at once.
     ///
-    /// The other instances move over at their next call; the old build runs on when this fails.
+    /// The other instances move over at their next call.
+    /// The old build runs on when this fails, but not when the swap is only `Pending`.
     pub fn reload(&self, id: &PluginId) -> Result<(), ReloadError> {
-        reload(&self.plugins, &self.reloader, id)
+        reload(&self.plugins, &self.reloader, id, RELOAD_WAIT)
     }
 
     /// False when no plugin of this id runs here.
@@ -45,7 +48,7 @@ impl PluginHost {
 /// Admin's call, answered on a blocking thread: a reload compiles and waits for `init`.
 pub(crate) fn answer(
     plugins: &[Arc<LoadedPlugin>],
-    reloader: &Reloader,
+    reloader: &Arc<Reloader>,
     request: &PluginAdminReq,
 ) -> PluginAdminRsp {
     let done = |result| PluginAdminRsp { result, ..PluginAdminRsp::default() };
@@ -60,7 +63,7 @@ pub(crate) fn answer(
     let found = match request.op {
         PluginAdminOp::ENABLE => set_enabled(plugins, &id, true),
         PluginAdminOp::DISABLE => set_enabled(plugins, &id, false),
-        _ => match reload(plugins, reloader, &id) {
+        _ => match reload(plugins, reloader, &id, RELOAD_WAIT) {
             Ok(()) => true,
             Err(ReloadError::NotLoaded) => false,
             Err(error) => {
@@ -100,26 +103,29 @@ fn set_enabled(plugins: &[Arc<LoadedPlugin>], id: &PluginId, enabled: bool) -> b
 
 fn reload(
     plugins: &[Arc<LoadedPlugin>],
-    reloader: &Reloader,
+    reloader: &Arc<Reloader>,
     id: &PluginId,
+    wait: Duration,
 ) -> Result<(), ReloadError> {
     let plugin = find(plugins, id).ok_or(ReloadError::NotLoaded)?;
-    let reloaded = swap(plugin, reloader, id);
+    let reloaded = swap(plugin, reloader, id, wait);
     let _entered = plugin.log.span().enter();
-    if let Err(error) = &reloaded {
-        warn!("plugin reload failed, the old build runs on: {error}");
-        return reloaded;
+    match &reloaded {
+        Ok(()) => {}
+        Err(pending @ ReloadError::Pending(_)) => warn!("plugin reload not settled yet: {pending}"),
+        Err(error) => warn!("plugin reload failed, the old build runs on: {error}"),
     }
 
-    plugin.clear_faults();
-    drop(_entered);
-    announce(plugin);
-    reloader.reloads.send_modify(|count| *count += 1);
-
-    Ok(())
+    reloaded
 }
 
-fn swap(plugin: &LoadedPlugin, reloader: &Reloader, id: &PluginId) -> Result<(), ReloadError> {
+/// Settles on the service thread, so a swap that lands after `wait` still counts.
+fn swap(
+    plugin: &Arc<LoadedPlugin>,
+    reloader: &Arc<Reloader>,
+    id: &PluginId,
+    wait: Duration,
+) -> Result<(), ReloadError> {
     let env = LoadEnv::new(
         &reloader.config,
         &reloader.identity,
@@ -130,21 +136,33 @@ fn swap(plugin: &LoadedPlugin, reloader: &Reloader, id: &PluginId) -> Result<(),
     let code = Arc::new(env.code(id, plugin.config())?.ok_or(ReloadError::NotHere)?);
 
     let (adopted, outcome) = mpsc::channel();
+    let (swapped, reloads) = (Arc::clone(plugin), Arc::clone(reloader));
     plugin
         .run_on_service(move |instance| {
-            let _ = adopted.send(instance.adopt(code));
+            let adoption = instance.adopt(code);
+            if adoption.is_ok() {
+                settle(&swapped, &reloads);
+            }
+            let _ = adopted.send(adoption);
         })
         .map_err(|error| ReloadError::Start(format!("{error:?}")))?;
 
-    match outcome.recv_timeout(RELOAD_WAIT) {
+    match outcome.recv_timeout(wait) {
         Ok(Ok(())) => Ok(()),
         Ok(Err(fault)) => Err(ReloadError::Start(format!(
             "{}: {}",
             fault.kind.label(),
             fault.detail
         ))),
-        Err(_) => Err(ReloadError::Start(format!("no answer in {RELOAD_WAIT:?}"))),
+        Err(_) => Err(ReloadError::Pending(wait)),
     }
+}
+
+/// What a swap that worked changes beside the build: the breaker, the load log and the count.
+fn settle(plugin: &LoadedPlugin, reloader: &Reloader) {
+    plugin.clear_faults();
+    announce(plugin);
+    reloader.record();
 }
 
 fn status(plugin: &LoadedPlugin) -> PluginStatus {
@@ -182,7 +200,7 @@ mod tests {
 
     use super::*;
     use crate::instance::{CallError, PluginInstance};
-    use crate::testing::{Loaded, TestPlugins, fixture};
+    use crate::testing::{Loaded, TestPlugins, fixture, manifest_text};
     use crate::wit::commands::{CommandCall, CommandReply};
     use crate::wit::events::{Event, MonsterDeath};
     use crate::wit::types::Vec3;
@@ -279,6 +297,57 @@ mod tests {
 
         assert!(!on_service(plugin, |instance| instance.is_stale()));
         assert_eq!(on_service(plugin, kills), "7 killed 1 monsters.");
+    }
+
+    #[test]
+    fn a_reload_answered_after_the_wait_still_counts_once_it_lands() {
+        let loaded = counter("reload-late", true);
+        let plugin = loaded.plugin();
+        let (release, released) = mpsc::channel::<()>();
+        plugin
+            .run_on_service(move |_| {
+                let _ = released.recv();
+            })
+            .unwrap();
+
+        let late = reload(
+            loaded.host.plugins(),
+            &loaded.host.reloader,
+            plugin.id(),
+            Duration::ZERO,
+        );
+        release.send(()).unwrap();
+        on_service(plugin, |_| ());
+
+        assert!(matches!(late, Err(ReloadError::Pending(_))), "{late:?}");
+        assert_eq!(loaded.host.reloaded(), 1);
+        assert!(!on_service(plugin, |instance| instance.is_stale()));
+    }
+
+    #[test]
+    fn a_new_build_whose_init_fails_leaves_the_old_one_running() {
+        let mut plugins = TestPlugins::new("reload-init-fails");
+        let requires = format!("requires = [\"{MONSTER_DIED}\", \"{COMMANDS}\"]");
+        let grants = [MONSTER_DIED, COMMANDS].join(",");
+        plugins.add("kill_counter", "kill_counter", &requires, &grants);
+        let host = plugins.host();
+        let plugin = Arc::clone(&host.plugins()[0]);
+        on_service(&plugin, |instance| instance.on_event(&kill())).unwrap();
+        let before = plugin.code();
+        // Without `command.register` required, the new build's `init` can't add `kills`.
+        let manifest = manifest_text("kill_counter", &format!("requires = [\"{MONSTER_DIED}\"]"));
+        let folder = plugins.config.dir.join("kill_counter");
+        fs::write(folder.join("plugin.toml"), manifest).unwrap();
+
+        let reloaded = host.reload(plugin.id());
+
+        assert!(
+            matches!(reloaded, Err(ReloadError::Start(_))),
+            "{reloaded:?}"
+        );
+        assert!(Arc::ptr_eq(&before, &plugin.code()));
+        assert_eq!(host.reloaded(), 0);
+        assert_eq!(on_service(&plugin, kills), "7 killed 1 monsters.");
     }
 
     #[test]
