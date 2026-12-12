@@ -8,96 +8,141 @@ use tokio::time::Instant;
 use crate::kv::{KvEntry, KvError, Revision};
 
 /// The all-in-one's bucket, held by its `InProcessBus`.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct MemoryKv {
     bucket: Arc<Mutex<Bucket>>,
+    ttl: Option<Duration>,
 }
 
 #[derive(Default)]
 struct Bucket {
     entries: BTreeMap<String, Stored>,
     last: u64,
-    ttl: Option<Duration>,
+    #[cfg(test)]
+    delay: Duration,
 }
 
+/// A `None` value is a delete marker, kept until it expires as JetStream keeps it.
 struct Stored {
-    value: Bytes,
+    value: Option<Bytes>,
     revision: Revision,
     expires: Option<Instant>,
 }
 
 impl MemoryKv {
+    pub(crate) fn new(ttl: Option<Duration>) -> Self {
+        Self { bucket: Arc::default(), ttl }
+    }
+
     fn bucket(&self) -> MutexGuard<'_, Bucket> {
         self.bucket.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn set_ttl(&self, ttl: Option<Duration>) {
-        self.bucket().ttl = ttl;
-    }
-
     pub(crate) fn ttl(&self) -> Option<Duration> {
-        self.bucket().ttl
+        self.ttl
     }
 
-    pub(crate) fn get(&self, key: &str) -> Option<KvEntry> {
-        let mut bucket = self.bucket();
-        let stored = bucket.live(key)?;
-
-        Some(stored.entry(key))
+    /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
+    #[cfg(test)]
+    pub(crate) fn set_delay(&self, delay: Duration) {
+        self.bucket().delay = delay;
     }
 
-    pub(crate) fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError> {
+    async fn settle(&self) {
+        #[cfg(test)]
+        {
+            let delay = self.bucket().delay;
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
+        }
+    }
+
+    pub(crate) async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
+        self.settle().await;
         let mut bucket = self.bucket();
-        if bucket.live(key).is_some() {
+
+        Ok(bucket.last_write(key).and_then(|stored| stored.entry(key)))
+    }
+
+    pub(crate) async fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if bucket
+            .last_write(key)
+            .is_some_and(|stored| stored.value.is_some())
+        {
             return Err(KvError::Exists);
         }
 
-        Ok(bucket.write(key, value))
+        Ok(bucket.write(key, Some(value), self.ttl))
     }
 
-    pub(crate) fn update(
+    pub(crate) async fn update(
         &self,
         key: &str,
         value: Bytes,
         expected: Revision,
     ) -> Result<Revision, KvError> {
+        self.settle().await;
         let mut bucket = self.bucket();
-        let current = bucket.live(key).map(|stored| stored.revision);
-        if current != Some(expected) {
+        if bucket.revision(key) != Some(expected) {
             return Err(KvError::Conflict);
         }
 
-        Ok(bucket.write(key, value))
+        Ok(bucket.write(key, Some(value), self.ttl))
     }
 
-    pub(crate) fn delete(&self, key: &str, expected: Option<Revision>) -> Result<(), KvError> {
+    pub(crate) async fn delete(
+        &self,
+        key: &str,
+        expected: Option<Revision>,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
         let mut bucket = self.bucket();
-        let current = bucket.live(key).map(|stored| stored.revision);
-        if expected.is_some_and(|expected| current != Some(expected)) {
+        if expected.is_some_and(|expected| bucket.revision(key) != Some(expected)) {
             return Err(KvError::Conflict);
         }
 
-        bucket.entries.remove(key);
-
-        Ok(())
+        Ok(bucket.write(key, None, self.ttl))
     }
 
-    pub(crate) fn scan(&self, prefix: &str) -> Vec<KvEntry> {
+    pub(crate) async fn put(
+        &self,
+        key: &str,
+        value: Bytes,
+        fence: Option<(&str, Revision)>,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if let Some((fence_key, held)) = fence
+            && bucket.revision(fence_key) != Some(held)
+        {
+            return Err(KvError::Fenced);
+        }
+
+        Ok(bucket.write(key, Some(value), self.ttl))
+    }
+
+    pub(crate) async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
+        self.settle().await;
         let mut bucket = self.bucket();
         let now = Instant::now();
         bucket.entries.retain(|_, stored| !stored.expired(now));
 
         let under = bucket.entries.range(prefix.to_owned()..);
-        under
+        let entries = under
             .take_while(|(key, _)| key.starts_with(prefix))
-            .map(|(key, stored)| stored.entry(key))
-            .collect()
+            .filter_map(|(key, stored)| stored.entry(key))
+            .collect();
+
+        Ok(entries)
     }
 }
 
 impl Bucket {
-    /// Drops the key first when it has expired.
-    fn live(&mut self, key: &str) -> Option<&Stored> {
+    /// The key's newest write, a delete marker included; drops it first once expired.
+    fn last_write(&mut self, key: &str) -> Option<&Stored> {
         let now = Instant::now();
         if self
             .entries
@@ -110,10 +155,14 @@ impl Bucket {
         self.entries.get(key)
     }
 
-    fn write(&mut self, key: &str, value: Bytes) -> Revision {
+    fn revision(&mut self, key: &str) -> Option<Revision> {
+        self.last_write(key).map(|stored| stored.revision)
+    }
+
+    fn write(&mut self, key: &str, value: Option<Bytes>, ttl: Option<Duration>) -> Revision {
         self.last += 1;
         let revision = Revision::from_sequence(self.last);
-        let expires = self.ttl.map(|ttl| Instant::now() + ttl);
+        let expires = ttl.map(|ttl| Instant::now() + ttl);
         self.entries
             .insert(key.to_owned(), Stored { value, revision, expires });
 
@@ -126,11 +175,13 @@ impl Stored {
         self.expires.is_some_and(|expires| expires <= now)
     }
 
-    fn entry(&self, key: &str) -> KvEntry {
-        KvEntry {
+    fn entry(&self, key: &str) -> Option<KvEntry> {
+        let value = self.value.clone()?;
+
+        Some(KvEntry {
             key: key.to_owned(),
-            value: self.value.clone(),
+            value,
             revision: self.revision,
-        }
+        })
     }
 }

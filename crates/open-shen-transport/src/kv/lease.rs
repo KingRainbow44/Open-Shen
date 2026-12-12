@@ -6,27 +6,23 @@ use open_shen_protobuf::Message;
 use crate::kv::{Kv, KvError, Revision};
 use crate::proto::LeaseBin;
 
-/// The revision a lease's create got: a later owner of the same key always holds a higher one.
+/// The state bucket's incarnation, then the fence key's revision: a later takeover ranks higher.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct LeaseTerm(NonZeroU64);
+pub struct LeaseTerm {
+    incarnation: u64,
+    revision: NonZeroU64,
+}
 
 impl LeaseTerm {
     /// The all-in-one's only term, since nothing ever takes a partition from it.
-    pub const LOCAL: Self = Self(NonZeroU64::MIN);
-
-    pub const fn get(self) -> u64 {
-        self.0.get()
-    }
+    pub const LOCAL: Self = Self { incarnation: 0, revision: NonZeroU64::MIN };
 }
 
-/// One held key, kept by renewing it within the bucket's ttl.
-///
-/// Not released on drop: an owner that dies leaves it to expire.
+/// One held key, kept by renewing it within the bucket's ttl; an owner that dies lets it expire.
 #[derive(Debug)]
 pub struct Lease {
     key: String,
     owner: String,
-    term: LeaseTerm,
     revision: Revision,
 }
 
@@ -34,9 +30,27 @@ impl Lease {
     pub fn key(&self) -> &str {
         &self.key
     }
+}
+
+/// A partition owner's right to write its state, refused by `Kv::put_fenced` after a takeover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tenure {
+    fence_key: Option<String>,
+    term: LeaseTerm,
+}
+
+impl Tenure {
+    /// The all-in-one's tenure: nothing takes over, so its writes go unchecked.
+    pub const LOCAL: Self = Self { fence_key: None, term: LeaseTerm::LOCAL };
 
     pub fn term(&self) -> LeaseTerm {
         self.term
+    }
+
+    pub(crate) fn fence(&self) -> Option<(&str, Revision)> {
+        let key = self.fence_key.as_deref()?;
+
+        Some((key, Revision(self.term.revision)))
     }
 }
 
@@ -70,7 +84,6 @@ impl Kv {
         Ok(Some(Lease {
             key: key.to_owned(),
             owner: owner.to_owned(),
-            term: LeaseTerm(revision.0),
             revision,
         }))
     }
@@ -86,9 +99,25 @@ impl Kv {
     /// A lease already lost is not an error.
     pub async fn release(&self, lease: Lease) -> Result<(), KvError> {
         match self.delete(&lease.key, Some(lease.revision)).await {
-            Ok(()) | Err(KvError::Conflict) => Ok(()),
+            Ok(_) | Err(KvError::Conflict) => Ok(()),
             Err(error) => Err(error),
         }
+    }
+
+    /// Bumps `lease`'s fence key in this state bucket, fencing off every earlier owner's writes.
+    pub async fn take_over(&self, lease: &Lease) -> Result<Tenure, KvError> {
+        let fence_key = format!("fence.{}", lease.key);
+        let value = lease_value(&lease.owner);
+        let revision = match self.get(&fence_key).await? {
+            Some(entry) => self.update(&fence_key, value, entry.revision).await?,
+            None => self.create(&fence_key, value).await?,
+        };
+        // Read after the write: a bucket recreated in between already dropped our fence key.
+        let incarnation = self.incarnation().await?;
+
+        let term = LeaseTerm { incarnation, revision: revision.0 };
+
+        Ok(Tenure { fence_key: Some(fence_key), term })
     }
 }
 
@@ -102,18 +131,30 @@ fn lease_value(owner: &str) -> Bytes {
 mod tests {
     use super::*;
 
-    fn term(revision: u64) -> LeaseTerm {
-        LeaseTerm(NonZeroU64::new(revision).unwrap())
+    fn term(incarnation: u64, revision: u64) -> LeaseTerm {
+        LeaseTerm {
+            incarnation,
+            revision: NonZeroU64::new(revision).unwrap(),
+        }
     }
 
     #[test]
     fn a_fence_refuses_a_term_older_than_one_it_admitted() {
         let mut fence = Fence::default();
 
-        assert!(fence.admit(term(5)));
-        assert!(fence.admit(term(5)));
-        assert!(!fence.admit(term(4)));
-        assert!(fence.admit(term(9)));
-        assert!(!fence.admit(term(5)));
+        assert!(fence.admit(term(0, 5)));
+        assert!(fence.admit(term(0, 5)));
+        assert!(!fence.admit(term(0, 4)));
+        assert!(fence.admit(term(0, 9)));
+        assert!(!fence.admit(term(0, 5)));
+    }
+
+    #[test]
+    fn a_recreated_bucket_outranks_every_term_of_the_one_before() {
+        let mut fence = Fence::default();
+
+        assert!(fence.admit(term(1, 900)));
+        assert!(fence.admit(term(2, 3)));
+        assert!(!fence.admit(term(1, 901)));
     }
 }

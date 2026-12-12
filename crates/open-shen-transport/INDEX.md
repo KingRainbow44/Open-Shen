@@ -144,15 +144,21 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and
   `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
-- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`; `LeaseTerm` (the create's
-  revision, `LOCAL` for the all-in-one) and `Fence`, which drops an answer from an older term.
+- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`, `take_over` (bumps the
+  lease's fence key in the state bucket); `Tenure`, what `Kv::put_fenced` checks; `LeaseTerm`
+  (the state bucket's incarnation and the fence revision, `LOCAL` for the all-in-one) and `Fence`,
+  which drops an answer from an older term.
 - `src/kv/leases.rs`: `Leases` (`local`, `shared`, `run`) and `LeaseEvent`: claims its share of a
-  `PartitionMap` among the live members, renews every ttl / 3, loses at ttl / 2, serves one ttl
-  after winning, releases on stop.
-- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions and expiry.
+  `PartitionMap` once the live member count held for one ttl, renews all leases at once every
+  ttl / 3, gives each up on its own timer at ttl / 2 after its last renew, serves one ttl after
+  winning, releases on stop.
+- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
+  expiry.
 - `src/kv/mod.rs`: `Kv` (`open` on the broker's backend, `get`, `create`, `update`, `delete`,
-  `scan`), `Revision`, `KvEntry`, `KvError` and the key rule both backends share.
-- `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`.
+  `put_fenced`, `scan`), `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the key rule both
+  backends share.
+- `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
+  call bounded by a timeout under the bucket's ttl.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `all`, `REGION`,
@@ -192,7 +198,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   S10 against NATS when `OPEN_SHEN_TEST_NATS_URL` is set.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
   a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).
-- `tests/kv.rs`: KV and lease rules against the in-process backend, and JetStream when
-  `OPEN_SHEN_TEST_JETSTREAM_URL` is set.
+- `tests/kv.rs`: KV and lease rules against the in-process backend, and JetStream with
+  `--ignored` and `OPEN_SHEN_TEST_JETSTREAM_URL`.
+- `tests/kv_partition.rs`: A lease owner and KV calls against a JetStream server paused through
+  `OPEN_SHEN_TEST_JETSTREAM_CONTAINER`, run with `--ignored`.
 - `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS (by IP and by an
   advertised host name) and Unix tunnels; a gate pinned to another certificate.

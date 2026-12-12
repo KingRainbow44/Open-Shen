@@ -7,13 +7,13 @@ publish.workspace = true
 
 [features]
 default = ["nats"]
-nats = ["dep:async-nats", "dep:futures-util", "async-nats/kv"]
+nats = ["dep:async-nats"]
 
 [dependencies]
 async-nats = { workspace = true, optional = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
-futures-util = { workspace = true, optional = true }
+futures-util = { workspace = true }
 hmac = { workspace = true }
 jiff = { workspace = true }
 metrics = { workspace = true }
@@ -41,6 +41,7 @@ tracing = { workspace = true }
 open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
+async-nats = { workspace = true }
 metrics-util = { version = "0.20.4", default-features = false, features = ["debugging"] }
 open-shen-protobuf-compiler = { workspace = true }
 rustls = { workspace = true, features = ["tls12"] }

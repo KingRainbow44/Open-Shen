@@ -102,6 +102,10 @@ impl NatsBackend {
         &self.client
     }
 
+    pub(crate) fn request_timeout(&self) -> Duration {
+        self.close_limit
+    }
+
     pub(crate) fn jetstream_domain(&self) -> Option<&str> {
         self.jetstream_domain.as_deref()
     }

@@ -63,7 +63,7 @@ struct NatsToml {
     credentials_file: Option<PathBuf>,
     token: Option<String>,
     jetstream_domain: Option<String>,
-    #[serde(default = "defaults::kv_replicas", deserialize_with = "nonzero")]
+    #[serde(default = "defaults::kv_replicas")]
     kv_replicas: usize,
 }
 
@@ -148,6 +148,9 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.token.is_some() && toml.credentials_file.is_some() {
             return Err("broker.nats takes `token` or `credentials_file`, not both");
         }
+        if !(1..=MAX_KV_REPLICAS).contains(&toml.kv_replicas) {
+            return Err("broker.nats.kv_replicas takes 1 to 5, the most JetStream keeps");
+        }
         if let Some(domain) = &toml.jetstream_domain
             && !is_domain_name(domain)
         {
@@ -171,6 +174,9 @@ impl NatsConfig {
         self.urls.iter().map(|url| redact_userinfo(url)).collect()
     }
 }
+
+#[cfg(feature = "nats")]
+const MAX_KV_REPLICAS: usize = 5;
 
 /// The domain lands in `$JS.<domain>.API`, so a `.` or wildcard would change the subject.
 #[cfg(feature = "nats")]
@@ -350,13 +356,17 @@ mod tests {
 
     #[cfg(feature = "nats")]
     #[test]
-    fn zero_kv_replicas_are_refused_at_load() {
-        let text = "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
-                    kv_replicas = 0\n";
+    fn kv_replicas_outside_one_to_five_are_refused_at_load() {
+        for replicas in [0, 6] {
+            let text = format!(
+                "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
+                 kv_replicas = {replicas}\n"
+            );
 
-        let refused = toml::from_str::<Root>(text);
+            let refused = toml::from_str::<Root>(&text);
 
-        assert!(refused.is_err());
+            assert!(refused.is_err(), "{replicas}");
+        }
     }
 
     #[cfg(feature = "nats")]
