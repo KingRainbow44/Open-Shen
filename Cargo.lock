@@ -3407,6 +3407,7 @@ dependencies = [
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",
+ "rand_pcg",
  "rsa",
  "serde",
  "serde_json",
