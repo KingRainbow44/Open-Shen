@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use open_shen_types::PermissionSet;
@@ -44,6 +45,8 @@ pub struct PluginConfig {
     pub memory_mib: Option<u32>,
     /// Overrides the call deadline of every instance of the plugin.
     pub deadline_ms: Option<u32>,
+    /// The gate's workers for the plugin; unset is the available parallelism.
+    pub workers: Option<NonZeroU32>,
     /// Should hot reload carry instance state over through `on-snapshot`?
     pub snapshot: bool,
     /// Handed to the plugin's `init` as text.
@@ -59,6 +62,7 @@ impl Default for PluginConfig {
             sha256: None,
             memory_mib: None,
             deadline_ms: None,
+            workers: None,
             snapshot: true,
             config: String::new(),
             sandbox: SandboxConfig::default(),
@@ -178,6 +182,15 @@ mod tests {
             "event.game.*"
         );
         assert_eq!(config.plugins["greeter"].priority, 3);
+    }
+
+    #[test]
+    fn a_plugin_reads_its_gate_workers_and_refuses_none() {
+        let config = plugins("[plugins.guard]\nworkers = 3\n", &[]).unwrap();
+        assert_eq!(config.plugins["guard"].workers, NonZeroU32::new(3));
+        assert_eq!(config.plugins["guard"].memory_mib, None);
+
+        assert!(plugins("[plugins.guard]\nworkers = 0\n", &[]).is_err());
     }
 
     #[test]
