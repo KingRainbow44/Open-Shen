@@ -13,7 +13,8 @@ required-features = ["all-servers"]
 
 [features]
 default = ["full"]
-full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
+full = ["all-servers", "all-logic", "all-scripts", "plugins", "sqlite", "postgres", "mysql",
+        "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 # Leaves out feature-reunion: it stays off until a client is seen to take its notifies.
 all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
@@ -34,6 +35,8 @@ game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player
 dbgate = ["dep:open-shen-dbgate"]
 multi = ["dep:open-shen-multi"]
 admin = ["dep:open-shen-admin"]
+# Server plugins, the game role only for now; off, the build links no wasmtime.
+plugins = ["game", "open-shen-game/plugins"]
 
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
