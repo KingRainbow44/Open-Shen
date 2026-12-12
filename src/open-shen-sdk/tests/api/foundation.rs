@@ -11,7 +11,9 @@ use reqwest::header::{
 };
 use serde_json::json;
 
-use crate::harness::{FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, error_code, harness, serve};
+use crate::harness::{
+    FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, error_code, harness, harness_with, serve,
+};
 
 #[tokio::test]
 async fn a_malformed_body_answers_bad_request_as_json() {
@@ -65,6 +67,26 @@ async fn an_api_key_route_takes_the_file_key_and_refuses_a_missing_or_wrong_one(
 
     let (_, body) = answer(harness.post(route).header(API_KEY_HEADER, FILE_KEY)).await;
     error_code(&body, "bad_request");
+}
+
+#[tokio::test]
+async fn wrong_api_keys_from_one_address_are_rate_limited_and_right_ones_are_not() {
+    let harness = harness_with("login_failures_per_address = 2", "").await;
+    let route = "/password-reset/tokens";
+    for _ in 0..3 {
+        let (_, body) = answer(harness.post(route).header(API_KEY_HEADER, FILE_KEY)).await;
+        error_code(&body, "bad_request");
+    }
+
+    let wrong = format!("{FILE_KEY}x");
+    for _ in 0..2 {
+        let (_, body) = answer(harness.post(route).header(API_KEY_HEADER, &wrong)).await;
+        error_code(&body, "invalid_api_key");
+    }
+
+    let (status, body) = answer(harness.post(route).header(API_KEY_HEADER, &wrong)).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    error_code(&body, "rate_limited");
 }
 
 #[tokio::test]

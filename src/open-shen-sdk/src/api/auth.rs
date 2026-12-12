@@ -1,8 +1,9 @@
 use std::collections::HashSet;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
 
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use axum::middleware::Next;
@@ -246,12 +247,13 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 /// The key goes first, so a caller without one learns nothing about a session.
 pub(crate) async fn authenticate(
     State((state, caller)): State<(FrontendState, Caller)>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     mut request: Request,
     next: Next,
 ) -> Response {
     if caller.needs_api_key() {
-        let presented = header_text(request.headers(), API_KEY_HEADER);
-        match state.keys.verify(presented).await {
+        let client = state.client_ip(peer, request.headers());
+        match api_key(&state, request.headers(), client).await {
             Ok(key) => request.extensions_mut().insert(key),
             Err(refused) => return refused.into_response(),
         };
@@ -265,6 +267,27 @@ pub(crate) async fn authenticate(
     }
 
     next.run(request).await
+}
+
+/// A wrong key counts as a failed login from the address, so guessing stops before the store.
+async fn api_key(
+    state: &FrontendState,
+    headers: &HeaderMap,
+    client: IpAddr,
+) -> Result<ApiKeyCaller, ApiError> {
+    let address = state.accounts.reserve_address(client, UnixMillis::now())?;
+    let verified = state
+        .keys
+        .verify(header_text(headers, API_KEY_HEADER))
+        .await;
+    if verified
+        .as_ref()
+        .is_err_and(|refused| refused.code == ErrorCode::InvalidApiKey)
+    {
+        address.keep();
+    }
+
+    verified
 }
 
 async fn session(state: &FrontendState, headers: &HeaderMap) -> Result<WebSession, ApiError> {

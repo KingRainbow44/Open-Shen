@@ -735,6 +735,16 @@
               }
             }
           },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -762,6 +772,7 @@
           "invalid_email",
           "account_not_found",
           "account_deleted",
+          "rate_limited",
           "internal",
           "unavailable"
         ]
@@ -880,6 +891,16 @@
               }
             }
           },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -906,6 +927,7 @@
           "invalid_session",
           "no_email",
           "email_already_verified",
+          "rate_limited",
           "internal",
           "unavailable"
         ]
@@ -1249,6 +1271,16 @@
               }
             }
           },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -1276,6 +1308,7 @@
           "invalid_identity",
           "account_deleted",
           "identity_taken",
+          "rate_limited",
           "internal",
           "unavailable"
         ]
@@ -1343,6 +1376,16 @@
               }
             }
           },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "`internal`",
             "content": {
@@ -1370,6 +1413,7 @@
           "invalid_session",
           "invalid_identity",
           "identity_taken",
+          "rate_limited",
           "internal",
           "unavailable"
         ]

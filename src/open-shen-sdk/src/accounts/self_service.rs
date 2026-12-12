@@ -7,7 +7,7 @@ use open_shen_types::UnixMillis;
 use tracing::info;
 use zeroize::Zeroizing;
 
-use super::{AccountError, Accounts, IssuedToken, LimitKey, Reserved, throttled};
+use super::{AccountError, Accounts, IssuedToken};
 
 impl Accounts {
     /// A password account must confirm with `current_password`; a passwordless one needn't.
@@ -20,7 +20,7 @@ impl Accounts {
     ) -> Result<AccountRow, AccountError> {
         if !account.password_hash.is_empty() {
             let current = current_password.ok_or(AccountError::CurrentPasswordWrong)?;
-            let address = reserve_address(self, client, now)?;
+            let address = self.reserve_address(client, now)?;
             let current = Zeroizing::new(current.to_owned());
             self.check_password(account, current, address, now)
                 .await
@@ -46,7 +46,7 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<(AccountRow, IssuedToken), AccountError> {
-        let address = reserve_address(self, client, now)?;
+        let address = self.reserve_address(client, now)?;
         let password = Zeroizing::new(password.to_owned());
         let Some(checked) = self.find(identifier).await? else {
             return Err(self
@@ -70,15 +70,4 @@ impl Accounts {
 
         Ok((account, session))
     }
-}
-
-fn reserve_address(
-    accounts: &Accounts,
-    client: IpAddr,
-    now: UnixMillis,
-) -> Result<Reserved<'_>, AccountError> {
-    accounts
-        .limiter
-        .reserve(LimitKey::Address(client), now)
-        .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
 }

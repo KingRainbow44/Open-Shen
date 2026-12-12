@@ -271,12 +271,7 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
-        let address = self
-            .limiter
-            .reserve(LimitKey::Address(client), now)
-            .map_err(|retry_after_secs| {
-                throttled(format_args!("from {client}"), retry_after_secs)
-            })?;
+        let address = self.reserve_address(client, now)?;
 
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
@@ -679,6 +674,17 @@ impl Accounts {
         self.limiter.clear(key);
 
         Ok(())
+    }
+
+    /// A failure counted against the address up front; `keep` it when the attempt fails.
+    pub(crate) fn reserve_address(
+        &self,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Reserved<'_>, AccountError> {
+        self.limiter
+            .reserve(LimitKey::Address(client), now)
+            .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
     }
 
     /// Costs what a wrong password for a real account costs: a limit of its own and an argon2 run.

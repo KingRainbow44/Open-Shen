@@ -116,8 +116,12 @@ The game-client routes, the built-in registration page and every `G.sdk.*` rpc s
 - **Rate limits.** `api::limit::Limit` per route, one bootstrap `AddressLimiter` per limit
   (client address from `[sdk.http]`'s proxy rules, IPv6 per /64): `Register` 5 per hour, `SignIn`
   20 per 15 minutes, `Redeem` 10 per 15 minutes, `General` 120 per minute. Every public and
-  session route has one; api-key routes have none (a test pins that). Password sign-ins also go
-  through the existing `LoginLimiter` (failures per account and per address).
+  session route has one; api-key routes have none (a test pins that), but a missing or wrong key
+  counts as a failed login from the address in the `LoginLimiter`, checked before the key, so a
+  guessing address gets `rate_limited` before it reaches the store. Password sign-ins also go
+  through the `LoginLimiter` (failures per account and per address); an unknown account counts
+  against a key of its own with the per-account budget and runs argon2 against a decoy hash, so
+  neither the time taken nor `rate_limited` tells it from a real one.
 
 ## Endpoints
 

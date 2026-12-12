@@ -79,7 +79,7 @@ struct Route {
     method: Method,
     path: &'static str,
     caller: Caller,
-    /// `None` only on api-key routes, which a browser can't reach.
+    /// `None` only on api-key routes, where a wrong key counts as a failed login instead.
     limit: Option<Limit>,
     handler: MethodRouter<FrontendState>,
 }

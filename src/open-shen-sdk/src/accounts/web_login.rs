@@ -7,9 +7,7 @@ use open_shen_types::UnixMillis;
 use tracing::debug;
 use zeroize::Zeroizing;
 
-use super::{
-    AccountError, Accounts, CreateAccount, IssuedToken, LimitKey, NewAccountSource, throttled,
-};
+use super::{AccountError, Accounts, CreateAccount, IssuedToken, NewAccountSource};
 
 impl Accounts {
     /// Creates a password account the way the built-in page does and signs it in.
@@ -40,12 +38,7 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<(AccountRow, Option<IssuedToken>), AccountError> {
-        let address = self
-            .limiter
-            .reserve(LimitKey::Address(client), now)
-            .map_err(|retry_after_secs| {
-                throttled(format_args!("from {client}"), retry_after_secs)
-            })?;
+        let address = self.reserve_address(client, now)?;
 
         let password = Zeroizing::new(password.to_owned());
         let Some(account) = self.find(identifier).await? else {
