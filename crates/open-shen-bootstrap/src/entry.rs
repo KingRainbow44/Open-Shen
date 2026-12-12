@@ -27,9 +27,26 @@ pub enum Exit {
     Forced = 130,
 }
 
+/// Changes the config before `load` reads it, once logging is up; given the process's kinds.
+pub type Prepare = fn(&mut ConfigDoc, &[ServiceKind]);
+
 /// The whole of a server's `main`: arguments, config, logging, metrics, broker, then `run`.
 pub fn main<C, E, Fut>(
     kind: ServiceKind,
+    load: fn(&ConfigDoc) -> Result<C, ConfigError>,
+    run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
+) -> ExitCode
+where
+    Fut: Future<Output = Result<(), E>>,
+    E: std::error::Error,
+{
+    main_with(kind, None, load, run)
+}
+
+/// `main`, with `prepare` run before `load` unless the process only probes health.
+pub fn main_with<C, E, Fut>(
+    kind: ServiceKind,
+    prepare: Option<Prepare>,
     load: fn(&ConfigDoc) -> Result<C, ConfigError>,
     run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
 ) -> ExitCode
@@ -54,7 +71,7 @@ where
             .enable_all()
             .build()
         {
-            Ok(runtime) => block_on_and_stop(runtime, start(kind, args, load, run)),
+            Ok(runtime) => block_on_and_stop(runtime, start(kind, args, prepare, load, run)),
             Err(error) => {
                 eprintln!("tokio runtime: {error}");
                 Exit::Failed
@@ -80,6 +97,7 @@ fn block_on_within<F: Future>(runtime: Runtime, future: F, stop: Duration) -> F:
 async fn start<C, E, Fut>(
     kind: ServiceKind,
     args: ServerArgs,
+    prepare: Option<Prepare>,
     load: fn(&ConfigDoc) -> Result<C, ConfigError>,
     run: impl FnOnce(C, Broker, CancellationToken) -> Fut,
 ) -> Exit
@@ -87,7 +105,7 @@ where
     Fut: Future<Output = Result<(), E>>,
     E: std::error::Error,
 {
-    let (doc, common, identity) = match configure(kind, args.config.as_deref()) {
+    let (mut doc, common, identity) = match configure(kind, args.config.as_deref()) {
         Ok(parts) => parts,
         Err(error) => {
             eprintln!("config: {error}");
@@ -104,6 +122,11 @@ where
     };
 
     log_config(&doc);
+    if let Some(prepare) = prepare
+        && args.mode != RunMode::Health
+    {
+        prepare(&mut doc, &[kind]);
+    }
 
     let config = match load(&doc) {
         Ok(config) => config,

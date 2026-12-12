@@ -150,7 +150,8 @@ and the registration page.
   registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task
   stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
-- `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
+- `src/main.rs`: The binary entry point, bootstrap's `main_with` over `load_config` and `run`,
+  asking about new plugins first with feature `plugins`.
 - `src/plugin.rs`: Feature `plugins`: the `account.login` and `account.register` checks, refused
   with the localized `plugin-refused` line in the client's or the browser's language (or, for
   `/api/v1`, the bare reason, logged escaped), and `account.registered`; `router`, the plugins' `http.route`

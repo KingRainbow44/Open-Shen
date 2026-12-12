@@ -27,7 +27,8 @@ region answer with its signed gate ticket.
   (power-of-two warnings), `start` (per region a gate list poll and a node presence, the
   `G.sdk.setting.changed` subscription and maintenance follow, joined so the first error stops
   the rest) and `run`.
-- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main_with`, asking about
+  new plugins first with feature `plugins`.
 - `src/plugin.rs`: Feature `plugins`: `region.list` (the plugins' list, a listed region keeping
   its type, empty or denied answering `FAIL`) and `region.current` (a replaced gate by IP or
   name, a deny answered as no gate).

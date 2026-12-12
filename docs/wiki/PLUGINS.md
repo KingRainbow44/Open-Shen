@@ -90,6 +90,58 @@ Each `[plugins.<id>]` table configures one plugin:
 
 A plugin that refuses to load is logged with the reason, and the server starts without it.
 
+## Installing a plugin
+
+Copy the plugin's folder into `[plugins] dir` and start the server. At start, each server finds
+the folders whose manifest parses, whose `services` name a server the process runs, and whose `id`
+`[plugins] enabled` does not list. The all-in-one binary does this once for all its servers. A
+folder whose manifest does not parse is logged at debug level and skipped, as before.
+
+When the server's standard input and output are both a terminal, the server runs in the
+terminal's foreground and `[game.console] stdin` is not `false`, it asks about each such plugin
+before the console starts:
+
+```
+Enable plugin 'greeter' (Greeter 1.0.0)? [y/N] y
+Plugin 'greeter' needs these capabilities to run:
+  command.register
+  event.game.player.logged_in
+  game.write.system_message
+Grant all of them? [y/N] y
+Filesystem, network and env access are not offered here; edit [plugins.greeter.sandbox] in open-shen.toml to grant them.
+Enabled plugin 'greeter' in open-shen.toml.
+```
+
+- Only `y` or `yes` answers yes. Any other answer, or the end of the input, answers no.
+- One answer grants every capability in `requires`. A no leaves the plugin off.
+- Each capability in `optional` gets its own question after that.
+- The filesystem, network and environment of `[plugins.<id>.sandbox]` are never offered. Only an
+  edit of the config file grants them.
+- A yes adds the id to `[plugins] enabled` and sets `[plugins.<id>] grants` in the config file
+  the server read, keeping its comments and other keys. The server writes a sibling file and
+  renames it over the config, or writes the config in place where a rename fails, as on a single
+  bind-mounted file. Without a config file, the server writes `open-shen.toml`. The plugin then
+  loads in this run like any enabled plugin.
+- A no writes nothing, and the server asks again at its next start.
+
+Otherwise, as in a container or a shell's background job, the server asks nothing, loads none of
+these plugins and logs one line for each:
+
+```
+Plugin 'greeter' is present, but not enabled.
+```
+
+Enable it by listing it in `[plugins] enabled` and granting its capabilities, as in the
+configuration above.
+
+The questions follow `[game.console] language` when the config sets it to a language tag such as
+`ja-JP`, and are in English otherwise.
+
+> [!NOTE]
+> An `OPEN_SHEN__PLUGINS__ENABLED` variable replaces the file's `enabled` list. While it is set,
+> the ids the server writes into the file have no effect, and the server asks about those plugins
+> again at each start.
+
 ## Capabilities
 
 | Capability | Allows |
@@ -274,6 +326,24 @@ kill counter keeps its counts; with `snapshot = false`, the new build starts emp
 `on-snapshot` or `on-restore` fails starts empty, and the failure counts as a fault. The plugin's
 commands are registered again, and timers its world instances set are cancelled. A disabled plugin's
 world instances stay on the old build until it is enabled again.
+
+The server console runs the same operations on the plugins of its own process. In the all-in-one
+binary, that is every server it runs:
+
+| Command | Effect |
+|---|---|
+| `plugin list` | Each plugin of this process, by server, with its version, state, fault count and grants. |
+| `plugin disable <id>` | As `plugins disable`, on this process. |
+| `plugin enable <id>` | As `plugins enable`, on this process. A plugin this process did not load stays unloaded; the reply says to list it in `[plugins] enabled` with its grants and restart. |
+| `plugin reload <id>` | As `plugins reload`, on this process. |
+
+The game console and the gate's standard input take these lines. On the game, `plugin` is a game
+command with the nodes of the admin operations, such as `admin.plugins.reload`; the console holds
+every node, and `command.*` grants none of them. An account granted a node may run that
+subcommand from chat as well, on the game it plays on. No plugin's `command.run` check is asked
+about a `plugin` line, so a plugin cannot refuse its own `disable`. A line that fails on one
+server of the process answers as an error, with a line for each server. The game answers in `[game.console] language` and the
+gate in English.
 
 > [!NOTE]
 > A reload that fails to compile or to start leaves the old build running on that server. The

@@ -216,7 +216,8 @@ contact_name_card_id = 210001  # the default
 ```
 
 - **`stdin`.** With `false`, the server does not read its terminal. In the all-in-one, the
-  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
+  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines and, with
+  plugins, `plugin` lines from it. The server also asks nothing about new plugins.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
 - **`language`.** The language in which the console reads and prints names, such as those of
