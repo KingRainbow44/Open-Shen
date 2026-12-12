@@ -9,6 +9,7 @@ use open_shen_types::PermissionSet;
 use crate::host::PluginHost;
 use crate::instance::{Clock, PluginInstance};
 use crate::plugin::LoadedPlugin;
+use crate::wit::events::EventKind;
 use crate::wit::types::InstanceKind;
 
 const FIXTURES: &str = concat!(
@@ -18,6 +19,8 @@ const FIXTURES: &str = concat!(
 const TEST_NOW_MS: u64 = 1_000;
 
 pub(crate) const LOGIN: &str = "event.game.player.logged_in";
+/// What the test role raises: every event a fixture listens to.
+pub(crate) const RAISED: &[EventKind] = &[EventKind::PlayerLoggedIn, EventKind::MonsterDied];
 
 pub(crate) fn fixture(name: &str) -> Vec<u8> {
     fs::read(Path::new(FIXTURES).join(format!("{name}.wasm"))).unwrap()
@@ -101,7 +104,7 @@ impl TestPlugins {
     }
 
     pub(crate) fn host(&self) -> PluginHost {
-        PluginHost::new(&self.config, &identity(), clock())
+        PluginHost::new(&self.config, &identity(), clock(), RAISED)
     }
 }
 

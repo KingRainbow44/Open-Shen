@@ -23,6 +23,7 @@ use crate::sandbox::{Sandbox, SandboxError};
 use crate::service::ServiceHandle;
 use crate::state::InstanceState;
 use crate::wit::PluginPre;
+use crate::wit::events::EventKind;
 
 /// The plugins one server role loaded, highest priority first, with their service threads.
 pub struct PluginHost {
@@ -69,13 +70,21 @@ struct LoadEnv<'a> {
     config: &'a PluginsConfig,
     identity: &'a Identity,
     clock: &'a Clock,
+    raised: &'static [EventKind],
     cache: Option<CompileCache>,
     found: Vec<(PathBuf, Manifest)>,
 }
 
 impl PluginHost {
-    /// Loads every enabled plugin whose manifest names this role; one that fails is logged and skipped.
-    pub fn new(config: &PluginsConfig, identity: &Identity, clock: Clock) -> Self {
+    /// Loads every enabled plugin whose manifest names this role, which raises `raised`.
+    ///
+    /// A plugin that fails to load is logged and skipped.
+    pub fn new(
+        config: &PluginsConfig,
+        identity: &Identity,
+        clock: Clock,
+        raised: &'static [EventKind],
+    ) -> Self {
         let mut host = Self {
             plugins: Vec::new(),
             services: Vec::new(),
@@ -85,7 +94,7 @@ impl PluginHost {
             return host;
         }
 
-        let env = LoadEnv::new(config, identity, &clock);
+        let env = LoadEnv::new(config, identity, &clock, raised);
         let mut loaded = Vec::new();
         for name in &config.enabled {
             if loaded
@@ -131,7 +140,12 @@ impl PluginHost {
 }
 
 impl<'a> LoadEnv<'a> {
-    fn new(config: &'a PluginsConfig, identity: &'a Identity, clock: &'a Clock) -> Self {
+    fn new(
+        config: &'a PluginsConfig,
+        identity: &'a Identity,
+        clock: &'a Clock,
+        raised: &'static [EventKind],
+    ) -> Self {
         let cache = match CompileCache::open(&config.cache_dir) {
             Ok(cache) => Some(cache),
             Err(error) => {
@@ -145,6 +159,7 @@ impl<'a> LoadEnv<'a> {
             config,
             identity,
             clock,
+            raised,
             cache,
             found: discover(&config.dir),
         }
@@ -182,6 +197,7 @@ impl<'a> LoadEnv<'a> {
             capabilities,
             sandbox,
             identity: self.identity.clone(),
+            raised: self.raised,
             pre,
         }));
 
@@ -301,7 +317,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{LOGIN, Loaded, TestPlugins, manifest_text};
+    use crate::testing::{LOGIN, Loaded, TestPlugins, clock, identity, manifest_text};
     use crate::wit::events::{EventKind, Mode};
 
     const COMMAND_REGISTER: &str = "command.register";
@@ -315,6 +331,21 @@ mod tests {
             Some(Mode::Sync)
         ));
         assert_eq!(registrations.commands()[0].path, ["motd"]);
+    }
+
+    #[test]
+    fn a_subscription_to_an_event_the_role_never_raises_is_unavailable() {
+        let mut plugins = TestPlugins::new("subscribe-unraised");
+        plugins.add("spin", "spin", &format!("requires = [\"{LOGIN}\"]"), LOGIN);
+
+        let host = PluginHost::new(&plugins.config, &identity(), clock(), &[]);
+
+        assert!(host.is_empty());
+        assert!(
+            matches!(&host.failed()[0].1, LoadError::Start(detail) if detail.contains("never raises")),
+            "{:?}",
+            host.failed()
+        );
     }
 
     #[test]

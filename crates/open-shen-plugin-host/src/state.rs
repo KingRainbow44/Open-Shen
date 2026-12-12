@@ -175,7 +175,14 @@ impl host::Host for InstanceState {
 
     fn subscribe(&mut self, kind: EventKind, mode: Mode) -> Result<(), HostError> {
         self.registering()?;
-        self.require(event_node(kind))?;
+        let node = event_node(kind);
+        self.require(node)?;
+        if !self.plugin.raises(kind) {
+            let service = self.plugin.identity().kind.label();
+            return Err(HostError::Unavailable(format!(
+                "{service} never raises `{node}`"
+            )));
+        }
         self.plugin.registrations_mut().subscribe(kind, mode);
 
         Ok(())

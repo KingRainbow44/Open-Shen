@@ -55,7 +55,7 @@ impl GamePlugins {
             return None;
         }
 
-        let host = PluginHost::new(config, identity, clock.clone());
+        let host = PluginHost::new(config, identity, clock.clone(), bridge::KINDS);
         if host.is_empty() {
             warn!("no enabled plugin loaded, so the game runs without plugins");
             return None;

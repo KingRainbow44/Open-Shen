@@ -20,6 +20,7 @@ use crate::state::InstanceState;
 use crate::store::LocalStore;
 use crate::unsupported::unsupported;
 use crate::wit::PluginPre;
+use crate::wit::events::EventKind;
 use crate::wit::messages::Message;
 use crate::wit::types::{HostError, InstanceKind, SandboxGrants};
 
@@ -30,6 +31,7 @@ pub struct LoadedPlugin {
     config: PluginConfig,
     capabilities: Capabilities,
     identity: Identity,
+    raised: &'static [EventKind],
     pre: PluginPre<InstanceState>,
     pub(crate) sandbox: Sandbox,
     pub(crate) log: Arc<PluginLog>,
@@ -49,6 +51,7 @@ pub(crate) struct Parts {
     pub(crate) capabilities: Capabilities,
     pub(crate) sandbox: Sandbox,
     pub(crate) identity: Identity,
+    pub(crate) raised: &'static [EventKind],
     pub(crate) pre: PluginPre<InstanceState>,
 }
 
@@ -63,6 +66,7 @@ impl LoadedPlugin {
             config: parts.config,
             capabilities: parts.capabilities,
             identity: parts.identity,
+            raised: parts.raised,
             pre: parts.pre,
             sandbox: parts.sandbox,
             registrations: Mutex::new(Registrations::default()),
@@ -124,6 +128,11 @@ impl LoadedPlugin {
     pub fn enable(&self) {
         self.faults().clear();
         self.disabled.store(false, Ordering::Relaxed);
+    }
+
+    /// Does the role this plugin loaded into ever raise `kind`?
+    pub(crate) fn raises(&self, kind: EventKind) -> bool {
+        self.raised.contains(&kind)
     }
 
     pub(crate) fn pre(&self) -> &PluginPre<InstanceState> {
