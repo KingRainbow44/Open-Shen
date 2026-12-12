@@ -77,6 +77,17 @@ impl Routing {
         plugins.token_denied(&token)
     }
 
+    /// The plugins when one of them hooks `kind` going `direction`.
+    pub(super) fn hooking(
+        &self,
+        direction: Direction,
+        kind: MessageKind,
+    ) -> Option<Arc<GatePlugins>> {
+        let plugins = self.deps.plugins.as_ref()?;
+
+        plugins.hears(direction, kind).then(|| Arc::clone(plugins))
+    }
+
     pub(super) fn hook_client_packet(
         &mut self,
         plugins: &GatePlugins,
@@ -84,19 +95,14 @@ impl Routing {
         head: ClientHead,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
-        if !plugins.hears(Direction::ToServer, packet.kind()) {
-            return self.route_client_packet(packet, head, out);
-        }
-
         let (kept, sent) = to_server_hooks(plugins, packet, None, out.handle());
         let closed = kept.and_then(|packet| self.route_client_packet(packet, head, out));
 
         closed.or_else(|| self.deliver_sent(Some(plugins), sent, out))
     }
 
-    pub(super) fn hook_frame(
+    pub(super) fn on_game_frame(
         &mut self,
-        plugins: &GatePlugins,
         kind: MessageKind,
         client_seq: ClientSeq,
         body: &Bytes,
@@ -104,10 +110,10 @@ impl Routing {
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         self.raise_logged_in(out.handle(), kind, body);
-        if !plugins.hears(Direction::ToClient, kind) {
+        let Some(plugins) = self.hooking(Direction::ToClient, kind) else {
             forward::to_client(out, kind, client_seq, body, flags);
             return None;
-        }
+        };
 
         let session = session_ref(out.handle());
         let (kept, sent) = plugins.hook(Direction::ToClient, session, kind, body, None);
@@ -119,7 +125,7 @@ impl Routing {
             Kept::Dropped => {}
         }
 
-        self.deliver_sent(Some(plugins), sent, out)
+        self.deliver_sent(Some(&plugins), sent, out)
     }
 
     /// Sends what hooks sent, an injection through the other plugins' to-server hooks first.

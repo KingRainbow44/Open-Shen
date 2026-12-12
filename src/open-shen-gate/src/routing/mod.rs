@@ -18,6 +18,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use open_shen_crypto::{RsaKeys, SeedRules};
+#[cfg(feature = "plugins")]
+use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp, PlayerLoginReq};
 use open_shen_proto::{CmdId, MessageKind, Packet};
 use open_shen_transport::proto::{LoginBeginRsp, TransferTarget, TunnelSessionTransfer};
@@ -280,7 +282,7 @@ impl Routing {
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         #[cfg(feature = "plugins")]
-        if let Some(plugins) = self.deps.plugins.clone() {
+        if let Some(plugins) = self.hooking(Direction::ToServer, packet.kind()) {
             return self.hook_client_packet(&plugins, packet, head, out);
         }
 
@@ -310,8 +312,8 @@ impl Routing {
         match input {
             TunnelInput::Frame { kind, client_seq, body, flags } => {
                 #[cfg(feature = "plugins")]
-                if let Some(plugins) = self.deps.plugins.clone() {
-                    return self.hook_frame(&plugins, kind, client_seq, &body, flags, out);
+                if self.deps.plugins.is_some() {
+                    return self.on_game_frame(kind, client_seq, &body, flags, out);
                 }
 
                 forward::to_client(out, kind, client_seq, &body, flags);
