@@ -1,6 +1,6 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
-use metrics::{Unit, describe_gauge, gauge};
+use metrics::{Unit, counter, describe_counter, describe_gauge, gauge};
 use metrics_exporter_prometheus::{BuildError, ExporterFuture, PrometheusBuilder};
 use open_shen_transport::ServiceKind;
 use serde::Deserialize;
@@ -10,7 +10,8 @@ use crate::ServerSection;
 
 const DEFAULT_PORT: u16 = 9464;
 const PROCESS_REFRESH: Duration = Duration::from_secs(5);
-const CPU_SECONDS: &str = "open_shen_process_cpu_seconds";
+/// Milliseconds, as the exporter's counters hold whole numbers.
+const CPU_MILLIS: &str = "open_shen_process_cpu_milliseconds_total";
 const RESIDENT_BYTES: &str = "open_shen_process_resident_bytes";
 
 #[derive(Clone, Debug, Deserialize)]
@@ -72,15 +73,15 @@ pub fn install_metrics(
 async fn with_process_metrics<Exporter: Future + Unpin>(
     mut exporter: Exporter,
 ) -> Exporter::Output {
-    describe_gauge!(
-        CPU_SECONDS,
-        Unit::Seconds,
+    describe_counter!(
+        CPU_MILLIS,
+        Unit::Milliseconds,
         "CPU time used by the process, user and system."
     );
     describe_gauge!(
         RESIDENT_BYTES,
         Unit::Bytes,
-        "Resident memory of the process."
+        "Resident memory of the process, Linux only."
     );
 
     let mut tick = interval(PROCESS_REFRESH);
@@ -101,8 +102,8 @@ fn record_process() {
     if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } == 0 {
         // SAFETY: a zero return means `getrusage` filled `usage`.
         let usage = unsafe { usage.assume_init() };
-        let seconds = |time: libc::timeval| time.tv_sec as f64 + time.tv_usec as f64 / 1e6;
-        gauge!(CPU_SECONDS).set(seconds(usage.ru_utime) + seconds(usage.ru_stime));
+        let millis = |time: libc::timeval| time.tv_sec as u64 * 1000 + time.tv_usec as u64 / 1000;
+        counter!(CPU_MILLIS).absolute(millis(usage.ru_utime) + millis(usage.ru_stime));
     }
 
     if let Some(bytes) = resident_bytes() {
