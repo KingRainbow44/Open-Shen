@@ -153,3 +153,38 @@ operator-cli-target-invalid = Erwartet: eine UID, @<uid> oder off, erhalten: „
 operator-cli-wait-stopped = Das Warten auf den Server wurde beendet. Er führt die Zeile möglicherweise trotzdem aus.
 operator-cli-no-commands = Dieses Token darf in dieser Region keine Befehle ausführen.
 operator-cli-aliases = Aliasse: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Plugin '{ $id }' ({ $name } { $version }) aktivieren? [y/N]
+operator-plugin-requires = Plugin '{ $id }' braucht diese Berechtigungen, um zu laufen:
+operator-plugin-grant-required = Alle gewähren? [y/N]
+operator-plugin-grant-optional = Auch die optionale Berechtigung { $node } gewähren? [y/N]
+operator-plugin-sandbox = Zugriff auf Dateisystem, Netzwerk und Umgebung (filesystem, network, env) wird hier nicht angeboten; bearbeite [plugins.{ $id }.sandbox] in { $path }, um ihn zu gewähren.
+operator-plugin-declined = Plugin '{ $id }' bleibt aus. Beim nächsten Start wirst du erneut gefragt.
+operator-plugin-enabled = Plugin '{ $id }' in { $path } aktiviert.
+operator-plugin-write-failed = { $path } konnte nicht geschrieben werden: { $error }. Plugin '{ $id }' läuft, bis der Server stoppt, und beim nächsten Start wirst du erneut gefragt.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Server-Plugins dieses Prozesses auflisten, aktivieren, deaktivieren oder neu laden.
+operator-plugin-console-list-summary = Jedes Plugin dieses Prozesses mit Zustand, Fehlern und Berechtigungen auflisten.
+operator-plugin-console-enable-summary = Ein Plugin dieses Prozesses wieder einschalten.
+operator-plugin-console-disable-summary = Ein Plugin dieses Prozesses ausschalten, bis es aktiviert wird oder der Prozess neu startet.
+operator-plugin-console-reload-summary = Den Ordner des Plugins erneut lesen und es auf den neuen Build umstellen.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults ->
+        [one] { $faults } Fehler
+       *[other] { $faults } Fehler
+    }, Berechtigungen: { $grants }
+operator-plugin-console-running = läuft
+operator-plugin-console-off = deaktiviert
+operator-plugin-console-faulted = gestört
+operator-plugin-console-no-grants = keine
+operator-plugin-console-none = In diesem Prozess ist kein Plugin geladen.
+operator-plugin-console-enabled = Plugin '{ $id }' auf { $role } aktiviert.
+operator-plugin-console-disabled = Plugin '{ $id }' auf { $role } deaktiviert.
+operator-plugin-console-reloaded = Plugin '{ $id }' auf { $role } neu geladen.
+operator-plugin-console-failed = Plugin '{ $id }' auf { $role } wurde nicht neu geladen: { $error }
+operator-plugin-console-not-loaded = Plugin '{ $id }' ist in diesem Prozess nicht geladen. Trage es mit seinen Berechtigungen unter [plugins] enabled ein und starte neu; ein Server, der in einem Terminal startet, fragt danach.
+operator-plugin-console-not-running = In diesem Prozess läuft kein Plugin '{ $id }'.
+operator-plugin-console-usage = Verwendung: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

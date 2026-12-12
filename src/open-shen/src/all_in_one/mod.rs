@@ -191,6 +191,8 @@ async fn start(explicit: Option<&Path>, watch_pid: Option<u32>) -> Exit {
 
     // Step 2: Plan the servers and prepare their database folders.
     log_config(&doc);
+    #[cfg(feature = "plugins")]
+    admit_plugins(&mut doc);
     let (common, servers) = match configure(&mut doc) {
         Ok(configured) => configured,
         Err(error) => {
@@ -239,6 +241,18 @@ async fn start(explicit: Option<&Path>, watch_pid: Option<u32>) -> Exit {
     // Step 4: Run the servers until they stop.
     let budget = shutdown_budget(&common, &servers);
     run_servers(servers, &common, &shutdown, budget, metrics).await
+}
+
+/// Once for the whole process, before any role reads `[plugins]` or the console reads stdin.
+#[cfg(feature = "plugins")]
+fn admit_plugins(doc: &mut ConfigDoc) {
+    let kinds: Vec<ServiceKind> = STARTABLE
+        .iter()
+        .map(|server| server.kind)
+        .filter(|kind| doc.has(kind.label()))
+        .collect();
+
+    open_shen_plugin_host::admit(doc, &kinds);
 }
 
 fn start_logging(doc: &mut ConfigDoc) -> Result<LogGuard, Exit> {

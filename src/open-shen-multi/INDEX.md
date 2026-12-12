@@ -159,7 +159,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   (every game told to refetch, as on a send, and again by each peer process once its globals cache
   forgets), write-through saves and `NewMailNotify` pushes (with the revoked copies an update or
   claim dropped).
-- `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
+- `src/main.rs`: The binary, `open_shen_bootstrap::main_with` over `load_config` and `run`,
+  asking about new plugins first with feature `plugins`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
 - `src/matching/mod.rs`: `start`: serves the `match.unit.*` subjects on partition 0 through one

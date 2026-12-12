@@ -216,7 +216,8 @@ contact_name_card_id = 210001  # the default
 ```
 
 - **`stdin`.** With `false`, the server does not read its terminal. In the all-in-one, the
-  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
+  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines and, with
+  plugins, `plugin` lines from it. The server also asks nothing about new plugins.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
 - **`language`.** The language in which the console reads and prints names, such as those of
@@ -422,6 +423,25 @@ udp_shards = 4   # unset: the core count up to 8 on Linux, 1 elsewhere
 At startup, the gate refuses a port that any other socket holds. A process that runs as the same
 user can still join the port's socket group after the gate has started, and would then receive
 part of the gate's traffic, so do not run untrusted programs under the gate's user.
+
+## NATS login (`[broker.nats]`)
+
+With `[broker] kind = "nats"`, a server logs in to NATS with one of three methods:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+user = "open_shen"
+password = "..."                                # or OPEN_SHEN__BROKER__NATS__PASSWORD
+# token = "..."                                 # a token login instead
+# credentials_file = "/run/secrets/nats.creds"  # a NATS credentials file instead
+```
+
+- `user` and `password` go together; one without the other is an error.
+- Set at most one of `token`, `credentials_file` and `user`. The server refuses to start with
+  two. With none, it connects without logging in.
+- The production composes log in as `open_shen`, with `NATS_TOKEN` as the password
+  ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes) covers the regional NATS).
 
 ## Liveness probes (`[node]`)
 

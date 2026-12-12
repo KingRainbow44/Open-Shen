@@ -12,8 +12,9 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
 - `src/config.rs`: `[node]` as `NodeConfig`, `load_config` and its checks against the broker
   heartbeat interval.
 - `src/lib.rs`: Re-exports.
-- `src/main.rs`: `open_shen_bootstrap::main(ServiceKind::Node, load_config, run)`; the bootstrap
-  hosts the hub here when `broker.hub.serve` is set.
+- `src/main.rs`: `open_shen_bootstrap::main_with(ServiceKind::Node, ...)` over `load_config` and
+  `run`, asking about new plugins first with feature `plugins`; the bootstrap hosts the hub here
+  when `broker.hub.serve` is set.
 - `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
 - `src/plugin.rs`: Feature `plugins`: `Presence`, the players last raised online, diffed after each
   message into `node.player_online` and `node.player_offline`.

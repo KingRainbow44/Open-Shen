@@ -16,6 +16,7 @@ use wasmtime::component::Component;
 
 use crate::cache::CompileCache;
 use crate::capability::{Capabilities, CapabilityError};
+use crate::console;
 use crate::engine::{engine, linker};
 use crate::instance::Clock;
 use crate::log::printable;
@@ -205,6 +206,7 @@ impl Reloader {
 
 impl Drop for PluginHost {
     fn drop(&mut self) {
+        console::unlink(&self.reloader);
         // A parked thread instance holds its plugin, so it would keep both alive for good.
         for plugin in &self.plugins {
             plugin.threads().clear();
