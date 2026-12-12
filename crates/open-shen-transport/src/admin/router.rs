@@ -2137,13 +2137,14 @@ mod tests {
     use crate::address::identity::Identity;
     use crate::address::subject::{Delivery, QueueGroup};
     use crate::admin::{
-        CommandLine, CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp, ProductKind,
-        QuestReportOp, TeleportOp, TeleportToPlayerOp, UnlockMapOp,
+        ADMIN_SENDER, CommandLine, CustomOp, ExportedBlock, GrantProductOp, KickOp, OnlineCountOp,
+        ProductKind, QuestReportOp, TeleportOp, TeleportToPlayerOp, UnlockMapOp, plugin_op_name,
     };
     use crate::broker::in_process::InProcessBus;
     use crate::broker::incoming::Service;
     use crate::catalogue::gate;
     use crate::config::{BrokerConfig, DEFAULT_MAX_PAYLOAD};
+    use crate::plugin::{MAX_CHANNEL_BYTES, PluginTarget, admin_route};
     use crate::proto::{
         AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
         AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
@@ -2153,8 +2154,9 @@ mod tests {
         ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListApiKeysRsp, ListAuditRsp,
         ListCommandsRsp, ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq,
         LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp,
-        ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq,
-        PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        PluginAdminOp, PluginAdminReq, PluginAdminRsp, PluginMessage, ProtoLoadSchemaReq,
+        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
+        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
         ResetAvatarRenameReason, RevokeApiKeyRsp, RevokeGlobalMailRsp, RunCommandRsp, SaveResult,
         SendGlobalMailRsp, SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp,
         UidReq, online_count_rsp,
@@ -2407,6 +2409,103 @@ mod tests {
 
     fn router(bus: &InProcessBus) -> AdminRouter {
         AdminRouter::new(broker(bus, ServiceKind::Admin, 9))
+    }
+
+    fn info(kind: ServiceKind) -> ServerInfo {
+        let kind = u32::from(kind as u8);
+
+        ServerInfo { kind, server_id: 1, ..ServerInfo::default() }
+    }
+
+    /// Node lists one game, and itself when asked for node servers.
+    async fn game_and_node(bus: &InProcessBus) -> UnboundedReceiver<ListServersReq> {
+        let answer = |asked: &ListServersReq| {
+            let kind = match asked.kind == u32::from(ServiceKind::Node as u8) {
+                true => ServiceKind::Node,
+                false => ServiceKind::Game,
+            };
+            ListServersRsp {
+                servers: vec![info(kind)],
+                ..ListServersRsp::default()
+            }
+        };
+        let node = broker(bus, ServiceKind::Node, 1);
+
+        fake(node, |node| node.route(&node::SERVER_LIST), answer).await
+    }
+
+    #[tokio::test]
+    async fn a_plugin_call_reaches_node_beside_the_servers_it_lists() {
+        let bus = InProcessBus::new();
+        let _lists = game_and_node(&bus).await;
+        let mut hosts = Vec::new();
+        for kind in [ServiceKind::Game, ServiceKind::Node] {
+            let host = broker(&bus, kind, 1);
+            let route = admin_route(host.scope(), kind, ServerId::new(1).unwrap()).unwrap();
+            let listed = |_: &PluginAdminReq| PluginAdminRsp::default();
+            hosts.push(fake(host, |_| route, listed).await);
+        }
+
+        let asked = router(&bus)
+            .plugins(&console(), None, PluginAdminOp::LIST, "")
+            .await;
+
+        let answered: Vec<(ServiceKind, bool)> = asked
+            .unwrap()
+            .iter()
+            .map(|server| (server.kind, server.answer.is_ok()))
+            .collect();
+        assert_eq!(answered.len(), 2);
+        assert!(answered.contains(&(ServiceKind::Node, true)));
+        assert!(answered.contains(&(ServiceKind::Game, true)));
+    }
+
+    #[test]
+    fn an_unknown_plugin_op_is_audited_as_unknown() {
+        assert_eq!(
+            plugin_op_name(PluginAdminOp(9), "greeter"),
+            "plugins_op_9 greeter"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_operators_plugin_message_goes_out_as_admin() {
+        let bus = InProcessBus::new();
+        let _lists = game_and_node(&bus).await;
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let target = PluginTarget::Instance(ServiceKind::Game, ServerId::new(1).unwrap());
+        let route = target.message_route(game.scope()).unwrap();
+        let mut heard = game.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let message = PluginMessage {
+            to_plugin: "greeter".into(),
+            from_plugin: "greeter".into(),
+            ..PluginMessage::default()
+        };
+
+        let sent = router(&bus)
+            .send_plugin_message(&console(), None, Some(ServiceKind::Game), message)
+            .await;
+
+        assert_eq!(sent.unwrap(), 1);
+        assert_eq!(
+            heard.next().await.unwrap().message.from_plugin,
+            ADMIN_SENDER
+        );
+    }
+
+    #[tokio::test]
+    async fn an_operators_plugin_message_over_the_limits_goes_nowhere() {
+        let bus = InProcessBus::new();
+        let long = PluginMessage {
+            channel: "x".repeat(MAX_CHANNEL_BYTES + 1),
+            ..PluginMessage::default()
+        };
+
+        let sent = router(&bus)
+            .send_plugin_message(&console(), None, None, long)
+            .await;
+
+        assert!(matches!(sent, Err(AdminError::BadArgument(_))));
     }
 
     fn output(line: &str) -> AdminCommandRsp {
