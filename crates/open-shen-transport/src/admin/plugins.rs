@@ -126,9 +126,13 @@ impl AdminRouter {
         scope: &Scope,
         kind: Option<ServiceKind>,
     ) -> Result<Vec<(ServiceKind, ServerId)>, AdminError> {
-        let listed = self
+        let mut listed = self
             .servers(scope, kind.map_or(0, |kind| kind as u32))
             .await?;
+        // Node lists itself only when asked for node servers.
+        if kind.is_none() {
+            listed.extend(self.servers(scope, ServiceKind::Node as u32).await?);
+        }
         let mut hosts: Vec<(ServiceKind, ServerId)> = listed
             .iter()
             .filter_map(|server| {
