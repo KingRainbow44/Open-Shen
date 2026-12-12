@@ -9,6 +9,7 @@ use open_shen_bootstrap::ServerSection;
 use open_shen_game::GameSections;
 use open_shen_gate::GateConfig;
 use open_shen_transport::catalogue::sdk;
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::plugin::PluginTarget;
 use open_shen_transport::{BackendConfig, BrokerConfig, Scope, ServerId, ServiceKind};
 use toml::{Table, Value};
@@ -516,6 +517,45 @@ fn nats_max_payload_matches_the_broker_payload_limit() {
             "`{name}`"
         );
     }
+}
+
+/// The `domain:` line of a NATS config's `jetstream` block.
+fn jetstream_domain(nats_conf: &str) -> &str {
+    let domain = nats_conf
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("domain:"));
+
+    domain.expect("a jetstream domain").trim()
+}
+
+#[test]
+fn region_servers_open_buckets_in_the_jetstream_domain_their_nats_serves() {
+    let key = "OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN";
+    let pairs = [
+        (INFRA_COMPOSE, "nats", REGION_COMPOSE),
+        (REGION_LEAF_COMPOSE, "leaf", REGION_LEAF_COMPOSE),
+    ];
+    for (nats_compose, name, servers) in pairs {
+        let domain = jetstream_domain(&inline_config(nats_compose, name)).to_owned();
+        let set = servers
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(key));
+        let set = set.unwrap_or_else(|| panic!("no {key} beside `{name}`"));
+        assert_eq!(set.trim_start_matches(':').trim(), domain, "`{name}`");
+    }
+}
+
+#[test]
+fn the_region_stack_runs_the_split_default_partition_count() {
+    let config = inline_config(REGION_COMPOSE, "open-shen")
+        .parse::<Table>()
+        .unwrap();
+    let partitions = config["multi"]["partitions"].as_integer();
+
+    assert_eq!(
+        partitions,
+        Some(i64::from(PartitionMap::SPLIT_DEFAULT.count()))
+    );
 }
 
 /// `(kind, subject)` of every `account: infra` import in the account block opening with `header`.

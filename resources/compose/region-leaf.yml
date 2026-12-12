@@ -32,6 +32,7 @@ secrets:
 x-leaf-broker: &leaf-broker
     environment:
         OPEN_SHEN__BROKER__NATS__URLS: '["nats://leaf:4222"]'
+        OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN: ${REGION:?set REGION}
 
 services:
     # Region network only: on the shared one, every region's leaf would answer to `leaf`.
