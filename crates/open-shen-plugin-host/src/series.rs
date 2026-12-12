@@ -10,8 +10,8 @@ use crate::manifest::PluginId;
 const MAX_SERIES: usize = 32;
 /// Names never hold it, so no plugin series reads as another plugin's or as the host's.
 const SEPARATOR: &str = "__";
-/// In bytes, the plugin's part of the name only.
-const MAX_NAME: usize = 64;
+/// The plugin's part of the name only.
+const MAX_NAME_BYTES: usize = 64;
 
 /// A plugin's own series, `open_shen_plugin_<id>__<name>`, and the host's series about it.
 #[derive(Debug)]
@@ -95,7 +95,7 @@ pub(crate) enum MemoryChange {
 
 fn is_series_name(name: &str) -> bool {
     let mut chars = name.chars();
-    name.len() <= MAX_NAME
+    name.len() <= MAX_NAME_BYTES
         && chars.next().is_some_and(|first| first.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         && !name.contains(SEPARATOR)
@@ -136,7 +136,7 @@ mod tests {
             "kills-total",
             "9",
             "a__b",
-            &"k".repeat(MAX_NAME + 1),
+            &"k".repeat(MAX_NAME_BYTES + 1),
         ] {
             assert_eq!(series.admit(bad), None, "{bad}");
         }

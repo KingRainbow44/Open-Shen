@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
-/// In bytes.
-const MAX_KEY: usize = 128;
-/// In bytes.
-const MAX_VALUE: usize = 64 * 1024;
+const MAX_KEY_BYTES: usize = 128;
+const MAX_VALUE_BYTES: usize = 64 * 1024;
 const MAX_ROWS: usize = 10_000;
 
 /// A plugin's process-local store, shared by its instances and gone on restart.
@@ -14,9 +12,9 @@ pub(crate) struct LocalStore {
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum StoreError {
-    #[error("keys are at most {MAX_KEY} bytes")]
+    #[error("keys are at most {MAX_KEY_BYTES} bytes")]
     KeyTooLong,
-    #[error("values are at most {MAX_VALUE} bytes")]
+    #[error("values are at most {MAX_VALUE_BYTES} bytes")]
     ValueTooLong,
     #[error("local rows")]
     Full,
@@ -29,7 +27,7 @@ impl LocalStore {
 
     /// None removes the row.
     pub(crate) fn set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), StoreError> {
-        if key.len() > MAX_KEY {
+        if key.len() > MAX_KEY_BYTES {
             return Err(StoreError::KeyTooLong);
         }
 
@@ -37,7 +35,7 @@ impl LocalStore {
             self.rows.remove(&key);
             return Ok(());
         };
-        if value.len() > MAX_VALUE {
+        if value.len() > MAX_VALUE_BYTES {
             return Err(StoreError::ValueTooLong);
         }
         if self.rows.len() >= MAX_ROWS && !self.rows.contains_key(&key) {
@@ -96,13 +94,13 @@ mod tests {
     #[test]
     fn oversized_keys_and_values_are_refused() {
         let mut store = LocalStore::default();
-        let long_key = "k".repeat(MAX_KEY + 1);
+        let long_key = "k".repeat(MAX_KEY_BYTES + 1);
         assert_eq!(
             store.set(long_key, Some(Vec::new())),
             Err(StoreError::KeyTooLong)
         );
         assert_eq!(
-            store.set("k".into(), Some(vec![0; MAX_VALUE + 1])),
+            store.set("k".into(), Some(vec![0; MAX_VALUE_BYTES + 1])),
             Err(StoreError::ValueTooLong)
         );
     }

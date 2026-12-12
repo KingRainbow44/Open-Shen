@@ -24,10 +24,8 @@ use crate::wit::messages::{Message, Sender};
 use crate::wit::types::{self, HostError, InstanceKind, Peer};
 use crate::wit::{metrics, storage};
 
-/// In bytes.
-const MAX_CHANNEL: usize = 64;
-/// In bytes.
-const MAX_PAYLOAD: usize = 64 * 1024;
+const MAX_CHANNEL_BYTES: usize = 64;
+const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Host calls with side effects one call into a plugin may make.
 const MAX_MUTATIONS: u32 = 64;
 const STORAGE_LOCAL: &str = "storage.local";
@@ -233,14 +231,14 @@ impl host::Host for InstanceState {
         channel: String,
         payload: Vec<u8>,
     ) -> Result<(), HostError> {
-        if channel.len() > MAX_CHANNEL {
+        if channel.len() > MAX_CHANNEL_BYTES {
             return Err(HostError::InvalidArgument(format!(
-                "channels are at most {MAX_CHANNEL} bytes"
+                "channels are at most {MAX_CHANNEL_BYTES} bytes"
             )));
         }
-        if payload.len() > MAX_PAYLOAD {
+        if payload.len() > MAX_PAYLOAD_BYTES {
             return Err(HostError::InvalidArgument(format!(
-                "payloads are at most {MAX_PAYLOAD} bytes"
+                "payloads are at most {MAX_PAYLOAD_BYTES} bytes"
             )));
         }
 

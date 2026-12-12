@@ -26,6 +26,10 @@ const MAX_CORE_INSTANCES: usize = 64;
 const MAX_MEMORIES: usize = 4;
 const MAX_TABLES: usize = 16;
 const SERVICE_DEADLINE: Duration = Duration::from_millis(50);
+const WORLD_DEADLINE: Duration = Duration::from_millis(2);
+const WORKER_DEADLINE: Duration = Duration::from_millis(1);
+const WORLD_MEMORY_MIB: u32 = 16;
+const SERVICE_MEMORY_MIB: u32 = 64;
 /// Instantiating and `init` run once per instance, so every kind gets the service budget.
 const START_DEADLINE: Duration = SERVICE_DEADLINE;
 
@@ -277,16 +281,16 @@ impl Drop for Live {
 fn default_deadline(kind: InstanceKind) -> Duration {
     match kind {
         InstanceKind::Service => SERVICE_DEADLINE,
-        InstanceKind::World(_) | InstanceKind::Thread(_) => Duration::from_millis(2),
-        InstanceKind::Worker(_) => Duration::from_millis(1),
+        InstanceKind::World(_) | InstanceKind::Thread(_) => WORLD_DEADLINE,
+        InstanceKind::Worker(_) => WORKER_DEADLINE,
     }
 }
 
 /// The operator's `memory_mib` wins over the default for the kind.
 pub(crate) fn memory_cap(kind: InstanceKind, memory_mib: Option<u32>) -> usize {
     let mib = memory_mib.unwrap_or(match kind {
-        InstanceKind::World(_) | InstanceKind::Worker(_) => 16,
-        InstanceKind::Service | InstanceKind::Thread(_) => 64,
+        InstanceKind::World(_) | InstanceKind::Worker(_) => WORLD_MEMORY_MIB,
+        InstanceKind::Service | InstanceKind::Thread(_) => SERVICE_MEMORY_MIB,
     });
 
     mib as usize * MIB
