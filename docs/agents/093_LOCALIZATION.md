@@ -84,13 +84,20 @@ pub use fluent_templates::fluent_bundle::FluentValue;
 ```
 locales/
   en-US/<area>.ftl    the source, edited by hand in this repository
-  ja-JP/<area>.ftl    written by Crowdin, never by hand
+  de-DE/<area>.ftl    a translation: Crowdin's, or a machine draft awaiting review there
 crowdin.yml           /locales/en-US/*.ftl -> /locales/%locale%/%original_file_name%
 ```
 
 Crowdin's `%locale%` is the same BCP 47 tag as the folder names for all 15 languages. Crowdin
 reads `en-US` from `main`, and translations come back as a pull request touching only
 non-`en-US` folders. A locale folder may be missing or lag behind; its gaps fall back.
+
+Nine folders (de-DE, es-ES, fr-FR, id-ID, it-IT, pt-PT, ru-RU, tr-TR, vi-VN) hold machine drafts
+written by agents, each file opening with `### Machine draft. Review it in Crowdin before
+trusting it.` They ship as they are. Before the first `crowdin download`, a maintainer seeds them
+with `crowdin upload translations` (the same `crowdin.yml`), so the download returns them
+reviewed instead of empty. ja-JP, ko-KR, th-TH, zh-CN and zh-TW have no draft and answer in
+English until Crowdin delivers them.
 
 ## Fallback
 
@@ -104,18 +111,28 @@ falls back the same way.
   `Hooks::locale(language)`; the game maps the line's language code through `Lang`. `Args`
   carries it too (`args.locale()`), so every handler kind (op builder, local, world exec) has it
   without a new parameter. Help renders summaries in it.
-- **A player.** Chat and GM talk already put the player's `ClientLanguage` on the line as its
-  `Lang` code. Text sent to a player outside a command reads `ClientLanguage` -> `text_map` ->
-  `Locale::from`.
+- **A player.** Chat and GM talk put the player's `ClientLanguage` on the line as its `Lang`
+  code, whether or not the pack has names in it; `GameHooks::lookup` falls back to the console's
+  language for names alone. Text sent to a player outside a command reads `ClientLanguage` ->
+  `text_map` -> `Locale::from` (`gm_talk::locale`).
 - **The operator.** `[game.console] language`, now a BCP 47 tag or a text map code, default
-  `en-US`. It also picks the text map names are read in, as before. The admin server and the CLI
-  have no setting yet; they use `Locale::default()` until one is added the same way.
+  `en-US`. It also picks the text map names are read in, as before.
+- **The admin server.** `[admin] language`, default `en-US`, for its own refusals and summaries.
+  It sends the tag with every `RunOp` and `RunCommand`, so the game answers in it too; a line's
+  language may be a `Lang` code or a BCP 47 tag.
+- **The CLI.** `--language`, else `OPEN_SHEN_ADMIN_LANGUAGE`, else `en-US`, for its own help
+  and text only. Replies come in the admin server's language.
+- **Errors.** `AdminError::message(locale)` writes the caller's reply; its `Display` is the en-US
+  text for logs.
 
 ## Arguments
 
 `&[("rows", rows.into())]`: numbers as numbers so plural selectors work
-(`{ $rows -> [one] ... *[other] ... }`), names and ids as strings. Fluent prints numbers without
-grouping separators. A localized reply is one plain span: styles are lost, which is accepted.
+(`{ $rows -> [one] ... *[other] ... }`), names as strings. A plain number prints ungrouped, which
+suits ids. A count or a bound goes through `open_shen_i18n::count(n)`: still a number for the
+selector, and grouped as the locale groups it (`1,200`, `1.200`, `1 200`). A localized reply is
+one plain span: styles are lost, which is accepted. Game admin replies (`admin::styled`) keep
+their styles, so their variables arrive as text and select no plural.
 
 ## Command summaries
 
@@ -123,7 +140,8 @@ A summary is either a message id (no spaces) or English text. Every reader resol
 `CommandTree::summary_in(locale)` / `NamedParam::summary_in(locale)`, which return the text as is
 when en-US has no such id, so unmigrated commands keep working. The wire form (`FlatTree`) carries
 the id; the receiving process resolves it from its own embedded files. GM talk's tree is resolved
-before it is sent.
+before it is sent. A process built before an id existed shows the id itself, which only lasts
+through a rolling upgrade. A game test fails on any summary id missing from en-US.
 
 ## Tests and in-game checks
 
@@ -140,9 +158,14 @@ before it is sent.
 For the agents moving strings into `.ftl` files after this.
 
 - **One file per area, one area per owner.** `locales/en-US/<area>.ftl`, where the area names the
-  module that owns the text: `commands` (the commands crate: help, parse errors), `command-<module>`
-  for a game command module (`command-gacha` for `commands/gacha.rs`), `gm-talk`, `admin`, `cli`,
-  `sdk`. Two agents never share a file.
+  module that owns the text. Two agents never share a file.
+  - `commands`: the commands crate (help, parse errors).
+  - `command-<module>`: a game command module (`command-gacha` for `commands/gacha.rs`).
+  - `admin`: the game's admin ops (`admin/exec.rs`, `admin/serve.rs`).
+  - `admin-server`: `open-shen-admin`.
+  - `operator`: `open-shen-cli`, with `operator-cli-` ids.
+  - `transport`: `AdminError`, with `transport-admin-` ids.
+  - `gm-talk`, `sdk`: not started.
 - **Ids** are kebab-case and start with the area: `command-gacha-reloaded`. A command's summary is
   `<area>-summary`, a subcommand's `<area>-<literal...>-summary`, a named parameter's
   `<area>-param-<name>`. Ids are global per locale, so the prefix keeps them unique.
@@ -152,7 +175,9 @@ For the agents moving strings into `.ftl` files after this.
   GM and admin API messages, CLI and console output, HTTP error bodies.
 - **Never localize** `tracing` lines, command and argument names, literals and permission nodes
   (they are typed), protocol strings, config keys, and anything parsed back by a program.
-- Only touch `en-US`. Remove an id from en-US when its code goes; Crowdin drops the rest.
+- Write new text in `en-US` only. When an id goes, or its variables or `[key]`s change, delete
+  that id from every other locale in the same change: the test refuses a stale one, and the
+  locale falls back to English until Crowdin translates it again.
 - Each migrated command gets a test that its reply comes from the bundle (an id in the reply means
   a typo).
 
@@ -163,3 +188,6 @@ For the agents moving strings into `.ftl` files after this.
   locale, summaries resolved in help, GM talk and the admin list, the console setting, Crowdin
   config, `gacha reload` moved (ACC-390, its check waiting on a ja-JP translation). The admin
   server and the CLI still answer in en-US; their `language` settings come with their strings.
+- [12-11-2026] (19:23:00) Review fixes: replies follow the client language even without pack names,
+  `AdminError` and world-command refusals localized, admin language forwarded to the game,
+  `count` for grouped plural-ready numbers, `admin-server.ftl` split out, drafts documented.
