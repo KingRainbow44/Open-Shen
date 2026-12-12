@@ -996,3 +996,28 @@ follow these answers.
   - `scan` on JetStream is one get per key;
   - not done: the DEPLOYING section, the compose config check and the cut-link test on the leaf
     layout, which need 096 merged.
+- [12-12-2026] (16:45:00) Phase 7 reworked after two adversarial reviews found split-brain paths.
+  Further deviations from 3.0:
+  - leases and state live in separate buckets: the lease bucket expires keys through its
+    `max_age`, state buckets have none. `Kv::open` creates a bucket or takes the existing one
+    only when its ttl matches (`KvConfigError::TtlMismatch`); it never updates a bucket, and a
+    different replica count only logs a warning;
+  - state writes are fenced, not plain compare-and-set: `Kv::take_over` bumps
+    `fence.lease.<service>.<partition>` in the state bucket, and `Kv::put_fenced` sends
+    `Nats-Expected-Last-Subject-Sequence-Subject` on that key, so a stale owner's write fails with
+    `KvError::Fenced` once a new owner took over (checked on NATS 2.15; atomic batches were not
+    needed). `LeaseEvent::Won` carries the `Tenure` that holds this;
+  - the term is the state bucket's creation time, then the fence revision, so it keeps growing
+    across a recreated bucket. A bucket recreated under a running owner drops its fence key, so
+    that owner's writes fail with `Fenced` until its lease moves;
+  - every JetStream call is bounded (ttl / 8 on a lease bucket, the broker's request timeout
+    otherwise), and each served partition has its own deadline, half a ttl after its last renew,
+    enforced by a timer beside the JetStream calls. Renewals run at once within ttl / 6, and
+    events go through an unbounded channel;
+  - an instance claims or releases only once the live member count has held still for one ttl,
+    so a cold start serves after about two ttls;
+  - `scan` reads the last value per key from one ordered consumer, not one get per key;
+  - `delete` returns its marker's revision, and `update` on that revision revives the key on both
+    backends;
+  - the JetStream tests are `#[ignore]`d, not skipped, and CI runs them against a `nats:2.15`
+    container started in a step, since a service container takes no config.

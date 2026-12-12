@@ -420,10 +420,14 @@ kv_replicas = 1            # the default
 - The key is optional at load. A server that opens a bucket without it stops with
   `broker.nats.jetstream_domain is not set`. A server that does not use the store starts without it.
 - The NATS server must run JetStream under the same domain, for example
-  `jetstream { domain: hub, store_dir: /data }`.
-- `kv_replicas` is the number of copies JetStream keeps of each bucket. Leave it at 1 on a single
-  NATS server, and set it to 3 on a three-server cluster. It must not exceed the number of servers.
-  A bucket takes the value each time a server opens it.
+  `jetstream { domain: hub, store_dir: /data }`. A server whose domain no JetStream serves stops
+  with `no JetStream answers in domain "<domain>"`.
+- `kv_replicas` is the number of copies JetStream keeps of each bucket, from 1 to 5. Leave it at 1
+  on a single NATS server, and set it to 3 on a three-server cluster. It must not exceed the number
+  of servers. A bucket keeps the count it was created with: a server that opens it with another
+  count logs a warning and changes nothing.
+- A bucket also keeps the expiry it was created with. A server that opens it with another one stops
+  with an error naming both, since a lease bucket without expiry would never free a lease.
 
 As with any key, the environment can set it, for example
 `OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN=eu`.
