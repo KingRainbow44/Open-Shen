@@ -89,7 +89,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `R.multi.p<n>.<service>.alive`, `R.dbgate.multi.load`, `R.dbgate.multi.save` and
   `R.dbgate.multi.delete`.
 - The broker subject `R.dbgate.multi.create`, a save that only inserts, so two multis never hand
-  out the same blueprint share code.
+  out the same blueprint share code. Update dbgate before multi: an older dbgate does not serve it.
 - The `feature-mail` Cargo feature (in `full` through `all-logic`) and plugin, and
   `open_shen::feature::mail`. `[game.mail]` with `overflow_expire_days` (30), `overflow` (the
   bag overflow mail's `title`, `content` and `sender`), `overflow_by_reason` (`ActionReasonType`

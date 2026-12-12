@@ -754,7 +754,7 @@ Needs a change (covered above):
 ## 5. Events and intents
 
 None in the logic crates. New broker messages: `node.started` gains `partition`, `term` and
-`recover`; `mp.resync`; `match.reset`; dbgate's `blob.create`; node uid-keyed subjects gain a
+`recover`; `mp.resync`; `match.reset`; dbgate's `multi.create`; node uid-keyed subjects gain a
 partition segment; `node.sdk.back`.
 
 ## 6. Packets
@@ -838,7 +838,7 @@ Order and parallelism:
 
 ### Phase 5: unique blueprint share codes (`fix/multi-blueprint-unique-code`, S)
 
-- dbgate gains a create-only blob save (`blob.create`, refused when the key exists).
+- dbgate gains a create-only blob save (`multi.create`, refused when the key exists).
   `BlueprintService::publish_drawing` uses it and redraws on a refusal
   (`multi/src/blueprint/service.rs:47-66`).
 - Tests: two publishes racing on a forced equal draw: one code each, no overwrite; dbgate refuses
@@ -999,10 +999,15 @@ follow these answers.
   save is `R.dbgate.multi.create`, next to `multi.save` rather than `blob.create`, with the save's
   messages: an insert that answers `STALE` with the stored version when the key is taken. An
   equal-version `multi.save` does overwrite (029), so the old load-then-save let two multis hand
-  out one code; the racing test failed on it before the change. Tested on all four backends:
-  Postgres and SQLite `ON CONFLICT DO NOTHING`, MySQL and MongoDB a plain insert caught on its
+  out one code; the racing test failed on it before the change. Run on all four backends (a reviewer ran
+  each in a container and they pass): Postgres and SQLite `ON CONFLICT DO NOTHING`, MySQL and MongoDB a plain insert caught on its
   duplicate key. `publish_drawing` now creates and redraws on `STALE` without loading first. The
   publish checks of HOM-72 and HOM-73 are unticked for a rerun; not run.
+- [12-12-2026] (22:20:00) Phase 5 reworked on `fix/multi-blueprint-unique-code` after review. A
+  failed publish deletes its key only when the stored record is its own; the fake store treats any
+  row as a taken key on a create, as the real stores do; a create that finds its key taken is not
+  counted as a stale save in multi or dbgate (dbgate counts it as `taken`). DEPLOYING and the
+  changelog say to update dbgate before multi. Multi and dbgate tests pass.
 - [12-12-2026] (16:05:30) Phase 1 built on `fix/data-uid-sequence`: migration 0017 adds
   `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
   `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`

@@ -888,6 +888,10 @@ that moves NATS to the `open_shen` user is the exception:
 MongoDB deployments: a release that adds a migration stamps the database, and a dbgate older than
 the stamp refuses to start. Upgrade every dbgate before restarting any of them.
 
+A release that adds a broker subject to dbgate needs dbgate updated before the servers that call it.
+The blueprint share code release is one: update dbgate before multi, because an older dbgate does
+not serve `multi.create` and a blueprint publish fails until it is replaced.
+
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
 
