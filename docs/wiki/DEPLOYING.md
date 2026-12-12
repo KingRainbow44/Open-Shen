@@ -330,10 +330,19 @@ layout, it is at `https://<PUBLIC_DOMAIN>/account/register` with a domain, or
 
 To close the page again, take the override out of `COMPOSE_FILE` and run `up -d`.
 
-To send players to your own account website instead, put
-`OPEN_SHEN__SDK__FRONTEND__FRONTEND_URL: <address>` in the override's `environment:` block in place
-of the three variables above, and drop the secret. The page and the client's "Register now" button
-then redirect to `<address>/register`.
+To send players to your own account website instead, add two variables to the override's
+`environment:` block, next to the three above:
+
+```yaml
+OPEN_SHEN__SDK__FRONTEND__FRONTEND_URL: https://account.example.com
+OPEN_SHEN__SDK__FRONTEND__CORS_ORIGINS: '["https://account.example.com"]'
+```
+
+The page and the client's "Register now" button then redirect to `<frontend_url>/register`. Keep
+registration open and Turnstile configured: the website registers players through
+`/api/v1/register`, which checks the same captcha and answers `registration_closed` without them.
+Add the website's domain to the Turnstile widget's hostnames. `CORS_ORIGINS` lists the origins
+the website's pages call the API from; without it, every browser call is refused.
 [CONFIGURATION.md](CONFIGURATION.md#the-account-website-sdkfrontend) describes the section.
 
 ## HTTPS with a domain
