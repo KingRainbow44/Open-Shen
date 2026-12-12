@@ -999,3 +999,8 @@ follow these answers.
   `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on SQLite and on
   MongoDB 7 (replica-set container); the MongoDB upgrade-path, reserved-uid and counter-ahead tests
   pass there too. Postgres and MySQL were not run in the fixer session (no container).
+- [12-12-2026] (16:30:00) Phase 4 written on `docs/database-ha` as `docs/wiki/DATABASE_HA.md`,
+  linked from DEPLOYING and the wiki README. sqlx 0.9 takes one host and has no
+  `target_session_attrs`, so the guide gives the servers one address that follows the primary.
+  pgbouncer in transaction mode is untested with Open Shen; the migration advisory lock needs a
+  direct first start. Sharding is marked not built.
